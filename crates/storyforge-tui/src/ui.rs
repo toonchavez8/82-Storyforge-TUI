@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Borders, Paragraph},
+    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
 // file imports using crate
@@ -314,7 +314,15 @@ fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
     lines.push(String::new());
     lines.push("[w/a/s/d] Move  [i] Close".to_owned());
 
-    render_pane(frame, area, "Inventory", lines.join("\n"), theme, focused);
+    render_pane(
+        frame,
+        area,
+        "Inventory",
+        lines.join("\n"),
+        theme,
+        focused,
+        0,
+    );
 }
 
 /// Main narrative panel. Shows placeholder text per screen until the story
@@ -324,14 +332,17 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let focused = app.focus == Focus::Story;
 
     let text = match app.screen {
-        Screen::Story => "The academy doors stand open. What do you do?",
-        Screen::Character => "Character sheet will appear here.",
-        Screen::Journal => "Journal entries will appear here.",
-        Screen::Map => "Map will appear here.",
-        Screen::Help => "Help text will appear here.",
+        Screen::Story => app.active_scene().map_or_else(
+            || "No active scene loaded.".to_owned(),
+            |scene| scene.body.join("\n\n"),
+        ),
+        Screen::Character => "Character sheet will appear here.".to_owned(),
+        Screen::Journal => "Journal entries will appear here.".to_owned(),
+        Screen::Map => "Map will appear here.".to_owned(),
+        Screen::Help => "Help text will appear here.".to_owned(),
     };
 
-    render_pane(frame, area, "Story", text, theme, focused);
+    render_pane(frame, area, "Story", text, theme, focused, app.scroll.story);
 }
 
 /// Four-column detail grid used in standard mode.
@@ -367,32 +378,34 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Actions;
 
-    // While we're still wiring the content pipeline, the story choices are
-    // hard-coded. A later guide will load these from the active scene.
     let text = if app.screen == Screen::Story {
-        // Read the selected choice directly from the gameplay engine.
-        let selected = app.engine.state().selected_choice;
-
-        // Prefix the currently selected option with '>' so the player can see
-        // which choice the keyboard is controlling.
-        let first = if selected == 0 {
-            "> Ask about the sealed gate."
+        if let Some(scene) = app.active_scene() {
+            let selected = app.engine.state().selected_choice;
+            let mut lines = Vec::new();
+            lines.push(String::new());
+            for (index, choice) in scene.choices.iter().enumerate() {
+                let marker = if index == selected { ">" } else { " " };
+                lines.push(format!("{marker} {}", choice.label));
+            }
+            lines.push(String::new());
+            lines.push("[j/k] Choose  [Enter] Confirm".to_owned());
+            lines.join("\n")
         } else {
-            "  Ask about the sealed gate."
-        };
-
-        let second = if selected == 1 {
-            "> Look for another route."
-        } else {
-            "  Look for another route."
-        };
-
-        format!("\n{first}\n{second}\n\n[j/k] Choose  [Enter] Confirm")
+            "\nNo choices loaded.".to_owned()
+        }
     } else {
         "\n[c] Character\n[l] Journal\n[m] Map\n[?] Help\n[Esc] Back/Quit".to_owned()
     };
 
-    render_pane(frame, area, "Actions", text, theme, focused);
+    render_pane(
+        frame,
+        area,
+        "Actions",
+        text,
+        theme,
+        focused,
+        app.scroll.actions,
+    );
 }
 
 /// Character summary pane. The full Magic tab will show all nine slot levels,
@@ -401,14 +414,22 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Character;
 
-    let mut lines = vec!["".into()];
+    let mut lines: Vec<Line> = vec!["".into()];
     lines.push("Level 1 caster".into());
     lines.push("HP 22/22".into());
     lines.push("AC 13".into());
     lines.push("".into());
     lines.push(spell_resource_line(app, theme));
 
-    render_pane(frame, area, "Character", Text::from(lines), theme, focused);
+    render_pane(
+        frame,
+        area,
+        "Character",
+        Text::from(lines),
+        theme,
+        focused,
+        app.scroll.character,
+    );
 }
 
 /// Quest tracker pane.
@@ -423,6 +444,7 @@ fn render_quest_panel(frame: &mut Frame, area: Rect, app: &App) {
         "\n- Attend orientation\n- Meet your mentor\n- Explore the grounds",
         theme,
         focused,
+        app.scroll.quest,
     );
 }
 
@@ -431,7 +453,15 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Log;
 
-    render_pane(frame, area, "Log", "\nStoryforge is awake.", theme, focused);
+    render_pane(
+        frame,
+        area,
+        "Log",
+        "\nStoryforge is awake.",
+        theme,
+        focused,
+        app.scroll.log,
+    );
 }
 
 /// Renders one compact tab based on the current selection.
@@ -444,7 +474,12 @@ fn render_selected_tab(frame: &mut Frame, area: Rect, app: &App) {
     }
 }
 
-/// Shared helper for drawing a bordered pane with an optional focus highlight.
+/// Shared helper for drawing a bordered pane with optional focus highlight and
+/// vertical scrolling.
+///
+/// Text is wrapped at the pane border so it never overflows horizontally. If
+/// the wrapped content is taller than the pane, `scroll_offset` selects which
+/// lines are visible and is clamped to the actual content height.
 fn render_pane(
     frame: &mut Frame,
     area: Rect,
@@ -452,6 +487,7 @@ fn render_pane(
     content: impl Into<Text<'static>>,
     theme: Theme,
     focused: bool,
+    scroll_offset: u16,
 ) {
     // Use the full palette when this panel is focused. Dim every color when it
     // is not, so the focused panel stands out.
@@ -464,11 +500,47 @@ fn render_pane(
         .borders(Borders::ALL)
         .border_style(Style::default().fg(border_color));
 
-    let paragraph = Paragraph::new(content)
+    let text: Text<'static> = content.into();
+    let inner_width = area.width.saturating_sub(2);
+    let inner_height = area.height.saturating_sub(2);
+    let content_lines = wrapped_line_count(&text, inner_width);
+    let max_scroll = content_lines.saturating_sub(inner_height);
+    let scroll = scroll_offset.min(max_scroll);
+
+    let paragraph = Paragraph::new(text)
         .style(Style::default().fg(theme.text).bg(theme.background))
-        .block(block);
+        .block(block)
+        .wrap(Wrap { trim: true })
+        .scroll((scroll, 0));
 
     frame.render_widget(paragraph, area);
+}
+
+/// Counts how many lines `text` occupies after wrapping to `width`.
+///
+/// Styled spans are flattened to their plain text before wrapping so the count
+/// matches the wrapped rendering as closely as possible. Each explicit newline
+/// starts a new line, and long lines are further wrapped using `textwrap`.
+fn wrapped_line_count(text: &Text, width: u16) -> u16 {
+    let width = width as usize;
+    if width == 0 {
+        return 0;
+    }
+
+    let count = text
+        .lines
+        .iter()
+        .map(|line| {
+            let line_text: String = line
+                .spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect();
+            textwrap::wrap(&line_text, width).len().max(1)
+        })
+        .sum::<usize>();
+
+    u16::try_from(count).unwrap_or(u16::MAX)
 }
 
 /// Formats the spell-slot summary as discrete counts.

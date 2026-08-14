@@ -190,12 +190,16 @@ impl Default for Theme {
 ///
 /// Uses `u16` for the intermediate multiplication so channel values up to
 /// 255 do not overflow.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the dimmed value is always <= the original u8 channel"
+)]
 fn dim_color(color: Color, numerator: u16, denominator: u16) -> Color {
     match color {
         Color::Rgb(r, g, b) => Color::Rgb(
-            ((r as u16 * numerator) / denominator) as u8,
-            ((g as u16 * numerator) / denominator) as u8,
-            ((b as u16 * numerator) / denominator) as u8,
+            ((u16::from(r) * numerator) / denominator) as u8,
+            ((u16::from(g) * numerator) / denominator) as u8,
+            ((u16::from(b) * numerator) / denominator) as u8,
         ),
         other => other,
     }

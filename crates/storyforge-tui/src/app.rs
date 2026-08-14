@@ -1,6 +1,9 @@
+use std::{io, path::Path};
+
+use color_eyre::Result;
 use crossterm::event::{self, Event};
 use ratatui::DefaultTerminal;
-use std::io;
+use storyforge_content::{LoadedCampaign, SceneDefinition, load_campaign, validate_campaign};
 
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{ContentId, GameCommand, GameEngine, GameState};
@@ -10,6 +13,47 @@ use storyforge_core::{ContentId, GameCommand, GameEngine, GameState};
 /// This is a UI constant, not gameplay state. It will eventually be computed
 /// from the rendered inventory panel width.
 const INVENTORY_COLUMNS: usize = 2;
+
+/// Holds scroll offsets for each focusable text panel.
+///
+/// Each offset is the number of lines scrolled down from the top of the
+/// wrapped content. The render path clamps these values so they never point
+/// past the end of the visible text.
+#[derive(Debug, Default)]
+pub struct ScrollState {
+    /// Scroll offset for the main narrative panel.
+    pub story: u16,
+
+    /// Scroll offset for the actions/choices panel.
+    pub actions: u16,
+
+    /// Scroll offset for the character summary panel.
+    pub character: u16,
+
+    /// Scroll offset for the quest tracker panel.
+    pub quest: u16,
+
+    /// Scroll offset for the event log panel.
+    pub log: u16,
+}
+
+impl ScrollState {
+    /// Returns a mutable reference to the offset that matches `focus`.
+    ///
+    /// `Focus::Inventory` has no scroll offset because it uses directional
+    /// movement for the item grid.
+    #[must_use]
+    fn offset_for(&mut self, focus: Focus) -> Option<&mut u16> {
+        match focus {
+            Focus::Story => Some(&mut self.story),
+            Focus::Actions => Some(&mut self.actions),
+            Focus::Character => Some(&mut self.character),
+            Focus::Quest => Some(&mut self.quest),
+            Focus::Log => Some(&mut self.log),
+            Focus::Inventory => None,
+        }
+    }
+}
 
 /// Holds every piece of visible application state.
 ///
@@ -81,6 +125,15 @@ pub struct App {
     /// This will be replaced by the real inventory from `storyforge-core` once
     /// character and item systems exist.
     pub(crate) inventory_items: Vec<String>,
+
+    /// Scroll offsets for panels that can contain overflowed text.
+    pub(crate) scroll: ScrollState,
+
+    /// Loaded campaign content, if available.
+    ///
+    /// When present, the TUI renders the active scene from this data instead
+    /// of the temporary placeholder text and choices.
+    pub(crate) campaign: Option<LoadedCampaign>,
 }
 
 /// Top-level screens the player can navigate between.
@@ -174,11 +227,59 @@ impl Default for App {
                 "Key".to_owned(),
                 "Scroll".to_owned(),
             ],
+
+            scroll: ScrollState::default(),
+
+            // Tests use a campaign-less app so they do not depend on the
+            // filesystem. The main executable loads the real campaign before
+            // starting the TUI.
+            campaign: None,
         }
     }
 }
 
 impl App {
+    /// Loads a campaign pack and starts the engine at its entry scene.
+    ///
+    /// The campaign is validated before the TUI starts. If validation produces
+    /// any errors, the app refuses to launch so players never see broken
+    /// content.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the campaign cannot be read or has validation
+    /// errors.
+    pub fn load_pack(path: &Path) -> Result<Self> {
+        let campaign = load_campaign(path)?;
+        let diagnostics = validate_campaign(&campaign);
+        let error_count = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity == storyforge_content::Severity::Error)
+            .count();
+
+        if error_count > 0 {
+            return Err(color_eyre::eyre::eyre!(
+                "campaign validation failed with {error_count} error(s)"
+            ));
+        }
+
+        let state = GameState::new(campaign.manifest.entry_scene.clone());
+
+        Ok(Self {
+            engine: GameEngine::new(state, 42),
+            campaign: Some(campaign),
+            ..Self::default()
+        })
+    }
+
+    /// Returns the scene definition that matches the engine's active scene.
+    #[must_use]
+    pub(crate) fn active_scene(&self) -> Option<&SceneDefinition> {
+        self.campaign
+            .as_ref()
+            .and_then(|campaign| campaign.scene(&self.engine.state().active_scene))
+    }
+
     /// Runs the application's main loop.
     ///
     /// The loop repeatedly:
@@ -250,6 +351,21 @@ impl App {
         let max_index = self.inventory_items.len().saturating_sub(1);
         self.inventory_selected = (self.inventory_selected + 1).min(max_index);
     }
+
+    /// Scrolls the focused text panel up by one line.
+    fn scroll_up(&mut self) {
+        if let Some(offset) = self.scroll.offset_for(self.focus) {
+            *offset = offset.saturating_sub(1);
+        }
+    }
+
+    /// Scrolls the focused text panel down by one line.
+    fn scroll_down(&mut self) {
+        if let Some(offset) = self.scroll.offset_for(self.focus) {
+            *offset = offset.saturating_add(1);
+        }
+    }
+
     /// Applies a semantic UI action to the application state.
     ///
     /// All application navigation flows through this method, giving the project
@@ -320,9 +436,11 @@ impl App {
             }
 
             // Any unhandled movement or confirm/none action does nothing for now.
-            // Story scrolling, character sheet paging, and log scrolling will live
-            // here later.
-            UiAction::MoveUp | UiAction::MoveDown | UiAction::Confirm | UiAction::None => {}
+            // Story scrolling, character sheet paging, and log scrolling now live
+            // in `scroll_up`/`scroll_down`.
+            UiAction::MoveUp => self.scroll_up(),
+            UiAction::MoveDown => self.scroll_down(),
+            UiAction::Confirm | UiAction::None => {}
         }
     }
 
@@ -374,16 +492,11 @@ impl App {
     }
 
     /// Returns the number of visible choices for the current tab.
-    //
-    // `self` is unused right now because the demo always shows two choices. It
-    // will be needed once the choice list comes from the engine state, so the
-    // signature is kept stable.
-    #[expect(
-        clippy::unused_self,
-        reason = "placeholder until engine provides choice count"
-    )]
+    ///
+    /// When a campaign is loaded, the count comes from the active scene's
+    /// choices. Otherwise no choices are available.
     fn visible_choice_count(&self) -> usize {
-        2
+        self.active_scene().map_or(0, |scene| scene.choices.len())
     }
 }
 
@@ -402,6 +515,8 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
     use super::{App, Focus};
@@ -420,7 +535,9 @@ mod tests {
 
     #[test]
     fn down_on_story_should_dispatch_to_the_engine() {
-        let mut app = App::default();
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
         app.select_focus(Focus::Actions);
         app.update(crate::action::UiAction::MoveDown);
 

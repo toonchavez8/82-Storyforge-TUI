@@ -90,18 +90,18 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             }
 
             // If a target is specified, make sure the destination exists.
-            if let Some(target) = &choice.target {
-                if !scene_ids.contains(target.as_str()) {
-                    diagnostics.push(Diagnostic {
-                        severity: Severity::Error,
-                        code: "scene.missing-target",
-                        message: format!(
-                            "choice `{}` in scene `{}` targets missing scene `{}`",
-                            choice.id, scene.id, target
-                        ),
-                        path: None,
-                    });
-                }
+            if let Some(target) = &choice.target
+                && !scene_ids.contains(target.as_str())
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.missing-target",
+                    message: format!(
+                        "choice `{}` in scene `{}` targets missing scene `{}`",
+                        choice.id, scene.id, target
+                    ),
+                    path: None,
+                });
             }
         }
 
