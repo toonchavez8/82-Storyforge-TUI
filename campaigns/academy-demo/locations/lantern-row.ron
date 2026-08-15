@@ -1,0 +1,40 @@
+(
+    id: "academy.market.lantern-row",
+    title: "Lantern Row",
+    arrival_scene: "academy.scene.market-arrival",
+    shops: [
+        (
+            id: "academy.shop.equipment",
+            title: "The Brass Trunk",
+            description: "Uniforms, notebooks, and travel trunks fill the narrow room.",
+            kind: Equipment,
+            inventory: [
+                "academy.equipment.standard",
+                "academy.equipment.second-hand",
+            ],
+        ),
+        (
+            id: "academy.shop.companions",
+            title: "Moth & Feather",
+            description: "Open perches and quiet cages line the warm back room.",
+            kind: Companion,
+            inventory: [
+                "academy.companion.ash-owl",
+                "academy.companion.ink-cat",
+                "academy.companion.rain-toad",
+            ],
+        ),
+        (
+            id: "academy.shop.wands",
+            title: "The Quiet Bough",
+            description: "Long drawers cover every wall, each marked with wood, core, and temperament.",
+            kind: Wand,
+            inventory: [
+                "academy.wand.rowan-thread",
+                "academy.wand.hazel-scale",
+                "academy.wand.ash-glass",
+                "academy.wand.willow-feather",
+            ],
+        ),
+    ],
+)

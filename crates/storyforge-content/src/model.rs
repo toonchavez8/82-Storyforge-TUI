@@ -72,3 +72,51 @@ pub struct ChoiceDefinition {
     /// resolve the outcome through another mechanism.
     pub target: Option<ContentId>,
 }
+
+/// A creation market that groups the Lantern Row shopping sequence.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreationMarketDefinition {
+    /// Unique market identifier.
+    pub id: ContentId,
+
+    /// Display title for the market.
+    pub title: String,
+
+    /// Scene entered when arriving at this market.
+    pub arrival_scene: ContentId,
+
+    /// Shops available in this market.
+    pub shops: Vec<CreationShopDefinition>,
+}
+
+/// One shop within a creation market.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreationShopDefinition {
+    /// Unique shop identifier.
+    pub id: ContentId,
+
+    /// Display title for the shop.
+    pub title: String,
+
+    /// Flavor text shown for this shop.
+    pub description: String,
+
+    /// Category of shop behavior.
+    pub kind: CreationShopKind,
+
+    /// Content IDs available from this shop.
+    pub inventory: Vec<ContentId>,
+}
+
+/// Supported creation shop categories.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub enum CreationShopKind {
+    /// Equipment package shop.
+    Equipment,
+
+    /// Companion selection shop.
+    Companion,
+
+    /// Wand trial shop.
+    Wand,
+}

@@ -14,3 +14,11 @@ thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "creation_flow"
+path = "src/tests/creation_flow.rs"
+
+[[test]]
+name = "character_math"
+path = "src/tests/character_math.rs"

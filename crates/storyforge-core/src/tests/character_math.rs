@@ -1,3 +1,5 @@
+//! Integration tests for core character math helpers.
+
 use storyforge_core::{ability_modifier, proficiency_bonus};
 
 #[test]

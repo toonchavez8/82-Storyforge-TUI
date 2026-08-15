@@ -6,7 +6,10 @@ use ratatui::DefaultTerminal;
 use storyforge_content::{LoadedCampaign, SceneDefinition, load_campaign, validate_campaign};
 
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
-use storyforge_core::{ContentId, GameCommand, GameEngine, GameState};
+use storyforge_core::{
+    CharacterCreationState, ContentId, CreationCommand, GameCommand, GameEngine, GameState,
+    apply_creation_events, handle_creation_command,
+};
 
 /// Number of columns used for the temporary inventory grid.
 ///
@@ -134,6 +137,9 @@ pub struct App {
     /// When present, the TUI renders the active scene from this data instead
     /// of the temporary placeholder text and choices.
     pub(crate) campaign: Option<LoadedCampaign>,
+
+    /// In-progress character creation draft state.
+    pub(crate) creation: CharacterCreationState,
 }
 
 /// Top-level screens the player can navigate between.
@@ -154,6 +160,9 @@ pub enum Screen {
 
     /// Help and keyboard shortcuts.
     Help,
+
+    /// Character creation flow.
+    Creation,
 }
 
 /// Indicates which area of the interface currently receives keyboard input.
@@ -190,7 +199,7 @@ impl Default for App {
 
         Self {
             should_quit: false,
-            screen: Screen::default(),
+            screen: Screen::Creation,
             focus: Focus::default(),
             selected_tab: 0,
 
@@ -234,6 +243,7 @@ impl Default for App {
             // filesystem. The main executable loads the real campaign before
             // starting the TUI.
             campaign: None,
+            creation: CharacterCreationState::new(19),
         }
     }
 }
@@ -374,6 +384,9 @@ impl App {
         match action {
             UiAction::OpenCharacter => self.screen = Screen::Character,
 
+            UiAction::OpenJournal if self.screen == Screen::Creation => {
+                self.screen = Screen::Creation;
+            }
             UiAction::OpenJournal => self.screen = Screen::Journal,
 
             UiAction::OpenMap => self.screen = Screen::Map,
@@ -440,6 +453,27 @@ impl App {
             // in `scroll_up`/`scroll_down`.
             UiAction::MoveUp => self.scroll_up(),
             UiAction::MoveDown => self.scroll_down(),
+            UiAction::Confirm if self.screen == Screen::Creation => {
+                let name_events = handle_creation_command(
+                    &self.creation,
+                    &CreationCommand::SetName {
+                        name: "Mara Vale".to_owned(),
+                    },
+                );
+                apply_creation_events(&mut self.creation, &name_events);
+
+                let pronoun_events = handle_creation_command(
+                    &self.creation,
+                    &CreationCommand::SetPronouns {
+                        pronouns: "she/her".to_owned(),
+                    },
+                );
+                apply_creation_events(&mut self.creation, &pronoun_events);
+
+                let advance_events =
+                    handle_creation_command(&self.creation, &CreationCommand::AdvanceStage);
+                apply_creation_events(&mut self.creation, &advance_events);
+            }
             UiAction::Confirm | UiAction::None => {}
         }
     }

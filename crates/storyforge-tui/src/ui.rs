@@ -340,6 +340,18 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => "Map will appear here.".to_owned(),
         Screen::Help => "Help text will appear here.".to_owned(),
+        Screen::Creation => {
+            let problems = app.creation.problems();
+            let mut lines = vec![format!("Stage: {:?}", app.creation.stage)];
+            lines.push(format!("Name: {}", app.creation.draft.name));
+            lines.push(format!("Pronouns: {}", app.creation.draft.pronouns));
+            lines.push(String::new());
+            lines.push("Missing:".to_owned());
+            for problem in problems {
+                lines.push(format!("- {}: {}", problem.field, problem.message));
+            }
+            lines.join("\n")
+        }
     };
 
     render_pane(frame, area, "Story", text, theme, focused, app.scroll.story);
