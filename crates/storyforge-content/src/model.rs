@@ -120,3 +120,35 @@ pub enum CreationShopKind {
     /// Wand trial shop.
     Wand,
 }
+
+/// Player-selectable content used by the character-creation flow.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreationOptionDefinition {
+    /// Stable identifier stored in the creation draft.
+    pub id: ContentId,
+    /// Short label rendered in a selectable list.
+    pub title: String,
+    /// Detail text rendered in the optional information drawer.
+    pub description: String,
+}
+
+/// Campaign-owned definitions for every data-driven creation choice.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CreationCatalog {
+    /// Origin choices shown alongside personality traits.
+    pub backgrounds: Vec<CreationOptionDefinition>,
+    /// Traits the player can toggle; creation rules allow exactly two.
+    pub traits: Vec<CreationOptionDefinition>,
+    /// Magic disciplines available to the character.
+    pub casting_styles: Vec<CreationOptionDefinition>,
+    /// Academic paths available to the character.
+    pub study_interests: Vec<CreationOptionDefinition>,
+    /// Affiliation preferences selected before the market visit.
+    pub affiliations: Vec<CreationOptionDefinition>,
+    /// Equipment packages sold in Lantern Row.
+    pub equipment_packages: Vec<CreationOptionDefinition>,
+    /// Companions available for inspection and adoption.
+    pub companions: Vec<CreationOptionDefinition>,
+    /// Wands that may be drawn during a trial.
+    pub wands: Vec<CreationOptionDefinition>,
+}

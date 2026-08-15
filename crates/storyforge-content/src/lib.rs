@@ -8,8 +8,8 @@ mod validation;
 pub use error::{ContentError, Diagnostic, Severity};
 pub use loader::{LoadedCampaign, load_campaign};
 pub use model::{
-    CampaignManifest, ChoiceDefinition, CreationMarketDefinition, CreationShopDefinition,
-    CreationShopKind, SceneDefinition,
+    CampaignManifest, ChoiceDefinition, CreationCatalog, CreationMarketDefinition,
+    CreationOptionDefinition, CreationShopDefinition, CreationShopKind, SceneDefinition,
 };
 pub use validation::validate_campaign;
 

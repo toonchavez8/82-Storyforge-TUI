@@ -6,6 +6,8 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
+use storyforge_core::CreationStage;
+
 // file imports using crate
 use crate::{
     app::{App, Focus, Screen},
@@ -88,6 +90,16 @@ fn render_standard(frame: &mut Frame, app: &App) {
 /// overlays are added.
 fn render_overlay(_frame: &mut Frame, _app: &App) {}
 
+/// Resolves the long description for the row currently under the creation cursor.
+fn creation_detail(app: &App) -> String {
+    app.creation_options()
+        .get(app.creation_selected)
+        .map_or_else(
+            || "Choose an entry to read its details.".to_owned(),
+            |option| format!("{}\n\n{}", option.title, option.description),
+        )
+}
+
 /// Splits the full frame into header, body, and footer.
 ///
 /// The body gets the remaining space, but we enforce a minimum so tiny
@@ -122,7 +134,15 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled(" theme", Style::default().fg(theme.muted)),
     ]);
 
-    let title = format!("Storyforge - {}", app.theme_id.name());
+    let title = if app.creation.draft.name.trim().is_empty() {
+        format!("Storyforge - {}", app.theme_id.name())
+    } else {
+        format!(
+            "{} - Storyforge - {}",
+            app.creation.draft.name.trim(),
+            app.theme_id.name()
+        )
+    };
 
     let block = Block::default()
         .title(title.as_str())
@@ -220,7 +240,11 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
     // Resolve the main body area first. When the inventory sidebar is open it
     // takes a slice of `area` and we render the sidebar immediately.
-    let main_area = if app.inventory_open {
+    let main_area = if app.screen == Screen::Creation && app.creation_details_open {
+        let [main_area, sidebar_area] = inventory_split(area, mode_for(frame.area()));
+        render_creation_details_panel(frame, sidebar_area, app);
+        main_area
+    } else if app.inventory_open {
         let [main_area, inventory_area] = inventory_split(area, mode_for(frame.area()));
         render_inventory_panel(frame, inventory_area, app);
         main_area
@@ -254,7 +278,15 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Standard body: large story panel on top, four-column detail grid below.
 fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.inventory_open {
+    if app.screen == Screen::Creation && app.creation_details_open {
+        let [main_area, sidebar_area] = inventory_split(area, mode_for(frame.area()));
+        let [story_area, detail_area]: [Rect; 2] =
+            Layout::vertical([Constraint::Percentage(45), Constraint::Percentage(55)])
+                .areas(main_area);
+        render_story_panel(frame, story_area, app);
+        render_detail_grid(frame, detail_area, app);
+        render_creation_details_panel(frame, sidebar_area, app);
+    } else if app.inventory_open {
         let [main_area, inventory_area] = inventory_split(area, mode_for(frame.area()));
 
         let [story_area, detail_area]: [Rect; 2] =
@@ -325,6 +357,12 @@ fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// Creation details use the same fixed sidebar geometry and focus treatment as inventory.
+fn render_creation_details_panel(frame: &mut Frame, area: Rect, app: &App) {
+    let detail = creation_detail(app);
+    render_pane(frame, area, "Details [i] Close", detail, app.theme, true, 0);
+}
+
 /// Main narrative panel. Shows placeholder text per screen until the story
 /// content model is wired in.
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
@@ -340,23 +378,84 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => "Map will appear here.".to_owned(),
         Screen::Help => "Help text will appear here.".to_owned(),
-        Screen::Creation => {
-            let problems = app.creation.problems();
-            let mut lines = vec![format!("Stage: {:?}", app.creation.stage)];
-            lines.push(format!("Name: {}", app.creation.draft.name));
-            lines.push(format!("Pronouns: {}", app.creation.draft.pronouns));
-            lines.push(String::new());
-            lines.push("Missing:".to_owned());
-            for problem in problems {
-                lines.push(format!("- {}: {}", problem.field, problem.message));
-            }
-            lines.join("\n")
-        }
+        Screen::Creation => render_creation_story(app),
     };
 
     render_pane(frame, area, "Story", text, theme, focused, app.scroll.story);
 }
 
+/// Renders the current creation step and the player-facing state that will be saved.
+fn render_creation_story(app: &App) -> String {
+    let draft = &app.creation.draft;
+    let mut lines = vec![
+        format!("Character creation: {:?}", app.creation.stage),
+        String::new(),
+    ];
+    match app.creation.stage {
+        CreationStage::Identity => {
+            let name_marker = if app.identity_field == crate::app::IdentityField::Name {
+                ">"
+            } else {
+                " "
+            };
+            let pronouns_marker = if app.identity_field == crate::app::IdentityField::Pronouns {
+                ">"
+            } else {
+                " "
+            };
+            lines.push(format!("{name_marker} Name: {}", draft.name));
+            let pronouns = ["he/him", "her/she", "they/them"][app.pronoun_selected];
+            lines.push(format!("{pronouns_marker} Pronouns: {pronouns}"));
+            for (index, choice) in ["he/him", "her/she", "they/them"].iter().enumerate() {
+                let marker = if index == app.pronoun_selected {
+                    ">"
+                } else {
+                    " "
+                };
+                lines.push(format!("  {marker} {choice}"));
+            }
+            lines.push("[Up/Down] choose pronouns".to_owned());
+            lines.push(String::new());
+            lines.push("Type directly. Tab switches fields. Enter continues.".to_owned());
+        }
+        CreationStage::Review => {
+            lines.extend([
+                format!("Name: {} ({})", draft.name, draft.pronouns),
+                format!("Background: {:?}", draft.background),
+                format!("Traits: {:?}", draft.traits),
+                format!(
+                    "Casting: {:?}; study: {:?}",
+                    draft.casting_style, draft.study_interest
+                ),
+                format!("Affiliation: {:?}", draft.affiliation),
+                format!(
+                    "Equipment: {:?}; companion: {:?}",
+                    draft.equipment_package, draft.companion
+                ),
+                format!("Wand: {:?}", draft.wand),
+                String::new(),
+                "Press Enter to confirm this character.".to_owned(),
+            ]);
+        }
+        _ => {
+            lines.push("Use up/down to choose. Enter selects. i opens details.".to_owned());
+            if app.creation.stage == CreationStage::CompanionShop {
+                lines.push(
+                    "Inspect a companion with Enter; press Enter again to adopt it.".to_owned(),
+                );
+            }
+            if app.creation.stage == CreationStage::WandShop {
+                lines.push(
+                    "The trial candidates are recorded the first time this shop opens.".to_owned(),
+                );
+            }
+        }
+    }
+    if let Some(message) = &app.creation_message {
+        lines.extend([String::new(), message.to_owned()]);
+    }
+    lines.join("\n")
+}
 /// Four-column detail grid used in standard mode.
 fn render_detail_grid(frame: &mut Frame, area: Rect, app: &App) {
     let columns = Layout::default()
@@ -390,7 +489,9 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Actions;
 
-    let text = if app.screen == Screen::Story {
+    let text = if app.screen == Screen::Creation {
+        render_creation_actions(app)
+    } else if app.screen == Screen::Story {
         if let Some(scene) = app.active_scene() {
             let selected = app.engine.state().selected_choice;
             let mut lines = Vec::new();
@@ -420,19 +521,65 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// Renders the selectable rows for the active creation stage.
+fn render_creation_actions(app: &App) -> String {
+    if app.creation.stage == CreationStage::Identity || app.creation.stage == CreationStage::Review
+    {
+        return String::new();
+    }
+    let mut rows = Vec::new();
+    let offset = 0;
+    for (index, option) in app.creation_options().iter().enumerate() {
+        if app.creation.stage == CreationStage::CastingStyle && index == 0 {
+            rows.push("Casting style".to_owned());
+        }
+        if app.creation.stage == CreationStage::CastingStyle && index == 3 {
+            rows.push("Study interest".to_owned());
+        }
+        let cursor = index + offset;
+        let marker = if cursor == app.creation_selected {
+            ">"
+        } else {
+            " "
+        };
+        let selected = if app.creation.draft.traits.contains(&option.id) {
+            " [selected]"
+        } else if app.creation.inspected_companions.contains(&option.id)
+            && app.creation.stage == CreationStage::CompanionShop
+        {
+            " [inspected]"
+        } else {
+            ""
+        };
+        rows.push(format!("{marker} {}{selected}", option.title));
+    }
+    rows.join("\n")
+}
 /// Character summary pane. The full Magic tab will show all nine slot levels,
 /// temporary slots, and long-rest recovery; this preview just lists the basics.
 fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Character;
-
-    let mut lines: Vec<Line> = vec!["".into()];
-    lines.push("Level 1 caster".into());
-    lines.push("HP 22/22".into());
-    lines.push("AC 13".into());
-    lines.push("".into());
-    lines.push(spell_resource_line(app, theme));
-
+    if app.screen == Screen::Creation {
+        render_pane(
+            frame,
+            area,
+            "Character",
+            "\nCharacter creation in progress.\nFinish the review to open the character sheet.",
+            theme,
+            focused,
+            app.scroll.character,
+        );
+        return;
+    }
+    let lines = vec![
+        "".into(),
+        "Level 1 caster".into(),
+        "HP 22/22".into(),
+        "AC 13".into(),
+        "".into(),
+        spell_resource_line(app, theme),
+    ];
     render_pane(
         frame,
         area,
@@ -448,12 +595,23 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
 fn render_quest_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Quest;
-
+    let text = if app.screen == Screen::Creation {
+        let problems = app.creation.problems();
+        let mut lines = vec![format!("\n{} steps left", problems.len())];
+        lines.extend(
+            problems
+                .into_iter()
+                .map(|problem| format!("- {}", problem.message)),
+        );
+        lines.join("\n")
+    } else {
+        "\n- Attend orientation\n- Meet your mentor\n- Explore the grounds".to_owned()
+    };
     render_pane(
         frame,
         area,
         "Quests",
-        "\n- Attend orientation\n- Meet your mentor\n- Explore the grounds",
+        text,
         theme,
         focused,
         app.scroll.quest,
@@ -464,16 +622,12 @@ fn render_quest_panel(frame: &mut Frame, area: Rect, app: &App) {
 fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Log;
-
-    render_pane(
-        frame,
-        area,
-        "Log",
-        "\nStoryforge is awake.",
-        theme,
-        focused,
-        app.scroll.log,
-    );
+    let text = if app.screen == Screen::Creation {
+        app.creation_log.join("\n")
+    } else {
+        "\nStoryforge is awake.".to_owned()
+    };
+    render_pane(frame, area, "Log", text, theme, focused, app.scroll.log);
 }
 
 /// Renders one compact tab based on the current selection.

@@ -348,6 +348,9 @@ pub enum CreationCommand {
 
     /// Attempt to finish character creation.
     Confirm,
+
+    /// Confirm the reviewed draft and create the player character.
+    ConfirmCharacter,
 }
 
 /// A change that occurred during character creation.
@@ -449,6 +452,9 @@ pub enum CreationEvent {
     /// The draft passed final validation.
     CreationConfirmed,
 
+    /// A reviewed character was created and the prologue is complete.
+    CharacterCreated,
+
     /// A command could not be processed.
     CreationRejected {
         /// Human-readable reason.
@@ -533,6 +539,11 @@ pub fn handle_creation_command(
         }
 
         CreationCommand::ChooseCompanion { companion } => {
+            if !creation.inspected_companions.contains(companion) {
+                return vec![CreationEvent::CreationRejected {
+                    reason: "Inspect a companion before adopting it.".to_owned(),
+                }];
+            }
             vec![CreationEvent::CompanionChosen {
                 companion: companion.clone(),
             }]
@@ -594,7 +605,7 @@ pub fn handle_creation_command(
             }],
         },
 
-        CreationCommand::Confirm => {
+        CreationCommand::Confirm | CreationCommand::ConfirmCharacter => {
             if creation.stage != CreationStage::Review {
                 return vec![CreationEvent::CreationRejected {
                     reason: "Character can only be confirmed from the review stage.".to_owned(),
@@ -602,7 +613,11 @@ pub fn handle_creation_command(
             }
             let problems = creation.problems();
             if problems.is_empty() {
-                vec![CreationEvent::CreationConfirmed]
+                vec![if matches!(command, CreationCommand::ConfirmCharacter) {
+                    CreationEvent::CharacterCreated
+                } else {
+                    CreationEvent::CreationConfirmed
+                }]
             } else {
                 vec![CreationEvent::CreationRejected {
                     reason: format!("{} required choices are still missing.", problems.len()),
@@ -664,7 +679,9 @@ pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[Creat
             CreationEvent::StageAdvanced { stage } | CreationEvent::StageReverted { stage } => {
                 state.stage = *stage;
             }
-            CreationEvent::CreationConfirmed => state.stage = CreationStage::Complete,
+            CreationEvent::CreationConfirmed | CreationEvent::CharacterCreated => {
+                state.stage = CreationStage::Complete;
+            }
             CreationEvent::CreationRejected { .. } => {}
         }
     }
@@ -883,6 +900,9 @@ mod tests {
         });
         engine.dispatch(CreationCommand::ChooseEquipmentPackage {
             package: id("equipment.scholar"),
+        });
+        engine.dispatch(CreationCommand::InspectCompanion {
+            companion: id("companion.owl"),
         });
         engine.dispatch(CreationCommand::ChooseCompanion {
             companion: id("companion.owl"),

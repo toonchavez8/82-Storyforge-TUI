@@ -63,7 +63,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('j') => Self::FocusNext,
             KeyCode::Char('k') => Self::FocusPrevious,
 
-            // i key to toggle inventory sidebar
+            // i key toggles inventory normally and the creation details drawer during setup.
             KeyCode::Char('i') => Self::ToggleInventory,
 
             // t key to cycle to the next color theme

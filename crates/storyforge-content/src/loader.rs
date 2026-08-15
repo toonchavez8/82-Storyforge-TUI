@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{CampaignManifest, ContentError, SceneDefinition};
+use crate::{CampaignManifest, ContentError, CreationCatalog, SceneDefinition};
 
 /// Represents a campaign after it has been loaded into memory.
 ///
@@ -20,6 +20,9 @@ pub struct LoadedCampaign {
 
     /// Every scene discovered inside the campaign's `scenes` directory.
     pub scenes: Vec<SceneDefinition>,
+
+    /// Data-driven choices used by the character-creation prologue.
+    pub creation: CreationCatalog,
 }
 
 impl LoadedCampaign {
@@ -90,10 +93,22 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         .map(|path| load_scene(path))
         .collect::<Result<Vec<_>, _>>()?;
 
+    let creation_path = root.join("creation.ron");
+    let creation_text =
+        fs::read_to_string(&creation_path).map_err(|source| ContentError::Read {
+            path: creation_path.clone(),
+            source,
+        })?;
+    let creation = ron::from_str(&creation_text).map_err(|source| ContentError::Scene {
+        path: creation_path,
+        source: Box::new(source),
+    })?;
+
     Ok(LoadedCampaign {
         root: root.to_path_buf(),
         manifest,
         scenes,
+        creation,
     })
 }
 
