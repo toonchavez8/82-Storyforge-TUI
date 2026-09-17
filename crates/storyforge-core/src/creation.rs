@@ -375,6 +375,12 @@ pub enum CreationCommand {
         name: String,
     },
 
+    /// Updates the name editor without committing the identity step.
+    EditName {
+        /// Current contents of the name editor.
+        name: String,
+    },
+
     /// Remove the last character from the name field.
     ClearName,
 
@@ -668,7 +674,7 @@ pub fn handle_creation_command(
             if creation.stage != CreationStage::Identity {
                 return rejected("Name can only be edited during identity.");
             }
-            let trimmed = name.trim();
+            let trimmed = normalize_name(name, false);
             if trimmed.is_empty() {
                 return vec![CreationEvent::CreationRejected {
                     reason: "Name cannot be empty.".to_owned(),
@@ -679,9 +685,18 @@ pub fn handle_creation_command(
                     reason: "Name must be 32 characters or fewer.".to_owned(),
                 }];
             }
-            vec![CreationEvent::NameSet {
-                name: trimmed.to_owned(),
-            }]
+            vec![CreationEvent::NameSet { name: trimmed }]
+        }
+
+        CreationCommand::EditName { name } => {
+            if creation.stage != CreationStage::Identity {
+                return rejected("Name can only be edited during identity.");
+            }
+            let normalized = normalize_name(name, true);
+            if normalized.chars().count() > 32 {
+                return rejected("Name must be 32 characters or fewer.");
+            }
+            vec![CreationEvent::NameSet { name: normalized }]
         }
 
         CreationCommand::ClearName => {
@@ -1060,6 +1075,29 @@ fn rejected(reason: impl Into<String>) -> Vec<CreationEvent> {
     vec![CreationEvent::CreationRejected {
         reason: reason.into(),
     }]
+}
+
+/// Normalizes display names while retaining one trailing space for live editing.
+fn normalize_name(input: &str, allow_trailing_space: bool) -> String {
+    let has_trailing_space = input.chars().last().is_some_and(char::is_whitespace);
+    let mut name = input
+        .split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            let Some(first) = chars.next() else {
+                return String::new();
+            };
+            first
+                .to_uppercase()
+                .chain(chars.flat_map(char::to_lowercase))
+                .collect()
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    if allow_trailing_space && has_trailing_space && !name.is_empty() {
+        name.push(' ');
+    }
+    name
 }
 
 /// Rejects a command that belongs to a different creation stage.
@@ -1503,6 +1541,22 @@ mod tests {
             }]
         );
         assert_eq!(engine.state().draft.name, "Iren");
+    }
+
+    #[test]
+    fn editing_name_preserves_spaces_and_capitalizes_each_word() {
+        let mut engine = CreationEngine::new(0);
+
+        engine.dispatch(CreationCommand::EditName {
+            name: "mara   vale ".to_owned(),
+        });
+
+        assert_eq!(engine.state().draft.name, "Mara Vale ");
+
+        engine.dispatch(CreationCommand::SetName {
+            name: engine.state().draft.name.clone(),
+        });
+        assert_eq!(engine.state().draft.name, "Mara Vale");
     }
 
     #[test]

@@ -1,6 +1,9 @@
 use std::{
-    fs, io,
+    fs,
+    fs::OpenOptions,
+    io::{self, Write},
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use color_eyre::Result;
@@ -25,6 +28,9 @@ use storyforge_core::{
 /// This is a UI constant, not gameplay state. It will eventually be computed
 /// from the rendered inventory panel width.
 const INVENTORY_COLUMNS: usize = 2;
+
+/// Current on-disk save schema.
+const SAVE_SCHEMA_VERSION: u32 = 1;
 
 /// Holds scroll offsets for each focusable text panel.
 ///
@@ -167,12 +173,36 @@ pub struct App {
     pub(crate) ability_pool_selected: usize,
 }
 
-/// The small save envelope used by the TUI until the full save system lands.
+/// Versioned metadata surrounding the save payload.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct SaveFile {
+struct SaveEnvelope {
+    schema_version: u32,
+    campaign_id: String,
+    payload: SavePayload,
+}
+
+/// State persisted by the current vertical slice.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavePayload {
     creation: CharacterCreationState,
     game: GameState,
     creation_log: Vec<String>,
+}
+
+/// The unversioned envelope written by the previous Phase 1 implementation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LegacySaveFile {
+    creation: CharacterCreationState,
+    game: GameState,
+    creation_log: Vec<String>,
+}
+
+/// Result of loading a save, including recovery and migration information.
+#[derive(Debug)]
+struct LoadedSave {
+    envelope: Option<SaveEnvelope>,
+    notice: Option<String>,
+    needs_rewrite: bool,
 }
 
 /// Owned ID lists used to construct the borrowed core catalog at dispatch time.
@@ -210,15 +240,176 @@ fn save_path(campaign: &LoadedCampaign) -> PathBuf {
     campaign.root.join(".storyforge-save.ron")
 }
 
-/// Loads a completed character save when one exists.
-fn load_save(campaign: &LoadedCampaign) -> Result<Option<SaveFile>> {
-    let path = save_path(campaign);
-    if !path.exists() {
-        return Ok(None);
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_file_name(".storyforge-save.ron.bak")
+}
+
+fn temp_path(path: &Path) -> PathBuf {
+    path.with_file_name(".storyforge-save.ron.tmp")
+}
+
+/// Converts the old unversioned Phase 1 file into the current envelope.
+fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
+    if let Ok(envelope) = ron::from_str::<SaveEnvelope>(text) {
+        if envelope.schema_version != SAVE_SCHEMA_VERSION {
+            return Err(color_eyre::eyre::eyre!(
+                "unsupported save schema {}",
+                envelope.schema_version
+            ));
+        }
+        if envelope.campaign_id != campaign_id {
+            return Err(color_eyre::eyre::eyre!(
+                "save belongs to campaign `{}`",
+                envelope.campaign_id
+            ));
+        }
+        return Ok((envelope, false));
     }
-    let text = fs::read_to_string(&path)?;
-    let save = ron::from_str(&text)?;
-    Ok(Some(save))
+
+    let legacy = ron::from_str::<LegacySaveFile>(text)?;
+    Ok((
+        SaveEnvelope {
+            schema_version: SAVE_SCHEMA_VERSION,
+            campaign_id: campaign_id.to_owned(),
+            payload: SavePayload {
+                creation: legacy.creation,
+                game: legacy.game,
+                creation_log: legacy.creation_log,
+            },
+        },
+        true,
+    ))
+}
+
+fn read_save(path: &Path, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
+    let text = fs::read_to_string(path)?;
+    decode_save(&text, campaign_id)
+}
+
+fn recovery_path(path: &Path) -> PathBuf {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let file_name = path.file_name().map_or_else(
+        || "save".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    path.with_file_name(format!("{file_name}.corrupt-{timestamp}"))
+}
+
+fn archive_save(path: &Path) -> Option<PathBuf> {
+    if !path.exists() {
+        return None;
+    }
+    let archived = recovery_path(path);
+    fs::rename(path, &archived).ok().map(|()| archived)
+}
+
+/// Loads a save, migrating legacy data and recovering from a bad primary file.
+fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
+    let path = save_path(campaign);
+    let backup = backup_path(&path);
+    let campaign_id = campaign.manifest.id.clone();
+
+    if path.exists() {
+        match read_save(&path, &campaign_id) {
+            Ok((envelope, migrated)) => {
+                return Ok(LoadedSave {
+                    envelope: Some(envelope),
+                    notice: None,
+                    needs_rewrite: migrated,
+                });
+            }
+            Err(primary_error) if backup.exists() => {
+                if let Ok((envelope, _)) = read_save(&backup, &campaign_id) {
+                    fs::copy(&backup, &path)?;
+                    return Ok(LoadedSave {
+                        envelope: Some(envelope),
+                        notice: Some(format!(
+                            "Primary save was damaged; restored the backup ({primary_error})."
+                        )),
+                        needs_rewrite: true,
+                    });
+                }
+                let archived = archive_save(&path);
+                let _ = archive_save(&backup);
+                return Ok(LoadedSave {
+                    envelope: None,
+                    notice: Some(format!(
+                        "Save and backup were unreadable; the primary was moved to {} ({primary_error}).",
+                        archived.map_or_else(
+                            || "recovery storage".to_owned(),
+                            |path| path.display().to_string()
+                        )
+                    )),
+                    needs_rewrite: false,
+                });
+            }
+            Err(primary_error) => {
+                let archived = archive_save(&path);
+                return Ok(LoadedSave {
+                    envelope: None,
+                    notice: Some(format!(
+                        "Save could not be read and was moved to {} ({primary_error}).",
+                        archived.map_or_else(
+                            || "recovery storage".to_owned(),
+                            |path| path.display().to_string()
+                        )
+                    )),
+                    needs_rewrite: false,
+                });
+            }
+        }
+    }
+
+    if backup.exists() {
+        if let Ok((envelope, _)) = read_save(&backup, &campaign_id) {
+            fs::copy(&backup, &path)?;
+            return Ok(LoadedSave {
+                envelope: Some(envelope),
+                notice: Some("Primary save was missing; restored the backup.".to_owned()),
+                needs_rewrite: true,
+            });
+        }
+        let _ = archive_save(&backup);
+    }
+
+    Ok(LoadedSave {
+        envelope: None,
+        notice: None,
+        needs_rewrite: false,
+    })
+}
+
+/// Writes a save through a temporary file and retains the previous file as a backup.
+fn atomic_write(path: &Path, text: &str) -> io::Result<()> {
+    let temporary = temp_path(path);
+    let backup = backup_path(path);
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(&temporary)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+
+    if path.exists() {
+        if backup.exists() {
+            fs::remove_file(&backup)?;
+        }
+        fs::copy(path, &backup)?;
+        fs::remove_file(path)?;
+    }
+
+    if let Err(error) = fs::rename(&temporary, path) {
+        if backup.exists() && !path.exists() {
+            let _ = fs::copy(&backup, path);
+        }
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Top-level screens the player can navigate between.
@@ -360,37 +551,46 @@ impl App {
             ));
         }
 
-        let save = load_save(&campaign)?;
+        let LoadedSave {
+            envelope: save,
+            notice,
+            needs_rewrite,
+        } = load_save(&campaign)?;
         let state = save.as_ref().map_or_else(
             || GameState::new(campaign.manifest.entry_scene.clone()),
-            |save| save.game.clone(),
+            |save| save.payload.game.clone(),
         );
         let has_character = save
             .as_ref()
-            .and_then(|save| save.game.player_character.as_ref())
+            .and_then(|save| save.payload.game.player_character.as_ref())
             .is_some();
 
-        Ok(Self {
+        let app = Self {
             engine: GameEngine::new(state, 42),
             campaign: Some(campaign),
             creation: save
                 .as_ref()
                 .map_or_else(CharacterCreationState::new_random, |save| {
-                    save.creation.clone()
+                    save.payload.creation.clone()
                 }),
             creation_log: save
                 .as_ref()
-                .map_or_else(Vec::new, |save| save.creation_log.clone()),
+                .map_or_else(Vec::new, |save| save.payload.creation_log.clone()),
             character: save
                 .as_ref()
-                .and_then(|save| save.game.player_character.clone()),
+                .and_then(|save| save.payload.game.player_character.clone()),
+            creation_message: notice,
             screen: if has_character {
                 Screen::Story
             } else {
                 Screen::Creation
             },
             ..Self::default()
-        })
+        };
+        if needs_rewrite {
+            app.persist_save()?;
+        }
+        Ok(app)
     }
 
     /// Writes the completed character and creation state for the next launch.
@@ -398,16 +598,17 @@ impl App {
         let Some(campaign) = &self.campaign else {
             return Ok(());
         };
-        if self.engine.state().player_character.is_none() {
-            return Ok(());
-        }
-        let save = SaveFile {
-            creation: self.creation.clone(),
-            game: self.engine.state().clone(),
-            creation_log: self.creation_log.clone(),
+        let save = SaveEnvelope {
+            schema_version: SAVE_SCHEMA_VERSION,
+            campaign_id: campaign.manifest.id.clone(),
+            payload: SavePayload {
+                creation: self.creation.clone(),
+                game: self.engine.state().clone(),
+                creation_log: self.creation_log.clone(),
+            },
         };
         let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())?;
-        fs::write(save_path(campaign), text)?;
+        atomic_write(&save_path(campaign), &text)?;
         Ok(())
     }
 
@@ -472,7 +673,7 @@ impl App {
                         if self.creation.draft.name.chars().count() < 32 {
                             let mut name = self.creation.draft.name.clone();
                             name.push(character);
-                            self.dispatch_creation(CreationCommand::SetName { name });
+                            self.dispatch_creation(CreationCommand::EditName { name });
                         }
                         return;
                     }
@@ -485,7 +686,7 @@ impl App {
                             if name.is_empty() {
                                 self.dispatch_creation(CreationCommand::ClearName);
                             } else {
-                                self.dispatch_creation(CreationCommand::SetName { name });
+                                self.dispatch_creation(CreationCommand::EditName { name });
                             }
                         }
                         return;
@@ -1361,11 +1562,19 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use storyforge_core::{ContentId, GameState};
 
-    use super::{App, Focus, Screen};
+    use super::{
+        App, CharacterCreationState, Focus, LegacySaveFile, SAVE_SCHEMA_VERSION, Screen,
+        archive_save, atomic_write, backup_path, decode_save, temp_path,
+    };
     use crate::theme::{Theme, ThemeId};
 
     #[test]
@@ -1400,6 +1609,7 @@ mod tests {
         let pack = manifest_dir.join("../../campaigns/academy-demo");
         let mut app = App::load_pack(&pack).expect("demo campaign should load");
         app.creation.stage = storyforge_core::CreationStage::WandShop;
+        app.creation.wand_candidates.clear();
 
         let options = app.creation_options();
 
@@ -1454,9 +1664,7 @@ mod tests {
 
     #[test]
     fn creation_confirmation_moves_focus_to_actions() {
-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let pack = manifest_dir.join("../../campaigns/academy-demo");
-        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        let mut app = App::default();
         app.creation.draft.name = "Aster".to_owned();
         app.creation.draft.pronouns = "they/them".to_owned();
         app.update(crate::action::UiAction::Confirm);
@@ -1486,6 +1694,68 @@ mod tests {
         app.update(crate::action::UiAction::ToggleInventory);
         assert!(!app.character_open);
         assert!(app.inventory_open);
+    }
+
+    fn temporary_save_dir() -> PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("test clock should be after the epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("storyforge-save-test-{nonce}"));
+        fs::create_dir_all(&path).expect("test save directory should be creatable");
+        path
+    }
+
+    #[test]
+    fn atomic_save_keeps_the_previous_revision_as_a_backup() {
+        let directory = temporary_save_dir();
+        let path = directory.join(".storyforge-save.ron");
+
+        atomic_write(&path, "first").expect("first save should write");
+        atomic_write(&path, "second").expect("second save should write");
+
+        assert_eq!(
+            fs::read_to_string(&path).expect("save should exist"),
+            "second"
+        );
+        assert_eq!(
+            fs::read_to_string(backup_path(&path)).expect("backup should exist"),
+            "first"
+        );
+        assert!(!temp_path(&path).exists());
+        fs::remove_dir_all(directory).expect("test save directory should be removable");
+    }
+
+    #[test]
+    fn legacy_save_decodes_into_the_versioned_envelope() {
+        let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
+        let legacy = LegacySaveFile {
+            creation: CharacterCreationState::new(7),
+            game: GameState::new(scene),
+            creation_log: vec!["A name settles onto the page.".to_owned()],
+        };
+        let text = ron::ser::to_string(&legacy).expect("legacy save should serialize");
+
+        let (envelope, migrated) =
+            decode_save(&text, "academy-demo").expect("legacy save should migrate");
+
+        assert!(migrated);
+        assert_eq!(envelope.schema_version, SAVE_SCHEMA_VERSION);
+        assert_eq!(envelope.campaign_id, "academy-demo");
+        assert_eq!(envelope.payload.creation.candidate_seed, 7);
+    }
+
+    #[test]
+    fn corrupt_save_can_be_archived_without_blocking_a_new_game() {
+        let directory = temporary_save_dir();
+        let path = directory.join(".storyforge-save.ron");
+        fs::write(&path, "not RON").expect("corrupt save should be writable");
+
+        let archived = archive_save(&path).expect("corrupt save should be archived");
+
+        assert!(!path.exists());
+        assert!(archived.exists());
+        fs::remove_dir_all(directory).expect("test save directory should be removable");
     }
 
     #[test]

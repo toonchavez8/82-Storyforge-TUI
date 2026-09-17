@@ -30,6 +30,14 @@ pub struct GameState {
 
     /// Finished player character installed after creation confirmation.
     pub player_character: Option<PlayerCharacter>,
+
+    /// Seed used by the gameplay random stream.
+    #[serde(default)]
+    pub rng_seed: u64,
+
+    /// Number of random values already consumed from the gameplay stream.
+    #[serde(default)]
+    pub rng_counter: u64,
 }
 
 impl GameState {
@@ -64,6 +72,8 @@ impl GameState {
             event_log: Vec::new(),
 
             player_character: None,
+            rng_seed: 0,
+            rng_counter: 0,
         }
     }
 }

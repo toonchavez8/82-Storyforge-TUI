@@ -43,9 +43,12 @@ Status: Phase 0 and Phase 1 in progress.
 
 ## Phase 2: save, load, and migrations
 
-- [ ] Add atomic saves, backups, slot validation, fingerprints, and recovery.
-- [ ] Save creation drafts, characters, RNG state, world state, and active modes.
-- [ ] Add migration fixtures and temporary-directory tests.
+- [x] Add atomic saves, backups, and corrupt-save recovery.
+- [x] Save incomplete creation drafts, completed characters, current game state,
+  and the gameplay RNG seed/cursor.
+- [x] Add the first legacy migration and temporary-directory tests.
+- [ ] Add slot validation, fingerprints, and future world, quest, social,
+  inventory, and combat aggregates as those systems become real state.
 
 ## Phase 3: scenes and visible checks
 

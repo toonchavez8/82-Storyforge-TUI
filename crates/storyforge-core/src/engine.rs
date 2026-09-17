@@ -35,11 +35,18 @@ impl GameEngine {
     ///
     /// A new engine with a default game state and a deterministic RNG.
     #[must_use]
-    pub fn new(state: GameState, seed: u64) -> Self {
-        Self {
-            state,
-            rng: ChaCha8Rng::seed_from_u64(seed),
+    pub fn new(mut state: GameState, seed: u64) -> Self {
+        let seed = if state.rng_seed == 0 {
+            state.rng_seed = seed;
+            seed
+        } else {
+            state.rng_seed
+        };
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        for _ in 0..state.rng_counter {
+            let _ = rng.next_u32();
         }
+        Self { state, rng }
     }
 
     /// Returns an immutable reference to the current game state.
@@ -83,6 +90,7 @@ impl GameEngine {
     /// `GameEngine` was created, making gameplay reproducible in tests.
     #[must_use]
     pub fn next_random_u32(&mut self) -> u32 {
+        self.state.rng_counter = self.state.rng_counter.saturating_add(1);
         self.rng.next_u32()
     }
 }
@@ -221,6 +229,20 @@ mod tests {
                 if reason == "the active scene has no choices"
         ));
         assert_eq!(engine.state().selected_choice, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn loading_state_resumes_the_random_stream() -> Result<(), crate::IdError> {
+        let mut original = engine()?;
+        let first = original.next_random_u32();
+        let saved_state = original.state().clone();
+        let expected_next = original.next_random_u32();
+
+        let mut resumed = GameEngine::new(saved_state, 999);
+
+        assert_ne!(first, expected_next);
+        assert_eq!(resumed.next_random_u32(), expected_next);
         Ok(())
     }
 }
