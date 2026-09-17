@@ -3,9 +3,9 @@ use std::fmt::Write as _;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Style,
+    style::{Color, Style},
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
 };
 
 use storyforge_core::{Ability, AbilityScores, CreationStage, GameEvent};
@@ -86,11 +86,94 @@ fn render_standard(frame: &mut Frame, app: &App) {
     render_footer(frame, footer_area, app);
 }
 
-/// Reserved hook for future modal overlays.
-///
-/// Kept as a no-op so the main `render` dispatch does not need to change when
-/// overlays are added.
-fn render_overlay(_frame: &mut Frame, _app: &App) {}
+/// Draws the dice tray above the character panel without changing dashboard layout.
+fn render_overlay(frame: &mut Frame, app: &App) {
+    if !app.dice_tray.open {
+        return;
+    }
+    let area = frame.area();
+    let width = area.width.clamp(4, 48);
+    let height = area.height.saturating_sub(4).clamp(4, 20);
+    let center_x = area.x.saturating_add(area.width.saturating_mul(3) / 8);
+    let max_x = area.x.saturating_add(area.width.saturating_sub(width));
+    let x = center_x.saturating_sub(width / 2).min(max_x);
+    let y = area
+        .y
+        .saturating_add(area.height.saturating_sub(height) / 2);
+    let tray_area = Rect::new(x, y, width, height);
+
+    frame.render_widget(Clear, tray_area);
+    render_dice_tray(frame, tray_area, app);
+}
+
+/// Renders the animated reveal followed by the retained, scrollable roll log.
+fn render_dice_tray(frame: &mut Frame, area: Rect, app: &App) {
+    let background = Color::Rgb(25, 18, 38);
+    let foreground = Color::Rgb(255, 211, 112);
+    let accent = Color::Rgb(255, 105, 145);
+    let mut lines = vec![String::new(), "LIVE ROLL SURFACE".to_owned()];
+
+    if let Some((roll, phase)) = app.dice_tray.animation() {
+        lines.push(format!("Rolling: {}", roll.notation()));
+        lines.extend(animated_dice_lines(roll, phase));
+        lines.push(format!("Modifier: {:+}", roll.request.modifier));
+        lines.push(format!("TOTAL: {}", roll.total));
+        lines.push(roll.summary());
+    } else {
+        lines.push("No roll in motion.".to_owned());
+    }
+    lines.extend([String::new(), "ROLL HISTORY".to_owned()]);
+    if app.dice_tray.history.is_empty() {
+        lines.push("No dice have been rolled yet.".to_owned());
+    } else {
+        lines.extend(
+            app.dice_tray
+                .history
+                .iter()
+                .rev()
+                .map(storyforge_core::DiceRoll::summary),
+        );
+    }
+    lines.extend([String::new(), "[v] close  [Up/Down] scroll".to_owned()]);
+
+    let block = Block::default()
+        .title(" DICE TRAY ")
+        .borders(Borders::ALL)
+        .border_type(BorderType::Double)
+        .border_style(Style::default().fg(accent))
+        .style(Style::default().fg(foreground).bg(background));
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .style(Style::default().fg(foreground).bg(background))
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.dice_tray.scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
+/// Produces a small ASCII die for every die in the active result.
+fn animated_dice_lines(roll: &storyforge_core::DiceRoll, phase: u8) -> Vec<String> {
+    let values = roll
+        .dice
+        .iter()
+        .enumerate()
+        .map(|(index, die)| {
+            let value = if phase >= 6 {
+                die.value
+            } else {
+                let step = u16::from(phase) + u16::try_from(index * 3).unwrap_or_default();
+                u8::try_from(step % u16::from(die.sides) + 1).unwrap_or(1)
+            };
+            format!("| {value:>3} |")
+        })
+        .collect::<Vec<_>>();
+    let top = values
+        .iter()
+        .map(|_| "+-----+")
+        .collect::<Vec<_>>()
+        .join(" ");
+    let middle = values.join(" ");
+    vec![top.clone(), middle, top]
+}
 
 /// Resolves the long description for the row currently under the creation cursor.
 fn creation_detail(app: &App) -> String {
@@ -140,6 +223,8 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled(" screens  ", Style::default().fg(theme.muted)),
         Span::styled("i", Style::default().fg(theme.focus)),
         Span::styled(" inv  ", Style::default().fg(theme.muted)),
+        Span::styled("v", Style::default().fg(theme.focus)),
+        Span::styled(" dice  ", Style::default().fg(theme.muted)),
         Span::styled("j/k", Style::default().fg(theme.focus)),
         Span::styled(" focus  ", Style::default().fg(theme.muted)),
         Span::styled("t", Style::default().fg(theme.focus)),
@@ -653,7 +738,17 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
             for (index, choice) in app.visible_choices().iter().enumerate() {
                 let marker = if index == selected { ">" } else { " " };
                 let check = choice.check.as_ref().map_or(String::new(), |check| {
-                    format!(" [{} DC {}]", ability_title(check.ability), check.dc)
+                    let mode = match check.mode {
+                        storyforge_core::RollMode::Normal => "",
+                        storyforge_core::RollMode::Advantage => " ADV",
+                        storyforge_core::RollMode::Disadvantage => " DIS",
+                    };
+                    format!(
+                        " [{} DC {}{}]",
+                        ability_title(check.ability),
+                        check.dc,
+                        mode
+                    )
                 });
                 let status = if choice.disabled {
                     " (unavailable)"

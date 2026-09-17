@@ -1,0 +1,125 @@
+use std::collections::VecDeque;
+
+use storyforge_core::DiceRoll;
+
+/// Maximum number of resolved rolls retained in the visible tray history.
+const MAX_ROLL_HISTORY: usize = 64;
+
+/// Transient UI state for the dice tray overlay.
+#[derive(Debug, Default)]
+pub(crate) struct DiceTray {
+    /// Whether the overlay is visible.
+    pub(crate) open: bool,
+    /// Every roll recorded during this save session.
+    pub(crate) history: Vec<DiceRoll>,
+    /// Current roll animation, if one is still playing.
+    animation: Option<DiceAnimation>,
+    queue: VecDeque<DiceRoll>,
+    /// Scroll position for the retained roll history.
+    pub(crate) scroll: u16,
+}
+
+#[derive(Debug)]
+struct DiceAnimation {
+    roll: DiceRoll,
+    ticks: u8,
+}
+
+impl DiceTray {
+    /// Records a resolved roll and starts its short reveal animation.
+    pub(crate) fn record(&mut self, roll: DiceRoll) {
+        self.history.push(roll.clone());
+        if self.history.len() > MAX_ROLL_HISTORY {
+            self.history.remove(0);
+        }
+        if self.animation.is_some() {
+            self.queue.push_back(roll);
+        } else {
+            self.animation = Some(DiceAnimation { roll, ticks: 0 });
+        }
+        self.scroll = 0;
+    }
+
+    /// Advances the animation by one timer tick.
+    pub(crate) fn tick(&mut self) {
+        let Some(animation) = &mut self.animation else {
+            return;
+        };
+        if animation.ticks >= 7 {
+            self.animation = self
+                .queue
+                .pop_front()
+                .map(|roll| DiceAnimation { roll, ticks: 0 });
+        } else {
+            animation.ticks += 1;
+        }
+    }
+
+    /// Returns the active reveal and its deterministic animation phase.
+    #[must_use]
+    pub(crate) fn animation(&self) -> Option<(&DiceRoll, u8)> {
+        self.animation
+            .as_ref()
+            .map(|animation| (&animation.roll, animation.ticks))
+    }
+
+    /// Moves the retained history toward older rolls.
+    pub(crate) fn scroll_up(&mut self) {
+        self.scroll = self.scroll.saturating_add(1);
+    }
+
+    /// Moves the retained history toward newer rolls.
+    pub(crate) fn scroll_down(&mut self) {
+        self.scroll = self.scroll.saturating_sub(1);
+    }
+
+    /// Restores persisted history without replaying an animation.
+    pub(crate) fn restore_history(&mut self, history: Vec<DiceRoll>) {
+        self.history = history;
+        self.animation = None;
+        self.queue.clear();
+        if self.history.len() > MAX_ROLL_HISTORY {
+            let start = self.history.len() - MAX_ROLL_HISTORY;
+            self.history.drain(..start);
+        }
+        self.scroll = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use storyforge_core::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, RolledDie};
+
+    use super::DiceTray;
+
+    fn roll() -> storyforge_core::DiceRoll {
+        DiceRoll {
+            request: DiceRollRequest {
+                label: "test".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 6 }],
+                modifier: 2,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            },
+            dice: vec![RolledDie {
+                sides: 6,
+                value: 4,
+                kept: true,
+            }],
+            total: 6,
+        }
+    }
+
+    #[test]
+    fn recording_roll_starts_then_finishes_animation() {
+        let mut tray = DiceTray::default();
+        tray.record(roll());
+        assert!(tray.animation().is_some());
+        for _ in 0..8 {
+            tray.tick();
+        }
+        assert!(tray.animation().is_none());
+        assert_eq!(tray.history.len(), 1);
+    }
+}

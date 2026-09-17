@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{AbilityCheckDefinition, PlayerCharacter, SceneCondition, SceneEffect};
+use crate::{
+    AbilityCheckDefinition, DiceRollRequest, PlayerCharacter, SceneCondition, SceneEffect,
+};
 
 /// A player action that requests the game state to change.
 ///
@@ -44,6 +46,12 @@ pub enum GameCommand {
     ChooseSceneChoice {
         /// Choice payload supplied by the validated content pack.
         choice: Box<SceneChoiceSelection>,
+    },
+
+    /// Rolls a generic dice request through the authoritative gameplay stream.
+    RollDice {
+        /// Dice expression and modifier to resolve.
+        request: Box<DiceRollRequest>,
     },
 }
 

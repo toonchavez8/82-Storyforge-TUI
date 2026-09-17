@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Ability, ContentId, PlayerCharacter};
+use crate::{Ability, ContentId, DiceRoll, PlayerCharacter, RollMode};
 
 /// Represents the current state of an active game session.
 ///
@@ -153,14 +153,17 @@ pub enum GameEvent {
         ability: Ability,
         /// Difficulty class.
         dc: u8,
-        /// Raw d20 result.
+        /// Selected d20 face retained for compatibility with earlier save logs.
         roll: u8,
-        /// Ability modifier used.
+        /// Combined ability and check modifier.
         modifier: i8,
-        /// Total after modifiers.
+        /// Final check total.
         total: i16,
         /// Whether the check met the DC.
         success: bool,
+        /// Complete d20 dice result for the tray.
+        #[serde(default)]
+        dice: Option<Box<DiceRoll>>,
     },
 
     /// The active scene changed after a resolved choice.
@@ -169,6 +172,12 @@ pub enum GameEvent {
         from: ContentId,
         /// New scene.
         to: ContentId,
+    },
+
+    /// A generic dice request resolved through the gameplay stream.
+    DiceRolled {
+        /// Complete dice result for the tray and replay log.
+        roll: Box<DiceRoll>,
     },
 }
 
@@ -210,6 +219,12 @@ pub struct AbilityCheckDefinition {
     pub ability: Ability,
     /// Difficulty class.
     pub dc: u8,
+    /// Advantage or disadvantage applied to the d20.
+    #[serde(default)]
+    pub mode: RollMode,
+    /// Additional check modifier before the DC comparison.
+    #[serde(default)]
+    pub modifier: i16,
     /// Scene entered on success.
     pub success_target: Option<ContentId>,
     /// Scene entered on failure.
@@ -223,11 +238,14 @@ pub struct CheckResult {
     pub ability: Ability,
     /// Difficulty class.
     pub dc: u8,
-    /// Raw d20 result.
+    /// Complete d20 dice result.
+    #[serde(default)]
+    pub dice: Option<DiceRoll>,
+    /// Selected d20 face retained for compatibility with earlier save logs.
     pub roll: u8,
-    /// Ability modifier used.
+    /// Combined ability and check modifier.
     pub modifier: i8,
-    /// Final total.
+    /// Final check total.
     pub total: i16,
     /// Whether the check succeeded.
     pub success: bool,

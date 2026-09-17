@@ -2,12 +2,13 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use rand::{Rng, RngCore, SeedableRng};
+use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
-    Ability, AbilityScores, CastingStyle, CharacterError, ContentId, PlayerCharacter,
-    SpellSlotState, SpellcastingState, ability_modifier,
+    Ability, AbilityScores, CastingStyle, CharacterError, ContentId, DiceGroup, DiceRoll,
+    DiceRollRequest, PlayerCharacter, RollMode, SpellSlotState, SpellcastingState,
+    ability_modifier, roll_dice,
 };
 
 /// Stages of the character creation prologue.
@@ -548,6 +549,12 @@ pub enum CreationEvent {
         method: AbilityGenerationMethod,
     },
 
+    /// A complete dice result emitted before its creation consequence.
+    DiceRolled {
+        /// Every face and modifier shown in the dice tray.
+        roll: Box<DiceRoll>,
+    },
+
     /// Digital scores were generated.
     AbilityScoresRolled {
         /// Six generated scores.
@@ -779,17 +786,35 @@ pub fn handle_creation_command(
             let mut rng = ChaCha8Rng::seed_from_u64(
                 creation.candidate_seed.wrapping_add(creation.roll_nonce),
             );
-            let scores = (0..6)
-                .map(|_| {
-                    let mut dice = [0_u8; 4];
-                    for die in &mut dice {
-                        *die = rng.random_range(1..=6);
-                    }
-                    dice.sort_unstable();
-                    dice[1..].iter().sum()
-                })
+            let mut rolls = Vec::with_capacity(6);
+            for index in 0..6 {
+                let Some(roll) = roll_dice(
+                    &mut rng,
+                    &DiceRollRequest {
+                        label: format!("Ability score {}", index + 1),
+                        dice: vec![DiceGroup { count: 4, sides: 6 }],
+                        modifier: 0,
+                        mode: RollMode::Normal,
+                        drop_lowest: 1,
+                        drop_highest: 0,
+                    },
+                ) else {
+                    return rejected("The ability dice could not be rolled.");
+                };
+                rolls.push(roll);
+            }
+            let scores = rolls
+                .iter()
+                .map(|roll| u8::try_from(roll.total).unwrap_or_default())
                 .collect();
-            vec![CreationEvent::AbilityScoresRolled { scores }]
+            let mut events = rolls
+                .into_iter()
+                .map(|roll| CreationEvent::DiceRolled {
+                    roll: Box::new(roll),
+                })
+                .collect::<Vec<_>>();
+            events.push(CreationEvent::AbilityScoresRolled { scores });
+            events
         }
 
         CreationCommand::RerollLowScore { roll_index } => {
@@ -810,16 +835,29 @@ pub fn handle_creation_command(
                 .wrapping_add(creation.roll_nonce)
                 .wrapping_add((*roll_index as u64).wrapping_mul(0x9E37_79B9));
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            let mut dice = [0_u8; 4];
-            for die in &mut dice {
-                *die = rng.random_range(1..=6);
-            }
-            dice.sort_unstable();
-            let score = dice[1..].iter().sum();
-            vec![CreationEvent::AbilityScoreRerolled {
-                roll_index: *roll_index,
-                score,
-            }]
+            let Some(roll) = roll_dice(
+                &mut rng,
+                &DiceRollRequest {
+                    label: format!("Ability score {} reroll", roll_index + 1),
+                    dice: vec![DiceGroup { count: 4, sides: 6 }],
+                    modifier: 0,
+                    mode: RollMode::Normal,
+                    drop_lowest: 1,
+                    drop_highest: 0,
+                },
+            ) else {
+                return rejected("The ability die could not be rerolled.");
+            };
+            let score = u8::try_from(roll.total).unwrap_or_default();
+            vec![
+                CreationEvent::DiceRolled {
+                    roll: Box::new(roll),
+                },
+                CreationEvent::AbilityScoreRerolled {
+                    roll_index: *roll_index,
+                    score,
+                },
+            ]
         }
 
         CreationCommand::AssignRolledScore {
@@ -1299,7 +1337,7 @@ pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[Creat
             CreationEvent::CreationConfirmed | CreationEvent::CharacterCreated => {
                 state.stage = CreationStage::Complete;
             }
-            CreationEvent::CreationRejected { .. } => {}
+            CreationEvent::DiceRolled { .. } | CreationEvent::CreationRejected { .. } => {}
         }
     }
 }
@@ -1663,7 +1701,10 @@ mod tests {
             handle_creation_command(&state, &CreationCommand::RerollLowScore { roll_index: 0 });
         assert!(matches!(
             reroll.as_slice(),
-            [CreationEvent::AbilityScoreRerolled { .. }]
+            [
+                CreationEvent::DiceRolled { .. },
+                CreationEvent::AbilityScoreRerolled { .. }
+            ]
         ));
 
         let rejected =

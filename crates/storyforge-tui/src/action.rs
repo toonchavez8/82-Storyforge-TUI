@@ -29,6 +29,9 @@ pub enum UiAction {
     /// Open or close the inventory sidebar.
     ToggleInventory,
 
+    /// Open or close the dice tray overlay.
+    ToggleDiceTray,
+
     /// Switch to the next color theme.
     NextTheme,
 
@@ -65,6 +68,9 @@ impl From<KeyEvent> for UiAction {
 
             // i key toggles inventory normally and the creation details drawer during setup.
             KeyCode::Char('i') => Self::ToggleInventory,
+
+            // v keeps the dice tray discoverable without colliding with movement keys.
+            KeyCode::Char('v') => Self::ToggleDiceTray,
 
             // t key to cycle to the next color theme
             KeyCode::Char('t') => Self::NextTheme,
@@ -127,6 +133,13 @@ mod tests {
         let key = KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE);
 
         assert_eq!(UiAction::from(key), UiAction::ToggleInventory);
+    }
+
+    #[test]
+    fn v_should_toggle_dice_tray() {
+        let key = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::ToggleDiceTray);
     }
 
     #[test]

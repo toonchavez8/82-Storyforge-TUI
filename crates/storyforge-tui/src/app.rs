@@ -3,7 +3,7 @@ use std::{
     fs::OpenOptions,
     io::{self, Write},
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use color_eyre::Result;
@@ -15,11 +15,12 @@ use storyforge_content::{
     validate_campaign,
 };
 
+use crate::dice_tray::DiceTray;
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
     AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, ContentId,
     CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent, CreationStage,
-    GameCommand, GameEngine, GameState, PlayerCharacter, SceneChoiceSelection,
+    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, SceneChoiceSelection,
     apply_creation_events, complete_character, handle_creation_command_with_catalog,
     scene_condition_matches,
 };
@@ -172,6 +173,9 @@ pub struct App {
 
     /// Selected generated roll while assigning digital ability scores.
     pub(crate) ability_pool_selected: usize,
+
+    /// Animated dice overlay and retained roll history.
+    pub(crate) dice_tray: DiceTray,
 }
 
 /// Versioned metadata surrounding the save payload.
@@ -188,6 +192,8 @@ struct SavePayload {
     creation: CharacterCreationState,
     game: GameState,
     creation_log: Vec<String>,
+    #[serde(default)]
+    dice_log: Vec<DiceRoll>,
 }
 
 /// The unversioned envelope written by the previous Phase 1 implementation.
@@ -196,6 +202,8 @@ struct LegacySaveFile {
     creation: CharacterCreationState,
     game: GameState,
     creation_log: Vec<String>,
+    #[serde(default)]
+    dice_log: Vec<DiceRoll>,
 }
 
 /// Result of loading a save, including recovery and migration information.
@@ -276,6 +284,7 @@ fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
                 creation: legacy.creation,
                 game: legacy.game,
                 creation_log: legacy.creation_log,
+                dice_log: legacy.dice_log,
             },
         },
         true,
@@ -523,6 +532,7 @@ impl Default for App {
             creation_log: Vec::new(),
             character: None,
             ability_pool_selected: 0,
+            dice_tray: DiceTray::default(),
         }
     }
 }
@@ -566,7 +576,10 @@ impl App {
             .and_then(|save| save.payload.game.player_character.as_ref())
             .is_some();
 
-        let app = Self {
+        let dice_history = save
+            .as_ref()
+            .map_or_else(Vec::new, |save| save.payload.dice_log.clone());
+        let mut app = Self {
             engine: GameEngine::new(state, 42),
             campaign: Some(campaign),
             creation: save
@@ -588,6 +601,7 @@ impl App {
             },
             ..Self::default()
         };
+        app.dice_tray.restore_history(dice_history);
         if needs_rewrite {
             app.persist_save()?;
         }
@@ -606,6 +620,7 @@ impl App {
                 creation: self.creation.clone(),
                 game: self.engine.state().clone(),
                 creation_log: self.creation_log.clone(),
+                dice_log: self.dice_tray.history.clone(),
             },
         };
         let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())?;
@@ -640,8 +655,12 @@ impl App {
             // Draw the entire UI using the current application state.
             terminal.draw(|frame| ui::render(frame, &self))?;
 
-            // Wait for the next terminal event.
-            self.handle_event(&event::read()?);
+            // A short timeout gives the dice tray a redraw cadence without
+            // introducing a second asynchronous event system.
+            self.dice_tray.tick();
+            if event::poll(Duration::from_millis(80))? {
+                self.handle_event(&event::read()?);
+            }
         }
 
         self.persist_save().map_err(io::Error::other)?;
@@ -803,8 +822,23 @@ impl App {
     ///
     /// All application navigation flows through this method, giving the project
     /// a single location responsible for mutating UI state.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "centralized UI action routing keeps the keyboard contract auditable"
+    )]
     fn update(&mut self, action: UiAction) {
         match action {
+            UiAction::Back if self.dice_tray.open => {
+                self.dice_tray.open = false;
+            }
+
+            UiAction::ToggleDiceTray => {
+                self.dice_tray.open = !self.dice_tray.open;
+            }
+
+            UiAction::MoveUp if self.dice_tray.open => self.dice_tray.scroll_up(),
+            UiAction::MoveDown if self.dice_tray.open => self.dice_tray.scroll_down(),
+
             UiAction::OpenCharacter if self.screen == Screen::Creation => {}
             UiAction::OpenCharacter => {
                 self.character_open = !self.character_open;
@@ -1130,7 +1164,8 @@ impl App {
             CreationEvent::AbilityScoresConfirmed { .. } => {
                 Some("Your abilities are ready for the academy.")
             }
-            CreationEvent::RolledScoreAssigned { .. }
+            CreationEvent::DiceRolled { .. }
+            | CreationEvent::RolledScoreAssigned { .. }
             | CreationEvent::PointBuyAdjusted { .. }
             | CreationEvent::AbilityScoreRerolled { .. }
             | CreationEvent::StageReverted { .. }
@@ -1166,6 +1201,7 @@ impl App {
         let catalog = self.creation_catalog_ids();
         let events =
             handle_creation_command_with_catalog(&self.creation, &command, catalog.as_core());
+        self.record_creation_rolls(&events);
         self.creation_message = events.iter().find_map(|event| match event {
             CreationEvent::CreationRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -1179,6 +1215,15 @@ impl App {
                 .map(str::to_owned),
         );
         accepted
+    }
+
+    /// Sends every creation dice event to the shared tray before applying the result.
+    fn record_creation_rolls(&mut self, events: &[CreationEvent]) {
+        for event in events {
+            if let CreationEvent::DiceRolled { roll } = event {
+                self.dice_tray.record((**roll).clone());
+            }
+        }
     }
 
     /// Advances to the next stage after a completed selection and resets its cursor.
@@ -1387,6 +1432,7 @@ impl App {
                 check: choice.check.clone(),
             }),
         });
+        self.record_game_rolls(&events);
         if events
             .iter()
             .any(|event| matches!(event, storyforge_core::GameEvent::CommandRejected { .. }))
@@ -1394,6 +1440,15 @@ impl App {
             return;
         }
         let _ = self.persist_save();
+    }
+
+    /// Sends gameplay dice events to the shared tray after engine resolution.
+    fn record_game_rolls(&mut self, events: &[GameEvent]) {
+        for event in events {
+            if let GameEvent::DiceRolled { roll } = event {
+                self.dice_tray.record((**roll).clone());
+            }
+        }
     }
 
     /// Moves a creation-list cursor while keeping it within its current data set.
@@ -1781,6 +1836,7 @@ mod tests {
             creation: CharacterCreationState::new(7),
             game: GameState::new(scene),
             creation_log: vec!["A name settles onto the page.".to_owned()],
+            dice_log: Vec::new(),
         };
         let text = ron::ser::to_string(&legacy).expect("legacy save should serialize");
 

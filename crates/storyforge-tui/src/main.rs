@@ -8,6 +8,7 @@ use storyforge_content::{Severity, load_campaign, validate_campaign};
 
 mod action;
 mod app;
+mod dice_tray;
 mod layout;
 mod theme;
 mod ui;

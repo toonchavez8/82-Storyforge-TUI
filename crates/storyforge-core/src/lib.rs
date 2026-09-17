@@ -8,6 +8,7 @@
 mod character;
 mod command;
 mod creation;
+mod dice;
 mod engine;
 mod id;
 mod state;
@@ -23,6 +24,7 @@ pub use creation::{
     CreationStage, apply_creation_events, complete_character, handle_creation_command,
     handle_creation_command_with_catalog,
 };
+pub use dice::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, RolledDie, roll_dice};
 pub use engine::{GameEngine, apply_events, handle_command, scene_condition_matches};
 pub use id::{ContentId, IdError};
 pub use state::{

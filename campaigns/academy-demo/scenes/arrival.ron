@@ -24,6 +24,21 @@
                 (
                     ability: Intelligence,
                     dc: 12,
+                    mode: Advantage,
+                    success_target: Some("academy.scene.route-found"),
+                    failure_target: Some("academy.scene.route-lost"),
+                )
+            ),
+        ),
+        (
+            id: "follow_bell",
+            label: "Follow the bell's echo through the rain.",
+            target: None,
+            check: Some(
+                (
+                    ability: Wisdom,
+                    dc: 12,
+                    mode: Disadvantage,
                     success_target: Some("academy.scene.route-found"),
                     failure_target: Some("academy.scene.route-lost"),
                 )

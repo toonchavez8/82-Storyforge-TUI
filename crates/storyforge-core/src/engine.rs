@@ -2,7 +2,8 @@ use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
-    GameCommand, GameEvent, GameState, SceneChoiceSelection, SceneEffect, ability_modifier,
+    DiceRollRequest, GameCommand, GameEvent, GameState, SceneChoiceSelection, SceneEffect,
+    ability_modifier, roll_dice,
 };
 
 /// Owns the authoritative game state and processes player commands.
@@ -141,6 +142,9 @@ fn handle_command_with_rng(
         GameCommand::ChooseSceneChoice { choice } => {
             return resolve_scene_choice(state, choice, rng);
         }
+        GameCommand::RollDice { request } => {
+            return roll_request(request, rng);
+        }
     };
 
     if choice_count == 0 {
@@ -158,6 +162,7 @@ fn handle_command_with_rng(
         }
         GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
         GameCommand::ChooseSceneChoice { .. } => unreachable!("choice resolution handled above"),
+        GameCommand::RollDice { .. } => unreachable!("dice rolling handled above"),
     };
     let next_turn = state.turn.saturating_add(1);
     vec![
@@ -199,19 +204,44 @@ fn resolve_scene_choice(
     }
 
     let target = if let Some(check) = &choice.check {
-        let roll = u8::try_from(rng.next_u32() % 20 + 1).expect("d20 result always fits");
         let modifier = state.player_character.as_ref().map_or(0, |character| {
-            ability_modifier(character.abilities.get(check.ability))
-        });
-        let total = i16::from(roll) + i16::from(modifier);
+            i16::from(ability_modifier(character.abilities.get(check.ability)))
+        }) + check.modifier;
+        let request = DiceRollRequest {
+            label: format!("{} check", choice.choice_id),
+            dice: vec![crate::DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier,
+            mode: check.mode,
+            drop_lowest: 0,
+            drop_highest: 0,
+        };
+        let Some(roll) = roll_dice(rng, &request) else {
+            return vec![GameEvent::CommandRejected {
+                reason: "that ability check could not be rolled".to_owned(),
+            }];
+        };
+        let total = roll.total;
         let success = total >= i16::from(check.dc);
+        let check_roll = roll.clone();
+        let selected_roll = roll
+            .dice
+            .iter()
+            .find(|die| die.kept)
+            .map_or(0, |die| die.value);
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        });
         events.push(GameEvent::AbilityCheckRolled {
             ability: check.ability,
             dc: check.dc,
-            roll,
-            modifier,
+            roll: selected_roll,
+            modifier: i8::try_from(modifier).unwrap_or_default(),
             total,
             success,
+            dice: Some(Box::new(check_roll)),
         });
         if success {
             check
@@ -235,6 +265,22 @@ fn resolve_scene_choice(
         });
     }
     events
+}
+
+/// Rolls a generic request and turns it into the common dice event.
+fn roll_request(request: &DiceRollRequest, rng: &mut ChaCha8Rng) -> Vec<GameEvent> {
+    roll_dice(rng, request).map_or_else(
+        || {
+            vec![GameEvent::CommandRejected {
+                reason: "that dice request is invalid".to_owned(),
+            }]
+        },
+        |roll| {
+            vec![GameEvent::DiceRolled {
+                roll: Box::new(roll),
+            }]
+        },
+    )
 }
 
 /// Evaluates a scene condition against authoritative game state.
@@ -285,15 +331,20 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
                 modifier,
                 total,
                 success,
+                dice,
             } => {
                 state.last_check = Some(crate::CheckResult {
                     ability: *ability,
                     dc: *dc,
+                    dice: dice.as_deref().cloned(),
                     roll: *roll,
                     modifier: *modifier,
                     total: *total,
                     success: *success,
                 });
+            }
+
+            GameEvent::DiceRolled { .. } => {
                 state.rng_counter = state.rng_counter.saturating_add(1);
             }
 
@@ -313,8 +364,8 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Ability, AbilityCheckDefinition, ContentId, GameCommand, GameEngine, GameEvent, GameState,
-        SceneChoiceSelection, SceneEffect,
+        Ability, AbilityCheckDefinition, ContentId, DiceGroup, DiceRollRequest, GameCommand,
+        GameEngine, GameEvent, GameState, RollMode, SceneChoiceSelection, SceneEffect,
     };
 
     fn engine() -> Result<GameEngine, crate::IdError> {
@@ -444,6 +495,28 @@ mod tests {
     }
 
     #[test]
+    fn generic_dice_command_emits_a_replayable_roll() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        let events = engine.dispatch(GameCommand::RollDice {
+            request: Box::new(DiceRollRequest {
+                label: "test damage".to_owned(),
+                dice: vec![DiceGroup { count: 3, sides: 6 }],
+                modifier: 2,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            }),
+        });
+
+        assert!(
+            matches!(events.as_slice(), [GameEvent::DiceRolled { roll }] if
+            roll.request.label == "test damage" && roll.dice.len() == 3)
+        );
+        assert_eq!(engine.state().rng_counter, 1);
+        Ok(())
+    }
+
+    #[test]
     fn ability_check_is_seeded_and_fail_forward_is_recorded() -> Result<(), crate::IdError> {
         let choice = || GameCommand::ChooseSceneChoice {
             choice: Box::new(SceneChoiceSelection {
@@ -455,6 +528,8 @@ mod tests {
                 check: Some(AbilityCheckDefinition {
                     ability: Ability::Intelligence,
                     dc: 21,
+                    mode: RollMode::Normal,
+                    modifier: 0,
                     success_target: Some(ContentId::new("academy.scene.inside").unwrap()),
                     failure_target: Some(ContentId::new("academy.scene.detour").unwrap()),
                 }),
@@ -471,6 +546,7 @@ mod tests {
             first_events.as_slice(),
             [
                 GameEvent::SceneChoiceResolved { .. },
+                GameEvent::DiceRolled { .. },
                 GameEvent::AbilityCheckRolled { success: false, .. },
                 GameEvent::SceneEntered { .. }
             ]
