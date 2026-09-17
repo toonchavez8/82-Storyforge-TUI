@@ -1,8 +1,9 @@
 # Phase 03 tasklist: scenes and checks
 
-- [ ] Add typed scene conditions and effects.
-- [ ] Add visible, disabled, and hidden choices.
-- [ ] Add scene execution and history.
-- [ ] Add deterministic checks and roll reveal state.
-- [ ] Migrate the demo scene schema.
-- [ ] Add success, failure, and rejection tests.
+- Status: complete.
+- [x] Add typed scene conditions and effects.
+- [x] Add visible, disabled, and hidden choices.
+- [x] Add scene execution and history.
+- [x] Add deterministic checks and roll reveal state.
+- [x] Migrate the demo scene schema.
+- [x] Add success, failure, and rejection tests.

@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use storyforge_core::ContentId;
+use storyforge_core::{AbilityCheckDefinition, ContentId, SceneCondition, SceneEffect};
 
 /// Basic information that describes a campaign.
 ///
@@ -71,6 +71,26 @@ pub struct ChoiceDefinition {
     /// A value of `None` means the engine is expected to
     /// resolve the outcome through another mechanism.
     pub target: Option<ContentId>,
+
+    /// Hides this choice when its condition is not met.
+    #[serde(default)]
+    pub hidden: bool,
+
+    /// Keeps this choice visible while preventing activation.
+    #[serde(default)]
+    pub disabled: bool,
+
+    /// Optional state condition required to show this choice.
+    #[serde(default)]
+    pub condition: Option<SceneCondition>,
+
+    /// State changes applied when this choice resolves.
+    #[serde(default)]
+    pub effects: Vec<SceneEffect>,
+
+    /// Optional deterministic ability check with success and failure branches.
+    #[serde(default)]
+    pub check: Option<AbilityCheckDefinition>,
 }
 
 /// A creation market that groups the Lantern Row shopping sequence.

@@ -16,13 +16,15 @@ pub use character::{
     Ability, AbilityScores, CastingStyle, CharacterError, PlayerCharacter, SpellSlotState,
     SpellcastingState, ability_modifier, proficiency_bonus,
 };
-pub use command::GameCommand;
+pub use command::{GameCommand, SceneChoiceSelection};
 pub use creation::{
     AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,
     CreationCatalog, CreationCommand, CreationEngine, CreationEvent, CreationOutcome,
     CreationStage, apply_creation_events, complete_character, handle_creation_command,
     handle_creation_command_with_catalog,
 };
-pub use engine::{GameEngine, apply_events, handle_command};
+pub use engine::{GameEngine, apply_events, handle_command, scene_condition_matches};
 pub use id::{ContentId, IdError};
-pub use state::{GameEvent, GameState};
+pub use state::{
+    AbilityCheckDefinition, CheckResult, GameEvent, GameState, SceneCondition, SceneEffect,
+};

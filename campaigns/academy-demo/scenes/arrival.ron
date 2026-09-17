@@ -12,11 +12,22 @@
             label: "Ask Iren what sealed the gate.",
             // Choice targets are optional, so RON wraps this ID in Some(...).
             target: Some("academy.scene.debug-end"),
+            effects: [
+                SetFlag(key: "asked_about_gate", value: 1),
+            ],
         ),
         (
             id: "search_route",
             label: "Search for another route.",
-            target: Some("academy.scene.debug-end"),
+            target: None,
+            check: Some(
+                (
+                    ability: Intelligence,
+                    dc: 12,
+                    success_target: Some("academy.scene.route-found"),
+                    failure_target: Some("academy.scene.route-lost"),
+                )
+            ),
         ),
     ],
     terminal: false,

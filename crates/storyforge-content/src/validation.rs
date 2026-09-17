@@ -155,7 +155,10 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             }
 
             // Every choice in a non-terminal scene should lead somewhere.
-            if !scene.terminal && choice.target.is_none() {
+            let has_check_target = choice.check.as_ref().is_some_and(|check| {
+                check.success_target.is_some() || check.failure_target.is_some()
+            });
+            if !scene.terminal && choice.target.is_none() && !has_check_target {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
                     code: "scene.choice-missing-target",
@@ -180,6 +183,27 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     ),
                     path: None,
                 });
+            }
+
+            if let Some(check) = &choice.check {
+                for (branch, target) in [
+                    ("success", check.success_target.as_ref()),
+                    ("failure", check.failure_target.as_ref()),
+                ] {
+                    if let Some(target) = target
+                        && !scene_ids.contains(target.as_str())
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "scene.missing-check-target",
+                            message: format!(
+                                "choice `{}` in scene `{}` has missing {branch} target `{target}`",
+                                choice.id, scene.id
+                            ),
+                            path: None,
+                        });
+                    }
+                }
             }
         }
 

@@ -1,0 +1,15 @@
+(
+    id: "academy.scene.route-found",
+    title: "A Narrow Route",
+    body: [
+        "Behind a curtain of rain, you find a service stair descending toward the grounds.",
+    ],
+    choices: [
+        (
+            id: "continue",
+            label: "Take the service stair.",
+            target: Some("academy.scene.debug-end"),
+        ),
+    ],
+    terminal: false,
+)

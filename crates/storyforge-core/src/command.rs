@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::PlayerCharacter;
+use crate::{AbilityCheckDefinition, PlayerCharacter, SceneCondition, SceneEffect};
 
 /// A player action that requests the game state to change.
 ///
@@ -39,4 +39,27 @@ pub enum GameCommand {
         /// Character to place in the game aggregate.
         character: Box<PlayerCharacter>,
     },
+
+    /// Resolves one content-defined scene choice.
+    ChooseSceneChoice {
+        /// Choice payload supplied by the validated content pack.
+        choice: Box<SceneChoiceSelection>,
+    },
+}
+
+/// Content-independent scene choice data passed to the game engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SceneChoiceSelection {
+    /// Stable choice identifier.
+    pub choice_id: String,
+    /// Whether the content currently marks this choice as unavailable.
+    pub disabled: bool,
+    /// Optional condition required before this choice may resolve.
+    pub condition: Option<SceneCondition>,
+    /// Default destination when no check overrides it.
+    pub target: Option<crate::ContentId>,
+    /// Effects to apply after resolving the choice.
+    pub effects: Vec<SceneEffect>,
+    /// Optional visible ability check.
+    pub check: Option<AbilityCheckDefinition>,
 }

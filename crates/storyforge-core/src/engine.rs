@@ -1,7 +1,9 @@
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
-use crate::{GameCommand, GameEvent, GameState};
+use crate::{
+    GameCommand, GameEvent, GameState, SceneChoiceSelection, SceneEffect, ability_modifier,
+};
 
 /// Owns the authoritative game state and processes player commands.
 ///
@@ -36,6 +38,9 @@ impl GameEngine {
     /// A new engine with a default game state and a deterministic RNG.
     #[must_use]
     pub fn new(mut state: GameState, seed: u64) -> Self {
+        if state.scene_history.is_empty() {
+            state.scene_history.push(state.active_scene.clone());
+        }
         let seed = if state.rng_seed == 0 {
             state.rng_seed = seed;
             seed
@@ -73,7 +78,7 @@ impl GameEngine {
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, command: GameCommand) -> Vec<GameEvent> {
         // Determine what should happen.
-        let events = handle_command(&self.state, &command);
+        let events = handle_command_with_rng(&self.state, &command, &mut self.rng);
 
         // Apply the resulting events to the game state.
         apply_events(&mut self.state, &events);
@@ -105,6 +110,20 @@ impl GameEngine {
 /// easier to test and replay.
 #[must_use]
 pub fn handle_command(state: &GameState, command: &GameCommand) -> Vec<GameEvent> {
+    let mut rng = ChaCha8Rng::seed_from_u64(state.rng_seed);
+    for _ in 0..state.rng_counter {
+        let _ = rng.next_u32();
+    }
+    handle_command_with_rng(state, command, &mut rng)
+}
+
+/// Converts a command into events using the engine-owned random stream.
+#[must_use]
+fn handle_command_with_rng(
+    state: &GameState,
+    command: &GameCommand,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
     let choice_count = match command {
         GameCommand::SelectNextChoice { choice_count }
         | GameCommand::SelectPreviousChoice { choice_count } => *choice_count,
@@ -118,6 +137,9 @@ pub fn handle_command(state: &GameState, command: &GameCommand) -> Vec<GameEvent
                     character: character.clone(),
                 }]
             };
+        }
+        GameCommand::ChooseSceneChoice { choice } => {
+            return resolve_scene_choice(state, choice, rng);
         }
     };
 
@@ -135,12 +157,94 @@ pub fn handle_command(state: &GameState, command: &GameCommand) -> Vec<GameEvent
             previous.checked_sub(1).unwrap_or(choice_count - 1)
         }
         GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
+        GameCommand::ChooseSceneChoice { .. } => unreachable!("choice resolution handled above"),
     };
     let next_turn = state.turn.saturating_add(1);
     vec![
         GameEvent::ChoiceSelectionChanged { previous, current },
         GameEvent::TurnAdvanced { turn: next_turn },
     ]
+}
+
+/// Resolves a visible scene choice, including effects and an optional check.
+fn resolve_scene_choice(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    if choice.disabled
+        || choice
+            .condition
+            .as_ref()
+            .is_some_and(|condition| !scene_condition_matches(state, condition))
+    {
+        return vec![GameEvent::CommandRejected {
+            reason: "that choice is not currently available".to_owned(),
+        }];
+    }
+    let mut events = vec![GameEvent::SceneChoiceResolved {
+        choice_id: choice.choice_id.clone(),
+    }];
+    let mut flags = state.flags.clone();
+    for effect in &choice.effects {
+        let (key, value) = match effect {
+            SceneEffect::SetFlag { key, value } => (key.clone(), *value),
+            SceneEffect::AddFlag { key, amount } => (
+                key.clone(),
+                flags.get(key).copied().unwrap_or_default() + amount,
+            ),
+        };
+        flags.insert(key.clone(), value);
+        events.push(GameEvent::FlagChanged { key, value });
+    }
+
+    let target = if let Some(check) = &choice.check {
+        let roll = u8::try_from(rng.next_u32() % 20 + 1).expect("d20 result always fits");
+        let modifier = state.player_character.as_ref().map_or(0, |character| {
+            ability_modifier(character.abilities.get(check.ability))
+        });
+        let total = i16::from(roll) + i16::from(modifier);
+        let success = total >= i16::from(check.dc);
+        events.push(GameEvent::AbilityCheckRolled {
+            ability: check.ability,
+            dc: check.dc,
+            roll,
+            modifier,
+            total,
+            success,
+        });
+        if success {
+            check
+                .success_target
+                .clone()
+                .or_else(|| choice.target.clone())
+        } else {
+            check
+                .failure_target
+                .clone()
+                .or_else(|| choice.target.clone())
+        }
+    } else {
+        choice.target.clone()
+    };
+
+    if let Some(to) = target {
+        events.push(GameEvent::SceneEntered {
+            from: state.active_scene.clone(),
+            to,
+        });
+    }
+    events
+}
+
+/// Evaluates a scene condition against authoritative game state.
+#[must_use]
+pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondition) -> bool {
+    match condition {
+        crate::SceneCondition::FlagEquals { key, value } => {
+            state.flags.get(key).copied().unwrap_or_default() == *value
+        }
+    }
 }
 
 /// Applies previously generated events to the game state.
@@ -170,17 +274,48 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
                 state.player_character = Some((**character).clone());
             }
 
-            // Rejected commands don't currently modify state.
-            // Future implementations could increment statistics or write
-            // additional diagnostics here.
-            GameEvent::CommandRejected { .. } => {}
+            GameEvent::FlagChanged { key, value } => {
+                state.flags.insert(key.clone(), *value);
+            }
+
+            GameEvent::AbilityCheckRolled {
+                ability,
+                dc,
+                roll,
+                modifier,
+                total,
+                success,
+            } => {
+                state.last_check = Some(crate::CheckResult {
+                    ability: *ability,
+                    dc: *dc,
+                    roll: *roll,
+                    modifier: *modifier,
+                    total: *total,
+                    success: *success,
+                });
+                state.rng_counter = state.rng_counter.saturating_add(1);
+            }
+
+            GameEvent::SceneEntered { to, .. } => {
+                state.active_scene = to.clone();
+                state.selected_choice = 0;
+                state.scene_history.push(to.clone());
+            }
+
+            // These events do not currently modify state. Future implementations
+            // could increment statistics or write additional diagnostics here.
+            GameEvent::SceneChoiceResolved { .. } | GameEvent::CommandRejected { .. } => {}
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{ContentId, GameCommand, GameEngine, GameEvent, GameState};
+    use crate::{
+        Ability, AbilityCheckDefinition, ContentId, GameCommand, GameEngine, GameEvent, GameState,
+        SceneChoiceSelection, SceneEffect,
+    };
 
     fn engine() -> Result<GameEngine, crate::IdError> {
         let scene = ContentId::new("academy.scene.arrival")?;
@@ -243,6 +378,108 @@ mod tests {
 
         assert_ne!(first, expected_next);
         assert_eq!(resumed.next_random_u32(), expected_next);
+        Ok(())
+    }
+
+    #[test]
+    fn scene_choice_applies_effect_and_enters_target() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        let target = ContentId::new("academy.scene.orientation")?;
+
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "attend-orientation".to_owned(),
+                disabled: false,
+                condition: None,
+                target: Some(target.clone()),
+                effects: vec![SceneEffect::SetFlag {
+                    key: "orientation_attended".to_owned(),
+                    value: 1,
+                }],
+                check: None,
+            }),
+        });
+
+        assert!(matches!(
+            events.as_slice(),
+            [
+                GameEvent::SceneChoiceResolved { .. },
+                GameEvent::FlagChanged { value: 1, .. },
+                GameEvent::SceneEntered { to, .. }
+            ] if to == &target
+        ));
+        assert_eq!(engine.state().flags["orientation_attended"], 1);
+        assert_eq!(engine.state().active_scene, target);
+        assert_eq!(engine.state().scene_history.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn unavailable_scene_choice_is_rejected_without_side_effects() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        let before = engine.state().clone();
+
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "locked-route".to_owned(),
+                disabled: true,
+                condition: None,
+                target: None,
+                effects: vec![SceneEffect::SetFlag {
+                    key: "should_not_change".to_owned(),
+                    value: 1,
+                }],
+                check: None,
+            }),
+        });
+
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CommandRejected { reason }]
+                if reason == "that choice is not currently available"
+        ));
+        assert_eq!(engine.state().flags, before.flags);
+        assert_eq!(engine.state().active_scene, before.active_scene);
+        Ok(())
+    }
+
+    #[test]
+    fn ability_check_is_seeded_and_fail_forward_is_recorded() -> Result<(), crate::IdError> {
+        let choice = || GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "try-the-door".to_owned(),
+                disabled: false,
+                condition: None,
+                target: None,
+                effects: Vec::new(),
+                check: Some(AbilityCheckDefinition {
+                    ability: Ability::Intelligence,
+                    dc: 21,
+                    success_target: Some(ContentId::new("academy.scene.inside").unwrap()),
+                    failure_target: Some(ContentId::new("academy.scene.detour").unwrap()),
+                }),
+            }),
+        };
+        let mut first = engine()?;
+        let mut second = engine()?;
+
+        let first_events = first.dispatch(choice());
+        let second_events = second.dispatch(choice());
+
+        assert_eq!(first_events, second_events);
+        assert!(matches!(
+            first_events.as_slice(),
+            [
+                GameEvent::SceneChoiceResolved { .. },
+                GameEvent::AbilityCheckRolled { success: false, .. },
+                GameEvent::SceneEntered { .. }
+            ]
+        ));
+        assert_eq!(first.state().rng_counter, 1);
+        assert_eq!(
+            first.state().last_check.as_ref().map(|check| check.dc),
+            Some(21)
+        );
         Ok(())
     }
 }

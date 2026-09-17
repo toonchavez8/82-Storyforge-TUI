@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{ContentId, PlayerCharacter};
+use crate::{Ability, ContentId, PlayerCharacter};
 
 /// Represents the current state of an active game session.
 ///
@@ -38,6 +40,18 @@ pub struct GameState {
     /// Number of random values already consumed from the gameplay stream.
     #[serde(default)]
     pub rng_counter: u64,
+
+    /// Story flags set by resolved scene effects.
+    #[serde(default)]
+    pub flags: BTreeMap<String, i32>,
+
+    /// Scenes entered in order, including the starting scene.
+    #[serde(default)]
+    pub scene_history: Vec<ContentId>,
+
+    /// Most recent visible ability-check result.
+    #[serde(default)]
+    pub last_check: Option<CheckResult>,
 }
 
 impl GameState {
@@ -55,7 +69,9 @@ impl GameState {
     /// - the turn counter starts at `0`
     /// - the event log is empty
     #[must_use]
+    #[allow(clippy::needless_pass_by_value)]
     pub fn new(active_scene: ContentId) -> Self {
+        let scene_history = vec![active_scene.clone()];
         Self {
             active_scene,
 
@@ -74,6 +90,9 @@ impl GameState {
             player_character: None,
             rng_seed: 0,
             rng_counter: 0,
+            flags: BTreeMap::new(),
+            scene_history,
+            last_check: None,
         }
     }
 }
@@ -113,4 +132,103 @@ pub enum GameEvent {
         /// Character now owned by the game state.
         character: Box<PlayerCharacter>,
     },
+
+    /// A visible scene choice was resolved.
+    SceneChoiceResolved {
+        /// Stable choice identifier.
+        choice_id: String,
+    },
+
+    /// A story flag was changed by a scene effect.
+    FlagChanged {
+        /// Flag key.
+        key: String,
+        /// New flag value.
+        value: i32,
+    },
+
+    /// A scene ability check was rolled and resolved.
+    AbilityCheckRolled {
+        /// Ability used by the check.
+        ability: Ability,
+        /// Difficulty class.
+        dc: u8,
+        /// Raw d20 result.
+        roll: u8,
+        /// Ability modifier used.
+        modifier: i8,
+        /// Total after modifiers.
+        total: i16,
+        /// Whether the check met the DC.
+        success: bool,
+    },
+
+    /// The active scene changed after a resolved choice.
+    SceneEntered {
+        /// Previous scene.
+        from: ContentId,
+        /// New scene.
+        to: ContentId,
+    },
+}
+
+/// Condition that controls whether a choice is available.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SceneCondition {
+    /// Requires a story flag to equal a value.
+    FlagEquals {
+        /// Flag key.
+        key: String,
+        /// Required value.
+        value: i32,
+    },
+}
+
+/// State change caused by a resolved scene choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SceneEffect {
+    /// Sets a story flag.
+    SetFlag {
+        /// Flag key.
+        key: String,
+        /// New value.
+        value: i32,
+    },
+    /// Adds a delta to a story flag.
+    AddFlag {
+        /// Flag key.
+        key: String,
+        /// Value delta.
+        amount: i32,
+    },
+}
+
+/// Definition of a visible ability check in content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbilityCheckDefinition {
+    /// Ability used for the roll.
+    pub ability: Ability,
+    /// Difficulty class.
+    pub dc: u8,
+    /// Scene entered on success.
+    pub success_target: Option<ContentId>,
+    /// Scene entered on failure.
+    pub failure_target: Option<ContentId>,
+}
+
+/// The last resolved ability check shown by the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckResult {
+    /// Ability used for the roll.
+    pub ability: Ability,
+    /// Difficulty class.
+    pub dc: u8,
+    /// Raw d20 result.
+    pub roll: u8,
+    /// Ability modifier used.
+    pub modifier: i8,
+    /// Final total.
+    pub total: i16,
+    /// Whether the check succeeded.
+    pub success: bool,
 }

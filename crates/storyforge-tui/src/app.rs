@@ -19,8 +19,9 @@ use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
     AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, ContentId,
     CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent, CreationStage,
-    GameCommand, GameEngine, GameState, PlayerCharacter, apply_creation_events, complete_character,
-    handle_creation_command_with_catalog,
+    GameCommand, GameEngine, GameState, PlayerCharacter, SceneChoiceSelection,
+    apply_creation_events, complete_character, handle_creation_command_with_catalog,
+    scene_condition_matches,
 };
 
 /// Number of columns used for the temporary inventory grid.
@@ -887,6 +888,10 @@ impl App {
                 });
             }
 
+            UiAction::Confirm if self.screen == Screen::Story && self.focus == Focus::Actions => {
+                self.confirm_story_choice();
+            }
+
             // j/k move focus around the dashboard ring. Left/right fall back to
             // the same focus motion when the focused panel has no horizontal
             // layout, so these arms intentionally share a body.
@@ -1366,6 +1371,31 @@ impl App {
         }
     }
 
+    /// Resolves the currently highlighted visible story choice through the core engine.
+    fn confirm_story_choice(&mut self) {
+        let selected = self.engine.state().selected_choice;
+        let Some(choice) = self.visible_choices().get(selected).copied() else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: choice.id.clone(),
+                disabled: choice.disabled,
+                condition: choice.condition.clone(),
+                target: choice.target.clone(),
+                effects: choice.effects.clone(),
+                check: choice.check.clone(),
+            }),
+        });
+        if events
+            .iter()
+            .any(|event| matches!(event, storyforge_core::GameEvent::CommandRejected { .. }))
+        {
+            return;
+        }
+        let _ = self.persist_save();
+    }
+
     /// Moves a creation-list cursor while keeping it within its current data set.
     fn move_creation_selection(&mut self, direction: isize) {
         self.ensure_wand_candidates();
@@ -1527,7 +1557,25 @@ impl App {
     /// When a campaign is loaded, the count comes from the active scene's
     /// choices. Otherwise no choices are available.
     fn visible_choice_count(&self) -> usize {
-        self.active_scene().map_or(0, |scene| scene.choices.len())
+        self.visible_choices().len()
+    }
+
+    /// Returns choices whose visibility conditions are satisfied by game state.
+    pub(crate) fn visible_choices(&self) -> Vec<&storyforge_content::ChoiceDefinition> {
+        let state = self.engine.state();
+        self.active_scene().map_or_else(Vec::new, |scene| {
+            scene
+                .choices
+                .iter()
+                .filter(|choice| {
+                    !choice.hidden
+                        && choice
+                            .condition
+                            .as_ref()
+                            .is_none_or(|condition| scene_condition_matches(state, condition))
+                })
+                .collect()
+        })
     }
 }
 

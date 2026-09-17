@@ -1,0 +1,15 @@
+(
+    id: "academy.scene.route-lost",
+    title: "No Way Through",
+    body: [
+        "The rain hides every seam in the hall. The sealed gate remains your only lead.",
+    ],
+    choices: [
+        (
+            id: "return",
+            label: "Return to the arrival hall.",
+            target: Some("academy.scene.debug-end"),
+        ),
+    ],
+    terminal: false,
+)

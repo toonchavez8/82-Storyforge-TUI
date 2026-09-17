@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -6,7 +8,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
-use storyforge_core::{Ability, AbilityScores, CreationStage};
+use storyforge_core::{Ability, AbilityScores, CreationStage, GameEvent};
 
 // file imports using crate
 use crate::{
@@ -449,7 +451,21 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let text = match app.screen {
         Screen::Story => app.active_scene().map_or_else(
             || "No active scene loaded.".to_owned(),
-            |scene| scene.body.join("\n\n"),
+            |scene| {
+                let mut text = scene.body.join("\n\n");
+                if let Some(check) = &app.engine.state().last_check {
+                    text.push_str("\n\n");
+                    let _ = write!(
+                        text,
+                        "Last check: {} {} vs DC {} ({})",
+                        ability_title(check.ability),
+                        check.total,
+                        check.dc,
+                        if check.success { "success" } else { "failure" }
+                    );
+                }
+                text
+            },
         ),
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => "Map will appear here.".to_owned(),
@@ -630,13 +646,21 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let text = if app.screen == Screen::Creation {
         render_creation_actions(app)
     } else if app.screen == Screen::Story {
-        if let Some(scene) = app.active_scene() {
+        if app.active_scene().is_some() {
             let selected = app.engine.state().selected_choice;
             let mut lines = Vec::new();
             lines.push(String::new());
-            for (index, choice) in scene.choices.iter().enumerate() {
+            for (index, choice) in app.visible_choices().iter().enumerate() {
                 let marker = if index == selected { ">" } else { " " };
-                lines.push(format!("{marker} {}", choice.label));
+                let check = choice.check.as_ref().map_or(String::new(), |check| {
+                    format!(" [{} DC {}]", ability_title(check.ability), check.dc)
+                });
+                let status = if choice.disabled {
+                    " (unavailable)"
+                } else {
+                    ""
+                };
+                lines.push(format!("{marker} {}{check}{status}", choice.label));
             }
             lines.push(String::new());
             lines.push("[j/k] Choose  [Enter] Confirm".to_owned());
@@ -1017,10 +1041,49 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
     let focused = app.focus == Focus::Log;
     let text = if app.screen == Screen::Creation {
         app.creation_log.join("\n")
+    } else if app.screen == Screen::Story {
+        let lines = app
+            .engine
+            .state()
+            .event_log
+            .iter()
+            .rev()
+            .map(game_event_line)
+            .filter(|line| !line.is_empty())
+            .take(8)
+            .collect::<Vec<_>>();
+        if lines.is_empty() {
+            "\nStoryforge is awake.".to_owned()
+        } else {
+            lines.into_iter().rev().collect::<Vec<_>>().join("\n")
+        }
     } else {
         "\nStoryforge is awake.".to_owned()
     };
     render_pane(frame, area, "Log", text, theme, focused, app.scroll.log);
+}
+
+/// Converts a core event into a short player-facing log entry.
+fn game_event_line(event: &GameEvent) -> String {
+    match event {
+        GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
+        GameEvent::FlagChanged { key, value } => format!("Flag {key} = {value}"),
+        GameEvent::AbilityCheckRolled {
+            ability,
+            total,
+            dc,
+            success,
+            ..
+        } => format!(
+            "{} check: {} vs DC {} ({})",
+            ability_title(*ability),
+            total,
+            dc,
+            if *success { "success" } else { "failure" }
+        ),
+        GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
+        _ => String::new(),
+    }
 }
 
 /// Renders one compact tab based on the current selection.

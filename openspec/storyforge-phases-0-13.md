@@ -52,9 +52,10 @@ Status: Phase 0 and Phase 1 in progress.
 
 ## Phase 3: scenes and visible checks
 
-- [ ] Add conditions, effects, choice visibility, scene history, and checks.
-- [ ] Add deterministic roll results and fail-forward branches.
-- [ ] Add content migration from target-only choices to typed outcomes.
+- Status: complete.
+- [x] Add conditions, effects, choice visibility, scene history, and checks.
+- [x] Add deterministic roll results and fail-forward branches.
+- [x] Add content migration from target-only choices to typed outcomes.
 
 ## Phase 4: combat MVP and vertical slice
 
