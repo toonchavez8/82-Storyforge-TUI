@@ -3,7 +3,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{CampaignManifest, ContentError, CreationCatalog, SceneDefinition};
+use crate::{
+    CampaignManifest, ContentError, CreationCatalog, CreationMarketDefinition, SceneDefinition,
+};
 
 /// Represents a campaign after it has been loaded into memory.
 ///
@@ -23,6 +25,9 @@ pub struct LoadedCampaign {
 
     /// Data-driven choices used by the character-creation prologue.
     pub creation: CreationCatalog,
+
+    /// Markets and shops used by the character-creation prologue.
+    pub markets: Vec<CreationMarketDefinition>,
 }
 
 impl LoadedCampaign {
@@ -43,6 +48,7 @@ impl LoadedCampaign {
 /// 2. Discover every `.ron` scene file.
 /// 3. Sort the files to guarantee deterministic loading.
 /// 4. Parse each scene into memory.
+/// 5. Parse optional location files as creation markets.
 ///
 /// Sorting the file list avoids subtle differences between
 /// operating systems where directory iteration order is not guaranteed.
@@ -72,15 +78,7 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     // Discover every scene file inside the campaign.
     // Nested folders are supported so campaigns can be organized
     // however their authors prefer.
-    let mut paths = walkdir::WalkDir::new(&scene_dir)
-        .min_depth(1)
-        .max_depth(8)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file())
-        .map(walkdir::DirEntry::into_path)
-        .filter(|path| path.extension().is_some_and(|extension| extension == "ron"))
-        .collect::<Vec<_>>();
+    let mut paths = ron_paths(&scene_dir)?;
 
     // Keep loading deterministic regardless of filesystem ordering.
     paths.sort();
@@ -104,12 +102,46 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         source: Box::new(source),
     })?;
 
+    let locations_dir = root.join("locations");
+    let markets = if locations_dir.is_dir() {
+        ron_paths(&locations_dir)?
+            .iter()
+            .map(|path| load_market(path))
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        Vec::new()
+    };
+
     Ok(LoadedCampaign {
         root: root.to_path_buf(),
         manifest,
         scenes,
         creation,
+        markets,
     })
+}
+
+/// Discovers RON files without silently swallowing directory traversal errors.
+fn ron_paths(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
+    let mut paths = Vec::new();
+    for entry in walkdir::WalkDir::new(dir).min_depth(1).max_depth(8) {
+        let entry = entry.map_err(|source| ContentError::Walk {
+            path: source
+                .path()
+                .map_or_else(|| dir.to_path_buf(), Path::to_path_buf),
+            source,
+        })?;
+        if entry.file_type().is_file()
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "ron")
+        {
+            paths.push(entry.into_path());
+        }
+    }
+    paths.sort();
+    Ok(paths)
 }
 
 /// Reads and parses a single scene file.
@@ -135,6 +167,19 @@ fn load_scene(path: &Path) -> Result<SceneDefinition, ContentError> {
     })
 }
 
+/// Reads one location market definition.
+fn load_market(path: &Path) -> Result<CreationMarketDefinition, ContentError> {
+    let text = fs::read_to_string(path).map_err(|source| ContentError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+
+    ron::from_str(&text).map_err(|source| ContentError::Market {
+        path: path.to_path_buf(),
+        source: Box::new(source),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -154,5 +199,7 @@ mod tests {
 
         // The entry scene declared in the manifest should always exist.
         assert!(campaign.scene(&campaign.manifest.entry_scene).is_some());
+        assert_eq!(campaign.markets.len(), 1);
+        assert_eq!(campaign.markets[0].shops.len(), 3);
     }
 }

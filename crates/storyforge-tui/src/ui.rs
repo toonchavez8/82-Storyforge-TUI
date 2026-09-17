@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
-use storyforge_core::CreationStage;
+use storyforge_core::{Ability, AbilityScores, CreationStage};
 
 // file imports using crate
 use crate::{
@@ -100,6 +100,16 @@ fn creation_detail(app: &App) -> String {
         )
 }
 
+/// Formats a selected creation choice with the authored consequence text.
+fn creation_summary(app: &App, id: &storyforge_core::ContentId) -> String {
+    let description = app.creation_description(id);
+    if description.is_empty() {
+        app.creation_title(id)
+    } else {
+        format!("{} - {description}", app.creation_title(id))
+    }
+}
+
 /// Splits the full frame into header, body, and footer.
 ///
 /// The body gets the remaining space, but we enforce a minimum so tiny
@@ -163,51 +173,30 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let mut spans: Vec<Span> = Vec::new();
 
-    // Build the compact spell-slot summary.
-    spans.push(Span::styled("SLOTS ", Style::default().fg(theme.muted)));
-    let mut any_slot = false;
-    for level in 0..9 {
-        let max = app.spell_slots_max[level];
-        let temp = app.spell_slots_temp[level];
-        if max == 0 && temp == 0 {
-            continue;
-        }
-
-        any_slot = true;
-
-        let current = app.spell_slots_current[level];
+    if let Some(character) = &app.character {
+        spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
         spans.push(Span::styled(
-            format!("{}:{current}/{max}", level + 1),
-            Style::default().fg(if current == 0 {
-                theme.danger
-            } else {
-                theme.text
-            }),
+            format!("{}/{}", character.hp, character.hp),
+            Style::default().fg(theme.success),
         ));
-        if temp > 0 {
+        spans.push(Span::styled(" | SLOTS ", Style::default().fg(theme.muted)));
+        for (level, slot) in character.spellcasting.slots.iter().enumerate() {
+            if slot.maximum == 0 {
+                continue;
+            }
             spans.push(Span::styled(
-                format!("(+{temp})"),
-                Style::default().fg(theme.success),
+                format!("{}:{}/{}  ", level + 1, slot.remaining, slot.maximum),
+                Style::default().fg(if slot.remaining == 0 {
+                    theme.danger
+                } else {
+                    theme.text
+                }),
             ));
         }
-        spans.push(Span::styled("  ", Style::default().fg(theme.muted)));
-    }
-
-    if !any_slot {
-        spans.push(Span::styled("none", Style::default().fg(theme.muted)));
-    }
-
-    // Sorcery points only appear for characters that have the feature.
-    if let Some((current, max)) = app.sorcery_points {
-        spans.push(Span::styled(" | ", Style::default().fg(theme.muted)));
-        spans.push(Span::styled("SP ", Style::default().fg(theme.muted)));
+    } else {
         spans.push(Span::styled(
-            format!("{current}/{max}"),
-            Style::default().fg(if current == 0 {
-                theme.danger
-            } else {
-                theme.text
-            }),
+            "HP --/--  |  SLOTS --",
+            Style::default().fg(theme.muted),
         ));
     }
 
@@ -240,7 +229,11 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
     // Resolve the main body area first. When the inventory sidebar is open it
     // takes a slice of `area` and we render the sidebar immediately.
-    let main_area = if app.screen == Screen::Creation && app.creation_details_open {
+    let main_area = if app.character_open {
+        let [sidebar_area, main_area] = character_split(area, mode_for(frame.area()));
+        render_character_sidebar(frame, sidebar_area, app);
+        main_area
+    } else if app.screen == Screen::Creation && app.creation_details_open {
         let [main_area, sidebar_area] = inventory_split(area, mode_for(frame.area()));
         render_creation_details_panel(frame, sidebar_area, app);
         main_area
@@ -278,7 +271,15 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Standard body: large story panel on top, four-column detail grid below.
 fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.screen == Screen::Creation && app.creation_details_open {
+    if app.character_open {
+        let [sidebar_area, main_area] = character_split(area, mode_for(frame.area()));
+        let [story_area, detail_area]: [Rect; 2] =
+            Layout::vertical([Constraint::Percentage(45), Constraint::Percentage(55)])
+                .areas(main_area);
+        render_story_panel(frame, story_area, app);
+        render_detail_grid(frame, detail_area, app);
+        render_character_sidebar(frame, sidebar_area, app);
+    } else if app.screen == Screen::Creation && app.creation_details_open {
         let [main_area, sidebar_area] = inventory_split(area, mode_for(frame.area()));
         let [story_area, detail_area]: [Rect; 2] =
             Layout::vertical([Constraint::Percentage(45), Constraint::Percentage(55)])
@@ -329,6 +330,22 @@ fn inventory_split(area: Rect, mode: LayoutMode) -> [Rect; 2] {
     .areas(area)
 }
 
+/// Splits the body with the full character mirror on the left.
+fn character_split(area: Rect, mode: LayoutMode) -> [Rect; 2] {
+    let character_width = match mode {
+        LayoutMode::Standard => area.width / 3,
+        LayoutMode::Compact => area.width / 2,
+        LayoutMode::TooSmall => area.width / 8,
+    };
+    let main_width = area.width.saturating_sub(character_width);
+
+    Layout::horizontal([
+        Constraint::Length(character_width),
+        Constraint::Length(main_width),
+    ])
+    .areas(area)
+}
+
 /// Renders the inventory sidebar with a temporary placeholder item list.
 fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
@@ -363,6 +380,66 @@ fn render_creation_details_panel(frame: &mut Frame, area: Rect, app: &App) {
     render_pane(frame, area, "Details [i] Close", detail, app.theme, true, 0);
 }
 
+/// Renders the full character mirror opened with `c`.
+fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
+    let Some(character) = &app.character else {
+        render_pane(
+            frame,
+            area,
+            "Character",
+            "\nFinish character creation to open this panel.",
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    };
+
+    let mut lines = vec![
+        String::new(),
+        format!("{} ({})", character.name, character.pronouns),
+        format!(
+            "Level {}  HP {}/{}",
+            character.level, character.hp, character.hp
+        ),
+        format!("Casting: {}", casting_style_title(character.casting_style)),
+        String::new(),
+        "Abilities".to_owned(),
+    ];
+    for ability in AbilityScores::abilities() {
+        let score = character.abilities.get(ability);
+        let modifier = storyforge_core::ability_modifier(score);
+        lines.push(format!(
+            "{} {:>2} ({:+})",
+            ability_title(ability),
+            score,
+            modifier
+        ));
+    }
+    lines.extend([
+        String::new(),
+        format!("Background: {}", app.creation_title(&character.background)),
+        format!("Study: {}", app.creation_title(&character.study_interest)),
+        format!(
+            "Affiliation: {}",
+            app.creation_title(&character.affiliation)
+        ),
+        format!("Wand: {}", app.creation_title(&character.wand)),
+        format!("Companion: {}", app.creation_title(&character.companion)),
+        String::new(),
+        "[c] Close".to_owned(),
+    ]);
+    render_pane(
+        frame,
+        area,
+        "Character",
+        lines.join("\n"),
+        app.theme,
+        true,
+        app.scroll.character,
+    );
+}
+
 /// Main narrative panel. Shows placeholder text per screen until the story
 /// content model is wired in.
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
@@ -374,7 +451,6 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
             || "No active scene loaded.".to_owned(),
             |scene| scene.body.join("\n\n"),
         ),
-        Screen::Character => "Character sheet will appear here.".to_owned(),
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => "Map will appear here.".to_owned(),
         Screen::Help => "Help text will appear here.".to_owned(),
@@ -385,6 +461,10 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 /// Renders the current creation step and the player-facing state that will be saved.
+#[expect(
+    clippy::too_many_lines,
+    reason = "creation copy is kept in one ordered story panel"
+)]
 fn render_creation_story(app: &App) -> String {
     let draft = &app.creation.draft;
     let mut lines = vec![
@@ -421,20 +501,65 @@ fn render_creation_story(app: &App) -> String {
         CreationStage::Review => {
             lines.extend([
                 format!("Name: {} ({})", draft.name, draft.pronouns),
-                format!("Background: {:?}", draft.background),
-                format!("Traits: {:?}", draft.traits),
                 format!(
-                    "Casting: {:?}; study: {:?}",
-                    draft.casting_style, draft.study_interest
+                    "Background: {}",
+                    draft
+                        .background
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id))
                 ),
-                format!("Affiliation: {:?}", draft.affiliation),
                 format!(
-                    "Equipment: {:?}; companion: {:?}",
-                    draft.equipment_package, draft.companion
+                    "Traits: {}",
+                    draft
+                        .traits
+                        .iter()
+                        .map(|id| creation_summary(app, id))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
-                format!("Wand: {:?}", draft.wand),
+                format!(
+                    "Casting: {}; study: {}",
+                    draft.casting_style.map_or("missing", casting_style_title),
+                    draft
+                        .study_interest
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id))
+                ),
+                format!(
+                    "Affiliation: {}",
+                    draft
+                        .affiliation
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id))
+                ),
+                format!(
+                    "Equipment: {}; companion: {}",
+                    draft
+                        .equipment_package
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id)),
+                    draft
+                        .companion
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id))
+                ),
+                format!(
+                    "Wand: {}",
+                    draft
+                        .wand
+                        .as_ref()
+                        .map_or_else(|| "missing".to_owned(), |id| creation_summary(app, id))
+                ),
                 String::new(),
                 "Press Enter to confirm this character.".to_owned(),
+            ]);
+        }
+        CreationStage::AbilityScores => {
+            lines.extend([
+                "Final step: choose how your abilities are made.".to_owned(),
+                "Digital Roll uses six runtime-random 4d6-drop-lowest rolls.".to_owned(),
+                "Point Buy gives you 27 points across scores from 8 to 15.".to_owned(),
+                "Use Up/Down to choose a row and Left/Right to edit.".to_owned(),
             ]);
         }
         _ => {
@@ -489,6 +614,19 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Actions;
 
+    if app.screen == Screen::Creation && app.creation.stage == CreationStage::AbilityScores {
+        render_pane(
+            frame,
+            area,
+            "Actions",
+            render_ability_actions(app),
+            theme,
+            focused,
+            app.scroll.actions,
+        );
+        return;
+    }
+
     let text = if app.screen == Screen::Creation {
         render_creation_actions(app)
     } else if app.screen == Screen::Story {
@@ -523,37 +661,268 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Renders the selectable rows for the active creation stage.
 fn render_creation_actions(app: &App) -> String {
-    if app.creation.stage == CreationStage::Identity || app.creation.stage == CreationStage::Review
-    {
+    if matches!(
+        app.creation.stage,
+        CreationStage::Identity | CreationStage::Review
+    ) {
         return String::new();
     }
     let mut rows = Vec::new();
-    let offset = 0;
+    let style_count = app
+        .campaign
+        .as_ref()
+        .map_or(0, |campaign| campaign.creation.casting_styles.len());
+    let background_count = app
+        .campaign
+        .as_ref()
+        .map_or(0, |campaign| campaign.creation.backgrounds.len());
     for (index, option) in app.creation_options().iter().enumerate() {
         if app.creation.stage == CreationStage::CastingStyle && index == 0 {
             rows.push("Casting style".to_owned());
         }
-        if app.creation.stage == CreationStage::CastingStyle && index == 3 {
+        if app.creation.stage == CreationStage::CastingStyle && index == style_count {
             rows.push("Study interest".to_owned());
         }
-        let cursor = index + offset;
-        let marker = if cursor == app.creation_selected {
+        let marker = if index == app.creation_selected {
             ">"
         } else {
             " "
         };
-        let selected = if app.creation.draft.traits.contains(&option.id) {
-            " [selected]"
-        } else if app.creation.inspected_companions.contains(&option.id)
-            && app.creation.stage == CreationStage::CompanionShop
-        {
-            " [inspected]"
-        } else {
-            ""
-        };
-        rows.push(format!("{marker} {}{selected}", option.title));
+        let status = creation_option_status(app, index, &option.id, style_count, background_count);
+        rows.push(format!("{marker} {}{status}", option.title));
     }
     rows.join("\n")
+}
+
+/// Returns the player-facing state tag for one creation option.
+fn creation_option_status(
+    app: &App,
+    index: usize,
+    id: &storyforge_core::ContentId,
+    style_count: usize,
+    background_count: usize,
+) -> String {
+    match app.creation.stage {
+        CreationStage::Background
+            if index < background_count && app.creation.draft.background.as_ref() == Some(id) =>
+        {
+            " [selected]".to_owned()
+        }
+        CreationStage::Traits if app.creation.draft.traits.contains(id) => format!(
+            " [selected {}/2]",
+            app.creation
+                .draft
+                .traits
+                .iter()
+                .position(|trait_id| trait_id == id)
+                .map_or(1, |position| position + 1)
+        ),
+        CreationStage::CastingStyle
+            if index < style_count
+                && app.creation.draft.casting_style == casting_style_for_index(index) =>
+        {
+            " [selected]".to_owned()
+        }
+        CreationStage::StudyInterest if app.creation.draft.study_interest.as_ref() == Some(id) => {
+            " [selected]".to_owned()
+        }
+        CreationStage::MarketArrival if app.creation.draft.affiliation.as_ref() == Some(id) => {
+            " [selected]".to_owned()
+        }
+        CreationStage::EquipmentShop
+            if app.creation.draft.equipment_package.as_ref() == Some(id) =>
+        {
+            " [selected]".to_owned()
+        }
+        CreationStage::CompanionShop if app.creation.draft.companion.as_ref() == Some(id) => {
+            " [adopted]".to_owned()
+        }
+        CreationStage::CompanionShop if app.creation.inspected_companions.contains(id) => {
+            " [met]".to_owned()
+        }
+        CreationStage::WandShop if app.creation.draft.wand.as_ref() == Some(id) => {
+            " [selected]".to_owned()
+        }
+        CreationStage::WandShop if app.creation.wand_candidates.contains(id) => {
+            " [trial]".to_owned()
+        }
+        _ => String::new(),
+    }
+}
+
+/// Renders the method picker, digital roll pool, or point-buy editor.
+fn render_ability_actions(app: &App) -> Text<'static> {
+    let Some(method) = app.creation.draft.ability_generation else {
+        let digital_marker = if app.creation_selected == 0 { ">" } else { " " };
+        let point_buy_marker = if app.creation_selected == 1 { ">" } else { " " };
+        return Text::from(
+            [
+                format!("{digital_marker} 1. Digital Roll - let the dice decide"),
+                format!("{point_buy_marker} 2. Point Buy - spend 27 points deliberately"),
+                String::new(),
+                "Enter to choose a method.".to_owned(),
+            ]
+            .join("\n"),
+        );
+    };
+
+    let abilities = AbilityScores::abilities();
+    let mut rows = Vec::new();
+    if app.creation.draft.ability_scores.is_some() {
+        rows.push("Scores confirmed".to_owned());
+        rows.push(format!(
+            "{} Accept these scores",
+            if app.creation_selected == 0 { ">" } else { " " }
+        ));
+        if app.next_ability_method().is_some() {
+            rows.push(format!(
+                "{} Switch to the other method",
+                if app.creation_selected == 1 { ">" } else { " " }
+            ));
+        }
+        rows.push(String::new());
+        rows.push("Enter accepts, or switches once more along the route.".to_owned());
+        return Text::from(rows.join("\n"));
+    }
+    match method {
+        storyforge_core::AbilityGenerationMethod::DigitalRoll => {
+            return render_digital_ability_actions(app, abilities);
+        }
+        storyforge_core::AbilityGenerationMethod::PointBuy => {
+            rows.push("Point Buy: 27 points".to_owned());
+            for (index, ability) in abilities.iter().enumerate() {
+                let marker = if index == app.creation_selected {
+                    ">"
+                } else {
+                    " "
+                };
+                let score = app.creation.point_buy_scores.get(*ability);
+                rows.push(format!(
+                    "{marker} {} {:>2}  ({}/27 spent)",
+                    ability_title(*ability),
+                    score,
+                    app.creation.point_buy_scores.point_buy_cost_total()
+                ));
+            }
+        }
+    }
+    let marker = if app.creation_selected == abilities.len() {
+        ">"
+    } else {
+        " "
+    };
+    rows.push(format!("{marker} Confirm ability scores"));
+    if app.next_ability_method().is_some() {
+        let marker = if app.creation_selected == abilities.len() + 1 {
+            ">"
+        } else {
+            " "
+        };
+        rows.push(format!("{marker} Switch to the other method"));
+    }
+    rows.push(String::new());
+    rows.push(match method {
+        storyforge_core::AbilityGenerationMethod::DigitalRoll => {
+            "Left/Right picks a pool value; Enter assigns it.".to_owned()
+                + " R rerolls a selected score below 8."
+        }
+        storyforge_core::AbilityGenerationMethod::PointBuy => {
+            "Left/Right spends or returns one point.".to_owned()
+        }
+    });
+    Text::from(rows.join("\n"))
+}
+
+/// Renders the digital pool with used values dimmed instead of removed.
+fn render_digital_ability_actions(app: &App, abilities: [Ability; 6]) -> Text<'static> {
+    let theme = app.theme;
+    let mut lines = vec![Line::from("Digital Roll")];
+    let mut pool = vec![Span::raw("Pool: ")];
+    for (index, score) in app.creation.ability_rolls.iter().enumerate() {
+        let used = app
+            .creation
+            .assigned_rolls
+            .iter()
+            .flatten()
+            .any(|assigned| *assigned == index);
+        let low_marker = if *score < 8 { " R" } else { "" };
+        let label = if index == app.ability_pool_selected {
+            format!("[{score}{low_marker}]")
+        } else {
+            format!(" {score}{low_marker} ")
+        };
+        pool.push(Span::styled(
+            label,
+            Style::default().fg(if used { theme.muted } else { theme.text }),
+        ));
+        pool.push(Span::raw(" "));
+    }
+    lines.push(Line::from(pool));
+
+    for (index, ability) in abilities.iter().enumerate() {
+        let marker = if index == app.creation_selected {
+            ">"
+        } else {
+            " "
+        };
+        let assignment = app.creation.assigned_rolls[index]
+            .and_then(|roll| app.creation.ability_rolls.get(roll).copied())
+            .map_or_else(|| "--".to_owned(), |score| score.to_string());
+        lines.push(Line::from(format!(
+            "{marker} {} {assignment}",
+            ability_title(*ability)
+        )));
+    }
+
+    let marker = if app.creation_selected == abilities.len() {
+        ">"
+    } else {
+        " "
+    };
+    lines.push(Line::from(format!("{marker} Confirm ability scores")));
+    if app.next_ability_method().is_some() {
+        let marker = if app.creation_selected == abilities.len() + 1 {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(Line::from(format!("{marker} Switch to the other method")));
+    }
+    lines.push(Line::from(String::new()));
+    lines.push(Line::from(
+        "Left/Right picks a pool value; Enter assigns it. R rerolls a selected score below 8.",
+    ));
+    Text::from(lines)
+}
+
+/// Maps the content-defined casting-style row order to the core enum.
+fn casting_style_for_index(index: usize) -> Option<storyforge_core::CastingStyle> {
+    [
+        storyforge_core::CastingStyle::Willpower,
+        storyforge_core::CastingStyle::Technique,
+        storyforge_core::CastingStyle::Intellect,
+    ]
+    .get(index)
+    .copied()
+}
+
+fn casting_style_title(style: storyforge_core::CastingStyle) -> &'static str {
+    match style {
+        storyforge_core::CastingStyle::Willpower => "Willpower",
+        storyforge_core::CastingStyle::Technique => "Technique",
+        storyforge_core::CastingStyle::Intellect => "Intellect",
+    }
+}
+
+fn ability_title(ability: Ability) -> &'static str {
+    match ability {
+        Ability::Strength => "STR",
+        Ability::Dexterity => "DEX",
+        Ability::Constitution => "CON",
+        Ability::Intelligence => "INT",
+        Ability::Wisdom => "WIS",
+        Ability::Charisma => "CHA",
+    }
 }
 /// Character summary pane. The full Magic tab will show all nine slot levels,
 /// temporary slots, and long-rest recovery; this preview just lists the basics.
@@ -572,19 +941,43 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
-    let lines = vec![
-        "".into(),
-        "Level 1 caster".into(),
-        "HP 22/22".into(),
-        "AC 13".into(),
-        "".into(),
-        spell_resource_line(app, theme),
-    ];
+    let lines = if let Some(character) = &app.character {
+        vec![
+            String::new(),
+            format!("{}  Level {}", character.name, character.level),
+            format!("HP {}/{}", character.hp, character.hp),
+            format!("Casting: {}", casting_style_title(character.casting_style)),
+            String::new(),
+            format!(
+                "Slots {}",
+                character
+                    .spellcasting
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, slot)| slot.maximum > 0)
+                    .map(|(level, slot)| format!(
+                        "{}:{}/{}",
+                        level + 1,
+                        slot.remaining,
+                        slot.maximum
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+        ]
+    } else {
+        vec![
+            String::new(),
+            "No character saved yet.".into(),
+            "Complete creation to unlock this panel.".into(),
+        ]
+    };
     render_pane(
         frame,
         area,
         "Character",
-        Text::from(lines),
+        lines.join("\n"),
         theme,
         focused,
         app.scroll.character,
@@ -707,67 +1100,4 @@ fn wrapped_line_count(text: &Text, width: u16) -> u16 {
         .sum::<usize>();
 
     u16::try_from(count).unwrap_or(u16::MAX)
-}
-
-/// Formats the spell-slot summary as discrete counts.
-///
-/// Used by both the compact footer and the character preview.
-fn spell_resource_line(app: &App, theme: Theme) -> Line<'static> {
-    let mut spans: Vec<Span> = vec![Span::styled("Slots ", Style::default().fg(theme.muted))];
-
-    for level in 0..9 {
-        let max = app.spell_slots_max[level];
-        let temp = app.spell_slots_temp[level];
-        if max == 0 && temp == 0 {
-            continue;
-        }
-
-        let current = app.spell_slots_current[level];
-        let ordinal = ordinal_name(level + 1);
-        spans.push(Span::styled(
-            format!("{ordinal} {current}/{max}"),
-            Style::default().fg(if current == 0 {
-                theme.danger
-            } else {
-                theme.text
-            }),
-        ));
-        if temp > 0 {
-            spans.push(Span::styled(
-                format!("(+{temp})"),
-                Style::default().fg(theme.success),
-            ));
-        }
-        spans.push(Span::styled("  ", Style::default().fg(theme.muted)));
-    }
-
-    if let Some((current, max)) = app.sorcery_points {
-        spans.push(Span::styled("SP ", Style::default().fg(theme.muted)));
-        spans.push(Span::styled(
-            format!("{current}/{max}"),
-            Style::default().fg(if current == 0 {
-                theme.danger
-            } else {
-                theme.text
-            }),
-        ));
-    }
-
-    Line::from(spans)
-}
-
-/// Short ordinal names for the nine spell-slot levels.
-fn ordinal_name(n: usize) -> &'static str {
-    match n {
-        1 => "1st",
-        2 => "2nd",
-        3 => "3rd",
-        4 => "4th",
-        5 => "5th",
-        6 => "6th",
-        7 => "7th",
-        8 => "8th",
-        9 => "9th",
-        _ => "?",
-    }
 }

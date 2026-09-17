@@ -1,16 +1,23 @@
-use std::{io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::DefaultTerminal;
+use serde::{Deserialize, Serialize};
 use storyforge_content::{
-    CreationOptionDefinition, LoadedCampaign, SceneDefinition, load_campaign, validate_campaign,
+    CreationOptionDefinition, CreationShopKind, LoadedCampaign, SceneDefinition, load_campaign,
+    validate_campaign,
 };
 
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
-    CastingStyle, CharacterCreationState, ContentId, CreationCommand, CreationEvent, CreationStage,
-    GameCommand, GameEngine, GameState, apply_creation_events, handle_creation_command,
+    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, ContentId,
+    CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent, CreationStage,
+    GameCommand, GameEngine, GameState, PlayerCharacter, apply_creation_events, complete_character,
+    handle_creation_command_with_catalog,
 };
 
 /// Number of columns used for the temporary inventory grid.
@@ -68,6 +75,10 @@ impl ScrollState {
 /// Rendering only reads from this structure, making it easy to construct an
 /// `App` during tests and render snapshots without creating a real terminal.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "these flags describe independent transient TUI panels and lifecycle state"
+)]
 pub struct App {
     /// Set to `true` once the user has requested to exit the application.
     pub(crate) should_quit: bool,
@@ -104,23 +115,11 @@ pub struct App {
     /// live in `theme.rs`.
     pub(crate) theme_id: ThemeId,
 
-    /// Current spell-slot count for spell levels 1 through 9.
-    pub(crate) spell_slots_current: [u8; 9],
-
-    /// Maximum spell-slot count for spell levels 1 through 9.
-    pub(crate) spell_slots_max: [u8; 9],
-
-    /// Temporary spell-slot count for spell levels 1 through 9.
-    pub(crate) spell_slots_temp: [u8; 9],
-
-    /// Current and maximum sorcery points.
-    ///
-    /// A value of `None` indicates the character does not have the Sorcery
-    /// Points feature, so the UI hides that row completely.
-    pub(crate) sorcery_points: Option<(u8, u8)>,
-
     /// Whether the inventory sidebar is open.
     pub(crate) inventory_open: bool,
+
+    /// Whether the full character sidebar is open on the left.
+    pub(crate) character_open: bool,
 
     /// Index of the currently selected item in the inventory grid.
     pub(crate) inventory_selected: usize,
@@ -160,6 +159,66 @@ pub struct App {
 
     /// Short narrative updates shown in the creation log panel.
     pub(crate) creation_log: Vec<String>,
+
+    /// Finished character, available after creation confirmation.
+    pub(crate) character: Option<PlayerCharacter>,
+
+    /// Selected generated roll while assigning digital ability scores.
+    pub(crate) ability_pool_selected: usize,
+}
+
+/// The small save envelope used by the TUI until the full save system lands.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SaveFile {
+    creation: CharacterCreationState,
+    game: GameState,
+    creation_log: Vec<String>,
+}
+
+/// Owned ID lists used to construct the borrowed core catalog at dispatch time.
+/// Content definitions are stored as option records, so this small adapter keeps
+/// the core crate independent from the content crate's presentation fields.
+#[derive(Debug, Default)]
+struct CreationCatalogIds {
+    backgrounds: Vec<ContentId>,
+    traits: Vec<ContentId>,
+    casting_styles: Vec<CastingStyle>,
+    study_interests: Vec<ContentId>,
+    affiliations: Vec<ContentId>,
+    equipment_packages: Vec<ContentId>,
+    companions: Vec<ContentId>,
+    wands: Vec<ContentId>,
+}
+
+impl CreationCatalogIds {
+    fn as_core(&self) -> CoreCreationCatalog<'_> {
+        CoreCreationCatalog {
+            backgrounds: &self.backgrounds,
+            traits: &self.traits,
+            casting_styles: &self.casting_styles,
+            study_interests: &self.study_interests,
+            affiliations: &self.affiliations,
+            equipment_packages: &self.equipment_packages,
+            companions: &self.companions,
+            wands: &self.wands,
+        }
+    }
+}
+
+/// Returns the campaign-local save path used by the current vertical slice.
+fn save_path(campaign: &LoadedCampaign) -> PathBuf {
+    campaign.root.join(".storyforge-save.ron")
+}
+
+/// Loads a completed character save when one exists.
+fn load_save(campaign: &LoadedCampaign) -> Result<Option<SaveFile>> {
+    let path = save_path(campaign);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&path)?;
+    let save = ron::from_str(&text)?;
+    Ok(Some(save))
 }
 
 /// Top-level screens the player can navigate between.
@@ -168,9 +227,6 @@ pub enum Screen {
     /// Interactive story view.
     #[default]
     Story,
-
-    /// Character sheet.
-    Character,
 
     /// Quest and event journal.
     Journal,
@@ -246,18 +302,10 @@ impl Default for App {
             theme_id: ThemeId::Lion,
             theme: Theme::for_id(ThemeId::Lion),
 
-            // Demo spell resources so the spell panel has meaningful data while
-            // the real character system is still under development.
-            spell_slots_current: [3, 2, 0, 0, 0, 0, 0, 0, 0],
-            spell_slots_max: [4, 2, 0, 0, 0, 0, 0, 0, 0],
-            spell_slots_temp: [0; 9],
-
-            // Demo sorcery points for layout testing.
-            sorcery_points: Some((3, 3)),
-
             // Inventory starts closed with a small dummy list so the sidebar
             // can be rendered and navigated before real items exist.
             inventory_open: false,
+            character_open: false,
             inventory_selected: 0,
             inventory_items: vec![
                 "Wand".to_owned(),
@@ -280,7 +328,9 @@ impl Default for App {
             identity_field: IdentityField::default(),
             creation_message: None,
             pronoun_selected: 0,
-            creation_log: vec!["The blank page waits for a name.".to_owned()],
+            creation_log: Vec::new(),
+            character: None,
+            ability_pool_selected: 0,
         }
     }
 }
@@ -310,13 +360,55 @@ impl App {
             ));
         }
 
-        let state = GameState::new(campaign.manifest.entry_scene.clone());
+        let save = load_save(&campaign)?;
+        let state = save.as_ref().map_or_else(
+            || GameState::new(campaign.manifest.entry_scene.clone()),
+            |save| save.game.clone(),
+        );
+        let has_character = save
+            .as_ref()
+            .and_then(|save| save.game.player_character.as_ref())
+            .is_some();
 
         Ok(Self {
             engine: GameEngine::new(state, 42),
             campaign: Some(campaign),
+            creation: save
+                .as_ref()
+                .map_or_else(CharacterCreationState::new_random, |save| {
+                    save.creation.clone()
+                }),
+            creation_log: save
+                .as_ref()
+                .map_or_else(Vec::new, |save| save.creation_log.clone()),
+            character: save
+                .as_ref()
+                .and_then(|save| save.game.player_character.clone()),
+            screen: if has_character {
+                Screen::Story
+            } else {
+                Screen::Creation
+            },
             ..Self::default()
         })
+    }
+
+    /// Writes the completed character and creation state for the next launch.
+    fn persist_save(&self) -> Result<()> {
+        let Some(campaign) = &self.campaign else {
+            return Ok(());
+        };
+        if self.engine.state().player_character.is_none() {
+            return Ok(());
+        }
+        let save = SaveFile {
+            creation: self.creation.clone(),
+            game: self.engine.state().clone(),
+            creation_log: self.creation_log.clone(),
+        };
+        let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())?;
+        fs::write(save_path(campaign), text)?;
+        Ok(())
     }
 
     /// Returns the scene definition that matches the engine's active scene.
@@ -350,6 +442,7 @@ impl App {
             self.handle_event(&event::read()?);
         }
 
+        self.persist_save().map_err(io::Error::other)?;
         Ok(())
     }
 
@@ -375,14 +468,26 @@ impl App {
         if self.screen == Screen::Creation && self.creation.stage == CreationStage::Identity {
             match self.identity_field {
                 IdentityField::Name => match key.code {
-                    KeyCode::Char(character) if character != 'q' => {
+                    KeyCode::Char(character) => {
                         if self.creation.draft.name.chars().count() < 32 {
-                            self.creation.draft.name.push(character);
+                            let mut name = self.creation.draft.name.clone();
+                            name.push(character);
+                            self.dispatch_creation(CreationCommand::SetName { name });
                         }
                         return;
                     }
                     KeyCode::Backspace => {
-                        self.creation.draft.name.pop();
+                        if self.creation.draft.name.is_empty() {
+                            self.dispatch_creation(CreationCommand::ClearName);
+                        } else {
+                            let mut name = self.creation.draft.name.clone();
+                            name.pop();
+                            if name.is_empty() {
+                                self.dispatch_creation(CreationCommand::ClearName);
+                            } else {
+                                self.dispatch_creation(CreationCommand::SetName { name });
+                            }
+                        }
                         return;
                     }
                     KeyCode::Tab => {
@@ -407,6 +512,14 @@ impl App {
                     _ => {}
                 },
             }
+        }
+
+        if self.screen == Screen::Creation
+            && self.creation.stage == CreationStage::AbilityScores
+            && matches!(key.code, KeyCode::Char('r' | 'R'))
+        {
+            self.reroll_selected_score();
+            return;
         }
 
         self.update(UiAction::from(*key));
@@ -437,6 +550,39 @@ impl App {
         self.inventory_selected = (self.inventory_selected + 1).min(max_index);
     }
 
+    /// Moves the highlighted generated score while assigning digital rolls.
+    fn move_ability_pool(&mut self, direction: isize) {
+        if self.creation.draft.ability_generation != Some(AbilityGenerationMethod::DigitalRoll) {
+            if self.creation.draft.ability_generation == Some(AbilityGenerationMethod::PointBuy)
+                && let Some(ability) = AbilityScores::abilities().get(self.creation_selected)
+            {
+                self.dispatch_creation(CreationCommand::AdjustPointBuy {
+                    ability: *ability,
+                    delta: i8::try_from(direction).unwrap_or_default(),
+                });
+            }
+            return;
+        }
+        let count = self.creation.ability_rolls.len();
+        if count == 0 {
+            return;
+        }
+        self.ability_pool_selected = self
+            .ability_pool_selected
+            .saturating_add_signed(direction)
+            .min(count - 1);
+    }
+
+    /// Rerolls the selected digital score only while it is below 8.
+    fn reroll_selected_score(&mut self) {
+        if self.creation.draft.ability_generation != Some(AbilityGenerationMethod::DigitalRoll) {
+            return;
+        }
+        self.dispatch_creation(CreationCommand::RerollLowScore {
+            roll_index: self.ability_pool_selected,
+        });
+    }
+
     /// Scrolls the focused text panel up by one line.
     fn scroll_up(&mut self) {
         if let Some(offset) = self.scroll.offset_for(self.focus) {
@@ -457,7 +603,17 @@ impl App {
     /// a single location responsible for mutating UI state.
     fn update(&mut self, action: UiAction) {
         match action {
-            UiAction::OpenCharacter => self.screen = Screen::Character,
+            UiAction::OpenCharacter if self.screen == Screen::Creation => {}
+            UiAction::OpenCharacter => {
+                self.character_open = !self.character_open;
+                if self.character_open {
+                    self.inventory_open = false;
+                    self.creation_details_open = false;
+                    self.select_focus(Focus::Character);
+                } else {
+                    self.select_focus(Focus::Story);
+                }
+            }
 
             UiAction::OpenJournal if self.screen == Screen::Creation => {
                 self.screen = Screen::Creation;
@@ -471,6 +627,18 @@ impl App {
             UiAction::NextTheme => {
                 self.theme_id = self.theme_id.next();
                 self.theme = Theme::for_id(self.theme_id);
+            }
+
+            UiAction::Back
+                if self.screen == Screen::Story
+                    && (self.character_open
+                        || self.inventory_open
+                        || self.creation_details_open) =>
+            {
+                self.character_open = false;
+                self.inventory_open = false;
+                self.creation_details_open = false;
+                self.select_focus(Focus::Actions);
             }
 
             UiAction::Back if self.screen != Screen::Story => {
@@ -491,6 +659,19 @@ impl App {
             UiAction::MoveDown if self.focus == Focus::Inventory => self.move_inventory_down(),
             UiAction::MoveLeft if self.focus == Focus::Inventory => self.move_inventory_left(),
             UiAction::MoveRight if self.focus == Focus::Inventory => self.move_inventory_right(),
+
+            UiAction::MoveLeft
+                if self.screen == Screen::Creation
+                    && self.creation.stage == CreationStage::AbilityScores =>
+            {
+                self.move_ability_pool(-1);
+            }
+            UiAction::MoveRight
+                if self.screen == Screen::Creation
+                    && self.creation.stage == CreationStage::AbilityScores =>
+            {
+                self.move_ability_pool(1);
+            }
 
             // When the Actions panel is focused on the Story screen, up/down
             // dispatch the engine choice-selection commands.
@@ -520,10 +701,12 @@ impl App {
             // i opens the inventory sidebar and focuses it. Pressing i again
             // closes it and returns focus to the Actions panel.
             UiAction::ToggleInventory if self.screen == Screen::Creation => {
+                self.character_open = false;
                 self.creation_details_open = !self.creation_details_open;
             }
 
             UiAction::ToggleInventory => {
+                self.character_open = false;
                 self.inventory_open = !self.inventory_open;
                 if self.inventory_open {
                     self.select_focus(Focus::Inventory);
@@ -551,41 +734,169 @@ impl App {
             return Vec::new();
         };
         match self.creation.stage {
-            CreationStage::Background => catalog
-                .backgrounds
-                .iter()
-                .chain(&catalog.traits)
-                .cloned()
-                .collect(),
-            CreationStage::CastingStyle => catalog
-                .casting_styles
-                .iter()
-                .chain(&catalog.study_interests)
-                .cloned()
-                .collect(),
+            CreationStage::Background => catalog.backgrounds.clone(),
+            CreationStage::Traits => catalog.traits.clone(),
+            CreationStage::CastingStyle => catalog.casting_styles.clone(),
+            CreationStage::StudyInterest => catalog.study_interests.clone(),
             CreationStage::MarketArrival => catalog.affiliations.clone(),
-            CreationStage::EquipmentShop => catalog.equipment_packages.clone(),
-            CreationStage::CompanionShop => catalog.companions.clone(),
+            CreationStage::EquipmentShop => {
+                self.options_for_shop(&catalog.equipment_packages, CreationShopKind::Equipment)
+            }
+            CreationStage::CompanionShop => {
+                self.options_for_shop(&catalog.companions, CreationShopKind::Companion)
+            }
             CreationStage::WandShop => {
+                let options = self.options_for_shop(&catalog.wands, CreationShopKind::Wand);
                 if self.creation.wand_candidates.is_empty() {
-                    catalog.wands.clone()
+                    options
                 } else {
-                    catalog
-                        .wands
+                    options
                         .iter()
                         .filter(|wand| self.creation.wand_candidates.contains(&wand.id))
                         .cloned()
                         .collect()
                 }
             }
-            CreationStage::Identity | CreationStage::Review | CreationStage::Complete => Vec::new(),
+            CreationStage::AbilityScores
+            | CreationStage::Identity
+            | CreationStage::Review
+            | CreationStage::Complete => Vec::new(),
         }
+    }
+
+    /// Filters a creation catalog section through the active market inventory.
+    fn options_for_shop(
+        &self,
+        options: &[CreationOptionDefinition],
+        kind: CreationShopKind,
+    ) -> Vec<CreationOptionDefinition> {
+        let Some(inventory) = self.shop_inventory(kind) else {
+            return options.to_vec();
+        };
+        options
+            .iter()
+            .filter(|option| inventory.contains(&option.id))
+            .cloned()
+            .collect()
+    }
+
+    /// Returns the first market's inventory for a typed shop kind.
+    fn shop_inventory(&self, kind: CreationShopKind) -> Option<Vec<ContentId>> {
+        self.campaign
+            .as_ref()?
+            .markets
+            .first()?
+            .shops
+            .iter()
+            .find(|shop| shop.kind == kind)
+            .map(|shop| shop.inventory.clone())
+    }
+
+    /// Builds the catalog membership view consumed by core validation.
+    fn creation_catalog_ids(&self) -> CreationCatalogIds {
+        let Some(catalog) = self.campaign.as_ref().map(|campaign| &campaign.creation) else {
+            return CreationCatalogIds::default();
+        };
+        CreationCatalogIds {
+            backgrounds: catalog
+                .backgrounds
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            traits: catalog
+                .traits
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            casting_styles: catalog
+                .casting_styles
+                .iter()
+                .enumerate()
+                .filter_map(|(index, _)| {
+                    [
+                        CastingStyle::Willpower,
+                        CastingStyle::Technique,
+                        CastingStyle::Intellect,
+                    ]
+                    .get(index)
+                    .copied()
+                })
+                .collect(),
+            study_interests: catalog
+                .study_interests
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            affiliations: catalog
+                .affiliations
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            equipment_packages: self
+                .options_for_shop(&catalog.equipment_packages, CreationShopKind::Equipment)
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            companions: self
+                .options_for_shop(&catalog.companions, CreationShopKind::Companion)
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+            wands: self
+                .options_for_shop(&catalog.wands, CreationShopKind::Wand)
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+        }
+    }
+
+    /// Resolves a creation ID to its campaign-facing display title.
+    pub(crate) fn creation_title(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .into_iter()
+            .flat_map(|campaign| {
+                [
+                    &campaign.creation.backgrounds,
+                    &campaign.creation.traits,
+                    &campaign.creation.casting_styles,
+                    &campaign.creation.study_interests,
+                    &campaign.creation.affiliations,
+                    &campaign.creation.equipment_packages,
+                    &campaign.creation.companions,
+                    &campaign.creation.wands,
+                ]
+            })
+            .flatten()
+            .find(|option| &option.id == id)
+            .map_or_else(|| id.to_string(), |option| option.title.clone())
+    }
+
+    /// Resolves a creation ID to its campaign-facing mechanical or narrative detail.
+    pub(crate) fn creation_description(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .into_iter()
+            .flat_map(|campaign| {
+                [
+                    &campaign.creation.backgrounds,
+                    &campaign.creation.traits,
+                    &campaign.creation.casting_styles,
+                    &campaign.creation.study_interests,
+                    &campaign.creation.affiliations,
+                    &campaign.creation.equipment_packages,
+                    &campaign.creation.companions,
+                    &campaign.creation.wands,
+                ]
+            })
+            .flatten()
+            .find(|option| &option.id == id)
+            .map_or_else(String::new, |option| option.description.clone())
     }
 
     /// Turns accepted creation events into compact narrative progress notes.
     fn creation_event_line(event: &CreationEvent) -> Option<&'static str> {
         match event {
-            CreationEvent::NameSet { .. } => Some("A name settles onto the page."),
             CreationEvent::PronounsSet { .. } => Some("Your identity is clear."),
             CreationEvent::BackgroundChosen { .. } => Some("You choose where your story began."),
             CreationEvent::TraitAdded { .. } => Some("A trait takes shape."),
@@ -606,17 +917,33 @@ impl App {
                 Some("The wand trial offers a small set of candidates.")
             }
             CreationEvent::WandChosen { .. } => Some("One wand answers your hand."),
+            CreationEvent::AbilityMethodChosen { .. } => {
+                Some("Your method for shaping ability is set.")
+            }
+            CreationEvent::AbilityScoresRolled { .. } => Some("Six scores tumble onto the table."),
+            CreationEvent::AbilityScoresConfirmed { .. } => {
+                Some("Your abilities are ready for the academy.")
+            }
+            CreationEvent::RolledScoreAssigned { .. }
+            | CreationEvent::PointBuyAdjusted { .. }
+            | CreationEvent::AbilityScoreRerolled { .. }
+            | CreationEvent::StageReverted { .. }
+            | CreationEvent::CreationConfirmed
+            | CreationEvent::CreationRejected { .. }
+            | CreationEvent::NameSet { .. }
+            | CreationEvent::NameCleared => None,
             CreationEvent::StageAdvanced { stage } => match stage {
                 CreationStage::Background => Some("The first choices are waiting."),
-                CreationStage::CastingStyle => {
-                    Some("Your past is set. Now find your approach to magic.")
-                }
+                CreationStage::Traits => Some("Now choose the traits you carry with you."),
+                CreationStage::CastingStyle => Some("Find your approach to magic."),
+                CreationStage::StudyInterest => Some("Choose what you will study at the academy."),
                 CreationStage::MarketArrival => Some("Lantern Row opens its lamps."),
                 CreationStage::EquipmentShop => Some("The shops have their doors open."),
                 CreationStage::CompanionShop => Some("Something living is waiting to meet you."),
                 CreationStage::WandShop => {
                     Some("The quiet bough keeps its best drawers for this moment.")
                 }
+                CreationStage::AbilityScores => Some("Now shape the abilities you will carry."),
                 CreationStage::Review => Some("Your choices are gathered for review."),
                 CreationStage::Complete => Some("The academy has a place for you."),
                 CreationStage::Identity => None,
@@ -624,16 +951,15 @@ impl App {
             CreationEvent::CharacterCreated => {
                 Some("Your character is ready. The opening scene begins.")
             }
-            CreationEvent::StageReverted { .. }
-            | CreationEvent::CreationConfirmed
-            | CreationEvent::CreationRejected { .. } => None,
         }
     }
 
     /// Records command events, applies them, and preserves rejection text for the UI.
     #[allow(clippy::needless_pass_by_value)]
     fn dispatch_creation(&mut self, command: CreationCommand) -> bool {
-        let events = handle_creation_command(&self.creation, &command);
+        let catalog = self.creation_catalog_ids();
+        let events =
+            handle_creation_command_with_catalog(&self.creation, &command, catalog.as_core());
         self.creation_message = events.iter().find_map(|event| match event {
             CreationEvent::CreationRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -651,31 +977,38 @@ impl App {
 
     /// Advances to the next stage after a completed selection and resets its cursor.
     fn advance_creation(&mut self) {
-        self.dispatch_creation(CreationCommand::AdvanceStage);
-        self.creation_selected = 0;
-        self.creation_details_open = false;
+        if self.dispatch_creation(CreationCommand::AdvanceStage) {
+            self.creation_selected = 0;
+            self.creation_details_open = false;
+            if creation_stage_uses_actions(self.creation.stage) {
+                self.select_focus(Focus::Actions);
+            }
+        }
     }
 
     /// Generates a stable three-wand trial only when the saved draft has none.
     fn ensure_wand_candidates(&mut self) {
+        if self.creation.stage != CreationStage::WandShop {
+            return;
+        }
         if !self.creation.wand_candidates.is_empty() {
             return;
         }
-        let Some(catalog) = self.campaign.as_ref().map(|campaign| &campaign.creation) else {
-            return;
-        };
-        let count = catalog.wands.len().min(3);
+        let options = self.options_for_shop(
+            &self
+                .campaign
+                .as_ref()
+                .map_or_else(Vec::new, |campaign| campaign.creation.wands.clone()),
+            CreationShopKind::Wand,
+        );
+        let count = options.len().min(3);
         if count == 0 {
             return;
         }
         let start =
-            usize::try_from(self.creation.candidate_seed % catalog.wands.len() as u64).unwrap_or(0);
+            usize::try_from(self.creation.candidate_seed % options.len() as u64).unwrap_or(0);
         let candidates = (0..count)
-            .map(|offset| {
-                catalog.wands[(start + offset) % catalog.wands.len()]
-                    .id
-                    .clone()
-            })
+            .map(|offset| options[(start + offset) % options.len()].id.clone())
             .collect();
         self.dispatch_creation(CreationCommand::RegisterWandCandidates { candidates });
     }
@@ -689,6 +1022,10 @@ impl App {
                     name: self.creation.draft.name.clone(),
                 });
                 let name_message = self.creation_message.clone();
+                if name_ok {
+                    self.creation_log
+                        .push("A name settles onto the page.".to_owned());
+                }
                 let pronouns = ["he/him", "her/she", "they/them"][self.pronoun_selected];
                 let pronouns_ok = self.dispatch_creation(CreationCommand::SetPronouns {
                     pronouns: pronouns.to_owned(),
@@ -708,22 +1045,28 @@ impl App {
                     .campaign
                     .as_ref()
                     .map_or(0, |campaign| campaign.creation.backgrounds.len());
-                if self.creation_selected < background_count {
-                    self.dispatch_creation(CreationCommand::ChooseBackground {
+                if self.creation_selected < background_count
+                    && self.dispatch_creation(CreationCommand::ChooseBackground {
                         background: option.id,
-                    });
-                } else if self.creation.draft.traits.contains(&option.id) {
-                    self.dispatch_creation(CreationCommand::RemoveTrait {
-                        trait_id: option.id,
-                    });
-                } else {
-                    self.dispatch_creation(CreationCommand::AddTrait {
-                        trait_id: option.id,
-                    });
-                }
-                if self.creation.draft.background.is_some() && self.creation.draft.traits.len() == 2
+                    })
                 {
                     self.advance_creation();
+                }
+            }
+            CreationStage::Traits => {
+                if let Some(option) = self.creation_options().get(self.creation_selected).cloned() {
+                    let accepted = if self.creation.draft.traits.contains(&option.id) {
+                        self.dispatch_creation(CreationCommand::RemoveTrait {
+                            trait_id: option.id,
+                        })
+                    } else {
+                        self.dispatch_creation(CreationCommand::AddTrait {
+                            trait_id: option.id,
+                        })
+                    };
+                    if accepted && self.creation.draft.traits.len() == 2 {
+                        self.advance_creation();
+                    }
                 }
             }
             CreationStage::CastingStyle => {
@@ -732,22 +1075,17 @@ impl App {
                     CastingStyle::Technique,
                     CastingStyle::Intellect,
                 ];
-                if self.creation_selected < styles.len() {
-                    if self.dispatch_creation(CreationCommand::ChooseCastingStyle {
-                        style: styles[self.creation_selected],
-                    }) {
-                        // Put the cursor on the first study option so Enter has a visible next step.
-                        self.creation_selected = styles.len();
-                    }
-                } else if let Some(option) =
-                    self.creation_options().get(self.creation_selected).cloned()
+                if let Some(style) = styles.get(self.creation_selected).copied()
+                    && self.dispatch_creation(CreationCommand::ChooseCastingStyle { style })
                 {
-                    self.dispatch_creation(CreationCommand::ChooseStudyInterest {
-                        interest: option.id,
-                    });
+                    self.advance_creation();
                 }
-                if self.creation.draft.casting_style.is_some()
-                    && self.creation.draft.study_interest.is_some()
+            }
+            CreationStage::StudyInterest => {
+                if let Some(option) = self.creation_options().get(self.creation_selected).cloned()
+                    && self.dispatch_creation(CreationCommand::ChooseStudyInterest {
+                        interest: option.id,
+                    })
                 {
                     self.advance_creation();
                 }
@@ -791,11 +1129,36 @@ impl App {
                     self.advance_creation();
                 }
             }
+            CreationStage::AbilityScores => self.confirm_ability_scores(),
             CreationStage::Review => {
                 if self.dispatch_creation(CreationCommand::ConfirmCharacter)
                     && self.creation.stage == CreationStage::Complete
                 {
-                    self.screen = Screen::Story;
+                    let opening_scene = self.engine.state().active_scene.clone();
+                    match complete_character(&self.creation, opening_scene) {
+                        Ok(outcome) => {
+                            let character = outcome.character;
+                            let events = self.engine.dispatch(GameCommand::InstallCharacter {
+                                character: Box::new(character.clone()),
+                            });
+                            if events.iter().any(|event| {
+                                matches!(event, storyforge_core::GameEvent::CommandRejected { .. })
+                            }) {
+                                self.creation_message = Some(
+                                    "The character could not enter the game state.".to_owned(),
+                                );
+                            } else {
+                                self.character = Some(character);
+                                if let Err(error) = self.persist_save() {
+                                    self.creation_message = Some(error.to_string());
+                                } else {
+                                    self.screen = Screen::Story;
+                                    self.select_focus(Focus::Story);
+                                }
+                            }
+                        }
+                        Err(error) => self.creation_message = Some(error.to_string()),
+                    }
                 }
             }
             CreationStage::Complete => {}
@@ -805,7 +1168,7 @@ impl App {
     /// Moves a creation-list cursor while keeping it within its current data set.
     fn move_creation_selection(&mut self, direction: isize) {
         self.ensure_wand_candidates();
-        let count = self.creation_options().len();
+        let count = self.creation_action_count();
         if count == 0 {
             return;
         }
@@ -813,6 +1176,103 @@ impl App {
             .creation_selected
             .saturating_add_signed(direction)
             .min(count - 1);
+    }
+
+    /// Returns the number of controls in the current creation action list.
+    fn creation_action_count(&self) -> usize {
+        if self.creation.stage == CreationStage::AbilityScores {
+            if self.creation.draft.ability_generation.is_none() {
+                2
+            } else if self.creation.draft.ability_scores.is_some() {
+                1 + usize::from(self.next_ability_method().is_some())
+            } else {
+                7 + usize::from(self.next_ability_method().is_some())
+            }
+        } else {
+            self.creation_options().len()
+        }
+    }
+
+    /// Returns the next allowed method in the alternating four-attempt route.
+    pub(crate) fn next_ability_method(&self) -> Option<AbilityGenerationMethod> {
+        let current = self.creation.draft.ability_generation?;
+        if self.creation.ability_method_history.len() >= 4 {
+            return None;
+        }
+        let next = match current {
+            AbilityGenerationMethod::DigitalRoll => AbilityGenerationMethod::PointBuy,
+            AbilityGenerationMethod::PointBuy => AbilityGenerationMethod::DigitalRoll,
+        };
+        (self
+            .creation
+            .ability_method_history
+            .iter()
+            .filter(|visited| **visited == next)
+            .count()
+            < 2)
+        .then_some(next)
+    }
+
+    /// Chooses a method and rolls immediately when entering a digital attempt.
+    fn choose_ability_method(&mut self, method: AbilityGenerationMethod) {
+        if self.dispatch_creation(CreationCommand::ChooseAbilityMethod { method })
+            && method == AbilityGenerationMethod::DigitalRoll
+        {
+            self.dispatch_creation(CreationCommand::RollAbilityScores);
+            self.ability_pool_selected = 0;
+        }
+        self.creation_selected = 0;
+    }
+
+    /// Applies the controls for the ability-score stage.
+    fn confirm_ability_scores(&mut self) {
+        let abilities = AbilityScores::abilities();
+        if self.creation.draft.ability_generation.is_none() {
+            let method = match self.creation_selected {
+                0 => AbilityGenerationMethod::DigitalRoll,
+                1 => AbilityGenerationMethod::PointBuy,
+                _ => return,
+            };
+            self.choose_ability_method(method);
+            return;
+        }
+
+        if self.creation.draft.ability_scores.is_some() {
+            if self.creation_selected == 0 {
+                self.advance_creation();
+            } else if self.creation_selected == 1
+                && let Some(method) = self.next_ability_method()
+            {
+                self.choose_ability_method(method);
+            }
+            return;
+        }
+
+        if self.creation_selected == abilities.len() {
+            if self.dispatch_creation(CreationCommand::ConfirmAbilityScores) {
+                self.creation_selected = 0;
+            }
+            return;
+        }
+
+        if self.creation_selected == abilities.len() + 1 {
+            if let Some(method) = self.next_ability_method() {
+                self.choose_ability_method(method);
+            }
+            return;
+        }
+
+        let Some(ability) = abilities.get(self.creation_selected).copied() else {
+            return;
+        };
+        if self.creation.draft.ability_generation == Some(AbilityGenerationMethod::DigitalRoll) {
+            self.dispatch_creation(CreationCommand::AssignRolledScore {
+                ability,
+                roll_index: self.ability_pool_selected,
+            });
+        } else {
+            self.creation_message = Some("Use left/right to adjust this score.".to_owned());
+        }
     }
     fn next_focus(&self) -> Focus {
         match self.focus {
@@ -870,6 +1330,22 @@ impl App {
     }
 }
 
+/// Returns whether the next creation step requires an actionable list focus.
+fn creation_stage_uses_actions(stage: CreationStage) -> bool {
+    matches!(
+        stage,
+        CreationStage::Background
+            | CreationStage::Traits
+            | CreationStage::CastingStyle
+            | CreationStage::StudyInterest
+            | CreationStage::MarketArrival
+            | CreationStage::EquipmentShop
+            | CreationStage::CompanionShop
+            | CreationStage::WandShop
+            | CreationStage::AbilityScores
+    )
+}
+
 /// Maps detail-panel focus values to the compact tab index.
 ///
 /// Story and Inventory are not part of the compact tab strip, so they return
@@ -894,7 +1370,10 @@ mod tests {
 
     #[test]
     fn q_should_request_quit() {
-        let mut app = App::default();
+        let mut app = App {
+            screen: Screen::Story,
+            ..App::default()
+        };
 
         let key = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
 
@@ -913,6 +1392,100 @@ mod tests {
         app.update(crate::action::UiAction::MoveDown);
 
         assert_eq!(app.engine.state().selected_choice, 1);
+    }
+
+    #[test]
+    fn loaded_market_inventory_limits_creation_shop_options() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        app.creation.stage = storyforge_core::CreationStage::WandShop;
+
+        let options = app.creation_options();
+
+        assert_eq!(options.len(), 4);
+        assert!(
+            options
+                .iter()
+                .all(|option| option.id.as_str().starts_with("academy.wand."))
+        );
+    }
+
+    #[test]
+    fn creation_log_waits_until_name_confirmation() {
+        let mut app = App::default();
+
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('A'),
+            KeyModifiers::NONE,
+        )));
+        assert!(app.creation_log.is_empty());
+
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(
+            app.creation_log.first(),
+            Some(&"A name settles onto the page.".to_owned())
+        );
+    }
+
+    #[test]
+    fn creation_choices_use_separate_catalog_stages() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+
+        app.creation.stage = storyforge_core::CreationStage::Background;
+        assert!(
+            app.creation_options()
+                .iter()
+                .all(|option| option.id.as_str().contains("background"))
+        );
+
+        app.creation.stage = storyforge_core::CreationStage::Traits;
+        assert!(
+            app.creation_options()
+                .iter()
+                .all(|option| option.id.as_str().contains("trait"))
+        );
+    }
+
+    #[test]
+    fn creation_confirmation_moves_focus_to_actions() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        app.creation.draft.name = "Aster".to_owned();
+        app.creation.draft.pronouns = "they/them".to_owned();
+        app.update(crate::action::UiAction::Confirm);
+
+        assert_eq!(
+            app.creation.stage,
+            storyforge_core::CreationStage::Background
+        );
+        assert_eq!(app.focus, Focus::Actions);
+    }
+
+    #[test]
+    fn character_and_inventory_sidebars_are_mutually_exclusive() {
+        let mut app = App {
+            screen: Screen::Story,
+            ..App::default()
+        };
+
+        app.update(crate::action::UiAction::ToggleInventory);
+        assert!(app.inventory_open);
+        assert!(!app.character_open);
+
+        app.update(crate::action::UiAction::OpenCharacter);
+        assert!(app.character_open);
+        assert!(!app.inventory_open);
+
+        app.update(crate::action::UiAction::ToggleInventory);
+        assert!(!app.character_open);
+        assert!(app.inventory_open);
     }
 
     #[test]

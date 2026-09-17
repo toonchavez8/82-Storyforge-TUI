@@ -1,3 +1,7 @@
+use serde::{Deserialize, Serialize};
+
+use crate::PlayerCharacter;
+
 /// A player action that requests the game state to change.
 ///
 /// Commands represent *intent*, not the result of that intent. The game state
@@ -5,6 +9,7 @@
 ///
 /// For example, attempting to move to the next choice does not guarantee the
 /// selection will change if there are no available choices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameCommand {
     /// Requests that the selection move to the next available choice.
     ///
@@ -27,5 +32,11 @@ pub enum GameCommand {
     SelectPreviousChoice {
         /// Number of available choices in the active scene.
         choice_count: usize,
+    },
+
+    /// Installs the finished character after creation confirmation.
+    InstallCharacter {
+        /// Character to place in the game aggregate.
+        character: Box<PlayerCharacter>,
     },
 }

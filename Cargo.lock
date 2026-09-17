@@ -1625,6 +1625,8 @@ dependencies = [
  "color-eyre",
  "crossterm",
  "ratatui",
+ "ron",
+ "serde",
  "storyforge-content",
  "storyforge-core",
  "textwrap",

@@ -10,7 +10,9 @@ repository.workspace = true
 clap = { version = "4.6.6", features = ["derive"] }
 color-eyre = "0.6.5"
 crossterm = "0.29.0"
+ron = "0.12"
 ratatui = "0.30.2"
+serde.workspace = true
 storyforge-content = { path = "../storyforge-content" }
 storyforge-core = { path = "../storyforge-core" }
 textwrap = "0.16"

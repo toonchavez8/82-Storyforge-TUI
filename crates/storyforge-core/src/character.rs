@@ -80,6 +80,82 @@ pub struct AbilityScores {
 }
 
 impl AbilityScores {
+    /// Returns the six abilities in their stable character-sheet order.
+    #[must_use]
+    pub const fn abilities() -> [Ability; 6] {
+        [
+            Ability::Strength,
+            Ability::Dexterity,
+            Ability::Constitution,
+            Ability::Intelligence,
+            Ability::Wisdom,
+            Ability::Charisma,
+        ]
+    }
+
+    /// Creates the minimum legal point-buy array.
+    #[must_use]
+    pub const fn point_buy_default() -> Self {
+        Self {
+            strength: 8,
+            dexterity: 8,
+            constitution: 8,
+            intelligence: 8,
+            wisdom: 8,
+            charisma: 8,
+        }
+    }
+
+    /// Returns the score assigned to one ability.
+    #[must_use]
+    pub const fn get(&self, ability: Ability) -> u8 {
+        match ability {
+            Ability::Strength => self.strength,
+            Ability::Dexterity => self.dexterity,
+            Ability::Constitution => self.constitution,
+            Ability::Intelligence => self.intelligence,
+            Ability::Wisdom => self.wisdom,
+            Ability::Charisma => self.charisma,
+        }
+    }
+
+    /// Replaces one ability score.
+    pub const fn set(&mut self, ability: Ability, score: u8) {
+        match ability {
+            Ability::Strength => self.strength = score,
+            Ability::Dexterity => self.dexterity = score,
+            Ability::Constitution => self.constitution = score,
+            Ability::Intelligence => self.intelligence = score,
+            Ability::Wisdom => self.wisdom = score,
+            Ability::Charisma => self.charisma = score,
+        }
+    }
+
+    /// Returns the point-buy cost for one score.
+    #[must_use]
+    pub const fn point_buy_cost(score: u8) -> Option<u8> {
+        match score {
+            8 => Some(0),
+            9 => Some(1),
+            10 => Some(2),
+            11 => Some(3),
+            12 => Some(4),
+            13 => Some(5),
+            14 => Some(7),
+            15 => Some(9),
+            _ => None,
+        }
+    }
+
+    /// Returns the total points spent by this array.
+    #[must_use]
+    pub fn point_buy_cost_total(&self) -> u8 {
+        Self::abilities()
+            .into_iter()
+            .filter_map(|ability| Self::point_buy_cost(self.get(ability)))
+            .sum()
+    }
+
     /// Checks that every score sits in the supported player range.
     ///
     /// # Errors

@@ -18,9 +18,10 @@ pub use character::{
 };
 pub use command::GameCommand;
 pub use creation::{
-    CharacterCreationState, CharacterDraft, CharacterProblem, CreationCommand, CreationEngine,
-    CreationEvent, CreationOutcome, CreationStage, apply_creation_events, complete_character,
-    handle_creation_command,
+    AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,
+    CreationCatalog, CreationCommand, CreationEngine, CreationEvent, CreationOutcome,
+    CreationStage, apply_creation_events, complete_character, handle_creation_command,
+    handle_creation_command_with_catalog,
 };
 pub use engine::{GameEngine, apply_events, handle_command};
 pub use id::{ContentId, IdError};

@@ -100,6 +100,17 @@ pub fn handle_command(state: &GameState, command: &GameCommand) -> Vec<GameEvent
     let choice_count = match command {
         GameCommand::SelectNextChoice { choice_count }
         | GameCommand::SelectPreviousChoice { choice_count } => *choice_count,
+        GameCommand::InstallCharacter { character } => {
+            return if state.player_character.is_some() {
+                vec![GameEvent::CommandRejected {
+                    reason: "a player character is already installed".to_owned(),
+                }]
+            } else {
+                vec![GameEvent::CharacterInstalled {
+                    character: character.clone(),
+                }]
+            };
+        }
     };
 
     if choice_count == 0 {
@@ -115,6 +126,7 @@ pub fn handle_command(state: &GameState, command: &GameCommand) -> Vec<GameEvent
         GameCommand::SelectPreviousChoice { .. } => {
             previous.checked_sub(1).unwrap_or(choice_count - 1)
         }
+        GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
     };
     let next_turn = state.turn.saturating_add(1);
     vec![
@@ -144,6 +156,10 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
             // Advance the game's turn counter.
             GameEvent::TurnAdvanced { turn } => {
                 state.turn = *turn;
+            }
+
+            GameEvent::CharacterInstalled { character } => {
+                state.player_character = Some((**character).clone());
             }
 
             // Rejected commands don't currently modify state.

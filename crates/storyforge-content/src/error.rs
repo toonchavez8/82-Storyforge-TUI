@@ -41,6 +41,29 @@ pub enum ContentError {
         source: Box<ron::error::SpannedError>,
     },
 
+    /// A discovered RON file could not be inspected while walking a content
+    /// directory.
+    #[error("could not inspect campaign entry `{path}`: {source}")]
+    Walk {
+        /// Directory entry that failed to be inspected.
+        path: PathBuf,
+
+        /// Original directory-walking error.
+        #[source]
+        source: walkdir::Error,
+    },
+
+    /// A creation market file contains invalid RON syntax or schema data.
+    #[error("invalid creation market `{path}`: {source}")]
+    Market {
+        /// Market file that could not be parsed.
+        path: PathBuf,
+
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
     /// One or more validation rules failed after the campaign
     /// was successfully loaded.
     #[error("campaign validation failed with {0} error(s)")]

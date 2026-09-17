@@ -1,8 +1,9 @@
 //! Integration tests for character-creation flow behavior.
 
 use storyforge_core::{
-    CastingStyle, CharacterCreationState, ContentId, CreationCommand, CreationEvent, CreationStage,
-    apply_creation_events, handle_creation_command,
+    CastingStyle, CharacterCreationState, ContentId, CreationCatalog, CreationCommand,
+    CreationEvent, CreationStage, apply_creation_events, handle_creation_command,
+    handle_creation_command_with_catalog,
 };
 
 fn id(value: &str) -> ContentId {
@@ -29,7 +30,8 @@ fn identity_validation_keeps_the_player_on_the_same_stage() {
 
 #[test]
 fn wand_must_be_from_registered_candidates() {
-    let state = CharacterCreationState::new(7);
+    let mut state = CharacterCreationState::new(7);
+    state.stage = CreationStage::WandShop;
     let wand = id("academy.wand.ash");
 
     let rejected =
@@ -92,4 +94,29 @@ fn casting_styles_choose_different_spellcasting_abilities() {
         CastingStyle::Willpower.casting_ability(),
         CastingStyle::Intellect.casting_ability()
     );
+}
+
+#[test]
+fn catalog_validation_rejects_unknown_backgrounds() {
+    let mut state = CharacterCreationState::new(7);
+    state.stage = CreationStage::Background;
+    let valid_background = id("academy.background.bookbinder");
+    let catalog = CreationCatalog {
+        backgrounds: std::slice::from_ref(&valid_background),
+        ..CreationCatalog::empty()
+    };
+
+    let events = handle_creation_command_with_catalog(
+        &state,
+        &CreationCommand::ChooseBackground {
+            background: id("academy.background.unknown"),
+        },
+        catalog,
+    );
+
+    assert!(matches!(
+        events.as_slice(),
+        [CreationEvent::CreationRejected { .. }]
+    ));
+    assert!(state.draft.background.is_none());
 }

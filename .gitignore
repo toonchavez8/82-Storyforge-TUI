@@ -5,6 +5,7 @@
 *.log
 *.tmp
 *.bak
+.storyforge-save.ron
 .env
 .idea/
 .vscode/settings.json

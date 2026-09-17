@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::ContentId;
+use crate::{ContentId, PlayerCharacter};
 
 /// Represents the current state of an active game session.
 ///
@@ -27,6 +27,9 @@ pub struct GameState {
     /// This is useful for debugging, replay systems, or displaying a history
     /// to the player.
     pub event_log: Vec<GameEvent>,
+
+    /// Finished player character installed after creation confirmation.
+    pub player_character: Option<PlayerCharacter>,
 }
 
 impl GameState {
@@ -59,6 +62,8 @@ impl GameState {
             // No gameplay events have occurred yet.
             // Should be ordered chronologically.
             event_log: Vec::new(),
+
+            player_character: None,
         }
     }
 }
@@ -91,5 +96,11 @@ pub enum GameEvent {
     TurnAdvanced {
         /// The new current turn number.
         turn: u64,
+    },
+
+    /// The finished character entered the playable game aggregate.
+    CharacterInstalled {
+        /// Character now owned by the game state.
+        character: Box<PlayerCharacter>,
     },
 }
