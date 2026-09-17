@@ -834,6 +834,10 @@ impl App {
 
             UiAction::ToggleDiceTray => {
                 self.dice_tray.open = !self.dice_tray.open;
+                if self.dice_tray.open {
+                    self.selected_tab = 1;
+                    self.select_focus(Focus::Character);
+                }
             }
 
             UiAction::MoveUp if self.dice_tray.open => self.dice_tray.scroll_up(),
@@ -1672,7 +1676,7 @@ mod tests {
     };
 
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-    use storyforge_core::{ContentId, GameState};
+    use storyforge_core::{ContentId, GameEngine, GameState};
 
     use super::{
         App, CharacterCreationState, Focus, LegacySaveFile, SAVE_SCHEMA_VERSION, Screen,
@@ -1699,6 +1703,8 @@ mod tests {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let pack = manifest_dir.join("../../campaigns/academy-demo");
         let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        let arrival = ContentId::new("academy.scene.arrival").expect("valid arrival ID");
+        app.engine = GameEngine::new(GameState::new(arrival), 42);
         app.screen = Screen::Story;
         app.select_focus(Focus::Actions);
         app.update(crate::action::UiAction::MoveDown);

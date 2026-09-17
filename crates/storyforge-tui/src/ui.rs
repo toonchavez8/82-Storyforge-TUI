@@ -3,9 +3,9 @@ use std::fmt::Write as _;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
 use storyforge_core::{Ability, AbilityScores, CreationStage, GameEvent};
@@ -35,8 +35,6 @@ pub fn render(frame: &mut Frame, app: &App) {
         LayoutMode::Compact => render_compact(frame, app),
         LayoutMode::Standard => render_standard(frame, app),
     }
-
-    render_overlay(frame, app);
 }
 
 /// Renders a full-screen warning when the terminal is too small to play.
@@ -86,31 +84,12 @@ fn render_standard(frame: &mut Frame, app: &App) {
     render_footer(frame, footer_area, app);
 }
 
-/// Draws the dice tray above the character panel without changing dashboard layout.
-fn render_overlay(frame: &mut Frame, app: &App) {
-    if !app.dice_tray.open {
-        return;
-    }
-    let area = frame.area();
-    let width = area.width.clamp(4, 48);
-    let height = area.height.saturating_sub(4).clamp(4, 20);
-    let center_x = area.x.saturating_add(area.width.saturating_mul(3) / 8);
-    let max_x = area.x.saturating_add(area.width.saturating_sub(width));
-    let x = center_x.saturating_sub(width / 2).min(max_x);
-    let y = area
-        .y
-        .saturating_add(area.height.saturating_sub(height) / 2);
-    let tray_area = Rect::new(x, y, width, height);
-
-    frame.render_widget(Clear, tray_area);
-    render_dice_tray(frame, tray_area, app);
-}
-
 /// Renders the animated reveal followed by the retained, scrollable roll log.
 fn render_dice_tray(frame: &mut Frame, area: Rect, app: &App) {
-    let background = Color::Rgb(25, 18, 38);
-    let foreground = Color::Rgb(255, 211, 112);
-    let accent = Color::Rgb(255, 105, 145);
+    let theme = app.theme;
+    let background = theme.secondary;
+    let foreground = theme.primary;
+    let accent = theme.focus;
     let mut lines = vec![String::new(), "LIVE ROLL SURFACE".to_owned()];
 
     if let Some((roll, phase)) = app.dice_tray.animation() {
@@ -1046,6 +1025,10 @@ fn ability_title(ability: Ability) -> &'static str {
 /// Character summary pane. The full Magic tab will show all nine slot levels,
 /// temporary slots, and long-rest recovery; this preview just lists the basics.
 fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
+    if app.dice_tray.open {
+        render_dice_tray(frame, area, app);
+        return;
+    }
     let theme = app.theme;
     let focused = app.focus == Focus::Character;
     if app.screen == Screen::Creation {
