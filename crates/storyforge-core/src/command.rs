@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AbilityCheckDefinition, CombatAction, DiceRollRequest, DuelSetup, JourneySetup,
-    PlayerCharacter, SceneCondition, SceneEffect, WorldState,
+    AbilityCheckDefinition, CharacterAggregate, CombatAction, DiceRollRequest, DuelSetup,
+    JourneySetup, PlayerCharacter, SceneCondition, SceneEffect, WorldState,
 };
 
 /// A player action that requests the game state to change.
@@ -41,6 +41,12 @@ pub enum GameCommand {
     InstallCharacter {
         /// Character to place in the game aggregate.
         character: Box<PlayerCharacter>,
+    },
+
+    /// Installs the ruleset-aware character aggregate.
+    InstallCharacterAggregate {
+        /// Generic character aggregate to place in game state.
+        character: Box<CharacterAggregate>,
     },
 
     /// Installs campaign world data when a new save is created.

@@ -140,6 +140,17 @@ fn handle_command_with_rng(
                 }]
             };
         }
+        GameCommand::InstallCharacterAggregate { character } => {
+            return if state.character.is_some() {
+                vec![GameEvent::CommandRejected {
+                    reason: "a generic character aggregate is already installed".to_owned(),
+                }]
+            } else {
+                vec![GameEvent::CharacterAggregateInstalled {
+                    character: character.clone(),
+                }]
+            };
+        }
         GameCommand::InstallWorld { world } => {
             return if state.world.is_some() {
                 vec![GameEvent::CommandRejected {
@@ -188,6 +199,9 @@ fn handle_command_with_rng(
             previous.checked_sub(1).unwrap_or(choice_count - 1)
         }
         GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
+        GameCommand::InstallCharacterAggregate { .. } => {
+            unreachable!("aggregate installation handled above")
+        }
         GameCommand::InstallWorld { .. } => unreachable!("world installation handled above"),
         GameCommand::ChooseSceneChoice { .. } => unreachable!("choice resolution handled above"),
         GameCommand::RollDice { .. } => unreachable!("dice rolling handled above"),
@@ -807,6 +821,10 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
 
             GameEvent::CharacterInstalled { character } => {
                 state.player_character = Some((**character).clone());
+            }
+
+            GameEvent::CharacterAggregateInstalled { character } => {
+                state.character = Some((**character).clone());
             }
 
             GameEvent::WorldInstalled { world } => {

@@ -75,10 +75,12 @@ Status: Phases 0 through 5 complete; Phase 5.2 is active.
 
 ## Phase 5.2: ruleset and character platform
 
-- Status: active; milestone 5.2.1 complete, milestone 5.2.2 next.
+- Status: active; milestones 5.2.1, 5.2.2, and 5.2.3 complete; configured
+  creation steps remain in 5.2.4.
 - [x] Load and validate versioned ruleset packs selected by campaigns.
-- [ ] Replace fixed character creation and sheet assumptions with generic,
-  ruleset-driven models and a declarative effect system.
+- [x] Replace fixed character assumptions with a generic, ruleset-driven source
+  model.
+- [x] Compile declarative effects and derive character values from that model.
 - [ ] Support versioned 2014/2024 SRD profiles and Wands & Wizards mappings.
 - [ ] Support generic multiclass progression while allowing packs to forbid it.
 

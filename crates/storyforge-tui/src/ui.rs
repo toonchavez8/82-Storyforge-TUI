@@ -9,8 +9,9 @@ use ratatui::{
 };
 
 use storyforge_core::{
-    Ability, AbilityScores, CombatAction, CombatActor, CombatOutcome, CombatTarget, CreationStage,
-    GameEvent,
+    Ability, AbilityScores, CharacterAggregate, CharacterSheetDefinition, CombatAction,
+    CombatActor, CombatOutcome, CombatTarget, CreationStage, DerivedCharacter, GameEvent,
+    SheetFieldDefinition, SheetFieldKind, derive_character,
 };
 
 // file imports using crate
@@ -455,6 +456,25 @@ fn render_creation_details_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Renders the full character mirror opened with `c`.
 fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
+    if let Some(character) = app.engine.state().character.as_ref()
+        && let Some(campaign) = app.campaign.as_ref()
+    {
+        let text = dynamic_sheet_text(
+            character,
+            &campaign.ruleset.sheet,
+            &campaign.ruleset.catalog,
+        );
+        render_pane(
+            frame,
+            area,
+            &campaign.ruleset.sheet.title,
+            text,
+            app.theme,
+            true,
+            app.scroll.character,
+        );
+        return;
+    }
     let Some(character) = &app.character else {
         render_pane(
             frame,
@@ -1061,11 +1081,15 @@ fn render_creation_actions(app: &App) -> String {
         .campaign
         .as_ref()
         .map_or(0, |campaign| campaign.creation.casting_styles.len());
-    let background_count = app
-        .campaign
-        .as_ref()
-        .map_or(0, |campaign| campaign.creation.backgrounds.len());
-    for (index, option) in app.creation_options().iter().enumerate() {
+    let options = app.creation_options();
+    let background_count = if app.creation.stage == CreationStage::Background {
+        options.len()
+    } else {
+        app.campaign
+            .as_ref()
+            .map_or(0, |campaign| campaign.creation.backgrounds.len())
+    };
+    for (index, option) in options.iter().enumerate() {
         if app.creation.stage == CreationStage::CastingStyle && index == 0 {
             rows.push("Casting style".to_owned());
         }
@@ -1330,6 +1354,25 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
+    if let Some(character) = app.engine.state().character.as_ref()
+        && let Some(campaign) = app.campaign.as_ref()
+    {
+        let text = dynamic_sheet_text(
+            character,
+            &campaign.ruleset.sheet,
+            &campaign.ruleset.catalog,
+        );
+        render_pane(
+            frame,
+            area,
+            &campaign.ruleset.sheet.title,
+            text,
+            theme,
+            focused,
+            app.scroll.character,
+        );
+        return;
+    }
     let lines = if let Some(character) = &app.character {
         vec![
             String::new(),
@@ -1371,6 +1414,260 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
         focused,
         app.scroll.character,
     );
+}
+
+fn dynamic_sheet_text(
+    character: &CharacterAggregate,
+    sheet: &CharacterSheetDefinition,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> String {
+    let Ok(derived) = derive_character(character, catalog) else {
+        return "\nUnable to derive this character from the active ruleset.".to_owned();
+    };
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "{} ({})",
+            character.identity.name, character.identity.pronouns
+        ),
+        format!("Level {}", character.total_level()),
+        format!(
+            "AC {}  Initiative {:+}  HP {}  Proficiency {:+}",
+            derived_value(&derived, "core.derived.armor_class"),
+            derived_value(&derived, "core.derived.initiative"),
+            derived_value(&derived, "core.derived.max_hit_points"),
+            derived_value(&derived, "core.derived.proficiency_bonus"),
+        ),
+    ];
+    for section in &sheet.sections {
+        lines.push(String::new());
+        lines.push(section.title.clone());
+        for field in &section.fields {
+            lines.extend(dynamic_field_lines(field, character, &derived, catalog));
+        }
+    }
+    lines.push(String::new());
+    lines.push("[c] Close".to_owned());
+    lines.join("\n")
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "generic sheet field rendering keeps field-kind behavior auditable"
+)]
+fn dynamic_field_lines(
+    field: &SheetFieldDefinition,
+    character: &CharacterAggregate,
+    derived: &DerivedCharacter,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    match field.kind {
+        SheetFieldKind::Abilities => {
+            lines.push(format!("{}:", field.label));
+            for ability in &catalog.abilities {
+                let score = character.abilities.get(&ability.id).copied().unwrap_or(0);
+                let modifier = derived
+                    .ability_modifiers
+                    .get(&ability.id)
+                    .copied()
+                    .unwrap_or(0);
+                lines.push(format!(
+                    "  {} {:>2} ({modifier:+})",
+                    ability.abbreviation, score
+                ));
+            }
+        }
+        SheetFieldKind::SavingThrows => {
+            lines.push(format!("{}:", field.label));
+            for ability in &catalog.abilities {
+                let modifier = derived
+                    .saving_throw_modifiers
+                    .get(&ability.id)
+                    .copied()
+                    .unwrap_or(0);
+                lines.push(format!("  {} {modifier:+}", ability.title));
+            }
+        }
+        SheetFieldKind::Skills => {
+            lines.push(format!("{}:", field.label));
+            for skill in &catalog.skills {
+                let modifier = derived.skill_modifiers.get(&skill.id).copied().unwrap_or(0);
+                lines.push(format!("  {} {modifier:+}", skill.title));
+            }
+        }
+        SheetFieldKind::Resource => {
+            let value = field.source.strip_prefix("resources.").and_then(|value| {
+                character
+                    .resources
+                    .iter()
+                    .find(|(id, _)| id.as_str() == value || id.as_str().ends_with(value))
+                    .map(|(id, _)| id)
+                    .and_then(|id| {
+                        character
+                            .resources
+                            .get(id)
+                            .or_else(|| derived.resources.get(id))
+                    })
+                    .or_else(|| {
+                        derived
+                            .resources
+                            .iter()
+                            .find(|(id, _)| id.as_str() == value || id.as_str().ends_with(value))
+                            .map(|(_, resource)| resource)
+                    })
+            });
+            lines.push(format!(
+                "{}: {}",
+                field.label,
+                value.map_or_else(
+                    || "-".to_owned(),
+                    |resource| { format!("{}/{}", resource.current, resource.maximum) }
+                )
+            ));
+        }
+        SheetFieldKind::Features => {
+            let values = if field.source == "progression.classes" {
+                character
+                    .classes
+                    .iter()
+                    .map(|class| format!("{} {}", class.class_id, class.level))
+                    .collect::<Vec<_>>()
+            } else {
+                character
+                    .features
+                    .iter()
+                    .map(|feature| content_title(feature, catalog))
+                    .collect::<Vec<_>>()
+            };
+            lines.push(format!("{}: {}", field.label, values.join(", ")));
+        }
+        SheetFieldKind::Text
+        | SheetFieldKind::Number
+        | SheetFieldKind::Familiar
+        | SheetFieldKind::Wand
+        | SheetFieldKind::Schedule
+        | SheetFieldKind::Inventory => {
+            let value = resolve_source(&field.source, character, derived, catalog);
+            let value = if field.kind == SheetFieldKind::Inventory {
+                if character.inventory.is_empty() {
+                    "-".to_owned()
+                } else {
+                    character
+                        .inventory
+                        .iter()
+                        .map(|item| content_title(item, catalog))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            } else {
+                value
+            };
+            lines.push(format!("{}: {}", field.label, value));
+        }
+        SheetFieldKind::Spellcasting => {
+            let ability = character
+                .spellcasting
+                .casting_ability
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), ToString::to_string);
+            let slots = derived
+                .spell_slots
+                .iter()
+                .map(|(level, slot)| format!("{}:{}/{}", level, slot.current, slot.maximum))
+                .collect::<Vec<_>>()
+                .join(" ");
+            lines.push(format!("{}: {} (slots {})", field.label, ability, slots));
+        }
+    }
+    lines
+}
+
+fn resolve_source(
+    source: &str,
+    character: &CharacterAggregate,
+    derived: &DerivedCharacter,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> String {
+    if source == "identity.name" {
+        return character.identity.name.clone();
+    }
+    if source == "identity.pronouns" {
+        return character.identity.pronouns.clone();
+    }
+    if let Some(category) = source.strip_prefix("choices.") {
+        let Ok(category) = storyforge_core::ContentId::new(category) else {
+            return "-".to_owned();
+        };
+        return character
+            .selections
+            .get(&category)
+            .map(|values| {
+                values
+                    .iter()
+                    .map(|value| content_title(value, catalog))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "-".to_owned());
+    }
+    if let Some(key) = source.strip_prefix("extensions.") {
+        return character
+            .extensions
+            .get(key)
+            .map_or_else(|| "-".to_owned(), format_rule_value);
+    }
+    if let Some(key) = source.strip_prefix("derived.")
+        && let Ok(id) = storyforge_core::ContentId::new(key)
+    {
+        return derived
+            .values
+            .get(&id)
+            .map_or_else(|| "-".to_owned(), ToString::to_string);
+    }
+    "-".to_owned()
+}
+
+fn id(value: &str) -> storyforge_core::ContentId {
+    storyforge_core::ContentId::new(value).expect("built-in derived ID should be valid")
+}
+
+fn derived_value(derived: &DerivedCharacter, value: &str) -> i32 {
+    derived.values.get(&id(value)).copied().unwrap_or(0)
+}
+
+fn content_title(
+    id: &storyforge_core::ContentId,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> String {
+    catalog
+        .options
+        .iter()
+        .find(|option| &option.id == id)
+        .map(|option| option.title.clone())
+        .or_else(|| {
+            catalog
+                .features
+                .iter()
+                .find(|feature| &feature.id == id)
+                .map(|feature| feature.title.clone())
+        })
+        .unwrap_or_else(|| id.to_string())
+}
+
+fn format_rule_value(value: &storyforge_core::RuleValue) -> String {
+    match value {
+        storyforge_core::RuleValue::Text(value) => value.clone(),
+        storyforge_core::RuleValue::Integer(value) => value.to_string(),
+        storyforge_core::RuleValue::Boolean(value) => value.to_string(),
+        storyforge_core::RuleValue::Id(value) => value.to_string(),
+        storyforge_core::RuleValue::List(values) => values
+            .iter()
+            .map(format_rule_value)
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
 }
 
 /// Quest tracker pane.

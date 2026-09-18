@@ -1,17 +1,20 @@
 //! Terminal executable for Storyforge.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use color_eyre::{Result, eyre::eyre};
 use storyforge_content::{
     ChoiceDefinition, LoadedCampaign, Severity, load_campaign, load_ruleset, validate_campaign,
-    validate_ruleset,
+    validate_character, validate_ruleset,
 };
 use storyforge_core::{
-    Ability, AbilityScores, CastingStyle, CombatAction, CombatOutcome, ContentId, DuelSetup,
-    GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, SceneChoiceSelection,
-    SpellSlotState, SpellcastingState,
+    Ability, AbilityScores, CastingStyle, CharacterAggregate, CombatAction, CombatOutcome,
+    ContentId, DuelSetup, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter,
+    SceneChoiceSelection, SpellSlotState, SpellcastingState,
 };
 
 mod action;
@@ -64,6 +67,42 @@ enum Command {
         #[arg(long)]
         pack: PathBuf,
     },
+    /// Validates and canonicalizes a generic character RON document.
+    Character {
+        #[command(subcommand)]
+        command: CharacterCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum CharacterCommand {
+    /// Validates a character document against a ruleset pack.
+    Validate {
+        #[arg(long)]
+        ruleset: PathBuf,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        strict: bool,
+    },
+    /// Imports a character document and writes canonical RON after validation.
+    Import {
+        #[arg(long)]
+        ruleset: PathBuf,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Exports a character document and validates it against a ruleset pack.
+    Export {
+        #[arg(long)]
+        ruleset: PathBuf,
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -85,7 +124,79 @@ fn main() -> Result<()> {
         }
         Some(Command::Headless { pack, route, seed }) => run_headless(&pack, route, seed),
         Some(Command::Doctor { pack }) => doctor_pack(&pack),
+        Some(Command::Character { command }) => run_character_command(command),
         None => play_pack(Path::new("campaigns/academy-demo")),
+    }
+}
+
+fn run_character_command(command: CharacterCommand) -> Result<()> {
+    match command {
+        CharacterCommand::Validate {
+            ruleset,
+            input,
+            strict,
+        } => {
+            let (character, ruleset) = load_character_document(&ruleset, &input)?;
+            let diagnostics = validate_character(&character, &ruleset);
+            print_diagnostics(&diagnostics);
+            let errors = diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.severity == Severity::Error)
+                .count();
+            let warnings = diagnostics.len().saturating_sub(errors);
+            if errors > 0 || (strict && warnings > 0) {
+                return Err(eyre!("character validation failed"));
+            }
+            println!("valid character: {}", character.identity.name);
+            Ok(())
+        }
+        CharacterCommand::Import {
+            ruleset,
+            input,
+            output,
+        }
+        | CharacterCommand::Export {
+            ruleset,
+            input,
+            output,
+        } => {
+            let (character, ruleset) = load_character_document(&ruleset, &input)?;
+            let diagnostics = validate_character(&character, &ruleset);
+            print_diagnostics(&diagnostics);
+            if diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.severity == Severity::Error)
+            {
+                return Err(eyre!("character validation failed"));
+            }
+            let document = ron::ser::to_string_pretty(&character, ron::ser::PrettyConfig::new())?;
+            fs::write(&output, document)?;
+            println!(
+                "wrote character `{}` to {}",
+                character.identity.name,
+                output.display()
+            );
+            Ok(())
+        }
+    }
+}
+
+fn load_character_document(
+    ruleset_path: &Path,
+    character_path: &Path,
+) -> Result<(CharacterAggregate, storyforge_content::LoadedRuleset)> {
+    let ruleset = load_ruleset(ruleset_path)?;
+    let text = fs::read_to_string(character_path)?;
+    let character = ron::from_str(&text)?;
+    Ok((character, ruleset))
+}
+
+fn print_diagnostics(diagnostics: &[storyforge_content::Diagnostic]) {
+    for diagnostic in diagnostics {
+        println!(
+            "{:?} {}: {}",
+            diagnostic.severity, diagnostic.code, diagnostic.message
+        );
     }
 }
 

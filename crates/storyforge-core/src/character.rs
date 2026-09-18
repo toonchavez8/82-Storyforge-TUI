@@ -288,6 +288,70 @@ pub enum CharacterError {
     /// A required draft field was missing when confirming the character.
     #[error("draft is missing required field `{0}`")]
     MissingField(&'static str),
+
+    /// A generic character attempted to exceed the ruleset level cap.
+    #[error("character has reached the ruleset maximum level")]
+    MaximumLevel,
+
+    /// The selected ruleset does not permit multiclassing.
+    #[error("the selected ruleset does not allow multiclassing")]
+    MulticlassNotAllowed,
+
+    /// A class prerequisite was not met.
+    #[error("class `{0}` prerequisites are not met")]
+    ClassPrerequisites(ContentId),
+
+    /// A selectable option or feature prerequisite was not met.
+    #[error("character option or feature `{0}` prerequisites are not met")]
+    EffectPrerequisites(ContentId),
+
+    /// A referenced ruleset definition was not found.
+    #[error("ruleset reference `{0}` was not found")]
+    MissingRuleReference(ContentId),
+
+    /// A feature recursively granted itself through declarative effects.
+    #[error("feature effect cycle detected: {0:?}")]
+    FeatureCycle(Vec<ContentId>),
+
+    /// A derived formula recursively referenced itself.
+    #[error("derived formula cycle detected: {0:?}")]
+    DerivedCycle(Vec<ContentId>),
+
+    /// A formula operation exceeded the supported numeric range.
+    #[error("ruleset formula result exceeded the supported numeric range")]
+    FormulaOverflow,
+
+    /// A migration or pack supplied an invalid content identifier.
+    #[error("invalid content ID while building character aggregate: `{0}`")]
+    InvalidContentId(String),
+
+    /// A configured creation category has an invalid number of selections.
+    #[error(
+        "creation category `{category}` has {actual} selections, expected {minimum}..={maximum}"
+    )]
+    InvalidChoiceCount {
+        /// Category being validated.
+        category: ContentId,
+        /// Actual number of selections.
+        actual: usize,
+        /// Minimum allowed selections.
+        minimum: u8,
+        /// Maximum allowed selections.
+        maximum: u8,
+    },
+
+    /// A creation selection does not belong to the configured category.
+    #[error("option `{option}` is not valid for category `{category}`")]
+    OptionCategory {
+        /// Configured category.
+        category: ContentId,
+        /// Selected option.
+        option: ContentId,
+    },
+
+    /// A creation selection does not exist in the ruleset catalog.
+    #[error("unknown creation option `{0}`")]
+    UnknownOption(ContentId),
 }
 
 /// Computes the standard d20 ability modifier for a score.
@@ -311,7 +375,7 @@ pub const fn ability_modifier(score: u8) -> i8 {
 #[must_use]
 pub const fn proficiency_bonus(level: u8) -> i8 {
     match level {
-        1..=4 => 2,
+        0..=4 => 2,
         5..=8 => 3,
         9..=12 => 4,
         13..=16 => 5,

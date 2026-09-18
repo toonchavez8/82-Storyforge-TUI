@@ -117,6 +117,8 @@ pub enum RuleFormula {
     TotalLevel,
     /// Character level in one class.
     ClassLevel(ContentId),
+    /// A named derived value from this ruleset.
+    Derived(ContentId),
     /// Sum of all child expressions.
     Add(Vec<Self>),
     /// Product of all child expressions.
@@ -125,6 +127,17 @@ pub enum RuleFormula {
     Minimum(Box<Self>, Box<Self>),
     /// Higher of two expressions.
     Maximum(Box<Self>, Box<Self>),
+}
+
+/// A named derived value calculated from character source state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DerivedDefinition {
+    /// Stable derived-value identifier.
+    pub id: ContentId,
+    /// Display label used by generic sheets.
+    pub title: String,
+    /// Formula used to calculate the value.
+    pub formula: RuleFormula,
 }
 
 /// A declarative requirement checked before granting an option or feature.
@@ -152,7 +165,7 @@ pub enum RulePredicate {
 }
 
 /// Domains in which a character may be proficient.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ProficiencyDomain {
     /// Skill checks.
     Skill,
@@ -240,6 +253,23 @@ pub struct FeatureDefinition {
     pub effects: Vec<AtomicEffect>,
 }
 
+/// A class progression entry used by generic characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassDefinition {
+    /// Stable class identifier.
+    pub id: ContentId,
+    /// Display name.
+    pub title: String,
+    /// Hit die sides granted by this class.
+    pub hit_die: u16,
+    /// Requirements for taking the first level in the class.
+    #[serde(default)]
+    pub prerequisites: Vec<RulePredicate>,
+    /// Requirements for adding this class after another class.
+    #[serde(default)]
+    pub multiclass_prerequisites: Vec<RulePredicate>,
+}
+
 /// Typed extension value carried by user-authored rules content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RuleValue {
@@ -314,6 +344,12 @@ pub struct RulesetCatalog {
     /// Ruleset-specific resources.
     #[serde(default)]
     pub resources: Vec<ResourceDefinition>,
+    /// Named values used by formulas and generic character sheets.
+    #[serde(default)]
+    pub derived: Vec<DerivedDefinition>,
+    /// Multiclassable class definitions.
+    #[serde(default)]
+    pub classes: Vec<ClassDefinition>,
 }
 
 /// Shared widgets available to ruleset-configured character sheets.

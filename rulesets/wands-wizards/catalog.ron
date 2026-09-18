@@ -36,6 +36,11 @@
         (id: "ww.category.wand", title: "Wand", kind: Wand, minimum: 1, maximum: 1, options: ["ww.wand.rowan-unicorn", "ww.wand.ash-dragon"]),
         (id: "ww.category.familiar", title: "Familiar", kind: Familiar, minimum: 0, maximum: 1, options: ["ww.familiar.owl", "ww.familiar.cat", "ww.familiar.toad"]),
     ],
+    classes: [
+        (id: "ww.casting.willpower", title: "Willpower", hit_die: 10),
+        (id: "ww.casting.technique", title: "Technique", hit_die: 6),
+        (id: "ww.casting.intellect", title: "Intellect", hit_die: 8),
+    ],
     options: [
         (id: "ww.house.gryffindor", category: "ww.category.house", title: "Gryffindor", description: "A house that prizes determination, courage, and chivalry."),
         (id: "ww.house.hufflepuff", category: "ww.category.house", title: "Hufflepuff", description: "A house that prizes hard work, patience, loyalty, and fair play."),
@@ -62,7 +67,15 @@
         (id: "ww.familiar.toad", category: "ww.category.familiar", title: "Toad", description: "A patient and observant familiar."),
     ],
     resources: [
+        (id: "core.resource.hit_points", title: "Hit Points", maximum: Derived("core.derived.max_hit_points"), recovery: Some("long-rest")),
         (id: "ww.resource.corruption", title: "Corruption Points", maximum: Constant(99), recovery: Some("remorse")),
         (id: "ww.resource.sorcery_points", title: "Sorcery Points", maximum: TotalLevel, recovery: Some("long-rest")),
+    ],
+    derived: [
+        (id: "core.derived.proficiency_bonus", title: "Proficiency Bonus", formula: ProficiencyBonus),
+        (id: "core.derived.armor_class", title: "Armor Class", formula: Add([Constant(10), AbilityModifier("core.ability.dexterity")])),
+        (id: "core.derived.initiative", title: "Initiative", formula: AbilityModifier("core.ability.dexterity")),
+        (id: "core.derived.speed", title: "Speed", formula: Constant(30)),
+        (id: "core.derived.max_hit_points", title: "Maximum Hit Points", formula: Add([Constant(8), AbilityModifier("core.ability.constitution")])),
     ],
 )

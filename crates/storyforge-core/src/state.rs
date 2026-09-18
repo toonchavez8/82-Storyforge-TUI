@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, ContentId,
-    DiceRoll, DuelSetup, JourneyState, PlayerCharacter, RollMode, ScheduleHookSetup,
-    TravelEventSetup, WorldState,
+    Ability, CharacterAggregate, CombatAction, CombatActor, CombatOutcome, CombatState,
+    CombatTarget, ContentId, DiceRoll, DuelSetup, JourneyState, PlayerCharacter, RollMode,
+    ScheduleHookSetup, TravelEventSetup, WorldState,
 };
 
 /// Represents the current state of an active game session.
@@ -36,6 +36,10 @@ pub struct GameState {
 
     /// Finished player character installed after creation confirmation.
     pub player_character: Option<PlayerCharacter>,
+
+    /// Ruleset-aware source character aggregate.
+    #[serde(default)]
+    pub character: Option<CharacterAggregate>,
 
     /// Seed used by the gameplay random stream.
     #[serde(default)]
@@ -100,6 +104,7 @@ impl GameState {
             event_log: Vec::new(),
 
             player_character: None,
+            character: None,
             rng_seed: 0,
             rng_counter: 0,
             flags: BTreeMap::new(),
@@ -145,6 +150,12 @@ pub enum GameEvent {
     CharacterInstalled {
         /// Character now owned by the game state.
         character: Box<PlayerCharacter>,
+    },
+
+    /// Ruleset-aware character aggregate entered the game state.
+    CharacterAggregateInstalled {
+        /// Generic character aggregate.
+        character: Box<CharacterAggregate>,
     },
 
     /// Campaign world data entered the game aggregate.

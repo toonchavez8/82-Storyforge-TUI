@@ -220,6 +220,40 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "resource",
         &mut diagnostics,
     );
+    let class_ids = unique_ids(
+        ruleset.catalog.classes.iter().map(|class| &class.id),
+        "class",
+        &mut diagnostics,
+    );
+    let derived_ids = unique_ids(
+        ruleset.catalog.derived.iter().map(|derived| &derived.id),
+        "derived value",
+        &mut diagnostics,
+    );
+    for class in &ruleset.catalog.classes {
+        if class.hit_die < 2 {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-class-hit-die",
+                message: format!("class `{}` has an invalid hit die", class.id),
+                path: None,
+            });
+        }
+        validate_predicates(
+            &class.prerequisites,
+            &ability_ids,
+            &option_ids,
+            &feature_ids,
+            &mut diagnostics,
+        );
+        validate_predicates(
+            &class.multiclass_prerequisites,
+            &ability_ids,
+            &option_ids,
+            &feature_ids,
+            &mut diagnostics,
+        );
+    }
 
     for category in &ruleset.catalog.creation_categories {
         if category.minimum > category.maximum {
@@ -281,6 +315,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &feature_ids,
             &resource_ids,
             &skill_ids,
+            &derived_ids,
             &mut diagnostics,
         );
     }
@@ -299,6 +334,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &feature_ids,
             &resource_ids,
             &skill_ids,
+            &derived_ids,
             &mut diagnostics,
         );
     }
@@ -306,10 +342,21 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         validate_formula(
             &resource.maximum,
             &ability_ids,
-            &option_ids,
+            &class_ids,
+            &derived_ids,
             &mut diagnostics,
         );
     }
+    for derived in &ruleset.catalog.derived {
+        validate_formula(
+            &derived.formula,
+            &ability_ids,
+            &class_ids,
+            &derived_ids,
+            &mut diagnostics,
+        );
+    }
+    validate_derived_cycles(&ruleset.catalog.derived, &mut diagnostics);
 
     unique_ids(
         ruleset.sheet.sections.iter().map(|section| &section.id),
@@ -409,6 +456,10 @@ fn validate_predicates(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "effect validation passes each typed reference set explicitly"
+)]
 fn validate_effects(
     effects: &[AtomicEffect],
     abilities: &BTreeSet<&str>,
@@ -416,6 +467,7 @@ fn validate_effects(
     features: &BTreeSet<&str>,
     resources: &BTreeSet<&str>,
     skills: &BTreeSet<&str>,
+    derived: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for effect in effects {
@@ -433,7 +485,7 @@ fn validate_effects(
                 if !resources.contains(resource.as_str()) {
                     missing_reference("effect resource", resource, diagnostics);
                 }
-                validate_formula(maximum, abilities, &BTreeSet::new(), diagnostics);
+                validate_formula(maximum, abilities, &BTreeSet::new(), derived, diagnostics);
             }
             AtomicEffect::GrantChoice { category, .. }
                 if !categories.contains(category.as_str()) =>
@@ -447,7 +499,7 @@ fn validate_effects(
                 missing_reference("skill proficiency", id, diagnostics);
             }
             AtomicEffect::AddModifier { value, .. } => {
-                validate_formula(value, abilities, &BTreeSet::new(), diagnostics);
+                validate_formula(value, abilities, &BTreeSet::new(), derived, diagnostics);
             }
             AtomicEffect::SetHitDie { sides } if *sides < 2 => diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -469,6 +521,7 @@ fn validate_formula(
     formula: &RuleFormula,
     abilities: &BTreeSet<&str>,
     classes: &BTreeSet<&str>,
+    derived: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     match formula {
@@ -477,6 +530,9 @@ fn validate_formula(
         }
         RuleFormula::ClassLevel(id) if !classes.contains(id.as_str()) => {
             missing_reference("formula class", id, diagnostics);
+        }
+        RuleFormula::Derived(id) if !derived.contains(id.as_str()) => {
+            missing_reference("formula derived value", id, diagnostics);
         }
         RuleFormula::Add(children) | RuleFormula::Multiply(children) if children.is_empty() => {
             diagnostics.push(Diagnostic {
@@ -488,18 +544,90 @@ fn validate_formula(
         }
         RuleFormula::Add(children) | RuleFormula::Multiply(children) => {
             for child in children {
-                validate_formula(child, abilities, classes, diagnostics);
+                validate_formula(child, abilities, classes, derived, diagnostics);
             }
         }
         RuleFormula::Minimum(left, right) | RuleFormula::Maximum(left, right) => {
-            validate_formula(left, abilities, classes, diagnostics);
-            validate_formula(right, abilities, classes, diagnostics);
+            validate_formula(left, abilities, classes, derived, diagnostics);
+            validate_formula(right, abilities, classes, derived, diagnostics);
         }
         RuleFormula::Constant(_)
         | RuleFormula::ProficiencyBonus
         | RuleFormula::TotalLevel
         | RuleFormula::AbilityModifier(_)
-        | RuleFormula::ClassLevel(_) => {}
+        | RuleFormula::ClassLevel(_)
+        | RuleFormula::Derived(_) => {}
+    }
+}
+
+fn validate_derived_cycles(
+    definitions: &[storyforge_core::DerivedDefinition],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let formulas = definitions
+        .iter()
+        .map(|definition| (definition.id.as_str(), &definition.formula))
+        .collect::<BTreeMap<_, _>>();
+    let mut visited = BTreeSet::new();
+    for id in formulas.keys().copied() {
+        validate_derived_path(id, &formulas, &mut visited, &mut Vec::new(), diagnostics);
+    }
+}
+
+fn validate_derived_path<'a>(
+    id: &'a str,
+    formulas: &BTreeMap<&'a str, &'a RuleFormula>,
+    visited: &mut BTreeSet<&'a str>,
+    active: &mut Vec<&'a str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if active.contains(&id) {
+        let start = active
+            .iter()
+            .position(|candidate| *candidate == id)
+            .unwrap_or(0);
+        let mut cycle = active[start..].join(" -> ");
+        cycle.push_str(" -> ");
+        cycle.push_str(id);
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.derived-cycle",
+            message: format!("derived formulas contain a cycle: {cycle}"),
+            path: None,
+        });
+        return;
+    }
+    if !visited.insert(id) {
+        return;
+    }
+    let Some(formula) = formulas.get(id) else {
+        return;
+    };
+    active.push(id);
+    for child in formula_derived_ids(formula) {
+        if formulas.contains_key(child.as_str()) {
+            validate_derived_path(child.as_str(), formulas, visited, active, diagnostics);
+        }
+    }
+    active.pop();
+}
+
+fn formula_derived_ids(formula: &RuleFormula) -> Vec<&ContentId> {
+    match formula {
+        RuleFormula::Derived(id) => vec![id],
+        RuleFormula::Add(children) | RuleFormula::Multiply(children) => {
+            children.iter().flat_map(formula_derived_ids).collect()
+        }
+        RuleFormula::Minimum(left, right) | RuleFormula::Maximum(left, right) => {
+            let mut ids = formula_derived_ids(left);
+            ids.extend(formula_derived_ids(right));
+            ids
+        }
+        RuleFormula::Constant(_)
+        | RuleFormula::AbilityModifier(_)
+        | RuleFormula::ProficiencyBonus
+        | RuleFormula::TotalLevel
+        | RuleFormula::ClassLevel(_) => Vec::new(),
     }
 }
 
@@ -516,7 +644,7 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use storyforge_core::RulesEdition;
+    use storyforge_core::{ContentId, DerivedDefinition, RuleFormula, RulesEdition};
 
     use super::{load_ruleset, validate_ruleset};
 
@@ -572,6 +700,32 @@ mod tests {
             diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.missing-skill-ability")
+        );
+    }
+
+    #[test]
+    fn validation_should_report_derived_formula_cycles() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let first = ContentId::new("test.derived.first").unwrap();
+        let second = ContentId::new("test.derived.second").unwrap();
+        ruleset.catalog.derived = vec![
+            DerivedDefinition {
+                id: first.clone(),
+                title: "First".to_owned(),
+                formula: RuleFormula::Derived(second.clone()),
+            },
+            DerivedDefinition {
+                id: second,
+                title: "Second".to_owned(),
+                formula: RuleFormula::Derived(first),
+            },
+        ];
+
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.derived-cycle")
         );
     }
 }

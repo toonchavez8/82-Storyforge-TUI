@@ -9,6 +9,8 @@ cross-cutting runtime decisions used by completed and active phases.
 - [Guide 05b: runtime contract](guide-05b-runtime-contract.md)
 - [Guide 05c: persistence and scene migration](guide-05c-persistence-and-migration.md)
 - [Guide 05d: world exploration and time](guide-05d-world-exploration.md)
+- [Guide 05e: generic character migration](guide-05e-generic-character-migration.md)
+- [Guide 05f: generic character playtest](guide-05f-generic-character-playtest.md)
 - [Phase 5.2: ruleset and character platform](phase-05.2-ruleset-and-character-platform.md)
 - [Phase 0-13 implementation plan](storyforge-phases-0-13.md)
 - [Review ledger](review-ledger.md)

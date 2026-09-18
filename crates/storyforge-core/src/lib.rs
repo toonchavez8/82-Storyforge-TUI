@@ -6,6 +6,7 @@
 //! `GameState`.
 
 mod character;
+mod character_model;
 mod combat;
 mod command;
 mod creation;
@@ -20,6 +21,10 @@ pub use character::{
     Ability, AbilityScores, CastingStyle, CharacterError, PlayerCharacter, SpellSlotState,
     SpellcastingState, ability_modifier, proficiency_bonus,
 };
+pub use character_model::{
+    CharacterAggregate, CharacterIdentity, CharacterOrigin, CharacterResource,
+    CharacterSpellcasting, ClassLevel, DerivedCharacter, apply_option, derive_character,
+};
 pub use combat::{CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, DuelSetup};
 pub use command::{GameCommand, SceneChoiceSelection};
 pub use creation::{
@@ -33,9 +38,10 @@ pub use engine::{GameEngine, apply_events, handle_command, scene_condition_match
 pub use id::{ContentId, IdError};
 pub use rules::{
     AbilityDefinition, AtomicEffect, CharacterChoiceKind, CharacterOptionDefinition,
-    CharacterSheetDefinition, CreationCategoryDefinition, FeatureDefinition, ProficiencyDomain,
-    ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition, RulesetCapabilities,
-    RulesetCatalog, SheetFieldDefinition, SheetFieldKind, SheetSectionDefinition, SkillDefinition,
+    CharacterSheetDefinition, ClassDefinition, CreationCategoryDefinition, DerivedDefinition,
+    FeatureDefinition, ProficiencyDomain, ResourceDefinition, RuleFormula, RulePredicate,
+    RuleValue, RulesEdition, RulesetCapabilities, RulesetCatalog, SheetFieldDefinition,
+    SheetFieldKind, SheetSectionDefinition, SkillDefinition,
 };
 pub use state::{
     AbilityCheckDefinition, CheckResult, GameEvent, GameState, SceneCondition, SceneEffect,

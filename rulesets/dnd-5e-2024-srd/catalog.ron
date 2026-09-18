@@ -27,4 +27,18 @@
         (id: "srd2024.skill.stealth", title: "Stealth", ability: "core.ability.dexterity"),
         (id: "srd2024.skill.survival", title: "Survival", ability: "core.ability.wisdom"),
     ],
+    classes: [
+        (id: "srd2024.class.fighter", title: "Fighter", hit_die: 10),
+        (id: "srd2024.class.wizard", title: "Wizard", hit_die: 6),
+    ],
+    resources: [
+        (id: "core.resource.hit_points", title: "Hit Points", maximum: Derived("core.derived.max_hit_points"), recovery: Some("long-rest")),
+    ],
+    derived: [
+        (id: "core.derived.proficiency_bonus", title: "Proficiency Bonus", formula: ProficiencyBonus),
+        (id: "core.derived.armor_class", title: "Armor Class", formula: Add([Constant(10), AbilityModifier("core.ability.dexterity")])),
+        (id: "core.derived.initiative", title: "Initiative", formula: AbilityModifier("core.ability.dexterity")),
+        (id: "core.derived.speed", title: "Speed", formula: Constant(30)),
+        (id: "core.derived.max_hit_points", title: "Maximum Hit Points", formula: Add([Constant(6), AbilityModifier("core.ability.constitution")])),
+    ],
 )

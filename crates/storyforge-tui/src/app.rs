@@ -18,10 +18,10 @@ use storyforge_content::{
 use crate::dice_tray::DiceTray;
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
-    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, CombatAction,
-    ContentId, CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent,
-    CreationStage, DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter,
-    SceneChoiceSelection, apply_creation_events, complete_character,
+    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind,
+    CharacterCreationState, CombatAction, ContentId, CreationCatalog as CoreCreationCatalog,
+    CreationCommand, CreationEvent, CreationStage, DiceRoll, GameCommand, GameEngine, GameEvent,
+    GameState, PlayerCharacter, SceneChoiceSelection, apply_creation_events, complete_character,
     handle_creation_command_with_catalog, scene_condition_matches,
 };
 
@@ -32,7 +32,8 @@ use storyforge_core::{
 const INVENTORY_COLUMNS: usize = 2;
 
 /// Current on-disk save schema.
-const SAVE_SCHEMA_VERSION: u32 = 1;
+const SAVE_SCHEMA_VERSION: u32 = 2;
+const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 1;
 
 /// Holds scroll offsets for each focusable text panel.
 ///
@@ -187,6 +188,12 @@ struct SaveEnvelope {
     schema_version: u32,
     campaign_id: String,
     #[serde(default)]
+    ruleset_id: String,
+    #[serde(default)]
+    ruleset_version: String,
+    #[serde(default)]
+    ruleset_fingerprint: String,
+    #[serde(default)]
     slot: SaveSlot,
     #[serde(default)]
     content_fingerprint: String,
@@ -278,9 +285,14 @@ fn decode_save(
     text: &str,
     campaign_id: &str,
     content_fingerprint: &str,
+    ruleset_id: &str,
+    ruleset_version: &str,
+    ruleset_fingerprint: &str,
 ) -> Result<(SaveEnvelope, bool)> {
     if let Ok(mut envelope) = ron::from_str::<SaveEnvelope>(text) {
-        if envelope.schema_version != SAVE_SCHEMA_VERSION {
+        if envelope.schema_version != SAVE_SCHEMA_VERSION
+            && envelope.schema_version != PREVIOUS_SAVE_SCHEMA_VERSION
+        {
             return Err(color_eyre::eyre::eyre!(
                 "unsupported save schema {}",
                 envelope.schema_version
@@ -290,6 +302,34 @@ fn decode_save(
             return Err(color_eyre::eyre::eyre!(
                 "save belongs to campaign `{}`",
                 envelope.campaign_id
+            ));
+        }
+        if envelope.schema_version == PREVIOUS_SAVE_SCHEMA_VERSION {
+            envelope.schema_version = SAVE_SCHEMA_VERSION;
+            ruleset_id.clone_into(&mut envelope.ruleset_id);
+            ruleset_version.clone_into(&mut envelope.ruleset_version);
+            ruleset_fingerprint.clone_into(&mut envelope.ruleset_fingerprint);
+            content_fingerprint.clone_into(&mut envelope.content_fingerprint);
+            return Ok((envelope, true));
+        }
+        if envelope.ruleset_id.is_empty() {
+            ruleset_id.clone_into(&mut envelope.ruleset_id);
+        }
+        if envelope.ruleset_version.is_empty() {
+            ruleset_version.clone_into(&mut envelope.ruleset_version);
+        }
+        if envelope.ruleset_fingerprint.is_empty() {
+            ruleset_fingerprint.clone_into(&mut envelope.ruleset_fingerprint);
+        }
+        if envelope.ruleset_id != ruleset_id {
+            return Err(color_eyre::eyre::eyre!(
+                "save belongs to ruleset `{}`",
+                envelope.ruleset_id
+            ));
+        }
+        if envelope.ruleset_fingerprint != ruleset_fingerprint {
+            return Err(color_eyre::eyre::eyre!(
+                "save ruleset fingerprint does not match the loaded ruleset"
             ));
         }
         if envelope.content_fingerprint.is_empty() {
@@ -309,6 +349,9 @@ fn decode_save(
         SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign_id.to_owned(),
+            ruleset_id: ruleset_id.to_owned(),
+            ruleset_version: ruleset_version.to_owned(),
+            ruleset_fingerprint: ruleset_fingerprint.to_owned(),
             slot: SaveSlot::Autosave,
             content_fingerprint: content_fingerprint.to_owned(),
             payload: SavePayload {
@@ -326,9 +369,19 @@ fn read_save(
     path: &Path,
     campaign_id: &str,
     content_fingerprint: &str,
+    ruleset_id: &str,
+    ruleset_version: &str,
+    ruleset_fingerprint: &str,
 ) -> Result<(SaveEnvelope, bool)> {
     let text = fs::read_to_string(path)?;
-    decode_save(&text, campaign_id, content_fingerprint)
+    decode_save(
+        &text,
+        campaign_id,
+        content_fingerprint,
+        ruleset_id,
+        ruleset_version,
+        ruleset_fingerprint,
+    )
 }
 
 fn recovery_path(path: &Path) -> PathBuf {
@@ -356,9 +409,19 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     let backup = backup_path(&path);
     let campaign_id = campaign.manifest.id.clone();
     let content_fingerprint = campaign.fingerprint.clone();
+    let ruleset_id = campaign.ruleset.manifest.id.to_string();
+    let ruleset_version = campaign.ruleset.manifest.version.clone();
+    let ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
 
     if path.exists() {
-        match read_save(&path, &campaign_id, &content_fingerprint) {
+        match read_save(
+            &path,
+            &campaign_id,
+            &content_fingerprint,
+            &ruleset_id,
+            &ruleset_version,
+            &ruleset_fingerprint,
+        ) {
             Ok((envelope, migrated)) => {
                 return Ok(LoadedSave {
                     envelope: Some(envelope),
@@ -367,7 +430,14 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
                 });
             }
             Err(primary_error) if backup.exists() => {
-                if let Ok((envelope, _)) = read_save(&backup, &campaign_id, &content_fingerprint) {
+                if let Ok((envelope, _)) = read_save(
+                    &backup,
+                    &campaign_id,
+                    &content_fingerprint,
+                    &ruleset_id,
+                    &ruleset_version,
+                    &ruleset_fingerprint,
+                ) {
                     fs::copy(&backup, &path)?;
                     return Ok(LoadedSave {
                         envelope: Some(envelope),
@@ -409,7 +479,14 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     }
 
     if backup.exists() {
-        if let Ok((envelope, _)) = read_save(&backup, &campaign_id, &content_fingerprint) {
+        if let Ok((envelope, _)) = read_save(
+            &backup,
+            &campaign_id,
+            &content_fingerprint,
+            &ruleset_id,
+            &ruleset_version,
+            &ruleset_fingerprint,
+        ) {
             fs::copy(&backup, &path)?;
             return Ok(LoadedSave {
                 envelope: Some(envelope),
@@ -601,8 +678,11 @@ impl App {
         let LoadedSave {
             envelope: save,
             notice,
-            needs_rewrite,
+            needs_rewrite: save_needs_rewrite,
         } = load_save(&campaign)?;
+        let mut needs_rewrite = save_needs_rewrite;
+        let ruleset_id = campaign.ruleset.manifest.id.clone();
+        let ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
         let state = save.as_ref().map_or_else(
             || GameState::new(campaign.manifest.entry_scene.clone()),
             |save| save.payload.game.clone(),
@@ -638,6 +718,24 @@ impl App {
             ..Self::default()
         };
         app.initialize_world();
+        if app.engine.state().character.is_none()
+            && let Some(legacy) = app.engine.state().player_character.as_ref()
+        {
+            let aggregate = CharacterAggregate::from_legacy_with_catalog(
+                legacy,
+                ruleset_id,
+                ruleset_fingerprint,
+                &app.campaign
+                    .as_ref()
+                    .expect("loaded app campaign should be present")
+                    .ruleset
+                    .catalog,
+            )?;
+            app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+                character: Box::new(aggregate),
+            });
+            needs_rewrite = true;
+        }
         app.dice_tray.restore_history(dice_history);
         if needs_rewrite {
             app.persist_save()?;
@@ -680,6 +778,9 @@ impl App {
         let save = SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign.manifest.id.clone(),
+            ruleset_id: campaign.ruleset.manifest.id.to_string(),
+            ruleset_version: campaign.ruleset.manifest.version.clone(),
+            ruleset_fingerprint: campaign.ruleset.fingerprint.clone(),
             slot: SaveSlot::Autosave,
             content_fingerprint: campaign.fingerprint.clone(),
             payload: SavePayload {
@@ -1160,6 +1261,9 @@ impl App {
     /// The catalog is campaign content. A campaign-less app deliberately exposes
     /// no choices, which keeps unit tests free from filesystem fixtures.
     pub(crate) fn creation_options(&self) -> Vec<CreationOptionDefinition> {
+        if let Some(options) = self.ruleset_creation_options() {
+            return options;
+        }
         let Some(catalog) = self.campaign.as_ref().map(|campaign| &campaign.creation) else {
             return Vec::new();
         };
@@ -1192,6 +1296,52 @@ impl App {
             | CreationStage::Review
             | CreationStage::Complete => Vec::new(),
         }
+    }
+
+    fn ruleset_creation_options(&self) -> Option<Vec<CreationOptionDefinition>> {
+        let campaign = self.campaign.as_ref()?;
+        let kind = match self.creation.stage {
+            CreationStage::Background if campaign.creation.backgrounds.is_empty() => {
+                CharacterChoiceKind::Background
+            }
+            CreationStage::StudyInterest if campaign.creation.study_interests.is_empty() => {
+                CharacterChoiceKind::Subclass
+            }
+            CreationStage::MarketArrival if campaign.creation.affiliations.is_empty() => {
+                CharacterChoiceKind::House
+            }
+            CreationStage::CompanionShop if campaign.creation.companions.is_empty() => {
+                CharacterChoiceKind::Familiar
+            }
+            CreationStage::WandShop if campaign.creation.wands.is_empty() => {
+                CharacterChoiceKind::Wand
+            }
+            _ => return None,
+        };
+        let category = campaign
+            .ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.kind == kind)?;
+        let options = category
+            .options
+            .iter()
+            .filter_map(|id| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .options
+                    .iter()
+                    .find(|option| &option.id == id)
+                    .map(|option| CreationOptionDefinition {
+                        id: option.id.clone(),
+                        title: option.title.clone(),
+                        description: option.description.clone(),
+                    })
+            })
+            .collect::<Vec<_>>();
+        (!options.is_empty()).then_some(options)
     }
 
     /// Filters a creation catalog section through the active market inventory.
@@ -1227,7 +1377,7 @@ impl App {
         let Some(catalog) = self.campaign.as_ref().map(|campaign| &campaign.creation) else {
             return CreationCatalogIds::default();
         };
-        CreationCatalogIds {
+        let mut ids = CreationCatalogIds {
             backgrounds: catalog
                 .backgrounds
                 .iter()
@@ -1277,7 +1427,24 @@ impl App {
                 .iter()
                 .map(|option| option.id.clone())
                 .collect(),
+        };
+        if let Some(campaign) = self.campaign.as_ref() {
+            for category in &campaign.ruleset.catalog.creation_categories {
+                for option_id in &category.options {
+                    match category.kind {
+                        CharacterChoiceKind::Background => ids.backgrounds.push(option_id.clone()),
+                        CharacterChoiceKind::Subclass => {
+                            ids.study_interests.push(option_id.clone());
+                        }
+                        CharacterChoiceKind::House => ids.affiliations.push(option_id.clone()),
+                        CharacterChoiceKind::Familiar => ids.companions.push(option_id.clone()),
+                        CharacterChoiceKind::Wand => ids.wands.push(option_id.clone()),
+                        _ => {}
+                    }
+                }
+            }
         }
+        ids
     }
 
     /// Resolves a creation ID to its campaign-facing display title.
@@ -1299,7 +1466,22 @@ impl App {
             })
             .flatten()
             .find(|option| &option.id == id)
-            .map_or_else(|| id.to_string(), |option| option.title.clone())
+            .map_or_else(
+                || {
+                    self.campaign
+                        .as_ref()
+                        .and_then(|campaign| {
+                            campaign
+                                .ruleset
+                                .catalog
+                                .options
+                                .iter()
+                                .find(|option| &option.id == id)
+                        })
+                        .map_or_else(|| id.to_string(), |option| option.title.clone())
+                },
+                |option| option.title.clone(),
+            )
     }
 
     /// Resolves a creation ID to its campaign-facing mechanical or narrative detail.
@@ -1321,7 +1503,22 @@ impl App {
             })
             .flatten()
             .find(|option| &option.id == id)
-            .map_or_else(String::new, |option| option.description.clone())
+            .map_or_else(
+                || {
+                    self.campaign
+                        .as_ref()
+                        .and_then(|campaign| {
+                            campaign
+                                .ruleset
+                                .catalog
+                                .options
+                                .iter()
+                                .find(|option| &option.id == id)
+                        })
+                        .map_or_else(String::new, |option| option.description.clone())
+                },
+                |option| option.description.clone(),
+            )
     }
 
     /// Turns accepted creation events into compact narrative progress notes.
@@ -1579,6 +1776,23 @@ impl App {
                     match complete_character(&self.creation, opening_scene) {
                         Ok(outcome) => {
                             let character = outcome.character;
+                            let Some(campaign) = self.campaign.as_ref() else {
+                                self.creation_message =
+                                    Some("The character ruleset could not be resolved.".to_owned());
+                                return;
+                            };
+                            let aggregate = match CharacterAggregate::from_legacy_with_catalog(
+                                &character,
+                                campaign.ruleset.manifest.id.clone(),
+                                campaign.ruleset.fingerprint.clone(),
+                                &campaign.ruleset.catalog,
+                            ) {
+                                Ok(aggregate) => aggregate,
+                                Err(error) => {
+                                    self.creation_message = Some(error.to_string());
+                                    return;
+                                }
+                            };
                             let events = self.engine.dispatch(GameCommand::InstallCharacter {
                                 character: Box::new(character.clone()),
                             });
@@ -1589,6 +1803,23 @@ impl App {
                                     "The character could not enter the game state.".to_owned(),
                                 );
                             } else {
+                                let aggregate_events =
+                                    self.engine
+                                        .dispatch(GameCommand::InstallCharacterAggregate {
+                                            character: Box::new(aggregate),
+                                        });
+                                if aggregate_events.iter().any(|event| {
+                                    matches!(
+                                        event,
+                                        storyforge_core::GameEvent::CommandRejected { .. }
+                                    )
+                                }) {
+                                    self.creation_message = Some(
+                                        "The generic character aggregate could not be installed."
+                                            .to_owned(),
+                                    );
+                                    return;
+                                }
                                 self.character = Some(character);
                                 if let Err(error) = self.persist_save() {
                                     self.creation_message = Some(error.to_string());
@@ -1900,9 +2131,9 @@ mod tests {
     };
 
     use super::{
-        App, CharacterCreationState, Focus, SAVE_SCHEMA_VERSION, SaveEnvelope, SavePayload,
-        SaveSlot, Screen, archive_save, backup_path, decode_save, read_save, recoverable_write,
-        temp_path,
+        App, CharacterCreationState, Focus, PREVIOUS_SAVE_SCHEMA_VERSION, SAVE_SCHEMA_VERSION,
+        SaveEnvelope, SavePayload, SaveSlot, Screen, archive_save, backup_path, decode_save,
+        read_save, recoverable_write, temp_path,
     };
     use crate::theme::{Theme, ThemeId};
 
@@ -2076,6 +2307,9 @@ mod tests {
         SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: "academy-demo".to_owned(),
+            ruleset_id: "storyforge.wands-wizards".to_owned(),
+            ruleset_version: "1.4-storyforge.1".to_owned(),
+            ruleset_fingerprint: "ruleset-fingerprint".to_owned(),
             slot: SaveSlot::Autosave,
             content_fingerprint: fingerprint.to_owned(),
             payload: SavePayload {
@@ -2111,8 +2345,15 @@ mod tests {
     fn legacy_save_decodes_into_the_versioned_envelope() {
         let text = include_str!("../tests/fixtures/legacy-save-v0.ron");
 
-        let (envelope, migrated) = decode_save(text, "academy-demo", "fixture-fingerprint")
-            .expect("legacy save should migrate");
+        let (envelope, migrated) = decode_save(
+            text,
+            "academy-demo",
+            "fixture-fingerprint",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.1",
+            "ruleset-fingerprint",
+        )
+        .expect("legacy save should migrate");
 
         assert!(migrated);
         assert_eq!(envelope.schema_version, SAVE_SCHEMA_VERSION);
@@ -2126,10 +2367,44 @@ mod tests {
         let text = ron::ser::to_string(&save_envelope(GameState::new(scene), "original"))
             .expect("save should serialize");
 
-        let error = decode_save(&text, "academy-demo", "changed")
-            .expect_err("changed content should reject the save");
+        let error = decode_save(
+            &text,
+            "academy-demo",
+            "changed",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.1",
+            "ruleset-fingerprint",
+        )
+        .expect_err("changed content should reject the save");
 
         assert!(error.to_string().contains("fingerprint"));
+    }
+
+    #[test]
+    fn previous_versioned_save_migrates_ruleset_metadata() {
+        let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
+        let mut old = save_envelope(GameState::new(scene), "old-campaign-fingerprint");
+        old.schema_version = PREVIOUS_SAVE_SCHEMA_VERSION;
+        old.ruleset_id.clear();
+        old.ruleset_version.clear();
+        old.ruleset_fingerprint.clear();
+        let text = ron::ser::to_string(&old).expect("old save should serialize");
+
+        let (envelope, migrated) = decode_save(
+            &text,
+            "academy-demo",
+            "current-campaign-fingerprint",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.1",
+            "current-ruleset-fingerprint",
+        )
+        .expect("previous versioned save should migrate");
+
+        assert!(migrated);
+        assert_eq!(envelope.schema_version, SAVE_SCHEMA_VERSION);
+        assert_eq!(envelope.ruleset_id, "storyforge.wands-wizards");
+        assert_eq!(envelope.ruleset_fingerprint, "current-ruleset-fingerprint");
+        assert_eq!(envelope.content_fingerprint, "current-campaign-fingerprint");
     }
 
     #[test]
@@ -2154,8 +2429,15 @@ mod tests {
         ))
         .expect("save should serialize");
         recoverable_write(&path, &text).expect("save should write");
-        let (loaded, migrated) =
-            read_save(&path, "academy-demo", "fixture-fingerprint").expect("save should reload");
+        let (loaded, migrated) = read_save(
+            &path,
+            "academy-demo",
+            "fixture-fingerprint",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.1",
+            "ruleset-fingerprint",
+        )
+        .expect("save should reload");
         let expected = original.next_random_u32();
 
         let mut resumed = GameEngine::new(loaded.payload.game, 999);

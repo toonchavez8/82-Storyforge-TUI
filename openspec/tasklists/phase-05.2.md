@@ -16,22 +16,27 @@ missing references, and campaign linkage.
 
 ## 5.2.2 Generic character aggregate
 
-- [ ] Add generic draft selections and class-level entries.
-- [ ] Add multiclass capability and prerequisite validation.
-- [ ] Add generic proficiencies, resources, features, and extension values.
-- [ ] Add save metadata and migration from the current character aggregate.
+- [x] Add generic draft selections and class-level entries.
+- [x] Add multiclass capability and prerequisite validation.
+- [x] Add generic proficiencies, resources, features, and extension values.
+- [x] Add save metadata and migration from the current character aggregate.
+
+Milestone 5.2.2 evidence: `CharacterAggregate` is serialized beside the legacy
+projection, class additions enforce ruleset capabilities and prerequisites,
+schema 1 saves migrate to schema 2 metadata, and legacy choices are preserved
+under `legacy.*` categories with provenance.
 
 ## 5.2.3 Effect and derivation engine
 
-- [ ] Compile and apply declarative effects.
-- [ ] Evaluate formulas with cycle detection and provenance.
-- [ ] Derive common 5e and ruleset-specific statistics.
+- [x] Compile and apply declarative effects.
+- [x] Evaluate formulas with cycle detection and provenance.
+- [x] Derive common 5e and ruleset-specific statistics.
 
 ## 5.2.4 Data-driven creation and sheets
 
 - [ ] Replace fixed creation stages with configured steps.
-- [ ] Render dynamic character-sheet sections.
-- [ ] Add validated RON character import/export.
+- [x] Render dynamic character-sheet sections.
+- [x] Add validated RON character import/export.
 
 ## 5.2.5 Complete baseline adapters
 

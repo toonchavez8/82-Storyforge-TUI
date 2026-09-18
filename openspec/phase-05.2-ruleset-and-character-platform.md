@@ -1,6 +1,7 @@
 # Phase 5.2: ruleset and character platform
 
-Status: active; milestone 5.2.1 complete, milestone 5.2.2 next.
+Status: active; milestones 5.2.1, 5.2.2, and 5.2.3 complete; 5.2.4 remains
+active for configured creation steps.
 
 ## Intent
 
@@ -98,24 +99,24 @@ The Wands & Wizards adapter maps:
 
 ### 5.2.2 Generic character aggregate
 
-- Add ruleset ID/fingerprint and generic selections to character drafts.
-- Add class-level entries and multiclass prerequisite validation.
-- Add proficiencies, resources, features, extension values, and provenance.
-- Migrate current saves without silently changing completed characters.
+- [x] Add ruleset ID/fingerprint and generic selections to character drafts.
+- [x] Add class-level entries and multiclass prerequisite validation.
+- [x] Add proficiencies, resources, features, extension values, and provenance.
+- [x] Migrate current saves without silently changing completed characters.
 
 ### 5.2.3 Effect and derivation engine
 
-- Compile options and features into deterministic effects.
-- Evaluate formulas with cycle detection and explainable provenance.
-- Derive HP, armor class, initiative, speed, proficiency bonus, saves, skills,
-  spell attack, spell save DC, slots, and ruleset resources.
+- [x] Compile options and features into deterministic effects.
+- [x] Evaluate formulas with cycle detection and explainable provenance.
+- [x] Derive HP, armor class, initiative, speed, proficiency bonus, saves,
+  skills, spell attack, spell save DC, slots, and ruleset resources.
 
 ### 5.2.4 Data-driven creation and sheets
 
-- Replace the fixed creation-stage enum with configured creation steps.
-- Render configured option details and validation problems.
-- Render dynamic character-sheet sections at compact and standard sizes.
-- Support RON character import/export with validation diagnostics.
+- [ ] Replace the fixed creation-stage enum with configured creation steps.
+- [x] Render configured option details and validation problems.
+- [x] Render dynamic character-sheet sections at compact and standard sizes.
+- [x] Support RON character import/export with validation diagnostics.
 
 ### 5.2.5 Complete baseline adapters
 

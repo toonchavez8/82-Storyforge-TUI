@@ -1,11 +1,13 @@
 //! Campaign loading and validation for Storyforge.
 
+mod character;
 mod error;
 mod loader;
 mod model;
 mod ruleset;
 mod validation;
 
+pub use character::validate_character;
 pub use error::{ContentError, Diagnostic, Severity};
 pub use loader::{LoadedCampaign, load_campaign};
 pub use model::{
