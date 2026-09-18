@@ -1,0 +1,17 @@
+(
+    schema_version: 1,
+    id: "storyforge.dnd5e-2014-srd",
+    name: "D&D 5e 2014 SRD",
+    version: "0.1.0",
+    edition: Dnd5e2014,
+    extends: None,
+    capabilities: (multiclass: true, maximum_level: 20, maximum_spell_level: 9),
+    terminology: {
+        "species": "Race",
+        "class": "Class",
+        "subclass": "Subclass or Archetype",
+        "background": "Background",
+    },
+    files: (catalog: "catalog.ron", sheet: "sheet.ron"),
+    source_reference: Some("Redistributable 2014 5e SRD-compatible baseline"),
+)

@@ -3,8 +3,8 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::{
     CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, DiceGroup, DiceRoll,
-    DiceRollRequest, DuelSetup, GameCommand, GameEvent, GameState, SceneChoiceSelection,
-    SceneEffect, ability_modifier, proficiency_bonus, roll_dice,
+    DiceRollRequest, DuelSetup, GameCommand, GameEvent, GameState, JourneySetup,
+    SceneChoiceSelection, SceneEffect, ability_modifier, proficiency_bonus, roll_dice,
 };
 
 /// Owns the authoritative game state and processes player commands.
@@ -140,6 +140,17 @@ fn handle_command_with_rng(
                 }]
             };
         }
+        GameCommand::InstallWorld { world } => {
+            return if state.world.is_some() {
+                vec![GameEvent::CommandRejected {
+                    reason: "campaign world data is already installed".to_owned(),
+                }]
+            } else {
+                vec![GameEvent::WorldInstalled {
+                    world: world.clone(),
+                }]
+            };
+        }
         GameCommand::ChooseSceneChoice { choice } => {
             return resolve_scene_choice(state, choice, rng);
         }
@@ -151,6 +162,15 @@ fn handle_command_with_rng(
         }
         GameCommand::CombatAction { action } => {
             return resolve_combat_action(state, *action, rng);
+        }
+        GameCommand::StartTravel { journey } => {
+            return start_travel(state, journey, rng);
+        }
+        GameCommand::AdvanceJourney => {
+            return advance_journey(state);
+        }
+        GameCommand::Rest => {
+            return rest(state);
         }
     };
 
@@ -168,10 +188,14 @@ fn handle_command_with_rng(
             previous.checked_sub(1).unwrap_or(choice_count - 1)
         }
         GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
+        GameCommand::InstallWorld { .. } => unreachable!("world installation handled above"),
         GameCommand::ChooseSceneChoice { .. } => unreachable!("choice resolution handled above"),
         GameCommand::RollDice { .. } => unreachable!("dice rolling handled above"),
         GameCommand::StartDuel { .. } => unreachable!("duel start handled above"),
         GameCommand::CombatAction { .. } => unreachable!("combat action handled above"),
+        GameCommand::StartTravel { .. } | GameCommand::AdvanceJourney | GameCommand::Rest => {
+            unreachable!("world command handled above")
+        }
     };
     let next_turn = state.turn.saturating_add(1);
     vec![
@@ -326,6 +350,163 @@ fn start_duel(state: &GameState, setup: &DuelSetup) -> Vec<GameEvent> {
     vec![GameEvent::CombatStarted {
         combat: Box::new(CombatState::from_setup(setup.clone())),
     }]
+}
+
+/// Installs a journey and rolls each populated event slot exactly once.
+fn start_travel(state: &GameState, setup: &JourneySetup, rng: &mut ChaCha8Rng) -> Vec<GameEvent> {
+    let Some(world) = &state.world else {
+        return vec![GameEvent::CommandRejected {
+            reason: "the world has not been initialized".to_owned(),
+        }];
+    };
+    if world.journey.is_some() {
+        return vec![GameEvent::CommandRejected {
+            reason: "a journey is already active".to_owned(),
+        }];
+    }
+    if world.current_location != setup.from {
+        return vec![GameEvent::CommandRejected {
+            reason: "the journey does not start at the current location".to_owned(),
+        }];
+    }
+    if setup.distance == 0 || setup.event_slots.len() > setup.distance as usize {
+        return vec![GameEvent::CommandRejected {
+            reason: "the journey distance and event slots are invalid".to_owned(),
+        }];
+    }
+
+    let mut planned_events = vec![None; setup.distance as usize];
+    let mut random_values = 0_u64;
+    for (segment, candidates) in setup.event_slots.iter().enumerate() {
+        if !candidates.is_empty() {
+            let index = (rng.next_u32() as usize) % candidates.len();
+            planned_events[segment] = Some(candidates[index].clone());
+            random_values = random_values.saturating_add(1);
+        }
+    }
+    let journey = crate::JourneyState {
+        setup: setup.clone(),
+        progress: 0,
+        planned_events,
+        triggered_events: std::collections::BTreeSet::new(),
+    };
+    let mut events = Vec::new();
+    if random_values > 0 {
+        events.push(GameEvent::RandomValuesConsumed {
+            count: random_values,
+        });
+    }
+    events.push(GameEvent::JourneyStarted {
+        journey: Box::new(journey),
+    });
+    events
+}
+
+/// Advances one segment, resolves its planned event, and completes arrival.
+fn advance_journey(state: &GameState) -> Vec<GameEvent> {
+    let Some(world) = &state.world else {
+        return vec![GameEvent::CommandRejected {
+            reason: "the world has not been initialized".to_owned(),
+        }];
+    };
+    let Some(journey) = &world.journey else {
+        return vec![GameEvent::CommandRejected {
+            reason: "there is no active journey".to_owned(),
+        }];
+    };
+    if journey.progress >= journey.setup.distance {
+        return vec![GameEvent::CommandRejected {
+            reason: "the journey has already reached its destination".to_owned(),
+        }];
+    }
+
+    let segment = journey.progress;
+    let progress = segment.saturating_add(1);
+    let mut events = advance_clock_events(state, 60);
+    events.push(GameEvent::JourneyAdvanced {
+        progress,
+        distance: journey.setup.distance,
+    });
+    if let Some(Some(event)) = journey.planned_events.get(segment as usize) {
+        events.push(GameEvent::TravelEventTriggered {
+            segment,
+            event: event.clone(),
+        });
+        if let Some(key) = &event.flag_key {
+            events.push(GameEvent::FlagChanged {
+                key: key.clone(),
+                value: event.flag_value.unwrap_or_default(),
+            });
+        }
+        if let Some(to) = &event.target_scene {
+            events.push(GameEvent::SceneEntered {
+                from: state.active_scene.clone(),
+                to: to.clone(),
+            });
+        }
+    }
+    if progress == journey.setup.distance {
+        events.push(GameEvent::TravelCompleted {
+            location: journey.setup.to.clone(),
+            can_rest: journey.setup.destination_can_rest,
+        });
+    }
+    events
+}
+
+/// Resolves a rest action and all schedule hooks crossed by the rest period.
+fn rest(state: &GameState) -> Vec<GameEvent> {
+    let Some(world) = &state.world else {
+        return vec![GameEvent::CommandRejected {
+            reason: "the world has not been initialized".to_owned(),
+        }];
+    };
+    if world.journey.is_some() {
+        return vec![GameEvent::CommandRejected {
+            reason: "travel must be completed before resting".to_owned(),
+        }];
+    }
+    if !world.can_rest {
+        return vec![GameEvent::CommandRejected {
+            reason: "this location does not permit rest".to_owned(),
+        }];
+    }
+    let Some(character) = &state.player_character else {
+        return vec![GameEvent::CommandRejected {
+            reason: "a player character is required before resting".to_owned(),
+        }];
+    };
+    let max_hp = i32::from(8 + ability_modifier(character.abilities.constitution));
+    let mut events = advance_clock_events(state, 480);
+    events.push(GameEvent::Rested { hp: max_hp });
+    events
+}
+
+/// Builds clock and schedule events without mutating state.
+fn advance_clock_events(state: &GameState, minutes: u32) -> Vec<GameEvent> {
+    let Some(world) = &state.world else {
+        return Vec::new();
+    };
+    let next_minute = world.clock.total_minutes.saturating_add(u64::from(minutes));
+    let mut events = vec![GameEvent::ClockAdvanced { minutes }];
+    for hook in &world.schedules {
+        if hook.at_minute <= next_minute && !world.triggered_schedules.contains(&hook.id) {
+            events.push(GameEvent::ScheduleHookTriggered { hook: hook.clone() });
+            if let Some(key) = &hook.flag_key {
+                events.push(GameEvent::FlagChanged {
+                    key: key.clone(),
+                    value: hook.flag_value.unwrap_or_default(),
+                });
+            }
+            if let Some(to) = &hook.target_scene {
+                events.push(GameEvent::SceneEntered {
+                    from: state.active_scene.clone(),
+                    to: to.clone(),
+                });
+            }
+        }
+    }
+    events
 }
 
 /// Resolves one player combat action and, when needed, the enemy response.
@@ -606,6 +787,10 @@ pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondit
 ///
 /// * `state` - Game state to update.
 /// * `events` - Events to apply in chronological order.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the event applier keeps the complete state transition table auditable"
+)]
 pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
     // Events must be applied in the order they were generated.
     for event in events {
@@ -622,6 +807,10 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
 
             GameEvent::CharacterInstalled { character } => {
                 state.player_character = Some((**character).clone());
+            }
+
+            GameEvent::WorldInstalled { world } => {
+                state.world = Some((**world).clone());
             }
 
             GameEvent::FlagChanged { key, value } => {
@@ -697,7 +886,7 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
                     slot.remaining = slot.remaining.saturating_sub(1);
                 }
             }
-            GameEvent::CombatPlayerHealed { hp } => {
+            GameEvent::CombatPlayerHealed { hp } | GameEvent::Rested { hp } => {
                 if let Some(character) = state.player_character.as_mut() {
                     character.hp = *hp;
                 }
@@ -710,6 +899,50 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
             GameEvent::CombatEnded { outcome, .. } => {
                 if let Some(combat) = state.combat.as_mut() {
                     combat.outcome = Some(*outcome);
+                }
+            }
+            GameEvent::RandomValuesConsumed { count } => {
+                state.rng_counter = state.rng_counter.saturating_add(*count);
+            }
+            GameEvent::ClockAdvanced { minutes } => {
+                if let Some(world) = state.world.as_mut() {
+                    world.clock.total_minutes = world
+                        .clock
+                        .total_minutes
+                        .saturating_add(u64::from(*minutes));
+                }
+            }
+            GameEvent::JourneyStarted { journey } => {
+                if let Some(world) = state.world.as_mut() {
+                    world.journey = Some((**journey).clone());
+                    world.last_travel_event = None;
+                }
+            }
+            GameEvent::JourneyAdvanced { progress, .. } => {
+                if let Some(world) = state.world.as_mut()
+                    && let Some(journey) = world.journey.as_mut()
+                {
+                    journey.progress = *progress;
+                }
+            }
+            GameEvent::TravelEventTriggered { segment, event } => {
+                if let Some(world) = state.world.as_mut() {
+                    world.last_travel_event = Some(event.clone());
+                    if let Some(journey) = world.journey.as_mut() {
+                        journey.triggered_events.insert(*segment);
+                    }
+                }
+            }
+            GameEvent::ScheduleHookTriggered { hook } => {
+                if let Some(world) = state.world.as_mut() {
+                    world.triggered_schedules.insert(hook.id.clone());
+                }
+            }
+            GameEvent::TravelCompleted { location, can_rest } => {
+                if let Some(world) = state.world.as_mut() {
+                    world.current_location = location.clone();
+                    world.can_rest = *can_rest;
+                    world.journey = None;
                 }
             }
             GameEvent::CombatActionDeclared { .. }
@@ -727,7 +960,7 @@ mod tests {
         Ability, AbilityCheckDefinition, AbilityScores, CastingStyle, CombatAction, CombatActor,
         CombatOutcome, ContentId, DiceGroup, DiceRollRequest, DuelSetup, GameCommand, GameEngine,
         GameEvent, GameState, PlayerCharacter, RollMode, SceneChoiceSelection, SceneEffect,
-        SpellSlotState, SpellcastingState,
+        ScheduleHookSetup, SpellSlotState, SpellcastingState, TravelEventSetup, WorldState,
     };
 
     fn engine() -> Result<GameEngine, crate::IdError> {
@@ -1193,6 +1426,90 @@ mod tests {
         assert_eq!(actual, expected);
         assert_eq!(resumed.state().active_scene, original.state().active_scene);
         assert_eq!(resumed.state().rng_counter, original.state().rng_counter);
+        Ok(())
+    }
+
+    #[test]
+    fn interrupted_journey_resume_preserves_selected_event_and_arrival()
+    -> Result<(), crate::IdError> {
+        let grounds = ContentId::new("world.grounds")?;
+        let row = ContentId::new("world.row")?;
+        let event = TravelEventSetup {
+            id: ContentId::new("event.letter")?,
+            title: "Lost letter".to_owned(),
+            description: "A sealed letter waits beneath a bench.".to_owned(),
+            flag_key: Some("found-letter".to_owned()),
+            flag_value: Some(1),
+            target_scene: None,
+        };
+        let mut state = GameState::new(ContentId::new("test.scene")?);
+        state.world = Some(WorldState::new(grounds.clone(), true, Vec::new()));
+        let mut original = GameEngine::new(state, 7);
+        original.dispatch(GameCommand::StartTravel {
+            journey: Box::new(crate::JourneySetup {
+                route_id: ContentId::new("route.grounds-row")?,
+                from: grounds,
+                to: row.clone(),
+                distance: 2,
+                event_slots: vec![vec![event], Vec::new()],
+                destination_can_rest: false,
+            }),
+        });
+        original.dispatch(GameCommand::AdvanceJourney);
+        let saved_state = original.state().clone();
+        let planned = saved_state
+            .world
+            .as_ref()
+            .and_then(|world| world.journey.as_ref())
+            .and_then(|journey| journey.planned_events.first())
+            .and_then(Option::as_ref)
+            .map(|event| event.id.clone());
+        let expected = original.dispatch(GameCommand::AdvanceJourney);
+
+        let mut resumed = GameEngine::new(saved_state, 999);
+        let actual = resumed.dispatch(GameCommand::AdvanceJourney);
+
+        assert_eq!(actual, expected);
+        assert_eq!(planned, Some(ContentId::new("event.letter")?));
+        assert_eq!(
+            resumed.state().world.as_ref().unwrap().current_location,
+            row
+        );
+        assert!(resumed.state().world.as_ref().unwrap().journey.is_none());
+        assert_eq!(resumed.state().flags.get("found-letter"), Some(&1));
+        Ok(())
+    }
+
+    #[test]
+    fn rest_advances_clock_fires_schedule_and_recovers_hp() -> Result<(), crate::IdError> {
+        let mut state = GameState::new(ContentId::new("test.scene")?);
+        state.player_character = Some(combat_character(1, 0));
+        state.world = Some(WorldState::new(
+            ContentId::new("world.grounds")?,
+            true,
+            vec![ScheduleHookSetup {
+                id: ContentId::new("schedule.bell")?,
+                at_minute: 480,
+                flag_key: Some("bell-rang".to_owned()),
+                flag_value: Some(1),
+                target_scene: None,
+            }],
+        ));
+        let mut engine = GameEngine::new(state, 7);
+
+        let events = engine.dispatch(GameCommand::Rest);
+
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::ScheduleHookTriggered { .. }))
+        );
+        assert_eq!(
+            engine.state().world.as_ref().unwrap().clock.total_minutes,
+            480
+        );
+        assert_eq!(engine.state().flags.get("bell-rang"), Some(&1));
+        assert_eq!(engine.state().player_character.as_ref().unwrap().hp, 8);
         Ok(())
     }
 }

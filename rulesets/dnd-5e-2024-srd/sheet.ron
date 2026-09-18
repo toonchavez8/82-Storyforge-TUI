@@ -1,0 +1,22 @@
+(
+    title: "D&D 5e 2024 Character Sheet",
+    sections: [
+        (id: "srd2024.sheet.identity", title: "Identity", fields: [
+            (id: "srd2024.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "srd2024.field.classes", label: "Classes & Levels", kind: Features, source: "progression.classes"),
+            (id: "srd2024.field.background", label: "Background", kind: Text, source: "choices.background"),
+        ]),
+        (id: "srd2024.sheet.abilities", title: "Abilities", fields: [
+            (id: "srd2024.field.abilities", label: "Ability Scores", kind: Abilities, source: "abilities"),
+            (id: "srd2024.field.saves", label: "Saving Throws", kind: SavingThrows, source: "proficiencies.saving_throws"),
+            (id: "srd2024.field.skills", label: "Skills", kind: Skills, source: "proficiencies.skills"),
+        ]),
+        (id: "srd2024.sheet.combat", title: "Combat", fields: [
+            (id: "srd2024.field.hp", label: "Hit Points", kind: Resource, source: "resources.hit_points"),
+            (id: "srd2024.field.inventory", label: "Equipment", kind: Inventory, source: "inventory"),
+        ]),
+        (id: "srd2024.sheet.spells", title: "Spellcasting", fields: [
+            (id: "srd2024.field.spellcasting", label: "Spells", kind: Spellcasting, source: "spellcasting"),
+        ]),
+    ],
+)

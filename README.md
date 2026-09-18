@@ -2,9 +2,9 @@
 
 Storyforge TUI is a Rust terminal RPG engine for story-driven campaigns with deterministic rules, validated content packs, visible dice rolls, tactical choices, saves, and replayable consequences.
 
-Current milestone: M2 playable vertical slice. Character creation, typed scenes,
-visible deterministic rolls, recoverable saves, and a one-versus-one duel are
-playable in the TUI. Phases 0 through 4 are complete.
+Current milestone: Phase 5.2 ruleset foundation. Character creation, typed
+scenes, deterministic combat, world travel, recoverable saves, and versioned
+ruleset-pack validation are available. Phases 0 through 5 are complete.
 
 ## Run locally
 
@@ -59,6 +59,10 @@ storyforge-tui/
 │   ├── storyforge-core/
 │   ├── storyforge-content/
 │   └── storyforge-tui/
+├── rulesets/
+│   ├── dnd-5e-2014-srd/
+│   ├── dnd-5e-2024-srd/
+│   └── wands-wizards/
 ├── Cargo.toml
 ├── README.md
 └── rust-toolchain.toml
@@ -73,6 +77,8 @@ storyforge-tui/
 ## Content policy
 
 - `campaigns/academy-demo` is the public original demo campaign.
+- Bundled rulesets contain schemas, original adapter data, and
+  redistributable SRD-compatible baselines, not complete commercial books.
 - Private or licensed reference material must stay out of this repository.
 - A private campaign pack such as `wizarding-world-private` should live as a sibling private Git repository, not inside this public workspace.
 - Local private paths can be stored in ignored config such as `.storyforge.local.toml`.
@@ -111,9 +117,10 @@ Use these task lists as the live project checklist.
 
 ### M3: explorable alpha
 
-- [ ] Add location graph and travel.
+- [x] Add location graph and travel.
 - [ ] Add inventory and shops.
-- [ ] Add school schedule, classes, and time.
+- [x] Add world clock, schedule hooks, and rest.
+- [ ] Add school classes and full schedule simulation.
 - [ ] Add quests and objective tracking.
 - [ ] Add NPC schedules.
 - [ ] Add cantrips, spell slots, flexible casting, and metamagic.
@@ -165,10 +172,20 @@ cargo check --workspace --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo run -p storyforge-tui -- validate --pack campaigns/academy-demo --strict
+cargo run -p storyforge-tui -- validate-ruleset --ruleset rulesets/wands-wizards --strict
 cargo run -p storyforge-tui -- doctor --pack campaigns/academy-demo
 cargo run -p storyforge-tui -- headless --pack campaigns/academy-demo --route victory
 git status --short
 ```
+
+## Manual World Playtest
+
+Run `cargo run -p storyforge-tui -- play --pack campaigns/academy-demo`, finish
+character creation, then press `m` to open the map. Select a route with
+`Up/Down` and press `Enter`. Press `n` once to advance one travel hour, quit
+with `q`, relaunch the same command, and press `m` again to verify the active
+journey resumes. Press `n` until arrival, then press `r` to verify rest advances
+the clock and restores HP at a rest-enabled location.
 
 ## License
 

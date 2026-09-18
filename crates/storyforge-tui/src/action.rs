@@ -40,6 +40,10 @@ pub enum UiAction {
     OpenCharacter,
     OpenJournal,
     OpenMap,
+    /// Advance the active journey by one segment.
+    AdvanceJourney,
+    /// Rest at the current location.
+    Rest,
     OpenHelp,
     Quit,
     None,
@@ -80,6 +84,8 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('c') => Self::OpenCharacter,
             KeyCode::Char('l') => Self::OpenJournal,
             KeyCode::Char('m') => Self::OpenMap,
+            KeyCode::Char('n') => Self::AdvanceJourney,
+            KeyCode::Char('r') => Self::Rest,
             KeyCode::Char('?') => Self::OpenHelp,
             KeyCode::Char('q') => Self::Quit,
             _ => Self::None,

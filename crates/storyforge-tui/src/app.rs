@@ -176,6 +176,9 @@ pub struct App {
 
     /// Animated dice overlay and retained roll history.
     pub(crate) dice_tray: DiceTray,
+
+    /// Transient route cursor used by the map screen.
+    pub(crate) world_route_selected: usize,
 }
 
 /// Versioned metadata surrounding the save payload.
@@ -565,6 +568,7 @@ impl Default for App {
             character: None,
             ability_pool_selected: 0,
             dice_tray: DiceTray::default(),
+            world_route_selected: 0,
         }
     }
 }
@@ -633,11 +637,39 @@ impl App {
             },
             ..Self::default()
         };
+        app.initialize_world();
         app.dice_tray.restore_history(dice_history);
         if needs_rewrite {
             app.persist_save()?;
         }
         Ok(app)
+    }
+
+    /// Installs the campaign world for new saves while preserving loaded worlds.
+    fn initialize_world(&mut self) {
+        let Some(campaign) = self.campaign.as_ref() else {
+            return;
+        };
+        if self.engine.state().world.is_some() {
+            return;
+        }
+        let Some(start) = campaign.world.locations.iter().find(|location| {
+            campaign
+                .world
+                .starting_location
+                .as_ref()
+                .is_some_and(|id| location.id == *id)
+        }) else {
+            return;
+        };
+        let world = storyforge_core::WorldState::new(
+            start.id.clone(),
+            start.can_rest,
+            campaign.world.schedules.clone(),
+        );
+        self.engine.dispatch(GameCommand::InstallWorld {
+            world: Box::new(world),
+        });
     }
 
     /// Writes the completed character and creation state for the next launch.
@@ -668,6 +700,95 @@ impl App {
         self.campaign
             .as_ref()
             .and_then(|campaign| campaign.scene(&self.engine.state().active_scene))
+    }
+
+    /// Returns routes leaving the authoritative current location.
+    pub(crate) fn available_routes(&self) -> Vec<&storyforge_content::RouteDefinition> {
+        let Some(campaign) = &self.campaign else {
+            return Vec::new();
+        };
+        let Some(world) = &self.engine.state().world else {
+            return Vec::new();
+        };
+        campaign
+            .world
+            .routes
+            .iter()
+            .filter(|route| route.from == world.current_location)
+            .collect()
+    }
+
+    /// Returns the display title for a world location.
+    pub(crate) fn location_title(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .world
+                    .locations
+                    .iter()
+                    .find(|location| &location.id == id)
+            })
+            .map_or_else(|| id.to_string(), |location| location.title.clone())
+    }
+
+    /// Moves the map route cursor and keeps it within the available routes.
+    fn move_world_route(&mut self, direction: isize) {
+        let count = self.available_routes().len();
+        if count == 0 {
+            self.world_route_selected = 0;
+            return;
+        }
+        self.world_route_selected = self
+            .world_route_selected
+            .saturating_add_signed(direction)
+            .min(count - 1);
+    }
+
+    /// Starts the highlighted route from the map screen.
+    fn start_selected_travel(&mut self) {
+        let routes = self.available_routes();
+        let Some(route) = routes.get(self.world_route_selected) else {
+            return;
+        };
+        let Some(destination) = self.campaign.as_ref().and_then(|campaign| {
+            campaign
+                .world
+                .locations
+                .iter()
+                .find(|location| location.id == route.to)
+        }) else {
+            return;
+        };
+        let setup = storyforge_core::JourneySetup {
+            route_id: route.id.clone(),
+            from: route.from.clone(),
+            to: route.to.clone(),
+            distance: route.distance,
+            event_slots: route.event_slots.clone(),
+            destination_can_rest: destination.can_rest,
+        };
+        let events = self.engine.dispatch(GameCommand::StartTravel {
+            journey: Box::new(setup),
+        });
+        if !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        {
+            let _ = self.persist_save();
+        }
+    }
+
+    /// Advances or rests in the world and saves after a successful action.
+    fn dispatch_world_command(&mut self, command: GameCommand) {
+        let events = self.engine.dispatch(command);
+        self.sync_character_from_engine();
+        if !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        {
+            let _ = self.persist_save();
+        }
     }
 
     /// Runs the application's main loop.
@@ -899,7 +1020,15 @@ impl App {
             }
             UiAction::OpenJournal => self.screen = Screen::Journal,
 
-            UiAction::OpenMap => self.screen = Screen::Map,
+            UiAction::OpenMap => {
+                self.screen = Screen::Map;
+                self.select_focus(Focus::Actions);
+                self.move_world_route(0);
+            }
+
+            UiAction::AdvanceJourney => self.dispatch_world_command(GameCommand::AdvanceJourney),
+
+            UiAction::Rest => self.dispatch_world_command(GameCommand::Rest),
 
             UiAction::OpenHelp => self.screen = Screen::Help,
 
@@ -932,6 +1061,9 @@ impl App {
             UiAction::MoveDown if self.screen == Screen::Creation => {
                 self.move_creation_selection(1);
             }
+
+            UiAction::MoveUp if self.screen == Screen::Map => self.move_world_route(-1),
+            UiAction::MoveDown if self.screen == Screen::Map => self.move_world_route(1),
 
             // Inventory grid movement has priority when the inventory panel is focused.
             UiAction::MoveUp if self.focus == Focus::Inventory => self.move_inventory_up(),
@@ -979,6 +1111,9 @@ impl App {
 
             UiAction::Confirm if self.screen == Screen::Story && self.focus == Focus::Actions => {
                 self.confirm_story_choice();
+            }
+            UiAction::Confirm if self.screen == Screen::Map && self.focus == Focus::Actions => {
+                self.start_selected_travel();
             }
 
             // j/k move focus around the dashboard ring. Left/right fall back to

@@ -1,6 +1,6 @@
 # Storyforge implementation plan
 
-Status: Phases 0 through 4 complete; Phase 5 is next.
+Status: Phases 0 through 5 complete; Phase 5.2 is active.
 
 ## Product rules
 
@@ -68,9 +68,19 @@ Status: Phases 0 through 4 complete; Phase 5 is next.
 
 ## Phase 5: world exploration and time
 
-- [ ] Add location graphs, travel distance, journey state, clocks, events, and
+- Status: complete.
+- [x] Add location graphs, travel distance, journey state, clocks, events, and
   rest rules.
-- [ ] Preserve selected travel events across saves.
+- [x] Preserve selected travel events across saves.
+
+## Phase 5.2: ruleset and character platform
+
+- Status: active; milestone 5.2.1 complete, milestone 5.2.2 next.
+- [x] Load and validate versioned ruleset packs selected by campaigns.
+- [ ] Replace fixed character creation and sheet assumptions with generic,
+  ruleset-driven models and a declarative effect system.
+- [ ] Support versioned 2014/2024 SRD profiles and Wands & Wizards mappings.
+- [ ] Support generic multiclass progression while allowing packs to forbid it.
 
 ## Phase 6: magic, inventory, economy, and crafting
 

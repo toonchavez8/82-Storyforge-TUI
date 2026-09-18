@@ -1,5 +1,10 @@
+use std::path::PathBuf;
+
 use serde::Deserialize;
-use storyforge_core::{AbilityCheckDefinition, ContentId, DuelSetup, SceneCondition, SceneEffect};
+use storyforge_core::{
+    AbilityCheckDefinition, ContentId, DuelSetup, SceneCondition, SceneEffect, ScheduleHookSetup,
+    TravelEventSetup,
+};
 
 /// Basic information that describes a campaign.
 ///
@@ -21,7 +26,11 @@ pub struct CampaignManifest {
     pub schema_version: u32,
 
     /// Ruleset or gameplay profile this campaign uses.
-    pub rules_profile: String,
+    pub rules_profile: ContentId,
+
+    /// Optional path to the selected ruleset pack, relative to the campaign.
+    #[serde(default)]
+    pub ruleset_path: Option<PathBuf>,
 
     /// Locale to use if the player has not selected one.
     pub default_locale: String,
@@ -154,6 +163,50 @@ pub struct CreationOptionDefinition {
     pub title: String,
     /// Detail text rendered in the optional information drawer.
     pub description: String,
+}
+
+/// Campaign-owned world map, routes, and clock hooks.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WorldDefinition {
+    /// Location used when a new game is created.
+    pub starting_location: Option<ContentId>,
+    /// Places the player can occupy.
+    pub locations: Vec<LocationDefinition>,
+    /// Directed routes between locations.
+    pub routes: Vec<RouteDefinition>,
+    /// Absolute-time story hooks.
+    #[serde(default)]
+    pub schedules: Vec<ScheduleHookSetup>,
+}
+
+/// A named place on the campaign map.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocationDefinition {
+    /// Stable location identifier.
+    pub id: ContentId,
+    /// Display name.
+    pub title: String,
+    /// Description shown on the map.
+    pub description: String,
+    /// Whether the player may recover here.
+    #[serde(default)]
+    pub can_rest: bool,
+}
+
+/// A directed route with one-hour segments and optional event slots.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RouteDefinition {
+    /// Stable route identifier.
+    pub id: ContentId,
+    /// Route origin.
+    pub from: ContentId,
+    /// Route destination.
+    pub to: ContentId,
+    /// Number of one-hour segments.
+    pub distance: u32,
+    /// Candidate events grouped by segment.
+    #[serde(default)]
+    pub event_slots: Vec<Vec<TravelEventSetup>>,
 }
 
 /// Campaign-owned definitions for every data-driven creation choice.

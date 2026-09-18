@@ -544,7 +544,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
             |combat| render_combat_battle(app, combat, area.width.saturating_sub(2)),
         ),
         Screen::Journal => "Journal entries will appear here.".to_owned(),
-        Screen::Map => "Map will appear here.".to_owned(),
+        Screen::Map => render_world_map(app),
         Screen::Help => "Help text will appear here.".to_owned(),
         Screen::Creation => render_creation_story(app),
     };
@@ -555,6 +555,38 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         "Story"
     };
     render_pane(frame, area, title, text, theme, focused, app.scroll.story);
+}
+
+/// Renders the current location, clock, and deterministic journey progress.
+fn render_world_map(app: &App) -> String {
+    let Some(world) = &app.engine.state().world else {
+        return "\nNo world map loaded.".to_owned();
+    };
+    let mut lines = vec![
+        String::new(),
+        format!("Location: {}", app.location_title(&world.current_location)),
+        format!("Clock: {}", world.clock.display()),
+    ];
+    if let Some(journey) = &world.journey {
+        lines.push(format!(
+            "Journey: {} -> {}",
+            app.location_title(&journey.setup.from),
+            app.location_title(&journey.setup.to)
+        ));
+        lines.push(format!(
+            "Progress: {}/{} hours",
+            journey.progress, journey.setup.distance
+        ));
+        if let Some(event) = &world.last_travel_event {
+            lines.push(format!("Event: {}", event.title));
+            lines.push(event.description.clone());
+        }
+    } else {
+        lines.push("Journey: none".to_owned());
+    }
+    lines.push(String::new());
+    lines.push("Select a route or inspect the actions panel.".to_owned());
+    lines.join("\n")
 }
 
 /// Builds the static ASCII battle board used while combat is active.
@@ -887,6 +919,34 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
 
     let text = if app.screen == Screen::Creation {
         render_creation_actions(app)
+    } else if app.screen == Screen::Map {
+        if let Some(world) = &app.engine.state().world {
+            if world.journey.is_some() {
+                "\nJourney active.\n[n] Advance one hour\n[r] Rest is unavailable while traveling"
+                    .to_owned()
+            } else {
+                let routes = app.available_routes();
+                let mut lines = vec![String::new()];
+                for (index, route) in routes.iter().enumerate() {
+                    let marker = if index == app.world_route_selected {
+                        ">"
+                    } else {
+                        " "
+                    };
+                    lines.push(format!(
+                        "{marker} {}  ({}h)",
+                        app.location_title(&route.to),
+                        route.distance
+                    ));
+                }
+                lines.push(String::new());
+                lines.push("[Up/Down] Choose  [Enter] Travel".to_owned());
+                lines.push("[r] Rest at current location".to_owned());
+                lines.join("\n")
+            }
+        } else {
+            "\nNo world map loaded.".to_owned()
+        }
     } else if app.screen == Screen::Story {
         if let Some(combat) = &app.engine.state().combat {
             render_combat_actions(app, combat)

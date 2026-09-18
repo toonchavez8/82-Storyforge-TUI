@@ -29,6 +29,26 @@ pub enum ContentError {
         source: toml::de::Error,
     },
 
+    /// A ruleset manifest contains invalid RON syntax or schema data.
+    #[error("invalid ruleset manifest `{path}`: {source}")]
+    RulesetManifest {
+        /// Ruleset manifest that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
+    /// A ruleset catalog or sheet contains invalid RON data.
+    #[error("invalid ruleset data `{path}`: {source}")]
+    RulesetData {
+        /// Ruleset data file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
     /// A scene file contains invalid RON syntax or does not match
     /// the expected schema.
     #[error("invalid scene `{path}`: {source}")]

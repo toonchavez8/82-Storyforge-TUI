@@ -50,6 +50,7 @@ load or validation errors.
 | --- | --- |
 | `storyforge play --pack <path>` | Validate, load/resume, and start the TUI. |
 | `storyforge validate --pack <path> [--strict]` | Print diagnostics; strict mode also rejects warnings. |
+| `storyforge validate-ruleset --ruleset <path> [--strict]` | Validate a standalone ruleset pack and its references. |
 | `storyforge doctor --pack <path>` | Check loading, validation, fingerprinting, and save location. |
 | `storyforge headless --pack <path> --route <route>` | Run a deterministic combat save/resume fixture. |
 | No command | Alias for playing `campaigns/academy-demo`. |

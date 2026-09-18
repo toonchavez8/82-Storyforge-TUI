@@ -1,0 +1,73 @@
+(
+    starting_location: Some("academy.location.grounds"),
+    locations: [
+        (
+            id: "academy.location.grounds",
+            title: "Academy Grounds",
+            description: "Stone paths and lanterns surround the practice ring.",
+            can_rest: true,
+        ),
+        (
+            id: "academy.location.lantern-row",
+            title: "Lantern Row",
+            description: "Market awnings make a bright corridor through the old wall.",
+            can_rest: false,
+        ),
+        (
+            id: "academy.location.ash-grove",
+            title: "Ash Grove",
+            description: "A quiet grove waits beyond the academy boundary.",
+            can_rest: true,
+        ),
+    ],
+    routes: [
+        (
+            id: "academy.route.grounds-to-row",
+            from: "academy.location.grounds",
+            to: "academy.location.lantern-row",
+            distance: 2,
+            event_slots: [
+                [],
+                [
+                    (
+                        id: "academy.event.lost-letter",
+                        title: "A lost letter",
+                        description: "A sealed letter waits beneath a bench, addressed to someone you do not know.",
+                        flag_key: Some("world.found-letter"),
+                        flag_value: Some(1),
+                        target_scene: None,
+                    ),
+                ],
+            ],
+        ),
+        (
+            id: "academy.route.row-to-grove",
+            from: "academy.location.lantern-row",
+            to: "academy.location.ash-grove",
+            distance: 3,
+            event_slots: [
+                [],
+                [],
+                [
+                    (
+                        id: "academy.event.foxfire",
+                        title: "Foxfire",
+                        description: "Blue sparks lift from the roots and guide you through the dark.",
+                        flag_key: Some("world.saw-foxfire"),
+                        flag_value: Some(1),
+                        target_scene: None,
+                    ),
+                ],
+            ],
+        ),
+    ],
+    schedules: [
+        (
+            id: "academy.schedule.first-bell",
+            at_minute: 480,
+            flag_key: Some("world.first-bell"),
+            flag_value: Some(1),
+            target_scene: None,
+        ),
+    ],
+)

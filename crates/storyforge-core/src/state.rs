@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, ContentId,
-    DiceRoll, DuelSetup, PlayerCharacter, RollMode,
+    DiceRoll, DuelSetup, JourneyState, PlayerCharacter, RollMode, ScheduleHookSetup,
+    TravelEventSetup, WorldState,
 };
 
 /// Represents the current state of an active game session.
@@ -59,6 +60,10 @@ pub struct GameState {
     /// Active or most recently completed duel state.
     #[serde(default)]
     pub combat: Option<CombatState>,
+
+    /// Serializable world, clock, and journey aggregate.
+    #[serde(default)]
+    pub world: Option<WorldState>,
 }
 
 impl GameState {
@@ -101,6 +106,7 @@ impl GameState {
             scene_history,
             last_check: None,
             combat: None,
+            world: None,
         }
     }
 }
@@ -139,6 +145,12 @@ pub enum GameEvent {
     CharacterInstalled {
         /// Character now owned by the game state.
         character: Box<PlayerCharacter>,
+    },
+
+    /// Campaign world data entered the game aggregate.
+    WorldInstalled {
+        /// Initial world aggregate.
+        world: Box<WorldState>,
     },
 
     /// A visible scene choice was resolved.
@@ -250,6 +262,53 @@ pub enum GameEvent {
         outcome: CombatOutcome,
         /// Setup is retained in the event for replay and diagnostics.
         setup: DuelSetup,
+    },
+
+    /// Raw RNG values consumed while selecting journey events.
+    RandomValuesConsumed {
+        /// Number of random values consumed.
+        count: u64,
+    },
+    /// The world clock advanced.
+    ClockAdvanced {
+        /// Elapsed minutes.
+        minutes: u32,
+    },
+    /// A journey was installed in the world state.
+    JourneyStarted {
+        /// Runtime journey with saved event selections.
+        journey: Box<JourneyState>,
+    },
+    /// One journey segment completed.
+    JourneyAdvanced {
+        /// Completed segments.
+        progress: u32,
+        /// Total route segments.
+        distance: u32,
+    },
+    /// A selected travel event fired.
+    TravelEventTriggered {
+        /// Segment that produced the event.
+        segment: u32,
+        /// Authored travel event.
+        event: TravelEventSetup,
+    },
+    /// A clock-based story hook fired.
+    ScheduleHookTriggered {
+        /// Authored schedule hook.
+        hook: ScheduleHookSetup,
+    },
+    /// The player arrived at a destination.
+    TravelCompleted {
+        /// Destination location.
+        location: ContentId,
+        /// Destination rest permission.
+        can_rest: bool,
+    },
+    /// The player completed a rest action.
+    Rested {
+        /// Recovered player hit points.
+        hp: i32,
     },
 }
 

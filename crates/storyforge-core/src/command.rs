@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AbilityCheckDefinition, CombatAction, DiceRollRequest, DuelSetup, PlayerCharacter,
-    SceneCondition, SceneEffect,
+    AbilityCheckDefinition, CombatAction, DiceRollRequest, DuelSetup, JourneySetup,
+    PlayerCharacter, SceneCondition, SceneEffect, WorldState,
 };
 
 /// A player action that requests the game state to change.
@@ -43,6 +43,12 @@ pub enum GameCommand {
         character: Box<PlayerCharacter>,
     },
 
+    /// Installs campaign world data when a new save is created.
+    InstallWorld {
+        /// Initial world aggregate.
+        world: Box<WorldState>,
+    },
+
     /// Resolves one content-defined scene choice.
     ChooseSceneChoice {
         /// Choice payload supplied by the validated content pack.
@@ -66,6 +72,18 @@ pub enum GameCommand {
         /// Action to resolve.
         action: CombatAction,
     },
+
+    /// Starts a deterministic journey from the current world location.
+    StartTravel {
+        /// Validated route setup.
+        journey: Box<JourneySetup>,
+    },
+
+    /// Advances one hour of an active journey.
+    AdvanceJourney,
+
+    /// Rests for one in-game night at a location that permits rest.
+    Rest,
 }
 
 /// Content-independent scene choice data passed to the game engine.

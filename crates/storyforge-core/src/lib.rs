@@ -12,7 +12,9 @@ mod creation;
 mod dice;
 mod engine;
 mod id;
+mod rules;
 mod state;
+mod world;
 
 pub use character::{
     Ability, AbilityScores, CastingStyle, CharacterError, PlayerCharacter, SpellSlotState,
@@ -29,6 +31,15 @@ pub use creation::{
 pub use dice::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, RolledDie, roll_dice};
 pub use engine::{GameEngine, apply_events, handle_command, scene_condition_matches};
 pub use id::{ContentId, IdError};
+pub use rules::{
+    AbilityDefinition, AtomicEffect, CharacterChoiceKind, CharacterOptionDefinition,
+    CharacterSheetDefinition, CreationCategoryDefinition, FeatureDefinition, ProficiencyDomain,
+    ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition, RulesetCapabilities,
+    RulesetCatalog, SheetFieldDefinition, SheetFieldKind, SheetSectionDefinition, SkillDefinition,
+};
 pub use state::{
     AbilityCheckDefinition, CheckResult, GameEvent, GameState, SceneCondition, SceneEffect,
+};
+pub use world::{
+    JourneySetup, JourneyState, ScheduleHookSetup, TravelEventSetup, WorldClock, WorldState,
 };

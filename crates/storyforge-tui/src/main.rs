@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
 use color_eyre::{Result, eyre::eyre};
 use storyforge_content::{
-    ChoiceDefinition, LoadedCampaign, Severity, load_campaign, validate_campaign,
+    ChoiceDefinition, LoadedCampaign, Severity, load_campaign, load_ruleset, validate_campaign,
+    validate_ruleset,
 };
 use storyforge_core::{
     Ability, AbilityScores, CastingStyle, CombatAction, CombatOutcome, ContentId, DuelSetup,
@@ -42,6 +43,13 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
+    /// Validates a standalone character ruleset pack.
+    ValidateRuleset {
+        #[arg(long)]
+        ruleset: PathBuf,
+        #[arg(long)]
+        strict: bool,
+    },
     /// Runs deterministic victory, escape, or defeat combat fixtures.
     Headless {
         #[arg(long)]
@@ -72,10 +80,42 @@ fn main() -> Result<()> {
     match cli.command {
         Some(Command::Play { pack }) => play_pack(&pack),
         Some(Command::Validate { pack, strict }) => validate_pack(&pack, strict),
+        Some(Command::ValidateRuleset { ruleset, strict }) => {
+            validate_ruleset_pack(&ruleset, strict)
+        }
         Some(Command::Headless { pack, route, seed }) => run_headless(&pack, route, seed),
         Some(Command::Doctor { pack }) => doctor_pack(&pack),
         None => play_pack(Path::new("campaigns/academy-demo")),
     }
+}
+
+/// Loads and validates one standalone ruleset pack for content authors.
+fn validate_ruleset_pack(path: &Path, strict: bool) -> Result<()> {
+    let ruleset = load_ruleset(path)?;
+    let diagnostics = validate_ruleset(&ruleset);
+    for diagnostic in &diagnostics {
+        println!(
+            "{:?} {}: {}",
+            diagnostic.severity, diagnostic.code, diagnostic.message
+        );
+    }
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Error)
+        .count();
+    let warnings = diagnostics.len().saturating_sub(errors);
+    println!(
+        "{} {}: {} abilities, {} skills, {} options, {warnings} warnings, {errors} errors",
+        ruleset.manifest.id,
+        ruleset.manifest.version,
+        ruleset.catalog.abilities.len(),
+        ruleset.catalog.skills.len(),
+        ruleset.catalog.options.len(),
+    );
+    if errors > 0 || (strict && warnings > 0) {
+        return Err(eyre!("ruleset validation failed"));
+    }
+    Ok(())
 }
 
 /// Loads and plays one campaign through the standard terminal lifecycle.
@@ -214,6 +254,11 @@ fn doctor_pack(pack: &Path) -> Result<()> {
         "campaign: {} {}",
         campaign.manifest.id, campaign.manifest.version
     );
+    println!(
+        "ruleset: {} {}",
+        campaign.ruleset.manifest.id, campaign.ruleset.manifest.version
+    );
+    println!("ruleset fingerprint: {}", campaign.ruleset.fingerprint);
     println!("fingerprint: {}", campaign.fingerprint);
     println!(
         "save: {}",
