@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AbilityCheckDefinition, DiceRollRequest, PlayerCharacter, SceneCondition, SceneEffect,
+    AbilityCheckDefinition, CombatAction, DiceRollRequest, DuelSetup, PlayerCharacter,
+    SceneCondition, SceneEffect,
 };
 
 /// A player action that requests the game state to change.
@@ -53,6 +54,18 @@ pub enum GameCommand {
         /// Dice expression and modifier to resolve.
         request: Box<DiceRollRequest>,
     },
+
+    /// Starts a content-authored one-versus-one duel.
+    StartDuel {
+        /// Encounter setup to install in game state.
+        setup: Box<DuelSetup>,
+    },
+
+    /// Resolves one player action in the active duel.
+    CombatAction {
+        /// Action to resolve.
+        action: CombatAction,
+    },
 }
 
 /// Content-independent scene choice data passed to the game engine.
@@ -64,6 +77,8 @@ pub struct SceneChoiceSelection {
     pub disabled: bool,
     /// Optional condition required before this choice may resolve.
     pub condition: Option<SceneCondition>,
+    /// Optional duel that starts after entering the choice target.
+    pub combat: Option<DuelSetup>,
     /// Default destination when no check overrides it.
     pub target: Option<crate::ContentId>,
     /// Effects to apply after resolving the choice.

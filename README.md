@@ -2,19 +2,17 @@
 
 Storyforge TUI is a Rust terminal RPG engine for story-driven campaigns with deterministic rules, validated content packs, visible dice rolls, tactical choices, saves, and replayable consequences.
 
-Current milestone: M0 boot workspace. The Rust workspace exists, the crates compile, and the executable prints the engine/schema diagnostic.
+Current milestone: M2 playable vertical slice. Character creation, typed scenes,
+visible deterministic rolls, recoverable saves, and a one-versus-one duel are
+playable in the TUI. Phases 0 through 4 are complete.
 
 ## Run locally
 
 ```bash
-cargo run -p storyforge-tui
+cargo run -p storyforge-tui -- play --pack campaigns/academy-demo
 ```
 
-Expected output:
-
-```text
-Storyforge content schema 1
-```
+Running without a subcommand remains an alias for the bundled demo campaign.
 
 ## Dev loop
 
@@ -94,22 +92,22 @@ Use these task lists as the live project checklist.
 
 ### M1: terminal shell and character creation
 
-- [ ] Add terminal lifecycle setup and cleanup.
-- [ ] Add responsive dashboard shell.
-- [ ] Add input handling and app state loop.
-- [ ] Add player character data model.
-- [ ] Add character creation flow.
-- [ ] Validate character choices before confirmation.
+- [x] Add terminal lifecycle setup and cleanup.
+- [x] Add responsive dashboard shell.
+- [x] Add input handling and app state loop.
+- [x] Add player character data model.
+- [x] Add character creation flow.
+- [x] Validate character choices before confirmation.
 
 ### M2: first playable MVP
 
-- [ ] Load `academy-demo` content from disk.
-- [ ] Validate pack manifest and stable content IDs.
-- [ ] Add one branching scene.
-- [ ] Add visible d20 skill checks.
-- [ ] Add one short tactical duel.
-- [ ] Add one consequence or reward.
-- [ ] Add save, quit, relaunch, and continue.
+- [x] Load `academy-demo` content from disk.
+- [x] Validate pack manifest and stable content IDs.
+- [x] Add one branching scene.
+- [x] Add visible d20 skill checks.
+- [x] Add one short tactical duel.
+- [x] Add one consequence or reward.
+- [x] Add save, quit, relaunch, and continue.
 
 ### M3: explorable alpha
 
@@ -119,7 +117,7 @@ Use these task lists as the live project checklist.
 - [ ] Add quests and objective tracking.
 - [ ] Add NPC schedules.
 - [ ] Add cantrips, spell slots, flexible casting, and metamagic.
-- [ ] Add content validation command.
+- [x] Add content validation command.
 
 ### M4: campaign beta
 
@@ -132,10 +130,10 @@ Use these task lists as the live project checklist.
 
 ### M5: public release
 
-- [ ] Add `storyforge validate --pack <path>`.
-- [ ] Add `storyforge doctor`.
+- [x] Add `storyforge validate --pack <path>`.
+- [x] Add `storyforge doctor --pack <path>`.
 - [ ] Add release archives.
-- [ ] Add npm/npx launcher packaging.
+- npm/npx packaging is not planned and requires an explicit OpenSpec decision.
 - [ ] Add checksum validation for bundled native binaries.
 - [ ] Verify private content is absent from release artifacts.
 
@@ -166,7 +164,9 @@ cargo fmt --all
 cargo check --workspace --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
-cargo run -p storyforge-tui
+cargo run -p storyforge-tui -- validate --pack campaigns/academy-demo --strict
+cargo run -p storyforge-tui -- doctor --pack campaigns/academy-demo
+cargo run -p storyforge-tui -- headless --pack campaigns/academy-demo --route victory
 git status --short
 ```
 

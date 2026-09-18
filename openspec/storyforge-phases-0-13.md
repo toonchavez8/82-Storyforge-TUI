@@ -1,6 +1,6 @@
 # Storyforge implementation plan
 
-Status: Phase 0 and Phase 1 in progress.
+Status: Phases 0 through 4 complete; Phase 5 is next.
 
 ## Product rules
 
@@ -11,16 +11,18 @@ Status: Phase 0 and Phase 1 in progress.
 3. Rust changes follow the `ratatui-tui` and `rust-best-practices` skills. Public
    APIs get useful documentation, comments explain non-obvious reasons, and
    reducers are backed by focused tests.
+4. npm/npx packaging is explicitly out of scope. Do not implement or prepare an
+   npm release unless the product owner first adds it back to OpenSpec.
 
 ## Phase 0: contracts and documentation
 
 - [x] Preserve the current keyboard behavior in the game sheet.
-- [ ] Add Guides 05b and 05c to the documentation index and review ledger.
-- [ ] Choose one terminal-size matrix and one performance-budget table.
-- [ ] Define the complete save aggregate before schema 1 is frozen.
-- [ ] Define the Guide 06 to Guide 09 scene-schema migration.
-- [ ] Update repository milestone status so it describes the actual runtime.
-- [ ] Keep `play`, `validate`, and future `doctor` command behavior consistent.
+- [x] Add Guides 05b and 05c to the documentation index and review ledger.
+- [x] Choose one terminal-size matrix and one performance-budget table.
+- [x] Define the complete save aggregate before schema 1 is frozen.
+- [x] Define the Guide 06 to Guide 09 scene-schema migration.
+- [x] Update repository milestone status so it describes the actual runtime.
+- [x] Keep `play`, `validate`, and `doctor` command behavior consistent.
 
 ## Phase 1: character creation hardening
 
@@ -43,12 +45,13 @@ Status: Phase 0 and Phase 1 in progress.
 
 ## Phase 2: save, load, and migrations
 
-- [x] Add atomic saves, backups, and corrupt-save recovery.
+- [x] Add crash-recoverable temp-file saves, backups, and corrupt-save recovery.
 - [x] Save incomplete creation drafts, completed characters, current game state,
   and the gameplay RNG seed/cursor.
 - [x] Add the first legacy migration and temporary-directory tests.
-- [ ] Add slot validation, fingerprints, and future world, quest, social,
-  inventory, and combat aggregates as those systems become real state.
+- [x] Add autosave-slot validation, campaign fingerprints, and combat state.
+- Deferred: add world, quest, social, and inventory aggregates when those
+  systems become authoritative.
 
 ## Phase 3: scenes and visible checks
 
@@ -59,9 +62,9 @@ Status: Phase 0 and Phase 1 in progress.
 
 ## Phase 4: combat MVP and vertical slice
 
-- [ ] Add the small cantrip, leveled spell, item, and duel slice.
-- [ ] Complete the launch-to-save-and-resume MVP route.
-- [ ] Add headless route fixtures for victory, escape, and defeat.
+- [x] Add the small cantrip, leveled spell, item, and duel slice.
+- [x] Complete the launch-to-save-and-resume MVP route.
+- [x] Add headless route fixtures for victory, escape, and defeat.
 
 ## Phase 5: world exploration and time
 

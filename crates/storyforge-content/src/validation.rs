@@ -205,6 +205,46 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     }
                 }
             }
+
+            // Duel routes must point at real scenes so an encounter can never
+            // resolve into an unplayable save state.
+            if let Some(combat) = &choice.combat {
+                if combat.enemy_hp <= 0
+                    || combat.enemy_ac == 0
+                    || combat.item_heal <= 0
+                    || combat.item_name.trim().is_empty()
+                    || !combat.enemy_damage.is_valid()
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "combat.invalid-setup",
+                        message: format!(
+                            "choice `{}` in scene `{}` has an invalid duel setup",
+                            choice.id, scene.id
+                        ),
+                        path: None,
+                    });
+                }
+                for (outcome, target) in [
+                    ("victory", combat.victory_target.as_ref()),
+                    ("escape", combat.escape_target.as_ref()),
+                    ("defeat", combat.defeat_target.as_ref()),
+                ] {
+                    if let Some(target) = target
+                        && !scene_ids.contains(target.as_str())
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "combat.missing-route",
+                            message: format!(
+                                "choice `{}` in scene `{}` has missing {outcome} route `{target}`",
+                                choice.id, scene.id
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+            }
         }
 
         // Non-terminal scenes should always provide at least one

@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Ability, ContentId, DiceRoll, PlayerCharacter, RollMode};
+use crate::{
+    Ability, CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, ContentId,
+    DiceRoll, DuelSetup, PlayerCharacter, RollMode,
+};
 
 /// Represents the current state of an active game session.
 ///
@@ -52,6 +55,10 @@ pub struct GameState {
     /// Most recent visible ability-check result.
     #[serde(default)]
     pub last_check: Option<CheckResult>,
+
+    /// Active or most recently completed duel state.
+    #[serde(default)]
+    pub combat: Option<CombatState>,
 }
 
 impl GameState {
@@ -93,6 +100,7 @@ impl GameState {
             flags: BTreeMap::new(),
             scene_history,
             last_check: None,
+            combat: None,
         }
     }
 }
@@ -178,6 +186,70 @@ pub enum GameEvent {
     DiceRolled {
         /// Complete dice result for the tray and replay log.
         roll: Box<DiceRoll>,
+    },
+
+    /// A duel became active.
+    CombatStarted {
+        /// Installed combat state.
+        combat: Box<CombatState>,
+    },
+    /// A player action was selected in combat.
+    CombatActionDeclared {
+        /// Selected action.
+        action: CombatAction,
+    },
+    /// An attack roll resolved against an armor class.
+    CombatAttackResolved {
+        /// Attacking combatant.
+        attacker: CombatActor,
+        /// Final attack total.
+        total: i16,
+        /// Defense that was tested.
+        target_ac: u8,
+        /// Whether the attack hit.
+        hit: bool,
+    },
+    /// Damage was applied to a combatant.
+    CombatDamageApplied {
+        /// Damaged combatant.
+        target: CombatTarget,
+        /// Damage after the roll.
+        amount: i32,
+        /// Remaining hit points.
+        remaining_hp: i32,
+    },
+    /// The player's one-use item was consumed.
+    CombatItemConsumed,
+    /// A first-level spell slot was spent.
+    CombatSpellSlotSpent {
+        /// Slot level spent.
+        level: u8,
+    },
+    /// The player recovered hit points from an item.
+    CombatPlayerHealed {
+        /// New player hit points.
+        hp: i32,
+    },
+    /// An escape check resolved.
+    CombatEscapeResolved {
+        /// Final escape total.
+        total: i16,
+        /// Escape DC.
+        dc: u8,
+        /// Whether the escape succeeded.
+        success: bool,
+    },
+    /// A combat round completed.
+    CombatRoundAdvanced {
+        /// New round number.
+        round: u32,
+    },
+    /// The duel reached a terminal result.
+    CombatEnded {
+        /// Terminal outcome.
+        outcome: CombatOutcome,
+        /// Setup is retained in the event for replay and diagnostics.
+        setup: DuelSetup,
     },
 }
 

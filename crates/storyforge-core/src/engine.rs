@@ -2,8 +2,9 @@ use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
-    DiceRollRequest, GameCommand, GameEvent, GameState, SceneChoiceSelection, SceneEffect,
-    ability_modifier, roll_dice,
+    CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, DiceGroup, DiceRoll,
+    DiceRollRequest, DuelSetup, GameCommand, GameEvent, GameState, SceneChoiceSelection,
+    SceneEffect, ability_modifier, proficiency_bonus, roll_dice,
 };
 
 /// Owns the authoritative game state and processes player commands.
@@ -145,6 +146,12 @@ fn handle_command_with_rng(
         GameCommand::RollDice { request } => {
             return roll_request(request, rng);
         }
+        GameCommand::StartDuel { setup } => {
+            return start_duel(state, setup);
+        }
+        GameCommand::CombatAction { action } => {
+            return resolve_combat_action(state, *action, rng);
+        }
     };
 
     if choice_count == 0 {
@@ -163,6 +170,8 @@ fn handle_command_with_rng(
         GameCommand::InstallCharacter { .. } => unreachable!("installation handled above"),
         GameCommand::ChooseSceneChoice { .. } => unreachable!("choice resolution handled above"),
         GameCommand::RollDice { .. } => unreachable!("dice rolling handled above"),
+        GameCommand::StartDuel { .. } => unreachable!("duel start handled above"),
+        GameCommand::CombatAction { .. } => unreachable!("combat action handled above"),
     };
     let next_turn = state.turn.saturating_add(1);
     vec![
@@ -264,6 +273,11 @@ fn resolve_scene_choice(
             to,
         });
     }
+    if let Some(setup) = choice.combat.clone() {
+        events.push(GameEvent::CombatStarted {
+            combat: Box::new(CombatState::from_setup(setup)),
+        });
+    }
     events
 }
 
@@ -281,6 +295,296 @@ fn roll_request(request: &DiceRollRequest, rng: &mut ChaCha8Rng) -> Vec<GameEven
             }]
         },
     )
+}
+
+/// Validates and starts a content-authored duel.
+fn start_duel(state: &GameState, setup: &DuelSetup) -> Vec<GameEvent> {
+    if state
+        .player_character
+        .as_ref()
+        .is_none_or(|character| character.hp <= 0)
+    {
+        return vec![GameEvent::CommandRejected {
+            reason: "a player character is required before entering a duel".to_owned(),
+        }];
+    }
+    if state.combat.is_some() {
+        return vec![GameEvent::CommandRejected {
+            reason: "a duel is already active".to_owned(),
+        }];
+    }
+    if setup.enemy_hp <= 0
+        || setup.enemy_ac == 0
+        || setup.item_heal <= 0
+        || setup.item_name.trim().is_empty()
+        || !setup.enemy_damage.is_valid()
+    {
+        return vec![GameEvent::CommandRejected {
+            reason: "the duel setup is invalid".to_owned(),
+        }];
+    }
+    vec![GameEvent::CombatStarted {
+        combat: Box::new(CombatState::from_setup(setup.clone())),
+    }]
+}
+
+/// Resolves one player combat action and, when needed, the enemy response.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the four-action combat reducer is kept together so its event order is auditable"
+)]
+fn resolve_combat_action(
+    state: &GameState,
+    action: CombatAction,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some(combat) = &state.combat else {
+        return vec![GameEvent::CommandRejected {
+            reason: "there is no active duel".to_owned(),
+        }];
+    };
+    if combat.outcome.is_some() {
+        return vec![GameEvent::CommandRejected {
+            reason: "the duel has already ended".to_owned(),
+        }];
+    }
+    let Some(character) = &state.player_character else {
+        return vec![GameEvent::CommandRejected {
+            reason: "a player character is required for combat".to_owned(),
+        }];
+    };
+
+    let mut events = vec![GameEvent::CombatActionDeclared { action }];
+    let mut player_hp = character.hp;
+    let casting_ability = character.spellcasting.casting_ability;
+    let casting_modifier = i16::from(ability_modifier(character.abilities.get(casting_ability)));
+    let attack_modifier = casting_modifier + i16::from(proficiency_bonus(character.level));
+
+    match action {
+        CombatAction::CastCantrip | CombatAction::CastLeveledSpell => {
+            let (damage_dice, slot_level) = match action {
+                CombatAction::CastCantrip => (
+                    DiceRollRequest {
+                        label: "Cantrip damage".to_owned(),
+                        dice: vec![DiceGroup { count: 1, sides: 8 }],
+                        modifier: casting_modifier,
+                        mode: crate::RollMode::Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                    },
+                    None,
+                ),
+                CombatAction::CastLeveledSpell => {
+                    if character
+                        .spellcasting
+                        .slots
+                        .first()
+                        .is_none_or(|slot| slot.remaining == 0)
+                    {
+                        return vec![GameEvent::CommandRejected {
+                            reason: "no first-level spell slot remains".to_owned(),
+                        }];
+                    }
+                    (
+                        DiceRollRequest {
+                            label: "Leveled spell damage".to_owned(),
+                            dice: vec![DiceGroup {
+                                count: 2,
+                                sides: 10,
+                            }],
+                            modifier: casting_modifier,
+                            mode: crate::RollMode::Normal,
+                            drop_lowest: 0,
+                            drop_highest: 0,
+                        },
+                        Some(1),
+                    )
+                }
+                CombatAction::UseItem | CombatAction::AttemptEscape => unreachable!(),
+            };
+            if let Some(level) = slot_level {
+                events.push(GameEvent::CombatSpellSlotSpent { level });
+            }
+            let attack = roll_attack(
+                rng,
+                &format!("{} attack", combat.setup.enemy_name),
+                attack_modifier,
+            );
+            let Some(attack) = attack else {
+                return vec![GameEvent::CommandRejected {
+                    reason: "the attack dice could not be rolled".to_owned(),
+                }];
+            };
+            let hit = attack.total >= i16::from(combat.setup.enemy_ac);
+            events.push(GameEvent::DiceRolled {
+                roll: Box::new(attack.clone()),
+            });
+            events.push(GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Player,
+                total: attack.total,
+                target_ac: combat.setup.enemy_ac,
+                hit,
+            });
+            if hit {
+                let Some(damage) = roll_dice(rng, &damage_dice) else {
+                    return vec![GameEvent::CommandRejected {
+                        reason: "the damage dice could not be rolled".to_owned(),
+                    }];
+                };
+                let amount = i32::from(damage.total.max(0)).min(combat.enemy_hp);
+                let remaining_hp = combat.enemy_hp - amount;
+                events.push(GameEvent::DiceRolled {
+                    roll: Box::new(damage),
+                });
+                events.push(GameEvent::CombatDamageApplied {
+                    target: CombatTarget::Enemy,
+                    amount,
+                    remaining_hp,
+                });
+                if remaining_hp <= 0 {
+                    return append_combat_end(events, combat, CombatOutcome::Victory, state);
+                }
+            }
+        }
+        CombatAction::UseItem => {
+            if !combat.item_available {
+                return vec![GameEvent::CommandRejected {
+                    reason: "the duel item has already been used".to_owned(),
+                }];
+            }
+            let max_hp = i32::from(8 + ability_modifier(character.abilities.constitution));
+            if player_hp >= max_hp {
+                return vec![GameEvent::CommandRejected {
+                    reason: "the healing item is not needed yet".to_owned(),
+                }];
+            }
+            player_hp = (player_hp + combat.setup.item_heal).min(max_hp);
+            events.push(GameEvent::CombatItemConsumed);
+            events.push(GameEvent::CombatPlayerHealed { hp: player_hp });
+        }
+        CombatAction::AttemptEscape => {
+            let escape_modifier = i16::from(ability_modifier(character.abilities.dexterity));
+            let Some(roll) = roll_attack(rng, "Escape check", escape_modifier) else {
+                return vec![GameEvent::CommandRejected {
+                    reason: "the escape dice could not be rolled".to_owned(),
+                }];
+            };
+            let success = roll.total >= i16::from(combat.setup.escape_dc);
+            events.push(GameEvent::DiceRolled {
+                roll: Box::new(roll.clone()),
+            });
+            events.push(GameEvent::CombatEscapeResolved {
+                total: roll.total,
+                dc: combat.setup.escape_dc,
+                success,
+            });
+            if success {
+                return append_combat_end(events, combat, CombatOutcome::Escaped, state);
+            }
+        }
+    }
+
+    append_enemy_turn(events, state, combat, player_hp, rng)
+}
+
+/// Rolls one d20 attack-style request with a supplied modifier.
+fn roll_attack(rng: &mut ChaCha8Rng, label: &str, modifier: i16) -> Option<DiceRoll> {
+    roll_dice(
+        rng,
+        &DiceRollRequest {
+            label: label.to_owned(),
+            dice: vec![DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier,
+            mode: crate::RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+        },
+    )
+}
+
+/// Resolves the opponent's response and advances the duel round when alive.
+fn append_enemy_turn(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    player_hp: i32,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some(character) = &state.player_character else {
+        return events;
+    };
+    let player_ac = i16::from(10 + ability_modifier(character.abilities.dexterity));
+    let Some(attack) = roll_attack(
+        rng,
+        &format!("{} attack", combat.setup.enemy_name),
+        i16::from(combat.setup.enemy_attack_bonus),
+    ) else {
+        return vec![GameEvent::CommandRejected {
+            reason: "the enemy attack dice could not be rolled".to_owned(),
+        }];
+    };
+    let hit = attack.total >= player_ac;
+    events.push(GameEvent::DiceRolled {
+        roll: Box::new(attack.clone()),
+    });
+    events.push(GameEvent::CombatAttackResolved {
+        attacker: CombatActor::Enemy,
+        total: attack.total,
+        target_ac: u8::try_from(player_ac.max(0)).unwrap_or_default(),
+        hit,
+    });
+    if hit {
+        let Some(damage) = roll_dice(rng, &combat.setup.enemy_damage) else {
+            return vec![GameEvent::CommandRejected {
+                reason: "the enemy damage dice could not be rolled".to_owned(),
+            }];
+        };
+        let amount = i32::from(damage.total.max(0)).min(player_hp);
+        let remaining_hp = player_hp - amount;
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(damage),
+        });
+        events.push(GameEvent::CombatDamageApplied {
+            target: CombatTarget::Player,
+            amount,
+            remaining_hp,
+        });
+        if remaining_hp <= 0 {
+            return append_combat_end(events, combat, CombatOutcome::Defeat, state);
+        }
+    }
+    events.push(GameEvent::CombatRoundAdvanced {
+        round: combat.round.saturating_add(1),
+    });
+    events
+}
+
+/// Emits the terminal event and its authored scene route.
+fn append_combat_end(
+    mut events: Vec<GameEvent>,
+    combat: &CombatState,
+    outcome: CombatOutcome,
+    state: &GameState,
+) -> Vec<GameEvent> {
+    events.push(GameEvent::CombatEnded {
+        outcome,
+        setup: combat.setup.clone(),
+    });
+    let target = match outcome {
+        CombatOutcome::Victory => combat.setup.victory_target.clone(),
+        CombatOutcome::Escaped => combat.setup.escape_target.clone(),
+        CombatOutcome::Defeat => combat.setup.defeat_target.clone(),
+    };
+    if let Some(to) = target {
+        events.push(GameEvent::SceneEntered {
+            from: state.active_scene.clone(),
+            to,
+        });
+    }
+    events
 }
 
 /// Evaluates a scene condition against authoritative game state.
@@ -344,19 +648,75 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
                 });
             }
 
-            GameEvent::DiceRolled { .. } => {
-                state.rng_counter = state.rng_counter.saturating_add(1);
+            GameEvent::DiceRolled { roll } => {
+                state.rng_counter = state
+                    .rng_counter
+                    .saturating_add(u64::try_from(roll.dice.len()).unwrap_or(u64::MAX));
             }
 
             GameEvent::SceneEntered { to, .. } => {
                 state.active_scene = to.clone();
                 state.selected_choice = 0;
                 state.scene_history.push(to.clone());
+                // A scene transition ends the prior encounter before a choice
+                // can optionally install a new one in the same event batch.
+                state.combat = None;
             }
 
             // These events do not currently modify state. Future implementations
             // could increment statistics or write additional diagnostics here.
-            GameEvent::SceneChoiceResolved { .. } | GameEvent::CommandRejected { .. } => {}
+            GameEvent::CombatStarted { combat } => state.combat = Some((**combat).clone()),
+            GameEvent::CombatDamageApplied {
+                target,
+                remaining_hp,
+                ..
+            } => match target {
+                CombatTarget::Player => {
+                    if let Some(character) = state.player_character.as_mut() {
+                        character.hp = *remaining_hp;
+                    }
+                }
+                CombatTarget::Enemy => {
+                    if let Some(combat) = state.combat.as_mut() {
+                        combat.enemy_hp = *remaining_hp;
+                    }
+                }
+            },
+            GameEvent::CombatItemConsumed => {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.item_available = false;
+                }
+            }
+            GameEvent::CombatSpellSlotSpent { level } => {
+                if let Some(character) = state.player_character.as_mut()
+                    && let Some(slot) = character
+                        .spellcasting
+                        .slots
+                        .get_mut(usize::from(level.saturating_sub(1)))
+                {
+                    slot.remaining = slot.remaining.saturating_sub(1);
+                }
+            }
+            GameEvent::CombatPlayerHealed { hp } => {
+                if let Some(character) = state.player_character.as_mut() {
+                    character.hp = *hp;
+                }
+            }
+            GameEvent::CombatRoundAdvanced { round } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.round = *round;
+                }
+            }
+            GameEvent::CombatEnded { outcome, .. } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.outcome = Some(*outcome);
+                }
+            }
+            GameEvent::CombatActionDeclared { .. }
+            | GameEvent::CombatAttackResolved { .. }
+            | GameEvent::CombatEscapeResolved { .. }
+            | GameEvent::SceneChoiceResolved { .. }
+            | GameEvent::CommandRejected { .. } => {}
         }
     }
 }
@@ -364,13 +724,84 @@ pub fn apply_events(state: &mut GameState, events: &[GameEvent]) {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Ability, AbilityCheckDefinition, ContentId, DiceGroup, DiceRollRequest, GameCommand,
-        GameEngine, GameEvent, GameState, RollMode, SceneChoiceSelection, SceneEffect,
+        Ability, AbilityCheckDefinition, AbilityScores, CastingStyle, CombatAction, CombatActor,
+        CombatOutcome, ContentId, DiceGroup, DiceRollRequest, DuelSetup, GameCommand, GameEngine,
+        GameEvent, GameState, PlayerCharacter, RollMode, SceneChoiceSelection, SceneEffect,
+        SpellSlotState, SpellcastingState,
     };
 
     fn engine() -> Result<GameEngine, crate::IdError> {
         let scene = ContentId::new("academy.scene.arrival")?;
         Ok(GameEngine::new(GameState::new(scene), 42))
+    }
+
+    fn combat_character(hp: i32, first_level_slots: u8) -> PlayerCharacter {
+        let mut slots = [SpellSlotState {
+            remaining: 0,
+            maximum: 0,
+        }; 9];
+        slots[0] = SpellSlotState {
+            remaining: first_level_slots,
+            maximum: first_level_slots,
+        };
+        PlayerCharacter {
+            name: "Test Caster".to_owned(),
+            pronouns: "they/them".to_owned(),
+            level: 1,
+            experience: 0,
+            abilities: AbilityScores {
+                strength: 10,
+                dexterity: 10,
+                constitution: 10,
+                intelligence: 16,
+                wisdom: 10,
+                charisma: 10,
+            },
+            background: ContentId::new("test.background").unwrap(),
+            casting_style: CastingStyle::Intellect,
+            study_interest: ContentId::new("test.study").unwrap(),
+            affiliation: ContentId::new("test.affiliation").unwrap(),
+            equipment_package: ContentId::new("test.equipment").unwrap(),
+            wand: ContentId::new("test.wand").unwrap(),
+            companion: ContentId::new("test.companion").unwrap(),
+            traits: vec![
+                ContentId::new("test.trait.one").unwrap(),
+                ContentId::new("test.trait.two").unwrap(),
+            ],
+            skill_proficiencies: Vec::new(),
+            hp,
+            spellcasting: SpellcastingState {
+                casting_ability: Ability::Intelligence,
+                known_cantrips: Vec::new(),
+                known_spells: Vec::new(),
+                prepared_spells: Vec::new(),
+                slots,
+            },
+        }
+    }
+
+    fn duel_setup() -> DuelSetup {
+        DuelSetup {
+            encounter_id: ContentId::new("test.encounter").unwrap(),
+            enemy_name: "Training Shade".to_owned(),
+            enemy_hp: 1,
+            enemy_ac: 1,
+            enemy_attack_bonus: 20,
+            enemy_damage: DiceRollRequest {
+                label: "shade damage".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 1 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            },
+            escape_dc: 1,
+            victory_target: Some(ContentId::new("test.victory").unwrap()),
+            escape_target: Some(ContentId::new("test.escape").unwrap()),
+            defeat_target: Some(ContentId::new("test.defeat").unwrap()),
+            item_name: "Test tonic".to_owned(),
+            item_heal: 4,
+        }
     }
 
     #[test]
@@ -433,6 +864,28 @@ mod tests {
     }
 
     #[test]
+    fn loading_state_resumes_after_a_multi_die_roll() -> Result<(), crate::IdError> {
+        let mut original = engine()?;
+        original.dispatch(GameCommand::RollDice {
+            request: Box::new(DiceRollRequest {
+                label: "resume fixture".to_owned(),
+                dice: vec![DiceGroup { count: 3, sides: 6 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            }),
+        });
+        let saved_state = original.state().clone();
+        let expected_next = original.next_random_u32();
+
+        let mut resumed = GameEngine::new(saved_state, 999);
+
+        assert_eq!(resumed.next_random_u32(), expected_next);
+        Ok(())
+    }
+
+    #[test]
     fn scene_choice_applies_effect_and_enters_target() -> Result<(), crate::IdError> {
         let mut engine = engine()?;
         let target = ContentId::new("academy.scene.orientation")?;
@@ -448,6 +901,7 @@ mod tests {
                     value: 1,
                 }],
                 check: None,
+                combat: None,
             }),
         });
 
@@ -481,6 +935,7 @@ mod tests {
                     value: 1,
                 }],
                 check: None,
+                combat: None,
             }),
         });
 
@@ -512,7 +967,7 @@ mod tests {
             matches!(events.as_slice(), [GameEvent::DiceRolled { roll }] if
             roll.request.label == "test damage" && roll.dice.len() == 3)
         );
-        assert_eq!(engine.state().rng_counter, 1);
+        assert_eq!(engine.state().rng_counter, 3);
         Ok(())
     }
 
@@ -533,6 +988,7 @@ mod tests {
                     success_target: Some(ContentId::new("academy.scene.inside").unwrap()),
                     failure_target: Some(ContentId::new("academy.scene.detour").unwrap()),
                 }),
+                combat: None,
             }),
         };
         let mut first = engine()?;
@@ -556,6 +1012,187 @@ mod tests {
             first.state().last_check.as_ref().map(|check| check.dc),
             Some(21)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn cantrip_victory_routes_and_records_damage_rolls() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(8, 1)),
+        });
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(duel_setup()),
+        });
+
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        });
+
+        assert!(events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatEnded {
+                    outcome: CombatOutcome::Victory,
+                    ..
+                }
+            )
+        }));
+        assert_eq!(engine.state().active_scene, ContentId::new("test.victory")?);
+        assert!(
+            events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::DiceRolled { .. }))
+                .count()
+                >= 2
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn leveled_spell_spends_one_first_level_slot() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(8, 1)),
+        });
+        let mut setup = duel_setup();
+        setup.enemy_hp = 100;
+        setup.enemy_ac = 20;
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastLeveledSpell,
+        });
+
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSpellSlotSpent { level: 1 }))
+        );
+        assert_eq!(
+            engine
+                .state()
+                .player_character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[0]
+                .remaining,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn item_is_consumed_once_and_escape_routes_without_enemy_turn() -> Result<(), crate::IdError> {
+        let mut item_engine = engine()?;
+        item_engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(4, 0)),
+        });
+        item_engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(duel_setup()),
+        });
+
+        let item_events = item_engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseItem,
+        });
+        assert!(
+            item_events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatItemConsumed))
+        );
+        assert_eq!(item_engine.state().player_character.as_ref().unwrap().hp, 7);
+
+        let mut escape_engine = engine()?;
+        escape_engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(8, 0)),
+        });
+        escape_engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(duel_setup()),
+        });
+        let escape_events = escape_engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(escape_events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatEnded {
+                    outcome: CombatOutcome::Escaped,
+                    ..
+                }
+            )
+        }));
+        assert_eq!(
+            escape_engine.state().active_scene,
+            ContentId::new("test.escape")?
+        );
+        assert!(!escape_events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatAttackResolved {
+                    attacker: CombatActor::Enemy,
+                    ..
+                }
+            )
+        }));
+        Ok(())
+    }
+
+    #[test]
+    fn enemy_damage_routes_to_defeat() -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(1, 0)),
+        });
+        let mut setup = duel_setup();
+        setup.enemy_hp = 100;
+        setup.enemy_ac = 20;
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        });
+
+        assert!(events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatEnded {
+                    outcome: CombatOutcome::Defeat,
+                    ..
+                }
+            )
+        }));
+        assert_eq!(engine.state().active_scene, ContentId::new("test.defeat")?);
+        assert_eq!(engine.state().player_character.as_ref().unwrap().hp, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn combat_save_and_resume_preserves_the_next_route() -> Result<(), crate::IdError> {
+        let mut original = engine()?;
+        original.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(combat_character(8, 1)),
+        });
+        original.dispatch(GameCommand::StartDuel {
+            setup: Box::new(duel_setup()),
+        });
+        let saved_state = original.state().clone();
+        let expected = original.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        });
+
+        let mut resumed = GameEngine::new(saved_state, 999);
+        let actual = resumed.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        });
+
+        assert_eq!(actual, expected);
+        assert_eq!(resumed.state().active_scene, original.state().active_scene);
+        assert_eq!(resumed.state().rng_counter, original.state().rng_counter);
         Ok(())
     }
 }

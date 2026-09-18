@@ -44,6 +44,11 @@
                 )
             ),
         ),
+        (
+            id: "take-service-stair",
+            label: "Take the service stair toward the practice ring.",
+            target: Some("academy.scene.route-found"),
+        ),
     ],
     terminal: false,
 )

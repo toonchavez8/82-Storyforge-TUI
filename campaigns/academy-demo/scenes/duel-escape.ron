@@ -1,0 +1,16 @@
+(
+    id: "academy.scene.duel-escape",
+    title: "A Narrow Escape",
+    body: [
+        "You slip through the ring's rain curtain before the wraith can close its hands.",
+        "The service stair remains open behind you, but the seal is still in the ring.",
+    ],
+    choices: [
+        (
+            id: "escape-continue",
+            label: "Return to the academy grounds.",
+            target: Some("academy.scene.debug-end"),
+        ),
+    ],
+    terminal: false,
+)

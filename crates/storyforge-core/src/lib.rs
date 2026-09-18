@@ -6,6 +6,7 @@
 //! `GameState`.
 
 mod character;
+mod combat;
 mod command;
 mod creation;
 mod dice;
@@ -17,6 +18,7 @@ pub use character::{
     Ability, AbilityScores, CastingStyle, CharacterError, PlayerCharacter, SpellSlotState,
     SpellcastingState, ability_modifier, proficiency_bonus,
 };
+pub use combat::{CombatAction, CombatActor, CombatOutcome, CombatState, CombatTarget, DuelSetup};
 pub use command::{GameCommand, SceneChoiceSelection};
 pub use creation::{
     AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,

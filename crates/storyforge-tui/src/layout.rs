@@ -50,6 +50,16 @@ mod tests {
 
     #[test]
     fn mode_should_be_standard_at_recommended_size() {
-        assert_eq!(mode_for(Rect::new(0, 0, 120, 36)), LayoutMode::Standard);
+        assert_eq!(mode_for(Rect::new(0, 0, 100, 30)), LayoutMode::Standard);
+    }
+
+    #[test]
+    fn mode_should_stay_compact_below_standard_width() {
+        assert_eq!(mode_for(Rect::new(0, 0, 99, 30)), LayoutMode::Compact);
+    }
+
+    #[test]
+    fn mode_should_stay_compact_below_standard_height() {
+        assert_eq!(mode_for(Rect::new(0, 0, 100, 29)), LayoutMode::Compact);
     }
 }

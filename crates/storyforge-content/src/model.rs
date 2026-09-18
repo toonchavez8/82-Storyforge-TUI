@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use storyforge_core::{AbilityCheckDefinition, ContentId, SceneCondition, SceneEffect};
+use storyforge_core::{AbilityCheckDefinition, ContentId, DuelSetup, SceneCondition, SceneEffect};
 
 /// Basic information that describes a campaign.
 ///
@@ -91,6 +91,10 @@ pub struct ChoiceDefinition {
     /// Optional deterministic ability check with success and failure branches.
     #[serde(default)]
     pub check: Option<AbilityCheckDefinition>,
+
+    /// Optional duel started after this choice enters its target scene.
+    #[serde(default)]
+    pub combat: Option<DuelSetup>,
 }
 
 /// A creation market that groups the Lantern Row shopping sequence.

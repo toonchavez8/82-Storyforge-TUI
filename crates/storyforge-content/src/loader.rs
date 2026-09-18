@@ -3,9 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use sha2::{Digest, Sha256};
+
 use crate::{
     CampaignManifest, ContentError, CreationCatalog, CreationMarketDefinition, SceneDefinition,
 };
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// Represents a campaign after it has been loaded into memory.
 ///
@@ -28,6 +32,9 @@ pub struct LoadedCampaign {
 
     /// Markets and shops used by the character-creation prologue.
     pub markets: Vec<CreationMarketDefinition>,
+
+    /// SHA-256 fingerprint of every source file loaded for this campaign.
+    pub fingerprint: String,
 }
 
 impl LoadedCampaign {
@@ -69,7 +76,7 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
 
     // Parse the TOML manifest into a strongly typed structure.
     let manifest = toml::from_str(&manifest_text).map_err(|source| ContentError::Manifest {
-        path: manifest_path,
+        path: manifest_path.clone(),
         source,
     })?;
 
@@ -98,19 +105,29 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
             source,
         })?;
     let creation = ron::from_str(&creation_text).map_err(|source| ContentError::Scene {
-        path: creation_path,
+        path: creation_path.clone(),
         source: Box::new(source),
     })?;
 
     let locations_dir = root.join("locations");
-    let markets = if locations_dir.is_dir() {
+    let market_paths = if locations_dir.is_dir() {
         ron_paths(&locations_dir)?
-            .iter()
-            .map(|path| load_market(path))
-            .collect::<Result<Vec<_>, _>>()?
     } else {
         Vec::new()
     };
+    let markets = if market_paths.is_empty() {
+        Vec::new()
+    } else {
+        market_paths
+            .iter()
+            .map(|path| load_market(path))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let mut source_paths = vec![manifest_path, creation_path];
+    source_paths.extend(paths);
+    source_paths.extend(market_paths);
+    source_paths.sort();
+    let fingerprint = fingerprint_sources(root, &source_paths)?;
 
     Ok(LoadedCampaign {
         root: root.to_path_buf(),
@@ -118,7 +135,32 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         scenes,
         creation,
         markets,
+        fingerprint,
     })
+}
+
+/// Hashes normalized relative paths and bytes in deterministic order.
+fn fingerprint_sources(root: &Path, paths: &[PathBuf]) -> Result<String, ContentError> {
+    let mut hasher = Sha256::new();
+    for path in paths {
+        let text = fs::read_to_string(path).map_err(|source| ContentError::Read {
+            path: path.clone(),
+            source,
+        })?;
+        let relative = path.strip_prefix(root).unwrap_or(path);
+        let normalized = relative.to_string_lossy().replace('\\', "/");
+        hasher.update(normalized.as_bytes());
+        hasher.update([0]);
+        hasher.update(text.replace("\r\n", "\n").as_bytes());
+        hasher.update([0xff]);
+    }
+    let digest = hasher.finalize();
+    let mut fingerprint = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        fingerprint.push(char::from(HEX[usize::from(byte >> 4)]));
+        fingerprint.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    Ok(fingerprint)
 }
 
 /// Discovers RON files without silently swallowing directory traversal errors.
@@ -201,5 +243,6 @@ mod tests {
         assert!(campaign.scene(&campaign.manifest.entry_scene).is_some());
         assert_eq!(campaign.markets.len(), 1);
         assert_eq!(campaign.markets[0].shops.len(), 3);
+        assert_eq!(campaign.fingerprint.len(), 64);
     }
 }

@@ -1,5 +1,6 @@
 # Phase 01 tasklist: character creation hardening
 
+- Status: complete.
 - [x] Load creation markets and shops.
 - [x] Use `CreationShopKind` for shop behavior.
 - [x] Build a core catalog view from campaign content.
@@ -16,4 +17,4 @@
 - [x] Add core and content tests for the new rules.
 - [x] Persist the confirmed character between TUI launches.
 - [x] Attach the finished character to the full gameplay aggregate.
-- [ ] Connect confirmation to the playable game aggregate.
+- [x] Connect confirmation to the playable game aggregate.

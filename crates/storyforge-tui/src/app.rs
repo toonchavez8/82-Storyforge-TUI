@@ -18,11 +18,11 @@ use storyforge_content::{
 use crate::dice_tray::DiceTray;
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
-    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, ContentId,
-    CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent, CreationStage,
-    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, SceneChoiceSelection,
-    apply_creation_events, complete_character, handle_creation_command_with_catalog,
-    scene_condition_matches,
+    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState, CombatAction,
+    ContentId, CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent,
+    CreationStage, DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter,
+    SceneChoiceSelection, apply_creation_events, complete_character,
+    handle_creation_command_with_catalog, scene_condition_matches,
 };
 
 /// Number of columns used for the temporary inventory grid.
@@ -183,7 +183,20 @@ pub struct App {
 struct SaveEnvelope {
     schema_version: u32,
     campaign_id: String,
+    #[serde(default)]
+    slot: SaveSlot,
+    #[serde(default)]
+    content_fingerprint: String,
     payload: SavePayload,
+}
+
+/// Valid save slots for the current single-slot vertical slice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum SaveSlot {
+    /// Campaign-local automatic save.
+    #[default]
+    Autosave,
 }
 
 /// State persisted by the current vertical slice.
@@ -258,8 +271,12 @@ fn temp_path(path: &Path) -> PathBuf {
 }
 
 /// Converts the old unversioned Phase 1 file into the current envelope.
-fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
-    if let Ok(envelope) = ron::from_str::<SaveEnvelope>(text) {
+fn decode_save(
+    text: &str,
+    campaign_id: &str,
+    content_fingerprint: &str,
+) -> Result<(SaveEnvelope, bool)> {
+    if let Ok(mut envelope) = ron::from_str::<SaveEnvelope>(text) {
         if envelope.schema_version != SAVE_SCHEMA_VERSION {
             return Err(color_eyre::eyre::eyre!(
                 "unsupported save schema {}",
@@ -272,6 +289,15 @@ fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
                 envelope.campaign_id
             ));
         }
+        if envelope.content_fingerprint.is_empty() {
+            content_fingerprint.clone_into(&mut envelope.content_fingerprint);
+            return Ok((envelope, true));
+        }
+        if envelope.content_fingerprint != content_fingerprint {
+            return Err(color_eyre::eyre::eyre!(
+                "save content fingerprint does not match the loaded campaign"
+            ));
+        }
         return Ok((envelope, false));
     }
 
@@ -280,6 +306,8 @@ fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
         SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign_id.to_owned(),
+            slot: SaveSlot::Autosave,
+            content_fingerprint: content_fingerprint.to_owned(),
             payload: SavePayload {
                 creation: legacy.creation,
                 game: legacy.game,
@@ -291,9 +319,13 @@ fn decode_save(text: &str, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
     ))
 }
 
-fn read_save(path: &Path, campaign_id: &str) -> Result<(SaveEnvelope, bool)> {
+fn read_save(
+    path: &Path,
+    campaign_id: &str,
+    content_fingerprint: &str,
+) -> Result<(SaveEnvelope, bool)> {
     let text = fs::read_to_string(path)?;
-    decode_save(&text, campaign_id)
+    decode_save(&text, campaign_id, content_fingerprint)
 }
 
 fn recovery_path(path: &Path) -> PathBuf {
@@ -320,9 +352,10 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     let path = save_path(campaign);
     let backup = backup_path(&path);
     let campaign_id = campaign.manifest.id.clone();
+    let content_fingerprint = campaign.fingerprint.clone();
 
     if path.exists() {
-        match read_save(&path, &campaign_id) {
+        match read_save(&path, &campaign_id, &content_fingerprint) {
             Ok((envelope, migrated)) => {
                 return Ok(LoadedSave {
                     envelope: Some(envelope),
@@ -331,7 +364,7 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
                 });
             }
             Err(primary_error) if backup.exists() => {
-                if let Ok((envelope, _)) = read_save(&backup, &campaign_id) {
+                if let Ok((envelope, _)) = read_save(&backup, &campaign_id, &content_fingerprint) {
                     fs::copy(&backup, &path)?;
                     return Ok(LoadedSave {
                         envelope: Some(envelope),
@@ -373,7 +406,7 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     }
 
     if backup.exists() {
-        if let Ok((envelope, _)) = read_save(&backup, &campaign_id) {
+        if let Ok((envelope, _)) = read_save(&backup, &campaign_id, &content_fingerprint) {
             fs::copy(&backup, &path)?;
             return Ok(LoadedSave {
                 envelope: Some(envelope),
@@ -392,7 +425,7 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
 }
 
 /// Writes a save through a temporary file and retains the previous file as a backup.
-fn atomic_write(path: &Path, text: &str) -> io::Result<()> {
+fn recoverable_write(path: &Path, text: &str) -> io::Result<()> {
     let temporary = temp_path(path);
     let backup = backup_path(path);
     let mut file = OpenOptions::new()
@@ -408,13 +441,12 @@ fn atomic_write(path: &Path, text: &str) -> io::Result<()> {
         if backup.exists() {
             fs::remove_file(&backup)?;
         }
-        fs::copy(path, &backup)?;
-        fs::remove_file(path)?;
+        fs::rename(path, &backup)?;
     }
 
     if let Err(error) = fs::rename(&temporary, path) {
         if backup.exists() && !path.exists() {
-            let _ = fs::copy(&backup, path);
+            let _ = fs::rename(&backup, path);
         }
         let _ = fs::remove_file(&temporary);
         return Err(error);
@@ -616,6 +648,8 @@ impl App {
         let save = SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign.manifest.id.clone(),
+            slot: SaveSlot::Autosave,
+            content_fingerprint: campaign.fingerprint.clone(),
             payload: SavePayload {
                 creation: self.creation.clone(),
                 game: self.engine.state().clone(),
@@ -624,7 +658,7 @@ impl App {
             },
         };
         let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())?;
-        atomic_write(&save_path(campaign), &text)?;
+        recoverable_write(&save_path(campaign), &text)?;
         Ok(())
     }
 
@@ -651,16 +685,21 @@ impl App {
     /// Returns an I/O error if Ratatui cannot draw a frame or if Crossterm
     /// fails while reading terminal input.
     pub fn run(mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        let mut dirty = true;
         while !self.should_quit {
-            // Draw the entire UI using the current application state.
-            terminal.draw(|frame| ui::render(frame, &self))?;
+            if dirty {
+                terminal.draw(|frame| ui::render(frame, &self))?;
+                dirty = false;
+            }
 
             // A short timeout gives the dice tray a redraw cadence without
             // introducing a second asynchronous event system.
-            self.dice_tray.tick();
             if event::poll(Duration::from_millis(80))? {
                 self.handle_event(&event::read()?);
+                dirty = true;
             }
+            let dice_changed = self.dice_tray.tick();
+            dirty |= dice_changed && self.dice_tray.open;
         }
 
         self.persist_save().map_err(io::Error::other)?;
@@ -834,14 +873,14 @@ impl App {
 
             UiAction::ToggleDiceTray => {
                 self.dice_tray.open = !self.dice_tray.open;
-                if self.dice_tray.open {
-                    self.selected_tab = 1;
-                    self.select_focus(Focus::Character);
-                }
             }
 
-            UiAction::MoveUp if self.dice_tray.open => self.dice_tray.scroll_up(),
-            UiAction::MoveDown if self.dice_tray.open => self.dice_tray.scroll_down(),
+            UiAction::MoveUp if self.dice_tray.open && self.focus == Focus::Quest => {
+                self.dice_tray.scroll_up();
+            }
+            UiAction::MoveDown if self.dice_tray.open && self.focus == Focus::Quest => {
+                self.dice_tray.scroll_down();
+            }
 
             UiAction::OpenCharacter if self.screen == Screen::Creation => {}
             UiAction::OpenCharacter => {
@@ -916,14 +955,26 @@ impl App {
             // When the Actions panel is focused on the Story screen, up/down
             // dispatch the engine choice-selection commands.
             UiAction::MoveUp if self.focus == Focus::Actions && self.screen == Screen::Story => {
-                self.engine.dispatch(GameCommand::SelectPreviousChoice {
-                    choice_count: self.visible_choice_count(),
-                });
+                if self.engine.state().combat.is_some() {
+                    self.engine.dispatch(GameCommand::SelectPreviousChoice {
+                        choice_count: Self::combat_action_count(),
+                    });
+                } else {
+                    self.engine.dispatch(GameCommand::SelectPreviousChoice {
+                        choice_count: self.visible_choice_count(),
+                    });
+                }
             }
             UiAction::MoveDown if self.focus == Focus::Actions && self.screen == Screen::Story => {
-                self.engine.dispatch(GameCommand::SelectNextChoice {
-                    choice_count: self.visible_choice_count(),
-                });
+                if self.engine.state().combat.is_some() {
+                    self.engine.dispatch(GameCommand::SelectNextChoice {
+                        choice_count: Self::combat_action_count(),
+                    });
+                } else {
+                    self.engine.dispatch(GameCommand::SelectNextChoice {
+                        choice_count: self.visible_choice_count(),
+                    });
+                }
             }
 
             UiAction::Confirm if self.screen == Screen::Story && self.focus == Focus::Actions => {
@@ -1422,6 +1473,14 @@ impl App {
 
     /// Resolves the currently highlighted visible story choice through the core engine.
     fn confirm_story_choice(&mut self) {
+        if self.engine.state().combat.is_some() {
+            let action = Self::combat_action(self.engine.state().selected_choice);
+            let events = self.engine.dispatch(GameCommand::CombatAction { action });
+            self.record_game_rolls(&events);
+            self.sync_character_from_engine();
+            let _ = self.persist_save();
+            return;
+        }
         let selected = self.engine.state().selected_choice;
         let Some(choice) = self.visible_choices().get(selected).copied() else {
             return;
@@ -1434,9 +1493,11 @@ impl App {
                 target: choice.target.clone(),
                 effects: choice.effects.clone(),
                 check: choice.check.clone(),
+                combat: choice.combat.clone(),
             }),
         });
         self.record_game_rolls(&events);
+        self.sync_character_from_engine();
         if events
             .iter()
             .any(|event| matches!(event, storyforge_core::GameEvent::CommandRejected { .. }))
@@ -1444,6 +1505,13 @@ impl App {
             return;
         }
         let _ = self.persist_save();
+    }
+
+    /// Mirrors authoritative combat HP into the app-level character cache.
+    fn sync_character_from_engine(&mut self) {
+        if let Some(character) = &self.engine.state().player_character {
+            self.character = Some(character.clone());
+        }
     }
 
     /// Sends gameplay dice events to the shared tray after engine resolution.
@@ -1619,6 +1687,22 @@ impl App {
         self.visible_choices().len()
     }
 
+    /// Returns the number of actions in the minimal duel action bar.
+    const fn combat_action_count() -> usize {
+        4
+    }
+
+    /// Maps the shared selection cursor to a deterministic combat action.
+    pub(crate) fn combat_action(selected: usize) -> CombatAction {
+        match selected % Self::combat_action_count() {
+            0 => CombatAction::CastCantrip,
+            1 => CombatAction::CastLeveledSpell,
+            2 => CombatAction::UseItem,
+            3 => CombatAction::AttemptEscape,
+            _ => unreachable!("combat action count is four"),
+        }
+    }
+
     /// Returns choices whose visibility conditions are satisfied by game state.
     pub(crate) fn visible_choices(&self) -> Vec<&storyforge_content::ChoiceDefinition> {
         let state = self.engine.state();
@@ -1676,11 +1760,14 @@ mod tests {
     };
 
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-    use storyforge_core::{ContentId, GameEngine, GameState};
+    use storyforge_core::{
+        ContentId, DiceGroup, DiceRollRequest, GameCommand, GameEngine, GameState, RollMode,
+    };
 
     use super::{
-        App, CharacterCreationState, Focus, LegacySaveFile, SAVE_SCHEMA_VERSION, Screen,
-        archive_save, atomic_write, backup_path, decode_save, temp_path,
+        App, CharacterCreationState, Focus, SAVE_SCHEMA_VERSION, SaveEnvelope, SavePayload,
+        SaveSlot, Screen, archive_save, backup_path, decode_save, read_save, recoverable_write,
+        temp_path,
     };
     use crate::theme::{Theme, ThemeId};
 
@@ -1805,6 +1892,41 @@ mod tests {
         assert!(app.inventory_open);
     }
 
+    #[test]
+    fn dice_screen_toggle_preserves_the_current_focus_and_tab() {
+        let mut app = App::default();
+        app.select_focus(Focus::Quest);
+        let selected_tab = app.selected_tab;
+
+        app.update(crate::action::UiAction::ToggleDiceTray);
+
+        assert!(app.dice_tray.open);
+        assert_eq!(app.focus, Focus::Quest);
+        assert_eq!(app.selected_tab, selected_tab);
+
+        app.update(crate::action::UiAction::ToggleDiceTray);
+        assert!(!app.dice_tray.open);
+        assert_eq!(app.focus, Focus::Quest);
+    }
+
+    #[test]
+    fn open_dice_tray_does_not_capture_actions_panel_navigation() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        let arrival = ContentId::new("academy.scene.arrival").expect("valid arrival ID");
+        app.engine = GameEngine::new(GameState::new(arrival), 42);
+        app.screen = Screen::Story;
+        app.select_focus(Focus::Actions);
+        app.update(crate::action::UiAction::ToggleDiceTray);
+
+        app.update(crate::action::UiAction::MoveDown);
+
+        assert!(app.dice_tray.open);
+        assert_eq!(app.focus, Focus::Actions);
+        assert_eq!(app.engine.state().selected_choice, 1);
+    }
+
     fn temporary_save_dir() -> PathBuf {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1815,13 +1937,28 @@ mod tests {
         path
     }
 
+    fn save_envelope(game: GameState, fingerprint: &str) -> SaveEnvelope {
+        SaveEnvelope {
+            schema_version: SAVE_SCHEMA_VERSION,
+            campaign_id: "academy-demo".to_owned(),
+            slot: SaveSlot::Autosave,
+            content_fingerprint: fingerprint.to_owned(),
+            payload: SavePayload {
+                creation: CharacterCreationState::new(7),
+                game,
+                creation_log: Vec::new(),
+                dice_log: Vec::new(),
+            },
+        }
+    }
+
     #[test]
-    fn atomic_save_keeps_the_previous_revision_as_a_backup() {
+    fn recoverable_save_keeps_the_previous_revision_as_a_backup() {
         let directory = temporary_save_dir();
         let path = directory.join(".storyforge-save.ron");
 
-        atomic_write(&path, "first").expect("first save should write");
-        atomic_write(&path, "second").expect("second save should write");
+        recoverable_write(&path, "first").expect("first save should write");
+        recoverable_write(&path, "second").expect("second save should write");
 
         assert_eq!(
             fs::read_to_string(&path).expect("save should exist"),
@@ -1837,22 +1974,60 @@ mod tests {
 
     #[test]
     fn legacy_save_decodes_into_the_versioned_envelope() {
-        let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
-        let legacy = LegacySaveFile {
-            creation: CharacterCreationState::new(7),
-            game: GameState::new(scene),
-            creation_log: vec!["A name settles onto the page.".to_owned()],
-            dice_log: Vec::new(),
-        };
-        let text = ron::ser::to_string(&legacy).expect("legacy save should serialize");
+        let text = include_str!("../tests/fixtures/legacy-save-v0.ron");
 
-        let (envelope, migrated) =
-            decode_save(&text, "academy-demo").expect("legacy save should migrate");
+        let (envelope, migrated) = decode_save(text, "academy-demo", "fixture-fingerprint")
+            .expect("legacy save should migrate");
 
         assert!(migrated);
         assert_eq!(envelope.schema_version, SAVE_SCHEMA_VERSION);
         assert_eq!(envelope.campaign_id, "academy-demo");
         assert_eq!(envelope.payload.creation.candidate_seed, 7);
+    }
+
+    #[test]
+    fn save_decode_rejects_a_different_campaign_fingerprint() {
+        let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
+        let text = ron::ser::to_string(&save_envelope(GameState::new(scene), "original"))
+            .expect("save should serialize");
+
+        let error = decode_save(&text, "academy-demo", "changed")
+            .expect_err("changed content should reject the save");
+
+        assert!(error.to_string().contains("fingerprint"));
+    }
+
+    #[test]
+    fn disk_save_resumes_after_a_multi_die_roll() {
+        let directory = temporary_save_dir();
+        let path = directory.join(".storyforge-save.ron");
+        let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
+        let mut original = GameEngine::new(GameState::new(scene), 42);
+        original.dispatch(GameCommand::RollDice {
+            request: Box::new(DiceRollRequest {
+                label: "save fixture".to_owned(),
+                dice: vec![DiceGroup { count: 3, sides: 6 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            }),
+        });
+        let text = ron::ser::to_string(&save_envelope(
+            original.state().clone(),
+            "fixture-fingerprint",
+        ))
+        .expect("save should serialize");
+        recoverable_write(&path, &text).expect("save should write");
+        let (loaded, migrated) =
+            read_save(&path, "academy-demo", "fixture-fingerprint").expect("save should reload");
+        let expected = original.next_random_u32();
+
+        let mut resumed = GameEngine::new(loaded.payload.game, 999);
+
+        assert!(!migrated);
+        assert_eq!(resumed.next_random_u32(), expected);
+        fs::remove_dir_all(directory).expect("test save directory should be removable");
     }
 
     #[test]

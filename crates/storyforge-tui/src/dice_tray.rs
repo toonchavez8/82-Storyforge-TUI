@@ -8,7 +8,7 @@ const MAX_ROLL_HISTORY: usize = 64;
 /// Transient UI state for the dice tray overlay.
 #[derive(Debug, Default)]
 pub(crate) struct DiceTray {
-    /// Whether the overlay is visible.
+    /// Whether the dedicated dice screen is visible.
     pub(crate) open: bool,
     /// Every roll recorded during this save session.
     pub(crate) history: Vec<DiceRoll>,
@@ -40,10 +40,10 @@ impl DiceTray {
         self.scroll = 0;
     }
 
-    /// Advances the animation by one timer tick.
-    pub(crate) fn tick(&mut self) {
+    /// Advances the animation by one timer tick and reports whether it changed.
+    pub(crate) fn tick(&mut self) -> bool {
         let Some(animation) = &mut self.animation else {
-            return;
+            return false;
         };
         if animation.ticks >= 7 {
             self.animation = self
@@ -53,6 +53,7 @@ impl DiceTray {
         } else {
             animation.ticks += 1;
         }
+        true
     }
 
     /// Returns the active reveal and its deterministic animation phase.
@@ -117,7 +118,7 @@ mod tests {
         tray.record(roll());
         assert!(tray.animation().is_some());
         for _ in 0..8 {
-            tray.tick();
+            let _ = tray.tick();
         }
         assert!(tray.animation().is_none());
         assert_eq!(tray.history.len(), 1);

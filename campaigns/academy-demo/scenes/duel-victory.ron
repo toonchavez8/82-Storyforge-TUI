@@ -1,0 +1,16 @@
+(
+    id: "academy.scene.duel-victory",
+    title: "The Ring Holds",
+    body: [
+        "The wraith breaks into cold sparks against the ring stones.",
+        "A brass seal rises from the floor. The academy has recorded your arrival.",
+    ],
+    choices: [
+        (
+            id: "victory-continue",
+            label: "Claim the brass seal.",
+            target: Some("academy.scene.debug-end"),
+        ),
+    ],
+    terminal: false,
+)

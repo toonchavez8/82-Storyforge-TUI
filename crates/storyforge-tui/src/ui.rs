@@ -8,7 +8,10 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 
-use storyforge_core::{Ability, AbilityScores, CreationStage, GameEvent};
+use storyforge_core::{
+    Ability, AbilityScores, CombatAction, CombatActor, CombatOutcome, CombatTarget, CreationStage,
+    GameEvent,
+};
 
 // file imports using crate
 use crate::{
@@ -86,10 +89,11 @@ fn render_standard(frame: &mut Frame, app: &App) {
 
 /// Renders the animated reveal followed by the retained, scrollable roll log.
 fn render_dice_tray(frame: &mut Frame, area: Rect, app: &App) {
-    let theme = app.theme;
+    let focused = app.focus == Focus::Quest;
+    let theme = if focused { app.theme } else { app.theme.dim() };
     let background = theme.secondary;
     let foreground = theme.primary;
-    let accent = theme.focus;
+    let accent = if focused { theme.focus } else { theme.accent };
     let mut lines = vec![String::new(), "LIVE ROLL SURFACE".to_owned()];
 
     if let Some((roll, phase)) = app.dice_tray.animation() {
@@ -113,7 +117,10 @@ fn render_dice_tray(frame: &mut Frame, area: Rect, app: &App) {
                 .map(storyforge_core::DiceRoll::summary),
         );
     }
-    lines.extend([String::new(), "[v] close  [Up/Down] scroll".to_owned()]);
+    lines.extend([
+        String::new(),
+        "[v] close  [j/k] focus  [Up/Down] scroll when focused".to_owned(),
+    ]);
 
     let block = Block::default()
         .title(" DICE TRAY ")
@@ -513,23 +520,28 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let focused = app.focus == Focus::Story;
 
     let text = match app.screen {
-        Screen::Story => app.active_scene().map_or_else(
-            || "No active scene loaded.".to_owned(),
-            |scene| {
-                let mut text = scene.body.join("\n\n");
-                if let Some(check) = &app.engine.state().last_check {
-                    text.push_str("\n\n");
-                    let _ = write!(
-                        text,
-                        "Last check: {} {} vs DC {} ({})",
-                        ability_title(check.ability),
-                        check.total,
-                        check.dc,
-                        if check.success { "success" } else { "failure" }
-                    );
-                }
-                text
+        Screen::Story => app.engine.state().combat.as_ref().map_or_else(
+            || {
+                app.active_scene().map_or_else(
+                    || "No active scene loaded.".to_owned(),
+                    |scene| {
+                        let mut text = scene.body.join("\n\n");
+                        if let Some(check) = &app.engine.state().last_check {
+                            text.push_str("\n\n");
+                            let _ = write!(
+                                text,
+                                "Last check: {} {} vs DC {} ({})",
+                                ability_title(check.ability),
+                                check.total,
+                                check.dc,
+                                if check.success { "success" } else { "failure" }
+                            );
+                        }
+                        text
+                    },
+                )
             },
+            |combat| render_combat_battle(app, combat, area.width.saturating_sub(2)),
         ),
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => "Map will appear here.".to_owned(),
@@ -537,7 +549,173 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Creation => render_creation_story(app),
     };
 
-    render_pane(frame, area, "Story", text, theme, focused, app.scroll.story);
+    let title = if app.engine.state().combat.is_some() {
+        "Battle"
+    } else {
+        "Story"
+    };
+    render_pane(frame, area, title, text, theme, focused, app.scroll.story);
+}
+
+/// Builds the static ASCII battle board used while combat is active.
+fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width: u16) -> String {
+    let state = app.engine.state();
+    let (player_name, player_hp, player_max_hp) =
+        state
+            .player_character
+            .as_ref()
+            .map_or(("You".to_owned(), 0, 1), |character| {
+                let max_hp = i32::from(
+                    8 + storyforge_core::ability_modifier(character.abilities.constitution),
+                )
+                .max(1);
+                (character.name.clone(), character.hp, max_hp)
+            });
+    let player = [
+        "PLAYER // CASTER".to_owned(),
+        player_name,
+        hp_bar(player_hp, player_max_hp),
+        String::new(),
+        "          /\\".to_owned(),
+        "         /  \\".to_owned(),
+        "        /_/\\_\\".to_owned(),
+        "          ||".to_owned(),
+        "      .---||---.".to_owned(),
+        "     /    ||    \\".to_owned(),
+        "          /\\".to_owned(),
+        "         /__\\".to_owned(),
+    ];
+    let enemy = [
+        "ENEMY 01 / 01 // WRAITH".to_owned(),
+        combat.setup.enemy_name.clone(),
+        hp_bar(combat.enemy_hp, combat.setup.enemy_hp),
+        String::new(),
+        "       .-~~~~-.".to_owned(),
+        "     .'  .--.  '.".to_owned(),
+        "    /   (o  o)   \\".to_owned(),
+        "   |      /\\      |".to_owned(),
+        "   |   .-____-.   |".to_owned(),
+        "    \\  \\_||||_/  /".to_owned(),
+        "     '._/||||\\_.'".to_owned(),
+        "        /_||_\\".to_owned(),
+    ];
+    let inner_width = usize::from(width);
+    let gap = 4;
+    let column_width = inner_width.saturating_sub(gap) / 2;
+    let mut lines = vec![
+        opposing_line(
+            "COMBAT / PRACTICE RING",
+            &format!("ROUND {:02}", combat.round),
+            inner_width,
+        ),
+        "=".repeat(inner_width),
+        String::new(),
+    ];
+    lines.extend(
+        player
+            .iter()
+            .zip(enemy.iter())
+            .map(|(left, right)| format!("{left:<column_width$}    {right:>column_width$}")),
+    );
+    lines.extend([
+        String::new(),
+        "-".repeat(inner_width),
+        "LAST EXCHANGE".to_owned(),
+    ]);
+    let updates = recent_combat_updates(state, &combat.setup.enemy_name);
+    if updates.is_empty() {
+        lines.push("> The rain stills. Choose your opening move.".to_owned());
+    } else {
+        lines.extend(updates.into_iter().map(|update| format!("> {update}")));
+    }
+    lines.join("\n")
+}
+
+/// Places a label at each edge of one fixed-width status line.
+fn opposing_line(left: &str, right: &str, width: usize) -> String {
+    let spacing = width.saturating_sub(left.len() + right.len());
+    if spacing == 0 {
+        format!("{left} | {right}")
+    } else {
+        format!("{left}{}{right}", " ".repeat(spacing))
+    }
+}
+
+/// Formats a compact HP bar without introducing a second combat widget state.
+fn hp_bar(current: i32, maximum: i32) -> String {
+    const WIDTH: usize = 14;
+    let maximum = maximum.max(1);
+    let current = current.clamp(0, maximum);
+    let width = i32::try_from(WIDTH).unwrap_or(i32::MAX);
+    let filled = usize::try_from(current.saturating_mul(width) / maximum).unwrap_or(0);
+    format!(
+        "HP [{}{}] {}/{}",
+        "#".repeat(filled),
+        ".".repeat(WIDTH.saturating_sub(filled)),
+        current,
+        maximum
+    )
+}
+
+/// Returns the last two meaningful exchanges in chronological order.
+fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -> Vec<String> {
+    let mut updates = state
+        .event_log
+        .iter()
+        .rev()
+        .filter_map(|event| match event {
+            GameEvent::CombatDamageApplied {
+                target,
+                amount,
+                remaining_hp,
+            } => Some(format!(
+                "{} takes {} damage. {} HP remains.",
+                match target {
+                    storyforge_core::CombatTarget::Player => "You",
+                    storyforge_core::CombatTarget::Enemy => enemy_name,
+                },
+                amount,
+                remaining_hp
+            )),
+            GameEvent::CombatAttackResolved {
+                attacker,
+                total,
+                target_ac,
+                hit,
+            } if !hit => Some(format!(
+                "{} misses with {} against AC {}.",
+                match attacker {
+                    storyforge_core::CombatActor::Player => "Your spell",
+                    storyforge_core::CombatActor::Enemy => enemy_name,
+                },
+                total,
+                target_ac
+            )),
+            GameEvent::CombatPlayerHealed { hp } => Some(format!("You recover to {hp} HP.")),
+            GameEvent::CombatEscapeResolved { total, dc, success } => Some(format!(
+                "Escape check: {} vs DC {}. {}.",
+                total,
+                dc,
+                if *success {
+                    "You break away"
+                } else {
+                    "No escape"
+                }
+            )),
+            GameEvent::CombatEnded { outcome, .. } => Some(
+                match outcome {
+                    storyforge_core::CombatOutcome::Victory => "Victory. The ring falls silent.",
+                    storyforge_core::CombatOutcome::Escaped => "You escape the ring.",
+                    storyforge_core::CombatOutcome::Defeat => "Defeat. The rain closes in.",
+                }
+                .to_owned(),
+            ),
+            _ => None,
+        })
+        .take(2)
+        .collect::<Vec<_>>();
+    updates.reverse();
+    updates
 }
 
 /// Renders the current creation step and the player-facing state that will be saved.
@@ -710,7 +888,9 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let text = if app.screen == Screen::Creation {
         render_creation_actions(app)
     } else if app.screen == Screen::Story {
-        if app.active_scene().is_some() {
+        if let Some(combat) = &app.engine.state().combat {
+            render_combat_actions(app, combat)
+        } else if app.active_scene().is_some() {
             let selected = app.engine.state().selected_choice;
             let mut lines = Vec::new();
             lines.push(String::new());
@@ -737,7 +917,7 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
                 lines.push(format!("{marker} {}{check}{status}", choice.label));
             }
             lines.push(String::new());
-            lines.push("[j/k] Choose  [Enter] Confirm".to_owned());
+            lines.push("[Up/Down] Choose  [Enter] Confirm".to_owned());
             lines.join("\n")
         } else {
             "\nNo choices loaded.".to_owned()
@@ -755,6 +935,57 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         focused,
         app.scroll.actions,
     );
+}
+
+/// Renders the four actions available during a one-versus-one duel.
+fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> String {
+    let actions = [
+        CombatAction::CastCantrip,
+        CombatAction::CastLeveledSpell,
+        CombatAction::UseItem,
+        CombatAction::AttemptEscape,
+    ];
+    let selected = app.engine.state().selected_choice % actions.len();
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "DUEL: {}  HP {}/{}",
+            combat.setup.enemy_name, combat.enemy_hp, combat.setup.enemy_hp
+        ),
+        format!("Round {}", combat.round),
+        String::new(),
+    ];
+    for (index, action) in actions.iter().enumerate() {
+        let marker = if index == selected { ">" } else { " " };
+        let label = match action {
+            CombatAction::CastCantrip => "Cast cantrip".to_owned(),
+            CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
+            CombatAction::UseItem => format!("Use {}", combat.setup.item_name),
+            CombatAction::AttemptEscape => "Attempt escape".to_owned(),
+        };
+        let status = match action {
+            CombatAction::CastLeveledSpell => {
+                if app
+                    .character
+                    .as_ref()
+                    .and_then(|character| character.spellcasting.slots.first())
+                    .is_some_and(|slot| slot.remaining > 0)
+                {
+                    ""
+                } else {
+                    " (no slot)"
+                }
+            }
+            CombatAction::UseItem if !combat.item_available => " (used)",
+            _ => "",
+        };
+        lines.push(format!("{marker} {label}{status}"));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Resolve".to_owned(),
+    ]);
+    lines.join("\n")
 }
 
 /// Renders the selectable rows for the active creation stage.
@@ -787,7 +1018,7 @@ fn render_creation_actions(app: &App) -> String {
             " "
         };
         let status = creation_option_status(app, index, &option.id, style_count, background_count);
-        rows.push(format!("{marker} {}{status}", option.title));
+        rows.push(format!("{marker} {}. {}{status}", index + 1, option.title));
     }
     rows.join("\n")
 }
@@ -1025,10 +1256,6 @@ fn ability_title(ability: Ability) -> &'static str {
 /// Character summary pane. The full Magic tab will show all nine slot levels,
 /// temporary slots, and long-rest recovery; this preview just lists the basics.
 fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
-    if app.dice_tray.open {
-        render_dice_tray(frame, area, app);
-        return;
-    }
     let theme = app.theme;
     let focused = app.focus == Focus::Character;
     if app.screen == Screen::Creation {
@@ -1088,6 +1315,10 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Quest tracker pane.
 fn render_quest_panel(frame: &mut Frame, area: Rect, app: &App) {
+    if app.dice_tray.open {
+        render_dice_tray(frame, area, app);
+        return;
+    }
     let theme = app.theme;
     let focused = app.focus == Focus::Quest;
     let text = if app.screen == Screen::Creation {
@@ -1160,6 +1391,63 @@ fn game_event_line(event: &GameEvent) -> String {
             if *success { "success" } else { "failure" }
         ),
         GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
+        GameEvent::CombatStarted { combat } => {
+            format!(
+                "Duel started: {} ({} HP)",
+                combat.setup.enemy_name, combat.enemy_hp
+            )
+        }
+        GameEvent::CombatActionDeclared { action } => match action {
+            CombatAction::CastCantrip => "Cast cantrip".to_owned(),
+            CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
+            CombatAction::UseItem => "Used healing item".to_owned(),
+            CombatAction::AttemptEscape => "Attempted escape".to_owned(),
+        },
+        GameEvent::CombatAttackResolved {
+            attacker,
+            total,
+            target_ac,
+            hit,
+        } => format!(
+            "{} attack {} vs AC {} ({})",
+            match attacker {
+                CombatActor::Player => "Player",
+                CombatActor::Enemy => "Enemy",
+            },
+            total,
+            target_ac,
+            if *hit { "hit" } else { "miss" }
+        ),
+        GameEvent::CombatDamageApplied {
+            target,
+            amount,
+            remaining_hp,
+        } => format!(
+            "{} took {} damage ({} HP left)",
+            match target {
+                CombatTarget::Player => "Player",
+                CombatTarget::Enemy => "Enemy",
+            },
+            amount,
+            remaining_hp
+        ),
+        GameEvent::CombatItemConsumed => "Healing item consumed".to_owned(),
+        GameEvent::CombatSpellSlotSpent { level } => format!("Level {level} slot spent"),
+        GameEvent::CombatPlayerHealed { hp } => format!("Player healed to {hp} HP"),
+        GameEvent::CombatEscapeResolved { total, dc, success } => format!(
+            "Escape {} vs DC {} ({})",
+            total,
+            dc,
+            if *success { "success" } else { "failure" }
+        ),
+        GameEvent::CombatEnded { outcome, .. } => format!(
+            "Duel ended: {}",
+            match outcome {
+                CombatOutcome::Victory => "victory",
+                CombatOutcome::Escaped => "escaped",
+                CombatOutcome::Defeat => "defeat",
+            }
+        ),
         _ => String::new(),
     }
 }
@@ -1241,4 +1529,24 @@ fn wrapped_line_count(text: &Text, width: u16) -> u16 {
         .sum::<usize>();
 
     u16::try_from(count).unwrap_or(u16::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use storyforge_core::{ContentId, CreationStage};
+
+    use super::creation_option_status;
+    use crate::app::App;
+
+    #[test]
+    fn selected_trait_exposes_its_selection_order() {
+        let mut app = App::default();
+        let trait_id = ContentId::new("academy.trait.brave").expect("valid test ID");
+        app.creation.stage = CreationStage::Traits;
+        app.creation.draft.traits.push(trait_id.clone());
+
+        let status = creation_option_status(&app, 0, &trait_id, 0, 0);
+
+        assert_eq!(status, " [selected 1/2]");
+    }
 }

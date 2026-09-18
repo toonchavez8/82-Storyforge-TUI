@@ -6,6 +6,34 @@
     ],
     choices: [
         (
+            id: "practice-ring",
+            label: "Step into the practice ring.",
+            target: Some("academy.scene.duel"),
+            combat: Some(
+                (
+                    encounter_id: "academy.encounter.rain-wraith",
+                    enemy_name: "Rain Wraith",
+                    enemy_hp: 16,
+                    enemy_ac: 12,
+                    enemy_attack_bonus: 2,
+                    enemy_damage: (
+                        label: "Rain Wraith damage",
+                        dice: [(count: 1, sides: 4)],
+                        modifier: 1,
+                        mode: Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                    ),
+                    escape_dc: 13,
+                    victory_target: Some("academy.scene.duel-victory"),
+                    escape_target: Some("academy.scene.duel-escape"),
+                    defeat_target: Some("academy.scene.duel-defeat"),
+                    item_name: "Ember tonic",
+                    item_heal: 4,
+                )
+            ),
+        ),
+        (
             id: "continue",
             label: "Take the service stair.",
             target: Some("academy.scene.debug-end"),
