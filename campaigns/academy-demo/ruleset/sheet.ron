@@ -1,0 +1,33 @@
+(
+    title: "Wands & Wizards Character Sheet",
+    sections: [
+        (id: "ww.sheet.identity", title: "Identity", fields: [
+            (id: "ww.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "ww.field.blood", label: "Blood", kind: Text, source: "choices.ww.category.blood"),
+            (id: "ww.field.house", label: "House", kind: Text, source: "choices.ww.category.house"),
+            (id: "ww.field.casting_style", label: "Casting Style", kind: Text, source: "choices.ww.category.casting_style"),
+            (id: "ww.field.alignment", label: "Alignment", kind: Text, source: "extensions.alignment"),
+        ]),
+        (id: "ww.sheet.abilities", title: "Abilities & Proficiencies", fields: [
+            (id: "ww.field.abilities", label: "Ability Scores", kind: Abilities, source: "abilities"),
+            (id: "ww.field.saves", label: "Saving Throws", kind: SavingThrows, source: "proficiencies.saving_throws"),
+            (id: "ww.field.skills", label: "Wizarding Skills", kind: Skills, source: "proficiencies.skills"),
+        ]),
+        (id: "ww.sheet.combat", title: "Combat", fields: [
+            (id: "ww.field.hp", label: "Health", kind: Resource, source: "resources.hit_points"),
+            (id: "ww.field.equipment", label: "Equipment", kind: Inventory, source: "inventory"),
+            (id: "ww.field.features", label: "Traits & Features", kind: Features, source: "features"),
+        ]),
+        (id: "ww.sheet.story", title: "Background & School Life", fields: [
+            (id: "ww.field.wand", label: "Wand", kind: Wand, source: "choices.ww.category.wand"),
+            (id: "ww.field.background", label: "Background", kind: Text, source: "choices.ww.category.background"),
+            (id: "ww.field.familiar", label: "Familiar", kind: Familiar, source: "choices.ww.category.familiar"),
+            (id: "ww.field.schedule", label: "Schedule", kind: Schedule, source: "extensions.schedule"),
+        ]),
+        (id: "ww.sheet.magic", title: "Magic", fields: [
+            (id: "ww.field.school", label: "School of Magic", kind: Text, source: "choices.ww.category.school"),
+            (id: "ww.field.corruption", label: "Corruption", kind: Resource, source: "resources.ww.resource.corruption"),
+            (id: "ww.field.spellcasting", label: "Spellcasting", kind: Spellcasting, source: "spellcasting"),
+        ]),
+    ],
+)

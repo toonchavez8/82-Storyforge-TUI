@@ -1,7 +1,8 @@
 # Phase 5.2: ruleset and character platform
 
 Status: active; milestones 5.2.1, 5.2.2, and 5.2.3 complete; 5.2.4 remains
-active for configured creation steps.
+active for configured creation steps. The first Wands & Wizards pack slice is
+loaded by the academy campaign and is covered by strict validation.
 
 ## Intent
 
@@ -46,6 +47,9 @@ rulesets/<ruleset-id>/
 
 Large packs may later split catalog collections into nested files without
 changing the compiled runtime model. Paths are relative to the ruleset root.
+Campaigns may also own a complete `ruleset/` directory and point to it with a
+relative `ruleset-path`; this keeps campaign-specific character creation rules
+isolated from other campaigns using the same executable.
 
 ## Runtime Boundaries
 
@@ -54,8 +58,14 @@ changing the compiled runtime model. Paths are relative to the ruleset root.
   character selections, class levels, resources, and derived character data.
 - `storyforge-tui` renders sheet definitions but does not calculate rules.
 - Campaign loading fails when its selected ruleset is absent or invalid.
-- A save records the ruleset ID, schema version, and fingerprint before generic
-  characters replace the current save payload.
+- The default TUI start menu discovers campaign directories, validates their
+  selected rulesets, and loads only the campaign selected by the player.
+- The start menu streams its embedded transparent GIF through the detected
+  terminal image protocol, with a portable text fallback when none is usable.
+- A save records the campaign/ruleset compatibility fingerprint, ruleset ID,
+  schema version, and fingerprint before generic characters replace the current
+  save payload; saves cannot be resumed under a different campaign content
+  fingerprint.
 
 ## Declarative Effects
 
@@ -114,13 +124,23 @@ The Wands & Wizards adapter maps:
 ### 5.2.4 Data-driven creation and sheets
 
 - [ ] Replace the fixed creation-stage enum with configured creation steps.
+- [x] Allow empty campaign choice sections to resolve from ruleset categories
+  during the fixed-stage migration.
 - [x] Render configured option details and validation problems.
-- [x] Render dynamic character-sheet sections at compact and standard sizes.
+- [x] Render dynamic character-sheet sections at compact and standard sizes,
+  including a bordered at-a-glance dashboard for active characters.
 - [x] Support RON character import/export with validation diagnostics.
+- [x] Discover campaigns in the startup menu and load the selected campaign
+  before character creation.
 
 ### 5.2.5 Complete baseline adapters
 
 - Complete redistributable 2014 and 2024 SRD baseline packs.
+- The first Wands & Wizards slice now includes four houses, four backgrounds,
+  four wands, four familiars, four feat choices, four schools, three casting
+  styles, core skills, resources, and four spell entries. It is intentionally
+  not the complete adapter yet: blood selection, progression tables, and full
+  end-to-end fixtures remain open.
 - Complete Wands & Wizards houses, blood choices, casting styles, schools,
   backgrounds, wands, skills, familiar, corruption, schedule, and spell data.
 - Add conversion and end-to-end creation fixtures for all three profiles.

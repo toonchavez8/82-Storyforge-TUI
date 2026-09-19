@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -6,9 +6,12 @@ use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
-    Ability, AbilityScores, CastingStyle, CharacterError, ContentId, DiceGroup, DiceRoll,
-    DiceRollRequest, PlayerCharacter, RollMode, SpellSlotState, SpellcastingState,
-    ability_modifier, roll_dice,
+    Ability, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind, CharacterError,
+    CharacterIdentity, CharacterOptionDefinition, ContentId, CreationCategoryDefinition,
+    CreationStepDefinition, CreationStepKind, DiceGroup, DiceRoll, DiceRollRequest,
+    PlayerCharacter, ProficiencyDomain, RollMode, RulePredicate, RuleValue, RulesetCapabilities,
+    RulesetCatalog, SpellSlotState, SpellcastingState, ability_modifier, derive_character,
+    roll_dice,
 };
 
 /// Stages of the character creation prologue.
@@ -17,6 +20,9 @@ use crate::{
 /// reaching `Review` and finally `Complete`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreationStage {
+    /// Ruleset-configured creation step.
+    Configured,
+
     /// Name and pronouns.
     #[default]
     Identity,
@@ -60,6 +66,7 @@ impl CreationStage {
     #[must_use]
     const fn next(self) -> Option<Self> {
         match self {
+            Self::Configured => None,
             Self::Identity => Some(Self::Background),
             Self::Background => Some(Self::Traits),
             Self::Traits => Some(Self::CastingStyle),
@@ -79,6 +86,7 @@ impl CreationStage {
     #[must_use]
     const fn previous(self) -> Option<Self> {
         match self {
+            Self::Configured => None,
             Self::Identity => None,
             Self::Background => Some(Self::Identity),
             Self::Traits => Some(Self::Background),
@@ -140,6 +148,10 @@ pub struct CharacterDraft {
 
     /// Selected skill proficiencies.
     pub skill_proficiencies: Vec<ContentId>,
+
+    /// Ruleset-defined selections grouped by category ID.
+    #[serde(default)]
+    pub selections: BTreeMap<ContentId, Vec<ContentId>>,
 }
 
 /// State machine that tracks an in-progress character.
@@ -149,6 +161,10 @@ pub struct CharacterDraft {
 pub struct CharacterCreationState {
     /// Current stage of the prologue.
     pub stage: CreationStage,
+
+    /// Active index in the ruleset-configured creation sequence.
+    #[serde(default)]
+    pub configured_step: usize,
 
     /// Collected character choices.
     pub draft: CharacterDraft,
@@ -189,6 +205,7 @@ impl CharacterCreationState {
     pub fn new(candidate_seed: u64) -> Self {
         Self {
             stage: CreationStage::Identity,
+            configured_step: 0,
             draft: CharacterDraft::default(),
             visited_shops: BTreeSet::new(),
             inspected_companions: BTreeSet::new(),
@@ -298,6 +315,12 @@ pub enum AbilityGenerationMethod {
 /// needs borrowed IDs to reject choices that do not belong to the active pack.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CreationCatalog<'a> {
+    /// Ordered ruleset-configured creation screens.
+    pub steps: &'a [CreationStepDefinition],
+    /// Ruleset creation categories referenced by configured screens.
+    pub categories: &'a [CreationCategoryDefinition],
+    /// Ruleset options referenced by configured categories.
+    pub options: &'a [CharacterOptionDefinition],
     /// Valid background IDs.
     pub backgrounds: &'a [ContentId],
     /// Valid trait IDs.
@@ -321,6 +344,9 @@ impl CreationCatalog<'_> {
     #[must_use]
     pub const fn empty() -> CreationCatalog<'static> {
         CreationCatalog {
+            steps: &[],
+            categories: &[],
+            options: &[],
             backgrounds: &[],
             traits: &[],
             casting_styles: &[],
@@ -364,12 +390,39 @@ pub struct CreationOutcome {
     pub opening_scene: ContentId,
 }
 
+/// Completed legacy projection and authoritative ruleset character aggregate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfiguredCreationOutcome {
+    /// Compatibility character used by gameplay systems still under migration.
+    pub character: PlayerCharacter,
+    /// Authoritative ruleset-driven character source state.
+    pub aggregate: CharacterAggregate,
+    /// Scene where play begins.
+    pub opening_scene: ContentId,
+}
+
 /// A player action during character creation.
 ///
 /// Commands represent intent. They are validated and turned into
 /// [`CreationEvent`]s before the draft is mutated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreationCommand {
+    /// Select one option from the active configured category.
+    ChooseConfiguredOption {
+        /// Category being changed.
+        category: ContentId,
+        /// Selected option.
+        option: ContentId,
+    },
+
+    /// Remove one option from the active configured category.
+    RemoveConfiguredOption {
+        /// Category being changed.
+        category: ContentId,
+        /// Removed option.
+        option: ContentId,
+    },
+
     /// Set the character name.
     SetName {
         /// Raw name entered by the player.
@@ -510,6 +563,28 @@ pub enum CreationCommand {
 /// [`apply_creation_events`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreationEvent {
+    /// A ruleset-configured option was selected.
+    ConfiguredOptionSelected {
+        /// Category containing the option.
+        category: ContentId,
+        /// Selected option.
+        option: ContentId,
+    },
+
+    /// A ruleset-configured option was removed.
+    ConfiguredOptionRemoved {
+        /// Category containing the option.
+        category: ContentId,
+        /// Removed option.
+        option: ContentId,
+    },
+
+    /// The active ruleset-configured step changed.
+    ConfiguredStepChanged {
+        /// New index in the configured step sequence.
+        index: usize,
+    },
+
     /// Name was accepted.
     NameSet {
         /// Normalized name.
@@ -677,6 +752,10 @@ pub fn handle_creation_command(
     command: &CreationCommand,
 ) -> Vec<CreationEvent> {
     match command {
+        CreationCommand::ChooseConfiguredOption { .. }
+        | CreationCommand::RemoveConfiguredOption { .. } => {
+            rejected("Configured choices require an active ruleset catalog.")
+        }
         CreationCommand::SetName { name } => {
             if creation.stage != CreationStage::Identity {
                 return rejected("Name can only be edited during identity.");
@@ -1070,6 +1149,9 @@ pub fn handle_creation_command(
         }
 
         CreationCommand::AdvanceStage => {
+            if creation.stage == CreationStage::Configured {
+                return rejected("Configured steps require an active ruleset catalog.");
+            }
             if let Some(reason) = stage_completion_problem(creation) {
                 return rejected(reason);
             }
@@ -1077,6 +1159,10 @@ pub fn handle_creation_command(
                 Some(next) => vec![CreationEvent::StageAdvanced { stage: next }],
                 None => rejected("Already at the final stage."),
             }
+        }
+
+        CreationCommand::GoBack if creation.stage == CreationStage::Configured => {
+            rejected("Configured steps require an active ruleset catalog.")
         }
 
         CreationCommand::GoBack => match creation.stage.previous() {
@@ -1153,6 +1239,7 @@ fn require_stage(
 /// Returns the first missing requirement for the current stage.
 fn stage_completion_problem(creation: &CharacterCreationState) -> Option<&'static str> {
     match creation.stage {
+        CreationStage::Configured => None,
         CreationStage::Identity if creation.draft.name.trim().is_empty() => {
             Some("Enter a name before continuing.")
         }
@@ -1197,6 +1284,10 @@ pub fn handle_creation_command_with_catalog(
     command: &CreationCommand,
     catalog: CreationCatalog<'_>,
 ) -> Vec<CreationEvent> {
+    if !catalog.steps.is_empty() && creation.stage == CreationStage::Configured {
+        return handle_configured_command(creation, command, catalog);
+    }
+
     let events = handle_creation_command(creation, command);
     if events
         .iter()
@@ -1241,6 +1332,234 @@ pub fn handle_creation_command_with_catalog(
     })
 }
 
+/// Handles one command while a ruleset-configured creation step is active.
+fn handle_configured_command(
+    creation: &CharacterCreationState,
+    command: &CreationCommand,
+    catalog: CreationCatalog<'_>,
+) -> Vec<CreationEvent> {
+    let Some(step) = catalog.steps.get(creation.configured_step) else {
+        return rejected("The active creation step is not in the ruleset catalog.");
+    };
+
+    match command {
+        CreationCommand::ChooseConfiguredOption { category, option } => {
+            let Some(definition) = configured_category(step, catalog.categories) else {
+                return rejected("This creation step does not accept a ruleset option.");
+            };
+            if &definition.id != category || !definition.options.contains(option) {
+                return rejected("That option is not part of the active creation step.");
+            }
+            let Some(option_definition) = catalog
+                .options
+                .iter()
+                .find(|candidate| &candidate.id == option && candidate.category == *category)
+            else {
+                return rejected("That option is not defined by the active ruleset.");
+            };
+            if !option_definition
+                .prerequisites
+                .iter()
+                .all(|predicate| creation_predicate_matches(creation, predicate))
+            {
+                return rejected("That option's prerequisites are not satisfied.");
+            }
+            let selected = creation
+                .draft
+                .selections
+                .get(category)
+                .cloned()
+                .unwrap_or_default();
+            if selected.contains(option) {
+                return rejected("That option is already selected.");
+            }
+            let mut events = Vec::new();
+            if definition.maximum == 1 {
+                events.extend(selected.into_iter().map(|option| {
+                    CreationEvent::ConfiguredOptionRemoved {
+                        category: category.clone(),
+                        option,
+                    }
+                }));
+            } else if selected.len() >= usize::from(definition.maximum) {
+                return rejected(format!(
+                    "Choose no more than {} options for {}.",
+                    definition.maximum, definition.title
+                ));
+            }
+            events.push(CreationEvent::ConfiguredOptionSelected {
+                category: category.clone(),
+                option: option.clone(),
+            });
+            events
+        }
+        CreationCommand::RemoveConfiguredOption { category, option } => {
+            let Some(definition) = configured_category(step, catalog.categories) else {
+                return rejected("This creation step does not accept a ruleset option.");
+            };
+            if &definition.id != category
+                || !creation
+                    .draft
+                    .selections
+                    .get(category)
+                    .is_some_and(|selected| selected.contains(option))
+            {
+                return rejected("That option is not selected in the active creation step.");
+            }
+            vec![CreationEvent::ConfiguredOptionRemoved {
+                category: category.clone(),
+                option: option.clone(),
+            }]
+        }
+        CreationCommand::AdvanceStage => {
+            if let Some(reason) = configured_step_problem(creation, step, catalog.categories) {
+                return rejected(reason);
+            }
+            let next = creation.configured_step.saturating_add(1);
+            if next >= catalog.steps.len() {
+                return rejected("Already at the final configured step.");
+            }
+            vec![CreationEvent::ConfiguredStepChanged { index: next }]
+        }
+        CreationCommand::GoBack => {
+            if creation.configured_step == 0 {
+                rejected("Already at the first configured step.")
+            } else {
+                vec![CreationEvent::ConfiguredStepChanged {
+                    index: creation.configured_step - 1,
+                }]
+            }
+        }
+        CreationCommand::Confirm | CreationCommand::ConfirmCharacter => {
+            if !matches!(step.kind, CreationStepKind::Review) {
+                return rejected("Character can only be confirmed from the review step.");
+            }
+            let problems = configured_creation_problems(creation, catalog);
+            if problems.is_empty() {
+                vec![if matches!(command, CreationCommand::ConfirmCharacter) {
+                    CreationEvent::CharacterCreated
+                } else {
+                    CreationEvent::CreationConfirmed
+                }]
+            } else {
+                rejected(format!(
+                    "{} required choices are still missing.",
+                    problems.len()
+                ))
+            }
+        }
+        _ => {
+            let mut adapted = creation.clone();
+            adapted.stage = match step.kind {
+                CreationStepKind::Identity => CreationStage::Identity,
+                CreationStepKind::AbilityScores => CreationStage::AbilityScores,
+                CreationStepKind::Review | CreationStepKind::Category(_) => {
+                    return rejected("That action is not available in this creation step.");
+                }
+            };
+            handle_creation_command(&adapted, command)
+        }
+    }
+}
+
+fn creation_predicate_matches(
+    creation: &CharacterCreationState,
+    predicate: &RulePredicate,
+) -> bool {
+    match predicate {
+        RulePredicate::HasOption(option) => creation
+            .draft
+            .selections
+            .values()
+            .any(|selected| selected.contains(option)),
+        RulePredicate::MinimumAbility { ability, score } => creation
+            .draft
+            .ability_scores
+            .as_ref()
+            .and_then(|scores| match ability.as_str() {
+                "core.ability.strength" => Some(scores.strength),
+                "core.ability.dexterity" => Some(scores.dexterity),
+                "core.ability.constitution" => Some(scores.constitution),
+                "core.ability.intelligence" => Some(scores.intelligence),
+                "core.ability.wisdom" => Some(scores.wisdom),
+                "core.ability.charisma" => Some(scores.charisma),
+                _ => None,
+            })
+            .is_some_and(|value| i16::from(value) >= *score),
+        RulePredicate::MinimumLevel(level) => *level <= 1,
+        RulePredicate::All(predicates) => predicates
+            .iter()
+            .all(|predicate| creation_predicate_matches(creation, predicate)),
+        RulePredicate::Any(predicates) => predicates
+            .iter()
+            .any(|predicate| creation_predicate_matches(creation, predicate)),
+        RulePredicate::Not(predicate) => !creation_predicate_matches(creation, predicate),
+        RulePredicate::HasFeature(_) => false,
+    }
+}
+
+fn configured_category<'a>(
+    step: &CreationStepDefinition,
+    categories: &'a [CreationCategoryDefinition],
+) -> Option<&'a CreationCategoryDefinition> {
+    let CreationStepKind::Category(category_id) = &step.kind else {
+        return None;
+    };
+    categories
+        .iter()
+        .find(|category| category.id == *category_id)
+}
+
+fn configured_step_problem(
+    creation: &CharacterCreationState,
+    step: &CreationStepDefinition,
+    categories: &[CreationCategoryDefinition],
+) -> Option<String> {
+    match &step.kind {
+        CreationStepKind::Category(_) => {
+            let category = configured_category(step, categories)?;
+            let count = creation
+                .draft
+                .selections
+                .get(&category.id)
+                .map_or(0, Vec::len);
+            (!(usize::from(category.minimum)..=usize::from(category.maximum)).contains(&count))
+                .then(|| {
+                    format!(
+                        "Choose between {} and {} options for {} before continuing.",
+                        category.minimum, category.maximum, category.title
+                    )
+                })
+        }
+        CreationStepKind::Identity if creation.draft.name.trim().is_empty() => {
+            Some("Enter a name before continuing.".to_owned())
+        }
+        CreationStepKind::Identity if creation.draft.pronouns.trim().is_empty() => {
+            Some("Choose pronouns before continuing.".to_owned())
+        }
+        CreationStepKind::AbilityScores if creation.draft.ability_scores.is_none() => {
+            Some("Confirm your ability scores before continuing.".to_owned())
+        }
+        CreationStepKind::Identity | CreationStepKind::AbilityScores | CreationStepKind::Review => {
+            None
+        }
+    }
+}
+
+/// Returns every missing value in a ruleset-configured creation flow.
+#[must_use]
+pub fn configured_creation_problems(
+    creation: &CharacterCreationState,
+    catalog: CreationCatalog<'_>,
+) -> Vec<CharacterProblem> {
+    catalog
+        .steps
+        .iter()
+        .filter_map(|step| configured_step_problem(creation, step, catalog.categories))
+        .map(|message| CharacterProblem::new("configured_step", message))
+        .collect()
+}
+
 /// Applies creation events to the state.
 ///
 /// This function is intentionally simple: it only updates state to reflect the
@@ -1248,6 +1567,18 @@ pub fn handle_creation_command_with_catalog(
 pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[CreationEvent]) {
     for event in events {
         match event {
+            CreationEvent::ConfiguredOptionSelected { category, option } => {
+                let selected = state.draft.selections.entry(category.clone()).or_default();
+                if !selected.contains(option) {
+                    selected.push(option.clone());
+                }
+            }
+            CreationEvent::ConfiguredOptionRemoved { category, option } => {
+                if let Some(selected) = state.draft.selections.get_mut(category) {
+                    selected.retain(|candidate| candidate != option);
+                }
+            }
+            CreationEvent::ConfiguredStepChanged { index } => state.configured_step = *index,
             CreationEvent::NameSet { name } => state.draft.name.clone_from(name),
             CreationEvent::NameCleared => state.draft.name.clear(),
             CreationEvent::PronounsSet { pronouns } => {
@@ -1439,6 +1770,208 @@ pub fn complete_character(
         character,
         opening_scene,
     })
+}
+
+/// Builds both character representations from ruleset-configured selections.
+///
+/// # Errors
+///
+/// Returns a [`CharacterError`] when creation is not confirmed, a required
+/// category is absent, or the selected rules cannot build a valid aggregate.
+pub fn complete_configured_character(
+    state: &CharacterCreationState,
+    ruleset_id: ContentId,
+    ruleset_fingerprint: String,
+    catalog: &RulesetCatalog,
+    capabilities: &RulesetCapabilities,
+    opening_scene: ContentId,
+) -> Result<ConfiguredCreationOutcome, CharacterError> {
+    if state.stage != CreationStage::Complete {
+        return Err(CharacterError::MissingField("creation not confirmed"));
+    }
+    let scores = state
+        .draft
+        .ability_scores
+        .clone()
+        .ok_or(CharacterError::MissingField("ability_scores"))?;
+    scores.validate()?;
+    let abilities = BTreeMap::from([
+        (
+            content_id("core.ability.strength")?,
+            i16::from(scores.strength),
+        ),
+        (
+            content_id("core.ability.dexterity")?,
+            i16::from(scores.dexterity),
+        ),
+        (
+            content_id("core.ability.constitution")?,
+            i16::from(scores.constitution),
+        ),
+        (
+            content_id("core.ability.intelligence")?,
+            i16::from(scores.intelligence),
+        ),
+        (content_id("core.ability.wisdom")?, i16::from(scores.wisdom)),
+        (
+            content_id("core.ability.charisma")?,
+            i16::from(scores.charisma),
+        ),
+    ]);
+    let identity = CharacterIdentity {
+        name: state.draft.name.trim().to_owned(),
+        pronouns: state.draft.pronouns.trim().to_owned(),
+    };
+    let mut aggregate = CharacterAggregate::from_configured_selections(
+        ruleset_id,
+        ruleset_fingerprint,
+        identity,
+        abilities,
+        state.draft.selections.clone(),
+        catalog,
+        capabilities,
+    )?;
+    let derived = derive_character(&aggregate, catalog)?;
+    aggregate.spellcasting.slots = derived.spell_slots.clone();
+    aggregate.resources.extend(derived.resources.clone());
+
+    let selection = |kind| {
+        catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.kind == kind)
+            .and_then(|category| state.draft.selections.get(&category.id))
+            .and_then(|selected| selected.first())
+            .cloned()
+    };
+    let class_id =
+        selection(CharacterChoiceKind::Class).ok_or(CharacterError::MissingField("class"))?;
+    let class_title = catalog
+        .options
+        .iter()
+        .find(|option| option.id == class_id)
+        .map_or("", |option| option.title.as_str());
+    let casting_style = if class_title.eq_ignore_ascii_case("Willpower") {
+        CastingStyle::Willpower
+    } else if class_title.eq_ignore_ascii_case("Technique") {
+        CastingStyle::Technique
+    } else if class_title.eq_ignore_ascii_case("Intellect") {
+        CastingStyle::Intellect
+    } else {
+        return Err(CharacterError::MissingField("supported casting style"));
+    };
+    let background = selection(CharacterChoiceKind::Background)
+        .ok_or(CharacterError::MissingField("background"))?;
+    let study_interest =
+        selection(CharacterChoiceKind::Subclass).ok_or(CharacterError::MissingField("subclass"))?;
+    let affiliation = selection(CharacterChoiceKind::House)
+        .or_else(|| selection(CharacterChoiceKind::Species))
+        .ok_or(CharacterError::MissingField("house or species"))?;
+    let equipment_package = selection(CharacterChoiceKind::Equipment)
+        .ok_or(CharacterError::MissingField("equipment"))?;
+    let wand = selection(CharacterChoiceKind::Wand).ok_or(CharacterError::MissingField("wand"))?;
+    let companion =
+        selection(CharacterChoiceKind::Familiar).ok_or(CharacterError::MissingField("familiar"))?;
+    let traits = catalog
+        .creation_categories
+        .iter()
+        .filter(|category| category.kind == CharacterChoiceKind::Feat)
+        .filter_map(|category| state.draft.selections.get(&category.id))
+        .flatten()
+        .cloned()
+        .collect();
+    let skill_proficiencies = aggregate
+        .proficiencies
+        .get(&ProficiencyDomain::Skill)
+        .map_or_else(Vec::new, |skills| skills.iter().cloned().collect());
+    let hp_id = content_id("core.derived.max_hit_points")?;
+    let hp = derived.values.get(&hp_id).copied().unwrap_or(1).max(1);
+    let mut slots = [SpellSlotState {
+        remaining: 0,
+        maximum: 0,
+    }; 9];
+    for (level, resource) in &derived.spell_slots {
+        let Some(index) = usize::from(*level)
+            .checked_sub(1)
+            .filter(|index| *index < slots.len())
+        else {
+            continue;
+        };
+        slots[index] = SpellSlotState {
+            remaining: u8::try_from(resource.current.max(0)).unwrap_or(u8::MAX),
+            maximum: u8::try_from(resource.maximum.max(0)).unwrap_or(u8::MAX),
+        };
+    }
+    let known_cantrips = aggregate
+        .spellcasting
+        .known_spells
+        .iter()
+        .filter(|id| {
+            catalog
+                .spells
+                .iter()
+                .any(|spell| &spell.id == *id && spell.level == 0)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let known_spells = aggregate
+        .spellcasting
+        .known_spells
+        .iter()
+        .filter(|id| {
+            catalog
+                .spells
+                .iter()
+                .any(|spell| &spell.id == *id && spell.level > 0)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let character = PlayerCharacter {
+        name: aggregate.identity.name.clone(),
+        pronouns: aggregate.identity.pronouns.clone(),
+        level: aggregate.total_level().max(1),
+        experience: aggregate.experience,
+        abilities: scores,
+        background,
+        casting_style,
+        study_interest,
+        affiliation,
+        equipment_package,
+        wand,
+        companion,
+        traits,
+        skill_proficiencies,
+        hp,
+        spellcasting: SpellcastingState {
+            casting_ability: casting_style.casting_ability(),
+            known_cantrips,
+            known_spells: known_spells.clone(),
+            prepared_spells: known_spells,
+            slots,
+        },
+    };
+
+    if let Some(RuleValue::Id(ability)) = aggregate.extensions.get("core.casting_ability") {
+        aggregate.spellcasting.casting_ability = Some(ability.clone());
+    }
+    aggregate.spellcasting.known_spells = character
+        .spellcasting
+        .known_cantrips
+        .iter()
+        .chain(&character.spellcasting.known_spells)
+        .cloned()
+        .collect();
+    aggregate.spellcasting.prepared_spells = character.spellcasting.prepared_spells.clone();
+
+    Ok(ConfiguredCreationOutcome {
+        character,
+        aggregate,
+        opening_scene,
+    })
+}
+
+fn content_id(value: &str) -> Result<ContentId, CharacterError> {
+    ContentId::new(value).map_err(|_| CharacterError::MissingField("built-in content ID"))
 }
 
 /// Engine that owns a [`CharacterCreationState`] and processes commands.

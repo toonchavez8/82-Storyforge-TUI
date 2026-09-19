@@ -3,7 +3,7 @@ use std::{
     fs::OpenOptions,
     io::{self, Write},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use color_eyre::Result;
@@ -20,9 +20,10 @@ use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
     AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind,
     CharacterCreationState, CombatAction, ContentId, CreationCatalog as CoreCreationCatalog,
-    CreationCommand, CreationEvent, CreationStage, DiceRoll, GameCommand, GameEngine, GameEvent,
-    GameState, PlayerCharacter, SceneChoiceSelection, apply_creation_events, complete_character,
-    handle_creation_command_with_catalog, scene_condition_matches,
+    CreationCommand, CreationEvent, CreationStage, CreationStepDefinition, CreationStepKind,
+    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, RulesetCatalog,
+    RulePredicate, SceneChoiceSelection, apply_creation_events, complete_character,
+    complete_configured_character, handle_creation_command_with_catalog, scene_condition_matches,
 };
 
 /// Number of columns used for the temporary inventory grid.
@@ -148,6 +149,18 @@ pub struct App {
     /// of the temporary placeholder text and choices.
     pub(crate) campaign: Option<LoadedCampaign>,
 
+    /// Campaigns discovered by the start menu before one is loaded.
+    pub(crate) campaign_choices: Vec<CampaignMenuEntry>,
+
+    /// Highlighted campaign in the start menu.
+    pub(crate) campaign_selected: usize,
+
+    /// Current page of the full-screen start menu.
+    pub(crate) start_menu_page: StartMenuPage,
+
+    /// Highlighted item on the start-menu home page.
+    pub(crate) start_menu_selected: usize,
+
     /// In-progress character creation draft state.
     pub(crate) creation: CharacterCreationState,
 
@@ -180,6 +193,37 @@ pub struct App {
 
     /// Transient route cursor used by the map screen.
     pub(crate) world_route_selected: usize,
+}
+
+/// One campaign available from the start menu.
+#[derive(Debug, Clone)]
+pub(crate) struct CampaignMenuEntry {
+    /// On-disk campaign directory.
+    pub(crate) path: PathBuf,
+    /// Display name from the campaign manifest or directory.
+    pub(crate) title: String,
+    /// Ruleset profile shown before loading.
+    pub(crate) ruleset: String,
+    /// Validation or loading problem, if the entry cannot be started.
+    pub(crate) error: Option<String>,
+}
+
+/// Launch behavior chosen from the campaign menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CampaignLaunchMode {
+    /// Start from a clean creation state, ignoring an existing autosave.
+    New,
+    /// Resume the campaign-local autosave when one exists.
+    Load,
+}
+
+/// Page currently visible in the full-screen start menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StartMenuPage {
+    /// `StoryForge` home menu.
+    Home,
+    /// Campaign picker for the selected launch mode.
+    Campaigns(CampaignLaunchMode),
 }
 
 /// Versioned metadata surrounding the save payload.
@@ -253,8 +297,11 @@ struct CreationCatalogIds {
 }
 
 impl CreationCatalogIds {
-    fn as_core(&self) -> CoreCreationCatalog<'_> {
+    fn as_core<'a>(&'a self, ruleset: Option<&'a RulesetCatalog>) -> CoreCreationCatalog<'a> {
         CoreCreationCatalog {
+            steps: ruleset.map_or(&[], |catalog| catalog.creation_steps.as_slice()),
+            categories: ruleset.map_or(&[], |catalog| catalog.creation_categories.as_slice()),
+            options: ruleset.map_or(&[], |catalog| catalog.options.as_slice()),
             backgrounds: &self.backgrounds,
             traits: &self.traits,
             casting_styles: &self.casting_styles,
@@ -537,6 +584,9 @@ fn recoverable_write(path: &Path, text: &str) -> io::Result<()> {
 /// Top-level screens the player can navigate between.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Screen {
+    /// Campaign selection and loading screen.
+    StartMenu,
+
     /// Interactive story view.
     #[default]
     Story,
@@ -609,11 +659,10 @@ impl Default for App {
             // completely reproducible. Future save files will provide the seed.
             engine: GameEngine::new(GameState::new(active_scene), 42),
 
-            // Start in the Lion theme so the first screen has a distinct house
-            // palette. Snapshots and tests that do not care about the house can
-            // use `Theme::default()`.
-            theme_id: ThemeId::Lion,
-            theme: Theme::for_id(ThemeId::Lion),
+            // Start neutral until a pack-backed house or the theme shortcut
+            // supplies a more specific palette.
+            theme_id: ThemeId::Neutral,
+            theme: Theme::default(),
 
             // Inventory starts closed with a small dummy list so the sidebar
             // can be rendered and navigated before real items exist.
@@ -635,6 +684,10 @@ impl Default for App {
             // filesystem. The main executable loads the real campaign before
             // starting the TUI.
             campaign: None,
+            campaign_choices: Vec::new(),
+            campaign_selected: 0,
+            start_menu_page: StartMenuPage::Home,
+            start_menu_selected: 0,
             creation: CharacterCreationState::new(19),
             creation_selected: 0,
             creation_details_open: false,
@@ -651,6 +704,58 @@ impl Default for App {
 }
 
 impl App {
+    /// Discovers campaign directories for the start menu without starting one.
+    ///
+    /// Invalid campaigns remain visible with their diagnostic summary so a
+    /// content author can see why a campaign cannot be launched.
+    pub fn campaign_menu(root: &Path) -> Result<Self> {
+        let mut choices = Vec::new();
+        for entry in fs::read_dir(root)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let fallback_title = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Unnamed campaign")
+                .to_owned();
+            match load_campaign(&path) {
+                Ok(campaign) => {
+                    let diagnostics = validate_campaign(&campaign);
+                    let errors = diagnostics
+                        .iter()
+                        .filter(|diagnostic| {
+                            diagnostic.severity == storyforge_content::Severity::Error
+                        })
+                        .count();
+                    choices.push(CampaignMenuEntry {
+                        path,
+                        title: campaign.manifest.name.clone(),
+                        ruleset: campaign.manifest.rules_profile.to_string(),
+                        error: (errors > 0).then(|| format!("{errors} validation error(s)")),
+                    });
+                }
+                Err(error) => choices.push(CampaignMenuEntry {
+                    path,
+                    title: fallback_title,
+                    ruleset: "unavailable".to_owned(),
+                    error: Some(error.to_string()),
+                }),
+            }
+        }
+        choices.sort_by(|left, right| left.title.cmp(&right.title));
+        let mut app = Self {
+            screen: Screen::StartMenu,
+            campaign_choices: choices,
+            start_menu_page: StartMenuPage::Home,
+            ..Self::default()
+        };
+        app.focus = Focus::Actions;
+        Ok(app)
+    }
+
     /// Loads a campaign pack and starts the engine at its entry scene.
     ///
     /// The campaign is validated before the TUI starts. If validation produces
@@ -662,6 +767,16 @@ impl App {
     /// Returns an error when the campaign cannot be read or has validation
     /// errors.
     pub fn load_pack(path: &Path) -> Result<Self> {
+        Self::load_pack_mode(path, CampaignLaunchMode::Load)
+    }
+
+    /// Loads a campaign without resuming its autosave.
+    fn load_new_pack(path: &Path) -> Result<Self> {
+        Self::load_pack_mode(path, CampaignLaunchMode::New)
+    }
+
+    /// Loads a validated campaign in either new or resume mode.
+    fn load_pack_mode(path: &Path, mode: CampaignLaunchMode) -> Result<Self> {
         let campaign = load_campaign(path)?;
         let diagnostics = validate_campaign(&campaign);
         let error_count = diagnostics
@@ -679,7 +794,15 @@ impl App {
             envelope: save,
             notice,
             needs_rewrite: save_needs_rewrite,
-        } = load_save(&campaign)?;
+        } = if mode == CampaignLaunchMode::Load {
+            load_save(&campaign)?
+        } else {
+            LoadedSave {
+                envelope: None,
+                notice: None,
+                needs_rewrite: false,
+            }
+        };
         let mut needs_rewrite = save_needs_rewrite;
         let ruleset_id = campaign.ruleset.manifest.id.clone();
         let ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
@@ -717,6 +840,15 @@ impl App {
             },
             ..Self::default()
         };
+        if save.is_none()
+            && app
+                .campaign
+                .as_ref()
+                .is_some_and(|campaign| !campaign.ruleset.catalog.creation_steps.is_empty())
+        {
+            app.creation.stage = CreationStage::Configured;
+            app.creation.configured_step = 0;
+        }
         app.initialize_world();
         if app.engine.state().character.is_none()
             && let Some(legacy) = app.engine.state().player_character.as_ref()
@@ -741,6 +873,26 @@ impl App {
             app.persist_save()?;
         }
         Ok(app)
+    }
+
+    /// Loads the highlighted campaign and replaces the start-menu state.
+    fn confirm_campaign_selection(&mut self, mode: CampaignLaunchMode) {
+        let Some(choice) = self.campaign_choices.get(self.campaign_selected).cloned() else {
+            self.creation_message = Some("No campaigns were found.".to_owned());
+            return;
+        };
+        if let Some(error) = choice.error {
+            self.creation_message = Some(format!("{} cannot start: {error}", choice.title));
+            return;
+        }
+        let result = match mode {
+            CampaignLaunchMode::New => Self::load_new_pack(&choice.path),
+            CampaignLaunchMode::Load => Self::load_pack(&choice.path),
+        };
+        match result {
+            Ok(app) => *self = app,
+            Err(error) => self.creation_message = Some(error.to_string()),
+        }
     }
 
     /// Installs the campaign world for new saves while preserving loaded worlds.
@@ -907,21 +1059,39 @@ impl App {
     /// Returns an I/O error if Ratatui cannot draw a frame or if Crossterm
     /// fails while reading terminal input.
     pub fn run(mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        let mut start_menu_logo = (self.screen == Screen::StartMenu)
+            .then(ui::start_menu_logo_protocol)
+            .flatten();
         let mut dirty = true;
         while !self.should_quit {
             if dirty {
-                terminal.draw(|frame| ui::render(frame, &self))?;
+                terminal.draw(|frame| {
+                    ui::render(frame, &self, start_menu_logo.as_mut());
+                })?;
                 dirty = false;
             }
 
-            // A short timeout gives the dice tray a redraw cadence without
+            // A short timeout gives animations a redraw cadence without
             // introducing a second asynchronous event system.
-            if event::poll(Duration::from_millis(80))? {
+            let now = Instant::now();
+            let timeout = if self.screen == Screen::StartMenu {
+                start_menu_logo
+                    .as_ref()
+                    .map_or(Duration::from_millis(80), |logo| logo.poll_timeout(now))
+            } else {
+                Duration::from_millis(80)
+            };
+            if event::poll(timeout)? {
                 self.handle_event(&event::read()?);
                 dirty = true;
             }
             let dice_changed = self.dice_tray.tick();
+            let logo_changed = self.screen == Screen::StartMenu
+                && start_menu_logo
+                    .as_mut()
+                    .is_some_and(|logo| logo.tick(Instant::now()));
             dirty |= dice_changed && self.dice_tray.open;
+            dirty |= logo_changed;
         }
 
         self.persist_save().map_err(io::Error::other)?;
@@ -947,7 +1117,7 @@ impl App {
 
         // The name is free-form; pronouns are a finite selector so they cannot
         // drift away from the three supported identity values.
-        if self.screen == Screen::Creation && self.creation.stage == CreationStage::Identity {
+        if self.screen == Screen::Creation && self.creation_step_is(CreationStepKind::Identity) {
             match self.identity_field {
                 IdentityField::Name => match key.code {
                     KeyCode::Char(character) => {
@@ -997,7 +1167,7 @@ impl App {
         }
 
         if self.screen == Screen::Creation
-            && self.creation.stage == CreationStage::AbilityScores
+            && self.creation_step_is(CreationStepKind::AbilityScores)
             && matches!(key.code, KeyCode::Char('r' | 'R'))
         {
             self.reroll_selected_score();
@@ -1089,6 +1259,65 @@ impl App {
     )]
     fn update(&mut self, action: UiAction) {
         match action {
+            UiAction::MoveUp
+                if self.screen == Screen::StartMenu
+                    && self.start_menu_page == StartMenuPage::Home =>
+            {
+                self.start_menu_selected = self.start_menu_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown
+                if self.screen == Screen::StartMenu
+                    && self.start_menu_page == StartMenuPage::Home =>
+            {
+                self.start_menu_selected = self.start_menu_selected.saturating_add(1).min(2);
+            }
+            UiAction::MoveUp
+                if self.screen == Screen::StartMenu
+                    && matches!(self.start_menu_page, StartMenuPage::Campaigns(_)) =>
+            {
+                self.campaign_selected = self.campaign_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown
+                if self.screen == Screen::StartMenu
+                    && matches!(self.start_menu_page, StartMenuPage::Campaigns(_)) =>
+            {
+                self.campaign_selected = self
+                    .campaign_selected
+                    .saturating_add(1)
+                    .min(self.campaign_choices.len().saturating_sub(1));
+            }
+            UiAction::Confirm
+                if self.screen == Screen::StartMenu
+                    && self.start_menu_page == StartMenuPage::Home =>
+            {
+                match self.start_menu_selected {
+                    0 => self.start_menu_page = StartMenuPage::Campaigns(CampaignLaunchMode::New),
+                    1 => self.start_menu_page = StartMenuPage::Campaigns(CampaignLaunchMode::Load),
+                    _ => self.should_quit = true,
+                }
+                self.campaign_selected = 0;
+                self.creation_message = None;
+            }
+            UiAction::Confirm
+                if self.screen == Screen::StartMenu
+                    && let StartMenuPage::Campaigns(mode) = self.start_menu_page =>
+            {
+                self.confirm_campaign_selection(mode);
+            }
+            UiAction::Back
+                if self.screen == Screen::StartMenu
+                    && self.start_menu_page == StartMenuPage::Home =>
+            {
+                self.should_quit = true;
+            }
+            UiAction::Back
+                if self.screen == Screen::StartMenu
+                    && matches!(self.start_menu_page, StartMenuPage::Campaigns(_)) =>
+            {
+                self.start_menu_page = StartMenuPage::Home;
+                self.campaign_selected = 0;
+                self.creation_message = None;
+            }
             UiAction::Back if self.dice_tray.open => {
                 self.dice_tray.open = false;
             }
@@ -1150,6 +1379,12 @@ impl App {
                 self.select_focus(Focus::Actions);
             }
 
+            UiAction::Back if self.screen == Screen::Creation => {
+                if self.dispatch_creation(CreationCommand::GoBack) {
+                    self.creation_selected = 0;
+                }
+            }
+
             UiAction::Back if self.screen != Screen::Story => {
                 self.screen = Screen::Story;
             }
@@ -1174,13 +1409,13 @@ impl App {
 
             UiAction::MoveLeft
                 if self.screen == Screen::Creation
-                    && self.creation.stage == CreationStage::AbilityScores =>
+                    && self.creation_step_is(CreationStepKind::AbilityScores) =>
             {
                 self.move_ability_pool(-1);
             }
             UiAction::MoveRight
                 if self.screen == Screen::Creation
-                    && self.creation.stage == CreationStage::AbilityScores =>
+                    && self.creation_step_is(CreationStepKind::AbilityScores) =>
             {
                 self.move_ability_pool(1);
             }
@@ -1261,6 +1496,49 @@ impl App {
     /// The catalog is campaign content. A campaign-less app deliberately exposes
     /// no choices, which keeps unit tests free from filesystem fixtures.
     pub(crate) fn creation_options(&self) -> Vec<CreationOptionDefinition> {
+        if self.creation.stage == CreationStage::Configured {
+            let Some(campaign) = self.campaign.as_ref() else {
+                return Vec::new();
+            };
+            let Some(CreationStepKind::Category(category_id)) =
+                self.configured_creation_step().map(|step| &step.kind)
+            else {
+                return Vec::new();
+            };
+            let Some(category) = campaign
+                .ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| &category.id == category_id)
+            else {
+                return Vec::new();
+            };
+            return category
+                .options
+                .iter()
+                .filter_map(|id| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .options
+                        .iter()
+                        .find(|option| &option.id == id)
+                        .filter(|option| {
+                            option
+                                .prerequisites
+                                .iter()
+                                .all(|predicate| self.creation_predicate_matches(predicate))
+                        })
+                        .map(|option| CreationOptionDefinition {
+                            id: option.id.clone(),
+                            title: option.title.clone(),
+                            description: option.description.clone(),
+                            details: option.details.clone(),
+                        })
+                })
+                .collect();
+        }
         if let Some(options) = self.ruleset_creation_options() {
             return options;
         }
@@ -1294,7 +1572,8 @@ impl App {
             CreationStage::AbilityScores
             | CreationStage::Identity
             | CreationStage::Review
-            | CreationStage::Complete => Vec::new(),
+            | CreationStage::Complete
+            | CreationStage::Configured => Vec::new(),
         }
     }
 
@@ -1303,6 +1582,12 @@ impl App {
         let kind = match self.creation.stage {
             CreationStage::Background if campaign.creation.backgrounds.is_empty() => {
                 CharacterChoiceKind::Background
+            }
+            CreationStage::Traits if campaign.creation.traits.is_empty() => {
+                CharacterChoiceKind::Feat
+            }
+            CreationStage::CastingStyle if campaign.creation.casting_styles.is_empty() => {
+                CharacterChoiceKind::Class
             }
             CreationStage::StudyInterest if campaign.creation.study_interests.is_empty() => {
                 CharacterChoiceKind::Subclass
@@ -1324,7 +1609,7 @@ impl App {
             .creation_categories
             .iter()
             .find(|category| category.kind == kind)?;
-        let options = category
+        let mut options = category
             .options
             .iter()
             .filter_map(|id| {
@@ -1338,10 +1623,91 @@ impl App {
                         id: option.id.clone(),
                         title: option.title.clone(),
                         description: option.description.clone(),
+                        details: option.details.clone(),
                     })
             })
             .collect::<Vec<_>>();
+        if matches!(
+            kind,
+            CharacterChoiceKind::Familiar | CharacterChoiceKind::Wand
+        ) && let Some(inventory) = self.shop_inventory(match kind {
+            CharacterChoiceKind::Familiar => CreationShopKind::Companion,
+            CharacterChoiceKind::Wand => CreationShopKind::Wand,
+            _ => unreachable!(),
+        }) {
+            options.retain(|option| inventory.contains(&option.id));
+        }
+        if kind == CharacterChoiceKind::Wand && !self.creation.wand_candidates.is_empty() {
+            options.retain(|option| self.creation.wand_candidates.contains(&option.id));
+        }
         (!options.is_empty()).then_some(options)
+    }
+
+    /// Returns the active pack-defined creation step.
+    pub(crate) fn configured_creation_step(&self) -> Option<&CreationStepDefinition> {
+        (self.creation.stage == CreationStage::Configured)
+            .then_some(())
+            .and_then(|()| self.campaign.as_ref())
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .creation_steps
+                    .get(self.creation.configured_step)
+            })
+    }
+
+    /// Returns whether the active legacy or configured step has this behavior.
+    pub(crate) fn creation_step_is(&self, kind: CreationStepKind) -> bool {
+        if self.creation.stage == CreationStage::Configured {
+            return self
+                .configured_creation_step()
+                .is_some_and(|step| step.kind == kind);
+        }
+        matches!(
+            (self.creation.stage, kind),
+            (CreationStage::Identity, CreationStepKind::Identity)
+                | (
+                    CreationStage::AbilityScores,
+                    CreationStepKind::AbilityScores
+                )
+                | (CreationStage::Review, CreationStepKind::Review)
+        )
+    }
+
+    fn creation_predicate_matches(&self, predicate: &RulePredicate) -> bool {
+        match predicate {
+            RulePredicate::HasOption(option) => self
+                .creation
+                .draft
+                .selections
+                .values()
+                .any(|selected| selected.contains(option)),
+            RulePredicate::MinimumAbility { ability, score } => self
+                .creation
+                .draft
+                .ability_scores
+                .as_ref()
+                .and_then(|scores| match ability.as_str() {
+                    "core.ability.strength" => Some(scores.strength),
+                    "core.ability.dexterity" => Some(scores.dexterity),
+                    "core.ability.constitution" => Some(scores.constitution),
+                    "core.ability.intelligence" => Some(scores.intelligence),
+                    "core.ability.wisdom" => Some(scores.wisdom),
+                    "core.ability.charisma" => Some(scores.charisma),
+                    _ => None,
+                })
+                .is_some_and(|value| i16::from(value) >= *score),
+            RulePredicate::MinimumLevel(level) => *level <= 1,
+            RulePredicate::All(predicates) => predicates
+                .iter()
+                .all(|predicate| self.creation_predicate_matches(predicate)),
+            RulePredicate::Any(predicates) => predicates
+                .iter()
+                .any(|predicate| self.creation_predicate_matches(predicate)),
+            RulePredicate::Not(predicate) => !self.creation_predicate_matches(predicate),
+            RulePredicate::HasFeature(_) => false,
+        }
     }
 
     /// Filters a creation catalog section through the active market inventory.
@@ -1370,6 +1736,19 @@ impl App {
             .iter()
             .find(|shop| shop.kind == kind)
             .map(|shop| shop.inventory.clone())
+    }
+
+    /// Applies the bundled house palette after a pack-backed House selection.
+    fn apply_house_theme(&mut self, id: &ContentId) {
+        let theme_id = match id.as_str() {
+            "ww.house.gryffindor" => ThemeId::Lion,
+            "ww.house.ravenclaw" => ThemeId::Raven,
+            "ww.house.hufflepuff" => ThemeId::Badger,
+            "ww.house.slytherin" => ThemeId::Serpent,
+            _ => return,
+        };
+        self.theme_id = theme_id;
+        self.theme = Theme::for_id(theme_id);
     }
 
     /// Builds the catalog membership view consumed by core validation.
@@ -1433,6 +1812,27 @@ impl App {
                 for option_id in &category.options {
                     match category.kind {
                         CharacterChoiceKind::Background => ids.backgrounds.push(option_id.clone()),
+                        CharacterChoiceKind::Feat => ids.traits.push(option_id.clone()),
+                        CharacterChoiceKind::Class => {
+                            let title = campaign
+                                .ruleset
+                                .catalog
+                                .options
+                                .iter()
+                                .find(|option| &option.id == option_id)
+                                .map_or("", |option| option.title.as_str());
+                            if let Some(style) = [
+                                ("Willpower", CastingStyle::Willpower),
+                                ("Technique", CastingStyle::Technique),
+                                ("Intellect", CastingStyle::Intellect),
+                            ]
+                            .iter()
+                            .find(|(candidate, _)| title.eq_ignore_ascii_case(candidate))
+                            .map(|(_, style)| *style)
+                            {
+                                ids.casting_styles.push(style);
+                            }
+                        }
                         CharacterChoiceKind::Subclass => {
                             ids.study_interests.push(option_id.clone());
                         }
@@ -1524,6 +1924,9 @@ impl App {
     /// Turns accepted creation events into compact narrative progress notes.
     fn creation_event_line(event: &CreationEvent) -> Option<&'static str> {
         match event {
+            CreationEvent::ConfiguredOptionSelected { .. } => Some("A choice is recorded."),
+            CreationEvent::ConfiguredOptionRemoved { .. } => Some("A choice is reconsidered."),
+            CreationEvent::ConfiguredStepChanged { .. } => None,
             CreationEvent::PronounsSet { .. } => Some("Your identity is clear."),
             CreationEvent::BackgroundChosen { .. } => Some("You choose where your story began."),
             CreationEvent::TraitAdded { .. } => Some("A trait takes shape."),
@@ -1561,6 +1964,7 @@ impl App {
             | CreationEvent::NameSet { .. }
             | CreationEvent::NameCleared => None,
             CreationEvent::StageAdvanced { stage } => match stage {
+                CreationStage::Configured => None,
                 CreationStage::Background => Some("The first choices are waiting."),
                 CreationStage::Traits => Some("Now choose the traits you carry with you."),
                 CreationStage::CastingStyle => Some("Find your approach to magic."),
@@ -1586,8 +1990,15 @@ impl App {
     #[allow(clippy::needless_pass_by_value)]
     fn dispatch_creation(&mut self, command: CreationCommand) -> bool {
         let catalog = self.creation_catalog_ids();
-        let events =
-            handle_creation_command_with_catalog(&self.creation, &command, catalog.as_core());
+        let events = handle_creation_command_with_catalog(
+            &self.creation,
+            &command,
+            catalog.as_core(
+                self.campaign
+                    .as_ref()
+                    .map(|campaign| &campaign.ruleset.catalog),
+            ),
+        );
         self.record_creation_rolls(&events);
         self.creation_message = events.iter().find_map(|event| match event {
             CreationEvent::CreationRejected { reason } => Some(reason.clone()),
@@ -1617,11 +2028,22 @@ impl App {
     fn advance_creation(&mut self) {
         if self.dispatch_creation(CreationCommand::AdvanceStage) {
             self.creation_selected = 0;
-            self.creation_details_open = false;
-            if creation_stage_uses_actions(self.creation.stage) {
+            if self.creation_step_uses_actions() {
                 self.select_focus(Focus::Actions);
             }
         }
+    }
+
+    fn creation_step_uses_actions(&self) -> bool {
+        if self.creation.stage == CreationStage::Configured {
+            return self.configured_creation_step().is_some_and(|step| {
+                matches!(
+                    step.kind,
+                    CreationStepKind::Category(_) | CreationStepKind::AbilityScores
+                )
+            });
+        }
+        creation_stage_uses_actions(self.creation.stage)
     }
 
     /// Generates a stable three-wand trial only when the saved draft has none.
@@ -1632,13 +2054,10 @@ impl App {
         if !self.creation.wand_candidates.is_empty() {
             return;
         }
-        let options = self.options_for_shop(
-            &self
-                .campaign
-                .as_ref()
-                .map_or_else(Vec::new, |campaign| campaign.creation.wands.clone()),
-            CreationShopKind::Wand,
-        );
+        // Resolve the visible options through the same campaign/ruleset path as
+        // the wand screen. Campaigns may intentionally leave this section empty
+        // when their selected ruleset owns the wand definitions.
+        let options = self.creation_options();
         let count = options.len().min(3);
         if count == 0 {
             return;
@@ -1654,7 +2073,12 @@ impl App {
     /// Applies Enter to the active creation control without duplicating core rules.
     #[allow(clippy::too_many_lines)]
     fn confirm_creation(&mut self) {
+        if self.creation.stage == CreationStage::Configured {
+            self.confirm_configured_creation();
+            return;
+        }
         match self.creation.stage {
+            CreationStage::Configured => unreachable!("configured creation handled above"),
             CreationStage::Identity => {
                 let name_ok = self.dispatch_creation(CreationCommand::SetName {
                     name: self.creation.draft.name.clone(),
@@ -1679,15 +2103,9 @@ impl App {
                 let Some(option) = options.get(self.creation_selected).cloned() else {
                     return;
                 };
-                let background_count = self
-                    .campaign
-                    .as_ref()
-                    .map_or(0, |campaign| campaign.creation.backgrounds.len());
-                if self.creation_selected < background_count
-                    && self.dispatch_creation(CreationCommand::ChooseBackground {
-                        background: option.id,
-                    })
-                {
+                if self.dispatch_creation(CreationCommand::ChooseBackground {
+                    background: option.id,
+                }) {
                     self.advance_creation();
                 }
             }
@@ -1729,10 +2147,12 @@ impl App {
                 }
             }
             CreationStage::MarketArrival => {
-                if let Some(option) = self.creation_options().get(self.creation_selected).cloned() {
-                    self.dispatch_creation(CreationCommand::ChooseAffiliation {
-                        affiliation: option.id,
-                    });
+                if let Some(option) = self.creation_options().get(self.creation_selected).cloned()
+                    && self.dispatch_creation(CreationCommand::ChooseAffiliation {
+                        affiliation: option.id.clone(),
+                    })
+                {
+                    self.apply_house_theme(&option.id);
                     self.advance_creation();
                 }
             }
@@ -1837,6 +2257,142 @@ impl App {
         }
     }
 
+    fn confirm_configured_creation(&mut self) {
+        let Some(step) = self.configured_creation_step().cloned() else {
+            self.creation_message = Some("The configured creation step is missing.".to_owned());
+            return;
+        };
+        match step.kind {
+            CreationStepKind::Category(category_id) => {
+                let Some(option) = self.creation_options().get(self.creation_selected).cloned()
+                else {
+                    return;
+                };
+                let selected = self
+                    .creation
+                    .draft
+                    .selections
+                    .get(&category_id)
+                    .is_some_and(|selected| selected.contains(&option.id));
+                let command = if selected {
+                    CreationCommand::RemoveConfiguredOption {
+                        category: category_id.clone(),
+                        option: option.id.clone(),
+                    }
+                } else {
+                    CreationCommand::ChooseConfiguredOption {
+                        category: category_id.clone(),
+                        option: option.id.clone(),
+                    }
+                };
+                if !self.dispatch_creation(command) {
+                    return;
+                }
+                let Some((category_kind, category_maximum)) =
+                    self.campaign.as_ref().and_then(|campaign| {
+                        campaign
+                            .ruleset
+                            .catalog
+                            .creation_categories
+                            .iter()
+                            .find(|category| category.id == category_id)
+                            .map(|category| (category.kind.clone(), category.maximum))
+                    })
+                else {
+                    return;
+                };
+                if category_kind == CharacterChoiceKind::House && !selected {
+                    self.apply_house_theme(&option.id);
+                }
+                let count = self
+                    .creation
+                    .draft
+                    .selections
+                    .get(&category_id)
+                    .map_or(0, Vec::len);
+                if !selected && count == usize::from(category_maximum) {
+                    self.advance_creation();
+                }
+            }
+            CreationStepKind::Identity => {
+                let name_ok = self.dispatch_creation(CreationCommand::SetName {
+                    name: self.creation.draft.name.clone(),
+                });
+                let name_message = self.creation_message.clone();
+                let pronouns = ["he/him", "she/her", "they/them"][self.pronoun_selected];
+                let pronouns_ok = self.dispatch_creation(CreationCommand::SetPronouns {
+                    pronouns: pronouns.to_owned(),
+                });
+                if !name_ok {
+                    self.creation_message = name_message;
+                } else if pronouns_ok {
+                    self.advance_creation();
+                }
+            }
+            CreationStepKind::AbilityScores => self.confirm_ability_scores(),
+            CreationStepKind::Review => self.confirm_configured_character(),
+        }
+    }
+
+    fn confirm_configured_character(&mut self) {
+        if !self.dispatch_creation(CreationCommand::ConfirmCharacter)
+            || self.creation.stage != CreationStage::Complete
+        {
+            return;
+        }
+        let opening_scene = self.engine.state().active_scene.clone();
+        let Some(campaign) = self.campaign.as_ref() else {
+            self.creation_message = Some("The character ruleset could not be resolved.".to_owned());
+            return;
+        };
+        let outcome = match complete_configured_character(
+            &self.creation,
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+            &campaign.ruleset.catalog,
+            &campaign.ruleset.manifest.capabilities,
+            opening_scene,
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                self.creation_message = Some(error.to_string());
+                return;
+            }
+        };
+        let character = outcome.character;
+        let events = self.engine.dispatch(GameCommand::InstallCharacter {
+            character: Box::new(character.clone()),
+        });
+        if events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        {
+            self.creation_message =
+                Some("The character could not enter the game state.".to_owned());
+            return;
+        }
+        let aggregate_events = self
+            .engine
+            .dispatch(GameCommand::InstallCharacterAggregate {
+                character: Box::new(outcome.aggregate),
+            });
+        if aggregate_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        {
+            self.creation_message =
+                Some("The generic character aggregate could not be installed.".to_owned());
+            return;
+        }
+        self.character = Some(character);
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(error.to_string());
+        } else {
+            self.screen = Screen::Story;
+            self.select_focus(Focus::Story);
+        }
+    }
+
     /// Resolves the currently highlighted visible story choice through the core engine.
     fn confirm_story_choice(&mut self) {
         if self.engine.state().combat.is_some() {
@@ -1904,7 +2460,7 @@ impl App {
 
     /// Returns the number of controls in the current creation action list.
     fn creation_action_count(&self) -> usize {
-        if self.creation.stage == CreationStage::AbilityScores {
+        if self.creation_step_is(CreationStepKind::AbilityScores) {
             if self.creation.draft.ability_generation.is_none() {
                 2
             } else if self.creation.draft.ability_scores.is_some() {
@@ -2179,7 +2735,7 @@ mod tests {
         assert!(
             options
                 .iter()
-                .all(|option| option.id.as_str().starts_with("academy.wand."))
+                .all(|option| option.id.as_str().starts_with("ww.wand."))
         );
     }
 
@@ -2213,15 +2769,36 @@ mod tests {
         assert!(
             app.creation_options()
                 .iter()
-                .all(|option| option.id.as_str().contains("background"))
+                .all(|option| option.id.as_str().starts_with("ww.background."))
         );
 
         app.creation.stage = storyforge_core::CreationStage::Traits;
         assert!(
             app.creation_options()
                 .iter()
-                .all(|option| option.id.as_str().contains("trait"))
+                .all(|option| option.id.as_str().starts_with("ww.feat."))
         );
+    }
+
+    #[test]
+    fn selecting_a_ruleset_house_updates_the_palette() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        app.creation.stage = storyforge_core::CreationStage::MarketArrival;
+        app.creation_selected = 0;
+
+        app.confirm_creation();
+
+        assert_eq!(
+            app.creation
+                .draft
+                .affiliation
+                .as_ref()
+                .map(ToString::to_string),
+            Some("ww.house.gryffindor".to_owned())
+        );
+        assert_eq!(app.theme_id, ThemeId::Lion);
     }
 
     #[test]
@@ -2236,6 +2813,29 @@ mod tests {
             storyforge_core::CreationStage::Background
         );
         assert_eq!(app.focus, Focus::Actions);
+    }
+
+    #[test]
+    fn campaign_menu_discovers_and_loads_the_demo_campaign() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let campaigns = manifest_dir.join("../../campaigns");
+        let mut app = App::campaign_menu(&campaigns).expect("campaign menu should load");
+
+        assert_eq!(app.screen, Screen::StartMenu);
+        assert_eq!(app.campaign_choices.len(), 1);
+        assert_eq!(app.campaign_choices[0].title, "The Ashen Academy");
+        assert!(app.campaign_choices[0].error.is_none());
+
+        app.update(crate::action::UiAction::Confirm);
+        app.update(crate::action::UiAction::Confirm);
+
+        assert_eq!(app.screen, Screen::Creation);
+        assert_eq!(
+            app.campaign
+                .as_ref()
+                .map(|campaign| campaign.manifest.id.as_str()),
+            Some("academy-demo")
+        );
     }
 
     #[test]
@@ -2516,6 +3116,10 @@ mod tests {
     fn next_theme_should_cycle_theme_id_and_refresh_theme() {
         let mut app = App::default();
 
+        assert_eq!(app.theme_id, ThemeId::Neutral);
+        assert_eq!(app.theme.background, Theme::default().background);
+
+        app.update(crate::action::UiAction::NextTheme);
         assert_eq!(app.theme_id, ThemeId::Lion);
         assert_eq!(app.theme.background, Theme::lion().background);
 

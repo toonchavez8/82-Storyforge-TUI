@@ -79,8 +79,14 @@ pub enum CharacterChoiceKind {
     Wand,
     /// Familiar or companion selection.
     Familiar,
+    /// Starting equipment or equipment-package selection.
+    Equipment,
     /// Feat selection.
     Feat,
+    /// Skill proficiency selected during character creation.
+    Skill,
+    /// Spell learned during character creation.
+    Spell,
     /// Alignment selection.
     Alignment,
     /// Ruleset-defined category with no shared special behavior.
@@ -102,6 +108,33 @@ pub struct CreationCategoryDefinition {
     pub maximum: u8,
     /// Options that belong to this category.
     pub options: Vec<ContentId>,
+}
+
+/// One ordered screen in a ruleset-configured character-creation flow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreationStepDefinition {
+    /// Stable step identifier.
+    pub id: ContentId,
+    /// Heading shown while this step is active.
+    pub title: String,
+    /// Player-facing instructions for completing the step.
+    #[serde(default)]
+    pub description: String,
+    /// Behavior supplied by this step.
+    pub kind: CreationStepKind,
+}
+
+/// Shared behaviors available to an ordered creation step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreationStepKind {
+    /// Select options from the referenced ruleset category.
+    Category(ContentId),
+    /// Enter the character's name and pronouns.
+    Identity,
+    /// Generate and assign the six ability scores.
+    AbilityScores,
+    /// Review and confirm the completed character.
+    Review,
 }
 
 /// A numeric expression evaluated from character state.
@@ -211,6 +244,13 @@ pub enum AtomicEffect {
         /// Maximum uses or points.
         maximum: RuleFormula,
     },
+    /// Grant spell slots at one spell level.
+    GrantSpellSlots {
+        /// Spell level, starting at one.
+        level: u8,
+        /// Maximum slots at this character level.
+        maximum: RuleFormula,
+    },
     /// Set the class hit die.
     SetHitDie {
         /// Number of die sides.
@@ -234,6 +274,38 @@ pub enum AtomicEffect {
         /// Maximum choices.
         maximum: u8,
     },
+    /// Add one spell to the character's known-spell list.
+    LearnSpell(ContentId),
+}
+
+/// Structured player-facing material attached to a character option.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OptionDetailBlock {
+    /// One or more prose paragraphs, optionally grouped under a heading.
+    Prose {
+        /// Optional local heading.
+        #[serde(default)]
+        title: Option<String>,
+        /// Paragraphs rendered in source order.
+        paragraphs: Vec<String>,
+    },
+    /// A compact labeled rules callout.
+    Callout {
+        /// Callout heading.
+        title: String,
+        /// Callout body.
+        body: String,
+    },
+    /// A rectangular table whose rows must match the configured columns.
+    Table {
+        /// Optional table heading.
+        #[serde(default)]
+        title: Option<String>,
+        /// Column headings.
+        columns: Vec<String>,
+        /// Cells for each row, in column order.
+        rows: Vec<Vec<String>>,
+    },
 }
 
 /// A reusable atomic feature composed from declarative effects.
@@ -251,6 +323,21 @@ pub struct FeatureDefinition {
     /// Effects applied when the feature is active.
     #[serde(default)]
     pub effects: Vec<AtomicEffect>,
+}
+
+/// One spell or magical technique supplied by a ruleset pack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellDefinition {
+    /// Stable spell identifier.
+    pub id: ContentId,
+    /// Display name.
+    pub title: String,
+    /// Spell level, where zero represents a cantrip.
+    pub level: u8,
+    /// School or tradition used by the ruleset.
+    pub school: String,
+    /// Player-facing rules summary.
+    pub description: String,
 }
 
 /// A class progression entry used by generic characters.
@@ -296,6 +383,9 @@ pub struct CharacterOptionDefinition {
     pub title: String,
     /// Rules and narrative summary.
     pub description: String,
+    /// Long-form prose, callouts, and tables rendered in the details panel.
+    #[serde(default)]
+    pub details: Vec<OptionDetailBlock>,
     /// Requirements that must all be met.
     #[serde(default)]
     pub prerequisites: Vec<RulePredicate>,
@@ -335,6 +425,9 @@ pub struct RulesetCatalog {
     /// Creation categories.
     #[serde(default)]
     pub creation_categories: Vec<CreationCategoryDefinition>,
+    /// Ordered character-creation screens. Empty means a legacy host flow.
+    #[serde(default)]
+    pub creation_steps: Vec<CreationStepDefinition>,
     /// Selectable character options.
     #[serde(default)]
     pub options: Vec<CharacterOptionDefinition>,
@@ -344,6 +437,9 @@ pub struct RulesetCatalog {
     /// Ruleset-specific resources.
     #[serde(default)]
     pub resources: Vec<ResourceDefinition>,
+    /// Spells and magical techniques available to the ruleset.
+    #[serde(default)]
+    pub spells: Vec<SpellDefinition>,
     /// Named values used by formulas and generic character sheets.
     #[serde(default)]
     pub derived: Vec<DerivedDefinition>,

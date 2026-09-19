@@ -1,0 +1,21 @@
+(
+    schema_version: 1,
+    id: "storyforge.wands-wizards",
+    name: "Wands & Wizards",
+    version: "1.4-storyforge.1",
+    edition: WandsAndWizards,
+    extends: Some("storyforge.dnd5e-2014-srd"),
+    capabilities: (multiclass: false, maximum_level: 20, maximum_spell_level: 9),
+    terminology: {
+        "species": "House",
+        "heritage": "Blood",
+        "class": "Casting Style",
+        "subclass": "School of Magic",
+        "background": "Background",
+        "focus": "Wand",
+        "companion": "Familiar",
+        "game_master": "Headmaster",
+    },
+    files: (catalog: "catalog.ron", sheet: "sheet.ron"),
+    source_reference: Some("Wands & Wizards v1.4 reference; user-owned source is not loaded at runtime"),
+)

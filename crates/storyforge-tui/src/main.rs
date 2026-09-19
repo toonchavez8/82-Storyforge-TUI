@@ -125,7 +125,7 @@ fn main() -> Result<()> {
         Some(Command::Headless { pack, route, seed }) => run_headless(&pack, route, seed),
         Some(Command::Doctor { pack }) => doctor_pack(&pack),
         Some(Command::Character { command }) => run_character_command(command),
-        None => play_pack(Path::new("campaigns/academy-demo")),
+        None => play_campaign_menu(Path::new("campaigns")),
     }
 }
 
@@ -232,6 +232,13 @@ fn validate_ruleset_pack(path: &Path, strict: bool) -> Result<()> {
 /// Loads and plays one campaign through the standard terminal lifecycle.
 fn play_pack(pack: &Path) -> Result<()> {
     let app = App::load_pack(pack)?;
+    ratatui::run(|terminal| app.run(terminal))?;
+    Ok(())
+}
+
+/// Opens the campaign loader when no explicit pack was supplied.
+fn play_campaign_menu(root: &Path) -> Result<()> {
+    let app = App::campaign_menu(root)?;
     ratatui::run(|terminal| app.run(terminal))?;
     Ok(())
 }

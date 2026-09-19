@@ -94,4 +94,3 @@ cargo run -p storyforge-tui -- validate --pack campaigns/academy-demo --strict
 cargo run -p storyforge-tui -- validate-ruleset --ruleset rulesets/wands-wizards --strict
 cargo run -p storyforge-tui -- doctor --pack campaigns/academy-demo
 ```
-iu

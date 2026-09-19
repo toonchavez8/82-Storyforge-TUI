@@ -1,10 +1,10 @@
 (
- backgrounds: [(id: "academy.background.bookbinder", title: "Bookbinder's Child", description: "You grew up around repaired spines, careful margins, and stories with missing pages."), (id: "academy.background.river-runner", title: "River Runner", description: "You carried messages and small parcels between river towns."), (id: "academy.background.stagehand", title: "Theatre Stagehand", description: "You learned timing behind curtains and lantern light.")],
- traits: [(id: "academy.trait.curious", title: "Curious", description: "Questions pull at you until you follow them."), (id: "academy.trait.steadfast", title: "Steadfast", description: "You keep your word when plans become difficult."), (id: "academy.trait.witty", title: "Witty", description: "You find a sharp observation before most people have found the right tone."), (id: "academy.trait.cautious", title: "Cautious", description: "You prefer a clear exit and enough time to understand the risk.")],
- casting_styles: [(id: "academy.casting.willpower", title: "Willpower", description: "Magic shaped by conviction and force of personality."), (id: "academy.casting.technique", title: "Technique", description: "Magic built through discipline, practice, and careful attention."), (id: "academy.casting.intellect", title: "Intellect", description: "Magic approached through theory, research, and clear reasoning.")],
- study_interests: [(id: "academy.study.enchantment", title: "Enchantment", description: "Study how intention settles into objects, agreements, and attention."), (id: "academy.study.warding", title: "Warding", description: "Learn protective patterns for rooms, paths, and people."), (id: "academy.study.fieldcraft", title: "Fieldcraft", description: "Practice practical magic for travel, observation, and safety.")],
- affiliations: [(id: "academy.affiliation.library", title: "The Library Circle", description: "Archivists, tutors, and students who trade sound notes freely."), (id: "academy.affiliation.garden", title: "The Garden Society", description: "Caretakers interested in living magic and local remedies.")],
+ backgrounds: [],
+ traits: [],
+ casting_styles: [],
+ study_interests: [],
+ affiliations: [],
  equipment_packages: [(id: "academy.equipment.standard", title: "Standard Kit", description: "A uniform, notebook, travel cloak, and durable satchel."), (id: "academy.equipment.second-hand", title: "Second-hand Kit", description: "Well-kept supplies with useful repairs and annotations.")],
- companions: [(id: "academy.companion.ash-owl", title: "Ash Owl", description: "A watchful grey owl that prefers high shelves."), (id: "academy.companion.ink-cat", title: "Ink Cat", description: "A black cat with blue-black paws and an interest in pens."), (id: "academy.companion.rain-toad", title: "Rain Toad", description: "A calm toad that notices changes in the air.")],
- wands: [(id: "academy.wand.rowan-thread", title: "Rowan & Silver Thread", description: "Quick to answer a clear purpose and deliberate gestures."), (id: "academy.wand.hazel-scale", title: "Hazel & River Scale", description: "Steady and patient, suited to careful adjustments."), (id: "academy.wand.ash-glass", title: "Ash & Sea Glass", description: "Responsive to subtle changes in intention."), (id: "academy.wand.willow-feather", title: "Willow & Swan Feather", description: "Flexible and quiet, it favors listening and protection.")],
+ companions: [],
+ wands: [],
 )

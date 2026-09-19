@@ -29,8 +29,9 @@ pub use combat::{CombatAction, CombatActor, CombatOutcome, CombatState, CombatTa
 pub use command::{GameCommand, SceneChoiceSelection};
 pub use creation::{
     AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,
-    CreationCatalog, CreationCommand, CreationEngine, CreationEvent, CreationOutcome,
-    CreationStage, apply_creation_events, complete_character, handle_creation_command,
+    ConfiguredCreationOutcome, CreationCatalog, CreationCommand, CreationEngine, CreationEvent,
+    CreationOutcome, CreationStage, apply_creation_events, complete_character,
+    complete_configured_character, configured_creation_problems, handle_creation_command,
     handle_creation_command_with_catalog,
 };
 pub use dice::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, RolledDie, roll_dice};
@@ -38,10 +39,10 @@ pub use engine::{GameEngine, apply_events, handle_command, scene_condition_match
 pub use id::{ContentId, IdError};
 pub use rules::{
     AbilityDefinition, AtomicEffect, CharacterChoiceKind, CharacterOptionDefinition,
-    CharacterSheetDefinition, ClassDefinition, CreationCategoryDefinition, DerivedDefinition,
-    FeatureDefinition, ProficiencyDomain, ResourceDefinition, RuleFormula, RulePredicate,
-    RuleValue, RulesEdition, RulesetCapabilities, RulesetCatalog, SheetFieldDefinition,
-    SheetFieldKind, SheetSectionDefinition, SkillDefinition,
+    CharacterSheetDefinition, ClassDefinition, CreationCategoryDefinition, CreationStepDefinition,
+    CreationStepKind, DerivedDefinition, FeatureDefinition, OptionDetailBlock, ProficiencyDomain,
+    ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition, RulesetCapabilities,
+    RulesetCatalog, SheetFieldDefinition, SheetFieldKind, SheetSectionDefinition, SkillDefinition,
 };
 pub use state::{
     AbilityCheckDefinition, CheckResult, GameEvent, GameState, SceneCondition, SceneEffect,

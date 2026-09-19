@@ -206,6 +206,11 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "character option",
         &mut diagnostics,
     );
+    unique_ids(
+        ruleset.catalog.creation_steps.iter().map(|step| &step.id),
+        "creation step",
+        &mut diagnostics,
+    );
     let feature_ids = unique_ids(
         ruleset.catalog.features.iter().map(|feature| &feature.id),
         "feature",
@@ -228,6 +233,11 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
     let derived_ids = unique_ids(
         ruleset.catalog.derived.iter().map(|derived| &derived.id),
         "derived value",
+        &mut diagnostics,
+    );
+    let spell_ids = unique_ids(
+        ruleset.catalog.spells.iter().map(|spell| &spell.id),
+        "spell",
         &mut diagnostics,
     );
     for class in &ruleset.catalog.classes {
@@ -279,6 +289,22 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         }
     }
 
+    for step in &ruleset.catalog.creation_steps {
+        if let storyforge_core::CreationStepKind::Category(category) = &step.kind
+            && !category_ids.contains(category.as_str())
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-step-category",
+                message: format!(
+                    "creation step `{}` references missing category `{category}`",
+                    step.id
+                ),
+                path: None,
+            });
+        }
+    }
+
     for option in &ruleset.catalog.options {
         if !category_ids.contains(option.category.as_str()) {
             diagnostics.push(Diagnostic {
@@ -315,9 +341,36 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &feature_ids,
             &resource_ids,
             &skill_ids,
+            &spell_ids,
             &derived_ids,
             &mut diagnostics,
         );
+        for detail in &option.details {
+            if let storyforge_core::OptionDetailBlock::Table { columns, rows, .. } = detail {
+                if columns.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-detail-table",
+                        message: format!(
+                            "option `{}` has a detail table without columns",
+                            option.id
+                        ),
+                        path: None,
+                    });
+                }
+                if rows.iter().any(|row| row.len() != columns.len()) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-detail-table-row",
+                        message: format!(
+                            "option `{}` has a detail table row with the wrong cell count",
+                            option.id
+                        ),
+                        path: None,
+                    });
+                }
+            }
+        }
     }
     for feature in &ruleset.catalog.features {
         validate_predicates(
@@ -334,6 +387,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &feature_ids,
             &resource_ids,
             &skill_ids,
+            &spell_ids,
             &derived_ids,
             &mut diagnostics,
         );
@@ -467,6 +521,7 @@ fn validate_effects(
     features: &BTreeSet<&str>,
     resources: &BTreeSet<&str>,
     skills: &BTreeSet<&str>,
+    spells: &BTreeSet<&str>,
     derived: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -487,6 +542,17 @@ fn validate_effects(
                 }
                 validate_formula(maximum, abilities, &BTreeSet::new(), derived, diagnostics);
             }
+            AtomicEffect::GrantSpellSlots { level, maximum } => {
+                if *level == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-spell-slot-level",
+                        message: "spell-slot grants must target level one or higher".to_owned(),
+                        path: None,
+                    });
+                }
+                validate_formula(maximum, abilities, &BTreeSet::new(), derived, diagnostics);
+            }
             AtomicEffect::GrantChoice { category, .. }
                 if !categories.contains(category.as_str()) =>
             {
@@ -497,6 +563,9 @@ fn validate_effects(
                     && !skills.contains(id.as_str()) =>
             {
                 missing_reference("skill proficiency", id, diagnostics);
+            }
+            AtomicEffect::LearnSpell(spell) if !spells.contains(spell.as_str()) => {
+                missing_reference("effect spell", spell, diagnostics);
             }
             AtomicEffect::AddModifier { value, .. } => {
                 validate_formula(value, abilities, &BTreeSet::new(), derived, diagnostics);
@@ -512,7 +581,8 @@ fn validate_effects(
             | AtomicEffect::GrantFeature(_)
             | AtomicEffect::GrantChoice { .. }
             | AtomicEffect::SetCastingAbility(_)
-            | AtomicEffect::SetHitDie { .. } => {}
+            | AtomicEffect::SetHitDie { .. }
+            | AtomicEffect::LearnSpell(_) => {}
         }
     }
 }

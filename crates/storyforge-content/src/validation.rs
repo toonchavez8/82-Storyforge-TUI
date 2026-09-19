@@ -85,6 +85,22 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 .companions
                 .iter()
                 .map(|option| option.id.as_str())
+                .chain(
+                    campaign
+                        .ruleset
+                        .catalog
+                        .creation_categories
+                        .iter()
+                        .filter(|category| {
+                            category.kind == storyforge_core::CharacterChoiceKind::Familiar
+                        })
+                        .flat_map(|category| {
+                            category
+                                .options
+                                .iter()
+                                .map(storyforge_core::ContentId::as_str)
+                        }),
+                )
                 .collect::<BTreeSet<_>>(),
         ),
         (
@@ -94,6 +110,22 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 .wands
                 .iter()
                 .map(|option| option.id.as_str())
+                .chain(
+                    campaign
+                        .ruleset
+                        .catalog
+                        .creation_categories
+                        .iter()
+                        .filter(|category| {
+                            category.kind == storyforge_core::CharacterChoiceKind::Wand
+                        })
+                        .flat_map(|category| {
+                            category
+                                .options
+                                .iter()
+                                .map(storyforge_core::ContentId::as_str)
+                        }),
+                )
                 .collect::<BTreeSet<_>>(),
         ),
     ];

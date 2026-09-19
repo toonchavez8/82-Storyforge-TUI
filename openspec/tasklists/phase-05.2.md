@@ -8,6 +8,7 @@
 - [x] Link campaign manifests to ruleset packs.
 - [x] Add initial 2014 SRD, 2024 SRD, and Wands & Wizards packs.
 - [x] Add pack and campaign integration tests.
+- [x] Allow campaigns to own a complete relative ruleset directory.
 
 Milestone 5.2.1 evidence: all three bundled profiles pass strict standalone
 validation; the academy campaign resolves and fingerprints its Wands & Wizards
@@ -35,12 +36,20 @@ under `legacy.*` categories with provenance.
 ## 5.2.4 Data-driven creation and sheets
 
 - [ ] Replace fixed creation stages with configured steps.
+- [x] Let configured pack categories supply the bundled creation choices while
+  the fixed-stage migration remains active.
 - [x] Render dynamic character-sheet sections.
 - [x] Add validated RON character import/export.
+- [x] Add startup campaign discovery and selection before character creation.
+- [x] Stream transparent animated start-menu artwork through the terminal image
+  protocol.
 
 ## 5.2.5 Complete baseline adapters
 
 - [ ] Complete the redistributable 2014 SRD profile.
 - [ ] Complete the redistributable 2024 SRD profile.
+- [x] Add the first Wands & Wizards vertical slice with four houses, four
+  backgrounds, four wands, four familiars, four feat choices, four schools,
+  three casting styles, core skills, resources, and spell entries.
 - [ ] Complete the Wands & Wizards profile.
 - [ ] Add end-to-end creation and sheet fixtures for all profiles.

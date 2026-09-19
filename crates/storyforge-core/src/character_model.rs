@@ -435,9 +435,32 @@ impl CharacterAggregate {
             .flat_map(|values| values.iter())
             .cloned()
             .collect::<BTreeSet<_>>();
+        let legacy_option_ids = character
+            .traits
+            .iter()
+            .cloned()
+            .chain(
+                [
+                    &character.background,
+                    &character.study_interest,
+                    &character.affiliation,
+                    &character.wand,
+                    &character.companion,
+                ]
+                .into_iter()
+                .cloned(),
+            )
+            .collect::<BTreeSet<_>>();
         for option in &catalog.options {
-            if selected.contains(&option.id) {
+            if selected.contains(&option.id) || legacy_option_ids.contains(&option.id) {
                 apply_option(&mut aggregate, option, catalog)?;
+                if legacy_option_ids.contains(&option.id) {
+                    aggregate
+                        .selections
+                        .entry(option.category.clone())
+                        .or_default()
+                        .push(option.id.clone());
+                }
             }
         }
         let casting_title = match character.casting_style {
@@ -653,6 +676,16 @@ fn apply_effects(
                     },
                 );
             }
+            AtomicEffect::GrantSpellSlots { level, maximum } => {
+                let value = evaluate_formula(maximum, character, catalog)?;
+                character.spellcasting.slots.insert(
+                    *level,
+                    CharacterResource {
+                        current: value,
+                        maximum: value,
+                    },
+                );
+            }
             AtomicEffect::SetHitDie { sides } => {
                 character.extensions.insert(
                     "core.hit_die".to_owned(),
@@ -689,6 +722,11 @@ fn apply_effects(
                         RuleValue::Integer(i32::from(*maximum)),
                     ]),
                 );
+            }
+            AtomicEffect::LearnSpell(spell) => {
+                if !character.spellcasting.known_spells.contains(spell) {
+                    character.spellcasting.known_spells.push(spell.clone());
+                }
             }
         }
     }
@@ -1132,6 +1170,7 @@ mod tests {
             category: id("category.class"),
             title: "Arcane".to_owned(),
             description: String::new(),
+            details: Vec::new(),
             prerequisites: Vec::new(),
             effects: vec![
                 AtomicEffect::SetCastingAbility(id("core.ability.dexterity")),
@@ -1237,6 +1276,7 @@ mod tests {
                 category: category_id.clone(),
                 title: "Scholar".to_owned(),
                 description: String::new(),
+                details: Vec::new(),
                 prerequisites: Vec::new(),
                 effects: Vec::new(),
                 features: Vec::new(),

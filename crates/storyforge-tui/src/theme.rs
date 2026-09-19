@@ -7,6 +7,8 @@ use ratatui::style::Color;
 /// display whatever names they want in their own content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeId {
+    /// Neutral palette used before a house is selected.
+    Neutral,
     /// Deep red and gold.
     Lion,
 
@@ -25,6 +27,7 @@ impl ThemeId {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Neutral => "Neutral",
             Self::Lion => "Lion",
             Self::Raven => "Raven",
             Self::Badger => "Badger",
@@ -39,7 +42,7 @@ impl ThemeId {
             Self::Lion => Self::Raven,
             Self::Raven => Self::Badger,
             Self::Badger => Self::Serpent,
-            Self::Serpent => Self::Lion,
+            Self::Neutral | Self::Serpent => Self::Lion,
         }
     }
 }
@@ -71,6 +74,7 @@ impl Theme {
     #[must_use]
     pub fn for_id(id: ThemeId) -> Self {
         match id {
+            ThemeId::Neutral => Self::default(),
             ThemeId::Lion => Self::lion(),
             ThemeId::Raven => Self::raven(),
             ThemeId::Badger => Self::badger(),
@@ -233,6 +237,7 @@ mod tests {
 
     #[test]
     fn theme_id_should_cycle_through_houses() {
+        assert_eq!(ThemeId::Neutral.next(), ThemeId::Lion);
         assert_eq!(ThemeId::Lion.next(), ThemeId::Raven);
         assert_eq!(ThemeId::Raven.next(), ThemeId::Badger);
         assert_eq!(ThemeId::Badger.next(), ThemeId::Serpent);
@@ -241,6 +246,7 @@ mod tests {
 
     #[test]
     fn theme_id_name_should_match_the_house() {
+        assert_eq!(ThemeId::Neutral.name(), "Neutral");
         assert_eq!(ThemeId::Lion.name(), "Lion");
         assert_eq!(ThemeId::Raven.name(), "Raven");
         assert_eq!(ThemeId::Badger.name(), "Badger");

@@ -19,9 +19,10 @@
             description: "Open perches and quiet cages line the warm back room.",
             kind: Companion,
             inventory: [
-                "academy.companion.ash-owl",
-                "academy.companion.ink-cat",
-                "academy.companion.rain-toad",
+                "ww.familiar.owl",
+                "ww.familiar.cat",
+                "ww.familiar.toad",
+                "ww.familiar.rat",
             ],
         ),
         (
@@ -30,10 +31,10 @@
             description: "Long drawers cover every wall, each marked with wood, core, and temperament.",
             kind: Wand,
             inventory: [
-                "academy.wand.rowan-thread",
-                "academy.wand.hazel-scale",
-                "academy.wand.ash-glass",
-                "academy.wand.willow-feather",
+                "ww.wand.pine-unicorn",
+                "ww.wand.red-oak-dragon",
+                "ww.wand.sycamore-phoenix",
+                "ww.wand.beech-unicorn",
             ],
         ),
     ],

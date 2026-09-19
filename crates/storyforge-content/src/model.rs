@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use storyforge_core::{
-    AbilityCheckDefinition, ContentId, DuelSetup, SceneCondition, SceneEffect, ScheduleHookSetup,
-    TravelEventSetup,
+    AbilityCheckDefinition, ContentId, DuelSetup, OptionDetailBlock, SceneCondition, SceneEffect,
+    ScheduleHookSetup, TravelEventSetup,
 };
 
 /// Basic information that describes a campaign.
@@ -163,6 +163,9 @@ pub struct CreationOptionDefinition {
     pub title: String,
     /// Detail text rendered in the optional information drawer.
     pub description: String,
+    /// Optional long-form prose, callouts, and tables.
+    #[serde(default)]
+    pub details: Vec<OptionDetailBlock>,
 }
 
 /// Campaign-owned world map, routes, and clock hooks.

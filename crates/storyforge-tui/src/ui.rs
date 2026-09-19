@@ -1,22 +1,36 @@
-use std::fmt::Write as _;
+use std::{
+    fmt::Write as _,
+    io::Cursor,
+    time::{Duration, Instant},
+};
+
+use image::{AnimationDecoder, DynamicImage, Frames, RgbaImage, codecs::gif::GifDecoder};
 
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::Style,
+    symbols,
     text::{Line, Span, Text},
-    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
+    widgets::{
+        Block, BorderType, Borders, Cell, LineGauge, List, ListItem, ListState, Paragraph, Row,
+        Scrollbar, ScrollbarOrientation, ScrollbarState, Table, Wrap,
+    },
 };
+use ratatui_image::{Resize, StatefulImage, picker::Picker, protocol::StatefulProtocol};
+
+use tui_checkbox::Checkbox;
 
 use storyforge_core::{
     Ability, AbilityScores, CharacterAggregate, CharacterSheetDefinition, CombatAction,
-    CombatActor, CombatOutcome, CombatTarget, CreationStage, DerivedCharacter, GameEvent,
-    SheetFieldDefinition, SheetFieldKind, derive_character,
+    CombatActor, CombatOutcome, CombatTarget, CreationStage, CreationStepKind, DerivedCharacter,
+    GameEvent, OptionDetailBlock, ProficiencyDomain, SheetFieldDefinition, SheetFieldKind,
+    derive_character,
 };
 
 // file imports using crate
 use crate::{
-    app::{App, Focus, Screen},
+    app::{App, Focus, Screen, StartMenuPage},
     layout::{LayoutMode, mode_for},
     theme::Theme,
 };
@@ -26,12 +40,72 @@ const BAR_HEIGHT: u16 = 3;
 /// Minimum height left for the body after the header and footer are drawn.
 const MIN_BODY_HEIGHT: u16 = 10;
 
-/// Draws one complete frame from the current application state.
-///
-/// This function is pure: it reads from `app` and uses ratatui layout math, but
-/// it never performs I/O or introduces random values. That makes it safe to
-/// render into a `TestBackend` for snapshot tests later.
-pub fn render(frame: &mut Frame, app: &App) {
+/// Embedded animation rendered through the terminal's image protocol.
+const LOGO_GIF: &[u8] = include_bytes!("../../../openspec/Logo.gif");
+
+/// Streaming animation state for the start-menu logo.
+pub(crate) struct StartMenuLogo {
+    picker: Picker,
+    frames: Frames<'static>,
+    protocol: StatefulProtocol,
+    next_frame_at: Instant,
+}
+
+impl StartMenuLogo {
+    fn new(picker: Picker) -> Option<Self> {
+        let mut frames = logo_frames()?;
+        let (source, delay) = next_logo_frame(&mut frames)?;
+        let protocol = picker.new_resize_protocol(DynamicImage::ImageRgba8(source));
+        Some(Self {
+            picker,
+            frames,
+            protocol,
+            next_frame_at: Instant::now() + delay,
+        })
+    }
+
+    /// Advances the GIF when its next frame is due.
+    pub(crate) fn tick(&mut self, now: Instant) -> bool {
+        if now < self.next_frame_at {
+            return false;
+        }
+
+        let frame = next_logo_frame(&mut self.frames).or_else(|| {
+            self.frames = logo_frames()?;
+            next_logo_frame(&mut self.frames)
+        });
+        let Some((source, delay)) = frame else {
+            return false;
+        };
+
+        let background = self.protocol.background_color();
+        let protocol_type = self.protocol.protocol_type().clone();
+        self.protocol = StatefulProtocol::new(
+            DynamicImage::ImageRgba8(source),
+            self.picker.font_size(),
+            background,
+            protocol_type,
+        );
+        self.next_frame_at = now + delay;
+        true
+    }
+
+    /// Returns the time remaining before another frame can be displayed.
+    pub(crate) fn poll_timeout(&self, now: Instant) -> Duration {
+        self.next_frame_at.saturating_duration_since(now)
+    }
+
+    fn protocol_mut(&mut self) -> &mut StatefulProtocol {
+        &mut self.protocol
+    }
+}
+
+/// Draws a frame with an optional native-protocol start-menu logo overlay.
+pub(crate) fn render(frame: &mut Frame, app: &App, logo: Option<&mut StartMenuLogo>) {
+    if app.screen == Screen::StartMenu {
+        render_start_menu(frame, app, logo);
+        return;
+    }
     // Choose the layout mode from the live terminal size. Caching the mode or
     // any rectangles inside `App` would make them stale after a resize.
     match mode_for(frame.area()) {
@@ -62,6 +136,142 @@ fn render_size_warning(frame: &mut Frame, theme: Theme) {
         );
 
     frame.render_widget(paragraph, area);
+}
+
+/// Campaign loader and start menu shown before any campaign state is opened.
+fn render_start_menu(frame: &mut Frame, app: &App, logo: Option<&mut StartMenuLogo>) {
+    let theme = app.theme;
+    let [main_area, footer_area] =
+        Layout::vertical([Constraint::Min(12), Constraint::Length(3)]).areas(frame.area());
+    let main_block = Block::bordered().border_style(Style::default().fg(theme.accent));
+    let main_inner = main_block.inner(main_area);
+    frame.render_widget(main_block, main_area);
+    let [logo_area, menu_area] =
+        Layout::vertical([Constraint::Percentage(68), Constraint::Min(5)]).areas(main_inner);
+    let [_, logo_area, _] = Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Percentage(62),
+        Constraint::Fill(1),
+    ])
+    .areas(logo_area);
+    frame.render_widget(
+        Block::default().style(Style::default().bg(theme.background)),
+        logo_area,
+    );
+    if let Some(logo) = logo {
+        frame.render_stateful_widget(
+            StatefulImage::new().resize(Resize::Fit(None)),
+            logo_area,
+            logo.protocol_mut(),
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new("STORYFORGE\nTUI D&D TOOL")
+                .alignment(Alignment::Center)
+                .style(Style::default().fg(theme.text).bg(theme.background)),
+            logo_area,
+        );
+    }
+
+    let (items, selected) = match app.start_menu_page {
+        StartMenuPage::Home => (
+            vec![
+                "New campaign".to_owned(),
+                "Load campaign".to_owned(),
+                "Exit".to_owned(),
+            ],
+            app.start_menu_selected,
+        ),
+        StartMenuPage::Campaigns(_) => {
+            let items = if app.campaign_choices.is_empty() {
+                vec!["No campaigns found".to_owned()]
+            } else {
+                app.campaign_choices
+                    .iter()
+                    .map(|choice| {
+                        let status = choice.error.as_deref().map_or_else(
+                            || format!("ruleset: {}", choice.ruleset),
+                            |error| format!("unavailable: {error}"),
+                        );
+                        format!("{}  | {status}", choice.title)
+                    })
+                    .collect()
+            };
+            (items, app.campaign_selected)
+        }
+    };
+    let mut list_state = ListState::default();
+    list_state.select(Some(selected.min(items.len().saturating_sub(1))));
+    let items = items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let marker = if index == selected { "> " } else { "  " };
+            ListItem::new(
+                Line::from(format!("{marker}{item}"))
+                    .alignment(Alignment::Center)
+                    .style(if index == selected {
+                        Style::default().fg(theme.primary)
+                    } else {
+                        Style::default().fg(theme.text)
+                    }),
+            )
+        })
+        .collect::<Vec<_>>();
+    let list = List::new(items).highlight_style(Style::default().fg(theme.primary));
+    frame.render_stateful_widget(list, menu_area, &mut list_state);
+    let mut scrollbar_state =
+        ScrollbarState::new(app.campaign_choices.len().max(3)).position(selected);
+    frame.render_stateful_widget(
+        Scrollbar::default().orientation(ScrollbarOrientation::VerticalRight),
+        menu_area,
+        &mut scrollbar_state,
+    );
+
+    let hint = match app.start_menu_page {
+        StartMenuPage::Home => "[Up/Down]",
+        StartMenuPage::Campaigns(_) => "[Up/Down]  [Enter] Open  [Esc] Back",
+    };
+    let footer = Paragraph::new(app.creation_message.as_deref().unwrap_or(hint))
+        .alignment(Alignment::Center)
+        .style(Style::default().fg(if app.creation_message.is_some() {
+            theme.danger
+        } else {
+            theme.muted
+        }))
+        .block(Block::bordered().border_style(Style::default().fg(theme.accent)));
+    frame.render_widget(footer, footer_area);
+}
+
+/// Initializes the terminal image protocol and embedded GIF animation.
+pub(crate) fn start_menu_logo_protocol() -> Option<StartMenuLogo> {
+    let mut picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
+    picker.set_background_color::<image::Rgba<u8>>(None);
+    StartMenuLogo::new(picker)
+}
+
+fn logo_frames() -> Option<Frames<'static>> {
+    let decoder = GifDecoder::new(Cursor::new(LOGO_GIF)).ok()?;
+    Some(decoder.into_frames())
+}
+
+/// Decodes one GIF frame and turns its black field into alpha.
+fn next_logo_frame(frames: &mut Frames<'static>) -> Option<(RgbaImage, Duration)> {
+    let frame = frames.next()?.ok()?;
+    let (numerator, denominator) = frame.delay().numer_denom_ms();
+    let delay = Duration::from_secs_f64(
+        (f64::from(numerator) / f64::from(denominator)).max(10.0) / 1_000.0,
+    );
+    let mut image = frame.into_buffer();
+    for pixel in image.pixels_mut() {
+        let luminance = pixel[0].max(pixel[1]).max(pixel[2]);
+        pixel[0] = 255;
+        pixel[1] = 255;
+        pixel[2] = 255;
+        let alpha = (u16::from(pixel[3]) * u16::from(luminance)) / 255;
+        pixel[3] = u8::try_from(alpha).unwrap_or(u8::MAX);
+    }
+    Some((image, delay))
 }
 
 /// Compact layout for smaller terminals: header, combined story/actions area,
@@ -129,12 +339,27 @@ fn render_dice_tray(frame: &mut Frame, area: Rect, app: &App) {
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(accent))
         .style(Style::default().fg(foreground).bg(background));
-    let paragraph = Paragraph::new(lines.join("\n"))
+    let text = Text::from(lines.join("\n"));
+    let inner_width = area.width.saturating_sub(2);
+    let inner_height = area.height.saturating_sub(2);
+    let content_lines = wrapped_line_count(&text, inner_width);
+    let scroll = app
+        .dice_tray
+        .scroll
+        .min(content_lines.saturating_sub(inner_height));
+    let paragraph = Paragraph::new(text)
         .style(Style::default().fg(foreground).bg(background))
         .block(block)
         .wrap(Wrap { trim: false })
-        .scroll((app.dice_tray.scroll, 0));
+        .scroll((scroll, 0));
     frame.render_widget(paragraph, area);
+    let mut scrollbar_state = ScrollbarState::new(usize::from(content_lines.max(inner_height)))
+        .position(usize::from(scroll));
+    frame.render_stateful_widget(
+        Scrollbar::default().orientation(ScrollbarOrientation::VerticalRight),
+        area,
+        &mut scrollbar_state,
+    );
 }
 
 /// Produces a small ASCII die for every die in the active result.
@@ -160,16 +385,6 @@ fn animated_dice_lines(roll: &storyforge_core::DiceRoll, phase: u8) -> Vec<Strin
         .join(" ");
     let middle = values.join(" ");
     vec![top.clone(), middle, top]
-}
-
-/// Resolves the long description for the row currently under the creation cursor.
-fn creation_detail(app: &App) -> String {
-    app.creation_options()
-        .get(app.creation_selected)
-        .map_or_else(
-            || "Choose an entry to read its details.".to_owned(),
-            |option| format!("{}\n\n{}", option.title, option.description),
-        )
 }
 
 /// Formats a selected creation choice with the authored consequence text.
@@ -450,8 +665,135 @@ fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Creation details use the same fixed sidebar geometry and focus treatment as inventory.
 fn render_creation_details_panel(frame: &mut Frame, area: Rect, app: &App) {
-    let detail = creation_detail(app);
-    render_pane(frame, area, "Details [i] Close", detail, app.theme, true, 0);
+    let theme = app.theme;
+    let options = app.creation_options();
+    let Some(option) = options.get(app.creation_selected) else {
+        render_pane(
+            frame,
+            area,
+            "Details [i] Close",
+            "Choose an entry to read its details.",
+            theme,
+            true,
+            0,
+        );
+        return;
+    };
+    let category = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|candidate| candidate.id == option.id)
+                .and_then(|candidate| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .creation_categories
+                        .iter()
+                        .find(|category| category.id == candidate.category)
+                })
+        })
+        .map_or_else(
+            || "Creation choice".to_owned(),
+            |category| category.title.clone(),
+        );
+    let values = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|candidate| candidate.id == option.id)
+        })
+        .map(|option| {
+            option
+                .values
+                .iter()
+                .map(|(key, value)| format!("{key}: {}", format_rule_value(value)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .filter(|values| !values.is_empty());
+    let mut rows = vec![
+        Row::new([Cell::from("Category"), Cell::from(category)]),
+        Row::new([Cell::from("Choice"), Cell::from(option.title.clone())]),
+        Row::new([Cell::from("Source ID"), Cell::from(option.id.to_string())]),
+    ];
+    if let Some(values) = values {
+        rows.push(Row::new([Cell::from("Attributes"), Cell::from(values)]));
+    }
+    let [table_area, description_area] =
+        Layout::vertical([Constraint::Length(6), Constraint::Min(4)]).areas(area);
+    let table = Table::new(rows, [Constraint::Length(12), Constraint::Fill(1)])
+        .header(Row::new([Cell::from("Field"), Cell::from("Value")]))
+        .column_spacing(1)
+        .block(
+            Block::bordered()
+                .title("Details [i] Close")
+                .border_style(Style::default().fg(theme.focus)),
+        )
+        .style(Style::default().fg(theme.text).bg(theme.background));
+    frame.render_widget(table, table_area);
+    render_pane(
+        frame,
+        description_area,
+        "Description",
+        structured_option_details(option),
+        theme,
+        true,
+        0,
+    );
+}
+
+fn structured_option_details(option: &storyforge_content::CreationOptionDefinition) -> String {
+    let mut lines = vec![option.description.clone()];
+    for block in &option.details {
+        lines.push(String::new());
+        match block {
+            OptionDetailBlock::Prose { title, paragraphs } => {
+                if let Some(title) = title {
+                    lines.push(format!("== {title} =="));
+                }
+                for (index, paragraph) in paragraphs.iter().enumerate() {
+                    if index > 0 {
+                        lines.push(String::new());
+                    }
+                    lines.push(paragraph.clone());
+                }
+            }
+            OptionDetailBlock::Callout { title, body } => {
+                lines.push(format!("[{title}]"));
+                lines.push(body.clone());
+            }
+            OptionDetailBlock::Table {
+                title,
+                columns,
+                rows,
+            } => {
+                if let Some(title) = title {
+                    lines.push(format!("== {title} =="));
+                }
+                lines.push(columns.join(" | "));
+                lines.push(
+                    columns
+                        .iter()
+                        .map(|column| "-".repeat(column.chars().count().max(3)))
+                        .collect::<Vec<_>>()
+                        .join("-+-"),
+                );
+                lines.extend(rows.iter().map(|row| row.join(" | ")));
+            }
+        }
+    }
+    lines.join("\n")
 }
 
 /// Renders the full character mirror opened with `c`.
@@ -459,19 +801,13 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(character) = app.engine.state().character.as_ref()
         && let Some(campaign) = app.campaign.as_ref()
     {
-        let text = dynamic_sheet_text(
+        render_character_sheet(
+            frame,
+            area,
+            app,
             character,
             &campaign.ruleset.sheet,
             &campaign.ruleset.catalog,
-        );
-        render_pane(
-            frame,
-            area,
-            &campaign.ruleset.sheet.title,
-            text,
-            app.theme,
-            true,
-            app.scroll.character,
         );
         return;
     }
@@ -566,6 +902,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => render_world_map(app),
         Screen::Help => "Help text will appear here.".to_owned(),
+        Screen::StartMenu => "Choose a campaign to load.".to_owned(),
         Screen::Creation => render_creation_story(app),
     };
 
@@ -777,11 +1114,84 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
 )]
 fn render_creation_story(app: &App) -> String {
     let draft = &app.creation.draft;
-    let mut lines = vec![
-        format!("Character creation: {:?}", app.creation.stage),
-        String::new(),
-    ];
+    let heading = app.configured_creation_step().map_or_else(
+        || format!("{:?}", app.creation.stage),
+        |step| step.title.clone(),
+    );
+    let mut lines = vec![format!("Character creation: {heading}"), String::new()];
     match app.creation.stage {
+        CreationStage::Configured => {
+            let Some(step) = app.configured_creation_step() else {
+                lines.push("The active ruleset step is missing.".to_owned());
+                return lines.join("\n");
+            };
+            if !step.description.is_empty() {
+                lines.push(step.description.clone());
+                lines.push(String::new());
+            }
+            match &step.kind {
+                CreationStepKind::Identity => {
+                    let name_marker = if app.identity_field == crate::app::IdentityField::Name {
+                        ">"
+                    } else {
+                        " "
+                    };
+                    let pronouns_marker =
+                        if app.identity_field == crate::app::IdentityField::Pronouns {
+                            ">"
+                        } else {
+                            " "
+                        };
+                    lines.push(format!("{name_marker} Name: {}", draft.name));
+                    lines.push(format!(
+                        "{pronouns_marker} Pronouns: {}",
+                        ["he/him", "she/her", "they/them"][app.pronoun_selected]
+                    ));
+                    lines.push("Type directly. Tab switches fields. Enter continues.".to_owned());
+                }
+                CreationStepKind::AbilityScores => lines.extend([
+                    "Choose how your abilities are made.".to_owned(),
+                    "Digital Roll uses six runtime-random 4d6-drop-lowest rolls.".to_owned(),
+                    "Point Buy gives you 27 points across scores from 8 to 15.".to_owned(),
+                    "Use Up/Down to choose a row and Left/Right to edit.".to_owned(),
+                ]),
+                CreationStepKind::Review => {
+                    lines.push(format!("Name: {} ({})", draft.name, draft.pronouns));
+                    for (category, selected) in &draft.selections {
+                        let title = app
+                            .campaign
+                            .as_ref()
+                            .and_then(|campaign| {
+                                campaign
+                                    .ruleset
+                                    .catalog
+                                    .creation_categories
+                                    .iter()
+                                    .find(|candidate| candidate.id == *category)
+                            })
+                            .map_or_else(
+                                || category.to_string(),
+                                |category| category.title.clone(),
+                            );
+                        lines.push(format!(
+                            "{title}: {}",
+                            selected
+                                .iter()
+                                .map(|id| app.creation_title(id))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ));
+                    }
+                    lines.extend([
+                        String::new(),
+                        "Press Enter to confirm this character.".to_owned(),
+                    ]);
+                }
+                CreationStepKind::Category(_) => {
+                    lines.push("Use Up/Down to choose. Enter selects. i opens details.".to_owned());
+                }
+            }
+        }
         CreationStage::Identity => {
             let name_marker = if app.identity_field == crate::app::IdentityField::Name {
                 ">"
@@ -924,7 +1334,7 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Actions;
 
-    if app.screen == Screen::Creation && app.creation.stage == CreationStage::AbilityScores {
+    if app.screen == Screen::Creation && app.creation_step_is(CreationStepKind::AbilityScores) {
         render_pane(
             frame,
             area,
@@ -1070,10 +1480,9 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
 
 /// Renders the selectable rows for the active creation stage.
 fn render_creation_actions(app: &App) -> String {
-    if matches!(
-        app.creation.stage,
-        CreationStage::Identity | CreationStage::Review
-    ) {
+    if app.creation_step_is(CreationStepKind::Identity)
+        || app.creation_step_is(CreationStepKind::Review)
+    {
         return String::new();
     }
     let mut rows = Vec::new();
@@ -1116,6 +1525,18 @@ fn creation_option_status(
     background_count: usize,
 ) -> String {
     match app.creation.stage {
+        CreationStage::Configured
+            if app
+                .configured_creation_step()
+                .and_then(|step| match &step.kind {
+                    CreationStepKind::Category(category) => Some(category),
+                    _ => None,
+                })
+                .and_then(|category| app.creation.draft.selections.get(category))
+                .is_some_and(|selected| selected.contains(id)) =>
+        {
+            " [selected]".to_owned()
+        }
         CreationStage::Background
             if index < background_count && app.creation.draft.background.as_ref() == Some(id) =>
         {
@@ -1337,6 +1758,341 @@ fn ability_title(ability: Ability) -> &'static str {
         Ability::Charisma => "CHA",
     }
 }
+
+/// Renders the configured ruleset sheet as a compact dashboard followed by its
+/// full sections. The dashboard keeps the values needed during play visible.
+fn render_character_dashboard(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    character: &CharacterAggregate,
+    catalog: &storyforge_core::RulesetCatalog,
+) {
+    let focused = app.focus == Focus::Character;
+    let theme = if focused { app.theme } else { app.theme.dim() };
+    let Ok(derived) = derive_character(character, catalog) else {
+        render_pane(
+            frame,
+            area,
+            "At a glance",
+            "Unable to derive this character from the active ruleset.",
+            theme,
+            focused,
+            app.scroll.character,
+        );
+        return;
+    };
+    let slots = derived
+        .spell_slots
+        .iter()
+        .filter(|(_, slot)| slot.maximum > 0)
+        .map(|(level, slot)| format!("{level}:{}/{}", slot.current, slot.maximum))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let hp = derived_value(&derived, "core.derived.max_hit_points");
+    let (current_hp, maximum_hp) = current_hit_points(&character.resources, hp);
+    let ac = derived_value(&derived, "core.derived.armor_class");
+    let statuses = if character.features.is_empty() {
+        "None".to_owned()
+    } else {
+        format!("{} features", character.features.len())
+    };
+    let money = character
+        .extensions
+        .iter()
+        .find(|(key, _)| key.ends_with("money") || key.ends_with("gold"))
+        .map_or_else(|| "-".to_owned(), |(_, value)| format_rule_value(value));
+    let dashboard_block = Block::bordered()
+        .title("At a glance")
+        .border_style(Style::default().fg(theme.accent));
+    let dashboard_area = dashboard_block.inner(area);
+    frame.render_widget(dashboard_block, area);
+    let [hp_area, gauge_area, details_area] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(2),
+        Constraint::Min(4),
+    ])
+    .areas(dashboard_area);
+    frame.render_widget(
+        Paragraph::new(format!("HP {current_hp}/{maximum_hp}"))
+            .style(Style::default().fg(theme.text).bg(theme.background)),
+        hp_area,
+    );
+    render_health_gauge(frame, gauge_area, theme, &character.resources, hp);
+    let dashboard = Table::new(
+        [
+            Row::new([
+                Cell::from("Slots"),
+                Cell::from(if slots.is_empty() {
+                    "-".to_owned()
+                } else {
+                    slots
+                }),
+            ]),
+            Row::new([Cell::from("Money"), Cell::from(money)]),
+            Row::new([
+                Cell::from("Level / AC"),
+                Cell::from(format!("{} / {ac}", character.total_level())),
+            ]),
+            Row::new([Cell::from("Statuses"), Cell::from(statuses)]),
+        ],
+        [Constraint::Length(12), Constraint::Fill(1)],
+    )
+    .column_spacing(1)
+    .style(Style::default().fg(theme.text).bg(theme.background));
+    frame.render_widget(dashboard, details_area);
+}
+
+/// Renders the complete ruleset sheet opened with `c`.
+fn render_character_sheet(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    character: &CharacterAggregate,
+    sheet: &CharacterSheetDefinition,
+    catalog: &storyforge_core::RulesetCatalog,
+) {
+    let focused = app.focus == Focus::Character;
+    let theme = if focused { app.theme } else { app.theme.dim() };
+    let Ok(derived) = derive_character(character, catalog) else {
+        render_pane(
+            frame,
+            area,
+            &sheet.title,
+            "Unable to derive this character from the active ruleset.",
+            theme,
+            focused,
+            app.scroll.character,
+        );
+        return;
+    };
+    let abilities_height = area.height.min(14);
+    let [abilities_area, details_area] =
+        Layout::vertical([Constraint::Length(abilities_height), Constraint::Min(4)]).areas(area);
+    render_sheet_abilities(frame, abilities_area, character, &derived, catalog, theme);
+    render_pane(
+        frame,
+        details_area,
+        &sheet.title,
+        dynamic_sheet_text(character, sheet, catalog),
+        theme,
+        focused,
+        app.scroll.character,
+    );
+}
+
+/// Renders the score table and proficiency checklists as titled sheet blocks.
+fn render_sheet_abilities(
+    frame: &mut Frame,
+    area: Rect,
+    character: &CharacterAggregate,
+    derived: &DerivedCharacter,
+    catalog: &storyforge_core::RulesetCatalog,
+    theme: Theme,
+) {
+    let block = Block::bordered()
+        .title("Abilities & Proficiencies")
+        .border_style(Style::default().fg(theme.accent));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [scores_area, saves_area, skills_area] = Layout::vertical([
+        Constraint::Length(4),
+        Constraint::Length(4),
+        Constraint::Min(4),
+    ])
+    .areas(inner);
+
+    let headers = catalog
+        .abilities
+        .iter()
+        .map(|ability| Cell::from(ability.abbreviation.clone()))
+        .collect::<Vec<_>>();
+    let scores = catalog
+        .abilities
+        .iter()
+        .map(|ability| {
+            Cell::from(
+                character
+                    .abilities
+                    .get(&ability.id)
+                    .copied()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let modifiers = catalog
+        .abilities
+        .iter()
+        .map(|ability| {
+            Cell::from(
+                derived
+                    .ability_modifiers
+                    .get(&ability.id)
+                    .copied()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let column_count = u32::try_from(headers.len().max(1)).unwrap_or(u32::MAX);
+    let widths = vec![Constraint::Ratio(1, column_count); headers.len()];
+    let table = Table::new(
+        [Row::new(headers), Row::new(scores), Row::new(modifiers)],
+        widths,
+    )
+    .column_spacing(1)
+    .style(Style::default().fg(theme.text).bg(theme.background));
+    frame.render_widget(table, scores_area);
+
+    let saves = catalog
+        .abilities
+        .iter()
+        .map(|ability| {
+            (
+                format!(
+                    "{} {:+}",
+                    ability.abbreviation,
+                    derived
+                        .saving_throw_modifiers
+                        .get(&ability.id)
+                        .copied()
+                        .unwrap_or_default()
+                ),
+                character
+                    .proficiencies
+                    .get(&ProficiencyDomain::SavingThrow)
+                    .is_some_and(|values| values.contains(&ability.id)),
+            )
+        })
+        .collect::<Vec<_>>();
+    render_checkbox_matrix(frame, saves_area, "Saving throws", &saves, theme);
+
+    let skills = catalog
+        .skills
+        .iter()
+        .map(|skill| {
+            (
+                format!(
+                    "{} {:+}",
+                    skill.title,
+                    derived
+                        .skill_modifiers
+                        .get(&skill.id)
+                        .copied()
+                        .unwrap_or_default()
+                ),
+                character
+                    .proficiencies
+                    .get(&ProficiencyDomain::Skill)
+                    .is_some_and(|values| values.contains(&skill.id)),
+            )
+        })
+        .collect::<Vec<_>>();
+    render_checkbox_matrix(frame, skills_area, "Wizarding skills", &skills, theme);
+}
+
+/// Draws a compact three-column matrix of `tui-checkbox` widgets.
+fn render_checkbox_matrix(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    entries: &[(String, bool)],
+    theme: Theme,
+) {
+    let block = Block::bordered()
+        .title(title)
+        .border_style(Style::default().fg(theme.accent));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+    let column_count = 3u16;
+    let columns = usize::from(column_count);
+    let rows = entries.len().div_ceil(columns).max(1);
+    let column_width = inner.width / column_count;
+    for (index, (label, checked)) in entries.iter().enumerate() {
+        let column = index / rows;
+        let row = index % rows;
+        if row >= usize::from(inner.height) || column >= columns {
+            continue;
+        }
+        let x = inner.x + column_width.saturating_mul(u16::try_from(column).unwrap_or(u16::MAX));
+        let width = if column + 1 == columns {
+            inner.right().saturating_sub(x)
+        } else {
+            column_width
+        };
+        let checkbox = Checkbox::new(label.as_str(), *checked)
+            .checked_symbol("[x] ")
+            .unchecked_symbol("[ ] ")
+            .label_style(Style::default().fg(theme.text))
+            .checkbox_style(Style::default().fg(if *checked {
+                theme.success
+            } else {
+                theme.muted
+            }));
+        frame.render_widget(
+            checkbox,
+            Rect {
+                x,
+                y: inner.y + u16::try_from(row).unwrap_or(u16::MAX),
+                width,
+                height: 1,
+            },
+        );
+    }
+}
+
+/// Renders current hit points as a native Ratatui gauge.
+fn render_health_gauge(
+    frame: &mut Frame,
+    area: Rect,
+    theme: Theme,
+    resources: &std::collections::BTreeMap<
+        storyforge_core::ContentId,
+        storyforge_core::CharacterResource,
+    >,
+    derived_maximum: i32,
+) {
+    let (current, maximum) = current_hit_points(resources, derived_maximum);
+    let ratio = f64::from(current) / f64::from(maximum);
+    let percent = u16::try_from(current.saturating_mul(100) / maximum).unwrap_or(100);
+    let filled = if ratio <= 0.25 {
+        theme.danger
+    } else if ratio <= 0.5 {
+        theme.accent
+    } else {
+        theme.success
+    };
+    let gauge = LineGauge::default()
+        .filled_style(Style::default().fg(filled).bg(theme.background))
+        .unfilled_style(Style::default().fg(theme.muted).bg(theme.background))
+        .filled_symbol(symbols::line::THICK.horizontal)
+        .unfilled_symbol(symbols::line::THICK.horizontal)
+        .label(format!("HP {current}/{maximum}"))
+        .ratio(f64::from(percent.min(100)) / 100.0);
+    frame.render_widget(gauge, area);
+}
+
+/// Resolves current and maximum hit points from the aggregate resource map.
+fn current_hit_points(
+    resources: &std::collections::BTreeMap<
+        storyforge_core::ContentId,
+        storyforge_core::CharacterResource,
+    >,
+    derived_maximum: i32,
+) -> (i32, i32) {
+    let hit_points = resources
+        .iter()
+        .find(|(id, _)| id.as_str().ends_with("hit_points") || id.as_str().ends_with("hp"))
+        .map(|(_, resource)| resource);
+    let maximum = hit_points.map_or(derived_maximum.max(1), |resource| resource.maximum.max(1));
+    let current = hit_points.map_or(maximum, |resource| resource.current.clamp(0, maximum));
+    (current, maximum)
+}
+
 /// Character summary pane. The full Magic tab will show all nine slot levels,
 /// temporary slots, and long-rest recovery; this preview just lists the basics.
 fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
@@ -1357,20 +2113,7 @@ fn render_character_panel(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(character) = app.engine.state().character.as_ref()
         && let Some(campaign) = app.campaign.as_ref()
     {
-        let text = dynamic_sheet_text(
-            character,
-            &campaign.ruleset.sheet,
-            &campaign.ruleset.catalog,
-        );
-        render_pane(
-            frame,
-            area,
-            &campaign.ruleset.sheet.title,
-            text,
-            theme,
-            focused,
-            app.scroll.character,
-        );
+        render_character_dashboard(frame, area, app, character, &campaign.ruleset.catalog);
         return;
     }
     let lines = if let Some(character) = &app.character {
@@ -1440,9 +2183,24 @@ fn dynamic_sheet_text(
         ),
     ];
     for section in &sheet.sections {
+        let fields = section
+            .fields
+            .iter()
+            .filter(|field| {
+                !matches!(
+                    field.kind,
+                    SheetFieldKind::Abilities
+                        | SheetFieldKind::SavingThrows
+                        | SheetFieldKind::Skills
+                )
+            })
+            .collect::<Vec<_>>();
+        if fields.is_empty() {
+            continue;
+        }
         lines.push(String::new());
-        lines.push(section.title.clone());
-        for field in &section.fields {
+        lines.push(format!("== {} ==", section.title));
+        for field in fields {
             lines.extend(dynamic_field_lines(field, character, &derived, catalog));
         }
     }
@@ -1486,14 +2244,30 @@ fn dynamic_field_lines(
                     .get(&ability.id)
                     .copied()
                     .unwrap_or(0);
-                lines.push(format!("  {} {modifier:+}", ability.title));
+                let checked = character
+                    .proficiencies
+                    .get(&ProficiencyDomain::SavingThrow)
+                    .is_some_and(|values| values.contains(&ability.id));
+                lines.push(format!(
+                    "  [{}] {} {modifier:+}",
+                    if checked { "x" } else { " " },
+                    ability.title
+                ));
             }
         }
         SheetFieldKind::Skills => {
             lines.push(format!("{}:", field.label));
             for skill in &catalog.skills {
                 let modifier = derived.skill_modifiers.get(&skill.id).copied().unwrap_or(0);
-                lines.push(format!("  {} {modifier:+}", skill.title));
+                let checked = character
+                    .proficiencies
+                    .get(&ProficiencyDomain::Skill)
+                    .is_some_and(|values| values.contains(&skill.id));
+                lines.push(format!(
+                    "  [{}] {} {modifier:+}",
+                    if checked { "x" } else { " " },
+                    skill.title
+                ));
             }
         }
         SheetFieldKind::Resource => {
@@ -1537,15 +2311,55 @@ fn dynamic_field_lines(
                 character
                     .features
                     .iter()
-                    .map(|feature| content_title(feature, catalog))
+                    .map(|feature| {
+                        catalog
+                            .features
+                            .iter()
+                            .find(|definition| &definition.id == feature)
+                            .map_or_else(
+                                || content_title(feature, catalog),
+                                |definition| {
+                                    format!("{} - {}", definition.title, definition.description)
+                                },
+                            )
+                    })
                     .collect::<Vec<_>>()
             };
             lines.push(format!("{}: {}", field.label, values.join(", ")));
         }
+        SheetFieldKind::Wand => {
+            let value = resolve_source(&field.source, character, derived, catalog);
+            let details = character
+                .selections
+                .iter()
+                .flat_map(|(category, options)| {
+                    options.iter().filter_map(|option_id| {
+                        catalog.options.iter().find(|option| {
+                            &option.id == option_id && category.as_str().ends_with("wand")
+                        })
+                    })
+                })
+                .flat_map(|option| {
+                    option
+                        .values
+                        .iter()
+                        .map(|(key, value)| format!("{key}: {}", format_rule_value(value)))
+                })
+                .collect::<Vec<_>>();
+            lines.push(format!(
+                "{}: {}{}",
+                field.label,
+                value,
+                if details.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", details.join(", "))
+                }
+            ));
+        }
         SheetFieldKind::Text
         | SheetFieldKind::Number
         | SheetFieldKind::Familiar
-        | SheetFieldKind::Wand
         | SheetFieldKind::Schedule
         | SheetFieldKind::Inventory => {
             let value = resolve_source(&field.source, character, derived, catalog);
@@ -1859,6 +2673,13 @@ fn render_pane(
         .scroll((scroll, 0));
 
     frame.render_widget(paragraph, area);
+    let mut scrollbar_state = ScrollbarState::new(usize::from(content_lines.max(inner_height)))
+        .position(usize::from(scroll));
+    frame.render_stateful_widget(
+        Scrollbar::default().orientation(ScrollbarOrientation::VerticalRight),
+        area,
+        &mut scrollbar_state,
+    );
 }
 
 /// Counts how many lines `text` occupies after wrapping to `width`.
@@ -1890,9 +2711,11 @@ fn wrapped_line_count(text: &Text, width: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use storyforge_core::{ContentId, CreationStage};
 
-    use super::creation_option_status;
+    use super::{creation_option_status, logo_frames, next_logo_frame};
     use crate::app::App;
 
     #[test]
@@ -1905,5 +2728,29 @@ mod tests {
         let status = creation_option_status(&app, 0, &trait_id, 0, 0);
 
         assert_eq!(status, " [selected 1/2]");
+    }
+
+    #[test]
+    fn logo_overlay_should_make_the_black_field_transparent() {
+        let mut frames = logo_frames().expect("embedded GIF should decode");
+        let (logo, _) = next_logo_frame(&mut frames).expect("GIF should contain a frame");
+        let corner = logo.get_pixel(0, 0);
+
+        assert_eq!(corner[3], 0);
+        assert!(logo.pixels().any(|pixel| pixel[3] > 0));
+    }
+
+    #[test]
+    fn embedded_logo_should_decode_every_animation_frame() {
+        let mut frames = logo_frames().expect("embedded GIF should decode");
+        let mut count = 0;
+        let mut duration = Duration::ZERO;
+
+        while let Some((_, delay)) = next_logo_frame(&mut frames) {
+            count += 1;
+            duration += delay;
+        }
+
+        assert_eq!((count, duration), (150, Duration::from_millis(4_500)));
     }
 }
