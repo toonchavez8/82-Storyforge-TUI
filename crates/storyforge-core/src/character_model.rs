@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AtomicEffect, CharacterError, CharacterOptionDefinition, ClassDefinition, ContentId,
-    PlayerCharacter, ProficiencyDomain, RuleFormula, RulePredicate, RuleValue, RulesetCapabilities,
-    RulesetCatalog,
+    AbilityAdjustmentGrant, AtomicEffect, CharacterError, CharacterOptionDefinition,
+    ClassDefinition, ContentId, PlayerCharacter, ProficiencyDomain, RuleFormula, RulePredicate,
+    RuleValue, RulesetCapabilities, RulesetCatalog,
 };
 
 /// The source of a generic character aggregate.
@@ -149,6 +149,42 @@ impl CharacterAggregate {
         catalog: &RulesetCatalog,
         capabilities: &RulesetCapabilities,
     ) -> Result<Self, CharacterError> {
+        Self::from_configured_selections_with_ability_adjustments(
+            ruleset_id,
+            ruleset_fingerprint,
+            identity,
+            abilities,
+            selections,
+            &BTreeMap::new(),
+            catalog,
+            capabilities,
+        )
+    }
+
+    /// Builds a generic character and applies pack-granted ability choices.
+    ///
+    /// The separate method keeps callers that do not expose a creation UI
+    /// compatible while allowing configured creation to resolve flexible
+    /// House, species, background, and feature bonuses.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`CharacterError`] when a grant is incomplete or targets an
+    /// ability that the active ruleset does not define.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The constructor mirrors the serialized aggregate inputs and ruleset context."
+    )]
+    pub fn from_configured_selections_with_ability_adjustments(
+        ruleset_id: ContentId,
+        ruleset_fingerprint: String,
+        identity: CharacterIdentity,
+        abilities: BTreeMap<ContentId, i16>,
+        selections: BTreeMap<ContentId, Vec<ContentId>>,
+        ability_adjustments: &BTreeMap<ContentId, Vec<ContentId>>,
+        catalog: &RulesetCatalog,
+        capabilities: &RulesetCapabilities,
+    ) -> Result<Self, CharacterError> {
         let mut aggregate = Self::new(ruleset_id, ruleset_fingerprint);
         aggregate.identity = identity;
         aggregate.abilities = abilities;
@@ -195,6 +231,7 @@ impl CharacterAggregate {
                 }
             }
         }
+        apply_ability_adjustments(&mut aggregate, ability_adjustments, catalog)?;
         Ok(aggregate)
     }
 
@@ -530,6 +567,141 @@ pub struct DerivedCharacter {
     pub provenance: BTreeMap<ContentId, Vec<ContentId>>,
 }
 
+/// Resolves every flexible ability-increase grant produced by selected pack
+/// options and their features.
+#[must_use]
+pub fn ability_adjustment_grants(
+    selections: &BTreeMap<ContentId, Vec<ContentId>>,
+    catalog: &RulesetCatalog,
+) -> Vec<AbilityAdjustmentGrant> {
+    let mut grants = Vec::new();
+    let mut visited_features = BTreeSet::new();
+    for option_id in selections.values().flatten() {
+        let Some(option) = catalog
+            .options
+            .iter()
+            .find(|option| &option.id == option_id)
+        else {
+            continue;
+        };
+        collect_ability_adjustment_effects(
+            option_id,
+            &option.effects,
+            catalog,
+            &mut visited_features,
+            &mut grants,
+        );
+        for feature in &option.features {
+            collect_ability_adjustment_feature(
+                option_id,
+                feature,
+                catalog,
+                &mut visited_features,
+                &mut grants,
+            );
+        }
+    }
+    grants
+}
+
+fn collect_ability_adjustment_feature(
+    source: &ContentId,
+    feature_id: &ContentId,
+    catalog: &RulesetCatalog,
+    visited_features: &mut BTreeSet<ContentId>,
+    grants: &mut Vec<AbilityAdjustmentGrant>,
+) {
+    if !visited_features.insert(feature_id.clone()) {
+        return;
+    }
+    let Some(feature) = catalog
+        .features
+        .iter()
+        .find(|feature| &feature.id == feature_id)
+    else {
+        return;
+    };
+    collect_ability_adjustment_effects(source, &feature.effects, catalog, visited_features, grants);
+}
+
+fn collect_ability_adjustment_effects(
+    source: &ContentId,
+    effects: &[AtomicEffect],
+    catalog: &RulesetCatalog,
+    visited_features: &mut BTreeSet<ContentId>,
+    grants: &mut Vec<AbilityAdjustmentGrant>,
+) {
+    for effect in effects {
+        match effect {
+            AtomicEffect::GrantAbilityChoice {
+                amount,
+                count,
+                maximum,
+            } => grants.push(AbilityAdjustmentGrant {
+                source: source.clone(),
+                amount: *amount,
+                count: *count,
+                maximum: *maximum,
+            }),
+            AtomicEffect::GrantFeature(feature) => collect_ability_adjustment_feature(
+                source,
+                feature,
+                catalog,
+                visited_features,
+                grants,
+            ),
+            _ => {}
+        }
+    }
+}
+
+fn apply_ability_adjustments(
+    aggregate: &mut CharacterAggregate,
+    selections: &BTreeMap<ContentId, Vec<ContentId>>,
+    catalog: &RulesetCatalog,
+) -> Result<(), CharacterError> {
+    let grants = ability_adjustment_grants(&aggregate.selections, catalog);
+    let known_sources = grants
+        .iter()
+        .map(|grant| grant.source.clone())
+        .collect::<BTreeSet<_>>();
+    if let Some(source) = selections
+        .keys()
+        .find(|source| !known_sources.contains(*source))
+    {
+        return Err(CharacterError::MissingRuleReference(source.clone()));
+    }
+    for grant in grants {
+        let selected = selections.get(&grant.source).cloned().unwrap_or_default();
+        if selected.len() != usize::from(grant.count) {
+            return Err(CharacterError::InvalidAbilityAdjustmentCount {
+                grant_source: grant.source,
+                actual: selected.len(),
+                expected: grant.count,
+            });
+        }
+        for ability_id in selected {
+            let ability = catalog
+                .abilities
+                .iter()
+                .find(|ability| ability.id == ability_id)
+                .ok_or_else(|| CharacterError::UnknownAbilityAdjustment(ability_id.clone()))?;
+            let score = aggregate.abilities.entry(ability_id.clone()).or_default();
+            *score = score
+                .checked_add(grant.amount)
+                .ok_or(CharacterError::FormulaOverflow)?;
+            let maximum = grant.maximum.unwrap_or(ability.maximum);
+            *score = (*score).min(maximum);
+            aggregate
+                .provenance
+                .entry(ability_id.as_str().to_owned())
+                .or_default()
+                .push(grant.source.clone());
+        }
+    }
+    Ok(())
+}
+
 /// Applies one selectable option and all transitively granted features.
 ///
 /// The operation is transactional: the aggregate is only changed after all
@@ -686,6 +858,7 @@ fn apply_effects(
                     },
                 );
             }
+            AtomicEffect::GrantAbilityChoice { .. } => {}
             AtomicEffect::SetHitDie { sides } => {
                 character.extensions.insert(
                     "core.hit_die".to_owned(),

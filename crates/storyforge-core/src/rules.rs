@@ -110,6 +110,20 @@ pub struct CreationCategoryDefinition {
     pub options: Vec<ContentId>,
 }
 
+/// One pack-granted group of ability increases that must be assigned by the
+/// player during character creation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbilityAdjustmentGrant {
+    /// Option or feature that granted the increases.
+    pub source: ContentId,
+    /// Amount added for each assigned ability.
+    pub amount: i16,
+    /// Number of ability assignments required.
+    pub count: u8,
+    /// Optional maximum applied after the increase.
+    pub maximum: Option<i16>,
+}
+
 /// One ordered screen in a ruleset-configured character-creation flow.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreationStepDefinition {
@@ -133,6 +147,8 @@ pub enum CreationStepKind {
     Identity,
     /// Generate and assign the six ability scores.
     AbilityScores,
+    /// Assign ability increases granted by selected pack content.
+    AbilityAdjustments,
     /// Review and confirm the completed character.
     Review,
 }
@@ -250,6 +266,16 @@ pub enum AtomicEffect {
         level: u8,
         /// Maximum slots at this character level.
         maximum: RuleFormula,
+    },
+    /// Grant one or more ability increases that must be assigned during
+    /// character creation.
+    GrantAbilityChoice {
+        /// Amount added for each selected ability.
+        amount: i16,
+        /// Number of ability selections granted by this effect.
+        count: u8,
+        /// Optional maximum applied after the increase.
+        maximum: Option<i16>,
     },
     /// Set the class hit die.
     SetHitDie {

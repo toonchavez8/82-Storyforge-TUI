@@ -6,12 +6,12 @@ use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
-    Ability, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind, CharacterError,
-    CharacterIdentity, CharacterOptionDefinition, ContentId, CreationCategoryDefinition,
-    CreationStepDefinition, CreationStepKind, DiceGroup, DiceRoll, DiceRollRequest,
-    PlayerCharacter, ProficiencyDomain, RollMode, RulePredicate, RuleValue, RulesetCapabilities,
-    RulesetCatalog, SpellSlotState, SpellcastingState, ability_modifier, derive_character,
-    roll_dice,
+    Ability, AbilityDefinition, AbilityScores, CastingStyle, CharacterAggregate,
+    CharacterChoiceKind, CharacterError, CharacterIdentity, CharacterOptionDefinition, ContentId,
+    CreationCategoryDefinition, CreationStepDefinition, CreationStepKind, DiceGroup, DiceRoll,
+    DiceRollRequest, PlayerCharacter, ProficiencyDomain, RollMode, RulePredicate, RuleValue,
+    RulesetCapabilities, RulesetCatalog, SpellSlotState, SpellcastingState,
+    ability_adjustment_grants, ability_modifier, derive_character, roll_dice,
 };
 
 /// Stages of the character creation prologue.
@@ -150,6 +150,10 @@ pub struct CharacterDraft {
     /// Ruleset-defined selections grouped by category ID.
     #[serde(default)]
     pub selections: BTreeMap<ContentId, Vec<ContentId>>,
+
+    /// Flexible ability increases keyed by the pack option that granted them.
+    #[serde(default)]
+    pub ability_adjustments: BTreeMap<ContentId, Vec<ContentId>>,
 }
 
 /// State machine that tracks an in-progress character.
@@ -319,6 +323,10 @@ pub struct CreationCatalog<'a> {
     pub categories: &'a [CreationCategoryDefinition],
     /// Ruleset options referenced by configured categories.
     pub options: &'a [CharacterOptionDefinition],
+    /// Ruleset-defined abilities available for flexible increases.
+    pub abilities: &'a [AbilityDefinition],
+    /// Ruleset features referenced by selected options.
+    pub features: &'a [crate::FeatureDefinition],
     /// Valid background IDs.
     pub backgrounds: &'a [ContentId],
     /// Valid trait IDs.
@@ -345,6 +353,8 @@ impl CreationCatalog<'_> {
             steps: &[],
             categories: &[],
             options: &[],
+            abilities: &[],
+            features: &[],
             backgrounds: &[],
             traits: &[],
             casting_styles: &[],
@@ -419,6 +429,22 @@ pub enum CreationCommand {
         category: ContentId,
         /// Removed option.
         option: ContentId,
+    },
+
+    /// Assign one pack-granted ability increase.
+    ChooseAbilityAdjustment {
+        /// Option or feature that granted the increase.
+        source: ContentId,
+        /// Ability receiving the increase.
+        ability: ContentId,
+    },
+
+    /// Remove one pack-granted ability increase.
+    RemoveAbilityAdjustment {
+        /// Option or feature that granted the increase.
+        source: ContentId,
+        /// Ability losing the increase.
+        ability: ContentId,
     },
 
     /// Set the character name.
@@ -575,6 +601,22 @@ pub enum CreationEvent {
         category: ContentId,
         /// Removed option.
         option: ContentId,
+    },
+
+    /// A flexible ability increase was assigned.
+    AbilityAdjustmentChosen {
+        /// Option or feature that granted the increase.
+        source: ContentId,
+        /// Ability receiving the increase.
+        ability: ContentId,
+    },
+
+    /// A flexible ability increase was removed.
+    AbilityAdjustmentRemoved {
+        /// Option or feature that granted the increase.
+        source: ContentId,
+        /// Ability losing the increase.
+        ability: ContentId,
     },
 
     /// The active ruleset-configured step changed.
@@ -751,7 +793,9 @@ pub fn handle_creation_command(
 ) -> Vec<CreationEvent> {
     match command {
         CreationCommand::ChooseConfiguredOption { .. }
-        | CreationCommand::RemoveConfiguredOption { .. } => {
+        | CreationCommand::RemoveConfiguredOption { .. }
+        | CreationCommand::ChooseAbilityAdjustment { .. }
+        | CreationCommand::RemoveAbilityAdjustment { .. } => {
             rejected("Configured choices require an active ruleset catalog.")
         }
         CreationCommand::SetName { name } => {
@@ -1394,6 +1438,58 @@ fn handle_configured_command(
             });
             events
         }
+        CreationCommand::ChooseAbilityAdjustment { source, ability } => {
+            if !matches!(step.kind, CreationStepKind::AbilityAdjustments) {
+                return rejected("Ability increases are not available during this step.");
+            }
+            let rules_catalog = RulesetCatalog {
+                abilities: catalog.abilities.to_vec(),
+                features: catalog.features.to_vec(),
+                options: catalog.options.to_vec(),
+                ..RulesetCatalog::default()
+            };
+            let Some(grant) = ability_adjustment_grants(&creation.draft.selections, &rules_catalog)
+                .into_iter()
+                .find(|grant| grant.source == *source)
+            else {
+                return rejected("That ability-increase grant is not active.");
+            };
+            if !catalog
+                .abilities
+                .iter()
+                .any(|candidate| &candidate.id == ability)
+            {
+                return rejected("That ability is not defined by the active ruleset.");
+            }
+            let selected = creation
+                .draft
+                .ability_adjustments
+                .get(source)
+                .cloned()
+                .unwrap_or_default();
+            if selected.len() >= usize::from(grant.count) {
+                return rejected("All increases from that grant are already assigned.");
+            }
+            vec![CreationEvent::AbilityAdjustmentChosen {
+                source: source.clone(),
+                ability: ability.clone(),
+            }]
+        }
+        CreationCommand::RemoveAbilityAdjustment { source, ability } => {
+            if !matches!(step.kind, CreationStepKind::AbilityAdjustments) {
+                return rejected("Ability increases are not available during this step.");
+            }
+            let Some(selected) = creation.draft.ability_adjustments.get(source) else {
+                return rejected("That ability increase has not been assigned.");
+            };
+            if !selected.contains(ability) {
+                return rejected("That ability increase has not been assigned.");
+            }
+            vec![CreationEvent::AbilityAdjustmentRemoved {
+                source: source.clone(),
+                ability: ability.clone(),
+            }]
+        }
         CreationCommand::RemoveConfiguredOption { category, option } => {
             let Some(definition) = configured_category(step, catalog.categories) else {
                 return rejected("This creation step does not accept a ruleset option.");
@@ -1413,7 +1509,7 @@ fn handle_configured_command(
             }]
         }
         CreationCommand::AdvanceStage => {
-            if let Some(reason) = configured_step_problem(creation, step, catalog.categories) {
+            if let Some(reason) = configured_step_problem(creation, step, catalog) {
                 return rejected(reason);
             }
             let next = creation.configured_step.saturating_add(1);
@@ -1454,7 +1550,9 @@ fn handle_configured_command(
             adapted.stage = match step.kind {
                 CreationStepKind::Identity => CreationStage::Identity,
                 CreationStepKind::AbilityScores => CreationStage::AbilityScores,
-                CreationStepKind::Review | CreationStepKind::Category(_) => {
+                CreationStepKind::Review
+                | CreationStepKind::Category(_)
+                | CreationStepKind::AbilityAdjustments => {
                     return rejected("That action is not available in this creation step.");
                 }
             };
@@ -1514,11 +1612,11 @@ fn configured_category<'a>(
 fn configured_step_problem(
     creation: &CharacterCreationState,
     step: &CreationStepDefinition,
-    categories: &[CreationCategoryDefinition],
+    catalog: CreationCatalog<'_>,
 ) -> Option<String> {
     match &step.kind {
         CreationStepKind::Category(_) => {
-            let category = configured_category(step, categories)?;
+            let category = configured_category(step, catalog.categories)?;
             let count = creation
                 .draft
                 .selections
@@ -1541,6 +1639,30 @@ fn configured_step_problem(
         CreationStepKind::AbilityScores if creation.draft.ability_scores.is_none() => {
             Some("Confirm your ability scores before continuing.".to_owned())
         }
+        CreationStepKind::AbilityAdjustments => ability_adjustment_grants(
+            &creation.draft.selections,
+            &RulesetCatalog {
+                abilities: catalog.abilities.to_vec(),
+                features: catalog.features.to_vec(),
+                options: catalog.options.to_vec(),
+                ..RulesetCatalog::default()
+            },
+        )
+        .into_iter()
+        .find_map(|grant| {
+            let count = creation
+                .draft
+                .ability_adjustments
+                .get(&grant.source)
+                .map_or(0, Vec::len);
+            (count != usize::from(grant.count)).then(|| {
+                format!(
+                    "Assign {} ability increase(s) from {} before continuing.",
+                    usize::from(grant.count).saturating_sub(count),
+                    grant.source
+                )
+            })
+        }),
         CreationStepKind::Identity | CreationStepKind::AbilityScores | CreationStepKind::Review => {
             None
         }
@@ -1556,7 +1678,7 @@ pub fn configured_creation_problems(
     catalog
         .steps
         .iter()
-        .filter_map(|step| configured_step_problem(creation, step, catalog.categories))
+        .filter_map(|step| configured_step_problem(creation, step, catalog))
         .map(|message| CharacterProblem::new("configured_step", message))
         .collect()
 }
@@ -1581,6 +1703,21 @@ pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[Creat
             CreationEvent::ConfiguredOptionRemoved { category, option } => {
                 if let Some(selected) = state.draft.selections.get_mut(category) {
                     selected.retain(|candidate| candidate != option);
+                }
+            }
+            CreationEvent::AbilityAdjustmentChosen { source, ability } => {
+                state
+                    .draft
+                    .ability_adjustments
+                    .entry(source.clone())
+                    .or_default()
+                    .push(ability.clone());
+            }
+            CreationEvent::AbilityAdjustmentRemoved { source, ability } => {
+                if let Some(selected) = state.draft.ability_adjustments.get_mut(source)
+                    && let Some(index) = selected.iter().position(|candidate| candidate == ability)
+                {
+                    selected.remove(index);
                 }
             }
             CreationEvent::ConfiguredStepChanged { index } => state.configured_step = *index,
@@ -1831,12 +1968,13 @@ pub fn complete_configured_character(
         name: state.draft.name.trim().to_owned(),
         pronouns: state.draft.pronouns.trim().to_owned(),
     };
-    let mut aggregate = CharacterAggregate::from_configured_selections(
+    let mut aggregate = CharacterAggregate::from_configured_selections_with_ability_adjustments(
         ruleset_id,
         ruleset_fingerprint,
         identity,
         abilities,
         state.draft.selections.clone(),
+        &state.draft.ability_adjustments,
         catalog,
         capabilities,
     )?;

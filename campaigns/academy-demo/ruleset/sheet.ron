@@ -3,6 +3,7 @@
     sections: [
         (id: "ww.sheet.identity", title: "Identity", fields: [
             (id: "ww.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "ww.field.pronouns", label: "Pronouns", kind: Text, source: "identity.pronouns"),
             (id: "ww.field.blood", label: "Blood", kind: Text, source: "choices.ww.category.blood"),
             (id: "ww.field.house", label: "House", kind: Text, source: "choices.ww.category.house"),
             (id: "ww.field.casting_style", label: "Casting Style", kind: Text, source: "choices.ww.category.casting_style"),

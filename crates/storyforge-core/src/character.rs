@@ -352,6 +352,23 @@ pub enum CharacterError {
     /// A creation selection does not exist in the ruleset catalog.
     #[error("unknown creation option `{0}`")]
     UnknownOption(ContentId),
+
+    /// A pack-granted ability increase has the wrong number of assignments.
+    #[error(
+        "ability adjustment grant `{grant_source}` has {actual} assignments, expected {expected}"
+    )]
+    InvalidAbilityAdjustmentCount {
+        /// Option or feature that granted the adjustments.
+        grant_source: ContentId,
+        /// Number of assignments supplied by the character.
+        actual: usize,
+        /// Number of assignments required by the grant.
+        expected: u8,
+    },
+
+    /// A selected ability adjustment does not reference a configured ability.
+    #[error("ability adjustment references unknown ability `{0}`")]
+    UnknownAbilityAdjustment(ContentId),
 }
 
 /// Computes the standard d20 ability modifier for a score.

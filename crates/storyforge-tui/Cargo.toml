@@ -10,10 +10,8 @@ repository.workspace = true
 clap = { version = "4.6.6", features = ["derive"] }
 color-eyre = "0.6.5"
 crossterm = "0.29.0"
-image = { version = "0.25.10", default-features = false, features = ["gif", "png"] }
 ron = "0.12"
 ratatui = "0.30.2"
-ratatui-image = { version = "11.1.0", default-features = false, features = ["crossterm"] }
 serde.workspace = true
 storyforge-content = { path = "../storyforge-content" }
 storyforge-core = { path = "../storyforge-core" }

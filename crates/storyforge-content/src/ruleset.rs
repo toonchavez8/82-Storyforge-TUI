@@ -580,6 +580,7 @@ fn validate_effects(
             | AtomicEffect::GrantProficiency { .. }
             | AtomicEffect::GrantFeature(_)
             | AtomicEffect::GrantChoice { .. }
+            | AtomicEffect::GrantAbilityChoice { .. }
             | AtomicEffect::SetCastingAbility(_)
             | AtomicEffect::SetHitDie { .. }
             | AtomicEffect::LearnSpell(_) => {}

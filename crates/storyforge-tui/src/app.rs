@@ -3,7 +3,7 @@ use std::{
     fs::OpenOptions,
     io::{self, Write},
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use color_eyre::Result;
@@ -18,11 +18,12 @@ use storyforge_content::{
 use crate::dice_tray::DiceTray;
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
-    AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind,
-    CharacterCreationState, CombatAction, ContentId, CreationCatalog as CoreCreationCatalog,
-    CreationCommand, CreationEvent, CreationStage, CreationStepDefinition, CreationStepKind,
-    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, RulePredicate,
-    RulesetCatalog, SceneChoiceSelection, apply_creation_events, complete_character,
+    AbilityAdjustmentGrant, AbilityGenerationMethod, AbilityScores, CastingStyle,
+    CharacterAggregate, CharacterChoiceKind, CharacterCreationState, CombatAction, ContentId,
+    CreationCatalog as CoreCreationCatalog, CreationCommand, CreationEvent, CreationStage,
+    CreationStepDefinition, CreationStepKind, DiceRoll, GameCommand, GameEngine, GameEvent,
+    GameState, PlayerCharacter, RulePredicate, RulesetCatalog, SceneChoiceSelection,
+    ability_adjustment_grants, apply_creation_events, complete_character,
     complete_configured_character, handle_creation_command_with_catalog, scene_condition_matches,
 };
 
@@ -302,6 +303,8 @@ impl CreationCatalogIds {
             steps: ruleset.map_or(&[], |catalog| catalog.creation_steps.as_slice()),
             categories: ruleset.map_or(&[], |catalog| catalog.creation_categories.as_slice()),
             options: ruleset.map_or(&[], |catalog| catalog.options.as_slice()),
+            abilities: ruleset.map_or(&[], |catalog| catalog.abilities.as_slice()),
+            features: ruleset.map_or(&[], |catalog| catalog.features.as_slice()),
             backgrounds: &self.backgrounds,
             traits: &self.traits,
             casting_styles: &self.casting_styles,
@@ -1059,39 +1062,21 @@ impl App {
     /// Returns an I/O error if Ratatui cannot draw a frame or if Crossterm
     /// fails while reading terminal input.
     pub fn run(mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
-        let mut start_menu_logo = (self.screen == Screen::StartMenu)
-            .then(ui::start_menu_logo_protocol)
-            .flatten();
         let mut dirty = true;
         while !self.should_quit {
             if dirty {
                 terminal.draw(|frame| {
-                    ui::render(frame, &self, start_menu_logo.as_mut());
+                    ui::render(frame, &self);
                 })?;
                 dirty = false;
             }
 
-            // A short timeout gives animations a redraw cadence without
-            // introducing a second asynchronous event system.
-            let now = Instant::now();
-            let timeout = if self.screen == Screen::StartMenu {
-                start_menu_logo
-                    .as_ref()
-                    .map_or(Duration::from_millis(80), |logo| logo.poll_timeout(now))
-            } else {
-                Duration::from_millis(80)
-            };
-            if event::poll(timeout)? {
+            if event::poll(Duration::from_millis(80))? {
                 self.handle_event(&event::read()?);
                 dirty = true;
             }
             let dice_changed = self.dice_tray.tick();
-            let logo_changed = self.screen == Screen::StartMenu
-                && start_menu_logo
-                    .as_mut()
-                    .is_some_and(|logo| logo.tick(Instant::now()));
             dirty |= dice_changed && self.dice_tray.open;
-            dirty |= logo_changed;
         }
 
         self.persist_save().map_err(io::Error::other)?;
@@ -1500,6 +1485,23 @@ impl App {
             let Some(campaign) = self.campaign.as_ref() else {
                 return Vec::new();
             };
+            if self.creation_step_is(CreationStepKind::AbilityAdjustments) {
+                return campaign
+                    .ruleset
+                    .catalog
+                    .abilities
+                    .iter()
+                    .map(|ability| CreationOptionDefinition {
+                        id: ability.id.clone(),
+                        title: ability.title.clone(),
+                        description: format!(
+                            "Assign a pack-granted increase to {}.",
+                            ability.title
+                        ),
+                        details: Vec::new(),
+                    })
+                    .collect();
+            }
             let Some(CreationStepKind::Category(category_id)) =
                 self.configured_creation_step().map(|step| &step.kind)
             else {
@@ -1708,6 +1710,28 @@ impl App {
             RulePredicate::Not(predicate) => !self.creation_predicate_matches(predicate),
             RulePredicate::HasFeature(_) => false,
         }
+    }
+
+    /// Returns the pack-defined flexible ability increases active in the draft.
+    pub(crate) fn ability_adjustment_grants(&self) -> Vec<AbilityAdjustmentGrant> {
+        self.campaign.as_ref().map_or_else(Vec::new, |campaign| {
+            ability_adjustment_grants(&self.creation.draft.selections, &campaign.ruleset.catalog)
+        })
+    }
+
+    /// Returns the first grant that still needs an ability assignment.
+    pub(crate) fn active_ability_adjustment_source(&self) -> Option<ContentId> {
+        self.ability_adjustment_grants()
+            .into_iter()
+            .find(|grant| {
+                self.creation
+                    .draft
+                    .ability_adjustments
+                    .get(&grant.source)
+                    .map_or(0, Vec::len)
+                    < usize::from(grant.count)
+            })
+            .map(|grant| grant.source)
     }
 
     /// Filters a creation catalog section through the active market inventory.
@@ -1953,6 +1977,12 @@ impl App {
             CreationEvent::AbilityScoresConfirmed { .. } => {
                 Some("Your abilities are ready for the academy.")
             }
+            CreationEvent::AbilityAdjustmentChosen { .. } => {
+                Some("An ability grows into its new shape.")
+            }
+            CreationEvent::AbilityAdjustmentRemoved { .. } => {
+                Some("You reconsider where an ability increase belongs.")
+            }
             CreationEvent::ConfiguredStepChanged { .. }
             | CreationEvent::DiceRolled { .. }
             | CreationEvent::RolledScoreAssigned { .. }
@@ -2038,7 +2068,9 @@ impl App {
             return self.configured_creation_step().is_some_and(|step| {
                 matches!(
                     step.kind,
-                    CreationStepKind::Category(_) | CreationStepKind::AbilityScores
+                    CreationStepKind::Category(_)
+                        | CreationStepKind::AbilityScores
+                        | CreationStepKind::AbilityAdjustments
                 )
             });
         }
@@ -2329,6 +2361,23 @@ impl App {
                 }
             }
             CreationStepKind::AbilityScores => self.confirm_ability_scores(),
+            CreationStepKind::AbilityAdjustments => {
+                let Some(source) = self.active_ability_adjustment_source() else {
+                    self.advance_creation();
+                    return;
+                };
+                let Some(option) = self.creation_options().get(self.creation_selected).cloned()
+                else {
+                    return;
+                };
+                if self.dispatch_creation(CreationCommand::ChooseAbilityAdjustment {
+                    source,
+                    ability: option.id,
+                }) && self.active_ability_adjustment_source().is_none()
+                {
+                    self.advance_creation();
+                }
+            }
             CreationStepKind::Review => self.confirm_configured_character(),
         }
     }
