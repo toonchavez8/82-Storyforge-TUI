@@ -1,8 +1,8 @@
 # Phase 5.2: ruleset and character platform
 
-Status: active; milestones 5.2.1, 5.2.2, and 5.2.3 complete; 5.2.4 remains
-active for configured creation steps. The first Wands & Wizards pack slice is
-loaded by the academy campaign and is covered by strict validation.
+Status: active; milestones 5.2.1, 5.2.2, 5.2.3, and the configured-creation
+slice of 5.2.4 are complete. The Academy campaign now drives its level-1
+creation order from the campaign-owned Wands & Wizards ruleset pack.
 
 ## Intent
 
@@ -123,10 +123,12 @@ The Wands & Wizards adapter maps:
 
 ### 5.2.4 Data-driven creation and sheets
 
-- [ ] Replace the fixed creation-stage enum with configured creation steps.
+- [x] Add ordered, ruleset-configured creation steps while retaining the fixed
+  stage enum for old saves and the legacy projection.
 - [x] Allow empty campaign choice sections to resolve from ruleset categories
   during the fixed-stage migration.
-- [x] Render configured option details and validation problems.
+- [x] Render configured option details, prose, callouts, tables, and validation
+  problems.
 - [x] Render dynamic character-sheet sections at compact and standard sizes,
   including a bordered at-a-glance dashboard for active characters.
 - [x] Support RON character import/export with validation diagnostics.
@@ -136,11 +138,14 @@ The Wands & Wizards adapter maps:
 ### 5.2.5 Complete baseline adapters
 
 - Complete redistributable 2014 and 2024 SRD baseline packs.
-- The first Wands & Wizards slice now includes four houses, four backgrounds,
-  four wands, four familiars, four feat choices, four schools, three casting
-  styles, core skills, resources, and four spell entries. It is intentionally
-  not the complete adapter yet: blood selection, progression tables, and full
-  end-to-end fixtures remain open.
+- The Academy slice now includes ordered level-1 creation steps for House,
+  Casting Style, School, Background, Wand, equipment, familiar, Blood, feat,
+  class-valid skills, starter magic, identity, abilities, and review. It also
+  carries typed detail blocks for the creation panel and validates spell-slot
+  effects and spell references.
+- The adapter is not complete yet: full progression tables, all source spell
+  text, complete equipment/inventory mechanics, and end-to-end configured-flow
+  fixtures remain open.
 - Complete Wands & Wizards houses, blood choices, casting styles, schools,
   backgrounds, wands, skills, familiar, corruption, schedule, and spell data.
 - Add conversion and end-to-end creation fixtures for all three profiles.

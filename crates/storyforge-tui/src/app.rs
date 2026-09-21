@@ -21,8 +21,8 @@ use storyforge_core::{
     AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterAggregate, CharacterChoiceKind,
     CharacterCreationState, CombatAction, ContentId, CreationCatalog as CoreCreationCatalog,
     CreationCommand, CreationEvent, CreationStage, CreationStepDefinition, CreationStepKind,
-    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, RulesetCatalog,
-    RulePredicate, SceneChoiceSelection, apply_creation_events, complete_character,
+    DiceRoll, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter, RulePredicate,
+    RulesetCatalog, SceneChoiceSelection, apply_creation_events, complete_character,
     complete_configured_character, handle_creation_command_with_catalog, scene_condition_matches,
 };
 
@@ -1647,7 +1647,7 @@ impl App {
     pub(crate) fn configured_creation_step(&self) -> Option<&CreationStepDefinition> {
         (self.creation.stage == CreationStage::Configured)
             .then_some(())
-            .and_then(|()| self.campaign.as_ref())
+            .and(self.campaign.as_ref())
             .and_then(|campaign| {
                 campaign
                     .ruleset
@@ -1926,7 +1926,6 @@ impl App {
         match event {
             CreationEvent::ConfiguredOptionSelected { .. } => Some("A choice is recorded."),
             CreationEvent::ConfiguredOptionRemoved { .. } => Some("A choice is reconsidered."),
-            CreationEvent::ConfiguredStepChanged { .. } => None,
             CreationEvent::PronounsSet { .. } => Some("Your identity is clear."),
             CreationEvent::BackgroundChosen { .. } => Some("You choose where your story began."),
             CreationEvent::TraitAdded { .. } => Some("A trait takes shape."),
@@ -1954,7 +1953,8 @@ impl App {
             CreationEvent::AbilityScoresConfirmed { .. } => {
                 Some("Your abilities are ready for the academy.")
             }
-            CreationEvent::DiceRolled { .. }
+            CreationEvent::ConfiguredStepChanged { .. }
+            | CreationEvent::DiceRolled { .. }
             | CreationEvent::RolledScoreAssigned { .. }
             | CreationEvent::PointBuyAdjusted { .. }
             | CreationEvent::AbilityScoreRerolled { .. }
@@ -1964,7 +1964,6 @@ impl App {
             | CreationEvent::NameSet { .. }
             | CreationEvent::NameCleared => None,
             CreationEvent::StageAdvanced { stage } => match stage {
-                CreationStage::Configured => None,
                 CreationStage::Background => Some("The first choices are waiting."),
                 CreationStage::Traits => Some("Now choose the traits you carry with you."),
                 CreationStage::CastingStyle => Some("Find your approach to magic."),
@@ -1978,7 +1977,7 @@ impl App {
                 CreationStage::AbilityScores => Some("Now shape the abilities you will carry."),
                 CreationStage::Review => Some("Your choices are gathered for review."),
                 CreationStage::Complete => Some("The academy has a place for you."),
-                CreationStage::Identity => None,
+                CreationStage::Configured | CreationStage::Identity => None,
             },
             CreationEvent::CharacterCreated => {
                 Some("Your character is ready. The opening scene begins.")

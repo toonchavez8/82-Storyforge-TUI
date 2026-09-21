@@ -35,7 +35,8 @@ under `legacy.*` categories with provenance.
 
 ## 5.2.4 Data-driven creation and sheets
 
-- [ ] Replace fixed creation stages with configured steps.
+- [x] Replace fixed creation stages with ordered configured steps while keeping
+  legacy stage/save compatibility.
 - [x] Let configured pack categories supply the bundled creation choices while
   the fixed-stage migration remains active.
 - [x] Render dynamic character-sheet sections.
@@ -48,8 +49,7 @@ under `legacy.*` categories with provenance.
 
 - [ ] Complete the redistributable 2014 SRD profile.
 - [ ] Complete the redistributable 2024 SRD profile.
-- [x] Add the first Wands & Wizards vertical slice with four houses, four
-  backgrounds, four wands, four familiars, four feat choices, four schools,
-  three casting styles, core skills, resources, and spell entries.
+- [x] Add the Academy level-1 Wands & Wizards creation sequence, typed option
+  details, class-filtered skill choices, starter magic, and spell-slot effects.
 - [ ] Complete the Wands & Wizards profile.
 - [ ] Add end-to-end creation and sheet fixtures for all profiles.

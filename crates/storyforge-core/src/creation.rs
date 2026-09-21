@@ -66,7 +66,6 @@ impl CreationStage {
     #[must_use]
     const fn next(self) -> Option<Self> {
         match self {
-            Self::Configured => None,
             Self::Identity => Some(Self::Background),
             Self::Background => Some(Self::Traits),
             Self::Traits => Some(Self::CastingStyle),
@@ -78,7 +77,7 @@ impl CreationStage {
             Self::WandShop => Some(Self::AbilityScores),
             Self::AbilityScores => Some(Self::Review),
             Self::Review => Some(Self::Complete),
-            Self::Complete => None,
+            Self::Configured | Self::Complete => None,
         }
     }
 
@@ -86,8 +85,7 @@ impl CreationStage {
     #[must_use]
     const fn previous(self) -> Option<Self> {
         match self {
-            Self::Configured => None,
-            Self::Identity => None,
+            Self::Configured | Self::Identity => None,
             Self::Background => Some(Self::Identity),
             Self::Traits => Some(Self::Background),
             Self::CastingStyle => Some(Self::Traits),
@@ -1239,7 +1237,6 @@ fn require_stage(
 /// Returns the first missing requirement for the current stage.
 fn stage_completion_problem(creation: &CharacterCreationState) -> Option<&'static str> {
     match creation.stage {
-        CreationStage::Configured => None,
         CreationStage::Identity if creation.draft.name.trim().is_empty() => {
             Some("Enter a name before continuing.")
         }
@@ -1333,6 +1330,10 @@ pub fn handle_creation_command_with_catalog(
 }
 
 /// Handles one command while a ruleset-configured creation step is active.
+#[expect(
+    clippy::too_many_lines,
+    reason = "configured creation dispatch keeps each serializable command explicit"
+)]
 fn handle_configured_command(
     creation: &CharacterCreationState,
     command: &CreationCommand,
@@ -1564,6 +1565,10 @@ pub fn configured_creation_problems(
 ///
 /// This function is intentionally simple: it only updates state to reflect the
 /// supplied events, in order.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the reducer mirrors every serializable creation event"
+)]
 pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[CreationEvent]) {
     for event in events {
         match event {
@@ -1778,6 +1783,10 @@ pub fn complete_character(
 ///
 /// Returns a [`CharacterError`] when creation is not confirmed, a required
 /// category is absent, or the selected rules cannot build a valid aggregate.
+#[expect(
+    clippy::too_many_lines,
+    reason = "completion assembles the generic aggregate and compatibility projection together"
+)]
 pub fn complete_configured_character(
     state: &CharacterCreationState,
     ruleset_id: ContentId,
@@ -1961,7 +1970,10 @@ pub fn complete_configured_character(
         .chain(&character.spellcasting.known_spells)
         .cloned()
         .collect();
-    aggregate.spellcasting.prepared_spells = character.spellcasting.prepared_spells.clone();
+    aggregate
+        .spellcasting
+        .prepared_spells
+        .clone_from(&character.spellcasting.prepared_spells);
 
     Ok(ConfiguredCreationOutcome {
         character,
