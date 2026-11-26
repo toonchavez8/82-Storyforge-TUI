@@ -90,3 +90,7 @@
 - [x] Run the configured-creation step-boundary and save-envelope round-trip
   tests. The former covers every creation step; the latter verifies the
   installed character's typed inventory.
+- [x] Manually complete an Academy character at 80x24, inspect the `c` sheet
+  and `p` spellbook, then quit and resume the isolated campaign copy. The
+  playthrough confirms Wand precedes the final spell picks, Review follows the
+  spell steps, and the selected identity, class spells, HP, and slots persist.

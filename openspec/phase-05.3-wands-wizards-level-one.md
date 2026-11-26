@@ -221,6 +221,16 @@ Anapneo choice and adds only the missing Intus Sunt grant. The full workspace
 suite reports 423 passing tests; formatting, locked check, strict Clippy,
 strict Academy/W&W/2014/2024 validation, and `doctor` pass.
 
+Manual TUI check passed on 2026-11-26 in an isolated Academy copy at 80x24.
+Created Mara Vale as a Gryffindor Willpower caster, selected a School of Magic,
+feature, Wand, equipment, Familiar, Blood, feat, skills, identity, abilities,
+and spell choices. Starting spells appeared only after Wand and the other
+required choices; Review followed immediately. The `c` sheet showed the
+completed identity and derived HP/AC, and `p` showed four cantrips plus three
+known leveled spells. After quitting and reopening the copy, the character and
+known spells remained. The broader 36-case creation fixture covers the other
+House, Casting Style, and Student's Pack combinations.
+
 ## Verification requirements
 
 Every change to this slice must pass:
