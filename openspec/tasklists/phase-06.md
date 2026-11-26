@@ -72,6 +72,23 @@
   disclosed. Academy
   0.1.37 / embedded W&W 1.4-storyforge.39; standalone W&W 1.4-storyforge.34.
   The exact .38-to-.39 save upgrade preserves the schema-10 state.
+  Conjunctivia now uses a 90-foot ranged spell attack for 4d8 necrotic damage,
+  blinds the target for up to 10 rounds, and permits a Constitution save at the
+  end of each target turn against the captured caster DC. A magically resistant
+  opponent is vulnerable to all of this spell's damage; slot levels 4-9 add one
+  d8 each. Both W&W catalogs and the spellbook preview disclose these rules.
+  Academy is 0.1.38 / embedded W&W 1.4-storyforge.40; standalone W&W is
+  1.4-storyforge.35. The exact .39-to-.40 save upgrade preserves state. New
+  serialized fields default for old content and event payloads, so no save
+  schema bump is needed; schema 11 remains current after Phase 7 integration.
+  Sagittario now makes a 150-foot ranged spell attack for 1d8 piercing damage
+  plus the casting ability modifier. Each slot above 1st adds a separately
+  rolled arrow attack, all against the selected opponent in the current duel.
+  Both W&W catalogs use typed damage and attack-upcast metadata; spellbook
+  preview and save/resume cover the upcast flow. The exact Academy .40-to-.41
+  upgrade preserves state, standalone W&W .35-to-.36 is compatible, and the
+  defaulted fields keep schema 11 current. Academy is 0.1.39 / embedded W&W
+  1.4-storyforge.41; standalone W&W is 1.4-storyforge.36.
   Bandaging and Medicine stabilization benefits remain open. The
   Natural Remedies feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix
@@ -523,10 +540,27 @@
   Academy .38-to-.39 and standalone .33-to-.34 upgrades preserve saves;
   schema 10 is unchanged. Focused content, core, spellbook, and migration tests
   pass.
+- [x] Implement Conjunctivia from the W&W PDF page 69 in both W&W packs: one
+  ranged spell attack within 90 feet; 4d8 necrotic damage and blinded for up to
+  1 minute on a hit; end-of-turn Constitution saves against the caster's DC;
+  vulnerability for creatures with magical resistance; and +1d8 per slot above
+  3rd. Core records and replay-checks the condition save and damage multiplier.
+  Missing target save modifiers reject without spending a slot or RNG. Added
+  fields use serde defaults and keep save schema 11. Academy .39-to-.40
+  migration and standalone W&W .34-to-.35 compatibility preserve saves.
+- [x] Implement Sagittario from the W&W PDF page 86 in both W&W packs: a
+  150-foot ranged spell attack for 1d8 piercing damage plus the casting
+  ability modifier, with one additional independently rolled attack for each
+  slot level above 1st. Current duel targeting sends all arrows at the selected
+  opponent; splitting arrows across targets remains open until multi-target
+  casting is available. Old effect payloads default the new metadata; schema
+  11 remains current. Academy .40-to-.41 save migration and standalone W&W
+  .35-to-.36 compatibility are covered.
 - [ ] Add source-backed typed effects for the remaining W&W spells and the
   broader actor, saving-throw variants, resistance, and area mechanics they
-  require. Diffindo's object-cutting and upcast multi-target/size clauses remain
-  unsupported.
+  require. Conjunctivia's source-specific magical-resistance vulnerability is
+  implemented; general resistance and area effects remain open. Diffindo's
+  object-cutting and upcast multi-target/size clauses also remain unsupported.
 
 Manual Episkey check: choose Episkey after the wand during character creation.
 With missing HP, open `p`, highlight Episkey, and press `z`. Confirm the preview
@@ -679,6 +713,25 @@ save outcomes: failure applies the full single-roll total, while success halves
 that same total once. Confirm the slot is spent, then save and resume to verify
 the opponent HP and slot count persist. The spell entry discloses that ritual
 casting, prone, and flat-surface collapse are not modeled.
+
+Manual Conjunctivia check: use a W&W duel fixture with Conjunctivia known and a
+visible opponent within 90 feet. Cast with a 3rd-level slot; confirm the preview
+shows one ranged attack, 4d8 necrotic damage, doubled damage against a magically
+resistant opponent, and the end-of-turn Constitution save. Force a hit and a
+failed save; check that the opponent's attack uses Disadvantage and that an
+attack against it uses Advantage on the next player turn. Repeat with a
+successful save and confirm the blindness ends. Cast with a 4th-level slot and
+confirm one d8 is added. Remove the opponent's Constitution modifier and confirm
+the cast rejects without spending a slot or advancing RNG. Save and resume after
+a failed save to verify the active condition and save DC persist.
+
+Manual Sagittario check: use an Academy duel fixture with Sagittario known and
+a visible opponent exactly 150 feet away. Confirm the preview describes a
+ranged attack for 1d8 piercing plus the casting ability modifier. At a 1st-level
+slot, verify one separately logged attack; at a 2nd-level slot, verify two
+separate attacks and damage rolls, each adding the modifier. Confirm all arrows
+target the selected opponent, the slot is spent once, and save/resume preserves
+the combat state and slot count. Splitting arrows among targets is unsupported.
 
 Manual XP check: complete the Academy brass-seal scene choice and confirm the
 event grants 300 XP once. At level 1, open `c` and verify the configured

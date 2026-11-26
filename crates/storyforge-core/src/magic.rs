@@ -631,6 +631,27 @@ fn apply_slot_upcast(spell: &SpellDefinition, effective_level: u8, effects: &mut
             effects.extend(step.additional_effects.iter().cloned());
         }
     }
+    let mut expanded_effects = Vec::with_capacity(effects.len());
+    for mut effect in std::mem::take(effects) {
+        let additional_attacks = if let SpellEffect::RangedSpellAttack {
+            additional_attacks_upcast,
+            ..
+        } = &mut effect
+        {
+            let additional = additional_attacks_upcast
+                .iter()
+                .filter(|step| step.slot_level <= effective_level)
+                .map(|step| usize::from(step.additional_attacks))
+                .sum();
+            additional_attacks_upcast.clear();
+            additional
+        } else {
+            0
+        };
+        expanded_effects.extend(std::iter::repeat_n(effect.clone(), additional_attacks));
+        expanded_effects.push(effect);
+    }
+    *effects = expanded_effects;
     let higher_levels = effective_level - spell.level;
     for effect in effects {
         if let SpellEffect::CastingAbilityHealing {
@@ -658,12 +679,16 @@ fn apply_slot_upcast(spell: &SpellDefinition, effective_level: u8, effects: &mut
 
 fn append_save_upcast_effects(branch: &mut Vec<SpellEffect>, additional: &[SpellEffect]) {
     for effect in additional {
-        if let SpellEffect::Damage { dice, damage_type } = effect
+        if let SpellEffect::Damage {
+            dice,
+            damage_type,
+            double_damage_to_magic_resistance,
+        } = effect
             && let Some(SpellEffect::Damage {
                 dice: existing_dice,
                 ..
             }) = branch.iter_mut().find(|candidate| {
-                matches!(candidate, SpellEffect::Damage { damage_type: current, .. } if current == damage_type)
+                matches!(candidate, SpellEffect::Damage { damage_type: current, double_damage_to_magic_resistance: current_trait, .. } if current == damage_type && current_trait == double_damage_to_magic_resistance)
             })
         {
             for group in dice {
@@ -1304,6 +1329,9 @@ pub enum SpellEffectApplication {
         damage_type: ContentId,
         /// Recorded damage roll.
         roll: DiceRoll,
+        /// Damage multiplier applied for a typed target trait.
+        #[serde(default = "default_spell_damage_multiplier")]
+        damage_multiplier: u8,
         /// Whether a successful saving throw halved the rolled damage.
         #[serde(default)]
         half_damage: bool,
@@ -1374,6 +1402,10 @@ pub enum SpellEffectApplication {
         /// Value after the effect.
         current: i32,
     },
+}
+
+const fn default_spell_damage_multiplier() -> u8 {
+    1
 }
 
 /// Applies already validated magic events in their recorded order.
@@ -1675,9 +1707,10 @@ mod tests {
     };
     use crate::{
         CantripScale, CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassLevel,
-        ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, FierceSpellProfile,
-        MetamagicOptionRules, MetamagicPointCost, MetamagicTransformation, RulesetCatalog,
-        SpellDefinition, SpellEffect, SpellGrant, SpellUpcastStep,
+        ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, DiceRoll, DiceRollRequest,
+        FierceSpellProfile, MetamagicOptionRules, MetamagicPointCost, MetamagicTransformation,
+        RollMode, RolledDie, RulesetCatalog, SpellDefinition, SpellEffect, SpellEffectApplication,
+        SpellGrant, SpellUpcastStep,
     };
 
     fn id(value: &str) -> ContentId {
@@ -1802,6 +1835,7 @@ mod tests {
         let mut stupefy = spell("test.spell.stupefy", 1);
         stupefy.effects = vec![SpellEffect::RangedSpellAttack {
             on_hit: vec![SpellEffect::ApplyCondition {
+                ends_on_save: None,
                 condition: condition_id.clone(),
                 rounds: 100,
             }],
@@ -1810,6 +1844,7 @@ mod tests {
                 SpellUpcastStep {
                     slot_level: 3,
                     additional_effects: vec![SpellEffect::ApplyCondition {
+                        ends_on_save: None,
                         condition: condition_id.clone(),
                         rounds: 600,
                     }],
@@ -1817,11 +1852,13 @@ mod tests {
                 SpellUpcastStep {
                     slot_level: 4,
                     additional_effects: vec![SpellEffect::ApplyCondition {
+                        ends_on_save: None,
                         condition: condition_id,
                         rounds: 4_800,
                     }],
                 },
             ],
+            additional_attacks_upcast: Vec::new(),
         }];
         let spells = [stupefy];
         let mut magic = rules(SpellPreparation::KnownSpells);
@@ -1915,11 +1952,13 @@ mod tests {
         let extended_id = id("ww.metamagic.extended-spell");
         let mut long_spell = spell("test.spell.long-condition", 1);
         long_spell.effects = vec![SpellEffect::ApplyCondition {
+            ends_on_save: None,
             condition: id("test.condition.long"),
             rounds: 10_000,
         }];
         let mut short_spell = spell("test.spell.short-condition", 1);
         short_spell.effects = vec![SpellEffect::ApplyCondition {
+            ends_on_save: None,
             condition: id("test.condition.short"),
             rounds: 9,
         }];
@@ -1977,6 +2016,7 @@ mod tests {
                 .expect("long condition spell should resolve")
                 .effects,
             [SpellEffect::ApplyCondition {
+                ends_on_save: None,
                 condition: id("test.condition.long"),
                 rounds: 14_400,
             }]
@@ -2358,6 +2398,7 @@ mod tests {
     fn leveled_cast_applies_each_upcast_threshold_and_spends_one_slot() {
         let mut stupefy = spell("spell.stupefy", 1);
         stupefy.effects.push(SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
             dice: vec![DiceGroup { count: 2, sides: 6 }],
             damage_type: id("damage.force"),
         });
@@ -2365,6 +2406,7 @@ mod tests {
             SpellUpcastStep {
                 slot_level: 2,
                 additional_effects: vec![SpellEffect::Damage {
+                    double_damage_to_magic_resistance: false,
                     dice: vec![DiceGroup { count: 1, sides: 6 }],
                     damage_type: id("damage.force"),
                 }],
@@ -2372,6 +2414,7 @@ mod tests {
             SpellUpcastStep {
                 slot_level: 3,
                 additional_effects: vec![SpellEffect::ApplyCondition {
+                    ends_on_save: None,
                     condition: id("condition.stunned"),
                     rounds: 1,
                 }],
@@ -2409,6 +2452,7 @@ mod tests {
     #[test]
     fn saving_throw_upcast_adds_effects_to_both_save_branches() {
         let damage = SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
             dice: vec![DiceGroup { count: 5, sides: 8 }],
             damage_type: id("damage.bludgeoning"),
         };
@@ -2422,6 +2466,7 @@ mod tests {
                 SpellUpcastStep {
                     slot_level: 4,
                     additional_effects: vec![SpellEffect::Damage {
+                        double_damage_to_magic_resistance: false,
                         dice: vec![DiceGroup { count: 1, sides: 8 }],
                         damage_type: id("damage.bludgeoning"),
                     }],
@@ -2429,6 +2474,7 @@ mod tests {
                 SpellUpcastStep {
                     slot_level: 5,
                     additional_effects: vec![SpellEffect::Damage {
+                        double_damage_to_magic_resistance: false,
                         dice: vec![DiceGroup { count: 1, sides: 8 }],
                         damage_type: id("damage.bludgeoning"),
                     }],
@@ -2613,8 +2659,88 @@ mod tests {
             effect,
             SpellEffect::RangedSpellAttack {
                 on_hit_cantrip_scaling,
+                additional_attacks_upcast,
                 ..
-            } if on_hit_cantrip_scaling.is_empty()
+            } if on_hit_cantrip_scaling.is_empty() && additional_attacks_upcast.is_empty()
+        ));
+    }
+
+    #[test]
+    fn upcast_attack_metadata_expands_to_separate_ranged_attacks() {
+        let mut spell = spell("test.spell.sagittario", 1);
+        spell.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::Damage {
+                dice: vec![DiceGroup { count: 1, sides: 8 }],
+                damage_type: id("test.damage.piercing"),
+                double_damage_to_magic_resistance: false,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: (2..=9)
+                .map(|slot_level| crate::SpellAttackUpcastStep {
+                    slot_level,
+                    additional_attacks: 1,
+                })
+                .collect(),
+        }];
+        let mut effects = spell.effects.clone();
+
+        super::apply_slot_upcast(&spell, 3, &mut effects);
+
+        assert_eq!(effects.len(), 3);
+        assert!(effects.iter().all(|effect| matches!(
+            effect,
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                additional_attacks_upcast,
+                ..
+            } if matches!(on_hit.as_slice(), [SpellEffect::Damage {
+                dice,
+                damage_type,
+                ..
+            }] if dice == &[DiceGroup { count: 1, sides: 8 }]
+                && damage_type.as_str() == "test.damage.piercing")
+                && additional_attacks_upcast.is_empty()
+        )));
+    }
+
+    #[test]
+    fn old_damage_applications_default_to_a_single_damage_multiplier() {
+        let current = SpellEffectApplication::Damage {
+            target: crate::CombatTarget::Enemy,
+            damage_type: id("test.damage.necrotic"),
+            roll: DiceRoll {
+                request: DiceRollRequest {
+                    label: "Conjunctivia damage".to_owned(),
+                    dice: vec![DiceGroup { count: 1, sides: 6 }],
+                    modifier: 0,
+                    mode: RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                },
+                dice: vec![RolledDie {
+                    sides: 6,
+                    value: 3,
+                    kept: true,
+                }],
+                total: 3,
+            },
+            damage_multiplier: 2,
+            half_damage: false,
+            previous_hit_points: 10,
+            current_hit_points: 4,
+        };
+        let serialized = ron::ser::to_string(&current).expect("application should serialize");
+        let old = serialized.replace("damage_multiplier:2,", "");
+
+        let restored: SpellEffectApplication =
+            ron::from_str(&old).expect("older damage snapshots omit the multiplier");
+        assert!(matches!(
+            restored,
+            SpellEffectApplication::Damage {
+                damage_multiplier: 1,
+                ..
+            }
         ));
     }
 
@@ -2660,6 +2786,7 @@ mod tests {
     fn ranged_cantrip_damage_scales_with_character_level_inside_one_attack() {
         let mut bombarda = spell("spell.bombarda", 0);
         let damage = SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
             dice: vec![DiceGroup {
                 count: 1,
                 sides: 10,
@@ -2683,6 +2810,7 @@ mod tests {
                 },
             ],
             on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
         }];
         let character = CharacterSpellcasting {
             known_spells: vec![bombarda.id.clone()],

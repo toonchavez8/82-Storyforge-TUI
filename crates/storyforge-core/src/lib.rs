@@ -100,9 +100,9 @@ pub use rules::{
     ItemUseEffect, LevelUpChoiceGrant, MetamagicOptionRules, MetamagicPointCost,
     MetamagicTransformation, OptionDetailBlock, ProficiencyDomain, ResourceDefinition, RuleFormula,
     RulePredicate, RuleValue, RulesEdition, RulesetCapabilities, RulesetCatalog, SceneStatus,
-    SheetFieldDefinition, SheetFieldKind, ShortRestResourceRecovery, SkillDefinition, SpellCasting,
-    SpellCastingTime, SpellDefinition, SpellEffect, SpellGrant, SpellSlotProgression, SpellTargets,
-    SpellUpcastStep,
+    SheetFieldDefinition, SheetFieldKind, ShortRestResourceRecovery, SkillDefinition,
+    SpellAttackUpcastStep, SpellCasting, SpellCastingTime, SpellDefinition, SpellEffect,
+    SpellGrant, SpellSlotProgression, SpellTargets, SpellUpcastStep,
 };
 pub use state::{
     AbilityCheckDefinition, CheckResult, ExperienceAward, GameEvent, GameState, SceneCondition,

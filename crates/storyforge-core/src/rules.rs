@@ -545,6 +545,11 @@ impl SpellDefinition {
 
 fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
     match effect {
+        SpellEffect::CastingAbilityDamage {
+            dice,
+            ability_modifier_multiplier,
+            ..
+        } => *ability_modifier_multiplier > 0 && valid_spell_dice(dice),
         SpellEffect::Damage { dice, .. } | SpellEffect::Healing { dice } => valid_spell_dice(dice),
         SpellEffect::CastingAbilityHealing {
             dice,
@@ -561,6 +566,7 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
             on_hit,
             on_hit_cantrip_scaling,
             on_hit_upcast,
+            additional_attacks_upcast,
         } => {
             !on_hit.is_empty()
                 && on_hit.iter().all(|effect| {
@@ -571,6 +577,7 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
                 })
                 && valid_on_hit_cantrip_scaling(on_hit_cantrip_scaling, spell_level)
                 && valid_upcast_steps(on_hit_upcast, spell_level, true)
+                && valid_attack_upcast_steps(additional_attacks_upcast, spell_level)
         }
         SpellEffect::SavingThrow {
             on_success,
@@ -581,9 +588,12 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
         } => {
             (!on_success.is_empty() || !on_failure.is_empty())
                 && (!half_damage_on_success
-                    || on_success
-                        .iter()
-                        .any(|effect| matches!(effect, SpellEffect::Damage { .. })))
+                    || on_success.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. }
+                        )
+                    }))
                 && on_success.iter().chain(on_failure).all(|effect| {
                     !matches!(
                         effect,
@@ -655,6 +665,28 @@ fn valid_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8, on_hit: bool) 
                     && valid_spell_effect(effect, spell_level)
             })
         {
+            return false;
+        }
+        previous_slot_level = step.slot_level;
+    }
+    true
+}
+
+fn valid_attack_upcast_steps(steps: &[SpellAttackUpcastStep], spell_level: u8) -> bool {
+    if spell_level == 0 && !steps.is_empty() {
+        return false;
+    }
+    let mut previous_slot_level = spell_level;
+    let mut attack_count = 1_u16;
+    for step in steps {
+        if step.slot_level <= previous_slot_level
+            || step.slot_level > 9
+            || step.additional_attacks == 0
+        {
+            return false;
+        }
+        attack_count += u16::from(step.additional_attacks);
+        if attack_count > 20 {
             return false;
         }
         previous_slot_level = step.slot_level;
@@ -762,6 +794,15 @@ pub struct SpellUpcastStep {
     pub additional_effects: Vec<SpellEffect>,
 }
 
+/// Additional independent spell attacks unlocked by a higher slot level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellAttackUpcastStep {
+    /// Minimum slot level that grants the additional attacks.
+    pub slot_level: u8,
+    /// Additional ranged spell attacks added at this level and above.
+    pub additional_attacks: u8,
+}
+
 /// A typed effect that can be resolved by an exploration or combat action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpellEffect {
@@ -771,6 +812,22 @@ pub enum SpellEffect {
         dice: Vec<DiceGroup>,
         /// Damage type supplied by the active ruleset.
         damage_type: ContentId,
+        /// Double this effect's damage against a magically resistant opponent.
+        #[serde(default)]
+        double_damage_to_magic_resistance: bool,
+    },
+    /// Roll damage and add a multiple of the caster's spellcasting modifier.
+    CastingAbilityDamage {
+        /// Dice rolled for the damage.
+        dice: Vec<DiceGroup>,
+        /// Damage type supplied by the active ruleset.
+        damage_type: ContentId,
+        /// Multiplier applied to the caster's spellcasting modifier.
+        #[serde(default = "default_ability_modifier_multiplier")]
+        ability_modifier_multiplier: u8,
+        /// Double this effect's damage against a magically resistant opponent.
+        #[serde(default)]
+        double_damage_to_magic_resistance: bool,
     },
     /// Make a ranged spell attack and apply these effects only on a hit.
     RangedSpellAttack {
@@ -782,6 +839,9 @@ pub enum SpellEffect {
         /// Effects added to `on_hit` when this attack's spell is upcast.
         #[serde(default)]
         on_hit_upcast: Vec<SpellUpcastStep>,
+        /// Extra independent attacks granted by higher spell slots.
+        #[serde(default)]
+        additional_attacks_upcast: Vec<SpellAttackUpcastStep>,
     },
     /// Ask the target to save against the caster's spell save DC.
     ///
@@ -830,6 +890,9 @@ pub enum SpellEffect {
         condition: ContentId,
         /// Duration in rounds.
         rounds: u16,
+        /// Ability save made at the target's turn end to end this condition.
+        #[serde(default)]
+        ends_on_save: Option<ContentId>,
     },
     /// Remove a named condition from the selected target.
     RemoveCondition {
@@ -1440,16 +1503,19 @@ mod tests {
                 kind,
                 distance_feet: 5,
                 visible: true,
+                magical_resistance: false,
             })));
         }
 
         assert!(!targets.allows_opponent(None));
         assert!(!targets.allows_opponent(Some(DuelOpponent {
+            magical_resistance: false,
             kind: DuelCreatureKind::Living,
             distance_feet: 5,
             visible: false,
         })));
         assert!(!targets.allows_opponent(Some(DuelOpponent {
+            magical_resistance: false,
             kind: DuelCreatureKind::Living,
             distance_feet: 6,
             visible: true,
@@ -1471,6 +1537,32 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 target_hp_at_most_percent: None,
             } if dice == [crate::DiceGroup { count: 2, sides: 4 }]
+        ));
+    }
+
+    #[test]
+    fn old_damage_and_condition_effects_default_new_spell_fields() {
+        let damage: SpellEffect = ron::from_str(
+            "Damage(dice: [(count: 1, sides: 6)], damage_type: \"test.damage.force\")",
+        )
+        .expect("older damage effects omit the magic-resistance multiplier");
+        assert!(matches!(
+            damage,
+            SpellEffect::Damage {
+                double_damage_to_magic_resistance: false,
+                ..
+            }
+        ));
+
+        let condition: SpellEffect =
+            ron::from_str("ApplyCondition(condition: \"test.condition.blinded\", rounds: 10)")
+                .expect("older condition effects omit their save-ending ability");
+        assert!(matches!(
+            condition,
+            SpellEffect::ApplyCondition {
+                ends_on_save: None,
+                ..
+            }
         ));
     }
 

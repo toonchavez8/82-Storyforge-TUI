@@ -66,6 +66,9 @@ pub struct DuelOpponent {
     pub distance_feet: u16,
     /// Whether the character can see the opponent.
     pub visible: bool,
+    /// Whether this opponent has the source-defined magical resistance trait.
+    #[serde(default)]
+    pub magical_resistance: bool,
 }
 
 /// Content-authored setup for one one-versus-one duel.
@@ -139,6 +142,12 @@ pub struct CombatCondition {
     pub condition: ContentId,
     /// Remaining duration in combat rounds.
     pub rounds_remaining: u16,
+    /// Ability save that can end this condition at the target's turn end.
+    #[serde(default)]
+    pub ends_on_save: Option<ContentId>,
+    /// Save DC captured when the condition was applied.
+    #[serde(default)]
+    pub save_dc: Option<u8>,
 }
 
 impl CombatState {
@@ -205,5 +214,20 @@ mod tests {
         assert!(!restored.bonus_spell_limits_action);
         assert!(restored.setup.enemy_saving_throw_modifiers.is_empty());
         assert!(restored.setup.opponent.is_none());
+    }
+
+    #[test]
+    fn old_opponent_and_condition_payloads_default_new_spell_fields() {
+        let opponent: DuelOpponent =
+            ron::from_str("(kind: Living, distance_feet: 30, visible: true)")
+                .expect("older opponent records omit magical resistance");
+        assert!(!opponent.magical_resistance);
+
+        let condition: CombatCondition = ron::from_str(
+            "(target: Enemy, condition: \"test.condition.blinded\", rounds_remaining: 10)",
+        )
+        .expect("older conditions omit their save-ending fields");
+        assert_eq!(condition.ends_on_save, None);
+        assert_eq!(condition.save_dc, None);
     }
 }

@@ -958,6 +958,15 @@ struct SpellEffectResolutionContext<'a> {
     target: CombatTarget,
 }
 
+#[derive(Clone, Copy)]
+struct SpellDamageParameters<'a> {
+    dice: &'a [crate::DiceGroup],
+    damage_type: &'a crate::ContentId,
+    double_damage_to_magic_resistance: bool,
+    modifier: i16,
+    half_damage: bool,
+}
+
 struct TargetedSpellEffectsContext<'a> {
     ruleset_catalog: &'a RulesetCatalog,
     magic_rules: &'a MagicRules,
@@ -1189,6 +1198,7 @@ fn spell_effects_require_duel(effects: &[SpellEffect]) -> bool {
         | SpellEffect::ApplyCondition { .. }
         | SpellEffect::RemoveCondition { .. } => true,
         SpellEffect::Damage { .. }
+        | SpellEffect::CastingAbilityDamage { .. }
         | SpellEffect::SavingThrow { .. }
         | SpellEffect::Healing { .. }
         | SpellEffect::CastingAbilityHealing { .. }
@@ -1374,7 +1384,11 @@ fn resolve_saving_throw(
     let mut applications = Vec::with_capacity(branch.len());
     let mut rolls = vec![roll.clone()];
     for effect in branch {
-        let halves_damage = half_damage && matches!(effect, SpellEffect::Damage { .. });
+        let halves_damage = half_damage
+            && matches!(
+                effect,
+                SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. }
+            );
         let (application, roll) = resolve_spell_effect_application(
             &projected_state,
             context,
@@ -1518,12 +1532,32 @@ fn spell_attack_on_hit_effects(
     effects
         .iter()
         .map(|effect| match effect {
-            SpellEffect::Damage { dice, damage_type } => {
+            SpellEffect::Damage {
+                dice,
+                damage_type,
+                double_damage_to_magic_resistance,
+            } => {
                 let mut critical_dice = dice.clone();
                 critical_dice.extend_from_slice(dice);
                 SpellEffect::Damage {
                     dice: critical_dice,
                     damage_type: damage_type.clone(),
+                    double_damage_to_magic_resistance: *double_damage_to_magic_resistance,
+                }
+            }
+            SpellEffect::CastingAbilityDamage {
+                dice,
+                damage_type,
+                ability_modifier_multiplier,
+                double_damage_to_magic_resistance,
+            } => {
+                let mut critical_dice = dice.clone();
+                critical_dice.extend_from_slice(dice);
+                SpellEffect::CastingAbilityDamage {
+                    dice: critical_dice,
+                    damage_type: damage_type.clone(),
+                    ability_modifier_multiplier: *ability_modifier_multiplier,
+                    double_damage_to_magic_resistance: *double_damage_to_magic_resistance,
                 }
             }
             _ => effect.clone(),
@@ -1604,8 +1638,43 @@ fn resolve_spell_effect_application(
         SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. } => {
             Err("attack and saving-throw effects require their targeted resolver".to_owned())
         }
-        SpellEffect::Damage { dice, damage_type } => {
-            resolve_spell_damage(state, context, dice, damage_type, half_damage, rng)
+        SpellEffect::Damage {
+            dice,
+            damage_type,
+            double_damage_to_magic_resistance,
+        } => resolve_spell_damage(
+            state,
+            context,
+            SpellDamageParameters {
+                dice,
+                damage_type,
+                double_damage_to_magic_resistance: *double_damage_to_magic_resistance,
+                modifier: 0,
+                half_damage,
+            },
+            rng,
+        ),
+        SpellEffect::CastingAbilityDamage {
+            dice,
+            damage_type,
+            ability_modifier_multiplier,
+            double_damage_to_magic_resistance,
+        } => {
+            let modifier = spellcasting_ability_modifier(state, context.ruleset_catalog)?
+                .checked_mul(i16::from(*ability_modifier_multiplier))
+                .ok_or_else(|| "spell damage modifier exceeds the supported range".to_owned())?;
+            resolve_spell_damage(
+                state,
+                context,
+                SpellDamageParameters {
+                    dice,
+                    damage_type,
+                    double_damage_to_magic_resistance: *double_damage_to_magic_resistance,
+                    modifier,
+                    half_damage,
+                },
+                rng,
+            )
         }
         SpellEffect::Healing { dice } => resolve_spell_healing(state, context, dice, 0, rng),
         SpellEffect::CastingAbilityHealing {
@@ -1621,11 +1690,19 @@ fn resolve_spell_effect_application(
             *target_hp_at_most_percent,
             rng,
         ),
-        SpellEffect::ApplyCondition { condition, rounds } => {
-            resolve_condition_spell_effect(state, context.target, condition, Some(*rounds))
-        }
+        SpellEffect::ApplyCondition {
+            condition,
+            rounds,
+            ends_on_save,
+        } => resolve_condition_spell_effect(
+            state,
+            context,
+            condition,
+            Some(*rounds),
+            ends_on_save.as_ref(),
+        ),
         SpellEffect::RemoveCondition { condition } => {
-            resolve_condition_spell_effect(state, context.target, condition, None)
+            resolve_condition_spell_effect(state, context, condition, None, None)
         }
         SpellEffect::RestoreResource { resource, amount } => {
             resolve_resource_spell_effect(state, context.target, resource, *amount)
@@ -1639,31 +1716,54 @@ fn resolve_spell_effect_application(
 fn resolve_spell_damage(
     state: &GameState,
     context: &SpellEffectResolutionContext<'_>,
-    dice: &[crate::DiceGroup],
-    damage_type: &crate::ContentId,
-    half_damage: bool,
+    parameters: SpellDamageParameters<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
-    let roll = roll_spell_effect(context, "damage", dice, 0, rng)?;
+    let roll = roll_spell_effect(context, "damage", parameters.dice, parameters.modifier, rng)?;
     let (previous_hit_points, _) =
         target_hit_points(state, context.ruleset_catalog, context.target)?;
-    let damage = if half_damage {
-        i32::from(roll.total.max(0)) / 2
+    let damage_multiplier = spell_damage_multiplier(
+        state,
+        context.target,
+        parameters.double_damage_to_magic_resistance,
+    );
+    let damage = if parameters.half_damage {
+        i32::from(roll.total.max(0)) * i32::from(damage_multiplier) / 2
     } else {
-        i32::from(roll.total.max(0))
+        i32::from(roll.total.max(0)) * i32::from(damage_multiplier)
     };
     let current_hit_points = previous_hit_points.saturating_sub(damage).max(0);
     Ok((
         SpellEffectApplication::Damage {
             target: context.target,
-            damage_type: damage_type.clone(),
+            damage_type: parameters.damage_type.clone(),
             roll: roll.clone(),
-            half_damage,
+            damage_multiplier,
+            half_damage: parameters.half_damage,
             previous_hit_points,
             current_hit_points,
         },
         Some(roll),
     ))
+}
+
+fn spell_damage_multiplier(
+    state: &GameState,
+    target: CombatTarget,
+    double_damage_to_magic_resistance: bool,
+) -> u8 {
+    if double_damage_to_magic_resistance
+        && target == CombatTarget::Enemy
+        && state
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.setup.opponent)
+            .is_some_and(|opponent| opponent.magical_resistance)
+    {
+        2
+    } else {
+        1
+    }
 }
 
 fn resolve_spell_healing(
@@ -1721,15 +1821,22 @@ fn validate_target_hp_threshold(
     Ok(())
 }
 
-fn healing_ability_modifier(state: &GameState, ruleset: &RulesetCatalog) -> Result<i16, String> {
+fn spellcasting_ability_modifier(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+) -> Result<i16, String> {
     let player = state
         .player_character
         .as_ref()
-        .ok_or_else(|| "casting-ability healing requires a player character".to_owned())?;
+        .ok_or_else(|| "spellcasting ability modifier requires a player character".to_owned())?;
     let ability = player.spellcasting.casting_ability;
     let derived = derive_current_character(state, ruleset)?;
     Ok(configured_ability_modifier(derived.as_ref(), ability)?
         .unwrap_or_else(|| i16::from(ability_modifier(player.abilities.get(ability)))))
+}
+
+fn healing_ability_modifier(state: &GameState, ruleset: &RulesetCatalog) -> Result<i16, String> {
+    spellcasting_ability_modifier(state, ruleset)
 }
 
 fn roll_spell_effect(
@@ -1783,18 +1890,32 @@ fn roll_spell_effect(
 
 fn resolve_condition_spell_effect(
     state: &GameState,
-    target: CombatTarget,
+    context: &SpellEffectResolutionContext<'_>,
     condition: &crate::ContentId,
     rounds: Option<u16>,
+    ends_on_save: Option<&crate::ContentId>,
 ) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
     let Some(combat) = state.combat.as_ref() else {
         return Err("condition effects require an active duel".to_owned());
     };
     let previous = combat.conditions.clone();
-    let current = project_condition_change(&previous, target, condition, rounds);
+    let save_dc = ends_on_save
+        .map(|ability| {
+            target_saving_throw_modifier(state, context.ruleset_catalog, context.target, ability)?;
+            spell_save_dc(state, context.ruleset_catalog)
+        })
+        .transpose()?;
+    let current = project_condition_change(
+        &previous,
+        context.target,
+        condition,
+        rounds,
+        ends_on_save,
+        save_dc,
+    );
     Ok((
         SpellEffectApplication::ConditionsChanged {
-            target,
+            target: context.target,
             condition: condition.clone(),
             previous,
             current,
@@ -1920,7 +2041,7 @@ fn apply_spell_effect_application(
             }
         }
         (
-            SpellEffect::Damage { .. },
+            SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. },
             SpellEffectApplication::Damage {
                 half_damage: actual_half_damage,
                 ..
@@ -1984,7 +2105,11 @@ fn apply_spell_effect_application(
             apply_healing_spell_effect(state, ruleset_catalog, target, effect, application)?;
         }
         (
-            SpellEffect::ApplyCondition { condition, rounds },
+            SpellEffect::ApplyCondition {
+                condition,
+                rounds,
+                ends_on_save,
+            },
             SpellEffectApplication::ConditionsChanged {
                 target: actual_target,
                 condition: actual_condition,
@@ -1994,9 +2119,11 @@ fn apply_spell_effect_application(
         ) if target == *actual_target && condition == actual_condition => {
             apply_condition_spell_effect(
                 state,
+                ruleset_catalog,
                 target,
                 condition,
                 Some(*rounds),
+                ends_on_save.as_ref(),
                 previous,
                 current,
             )?;
@@ -2010,7 +2137,16 @@ fn apply_spell_effect_application(
                 current,
             },
         ) if target == *actual_target && condition == actual_condition => {
-            apply_condition_spell_effect(state, target, condition, None, previous, current)?;
+            apply_condition_spell_effect(
+                state,
+                ruleset_catalog,
+                target,
+                condition,
+                None,
+                None,
+                previous,
+                current,
+            )?;
         }
         (
             SpellEffect::RestoreResource { resource, amount },
@@ -2109,17 +2245,44 @@ fn apply_damage_spell_effect(
     application: &SpellEffectApplication,
     half_damage: bool,
 ) -> Result<(), String> {
-    let (
-        SpellEffect::Damage { dice, damage_type },
-        SpellEffectApplication::Damage {
-            target: actual_target,
-            damage_type: actual_type,
-            roll,
-            half_damage: actual_half_damage,
-            previous_hit_points,
-            current_hit_points,
-        },
-    ) = (effect, application)
+    let (dice, damage_type, double_damage_to_magic_resistance, modifier) = match effect {
+        SpellEffect::Damage {
+            dice,
+            damage_type,
+            double_damage_to_magic_resistance,
+        } => (
+            dice.as_slice(),
+            damage_type,
+            *double_damage_to_magic_resistance,
+            0,
+        ),
+        SpellEffect::CastingAbilityDamage {
+            dice,
+            damage_type,
+            ability_modifier_multiplier,
+            double_damage_to_magic_resistance,
+        } => {
+            let modifier = spellcasting_ability_modifier(state, ruleset_catalog)?
+                .checked_mul(i16::from(*ability_modifier_multiplier))
+                .ok_or_else(|| "spell damage modifier exceeds the supported range".to_owned())?;
+            (
+                dice.as_slice(),
+                damage_type,
+                *double_damage_to_magic_resistance,
+                modifier,
+            )
+        }
+        _ => return Err("spell damage application does not match its typed effect".to_owned()),
+    };
+    let SpellEffectApplication::Damage {
+        target: actual_target,
+        damage_type: actual_type,
+        roll,
+        damage_multiplier: actual_multiplier,
+        half_damage: actual_half_damage,
+        previous_hit_points,
+        current_hit_points,
+    } = application
     else {
         return Err("spell damage application does not match its typed effect".to_owned());
     };
@@ -2127,12 +2290,17 @@ fn apply_damage_spell_effect(
     {
         return Err("spell damage application targets a different combatant or type".to_owned());
     }
-    validate_effect_roll(roll, dice, 0)?;
+    validate_effect_roll(roll, dice, modifier)?;
+    let expected_multiplier =
+        spell_damage_multiplier(state, target, double_damage_to_magic_resistance);
+    if *actual_multiplier != expected_multiplier {
+        return Err("spell damage multiplier does not match the target's traits".to_owned());
+    }
     let (current, _) = target_hit_points(state, ruleset_catalog, target)?;
     let damage = if half_damage {
-        i32::from(roll.total.max(0)) / 2
+        i32::from(roll.total.max(0)) * i32::from(expected_multiplier) / 2
     } else {
-        i32::from(roll.total.max(0))
+        i32::from(roll.total.max(0)) * i32::from(expected_multiplier)
     };
     let expected = current.saturating_sub(damage).max(0);
     if current != *previous_hit_points || expected != *current_hit_points {
@@ -2187,18 +2355,31 @@ fn apply_healing_spell_effect(
     set_target_hit_points(state, target, *current_hit_points)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "condition replay validates the target, save rule, duration, and before/after snapshot together"
+)]
 fn apply_condition_spell_effect(
     state: &mut GameState,
+    ruleset_catalog: &RulesetCatalog,
     target: CombatTarget,
     condition: &crate::ContentId,
     rounds: Option<u16>,
+    ends_on_save: Option<&crate::ContentId>,
     previous: &[CombatCondition],
     current: &[CombatCondition],
 ) -> Result<(), String> {
+    let save_dc = ends_on_save
+        .map(|ability| {
+            target_saving_throw_modifier(state, ruleset_catalog, target, ability)?;
+            spell_save_dc(state, ruleset_catalog)
+        })
+        .transpose()?;
     let Some(combat) = state.combat.as_mut() else {
         return Err("condition effects require an active duel".to_owned());
     };
-    let expected = project_condition_change(previous, target, condition, rounds);
+    let expected =
+        project_condition_change(previous, target, condition, rounds, ends_on_save, save_dc);
     if combat.conditions != previous || expected != current {
         return Err("condition snapshot does not match combat state".to_owned());
     }
@@ -2211,6 +2392,8 @@ fn project_condition_change(
     target: CombatTarget,
     condition: &crate::ContentId,
     rounds: Option<u16>,
+    ends_on_save: Option<&crate::ContentId>,
+    save_dc: Option<u8>,
 ) -> Vec<CombatCondition> {
     let mut projected = previous.to_vec();
     match rounds {
@@ -2220,11 +2403,15 @@ fn project_condition_change(
                 .find(|active| active.target == target && active.condition == *condition)
             {
                 active.rounds_remaining = active.rounds_remaining.max(rounds);
+                active.ends_on_save = ends_on_save.cloned();
+                active.save_dc = save_dc;
             } else {
                 projected.push(CombatCondition {
                     target,
                     condition: condition.clone(),
                     rounds_remaining: rounds,
+                    ends_on_save: ends_on_save.cloned(),
+                    save_dc,
                 });
             }
         }
@@ -3653,6 +3840,17 @@ fn append_enemy_turn(
         return events;
     }
     if condition_prevents_actions(combat, CombatTarget::Enemy, ruleset_catalog) {
+        events = match append_condition_end_saves(
+            events,
+            state,
+            combat,
+            CombatTarget::Enemy,
+            ruleset_catalog,
+            rng,
+        ) {
+            Ok(events) => events,
+            Err(reason) => return rejected_command(reason),
+        };
         events.push(GameEvent::CombatRoundAdvanced {
             round: combat.round.saturating_add(1),
         });
@@ -3705,10 +3903,80 @@ fn append_enemy_turn(
             return append_combat_end(events, combat, CombatOutcome::Defeat, state);
         }
     }
+    events = match append_condition_end_saves(
+        events,
+        state,
+        combat,
+        CombatTarget::Enemy,
+        ruleset_catalog,
+        rng,
+    ) {
+        Ok(events) => events,
+        Err(reason) => return rejected_command(reason),
+    };
     events.push(GameEvent::CombatRoundAdvanced {
         round: combat.round.saturating_add(1),
     });
     events
+}
+
+fn append_condition_end_saves(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    target: CombatTarget,
+    ruleset_catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    for active in combat.conditions.iter().filter(|condition| {
+        condition.target == target
+            && condition.rounds_remaining > 0
+            && condition.ends_on_save.is_some()
+    }) {
+        let ability = active
+            .ends_on_save
+            .as_ref()
+            .expect("filtered conditions have a save ability");
+        let dc = active
+            .save_dc
+            .ok_or_else(|| "a save-ended condition is missing its save DC".to_owned())?;
+        let modifier = target_saving_throw_modifier(state, ruleset_catalog, target, ability)?;
+        let condition_name = ruleset_catalog
+            .conditions
+            .iter()
+            .find(|definition| definition.id == active.condition)
+            .map_or_else(
+                || active.condition.to_string(),
+                |definition| definition.title.clone(),
+            );
+        let ability_name = ruleset_catalog
+            .abilities
+            .iter()
+            .find(|definition| definition.id == *ability)
+            .map_or_else(
+                || ability.to_string(),
+                |definition| definition.title.clone(),
+            );
+        let roll = roll_attack_with_mode(
+            rng,
+            &format!("{condition_name}: end-of-turn {ability_name} save"),
+            modifier,
+            crate::RollMode::Normal,
+        )
+        .ok_or_else(|| "the condition ending save could not be rolled".to_owned())?;
+        let success = roll.total >= i16::from(dc);
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        });
+        events.push(GameEvent::CombatConditionSaveResolved {
+            target,
+            condition: active.condition.clone(),
+            roll: Box::new(roll),
+            dc,
+            success,
+        });
+    }
+    Ok(events)
 }
 
 fn condition_prevents_actions(
@@ -4581,6 +4849,43 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::ShortRested { resources } => {
                 if let Some(character) = state.character.as_mut() {
                     character.resources.extend(resources.clone());
+                }
+            }
+            GameEvent::CombatConditionSaveResolved {
+                target,
+                condition,
+                roll,
+                dc,
+                success,
+            } => {
+                let save = state.combat.as_ref().and_then(|combat| {
+                    combat
+                        .conditions
+                        .iter()
+                        .find(|active| active.target == *target && active.condition == *condition)
+                        .and_then(|active| {
+                            (active.save_dc == Some(*dc))
+                                .then(|| active.ends_on_save.clone())
+                                .flatten()
+                        })
+                });
+                let Some(ability) = save else {
+                    continue;
+                };
+                let Ok(modifier) =
+                    target_saving_throw_modifier(state, ruleset_catalog, *target, &ability)
+                else {
+                    continue;
+                };
+                if validate_attack_roll(roll, modifier, crate::RollMode::Normal).is_err()
+                    || (roll.total >= i16::from(*dc)) != *success
+                {
+                    continue;
+                }
+                if *success && let Some(combat) = state.combat.as_mut() {
+                    combat.conditions.retain(|active| {
+                        active.target != *target || active.condition != *condition
+                    });
                 }
             }
             GameEvent::CombatRoundAdvanced { round } => {
@@ -7256,6 +7561,7 @@ mod tests {
         }];
         let cantrip_id = ruleset.spells[0].id.clone();
         ruleset.spells[0].effects = vec![SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
             dice: vec![DiceGroup { count: 1, sides: 2 }],
             damage_type: ContentId::new("test.damage.force")?,
         }];
@@ -7410,6 +7716,7 @@ mod tests {
             visible: true,
             kind: crate::DuelCreatureKind::Living,
             distance_feet: 10,
+            magical_resistance: false,
         };
         for (opponent, allowed) in [
             (None, false),
@@ -7429,6 +7736,7 @@ mod tests {
             ),
             (
                 Some(crate::DuelOpponent {
+                    magical_resistance: false,
                     kind: crate::DuelCreatureKind::Undead,
                     ..nearby
                 }),
@@ -7436,6 +7744,7 @@ mod tests {
             ),
             (
                 Some(crate::DuelOpponent {
+                    magical_resistance: false,
                     kind: crate::DuelCreatureKind::Construct,
                     ..nearby
                 }),
@@ -7780,6 +8089,7 @@ mod tests {
         let before = state.clone();
         let mut ruleset_catalog = spell_catalog(spell_id.clone());
         ruleset_catalog.spells[0].effects.push(SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
             dice: vec![DiceGroup { count: 1, sides: 6 }],
             damage_type: ContentId::new("damage.force")?,
         });
@@ -9191,16 +9501,19 @@ mod tests {
         ruleset.spells[0].effects = vec![SpellEffect::RangedSpellAttack {
             on_hit: vec![
                 SpellEffect::Damage {
+                    double_damage_to_magic_resistance: false,
                     dice: vec![DiceGroup { count: 1, sides: 4 }],
                     damage_type: ContentId::new("test.damage.psychic")?,
                 },
                 SpellEffect::ApplyCondition {
                     condition,
                     rounds: 1,
+                    ends_on_save: None,
                 },
             ],
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
         }];
         let mut character = character_with_known_spell(spell_id.clone())?;
         character.spellcasting.slots.insert(
@@ -9218,6 +9531,7 @@ mod tests {
             visible: true,
             kind: crate::DuelCreatureKind::Living,
             distance_feet: 60,
+            magical_resistance: false,
         });
         let mut state = GameState::new(ContentId::new("test.scene.start")?);
         state.character = Some(character);
@@ -9287,6 +9601,459 @@ mod tests {
 
     #[expect(
         clippy::too_many_lines,
+        reason = "the test covers Conjunctivia damage, upcasting, saves, resistance, and replay"
+    )]
+    #[test]
+    fn conjunctivia_doubles_damage_blinds_and_resolves_its_end_turn_save()
+    -> Result<(), crate::IdError> {
+        fn conjunctivia_engine(
+            seed: u64,
+            magical_resistance: bool,
+            constitution_save_modifier: Option<i8>,
+        ) -> GameEngine {
+            let spell_id = ContentId::new("test.spell.conjunctivia").unwrap();
+            let condition_id = ContentId::new("test.condition.conjunctivia").unwrap();
+            let constitution = ContentId::new("test.ability.constitution").unwrap();
+            let mut ruleset = spell_catalog(spell_id.clone());
+            ruleset.conditions.push(crate::ConditionDefinition {
+                id: condition_id.clone(),
+                title: "Blinded (Conjunctivia)".to_owned(),
+                description: "The target has disadvantage on its attacks.".to_owned(),
+                prevents_actions: false,
+                attack_rolls_against: Some(RollMode::Advantage),
+                attack_rolls_by: Some(RollMode::Disadvantage),
+            });
+            let spell = ruleset.spells.first_mut().unwrap();
+            spell.title = "Conjunctivia".to_owned();
+            spell.level = 3;
+            spell.casting.targets = crate::SpellTargets::OpponentWithin { feet: 90 };
+            spell.effects = vec![SpellEffect::RangedSpellAttack {
+                on_hit: vec![
+                    SpellEffect::Damage {
+                        dice: vec![DiceGroup { count: 4, sides: 8 }],
+                        damage_type: ContentId::new("test.damage.necrotic").unwrap(),
+                        double_damage_to_magic_resistance: true,
+                    },
+                    SpellEffect::ApplyCondition {
+                        condition: condition_id,
+                        rounds: 10,
+                        ends_on_save: Some(constitution.clone()),
+                    },
+                ],
+                on_hit_cantrip_scaling: Vec::new(),
+                on_hit_upcast: (4..=9)
+                    .map(|slot_level| crate::SpellUpcastStep {
+                        slot_level,
+                        additional_effects: vec![SpellEffect::Damage {
+                            dice: vec![DiceGroup { count: 1, sides: 8 }],
+                            damage_type: ContentId::new("test.damage.necrotic").unwrap(),
+                            double_damage_to_magic_resistance: true,
+                        }],
+                    })
+                    .collect(),
+                additional_attacks_upcast: Vec::new(),
+            }];
+
+            let mut character = character_with_known_spell(spell_id).unwrap();
+            for level in [3, 4] {
+                character.spellcasting.slots.insert(
+                    level,
+                    CharacterResource {
+                        current: 1,
+                        maximum: 1,
+                    },
+                );
+            }
+            let mut setup = duel_setup();
+            setup.enemy_hp = 1_000;
+            setup.enemy_ac = 1;
+            setup.enemy_attack_bonus = -20;
+            setup.victory_target = None;
+            if let Some(modifier) = constitution_save_modifier {
+                setup
+                    .enemy_saving_throw_modifiers
+                    .insert(constitution, modifier);
+            }
+            setup.opponent = Some(crate::DuelOpponent {
+                visible: true,
+                kind: crate::DuelCreatureKind::Living,
+                distance_feet: 90,
+                magical_resistance,
+            });
+            let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
+            state.character = Some(character);
+            state.player_character = Some(combat_character(30, 1));
+            state.combat = Some(CombatState::from_setup(setup));
+            GameEngine::new_with_magic_rules(
+                state,
+                seed,
+                InventoryRules::default(),
+                ruleset,
+                LootRules::default(),
+                MagicRules::new(9, SpellPreparation::KnownSpells)
+                    .expect("fallback magic rules are valid"),
+            )
+        }
+
+        fn cast(engine: &mut GameEngine, slot_level: u8) -> Vec<GameEvent> {
+            engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.conjunctivia").unwrap(),
+                slot_level: Some(slot_level),
+                character_level: 4,
+                target: CombatTarget::Enemy,
+            })
+        }
+
+        fn hit_application(events: &[GameEvent]) -> Option<&crate::TargetedSpellCast> {
+            let cast = events.iter().find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast.as_ref()),
+                _ => None,
+            })?;
+            matches!(
+                cast.applications.first(),
+                Some(SpellEffectApplication::RangedSpellAttack { hit: true, .. })
+            )
+            .then_some(cast)
+        }
+
+        let seed = (0..256)
+            .find(|seed| {
+                let mut engine = conjunctivia_engine(*seed, false, Some(-20));
+                hit_application(&cast(&mut engine, 4)).is_some()
+            })
+            .expect("a seed should produce a Conjunctivia hit");
+        let mut plain = conjunctivia_engine(seed, false, Some(-20));
+        let before = plain.state().clone();
+        let plain_events = cast(&mut plain, 4);
+        let plain_cast = hit_application(&plain_events).expect("the chosen seed hits");
+        let Some(SpellEffectApplication::RangedSpellAttack { on_hit, .. }) =
+            plain_cast.applications.first()
+        else {
+            unreachable!("the targeted spell has a ranged attack application")
+        };
+        assert!(matches!(
+            &on_hit[0],
+            SpellEffectApplication::Damage { roll, damage_multiplier: 1, .. }
+                if roll.request.dice == [DiceGroup { count: 4, sides: 8 }]
+        ));
+        assert!(matches!(
+            &on_hit[1],
+            SpellEffectApplication::ConditionsChanged { current, .. }
+                if current.iter().any(|active| {
+                    active.condition == ContentId::new("test.condition.conjunctivia").unwrap()
+                        && active.rounds_remaining == 10
+                        && active.save_dc.is_some()
+                        && active.ends_on_save.as_ref()
+                            == Some(&ContentId::new("test.ability.constitution").unwrap())
+                })
+        ));
+        assert!(plain_events.iter().any(|event| matches!(
+            event,
+            GameEvent::DiceRolled { roll }
+                if roll.request.label == "Training Shade attack"
+                    && roll.request.mode == RollMode::Disadvantage
+        )));
+        assert!(plain_events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatConditionSaveResolved { success: false, .. }
+        )));
+        let condition_id = ContentId::new("test.condition.conjunctivia")?;
+        let active = plain
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .find(|active| active.condition == condition_id)
+            .expect("the failed save leaves blindness active");
+        assert_eq!(active.rounds_remaining, 9);
+        assert_eq!(active.save_dc, Some(13));
+        let ordinary_damage = 1_000 - plain.state().combat.as_ref().unwrap().enemy_hp;
+        assert_eq!(
+            plain.state().character.as_ref().unwrap().spellcasting.slots[&4].current,
+            0
+        );
+
+        let failed_save_roll = plain_events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatConditionSaveResolved { roll, .. } => Some(roll.clone()),
+                _ => None,
+            })
+            .expect("the opponent's turn records an end-of-turn save");
+        let mut forged_replay = plain.state().clone();
+        apply_events_with_magic_rules(
+            &mut forged_replay,
+            &[GameEvent::CombatConditionSaveResolved {
+                target: CombatTarget::Enemy,
+                condition: condition_id.clone(),
+                roll: failed_save_roll,
+                dc: 13,
+                success: true,
+            }],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &plain.ruleset_catalog,
+            &plain.magic_rules,
+        );
+        assert!(
+            forged_replay
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.condition == condition_id)
+        );
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &plain_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &plain.ruleset_catalog,
+            &plain.magic_rules,
+        );
+        assert_eq!(replayed.combat, plain.state().combat);
+        assert_eq!(replayed.character, plain.state().character);
+        assert_eq!(replayed.rng_counter, plain.state().rng_counter);
+
+        let follow_up = plain.dispatch(GameCommand::CombatAction {
+            action: crate::CombatAction::CastCantrip,
+        });
+        assert!(follow_up.iter().any(|event| matches!(
+            event,
+            GameEvent::DiceRolled { roll }
+                if roll.request.label == "Training Shade attack"
+                    && roll.request.mode == RollMode::Advantage
+        )));
+        assert!(follow_up.iter().any(|event| matches!(
+            event,
+            GameEvent::DiceRolled { roll }
+                if roll.request.label == "Training Shade attack"
+                    && roll.request.mode == RollMode::Disadvantage
+        )));
+
+        let mut resistant = conjunctivia_engine(seed, true, Some(-20));
+        let resistant_events = cast(&mut resistant, 4);
+        let resistant_cast = hit_application(&resistant_events).expect("the same seed hits");
+        let Some(SpellEffectApplication::RangedSpellAttack { on_hit, .. }) =
+            resistant_cast.applications.first()
+        else {
+            unreachable!("the targeted spell has a ranged attack application")
+        };
+        assert!(matches!(
+            &on_hit[0],
+            SpellEffectApplication::Damage {
+                damage_multiplier: 2,
+                ..
+            }
+        ));
+        let vulnerable_damage = 1_000 - resistant.state().combat.as_ref().unwrap().enemy_hp;
+        assert_eq!(vulnerable_damage, ordinary_damage * 2);
+
+        let mut saved = conjunctivia_engine(seed, false, Some(20));
+        let saved_events = cast(&mut saved, 3);
+        assert!(saved_events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatConditionSaveResolved { success: true, .. }
+        )));
+        assert!(
+            saved
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .all(|active| active.condition != condition_id)
+        );
+
+        let mut missing_save = conjunctivia_engine(seed, false, None);
+        let unchanged = missing_save.state().clone();
+        let rejected = cast(&mut missing_save, 3);
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(missing_save.state().character, unchanged.character);
+        assert_eq!(
+            missing_save.state().player_character,
+            unchanged.player_character
+        );
+        assert_eq!(missing_save.state().combat, unchanged.combat);
+        assert_eq!(missing_save.state().rng_counter, unchanged.rng_counter);
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks independent arrows, modifier damage, slot use, and replay"
+    )]
+    #[test]
+    fn sagittario_upcast_resolves_independent_arrows_and_replays() -> Result<(), crate::IdError> {
+        let spell_id = ContentId::new("test.spell.sagittario")?;
+        let mut ruleset = spell_catalog(spell_id.clone());
+        let spell = ruleset.spells.first_mut().unwrap();
+        spell.title = "Sagittario".to_owned();
+        spell.casting.targets = crate::SpellTargets::OpponentWithin { feet: 150 };
+        spell.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::CastingAbilityDamage {
+                dice: vec![DiceGroup { count: 1, sides: 8 }],
+                damage_type: ContentId::new("test.damage.piercing")?,
+                ability_modifier_multiplier: 1,
+                double_damage_to_magic_resistance: false,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: (2..=9)
+                .map(|slot_level| crate::SpellAttackUpcastStep {
+                    slot_level,
+                    additional_attacks: 1,
+                })
+                .collect(),
+        }];
+
+        let mut character = character_with_known_spell(spell_id.clone())?;
+        for slot_level in [1, 2] {
+            character.spellcasting.slots.insert(
+                slot_level,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+        }
+        let mut setup = duel_setup();
+        setup.enemy_hp = 1_000;
+        setup.enemy_ac = 0;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            kind: crate::DuelCreatureKind::Living,
+            distance_feet: 150,
+            magical_resistance: false,
+        });
+        let mut state = GameState::new(ContentId::new("test.scene.duel")?);
+        state.character = Some(character);
+        state.player_character = Some(combat_character(100, 1));
+        state.combat = Some(CombatState::from_setup(setup));
+        let magic_rules = MagicRules::new(9, SpellPreparation::KnownSpells)
+            .expect("fallback magic rules are valid");
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            InventoryRules::default(),
+            ruleset,
+            LootRules::default(),
+            magic_rules.clone(),
+        );
+        let before = engine.state().clone();
+
+        let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: spell_id,
+            slot_level: Some(2),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        });
+        let cast = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("Sagittario should emit a targeted cast event");
+        let resolution = cast
+            .magic_events
+            .iter()
+            .find_map(|event| match event {
+                MagicEvent::SpellCastResolved { resolution } => Some(resolution),
+                _ => None,
+            })
+            .expect("the cast should record its resolved effects");
+        assert_eq!(resolution.slot_level, Some(2));
+        assert_eq!(resolution.effects.len(), 2);
+        for effect in &resolution.effects {
+            let SpellEffect::RangedSpellAttack {
+                on_hit,
+                additional_attacks_upcast,
+                ..
+            } = effect
+            else {
+                panic!("each arrow should be its own ranged spell attack")
+            };
+            assert!(additional_attacks_upcast.is_empty());
+            assert!(matches!(
+                on_hit.as_slice(),
+                [SpellEffect::CastingAbilityDamage {
+                    dice,
+                    ability_modifier_multiplier: 1,
+                    ..
+                }] if dice == &[DiceGroup { count: 1, sides: 8 }]
+            ));
+        }
+        assert_eq!(cast.applications.len(), 2);
+        let mut total_damage = 0;
+        for application in &cast.applications {
+            let SpellEffectApplication::RangedSpellAttack {
+                hit: true, on_hit, ..
+            } = application
+            else {
+                panic!("both independent arrows should hit the low-AC opponent")
+            };
+            let [SpellEffectApplication::Damage { roll, .. }] = on_hit.as_slice() else {
+                panic!("each successful arrow should record its own damage roll")
+            };
+            assert_eq!(roll.request.modifier, 3);
+            assert!(roll.request.dice.iter().all(|group| group.sides == 8));
+            assert!(
+                (1..=2).contains(
+                    &roll
+                        .request
+                        .dice
+                        .iter()
+                        .map(|group| group.count)
+                        .sum::<u8>()
+                )
+            );
+            total_damage += i32::from(roll.total);
+        }
+        assert_eq!(
+            engine.state().combat.as_ref().unwrap().enemy_hp,
+            1_000 - total_damage
+        );
+        assert_eq!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&2]
+                .current,
+            0
+        );
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_lines,
         reason = "the test checks save outcomes, half damage, rejection, and replay together"
     )]
     #[test]
@@ -9301,6 +10068,7 @@ mod tests {
             spell.casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 120 };
             let strength = ContentId::new("test.ability.strength").unwrap();
             let damage = SpellEffect::Damage {
+                double_damage_to_magic_resistance: false,
                 dice: vec![DiceGroup { count: 5, sides: 8 }],
                 damage_type: ContentId::new("test.damage.bludgeoning").unwrap(),
             };
@@ -9312,6 +10080,7 @@ mod tests {
                 upcast: vec![crate::SpellUpcastStep {
                     slot_level: 4,
                     additional_effects: vec![SpellEffect::Damage {
+                        double_damage_to_magic_resistance: false,
                         dice: vec![DiceGroup { count: 1, sides: 8 }],
                         damage_type: ContentId::new("test.damage.bludgeoning").unwrap(),
                     }],
@@ -9335,6 +10104,7 @@ mod tests {
                 visible: true,
                 kind: crate::DuelCreatureKind::Living,
                 distance_feet: 120,
+                magical_resistance: false,
             });
             let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
             state.character = Some(character);
@@ -9443,6 +10213,7 @@ mod tests {
             spell.casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 30 };
             let dexterity = ContentId::new("test.ability.dexterity").unwrap();
             let damage = SpellEffect::Damage {
+                double_damage_to_magic_resistance: false,
                 dice: vec![DiceGroup { count: 4, sides: 4 }],
                 damage_type: ContentId::new("test.damage.slashing").unwrap(),
             };
@@ -9470,6 +10241,7 @@ mod tests {
                 visible: true,
                 kind: crate::DuelCreatureKind::Living,
                 distance_feet: 30,
+                magical_resistance: false,
             });
             if configure_save {
                 setup.enemy_saving_throw_modifiers.insert(dexterity, 0);
@@ -9646,6 +10418,7 @@ mod tests {
                 ..crate::SpellCasting::default()
             };
             let damage = SpellEffect::Damage {
+                double_damage_to_magic_resistance: false,
                 dice: vec![DiceGroup {
                     count: 1,
                     sides: 10,
@@ -9662,6 +10435,7 @@ mod tests {
                     })
                     .collect(),
                 on_hit_upcast: Vec::new(),
+                additional_attacks_upcast: Vec::new(),
             }];
 
             let character = character_with_known_spell(spell_id).unwrap();
@@ -9674,6 +10448,7 @@ mod tests {
                 visible: true,
                 kind: crate::DuelCreatureKind::Living,
                 distance_feet: 60,
+                magical_resistance: false,
             });
             let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
             state.character = Some(character);
@@ -9830,6 +10605,7 @@ mod tests {
             stupefy.title = "Stupefy".to_owned();
             stupefy.effects = vec![SpellEffect::RangedSpellAttack {
                 on_hit: vec![SpellEffect::ApplyCondition {
+                    ends_on_save: None,
                     condition: condition_id,
                     rounds: 100,
                 }],
@@ -9838,6 +10614,7 @@ mod tests {
                     crate::SpellUpcastStep {
                         slot_level: 3,
                         additional_effects: vec![SpellEffect::ApplyCondition {
+                            ends_on_save: None,
                             condition: ContentId::new("test.condition.unconscious").unwrap(),
                             rounds: 600,
                         }],
@@ -9845,11 +10622,13 @@ mod tests {
                     crate::SpellUpcastStep {
                         slot_level: 4,
                         additional_effects: vec![SpellEffect::ApplyCondition {
+                            ends_on_save: None,
                             condition: ContentId::new("test.condition.unconscious").unwrap(),
                             rounds: 4800,
                         }],
                     },
                 ],
+                additional_attacks_upcast: Vec::new(),
             }];
             stupefy.casting = crate::SpellCasting {
                 targets: crate::SpellTargets::OpponentWithin { feet: 60 },
@@ -9910,6 +10689,7 @@ mod tests {
                 visible: true,
                 kind: crate::DuelCreatureKind::Living,
                 distance_feet: 10,
+                magical_resistance: false,
             });
             state.combat = Some(CombatState::from_setup(setup));
             GameEngine::new_with_magic_rules(
@@ -9970,6 +10750,8 @@ mod tests {
         assert_eq!(
             hit_combat.conditions,
             vec![CombatCondition {
+                ends_on_save: None,
+                save_dc: None,
                 target: CombatTarget::Enemy,
                 condition: ContentId::new("test.condition.unconscious")?,
                 rounds_remaining: 99,
@@ -10216,16 +10998,19 @@ mod tests {
                 vec![SpellEffect::RangedSpellAttack {
                     on_hit: vec![
                         SpellEffect::Damage {
+                            double_damage_to_magic_resistance: false,
                             dice: vec![damage_dice],
                             damage_type: damage_type.clone(),
                         },
                         SpellEffect::ApplyCondition {
+                            ends_on_save: None,
                             condition: ContentId::new("test.condition.unconscious").unwrap(),
                             rounds: 100,
                         },
                     ],
                     on_hit_cantrip_scaling: Vec::new(),
                     on_hit_upcast: Vec::new(),
+                    additional_attacks_upcast: Vec::new(),
                 }];
             let before = critical_engine.state().clone();
             let events = cast_stupefy(&mut critical_engine, 1);

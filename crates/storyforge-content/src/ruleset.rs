@@ -50,6 +50,7 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
                 on_hit,
                 on_hit_cantrip_scaling,
                 on_hit_upcast,
+                ..
             } => {
                 spell_effect_condition_ids(on_hit, ids);
                 for scale in on_hit_cantrip_scaling {
@@ -72,6 +73,7 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
                 }
             }
             SpellEffect::Damage { .. }
+            | SpellEffect::CastingAbilityDamage { .. }
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
             | SpellEffect::RestoreResource { .. }
@@ -101,6 +103,7 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
                 on_hit,
                 on_hit_cantrip_scaling,
                 on_hit_upcast,
+                ..
             } => {
                 spell_effect_ability_ids(on_hit, ids);
                 for scale in on_hit_cantrip_scaling {
@@ -110,10 +113,15 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
                     spell_effect_ability_ids(&step.additional_effects, ids);
                 }
             }
+            SpellEffect::ApplyCondition { ends_on_save, .. } => {
+                if let Some(ability) = ends_on_save {
+                    ids.push(ability.clone());
+                }
+            }
             SpellEffect::Damage { .. }
+            | SpellEffect::CastingAbilityDamage { .. }
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
-            | SpellEffect::ApplyCondition { .. }
             | SpellEffect::RemoveCondition { .. }
             | SpellEffect::RestoreResource { .. }
             | SpellEffect::SceneFlag { .. } => {}
@@ -2057,6 +2065,7 @@ mod tests {
         spell.effects.push(SpellEffect::Damage {
             dice: vec![DiceGroup { count: 0, sides: 6 }],
             damage_type: ContentId::new("ww.damage.force").expect("valid damage ID"),
+            double_damage_to_magic_resistance: false,
         });
 
         let diagnostics = validate_ruleset(&ruleset);
@@ -2510,6 +2519,7 @@ mod tests {
                     on_hit,
                     on_hit_cantrip_scaling,
                     on_hit_upcast,
+                    ..
                 },
             ] = spell.effects.as_slice()
             else {
@@ -2517,7 +2527,7 @@ mod tests {
             };
             assert!(matches!(
                 on_hit.as_slice(),
-                [SpellEffect::Damage { dice, damage_type }]
+                [SpellEffect::Damage { dice, damage_type, .. }]
                     if dice == &[DiceGroup { count: 1, sides: 6 }]
                         && damage_type.as_str() == "ww.damage.force"
             ));
@@ -3937,8 +3947,9 @@ mod tests {
                     on_hit,
                     on_hit_upcast,
                     on_hit_cantrip_scaling,
+                    ..
                 }]
-                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition { condition, rounds: 100 }]
+                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition { condition, rounds: 100, .. }]
                         if condition.as_str() == "ww.condition.unconscious")
                         && on_hit_upcast.len() == 2
                         && on_hit_upcast[0].slot_level == 3
@@ -4031,6 +4042,7 @@ mod tests {
                     on_hit,
                     on_hit_cantrip_scaling,
                     on_hit_upcast,
+                    ..
                 },
             ] = bombarda.effects.as_slice()
             else {
@@ -4038,7 +4050,7 @@ mod tests {
             };
             assert!(matches!(
                 on_hit.as_slice(),
-                [SpellEffect::Damage { dice, damage_type }]
+                [SpellEffect::Damage { dice, damage_type, .. }]
                     if dice == &[DiceGroup { count: 1, sides: 10 }]
                         && damage_type.as_str() == "ww.damage.bludgeoning"
             ));
@@ -4085,6 +4097,7 @@ mod tests {
                     on_hit,
                     on_hit_cantrip_scaling,
                     on_hit_upcast,
+                    ..
                 },
             ] = furnunculus.effects.as_slice()
             else {
@@ -4093,8 +4106,8 @@ mod tests {
             assert!(matches!(
                 on_hit.as_slice(),
                 [
-                    SpellEffect::Damage { dice, damage_type },
-                    SpellEffect::ApplyCondition { condition, rounds: 1 }
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 1, .. }
                 ] if dice == &[DiceGroup { count: 1, sides: 4 }]
                     && damage_type.as_str() == "ww.damage.psychic"
                     && condition.as_str() == "ww.condition.furnunculus"
@@ -4107,7 +4120,7 @@ mod tests {
                 [5, 11, 17]
             );
             assert!(on_hit_cantrip_scaling.iter().all(|scale| {
-                matches!(scale.additional_effects.as_slice(), [SpellEffect::Damage { dice, damage_type }]
+                matches!(scale.additional_effects.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
                     if dice == &[DiceGroup { count: 1, sides: 4 }]
                         && damage_type.as_str() == "ww.damage.psychic")
             }));
@@ -4147,6 +4160,7 @@ mod tests {
                     on_hit,
                     on_hit_cantrip_scaling,
                     on_hit_upcast,
+                    ..
                 },
             ] = spell.effects.as_slice()
             else {
@@ -4154,7 +4168,7 @@ mod tests {
             };
             assert!(matches!(
                 on_hit.as_slice(),
-                [SpellEffect::ApplyCondition { condition, rounds: 1 }]
+                [SpellEffect::ApplyCondition { condition, rounds: 1, .. }]
                     if condition.as_str() == "ww.condition.rictusempra"
             ));
             assert!(on_hit_cantrip_scaling.is_empty());
@@ -4201,6 +4215,7 @@ mod tests {
                     on_hit,
                     on_hit_cantrip_scaling,
                     on_hit_upcast,
+                    ..
                 },
             ] = spell.effects.as_slice()
             else {
@@ -4209,8 +4224,8 @@ mod tests {
             assert!(matches!(
                 on_hit.as_slice(),
                 [
-                    SpellEffect::Damage { dice, damage_type },
-                    SpellEffect::ApplyCondition { condition, rounds: 1 }
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 1, .. }
                 ] if dice == &[DiceGroup { count: 2, sides: 8 }]
                     && damage_type.as_str() == "ww.damage.psychic"
                     && condition.as_str() == "ww.condition.densaugeo"
@@ -4225,7 +4240,7 @@ mod tests {
             );
             assert!(on_hit_upcast.iter().all(|step| matches!(
                 step.additional_effects.as_slice(),
-                [SpellEffect::Damage { dice, damage_type }]
+                [SpellEffect::Damage { dice, damage_type, .. }]
                     if dice == &[DiceGroup { count: 1, sides: 8 }]
                         && damage_type.as_str() == "ww.damage.psychic"
             )));
@@ -4899,7 +4914,7 @@ mod tests {
             for branch in [on_success, on_failure] {
                 assert!(matches!(
                     branch.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type }]
+                    [SpellEffect::Damage { dice, damage_type, .. }]
                         if dice == &[DiceGroup { count: 4, sides: 4 }]
                             && damage_type.as_str() == "ww.damage.slashing"
                 ));
@@ -4957,7 +4972,7 @@ mod tests {
             for branch in [on_success, on_failure] {
                 assert!(matches!(
                     branch.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type }]
+                    [SpellEffect::Damage { dice, damage_type, .. }]
                         if dice == &[DiceGroup { count: 1, sides: 10 }]
                             && damage_type.as_str() == "ww.damage.bludgeoning"
                 ));
@@ -5015,7 +5030,7 @@ mod tests {
             for branch in [on_success, on_failure] {
                 assert!(matches!(
                     branch.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type }]
+                    [SpellEffect::Damage { dice, damage_type, .. }]
                         if dice == &[DiceGroup { count: 5, sides: 8 }]
                             && damage_type.as_str() == "ww.damage.bludgeoning"
                 ));
@@ -5025,7 +5040,7 @@ mod tests {
                 assert_eq!(step.slot_level, slot_level);
                 assert!(matches!(
                     step.additional_effects.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type }]
+                    [SpellEffect::Damage { dice, damage_type, .. }]
                         if dice == &[DiceGroup { count: 1, sides: 8 }]
                             && damage_type.as_str() == "ww.damage.bludgeoning"
                 ));
@@ -5063,6 +5078,180 @@ mod tests {
     }
 
     #[test]
+    fn validation_should_reject_a_missing_condition_end_save_ability() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.conjunctivia")
+            .expect("Conjunctivia should be in the W&W catalog");
+        let [SpellEffect::RangedSpellAttack { on_hit, .. }] = spell.effects.as_mut_slice() else {
+            panic!("Conjunctivia should use a ranged spell attack")
+        };
+        let [_, SpellEffect::ApplyCondition { ends_on_save, .. }, ..] = on_hit.as_mut_slice()
+        else {
+            panic!("Conjunctivia should apply its save-ended condition")
+        };
+        *ends_on_save = Some(ContentId::new("missing.ability.constitution").unwrap());
+
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.missing-spell-save-ability" })
+        );
+    }
+
+    #[test]
+    fn both_wands_wizards_packs_keep_conjunctivia_rules_typed() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let constitution = ContentId::new("core.ability.constitution").unwrap();
+        let necrotic = ContentId::new("ww.damage.necrotic").unwrap();
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.conjunctivia")
+                .expect("Conjunctivia should be present");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 90 }
+            );
+            let [
+                SpellEffect::RangedSpellAttack {
+                    on_hit,
+                    on_hit_upcast,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Conjunctivia should use a ranged spell attack")
+            };
+            assert!(matches!(
+                on_hit.as_slice(),
+                [
+                    SpellEffect::Damage {
+                        dice,
+                        damage_type,
+                        double_damage_to_magic_resistance: true,
+                    },
+                    SpellEffect::ApplyCondition {
+                        rounds: 10,
+                        ends_on_save: Some(ability),
+                        ..
+                    }
+                ] if dice == &[DiceGroup { count: 4, sides: 8 }]
+                    && damage_type == &necrotic
+                    && ability == &constitution
+            ));
+            assert_eq!(on_hit_upcast.len(), 6);
+            assert!(on_hit_upcast.iter().all(|step| {
+                matches!(
+                    step.additional_effects.as_slice(),
+                    [SpellEffect::Damage {
+                        dice,
+                        damage_type,
+                        double_damage_to_magic_resistance: true,
+                    }] if dice == &[DiceGroup { count: 1, sides: 8 }]
+                        && damage_type == &necrotic
+                )
+            }));
+        }
+    }
+
+    #[test]
+    fn both_wands_wizards_packs_keep_sagittario_arrows_typed() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let piercing = ContentId::new("ww.damage.piercing").unwrap();
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.sagittario")
+                .expect("Sagittario should be present");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 150 }
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("all arrows at the one selected opponent")
+            );
+            let [
+                SpellEffect::RangedSpellAttack {
+                    on_hit,
+                    additional_attacks_upcast,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Sagittario should use a ranged spell attack")
+            };
+            assert!(matches!(
+                on_hit.as_slice(),
+                [SpellEffect::CastingAbilityDamage {
+                    dice,
+                    damage_type,
+                    ability_modifier_multiplier: 1,
+                    double_damage_to_magic_resistance: false,
+                }] if dice == &[DiceGroup { count: 1, sides: 8 }]
+                    && damage_type == &piercing
+            ));
+            assert_eq!(
+                additional_attacks_upcast
+                    .iter()
+                    .map(|step| (step.slot_level, step.additional_attacks))
+                    .collect::<Vec<_>>(),
+                (2..=9)
+                    .map(|slot_level| (slot_level, 1))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn ruleset_validation_rejects_zero_additional_sagittario_attacks() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.sagittario")
+            .expect("Sagittario should be in the W&W catalog");
+        let [
+            SpellEffect::RangedSpellAttack {
+                additional_attacks_upcast,
+                ..
+            },
+        ] = spell.effects.as_mut_slice()
+        else {
+            panic!("Sagittario should use a ranged spell attack")
+        };
+        additional_attacks_upcast[0].additional_attacks = 0;
+
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-effect")
+        );
+    }
+
+    #[test]
     fn validation_should_report_missing_conditions_and_zero_spell_ranges() {
         let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
         let spell = ruleset
@@ -5076,9 +5265,11 @@ mod tests {
             on_hit: vec![SpellEffect::ApplyCondition {
                 condition: ContentId::new("missing.condition").unwrap(),
                 rounds: 1,
+                ends_on_save: None,
             }],
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
         }];
 
         let diagnostics = validate_ruleset(&ruleset);

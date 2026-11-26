@@ -363,6 +363,19 @@ pub enum GameEvent {
         /// New round number.
         round: u32,
     },
+    /// A combatant made an end-of-turn save against an active condition.
+    CombatConditionSaveResolved {
+        /// Combatant that made the save.
+        target: CombatTarget,
+        /// Condition being tested.
+        condition: ContentId,
+        /// Recorded save roll.
+        roll: Box<DiceRoll>,
+        /// DC captured when the condition was applied.
+        dc: u8,
+        /// Whether the condition ended on this save.
+        success: bool,
+    },
     /// The duel reached a terminal result.
     CombatEnded {
         /// Terminal outcome.
