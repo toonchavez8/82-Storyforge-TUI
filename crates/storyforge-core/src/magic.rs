@@ -1357,6 +1357,9 @@ pub enum SpellEffectApplication {
         roll: DiceRoll,
         /// Caster's save DC at cast time.
         dc: u8,
+        /// Whether a condition caused the target to fail automatically.
+        #[serde(default)]
+        auto_failed: bool,
         /// Whether the target met or exceeded the DC.
         success: bool,
         /// Applied effects from the selected outcome branch.
@@ -2646,6 +2649,22 @@ mod tests {
 
         assert_eq!(resolution.fierce_spell_level_increase, 0);
         assert_eq!(resolution.effective_spell_level(), 1);
+    }
+
+    #[test]
+    fn old_saving_throw_application_defaults_to_not_automatically_failed() {
+        let old_application = r#"SavingThrow(roll: (request: (label: "Dexterity save", dice: [(count: 1, sides: 20)], modifier: 0, mode: Normal, drop_lowest: 0, drop_highest: 0), dice: [(sides: 20, value: 12, kept: true)], total: 12), dc: 13, success: false, effects: [])"#;
+
+        let application: super::SpellEffectApplication =
+            ron::from_str(old_application).expect("older save snapshots should remain readable");
+
+        assert!(matches!(
+            application,
+            super::SpellEffectApplication::SavingThrow {
+                auto_failed: false,
+                ..
+            }
+        ));
     }
 
     #[test]

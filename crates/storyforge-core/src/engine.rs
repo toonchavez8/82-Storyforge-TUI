@@ -1063,6 +1063,7 @@ fn handle_game_targeted_spell_cast(
         ruleset_catalog,
         &resolution.spell,
         request.target,
+        resolution.effective_spell_level(),
     ) {
         Ok(time) => time,
         Err(reason) => return rejected_command(reason),
@@ -1118,6 +1119,7 @@ fn targeted_spell_casting_time(
     ruleset: &RulesetCatalog,
     spell_id: &crate::ContentId,
     target: CombatTarget,
+    effective_spell_level: u8,
 ) -> Result<crate::SpellCastingTime, String> {
     let spell = ruleset
         .spells
@@ -1129,11 +1131,32 @@ fn targeted_spell_casting_time(
         .combat
         .as_ref()
         .filter(|combat| combat.outcome.is_none());
-    if target == CombatTarget::Enemy
-        && !combat
-            .is_some_and(|combat| spell.casting.targets.allows_opponent(combat.setup.opponent))
-    {
-        return Err("the opponent does not meet this spell's targeting requirements".to_owned());
+    if target == CombatTarget::Enemy {
+        let Some(combat) = combat else {
+            return Err("an opponent can only be targeted during an active duel".to_owned());
+        };
+        if !spell
+            .casting
+            .targets
+            .allows_opponent_at_level(combat.setup.opponent, effective_spell_level)
+        {
+            if let (
+                crate::SpellTargets::BeingOrBeastWithin {
+                    beasts_from_slot, ..
+                },
+                Some(opponent),
+            ) = (spell.casting.targets, combat.setup.opponent)
+                && opponent.kind == crate::DuelCreatureKind::Beast
+                && effective_spell_level < beasts_from_slot
+            {
+                return Err(format!(
+                    "a beast can only be targeted by this spell at slot level {beasts_from_slot} or higher"
+                ));
+            }
+            return Err(
+                "the opponent does not meet this spell's targeting requirements".to_owned(),
+            );
+        }
     }
     if target == CombatTarget::Player && !spell.casting.targets.allows_player() {
         return Err("this spell can target only the duel opponent".to_owned());
@@ -1353,8 +1376,8 @@ fn resolve_saving_throw(
     half_damage_on_success: bool,
     rng: &mut ChaCha8Rng,
 ) -> Result<(SpellEffectApplication, Vec<DiceRoll>), String> {
-    let modifier =
-        target_saving_throw_modifier(state, context.ruleset_catalog, context.target, ability)?;
+    let (modifier, auto_failed) =
+        target_saving_throw_state(state, context.ruleset_catalog, context.target, ability)?;
     let dc = spell_save_dc(state, context.ruleset_catalog)?;
     let spell_name = context
         .ruleset_catalog
@@ -1377,7 +1400,7 @@ fn resolve_saving_throw(
     let label = format!("{spell_name}: {ability_name} save");
     let roll = roll_attack_with_mode(rng, &label, modifier, crate::RollMode::Normal)
         .ok_or_else(|| "the saving throw dice could not be rolled".to_owned())?;
-    let success = roll.total >= i16::from(dc);
+    let success = !auto_failed && roll.total >= i16::from(dc);
     let branch = if success { on_success } else { on_failure };
     let half_damage = success && half_damage_on_success;
     let mut projected_state = state.clone();
@@ -1413,6 +1436,7 @@ fn resolve_saving_throw(
         SpellEffectApplication::SavingThrow {
             roll,
             dc,
+            auto_failed,
             success,
             effects: applications,
         },
@@ -1445,6 +1469,29 @@ fn target_saving_throw_modifier(
             .map_err(|_| format!("save modifier for `{ability}` exceeds the supported range"))?,
     };
     Ok(value)
+}
+
+fn target_saving_throw_state(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+) -> Result<(i16, bool), String> {
+    let auto_failed = state.combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|active| {
+            active.target == target
+                && active.rounds_remaining > 0
+                && ruleset.conditions.iter().any(|condition| {
+                    condition.id == active.condition && condition.auto_fail_saves.contains(ability)
+                })
+        })
+    });
+    if auto_failed {
+        Ok((0, true))
+    } else {
+        target_saving_throw_modifier(state, ruleset, target, ability)
+            .map(|modifier| (modifier, false))
+    }
 }
 
 fn spell_save_dc(state: &GameState, ruleset: &RulesetCatalog) -> Result<u8, String> {
@@ -1901,7 +1948,7 @@ fn resolve_condition_spell_effect(
     let previous = combat.conditions.clone();
     let save_dc = ends_on_save
         .map(|ability| {
-            target_saving_throw_modifier(state, context.ruleset_catalog, context.target, ability)?;
+            target_saving_throw_state(state, context.ruleset_catalog, context.target, ability)?;
             spell_save_dc(state, context.ruleset_catalog)
         })
         .transpose()?;
@@ -2067,15 +2114,20 @@ fn apply_spell_effect_application(
             SpellEffectApplication::SavingThrow {
                 roll,
                 dc,
+                auto_failed,
                 success,
                 effects,
             },
         ) => {
-            let modifier = target_saving_throw_modifier(state, ruleset_catalog, target, ability)?;
+            let (modifier, expected_auto_failed) =
+                target_saving_throw_state(state, ruleset_catalog, target, ability)?;
             validate_attack_roll(roll, modifier, crate::RollMode::Normal)?;
             let expected_dc = spell_save_dc(state, ruleset_catalog)?;
-            let expected_success = roll.total >= i16::from(expected_dc);
-            if *dc != expected_dc || *success != expected_success {
+            let expected_success = !expected_auto_failed && roll.total >= i16::from(expected_dc);
+            if *dc != expected_dc
+                || *auto_failed != expected_auto_failed
+                || *success != expected_success
+            {
                 return Err("saving throw snapshot does not match the current target".to_owned());
             }
             let branch = if expected_success {
@@ -2371,7 +2423,7 @@ fn apply_condition_spell_effect(
 ) -> Result<(), String> {
     let save_dc = ends_on_save
         .map(|ability| {
-            target_saving_throw_modifier(state, ruleset_catalog, target, ability)?;
+            target_saving_throw_state(state, ruleset_catalog, target, ability)?;
             spell_save_dc(state, ruleset_catalog)
         })
         .transpose()?;
@@ -3940,7 +3992,8 @@ fn append_condition_end_saves(
         let dc = active
             .save_dc
             .ok_or_else(|| "a save-ended condition is missing its save DC".to_owned())?;
-        let modifier = target_saving_throw_modifier(state, ruleset_catalog, target, ability)?;
+        let (modifier, auto_failed) =
+            target_saving_throw_state(state, ruleset_catalog, target, ability)?;
         let condition_name = ruleset_catalog
             .conditions
             .iter()
@@ -3964,7 +4017,7 @@ fn append_condition_end_saves(
             crate::RollMode::Normal,
         )
         .ok_or_else(|| "the condition ending save could not be rolled".to_owned())?;
-        let success = roll.total >= i16::from(dc);
+        let success = !auto_failed && roll.total >= i16::from(dc);
         events.push(GameEvent::DiceRolled {
             roll: Box::new(roll.clone()),
         });
@@ -4872,13 +4925,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let Some(ability) = save else {
                     continue;
                 };
-                let Ok(modifier) =
-                    target_saving_throw_modifier(state, ruleset_catalog, *target, &ability)
+                let Ok((modifier, auto_failed)) =
+                    target_saving_throw_state(state, ruleset_catalog, *target, &ability)
                 else {
                     continue;
                 };
                 if validate_attack_roll(roll, modifier, crate::RollMode::Normal).is_err()
-                    || (roll.total >= i16::from(*dc)) != *success
+                    || ((!auto_failed && roll.total >= i16::from(*dc)) != *success)
                 {
                     continue;
                 }
@@ -5104,6 +5157,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     ruleset_catalog,
                     &resolution.spell,
                     cast.target,
+                    resolution.effective_spell_level(),
                 ) else {
                     continue;
                 };
@@ -5852,6 +5906,132 @@ mod tests {
             CharacterAggregate::new(ContentId::new("test.ruleset")?, "test-fingerprint".into());
         character.spellcasting.known_spells.push(spell);
         Ok(character)
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture assembles both condition rules and the targetable duel state"
+    )]
+    fn petrificus_engine(seed: u64, opponent_kind: crate::DuelCreatureKind) -> GameEngine {
+        let petrificus_id = ContentId::new("test.spell.petrificus-totalus").unwrap();
+        let save_id = ContentId::new("test.spell.paralysis-save").unwrap();
+        let paralyzed_id = ContentId::new("test.condition.paralyzed").unwrap();
+        let prone_id = ContentId::new("test.condition.prone").unwrap();
+        let strength = ContentId::new("core.ability.strength").unwrap();
+        let dexterity = ContentId::new("core.ability.dexterity").unwrap();
+        let mut ruleset = spell_catalog(petrificus_id.clone());
+        ruleset.conditions.extend([
+            crate::ConditionDefinition {
+                id: paralyzed_id.clone(),
+                title: "Paralyzed".to_owned(),
+                description: "Cannot act and automatically fails Strength and Dexterity saves."
+                    .to_owned(),
+                prevents_actions: true,
+                attack_rolls_against: Some(RollMode::Advantage),
+                attack_rolls_by: None,
+                auto_fail_saves: vec![strength, dexterity.clone()],
+            },
+            crate::ConditionDefinition {
+                id: prone_id.clone(),
+                title: "Prone".to_owned(),
+                description:
+                    "The target's attacks and ranged attacks against it have disadvantage."
+                        .to_owned(),
+                prevents_actions: false,
+                attack_rolls_against: Some(RollMode::Disadvantage),
+                attack_rolls_by: Some(RollMode::Disadvantage),
+                auto_fail_saves: Vec::new(),
+            },
+        ]);
+        let petrificus = ruleset.spells.first_mut().unwrap();
+        petrificus.title = "Petrificus Totalus".to_owned();
+        petrificus.casting.targets = crate::SpellTargets::BeingOrBeastWithin {
+            feet: 60,
+            beasts_from_slot: 3,
+        };
+        petrificus.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![
+                SpellEffect::ApplyCondition {
+                    condition: prone_id,
+                    rounds: 10,
+                    ends_on_save: None,
+                },
+                SpellEffect::ApplyCondition {
+                    condition: paralyzed_id,
+                    rounds: 10,
+                    ends_on_save: None,
+                },
+            ],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        }];
+        ruleset.spells.push(crate::SpellDefinition {
+            id: save_id.clone(),
+            title: "Paralysis Save".to_owned(),
+            level: 0,
+            school: "Charms".to_owned(),
+            description: "Test a save against an active paralysis condition.".to_owned(),
+            casting: crate::SpellCasting {
+                targets: crate::SpellTargets::OpponentWithin { feet: 60 },
+                ..crate::SpellCasting::default()
+            },
+            effects: vec![SpellEffect::SavingThrow {
+                ability: dexterity,
+                on_success: Vec::new(),
+                on_failure: vec![SpellEffect::Damage {
+                    dice: vec![DiceGroup { count: 1, sides: 4 }],
+                    damage_type: ContentId::new("test.damage.force").unwrap(),
+                    double_damage_to_magic_resistance: false,
+                }],
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            }],
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        });
+
+        let mut character = character_with_known_spell(petrificus_id).unwrap();
+        character.spellcasting.known_spells.push(save_id);
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+
+        let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
+        state.character = Some(character);
+        state.player_character = Some(combat_character(30, 1));
+        let mut setup = duel_setup();
+        setup.enemy_hp = 100;
+        setup.enemy_ac = 1;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            kind: opponent_kind,
+            distance_feet: 60,
+            magical_resistance: false,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        GameEngine::new_with_magic_rules(
+            state,
+            seed,
+            InventoryRules::default(),
+            ruleset,
+            LootRules::default(),
+            MagicRules::new(9, SpellPreparation::KnownSpells)
+                .expect("fallback magic rules are valid"),
+        )
     }
 
     #[expect(
@@ -9495,6 +9675,7 @@ mod tests {
             prevents_actions: false,
             attack_rolls_against: None,
             attack_rolls_by: Some(RollMode::Disadvantage),
+            auto_fail_saves: Vec::new(),
         });
         ruleset.spells[0].title = "Furnunculus".to_owned();
         ruleset.spells[0].casting.targets = crate::SpellTargets::OpponentWithin { feet: 60 };
@@ -9622,6 +9803,7 @@ mod tests {
                 prevents_actions: false,
                 attack_rolls_against: Some(RollMode::Advantage),
                 attack_rolls_by: Some(RollMode::Disadvantage),
+                auto_fail_saves: Vec::new(),
             });
             let spell = ruleset.spells.first_mut().unwrap();
             spell.title = "Conjunctivia".to_owned();
@@ -10303,6 +10485,7 @@ mod tests {
                     dc,
                     success,
                     effects,
+                    ..
                 },
             ] = cast.applications.as_slice()
             else {
@@ -10581,6 +10764,153 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn petrificus_totalus_applies_conditions_and_forces_strength_and_dexterity_saves_to_fail() {
+        let mut hit_case = None;
+        for seed in 0..512 {
+            let mut engine = petrificus_engine(seed, crate::DuelCreatureKind::Living);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.petrificus-totalus").unwrap(),
+                slot_level: Some(1),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            let hit = events.iter().find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => match cast.applications.first() {
+                    Some(SpellEffectApplication::RangedSpellAttack { hit, .. }) => Some(*hit),
+                    _ => None,
+                },
+                _ => None,
+            });
+            if hit == Some(true) {
+                hit_case = Some((engine, before, events));
+                break;
+            }
+        }
+        let (mut engine, before, petrificus_events) =
+            hit_case.expect("a seeded ranged spell attack should hit the low-AC target");
+        let conditions = &engine.state().combat.as_ref().unwrap().conditions;
+        assert_eq!(conditions.len(), 2);
+        assert!(conditions.iter().all(|condition| {
+            condition.target == CombatTarget::Enemy && condition.rounds_remaining == 9
+        }));
+        assert!(conditions.iter().any(|condition| {
+            condition.condition == ContentId::new("test.condition.prone").unwrap()
+        }));
+        assert!(conditions.iter().any(|condition| {
+            condition.condition == ContentId::new("test.condition.paralyzed").unwrap()
+        }));
+        assert!(!petrificus_events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Enemy,
+                ..
+            }
+        )));
+
+        let save_events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: ContentId::new("test.spell.paralysis-save").unwrap(),
+            slot_level: None,
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        });
+        assert!(matches!(
+            save_events.iter().find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => cast.applications.first(),
+                _ => None,
+            }),
+            Some(SpellEffectApplication::SavingThrow {
+                auto_failed: true,
+                success: false,
+                effects,
+                ..
+            }) if matches!(effects.as_slice(), [SpellEffectApplication::Damage { .. }])
+        ));
+        assert!(engine.state().combat.as_ref().unwrap().enemy_hp < 100);
+        assert_eq!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            0
+        );
+
+        let mut replay_events = petrificus_events;
+        replay_events.extend(save_events);
+        let ruleset = engine.ruleset_catalog.clone();
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &replay_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn petrificus_totalus_unlocks_beast_targets_at_slot_three_without_spending_on_rejection() {
+        let mut accepted_case = None;
+        for seed in 0..512 {
+            let mut engine = petrificus_engine(seed, crate::DuelCreatureKind::Beast);
+            let rejected_before = engine.state().clone();
+            let rejected = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.petrificus-totalus").unwrap(),
+                slot_level: Some(1),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            assert!(matches!(
+                rejected.as_slice(),
+                [GameEvent::CommandRejected { reason }]
+                    if reason.contains("slot level 3 or higher")
+            ));
+            assert_eq!(engine.state().combat, rejected_before.combat);
+            assert_eq!(engine.state().character, rejected_before.character);
+            assert_eq!(engine.state().rng_counter, rejected_before.rng_counter);
+
+            let accepted = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.petrificus-totalus").unwrap(),
+                slot_level: Some(3),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            let hit = accepted.iter().find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => match cast.applications.first() {
+                    Some(SpellEffectApplication::RangedSpellAttack { hit, .. }) => Some(*hit),
+                    _ => None,
+                },
+                _ => None,
+            });
+            if hit == Some(true) {
+                accepted_case = Some(engine);
+                break;
+            }
+        }
+        let engine = accepted_case.expect("a slot-3 cast should target a beast and hit");
+        assert_eq!(engine.state().combat.as_ref().unwrap().conditions.len(), 2);
+        assert_eq!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&3]
+                .current,
+            0
+        );
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the test covers attack resolution, condition rules, replay, and the counterspell in one duel"
@@ -10600,6 +10930,7 @@ mod tests {
                 prevents_actions: true,
                 attack_rolls_against: Some(RollMode::Advantage),
                 attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
             });
             let stupefy = ruleset.spells.first_mut().unwrap();
             stupefy.title = "Stupefy".to_owned();

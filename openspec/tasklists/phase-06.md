@@ -89,6 +89,17 @@
   upgrade preserves state, standalone W&W .35-to-.36 is compatible, and the
   defaulted fields keep schema 11 current. Academy is 0.1.39 / embedded W&W
   1.4-storyforge.41; standalone W&W is 1.4-storyforge.36.
+  Petrificus Totalus now makes one 60-foot ranged spell attack. On a hit it
+  applies prone and paralysis for up to 10 rounds; paralysis prevents the
+  opponent's duel response and forces Strength and Dexterity saves to fail.
+  Beast targets become valid at slot level 3. Both W&W catalogs use typed
+  target and condition rules, replay checks the forced-save outcome, and the
+  spellbook keeps a low-slot attempt aimed at the beast while the core rejects
+  it without spending resources. Duration/concentration break handling and
+  melee critical-hit effects remain open. Academy 0.1.40 / embedded W&W
+  1.4-storyforge.42; standalone W&W 1.4-storyforge.37. The exact Academy
+  .41-to-.42 migration and standalone .36-to-.37 compatibility are covered;
+  defaulted fields keep save schema 11 current.
   Bandaging and Medicine stabilization benefits remain open. The
   Natural Remedies feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix

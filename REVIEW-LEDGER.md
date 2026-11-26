@@ -169,3 +169,11 @@
 - Academy is 0.1.39 with embedded W&W 1.4-storyforge.41; standalone W&W is 1.4-storyforge.36. Exact Academy .40-to-.41 migration and standalone .35-to-.36 compatibility are covered. Doctor fingerprints: ruleset `0012299836291da88a318c01732d2f0303d72c92bbd6d0591024c2415aa5fdf8`; campaign `c897d4f828e051d4f442b50adf28244df8e4e73e9df0694f1c42423f6561e240`.
 - All 409 workspace tests pass; formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Manual TUI playtest remains pending.
 - Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version `1.23.1`. Multi-target splitting and remaining W&W spell effects are open; npm/npx stays out of scope.
+
+## 2026-11-26 — Phase 6 Petrificus Totalus
+
+- The W&W PDF page 83 defines a 60-foot ranged spell attack that knocks a being prone and paralyzes it on a hit for up to one minute. A slot of level 3 or higher also permits beast targets.
+- Both W&W catalogs now carry typed target and condition rules. In the one-opponent duel, paralysis blocks the target response and forces Strength and Dexterity saves to fail; event replay recomputes the forced-save result. The spellbook keeps a beast target selected at lower slots, and the core rejects those casts without spending a slot or advancing RNG.
+- Concentration break handling and melee critical-hit behavior remain open. Defaulted condition and save fields preserve old payloads, so schema 11 remains current. Academy is 0.1.40 / embedded W&W 1.4-storyforge.42; standalone W&W is 1.4-storyforge.37. Exact .41-to-.42 save migration and .36-to-.37 standalone compatibility pass.
+- All 417 workspace tests pass. Formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Doctor fingerprints: ruleset `0bb4ecb203e172e5e46ea3fc306b2a628c9ca92bbd49c4393315c891214610d0`; campaign `4309794f36438c7ada0b4c54612e52a7edecfa6146eb622430fce3aeec365b84`.
+- Manual TUI playtest remains pending. Phase 6 / Guide 13 stays active toward Guide 23 / Phase 23 / version `1.23.1`; npm/npx remains out of scope.

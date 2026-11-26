@@ -613,9 +613,14 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         &mut diagnostics,
     );
     for condition in &ruleset.catalog.conditions {
+        let mut auto_fail_saves = BTreeSet::new();
+        let invalid_auto_fail_save = condition.auto_fail_saves.iter().any(|ability| {
+            !ability_ids.contains(ability.as_str()) || !auto_fail_saves.insert(ability.as_str())
+        });
         if condition.title.trim().is_empty()
             || condition.description.trim().is_empty()
             || condition.attack_rolls_against == Some(RollMode::Normal)
+            || invalid_auto_fail_save
         {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -643,11 +648,27 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             SpellTargets::VisibleLivingWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithin { feet: 0 }
                 | SpellTargets::OpponentWithin { feet: 0 }
+                | SpellTargets::BeingOrBeastWithin { feet: 0, .. }
         ) {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: "ruleset.invalid-spell-target-range",
                 message: format!("spell `{}` must have a positive target range", spell.id),
+                path: None,
+            });
+        }
+        if let SpellTargets::BeingOrBeastWithin {
+            beasts_from_slot, ..
+        } = spell.casting.targets
+            && (beasts_from_slot < spell.level || beasts_from_slot > 9)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-spell-target-upcast",
+                message: format!(
+                    "spell `{}` must enable beast targets at a valid slot level",
+                    spell.id
+                ),
                 path: None,
             });
         }
@@ -2073,6 +2094,62 @@ mod tests {
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-spell-effect"
                 && diagnostic.message.contains(&spell_id.to_string())
+        }));
+    }
+
+    #[test]
+    fn ruleset_validation_rejects_invalid_auto_failed_saves_and_beast_slot_thresholds() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("the W&W ruleset should load");
+        let paralyzed = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
+            .expect("the paralyzed condition should exist");
+        let strength = ContentId::new("core.ability.strength").expect("valid ability ID");
+        paralyzed.auto_fail_saves = vec![strength.clone(), strength];
+
+        let petrificus = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.petrificus-totalus")
+            .expect("Petrificus Totalus should exist");
+        if let SpellTargets::BeingOrBeastWithin {
+            beasts_from_slot, ..
+        } = &mut petrificus.casting.targets
+        {
+            *beasts_from_slot = 10;
+        } else {
+            panic!("Petrificus Totalus should define a beast slot threshold");
+        }
+
+        let diagnostics = validate_ruleset(&ruleset);
+
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic
+                    .message
+                    .contains("ww.condition.petrificus-paralyzed")
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-spell-target-upcast"
+                && diagnostic.message.contains("ww.spell.petrificus-totalus")
+        }));
+
+        let paralyzed = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
+            .expect("the paralyzed condition should exist");
+        paralyzed.auto_fail_saves = vec![ContentId::new("core.ability.missing").unwrap()];
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic
+                    .message
+                    .contains("ww.condition.petrificus-paralyzed")
         }));
     }
 

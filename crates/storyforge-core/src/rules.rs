@@ -747,18 +747,40 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a being in range; beasts become valid targets at this spell
+    /// slot level and above.
+    BeingOrBeastWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+        /// Minimum effective spell level at which a beast can be targeted.
+        beasts_from_slot: u8,
+    },
 }
 
 impl SpellTargets {
     /// Whether an active duel opponent meets the spell's target requirements.
     #[must_use]
     pub fn allows_opponent(self, opponent: Option<crate::DuelOpponent>) -> bool {
+        self.allows_opponent_at_level(opponent, 0)
+    }
+
+    /// Whether an active duel opponent meets the spell's target requirements
+    /// at the effective spell-slot level.
+    #[must_use]
+    pub fn allows_opponent_at_level(
+        self,
+        opponent: Option<crate::DuelOpponent>,
+        effective_spell_level: u8,
+    ) -> bool {
         match self {
             Self::AnyActor => true,
             Self::VisibleLivingWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
                     && opponent.distance_feet <= feet
-                    && opponent.kind == crate::DuelCreatureKind::Living
+                    && matches!(
+                        opponent.kind,
+                        crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Beast
+                    )
             }),
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
@@ -766,13 +788,29 @@ impl SpellTargets {
             Self::OpponentWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.distance_feet <= feet)
             }
+            Self::BeingOrBeastWithin {
+                feet,
+                beasts_from_slot,
+            } => opponent.is_some_and(|opponent| {
+                opponent.distance_feet <= feet
+                    && match opponent.kind {
+                        crate::DuelCreatureKind::Living => true,
+                        crate::DuelCreatureKind::Beast => effective_spell_level >= beasts_from_slot,
+                        crate::DuelCreatureKind::Undead | crate::DuelCreatureKind::Construct => {
+                            false
+                        }
+                    }
+            }),
         }
     }
 
     /// Whether this spell's targeting policy allows the player as target.
     #[must_use]
     pub const fn allows_player(self) -> bool {
-        !matches!(self, Self::OpponentWithin { .. })
+        !matches!(
+            self,
+            Self::OpponentWithin { .. } | Self::BeingOrBeastWithin { .. }
+        )
     }
 }
 
@@ -943,6 +981,10 @@ pub struct ConditionDefinition {
     /// Roll mode applied to attacks made by the affected combatant.
     #[serde(default)]
     pub attack_rolls_by: Option<RollMode>,
+    /// Ability saves the affected combatant automatically fails while this
+    /// condition is active.
+    #[serde(default)]
+    pub auto_fail_saves: Vec<ContentId>,
 }
 
 /// A class progression entry used by generic characters.
@@ -1488,7 +1530,7 @@ pub struct CharacterSheetDefinition {
 mod tests {
     use crate::{DuelCreatureKind, DuelOpponent};
 
-    use super::{SpellEffect, SpellTargets};
+    use super::{ConditionDefinition, SpellEffect, SpellTargets};
 
     #[test]
     fn visible_creature_target_checks_visibility_and_range_without_kind_filter() {
@@ -1496,6 +1538,7 @@ mod tests {
 
         for kind in [
             DuelCreatureKind::Living,
+            DuelCreatureKind::Beast,
             DuelCreatureKind::Undead,
             DuelCreatureKind::Construct,
         ] {
@@ -1520,6 +1563,39 @@ mod tests {
             distance_feet: 6,
             visible: true,
         })));
+    }
+
+    #[test]
+    fn being_or_beast_targeting_enforces_range_kind_and_upcast_level() {
+        let targets = SpellTargets::BeingOrBeastWithin {
+            feet: 60,
+            beasts_from_slot: 3,
+        };
+        let opponent = |kind, distance_feet| {
+            Some(DuelOpponent {
+                kind,
+                distance_feet,
+                visible: true,
+                magical_resistance: false,
+            })
+        };
+
+        assert!(targets.allows_opponent_at_level(opponent(DuelCreatureKind::Living, 60), 1));
+        assert!(!targets.allows_opponent_at_level(opponent(DuelCreatureKind::Beast, 60), 2));
+        assert!(targets.allows_opponent_at_level(opponent(DuelCreatureKind::Beast, 60), 3));
+        assert!(!targets.allows_opponent_at_level(opponent(DuelCreatureKind::Beast, 61), 3));
+        assert!(!targets.allows_opponent_at_level(opponent(DuelCreatureKind::Undead, 30), 9));
+        assert!(!targets.allows_opponent_at_level(opponent(DuelCreatureKind::Construct, 30), 9));
+    }
+
+    #[test]
+    fn old_condition_payload_defaults_to_no_automatic_save_failures() {
+        let condition: ConditionDefinition = ron::from_str(
+            r#"(id: "test.condition.old", title: "Old", description: "Previously supported.", prevents_actions: true, attack_rolls_against: Some(Advantage), attack_rolls_by: None)"#,
+        )
+        .expect("older condition definitions should remain readable");
+
+        assert!(condition.auto_fail_saves.is_empty());
     }
 
     #[test]

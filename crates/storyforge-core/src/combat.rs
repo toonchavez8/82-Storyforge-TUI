@@ -51,6 +51,8 @@ pub enum CombatActor {
 pub enum DuelCreatureKind {
     /// A creature other than undead or a construct.
     Living,
+    /// A beast that can be distinguished from other living targets.
+    Beast,
     /// An undead creature.
     Undead,
     /// A construct.
