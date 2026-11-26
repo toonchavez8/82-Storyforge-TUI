@@ -53,6 +53,12 @@ pub enum UiAction {
     /// Cycle the staged spell cast's Fierce Spell level increase.
     CycleFierceSpellIncrease,
 
+    /// Choose the previous condition for a one-condition cure effect.
+    CycleConditionCurePrevious,
+
+    /// Choose the next condition for a one-condition cure effect.
+    CycleConditionCureNext,
+
     /// Open Flexible Casting conversions in the spellbook.
     FlexibleCasting,
 
@@ -124,6 +130,8 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('f') => Self::FlexibleCasting,
             KeyCode::Char('g') => Self::OpenMetamagicSelection,
             KeyCode::Char('h') => Self::CycleFierceSpellIncrease,
+            KeyCode::Char('[') => Self::CycleConditionCurePrevious,
+            KeyCode::Char(']') => Self::CycleConditionCureNext,
             KeyCode::Char('u') => Self::OpenLevelUp,
             KeyCode::Tab => Self::CycleSelectionMode,
             KeyCode::Backspace => Self::RemoveSelection,

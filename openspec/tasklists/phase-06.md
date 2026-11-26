@@ -100,6 +100,15 @@
   1.4-storyforge.42; standalone W&W 1.4-storyforge.37. The exact Academy
   .41-to-.42 migration and standalone .36-to-.37 compatibility are covered;
   defaulted fields keep save schema 11 current.
+  Reparifors now also lets the caster choose one active Blinded, Deafened,
+  Paralyzed, or Poisoned condition on the selected target to end. The spellbook
+  cycles only conditions actually affecting that target; leaving the choice
+  empty still permits its healing effect. The selected condition is recorded
+  in the targeted cast event and replay-checked. Disease state and full
+  Deafened/Poisoned rules remain open. Academy is 0.1.41 / embedded W&W
+  1.4-storyforge.43; standalone W&W is 1.4-storyforge.38. The exact .42-to-.43
+  Academy save upgrade and standalone .37-to-.38 compatibility are covered;
+  defaulted event data keeps save schema 11 current.
   Bandaging and Medicine stabilization benefits remain open. The
   Natural Remedies feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix
@@ -567,6 +576,13 @@
   casting is available. Old effect payloads default the new metadata; schema
   11 remains current. Academy .40-to-.41 save migration and standalone W&W
   .35-to-.36 compatibility are covered.
+- [x] Implement Reparifors' optional one-condition cure from PDF page 85 in
+  addition to its existing healing. The spellbook lets the caster select one
+  currently active Blinded, Deafened, Paralyzed, or Poisoned condition on the
+  selected target; core validates, records, applies, and replay-checks that
+  selection. An empty selection leaves conditions untouched and still allows
+  healing. Disease state and complete Deafened/Poisoned behavior remain open.
+  The new event field defaults for old saves, so save schema 11 stays current.
 - [ ] Add source-backed typed effects for the remaining W&W spells and the
   broader actor, saving-throw variants, resistance, and area mechanics they
   require. Conjunctivia's source-specific magical-resistance vulnerability is

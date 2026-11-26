@@ -46,6 +46,9 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
         match effect {
             SpellEffect::ApplyCondition { condition, .. }
             | SpellEffect::RemoveCondition { condition } => ids.push(condition.clone()),
+            SpellEffect::RemoveOneCondition { conditions } => {
+                ids.extend(conditions.iter().cloned());
+            }
             SpellEffect::RangedSpellAttack {
                 on_hit,
                 on_hit_cantrip_scaling,
@@ -123,6 +126,7 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
             | SpellEffect::RemoveCondition { .. }
+            | SpellEffect::RemoveOneCondition { .. }
             | SpellEffect::RestoreResource { .. }
             | SpellEffect::SceneFlag { .. } => {}
         }
@@ -3998,6 +4002,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the source assertions cover both W&W spell catalogs in one load pass"
+    )]
     fn stupefy_and_rennervate_use_the_source_ranges_durations_and_counter_effect() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
@@ -4056,8 +4064,17 @@ mod tests {
             );
             assert!(matches!(
                 reparifors.effects.as_slice(),
-                [SpellEffect::Healing { dice }]
-                    if dice == &[DiceGroup { count: 1, sides: 8 }]
+                [
+                    SpellEffect::Healing { dice },
+                    SpellEffect::RemoveOneCondition { conditions }
+                ] if dice == &[DiceGroup { count: 1, sides: 8 }]
+                    && conditions.iter().map(ContentId::as_str).collect::<Vec<_>>()
+                        == [
+                            "ww.condition.conjunctivia",
+                            "ww.condition.deafened",
+                            "ww.condition.petrificus-paralyzed",
+                            "ww.condition.poisoned",
+                        ]
             ));
             assert_eq!(reparifors.upcast.len(), 8);
             assert!(reparifors.upcast.iter().all(|step| {

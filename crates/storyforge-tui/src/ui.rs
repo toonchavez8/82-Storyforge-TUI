@@ -1461,6 +1461,9 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
     } else if app.spellbook_cast_fierce_spell_available() {
         lines.push("Press h to cycle Fierce Spell's level increase.".to_owned());
     }
+    if let Some(summary) = app.spellbook_condition_cure_summary() {
+        lines.push(summary);
+    }
     if let Some(cost) = app.spellbook_cast_sorcery_point_cost() {
         let unit = if cost == 1 {
             "Sorcery Point"

@@ -606,6 +606,13 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
         SpellEffect::RestoreResource { amount, .. } => *amount > 0,
         SpellEffect::SceneFlag { key, .. } => !key.trim().is_empty(),
         SpellEffect::RemoveCondition { .. } => true,
+        SpellEffect::RemoveOneCondition { conditions } => {
+            !conditions.is_empty()
+                && conditions
+                    .iter()
+                    .enumerate()
+                    .all(|(index, condition)| !conditions[..index].contains(condition))
+        }
     }
 }
 
@@ -936,6 +943,11 @@ pub enum SpellEffect {
     RemoveCondition {
         /// Condition supplied by the active ruleset.
         condition: ContentId,
+    },
+    /// Remove one selected condition from the target's active duel conditions.
+    RemoveOneCondition {
+        /// Conditions the caster may select for removal, in display order.
+        conditions: Vec<ContentId>,
     },
     /// Restore a named character resource by an exact amount.
     RestoreResource {

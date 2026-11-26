@@ -524,6 +524,7 @@ fn handle_game_targeted_spell_command(
             target: *target,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 0,
+            condition_to_remove: None,
         },
         GameCommand::CastFreeSpellAtTarget {
             spell,
@@ -539,6 +540,7 @@ fn handle_game_targeted_spell_command(
             target: *target,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 0,
+            condition_to_remove: None,
         },
         GameCommand::CastSpellAtTargetWithMetamagic {
             spell,
@@ -554,6 +556,7 @@ fn handle_game_targeted_spell_command(
             target: *target,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: 0,
+            condition_to_remove: None,
         },
         GameCommand::CastFreeSpellAtTargetWithMetamagic {
             spell,
@@ -570,6 +573,7 @@ fn handle_game_targeted_spell_command(
             target: *target,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: 0,
+            condition_to_remove: None,
         },
         GameCommand::CastSpellAtTargetWithAdjustments {
             spell,
@@ -579,6 +583,7 @@ fn handle_game_targeted_spell_command(
             target,
             metamagic_options,
             fierce_spell_level_increase,
+            condition_to_remove,
         } => TargetedSpellCastRequest {
             spell: spell.clone(),
             slot_level: *slot_level,
@@ -587,6 +592,7 @@ fn handle_game_targeted_spell_command(
             target: *target,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: *fierce_spell_level_increase,
+            condition_to_remove: condition_to_remove.clone(),
         },
         _ => return rejected_command("the command is not a targeted spell cast".to_owned()),
     };
@@ -950,12 +956,14 @@ struct TargetedSpellCastRequest {
     target: CombatTarget,
     metamagic_options: Vec<crate::ContentId>,
     fierce_spell_level_increase: u8,
+    condition_to_remove: Option<crate::ContentId>,
 }
 
 struct SpellEffectResolutionContext<'a> {
     ruleset_catalog: &'a RulesetCatalog,
     resolution: &'a SpellCastResolution,
     target: CombatTarget,
+    condition_to_remove: Option<&'a crate::ContentId>,
 }
 
 #[derive(Clone, Copy)]
@@ -973,6 +981,7 @@ struct TargetedSpellEffectsContext<'a> {
     magic_events: &'a [crate::MagicEvent],
     resolution: &'a SpellCastResolution,
     target: CombatTarget,
+    condition_to_remove: Option<&'a crate::ContentId>,
 }
 
 fn targeted_magic_command(request: &TargetedSpellCastRequest) -> MagicCommand {
@@ -1017,6 +1026,31 @@ fn targeted_magic_command(request: &TargetedSpellCastRequest) -> MagicCommand {
     }
 }
 
+fn validate_condition_cure_selection(
+    state: &GameState,
+    target: CombatTarget,
+    effects: &[SpellEffect],
+    selected_condition: Option<&crate::ContentId>,
+) -> Result<(), String> {
+    let Some(condition) = selected_condition else {
+        return Ok(());
+    };
+    if !effects.iter().any(|effect| {
+        matches!(effect, SpellEffect::RemoveOneCondition { conditions } if conditions.contains(condition))
+    }) {
+        return Err("the selected condition is not available to this spell".to_owned());
+    }
+    if !state.combat.as_ref().is_some_and(|combat| {
+        combat
+            .conditions
+            .iter()
+            .any(|active| active.target == target && active.condition == *condition)
+    }) {
+        return Err("the selected condition is not active on the chosen target".to_owned());
+    }
+    Ok(())
+}
+
 fn handle_game_targeted_spell_cast(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
@@ -1055,6 +1089,14 @@ fn handle_game_targeted_spell_cast(
     }) else {
         return rejected_command("the spell did not produce a cast resolution".to_owned());
     };
+    if let Err(reason) = validate_condition_cure_selection(
+        state,
+        request.target,
+        &resolution.effects,
+        request.condition_to_remove.as_ref(),
+    ) {
+        return rejected_command(reason);
+    }
     if let Err(reason) = validate_metamagic_resources(character, ruleset_catalog, resolution) {
         return rejected_command(reason);
     }
@@ -1079,6 +1121,7 @@ fn handle_game_targeted_spell_cast(
         magic_events: &magic_events,
         resolution,
         target: request.target,
+        condition_to_remove: request.condition_to_remove.as_ref(),
     };
     let (projected_state, applications, dice_rolls) =
         match apply_targeted_spell_effects(state, &context, &mut candidate_rng) {
@@ -1088,6 +1131,7 @@ fn handle_game_targeted_spell_cast(
 
     let cast = TargetedSpellCast {
         target: request.target,
+        condition_to_remove: request.condition_to_remove.clone(),
         magic_events,
         applications,
     };
@@ -1225,6 +1269,7 @@ fn spell_effects_require_duel(effects: &[SpellEffect]) -> bool {
         | SpellEffect::SavingThrow { .. }
         | SpellEffect::Healing { .. }
         | SpellEffect::CastingAbilityHealing { .. }
+        | SpellEffect::RemoveOneCondition { .. }
         | SpellEffect::RestoreResource { .. }
         | SpellEffect::SceneFlag { .. } => false,
     })
@@ -1259,6 +1304,7 @@ fn apply_targeted_spell_effects(
         ruleset_catalog: context.ruleset_catalog,
         resolution: context.resolution,
         target: context.target,
+        condition_to_remove: context.condition_to_remove,
     };
     let mut applications = Vec::with_capacity(context.resolution.effects.len());
     let mut dice_rolls = Vec::new();
@@ -1751,6 +1797,9 @@ fn resolve_spell_effect_application(
         SpellEffect::RemoveCondition { condition } => {
             resolve_condition_spell_effect(state, context, condition, None, None)
         }
+        SpellEffect::RemoveOneCondition { conditions } => {
+            resolve_condition_cure_spell_effect(state, context, conditions)
+        }
         SpellEffect::RestoreResource { resource, amount } => {
             resolve_resource_spell_effect(state, context.target, resource, *amount)
         }
@@ -1964,6 +2013,47 @@ fn resolve_condition_spell_effect(
         SpellEffectApplication::ConditionsChanged {
             target: context.target,
             condition: condition.clone(),
+            previous,
+            current,
+        },
+        None,
+    ))
+}
+
+fn resolve_condition_cure_spell_effect(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    allowed_conditions: &[crate::ContentId],
+) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
+    let previous = state
+        .combat
+        .as_ref()
+        .map(|combat| combat.conditions.clone());
+    let selected = context.condition_to_remove.cloned();
+    if let Some(condition) = selected.as_ref() {
+        if !allowed_conditions.contains(condition) {
+            return Err("the selected condition is not available to this spell".to_owned());
+        }
+        if !previous.as_ref().is_some_and(|conditions| {
+            conditions
+                .iter()
+                .any(|active| active.target == context.target && active.condition == *condition)
+        }) {
+            return Err("the selected condition is not active on the chosen target".to_owned());
+        }
+    }
+    let current = previous.as_ref().map(|conditions| {
+        selected.as_ref().map_or_else(
+            || conditions.clone(),
+            |condition| {
+                project_condition_change(conditions, context.target, condition, None, None, None)
+            },
+        )
+    });
+    Ok((
+        SpellEffectApplication::ConditionCureResolved {
+            target: context.target,
+            condition: selected,
             previous,
             current,
         },
@@ -2198,6 +2288,27 @@ fn apply_spell_effect_application(
                 None,
                 previous,
                 current,
+            )?;
+        }
+        (
+            SpellEffect::RemoveOneCondition { conditions },
+            SpellEffectApplication::ConditionCureResolved {
+                target: actual_target,
+                condition,
+                previous,
+                current,
+            },
+        ) if target == *actual_target
+            && condition
+                .as_ref()
+                .is_none_or(|condition| conditions.contains(condition)) =>
+        {
+            apply_condition_cure_spell_effect(
+                state,
+                target,
+                condition.as_ref(),
+                previous.as_deref(),
+                current.as_deref(),
             )?;
         }
         (
@@ -2437,6 +2548,37 @@ fn apply_condition_spell_effect(
     }
     combat.conditions = current.to_vec();
     Ok(())
+}
+
+fn apply_condition_cure_spell_effect(
+    state: &mut GameState,
+    target: CombatTarget,
+    condition: Option<&crate::ContentId>,
+    previous: Option<&[CombatCondition]>,
+    current: Option<&[CombatCondition]>,
+) -> Result<(), String> {
+    match (state.combat.as_mut(), previous, current) {
+        (None, None, None) if condition.is_none() => Ok(()),
+        (Some(combat), Some(previous), Some(current)) => {
+            let expected = condition.map_or_else(
+                || previous.to_vec(),
+                |condition| project_condition_change(previous, target, condition, None, None, None),
+            );
+            if combat.conditions != previous || expected != current {
+                return Err("condition cure snapshot does not match combat state".to_owned());
+            }
+            if let Some(condition) = condition
+                && !previous
+                    .iter()
+                    .any(|active| active.target == target && active.condition == *condition)
+            {
+                return Err("condition cure did not match an active target condition".to_owned());
+            }
+            combat.conditions = current.to_vec();
+            Ok(())
+        }
+        _ => Err("condition cure snapshot does not match combat state".to_owned()),
+    }
 }
 
 fn project_condition_change(
@@ -4472,7 +4614,7 @@ fn replay_targeted_spell_cast(
         crate::MagicEvent::SpellCastResolved { resolution } => Some(resolution),
         _ => None,
     })?;
-    if resolution.fierce_spell_level_increase > 0 {
+    if resolution.fierce_spell_level_increase > 0 || cast.condition_to_remove.is_some() {
         let command = GameCommand::CastSpellAtTargetWithAdjustments {
             spell: resolution.spell.clone(),
             slot_level: resolution.slot_level,
@@ -4481,6 +4623,7 @@ fn replay_targeted_spell_cast(
             target: cast.target,
             metamagic_options: resolution.metamagic_options.clone(),
             fierce_spell_level_increase: resolution.fierce_spell_level_increase,
+            condition_to_remove: cast.condition_to_remove.clone(),
         };
         return replay_targeted_spell_command(state, events, index, runtime_rules, &command);
     }
@@ -7774,6 +7917,7 @@ mod tests {
             target: CombatTarget::Player,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 1,
+            condition_to_remove: None,
         };
         let events = engine.dispatch(cast);
 
@@ -8009,6 +8153,7 @@ mod tests {
             target: CombatTarget::Player,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 1,
+            condition_to_remove: None,
         });
 
         assert!(

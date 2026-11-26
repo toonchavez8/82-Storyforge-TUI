@@ -235,6 +235,9 @@ pub enum GameCommand {
         metamagic_options: Vec<ContentId>,
         /// Effective spell-level increase granted by Fierce Spell.
         fierce_spell_level_increase: u8,
+        /// Optional condition selected for a typed one-condition cure effect.
+        #[serde(default)]
+        condition_to_remove: Option<ContentId>,
     },
 
     /// Advances the character by one class level and resolves its spell picks.

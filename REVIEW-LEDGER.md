@@ -177,3 +177,11 @@
 - Concentration break handling and melee critical-hit behavior remain open. Defaulted condition and save fields preserve old payloads, so schema 11 remains current. Academy is 0.1.40 / embedded W&W 1.4-storyforge.42; standalone W&W is 1.4-storyforge.37. Exact .41-to-.42 save migration and .36-to-.37 standalone compatibility pass.
 - All 417 workspace tests pass. Formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Doctor fingerprints: ruleset `0bb4ecb203e172e5e46ea3fc306b2a628c9ca92bbd49c4393315c891214610d0`; campaign `4309794f36438c7ada0b4c54612e52a7edecfa6146eb622430fce3aeec365b84`.
 - Manual TUI playtest remains pending. Phase 6 / Guide 13 stays active toward Guide 23 / Phase 23 / version `1.23.1`; npm/npx remains out of scope.
+
+## 2026-11-26 - Phase 6 Reparifors condition cure
+
+- Both W&W catalogs implement Reparifors healing and its optional cure of one active Blinded, Deafened, Paralyzed, or Poisoned condition on the selected target. The spellbook cycles eligible conditions with `[` and `]`; leaving the choice empty still heals. Core checks the selection before spending resources, records the before/after condition state, and verifies it during replay.
+- The selected condition travels in a defaulted event field, so old targeted-spell events still deserialize and save schema 11 remains current. Disease cure remains open because runtime has no disease state; complete Deafened and Poisoned mechanics also remain open.
+- Academy is `0.1.41`, embedded W&W is `1.4-storyforge.43`, and standalone W&W is `1.4-storyforge.38`. The exact Academy `.42`-to-`.43` migration and standalone `.37`-to-`.38` compatibility pass. Doctor fingerprints: ruleset `e0cb4cd0a832379db8e1c10fa9eb236d66a936de2f1ba5278d668cf454877e65`; campaign `4c7381b3e03979d366bf46355571ea51dd7ff9e8bad41c5cfeb43b4c0a7916c7`.
+- All 420 workspace tests pass. Formatting, locked check, strict Clippy, strict Academy/embedded W&W/standalone W&W/2014/2024 validation, Academy doctor, and `git diff --check` pass. Manual TUI playtest remains pending.
+- Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version `1.23.1`; starting spell choice stays after Wand and before Review. npm/npx remains out of scope.
