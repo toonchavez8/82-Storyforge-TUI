@@ -80,6 +80,7 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
             | SpellEffect::RestoreResource { .. }
+            | SpellEffect::Knockback { .. }
             | SpellEffect::SceneFlag { .. } => {}
         }
     }
@@ -127,6 +128,7 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
             | SpellEffect::CastingAbilityHealing { .. }
             | SpellEffect::RemoveCondition { .. }
             | SpellEffect::RemoveOneCondition { .. }
+            | SpellEffect::Knockback { .. }
             | SpellEffect::RestoreResource { .. }
             | SpellEffect::SceneFlag { .. } => {}
         }
@@ -5025,7 +5027,8 @@ mod tests {
     }
 
     #[test]
-    fn flipendo_matches_source_save_damage_and_discloses_movement_limits_in_both_wands_packs() {
+    fn flipendo_matches_source_save_damage_knockback_and_discloses_prone_limit_in_both_wands_packs()
+    {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
@@ -5047,8 +5050,9 @@ mod tests {
             assert!(
                 spell
                     .description
-                    .contains("Knockback and prone are not modeled")
+                    .contains("Failure pushes it 5 feet per spellcasting modifier")
             );
+            assert!(spell.description.contains("Prone is not modeled"));
             let [
                 SpellEffect::SavingThrow {
                     ability,
@@ -5063,14 +5067,22 @@ mod tests {
             };
             assert_eq!(ability.as_str(), "core.ability.strength");
             assert!(*half_damage_on_success);
-            for branch in [on_success, on_failure] {
-                assert!(matches!(
-                    branch.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type, .. }]
-                        if dice == &[DiceGroup { count: 1, sides: 10 }]
-                            && damage_type.as_str() == "ww.damage.bludgeoning"
-                ));
-            }
+            assert!(matches!(
+                on_success.as_slice(),
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::Knockback { base_feet: 5, casting_modifier_multiplier: 0 }
+                ] if dice == &[DiceGroup { count: 1, sides: 10 }]
+                    && damage_type.as_str() == "ww.damage.bludgeoning"
+            ));
+            assert!(matches!(
+                on_failure.as_slice(),
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::Knockback { base_feet: 0, casting_modifier_multiplier: 5 }
+                ] if dice == &[DiceGroup { count: 1, sides: 10 }]
+                    && damage_type.as_str() == "ww.damage.bludgeoning"
+            ));
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
                 profile.spell_grants.iter().any(|grant| {
                     grant

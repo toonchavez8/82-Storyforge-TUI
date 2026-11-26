@@ -64,7 +64,7 @@ pub enum DuelCreatureKind {
 pub struct DuelOpponent {
     /// Opponent's creature type.
     pub kind: DuelCreatureKind,
-    /// Distance from the character.
+    /// Current distance from the character; spell effects may increase it.
     pub distance_feet: u16,
     /// Whether the character can see the opponent.
     pub visible: bool,

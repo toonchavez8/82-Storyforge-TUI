@@ -1263,10 +1263,22 @@ fn spell_effects_require_duel(effects: &[SpellEffect]) -> bool {
     effects.iter().any(|effect| match effect {
         SpellEffect::RangedSpellAttack { .. }
         | SpellEffect::ApplyCondition { .. }
-        | SpellEffect::RemoveCondition { .. } => true,
+        | SpellEffect::RemoveCondition { .. }
+        | SpellEffect::Knockback { .. } => true,
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            spell_effects_require_duel(on_success)
+                || spell_effects_require_duel(on_failure)
+                || upcast
+                    .iter()
+                    .any(|step| spell_effects_require_duel(&step.additional_effects))
+        }
         SpellEffect::Damage { .. }
         | SpellEffect::CastingAbilityDamage { .. }
-        | SpellEffect::SavingThrow { .. }
         | SpellEffect::Healing { .. }
         | SpellEffect::CastingAbilityHealing { .. }
         | SpellEffect::RemoveOneCondition { .. }
@@ -1800,6 +1812,12 @@ fn resolve_spell_effect_application(
         SpellEffect::RemoveOneCondition { conditions } => {
             resolve_condition_cure_spell_effect(state, context, conditions)
         }
+        SpellEffect::Knockback {
+            base_feet,
+            casting_modifier_multiplier,
+        } => {
+            resolve_knockback_spell_effect(state, context, *base_feet, *casting_modifier_multiplier)
+        }
         SpellEffect::RestoreResource { resource, amount } => {
             resolve_resource_spell_effect(state, context.target, resource, *amount)
         }
@@ -2061,6 +2079,55 @@ fn resolve_condition_cure_spell_effect(
     ))
 }
 
+fn resolve_knockback_spell_effect(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    base_feet: u16,
+    casting_modifier_multiplier: u8,
+) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
+    if context.target != CombatTarget::Enemy {
+        return Err("knockback can only target the duel opponent".to_owned());
+    }
+    let (pushed_feet, previous_distance_feet, current_distance_feet) = knockback_distances(
+        state,
+        context.ruleset_catalog,
+        base_feet,
+        casting_modifier_multiplier,
+    )?;
+    Ok((
+        SpellEffectApplication::KnockbackResolved {
+            target: context.target,
+            pushed_feet,
+            previous_distance_feet,
+            current_distance_feet,
+        },
+        None,
+    ))
+}
+
+fn knockback_distances(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    base_feet: u16,
+    casting_modifier_multiplier: u8,
+) -> Result<(u16, u16, u16), String> {
+    let modifier = spellcasting_ability_modifier(state, ruleset_catalog)?;
+    let total_feet =
+        i64::from(base_feet) + i64::from(modifier) * i64::from(casting_modifier_multiplier);
+    let pushed_feet = u16::try_from(total_feet.max(0))
+        .map_err(|_| "knockback distance exceeds the supported range".to_owned())?;
+    let previous_distance_feet = state
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.setup.opponent.as_ref())
+        .map(|opponent| opponent.distance_feet)
+        .ok_or_else(|| "knockback requires an active duel with opponent distance".to_owned())?;
+    let current_distance_feet = previous_distance_feet
+        .checked_add(pushed_feet)
+        .ok_or_else(|| "knockback exceeds the supported duel distance".to_owned())?;
+    Ok((pushed_feet, previous_distance_feet, current_distance_feet))
+}
+
 fn resolve_resource_spell_effect(
     state: &GameState,
     target: CombatTarget,
@@ -2309,6 +2376,31 @@ fn apply_spell_effect_application(
                 condition.as_ref(),
                 previous.as_deref(),
                 current.as_deref(),
+            )?;
+        }
+        (
+            SpellEffect::Knockback {
+                base_feet,
+                casting_modifier_multiplier,
+            },
+            SpellEffectApplication::KnockbackResolved {
+                target: actual_target,
+                pushed_feet,
+                previous_distance_feet,
+                current_distance_feet,
+            },
+        ) if target == *actual_target => {
+            apply_knockback_spell_effect(
+                state,
+                ruleset_catalog,
+                target,
+                *base_feet,
+                *casting_modifier_multiplier,
+                (
+                    *pushed_feet,
+                    *previous_distance_feet,
+                    *current_distance_feet,
+                ),
             )?;
         }
         (
@@ -2579,6 +2671,43 @@ fn apply_condition_cure_spell_effect(
         }
         _ => Err("condition cure snapshot does not match combat state".to_owned()),
     }
+}
+
+fn apply_knockback_spell_effect(
+    state: &mut GameState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    base_feet: u16,
+    casting_modifier_multiplier: u8,
+    snapshot: (u16, u16, u16),
+) -> Result<(), String> {
+    if target != CombatTarget::Enemy {
+        return Err("knockback can only target the duel opponent".to_owned());
+    }
+    let (expected_pushed_feet, expected_previous_distance_feet, expected_current_distance_feet) =
+        knockback_distances(
+            state,
+            ruleset_catalog,
+            base_feet,
+            casting_modifier_multiplier,
+        )?;
+    let (pushed_feet, previous_distance_feet, current_distance_feet) = snapshot;
+    if pushed_feet != expected_pushed_feet
+        || previous_distance_feet != expected_previous_distance_feet
+        || current_distance_feet != expected_current_distance_feet
+    {
+        return Err("knockback snapshot does not match the current duel state".to_owned());
+    }
+    let opponent = state
+        .combat
+        .as_mut()
+        .and_then(|combat| combat.setup.opponent.as_mut())
+        .ok_or_else(|| "knockback requires an active duel with opponent distance".to_owned())?;
+    if opponent.distance_feet != previous_distance_feet {
+        return Err("knockback snapshot does not match the current duel state".to_owned());
+    }
+    opponent.distance_feet = current_distance_feet;
+    Ok(())
 }
 
 fn project_condition_change(

@@ -185,3 +185,10 @@
 - Academy is `0.1.41`, embedded W&W is `1.4-storyforge.43`, and standalone W&W is `1.4-storyforge.38`. The exact Academy `.42`-to-`.43` migration and standalone `.37`-to-`.38` compatibility pass. Doctor fingerprints: ruleset `e0cb4cd0a832379db8e1c10fa9eb236d66a936de2f1ba5278d668cf454877e65`; campaign `4c7381b3e03979d366bf46355571ea51dd7ff9e8bad41c5cfeb43b4c0a7916c7`.
 - All 420 workspace tests pass. Formatting, locked check, strict Clippy, strict Academy/embedded W&W/standalone W&W/2014/2024 validation, Academy doctor, and `git diff --check` pass. Manual TUI playtest remains pending.
 - Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version `1.23.1`; starting spell choice stays after Wand and before Review. npm/npx remains out of scope.
+
+## 2026-11-26 - Phase 6 Flipendo knockback
+
+- Both W&W catalogs now implement the PDF page 74 push: failed saves push the opponent five feet per spellcasting modifier, successful saves push five feet. A nonpositive modifier produces no push. The typed effect updates the existing duel distance; event replay checks the pushed amount and before/after distance snapshots. Prone remains unsupported until a stand-up action exists, and both catalog descriptions disclose that boundary.
+- Academy is `0.1.42`, embedded W&W is `1.4-storyforge.44`, and standalone W&W is `1.4-storyforge.39`. The exact Academy `.43`-to-`.44` migration and standalone `.38`-to-`.39` compatibility pass. The existing distance field means save schema 11 stays unchanged. Doctor fingerprints: ruleset `f64d89a95f90d28b78deb7781b44498672da1315d2be6cf6b19c83803c7c2593`; campaign `4b9a97e3c394441060e96c7f4ec5791db7b25171fc1c90ffeabeb00d48837940`.
+- All 422 workspace tests pass; formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Manual TUI playtest remains pending.
+- Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version `1.23.1`. Starting spell choice stays after Wand and before Review. npm/npx remains out of scope.

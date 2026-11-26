@@ -603,6 +603,10 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
                 && valid_save_upcast_steps(upcast, spell_level)
         }
         SpellEffect::ApplyCondition { rounds, .. } => *rounds > 0,
+        SpellEffect::Knockback {
+            base_feet,
+            casting_modifier_multiplier,
+        } => *base_feet > 0 || *casting_modifier_multiplier > 0,
         SpellEffect::RestoreResource { amount, .. } => *amount > 0,
         SpellEffect::SceneFlag { key, .. } => !key.trim().is_empty(),
         SpellEffect::RemoveCondition { .. } => true,
@@ -948,6 +952,13 @@ pub enum SpellEffect {
     RemoveOneCondition {
         /// Conditions the caster may select for removal, in display order.
         conditions: Vec<ContentId>,
+    },
+    /// Increase the separation between the characters in a one-opponent duel.
+    Knockback {
+        /// Base distance pushed away from the caster.
+        base_feet: u16,
+        /// Additional feet per point of the caster's spellcasting modifier.
+        casting_modifier_multiplier: u8,
     },
     /// Restore a named character resource by an exact amount.
     RestoreResource {

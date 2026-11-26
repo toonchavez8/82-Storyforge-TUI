@@ -1401,6 +1401,17 @@ pub enum SpellEffectApplication {
         /// Duel conditions after the effect, or `None` outside a duel.
         current: Option<Vec<CombatCondition>>,
     },
+    /// Knockback changed the distance recorded for the duel opponent.
+    KnockbackResolved {
+        /// Combatant pushed away from the caster.
+        target: CombatTarget,
+        /// Distance added by this effect.
+        pushed_feet: u16,
+        /// Duel separation before the effect.
+        previous_distance_feet: u16,
+        /// Duel separation after the effect.
+        current_distance_feet: u16,
+    },
     /// A character resource was restored.
     ResourceRestored {
         /// Resource definition changed by the effect.

@@ -454,6 +454,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.41"
                 | "1.4-storyforge.42"
                 | "1.4-storyforge.43"
+                | "1.4-storyforge.44"
         )
     {
         return Ok(());
@@ -486,7 +487,7 @@ fn apply_academy_experience_upgrade(
         || !matches!(
             campaign.ruleset.manifest.version.as_str(),
             "1.4-storyforge.27" | "1.4-storyforge.28" | "1.4-storyforge.29" | "1.4-storyforge.30"
-                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43"
+                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44"
         )
         || !state.scene_history.iter().any(|scene| scene.as_str() == "academy.scene.duel-victory")
         || !state.event_log.iter().any(|event| matches!(
@@ -559,6 +560,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.35", "1.4-storyforge.36")
                 | ("1.4-storyforge.36", "1.4-storyforge.37")
                 | ("1.4-storyforge.37", "1.4-storyforge.38")
+                | ("1.4-storyforge.38", "1.4-storyforge.39")
         ) || (campaign_id == "academy-demo"
             && matches!(
                 (previous_version, current_version),
@@ -898,6 +900,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.44" {
+        if previous_version == "1.4-storyforge.43" {
+            return envelope.ruleset_fingerprint
+                == "e0cb4cd0a832379db8e1c10fa9eb236d66a936de2f1ba5278d668cf454877e65"
+                && envelope.content_fingerprint
+                    == "4c7381b3e03979d366bf46355571ea51dd7ff9e8bad41c5cfeb43b4c0a7916c7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.43");
+    }
     // Match published campaign and ruleset fingerprints before upgrading a save.
     match (previous_version, current_version) {
         (
@@ -6865,6 +6876,12 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
         SpellEffect::RemoveOneCondition { .. } => {
             "Optionally remove one eligible condition from the target".to_owned()
         }
+        SpellEffect::Knockback {
+            base_feet,
+            casting_modifier_multiplier,
+        } => format!(
+            "Push the duel opponent {base_feet} ft + {casting_modifier_multiplier} ft × spellcasting modifier"
+        ),
         SpellEffect::RestoreResource { resource, amount } => {
             format!("Restore {amount} of {resource}")
         }
@@ -7084,6 +7101,12 @@ mod tests {
             "storyforge.wands-wizards",
             "1.4-storyforge.37",
             "1.4-storyforge.38",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.38",
+            "1.4-storyforge.39",
         ));
         assert!(!super::is_compatible_wands_wizards_patch(
             "custom-campaign",
@@ -9890,6 +9913,12 @@ mod tests {
             .insert(ContentId::new("core.ability.strength").unwrap(), 127);
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(ContentId::new("core.ability.intelligence").unwrap(), 16);
         let flipendo = ContentId::new("ww.spell.flipendo").unwrap();
         state
             .character
@@ -9918,11 +9947,8 @@ mod tests {
             .into_iter()
             .find(|spell| spell.id == flipendo)
             .expect("Flipendo should appear in the spellbook");
-        assert!(
-            spell_entry
-                .description
-                .contains("Knockback and prone are not modeled")
-        );
+        assert!(spell_entry.description.contains("success pushes it 5 feet"));
+        assert!(spell_entry.description.contains("Prone is not modeled"));
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());
         assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
@@ -9930,6 +9956,8 @@ mod tests {
         assert!(preview.contains("strength save against spell save DC"));
         assert!(preview.contains("1d10 ww.damage.bludgeoning"));
         assert!(preview.contains("Half of 1d10 ww.damage.bludgeoning damage"));
+        assert!(preview.contains("5 ft × spellcasting modifier"));
+        assert!(preview.contains("5 ft + 0 ft × spellcasting modifier"));
         app.update(UiAction::Confirm);
 
         let state = app.engine.state();
@@ -9942,16 +9970,40 @@ mod tests {
             })
             .expect("the spellbook should record the cast");
         assert_eq!(cast.target, CombatTarget::Enemy);
-        assert!(matches!(
-            cast.applications.as_slice(),
-            [storyforge_core::SpellEffectApplication::SavingThrow {
-                success: true,
-                effects,
-                ..
-            }] if matches!(effects.as_slice(),
-                [storyforge_core::SpellEffectApplication::Damage { half_damage: true, .. }])
-        ));
+        assert!(
+            matches!(
+                cast.applications.as_slice(),
+                [storyforge_core::SpellEffectApplication::SavingThrow {
+                    success: true,
+                    effects,
+                    ..
+                }] if matches!(effects.as_slice(),
+                    [
+                        storyforge_core::SpellEffectApplication::Damage { half_damage: true, .. },
+                        storyforge_core::SpellEffectApplication::KnockbackResolved {
+                            pushed_feet: 5,
+                            previous_distance_feet: 60,
+                            current_distance_feet: 65,
+                            ..
+                        }
+                    ])
+            ),
+            "unexpected Flipendo effects: {:#?}",
+            cast.applications
+        );
         assert!(state.combat.as_ref().unwrap().enemy_hp < 1_000);
+        assert_eq!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .opponent
+                .as_ref()
+                .unwrap()
+                .distance_feet,
+            65
+        );
         assert_eq!(
             state
                 .character
@@ -9975,6 +10027,110 @@ mod tests {
                 .dice_log
                 .iter()
                 .any(|entry| entry.request.label == "Flipendo: Strength save")
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_flipendo_failure_pushes_by_spellcasting_modifier() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 0,
+            magical_resistance: false,
+        });
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.strength").unwrap(), -128);
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(ContentId::new("core.ability.intelligence").unwrap(), 16);
+        let flipendo = ContentId::new("ww.spell.flipendo").unwrap();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .known_spells
+            .push(flipendo.clone());
+        state.character.as_mut().unwrap().spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == flipendo)
+            .expect("Flipendo should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        assert!(
+            matches!(
+                cast.applications.as_slice(),
+                [storyforge_core::SpellEffectApplication::SavingThrow {
+                    success: false,
+                    effects,
+                    ..
+                }] if matches!(effects.as_slice(),
+                    [
+                        storyforge_core::SpellEffectApplication::Damage { half_damage: false, .. },
+                        storyforge_core::SpellEffectApplication::KnockbackResolved {
+                            pushed_feet: 15,
+                            previous_distance_feet: 0,
+                            current_distance_feet: 15,
+                            ..
+                        }
+                    ])
+            ),
+            "unexpected Flipendo failure effects: {:#?}",
+            cast.applications
+        );
+        assert_eq!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .opponent
+                .as_ref()
+                .unwrap()
+                .distance_feet,
+            15
         );
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -10525,7 +10681,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10559,7 +10715,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10593,7 +10749,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10627,7 +10783,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10661,7 +10817,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10695,7 +10851,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10729,7 +10885,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10763,7 +10919,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10806,7 +10962,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(
             upgraded
                 .payload
@@ -10875,7 +11031,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10909,7 +11065,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10943,7 +11099,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(456));
@@ -10977,7 +11133,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(789));
@@ -11011,7 +11167,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.43");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(912));
@@ -11022,6 +11178,40 @@ mod tests {
         assert_eq!(
             resumed.envelope.unwrap().payload.game.total_experience(),
             Some(912)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_flipendo_knockback_patch_upgrades_a_version_43_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 945;
+        let mut previous = save_envelope(
+            state,
+            "4c7381b3e03979d366bf46355571ea51dd7ff9e8bad41c5cfeb43b4c0a7916c7",
+        );
+        previous.ruleset_version = "1.4-storyforge.43".to_owned();
+        previous.ruleset_fingerprint =
+            "e0cb4cd0a832379db8e1c10fa9eb236d66a936de2f1ba5278d668cf454877e65".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(945));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(945)
         );
         fs::remove_dir_all(save_dir).unwrap();
     }

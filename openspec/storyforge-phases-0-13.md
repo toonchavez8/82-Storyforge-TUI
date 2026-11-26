@@ -40,8 +40,9 @@ Diffindo; other save-effect variants, resistances, and area targets remain
 unsupported. Rictusempra now makes a ranged spell attack that incapacitates an
 opponent through its next duel response; its source speed-halving clause is
 not modeled. Flipendo now uses a Strength save for 1d10 bludgeoning damage on
-failure and half on success in both W&W catalogs; the source push and prone
-clauses remain open until movement and standing actions exist. Deprimo now uses
+failure and half on success, pushing 5 feet per spellcasting modifier on
+failure or 5 feet on success; nonpositive modifiers push 0 feet. Prone remains
+open until standing actions exist. Deprimo now uses
 a Strength save for 5d8 bludgeoning damage against visible creatures within
 120 feet, with half damage on success and one additional d8 per slot above 3rd.
 Upcast dice join the selected save branch's base roll before damage is halved.

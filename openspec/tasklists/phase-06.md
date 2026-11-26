@@ -109,6 +109,13 @@
   1.4-storyforge.43; standalone W&W is 1.4-storyforge.38. The exact .42-to-.43
   Academy save upgrade and standalone .37-to-.38 compatibility are covered;
   defaulted event data keeps save schema 11 current.
+  Flipendo now adds its PDF knockback in both W&W catalogs: a failed save
+  pushes the opponent 5 feet per spellcasting modifier, while a successful save
+  pushes 5 feet. Nonpositive modifiers push 0 feet. Replay checks the distance
+  snapshot and updates the existing duel separation, so save schema 11 remains
+  unchanged. Prone remains open until standing actions exist. Academy is 0.1.42
+  / embedded W&W 1.4-storyforge.44; standalone W&W is 1.4-storyforge.39. Exact
+  .43-to-.44 Academy and .38-to-.39 standalone migrations are covered.
   Bandaging and Medicine stabilization benefits remain open. The
   Natural Remedies feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix
@@ -548,9 +555,11 @@
   catalogs: a visible creature within 60 feet makes a Strength save, taking
   1d10 bludgeoning on failure or half on success. Opponent Strength bonuses are
   campaign data; the Academy Rain Wraith's +1 is demo-authored, not a PDF stat.
-  Knockback and prone await movement and stand-up actions. Academy .37-to-.38
-  migration backfills Strength without overwriting the existing Dexterity save;
-  standalone W&W advances to .33. Save schema 10 remains unchanged.
+  A failed save pushes the target 5 feet per spellcasting modifier; a success
+  pushes it 5 feet. Nonpositive modifiers produce no push. The typed effect
+  updates the existing duel distance and replay-checks its before/after values.
+  Prone remains open until standing actions are modeled. Academy .43-to-.44 and
+  standalone .38-to-.39 migrations preserve saves; schema 11 remains unchanged.
 - [x] Implement the W&W PDF page 70 Deprimo creature effect in both W&W packs:
   a visible creature within 120 feet makes a Strength save, taking 5d8
   bludgeoning on failure or half on success. Add 1d8 per slot above 3rd. Save
@@ -726,11 +735,13 @@ opponent's speed reduction is not active in this build.
 
 Manual Flipendo check: use an Academy duel fixture with Flipendo known and a
 visible opponent within 60 feet. Open `p`, stage Flipendo, and verify the entry
-states that knockback and prone are not modeled. Confirm the preview shows a
-Strength save, 1d10 bludgeoning on failure, and half damage on success. Cast
-against an opponent with an authored Strength save bonus and check the recorded
-roll, result, HP, and spent slot. Save and resume. The push and prone effects are
-not active until the duel supports movement and standing actions.
+describes the failure push, the fixed five-foot success push, and unsupported
+prone. Confirm the preview shows a Strength save and the two damage and push
+branches. With a +3 spellcasting modifier, force a failed save and verify a
+15-foot push; force a successful save and verify a five-foot push. Check the
+recorded rolls, result, HP, opponent distance, and spent slots. Save and resume
+to confirm distance and slot counts persist. Prone remains inactive because
+the duel has no standing action.
 
 Manual Deprimo check: use an Academy duel fixture with Deprimo known, a visible
 opponent within 120 feet, and a configured Strength save modifier. Confirm the
