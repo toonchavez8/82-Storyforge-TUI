@@ -4114,6 +4114,34 @@ mod tests {
     }
 
     #[test]
+    fn academy_reparifors_character_choice_summaries_include_the_condition_cure() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let ruleset = load_ruleset(&root).expect("Academy W&W ruleset should load");
+        for id in [
+            "ww.magic.willpower-reparifors",
+            "ww.magic.technique-reparifors",
+            "ww.magic.intellect-reparifors",
+        ] {
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == id)
+                .unwrap_or_else(|| panic!("Academy should include option {id}"));
+            assert!(option.description.contains("1d8"), "{id}");
+            assert!(option.description.contains("remove one active"), "{id}");
+            for condition in ["Blinded", "Deafened", "Paralyzed", "Poisoned"] {
+                assert!(option.description.contains(condition), "{id}: {condition}");
+            }
+            assert!(
+                option.description.contains("Disease cures are not modeled"),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn bombarda_matches_source_attack_and_scaling_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),

@@ -455,6 +455,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.42"
                 | "1.4-storyforge.43"
                 | "1.4-storyforge.44"
+                | "1.4-storyforge.45"
         )
     {
         return Ok(());
@@ -487,7 +488,7 @@ fn apply_academy_experience_upgrade(
         || !matches!(
             campaign.ruleset.manifest.version.as_str(),
             "1.4-storyforge.27" | "1.4-storyforge.28" | "1.4-storyforge.29" | "1.4-storyforge.30"
-                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44"
+                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45"
         )
         || !state.scene_history.iter().any(|scene| scene.as_str() == "academy.scene.duel-victory")
         || !state.event_log.iter().any(|event| matches!(
@@ -900,6 +901,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.45" {
+        if previous_version == "1.4-storyforge.44" {
+            return envelope.ruleset_fingerprint
+                == "f64d89a95f90d28b78deb7781b44498672da1315d2be6cf6b19c83803c7c2593"
+                && envelope.content_fingerprint
+                    == "4b9a97e3c394441060e96c7f4ec5791db7b25171fc1c90ffeabeb00d48837940";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.44");
+    }
     if current_version == "1.4-storyforge.44" {
         if previous_version == "1.4-storyforge.43" {
             return envelope.ruleset_fingerprint
@@ -10681,7 +10691,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10715,7 +10725,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10749,7 +10759,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10783,7 +10793,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10817,7 +10827,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10851,7 +10861,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10885,7 +10895,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10919,7 +10929,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10962,7 +10972,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(
             upgraded
                 .payload
@@ -11031,7 +11041,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11065,7 +11075,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11099,7 +11109,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(456));
@@ -11133,7 +11143,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(789));
@@ -11167,7 +11177,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(912));
@@ -11183,25 +11193,25 @@ mod tests {
     }
 
     #[test]
-    fn academy_flipendo_knockback_patch_upgrades_a_version_43_save() {
+    fn academy_reparifors_summary_patch_upgrades_a_version_44_save() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
         let mut state = app.engine.state().clone();
         state.character.as_mut().unwrap().experience = 945;
         let mut previous = save_envelope(
             state,
-            "4c7381b3e03979d366bf46355571ea51dd7ff9e8bad41c5cfeb43b4c0a7916c7",
+            "4b9a97e3c394441060e96c7f4ec5791db7b25171fc1c90ffeabeb00d48837940",
         );
-        previous.ruleset_version = "1.4-storyforge.43".to_owned();
+        previous.ruleset_version = "1.4-storyforge.44".to_owned();
         previous.ruleset_fingerprint =
-            "e0cb4cd0a832379db8e1c10fa9eb236d66a936de2f1ba5278d668cf454877e65".to_owned();
+            "f64d89a95f90d28b78deb7781b44498672da1315d2be6cf6b19c83803c7c2593".to_owned();
         let path = super::save_path(campaign);
         fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
 
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.44");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(945));

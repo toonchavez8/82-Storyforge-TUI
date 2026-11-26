@@ -105,10 +105,11 @@
   cycles only conditions actually affecting that target; leaving the choice
   empty still permits its healing effect. The selected condition is recorded
   in the targeted cast event and replay-checked. Disease state and full
-  Deafened/Poisoned rules remain open. Academy is 0.1.41 / embedded W&W
-  1.4-storyforge.43; standalone W&W is 1.4-storyforge.38. The exact .42-to-.43
-  Academy save upgrade and standalone .37-to-.38 compatibility are covered;
-  defaulted event data keeps save schema 11 current.
+  Deafened/Poisoned rules remain open. All three Academy character-creation
+  spell summaries now describe the optional cure and disclose that disease
+  cures are unsupported. Academy is 0.1.43 / embedded W&W 1.4-storyforge.45;
+  standalone W&W remains 1.4-storyforge.39. Exact .44-to-.45 Academy migration
+  is covered; defaulted event data keeps save schema 11 current.
   Flipendo now adds its PDF knockback in both W&W catalogs: a failed save
   pushes the opponent 5 feet per spellcasting modifier, while a successful save
   pushes 5 feet. Nonpositive modifiers push 0 feet. Replay checks the distance
@@ -590,8 +591,11 @@
   currently active Blinded, Deafened, Paralyzed, or Poisoned condition on the
   selected target; core validates, records, applies, and replay-checks that
   selection. An empty selection leaves conditions untouched and still allows
-  healing. Disease state and complete Deafened/Poisoned behavior remain open.
-  The new event field defaults for old saves, so save schema 11 stays current.
+  healing. All three Academy class spell-choice summaries describe the cure
+  and mark disease cure unsupported. Disease state and complete Deafened/
+  Poisoned behavior remain open. The new event field defaults for old saves,
+  so save schema 11 stays current. Academy .44-to-.45 save migration passes;
+  standalone W&W stays at .39 because it has no parallel creation choices.
 - [ ] Add source-backed typed effects for the remaining W&W spells and the
   broader actor, saving-throw variants, resistance, and area mechanics they
   require. Conjunctivia's source-specific magical-resistance vulnerability is

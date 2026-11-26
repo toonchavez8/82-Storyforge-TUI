@@ -192,3 +192,10 @@
 - Academy is `0.1.42`, embedded W&W is `1.4-storyforge.44`, and standalone W&W is `1.4-storyforge.39`. The exact Academy `.43`-to-`.44` migration and standalone `.38`-to-`.39` compatibility pass. The existing distance field means save schema 11 stays unchanged. Doctor fingerprints: ruleset `f64d89a95f90d28b78deb7781b44498672da1315d2be6cf6b19c83803c7c2593`; campaign `4b9a97e3c394441060e96c7f4ec5791db7b25171fc1c90ffeabeb00d48837940`.
 - All 422 workspace tests pass; formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Manual TUI playtest remains pending.
 - Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version `1.23.1`. Starting spell choice stays after Wand and before Review. npm/npx remains out of scope.
+
+## 2026-11-26 - Phase 6 Reparifors character-choice summaries
+
+- The three Academy spell choices for Willpower, Technique, and Intellect now state that Reparifors restores 1d8 hit points, gains 1d8 per higher-level slot, and may remove one active Blinded, Deafened, Paralyzed, or Poisoned condition. They disclose that disease cure is not modeled. Runtime cure behavior remains unchanged and still validates, records, and replay-checks the optional condition selection.
+- Academy is 0.1.43 / embedded W&W 1.4-storyforge.45; standalone W&W remains 1.4-storyforge.39 because it has no parallel character-choice options. Exact Academy .44-to-.45 migration preserves saves; schema 11 remains unchanged. Doctor fingerprints: ruleset 82bf0fca076fc4f8cd64d05de7c4278d0b15e810a2a62df01199992f0312e9e1; campaign bad2043bf88f1818a5030f925e6cced44631e2e3fb3867e2164feb295d8aba1b.
+- All 423 workspace tests pass; formatting, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, Academy doctor, and diff check pass. Manual TUI playtest remains pending.
+- Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version 1.23.1. Starting spell choice stays after Wand and before Review. npm/npx remains out of scope.
