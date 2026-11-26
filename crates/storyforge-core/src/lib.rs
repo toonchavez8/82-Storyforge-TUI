@@ -34,7 +34,7 @@ pub use character::{
 pub use character_model::{
     CharacterAggregate, CharacterIdentity, CharacterOrigin, CharacterResource,
     CharacterSpellcasting, ClassLevel, DerivedCharacter, ability_adjustment_grants, apply_option,
-    derive_character, derive_character_with_equipment,
+    derive_character, derive_character_with_equipment, eligible_bonus_spells,
 };
 pub use combat::{
     CombatAction, CombatActor, CombatCondition, CombatOutcome, CombatState, CombatTarget,
@@ -92,17 +92,18 @@ pub use quest::{
     QuestSchoolCommand, QuestSchoolEvent, QuestState, evaluate_quest,
 };
 pub use rules::{
-    AbilityAdjustmentGrant, AbilityDefinition, AtomicEffect, CantripScale, CharacterChoiceKind,
-    CharacterOptionDefinition, CharacterSheetDefinition, ClassDefinition, ClassMagicProfile,
-    ClassMagicProgression, ClassMagicValue, ConditionDefinition, CreationCategoryDefinition,
-    CreationStepDefinition, CreationStepKind, DerivedDefinition, ExperienceRules,
-    FeatureDefinition, FierceSpellProfile, FlexibleCastingProfile, ItemDefinition, ItemKind,
-    ItemUseEffect, LevelUpChoiceGrant, MetamagicOptionRules, MetamagicPointCost,
-    MetamagicTransformation, OptionDetailBlock, ProficiencyDomain, ResourceDefinition, RuleFormula,
-    RulePredicate, RuleValue, RulesEdition, RulesetCapabilities, RulesetCatalog, SceneStatus,
-    SheetFieldDefinition, SheetFieldKind, ShortRestResourceRecovery, SkillDefinition,
-    SpellAttackUpcastStep, SpellCasting, SpellCastingTime, SpellDefinition, SpellEffect,
-    SpellGrant, SpellSlotProgression, SpellTargets, SpellUpcastStep,
+    AbilityAdjustmentGrant, AbilityDefinition, AtomicEffect, BonusSpellGrant, BonusSpellSourceKind,
+    CantripScale, CharacterChoiceKind, CharacterOptionDefinition, CharacterSheetDefinition,
+    ClassDefinition, ClassMagicProfile, ClassMagicProgression, ClassMagicValue,
+    ConditionDefinition, CreationCategoryDefinition, CreationStepDefinition, CreationStepKind,
+    DerivedDefinition, ExperienceRules, FeatureDefinition, FierceSpellProfile,
+    FlexibleCastingProfile, ItemDefinition, ItemKind, ItemUseEffect, LevelUpChoiceGrant,
+    MetamagicOptionRules, MetamagicPointCost, MetamagicTransformation, OptionDetailBlock,
+    ProficiencyDomain, ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition,
+    RulesetCapabilities, RulesetCatalog, SceneStatus, SheetFieldDefinition, SheetFieldKind,
+    ShortRestResourceRecovery, SkillDefinition, SpellAttackUpcastStep, SpellCasting,
+    SpellCastingTime, SpellDefinition, SpellEffect, SpellGrant, SpellSlotProgression, SpellTargets,
+    SpellUpcastStep,
 };
 pub use state::{
     AbilityCheckDefinition, CheckResult, ExperienceAward, GameEvent, GameState, SceneCondition,

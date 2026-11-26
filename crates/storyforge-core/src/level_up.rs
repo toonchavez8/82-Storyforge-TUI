@@ -7,7 +7,7 @@ use crate::{
     ClassMagicProfile, ContentId, DiceGroup, DiceRoll, DiceRollRequest, GameEvent, GameState,
     LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, MagicCommand, MagicEvent,
     MagicRules, PlayerCharacter, RulesetCatalog, SpellDefinition, SpellSlotState, apply_option,
-    derive_character, derive_character_with_equipment, roll_dice,
+    derive_character, derive_character_with_equipment, eligible_bonus_spells, roll_dice,
 };
 
 struct LevelUpPlan {
@@ -334,10 +334,10 @@ fn plan_level_up(
     rng: Option<&mut ChaCha8Rng>,
 ) -> Result<LevelUpPlan, String> {
     let context = validate_level_up_context(state, ruleset, selection)?;
-    let (spellcasting, magic_events) = apply_level_up_spells(&context, ruleset, selection)?;
+    let (spellcasting, mut magic_events) = apply_level_up_spells(&context, ruleset, selection)?;
     let mut character = context.character.clone();
     character.classes[0].level = context.current_level;
-    character.spellcasting = spellcasting.clone();
+    character.spellcasting = spellcasting;
     if !selection.new_metamagic.is_empty()
         && let Some(category) = &context.profile.metamagic_category
     {
@@ -353,6 +353,8 @@ fn plan_level_up(
         &selection.new_feature_choices,
         ruleset,
     )?;
+    apply_eligible_bonus_spell_grants(&mut character, context.profile, ruleset, &mut magic_events)?;
+    let spellcasting = character.spellcasting.clone();
     let hit_die = ruleset.level_up_hit_die(&selection.class_id);
     let hit_point_roll = if selection.roll_hit_points {
         let roll = roll_level_up_hit_die(hit_die, rng)?;
@@ -765,6 +767,14 @@ fn count_known_spells(
     spells: &[SpellDefinition],
 ) -> Result<(usize, usize), String> {
     let mut seen = BTreeSet::new();
+    let mut bonus_seen = BTreeSet::new();
+    for spell_id in &spellcasting.bonus_spells {
+        if !bonus_seen.insert(spell_id) || !spellcasting.known_spells.contains(spell_id) {
+            return Err(format!(
+                "bonus spell `{spell_id}` is duplicated or is not known"
+            ));
+        }
+    }
     let mut cantrips = 0;
     let mut leveled = 0;
     for spell_id in &spellcasting.known_spells {
@@ -772,6 +782,9 @@ fn count_known_spells(
             return Err(format!("known spell `{spell_id}` appears more than once"));
         }
         let definition = find_spell(spell_id, spells)?;
+        if bonus_seen.contains(spell_id) {
+            continue;
+        }
         if definition.level == 0 {
             cantrips += 1;
         } else {
@@ -779,6 +792,46 @@ fn count_known_spells(
         }
     }
     Ok((cantrips, leveled))
+}
+
+fn apply_eligible_bonus_spell_grants(
+    character: &mut CharacterAggregate,
+    profile: &ClassMagicProfile,
+    ruleset: &RulesetCatalog,
+    magic_events: &mut Vec<MagicEvent>,
+) -> Result<(), String> {
+    let grants = eligible_bonus_spells(character, ruleset);
+    if grants.is_empty() {
+        return Ok(());
+    }
+
+    let mut magic = MagicRules::from_class_profile(profile).map_err(|error| error.to_string())?;
+    magic.set_learning_window_open(true);
+    for (source, spell) in grants {
+        // A legacy save cannot identify whether an already-known spell was
+        // chosen normally or granted automatically. Preserve that choice's
+        // old progression and replacement behavior.
+        if character.spellcasting.known_spells.contains(&spell) {
+            continue;
+        }
+        magic.grant_bonus_spells(source.clone(), [spell.clone()]);
+        let events = magic.handle(
+            &character.spellcasting,
+            &MagicCommand::LearnSpell {
+                spell: spell.clone(),
+                source,
+            },
+            &ruleset.spells,
+        );
+        if let [MagicEvent::MagicCommandRejected { reason }] = events.as_slice() {
+            return Err(reason.clone());
+        }
+        magic
+            .apply_events(&mut character.spellcasting, &events, &ruleset.spells)
+            .map_err(|error| error.to_string())?;
+        magic_events.extend(events);
+    }
+    Ok(())
 }
 
 fn validate_replacement_levels(

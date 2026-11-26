@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AbilityAdjustmentGrant, AtomicEffect, CharacterError, CharacterOptionDefinition,
-    ClassDefinition, ContentId, Equipment, Inventory, PlayerCharacter, ProficiencyDomain,
-    RuleFormula, RulePredicate, RuleValue, RulesetCapabilities, RulesetCatalog,
+    AbilityAdjustmentGrant, AtomicEffect, BonusSpellSourceKind, CharacterError,
+    CharacterOptionDefinition, ClassDefinition, ContentId, Equipment, Inventory, PlayerCharacter,
+    ProficiencyDomain, RuleFormula, RulePredicate, RuleValue, RulesetCapabilities, RulesetCatalog,
 };
 
 /// The source of a generic character aggregate.
@@ -53,6 +53,12 @@ pub struct CharacterSpellcasting {
     pub casting_ability: Option<ContentId>,
     /// Spells known by the character.
     pub known_spells: Vec<ContentId>,
+    /// Automatically granted spells that do not count against known-spell totals.
+    ///
+    /// Existing saves default this to empty because older saves did not retain
+    /// enough source information to distinguish automatic grants from choices.
+    #[serde(default)]
+    pub bonus_spells: Vec<ContentId>,
     /// Spells prepared for the current rest period.
     pub prepared_spells: Vec<ContentId>,
     /// Spell slots keyed by spell level.
@@ -110,6 +116,46 @@ pub struct CharacterAggregate {
     pub extensions: BTreeMap<String, RuleValue>,
     /// Source IDs explaining where selections and features came from.
     pub provenance: BTreeMap<String, Vec<ContentId>>,
+}
+
+/// Returns the automatic spell grants currently unlocked by this character.
+///
+/// A zero slot-level grant represents a cantrip and is active for any character
+/// who selected its source. Leveled spells require at least one slot of the
+/// listed level. Returned pairs contain the grant source and spell ID.
+#[must_use]
+pub fn eligible_bonus_spells(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+) -> Vec<(ContentId, ContentId)> {
+    catalog
+        .bonus_spell_grants
+        .iter()
+        .filter(|grant| match grant.source_kind {
+            BonusSpellSourceKind::Selection => character
+                .selections
+                .values()
+                .any(|selected| selected.contains(&grant.source)),
+            BonusSpellSourceKind::Feature => character.features.contains(&grant.source),
+        })
+        .filter(|grant| {
+            grant.slot_level.is_none_or(|slot_level| {
+                slot_level == 0
+                    || character
+                        .spellcasting
+                        .slots
+                        .get(&slot_level)
+                        .is_some_and(|slot| slot.maximum > 0)
+            })
+        })
+        .flat_map(|grant| {
+            grant
+                .spells
+                .iter()
+                .cloned()
+                .map(|spell| (grant.source.clone(), spell))
+        })
+        .collect()
 }
 
 impl CharacterAggregate {
@@ -458,6 +504,7 @@ impl CharacterAggregate {
                 crate::Ability::Charisma => "core.ability.charisma",
             })?),
             known_spells: character.spellcasting.known_spells.clone(),
+            bonus_spells: Vec::new(),
             prepared_spells: character.spellcasting.prepared_spells.clone(),
             slots: character
                 .spellcasting
@@ -1426,7 +1473,30 @@ mod tests {
         let spellcasting: CharacterSpellcasting =
             ron::from_str(legacy).expect("legacy spellcasting payload should deserialize");
 
+        assert!(spellcasting.bonus_spells.is_empty());
         assert!(spellcasting.temporary_slots.is_empty());
+    }
+
+    #[test]
+    fn feature_bonus_spell_grant_does_not_require_a_matching_slot() {
+        let source = id("ww.feature.school.charms.secret-keeper");
+        let spell = id("ww.spell.fidelius-mysteria-celare");
+        let mut character = CharacterAggregate::new(id("ww.ruleset"), "fingerprint".to_owned());
+        character.features.insert(source.clone());
+        let catalog = RulesetCatalog {
+            bonus_spell_grants: vec![crate::BonusSpellGrant {
+                source: source.clone(),
+                source_kind: BonusSpellSourceKind::Feature,
+                slot_level: None,
+                spells: vec![spell.clone()],
+            }],
+            ..RulesetCatalog::default()
+        };
+
+        assert_eq!(
+            eligible_bonus_spells(&character, &catalog),
+            [(source, spell)]
+        );
     }
 
     fn legacy_character() -> PlayerCharacter {

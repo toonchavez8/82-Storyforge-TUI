@@ -1326,7 +1326,15 @@ fn spellbook_list_text(app: &App) -> String {
             } else {
                 ""
             };
-        lines.push(format!("{marker} {level}: {}{prepared}", spell.title));
+        let bonus = if character.spellcasting.bonus_spells.contains(&spell.id) {
+            " [bonus]"
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "{marker} {level}: {}{prepared}{bonus}",
+            spell.title
+        ));
     }
     if let Some(status) = app.spellbook_flexible_casting_status() {
         lines.push(String::new());
@@ -1359,6 +1367,16 @@ fn spellbook_entry_details(app: &App) -> String {
         spell.description.clone(),
         String::new(),
     ];
+    if app
+        .engine
+        .state()
+        .character
+        .as_ref()
+        .is_some_and(|character| character.spellcasting.bonus_spells.contains(&spell.id))
+    {
+        lines.push("Bonus spell: does not count against the class's known-spell limit.".to_owned());
+        lines.push(String::new());
+    }
     if let Some((resource_id, cast_level)) = app.campaign.as_ref().and_then(|campaign| {
         app.engine.state().character.as_ref().and_then(|character| {
             campaign

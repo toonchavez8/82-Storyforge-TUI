@@ -6,10 +6,10 @@ use std::{
 
 use serde::Deserialize;
 use storyforge_core::{
-    AtomicEffect, CharacterChoiceKind, CharacterSheetDefinition, ClassMagicProfile,
-    ClassMagicProgression, ContentId, InventoryError, InventoryRules, MetamagicPointCost,
-    MetamagicTransformation, RollMode, RuleFormula, RulePredicate, RulesEdition,
-    RulesetCapabilities, RulesetCatalog, SpellEffect, SpellTargets,
+    AtomicEffect, BonusSpellSourceKind, CharacterChoiceKind, CharacterSheetDefinition,
+    ClassMagicProfile, ClassMagicProgression, ContentId, InventoryError, InventoryRules,
+    MetamagicPointCost, MetamagicTransformation, RollMode, RuleFormula, RulePredicate,
+    RulesEdition, RulesetCapabilities, RulesetCatalog, SpellEffect, SpellTargets,
 };
 
 use crate::{ContentError, Diagnostic, Severity, loader::fingerprint_sources};
@@ -971,6 +971,104 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         );
         validate_metamagic_category(profile, &ruleset.catalog, &mut diagnostics);
     }
+    let mut bonus_grant_keys = BTreeSet::new();
+    for grant in &ruleset.catalog.bonus_spell_grants {
+        let source_kind = match grant.source_kind {
+            BonusSpellSourceKind::Selection => "selection",
+            BonusSpellSourceKind::Feature => "feature",
+        };
+        let source_exists = match grant.source_kind {
+            BonusSpellSourceKind::Selection => option_ids.contains(grant.source.as_str()),
+            BonusSpellSourceKind::Feature => feature_ids.contains(grant.source.as_str()),
+        };
+        if !source_exists {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-bonus-spell-source",
+                message: format!(
+                    "bonus spell grant references missing {source_kind} `{}`",
+                    grant.source
+                ),
+                path: None,
+            });
+        }
+        if grant.slot_level.is_some_and(|slot_level| slot_level > 9) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-bonus-spell-slot-level",
+                message: format!(
+                    "bonus spell grant from `{}` has unsupported slot level {}",
+                    grant.source,
+                    grant.slot_level.unwrap_or_default()
+                ),
+                path: None,
+            });
+        }
+        if !bonus_grant_keys.insert((grant.source.as_str(), source_kind, grant.slot_level)) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.duplicate-bonus-spell-grant",
+                message: format!(
+                    "bonus spell source `{}` repeats slot-level grant {:?}",
+                    grant.source, grant.slot_level
+                ),
+                path: None,
+            });
+        }
+        if grant.spells.is_empty() {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.empty-bonus-spell-grant",
+                message: format!("bonus spell grant from `{}` has no spells", grant.source),
+                path: None,
+            });
+        }
+        let mut spells_in_grant = BTreeSet::new();
+        for spell_id in &grant.spells {
+            if !spells_in_grant.insert(spell_id.as_str()) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.duplicate-bonus-spell",
+                    message: format!(
+                        "bonus spell grant from `{}` repeats spell `{spell_id}`",
+                        grant.source
+                    ),
+                    path: None,
+                });
+            }
+            let Some(spell) = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == *spell_id)
+            else {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.missing-bonus-spell",
+                    message: format!(
+                        "bonus spell grant from `{}` references missing spell `{spell_id}`",
+                        grant.source
+                    ),
+                    path: None,
+                });
+                continue;
+            };
+            if grant
+                .slot_level
+                .is_some_and(|slot_level| spell.level != slot_level)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.bonus-spell-level-mismatch",
+                    message: format!(
+                        "bonus spell `{spell_id}` has level {}, but its grant requires slot level {}",
+                        spell.level, grant.slot_level.unwrap_or_default()
+                    ),
+                    path: None,
+                });
+            }
+        }
+    }
     for class in &ruleset.catalog.classes {
         if class.hit_die < 2
             || (class.hit_point_ability.is_some() && class.hit_die > u16::from(u8::MAX))
@@ -1920,10 +2018,10 @@ mod tests {
     };
 
     use storyforge_core::{
-        Ability, AbilityGenerationMethod, AtomicEffect, CharacterAggregate, CharacterChoiceKind,
-        CharacterCreationState, CharacterIdentity, ContentId, CreationCatalog, CreationCommand,
-        CreationEvent, CreationStage, CreationStepKind, DerivedDefinition, DiceGroup,
-        EquipmentSlot, InventoryItemRules, ItemDefinition, ItemKind, LevelUpChoiceGrant,
+        Ability, AbilityGenerationMethod, AtomicEffect, BonusSpellSourceKind, CharacterAggregate,
+        CharacterChoiceKind, CharacterCreationState, CharacterIdentity, ContentId, CreationCatalog,
+        CreationCommand, CreationEvent, CreationStage, CreationStepKind, DerivedDefinition,
+        DiceGroup, EquipmentSlot, InventoryItemRules, ItemDefinition, ItemKind, LevelUpChoiceGrant,
         RuleFormula, RulePredicate, RulesEdition, SpellEffect, SpellPreparation,
         SpellSlotProgression, SpellTargets, ability_adjustment_grants, apply_creation_events,
         apply_option, complete_configured_character, configured_creation_problems,
@@ -3783,7 +3881,7 @@ mod tests {
             assert_eq!(cantrips.kind, CharacterChoiceKind::Spell);
             assert_eq!(cantrips.minimum, cantrip_count);
             assert_eq!(cantrips.maximum, cantrip_count);
-            assert_eq!(cantrips.options.len(), 40);
+            assert_eq!(cantrips.options.len(), 39);
             assert_eq!(spells.kind, CharacterChoiceKind::Spell);
             assert_eq!(spells.minimum, spell_count);
             assert_eq!(spells.maximum, spell_count);
@@ -3816,12 +3914,6 @@ mod tests {
                         "{} should be limited to its selected Casting Style",
                         option.id
                     );
-                    if spell_id.as_str() == "ww.spell.anapneo" {
-                        assert!(
-                            predicate_has_option(&option.prerequisites, "ww.school.healing"),
-                            "Anapneo should require the Healing school"
-                        );
-                    }
                 }
             }
         }
@@ -3990,6 +4082,19 @@ mod tests {
                 ("ww.spell.intus-sunt", 3, "Healing"),
                 ("ww.spell.legilimens", 3, "Divination"),
                 ("ww.spell.revelio", 3, "Divination"),
+                ("ww.spell.muffliato", 2, "Charms"),
+                ("ww.spell.capacious-extremis", 4, "Charms"),
+                ("ww.spell.obliviate", 5, "Charms"),
+                ("ww.spell.piertotum-locomotor", 5, "Charms"),
+                ("ww.spell.sectumsempra", 4, "Jinxes"),
+                ("ww.spell.nullum-effugium", 5, "Jinxes"),
+                ("ww.spell.omnifracto", 5, "Jinxes"),
+                ("ww.spell.orbis", 2, "Transfiguration"),
+                ("ww.spell.reparifarge", 2, "Transfiguration"),
+                ("ww.spell.lapifors", 4, "Transfiguration"),
+                ("ww.spell.protego-totalum", 6, "Healing"),
+                ("ww.spell.vulnera-sanentur", 6, "Healing"),
+                ("ww.spell.fidelius-mysteria-celare", 9, "Charms"),
             ] {
                 let spell = ruleset
                     .catalog
@@ -4001,6 +4106,188 @@ mod tests {
                 assert_eq!(spell.school, school, "{spell_id}: school");
             }
         }
+    }
+
+    fn expected_wands_and_wizards_school_spell_grants()
+    -> BTreeSet<(&'static str, &'static str, u8, &'static str)> {
+        BTreeSet::from([
+            ("ww.school.charms", "selection", 2, "ww.spell.muffliato"),
+            (
+                "ww.school.charms",
+                "selection",
+                4,
+                "ww.spell.capacious-extremis",
+            ),
+            ("ww.school.charms", "selection", 5, "ww.spell.obliviate"),
+            (
+                "ww.school.charms",
+                "selection",
+                5,
+                "ww.spell.piertotum-locomotor",
+            ),
+            ("ww.school.jinxes", "selection", 3, "ww.spell.langlock"),
+            ("ww.school.jinxes", "selection", 4, "ww.spell.sectumsempra"),
+            (
+                "ww.school.jinxes",
+                "selection",
+                5,
+                "ww.spell.nullum-effugium",
+            ),
+            ("ww.school.jinxes", "selection", 5, "ww.spell.omnifracto"),
+            (
+                "ww.school.transfiguration",
+                "selection",
+                2,
+                "ww.spell.orbis",
+            ),
+            (
+                "ww.school.transfiguration",
+                "selection",
+                2,
+                "ww.spell.reparifarge",
+            ),
+            (
+                "ww.school.transfiguration",
+                "selection",
+                3,
+                "ww.spell.ignis-laqueis",
+            ),
+            (
+                "ww.school.transfiguration",
+                "selection",
+                4,
+                "ww.spell.lapifors",
+            ),
+            ("ww.school.healing", "selection", 0, "ww.spell.anapneo"),
+            ("ww.school.healing", "selection", 3, "ww.spell.intus-sunt"),
+            (
+                "ww.school.healing",
+                "selection",
+                6,
+                "ww.spell.protego-totalum",
+            ),
+            (
+                "ww.school.healing",
+                "selection",
+                6,
+                "ww.spell.vulnera-sanentur",
+            ),
+            (
+                "ww.feature.school.divination.legilimency",
+                "feature",
+                3,
+                "ww.spell.legilimens",
+            ),
+            (
+                "ww.feature.school.charms.secret-keeper",
+                "feature",
+                0,
+                "ww.spell.fidelius-mysteria-celare",
+            ),
+        ])
+    }
+
+    #[test]
+    fn wands_and_wizards_school_spell_grants_match_the_source_tables() {
+        let academy_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let packs = [
+            load_ruleset(&ruleset_path("wands-wizards"))
+                .expect("the standalone W&W ruleset should load"),
+            load_ruleset(&academy_path).expect("the Academy ruleset should load"),
+        ];
+        let expected = expected_wands_and_wizards_school_spell_grants();
+
+        for ruleset in packs {
+            let actual = ruleset
+                .catalog
+                .bonus_spell_grants
+                .iter()
+                .flat_map(|grant| {
+                    grant.spells.iter().map(|spell| {
+                        (
+                            grant.source.as_str(),
+                            match grant.source_kind {
+                                BonusSpellSourceKind::Selection => "selection",
+                                BonusSpellSourceKind::Feature => "feature",
+                            },
+                            grant.slot_level.unwrap_or_default(),
+                            spell.as_str(),
+                        )
+                    })
+                })
+                .collect::<BTreeSet<_>>();
+            assert_eq!(
+                actual, expected,
+                "{} school spell table",
+                ruleset.manifest.id
+            );
+        }
+    }
+
+    #[test]
+    fn school_bonus_spells_are_not_manual_class_or_creation_picks() {
+        let academy_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let packs = [
+            load_ruleset(&ruleset_path("wands-wizards"))
+                .expect("the standalone W&W ruleset should load"),
+            load_ruleset(&academy_path).expect("the Academy ruleset should load"),
+        ];
+        let bonus_ids = expected_wands_and_wizards_school_spell_grants()
+            .iter()
+            .map(|(_, _, _, spell)| *spell)
+            .collect::<BTreeSet<_>>();
+
+        for ruleset in packs {
+            assert!(ruleset.catalog.bonus_spell_grants.iter().any(|grant| {
+                grant.source.as_str() == "ww.feature.school.charms.secret-keeper"
+                    && grant.slot_level.is_none()
+                    && grant
+                        .spells
+                        .iter()
+                        .any(|spell| spell.as_str() == "ww.spell.fidelius-mysteria-celare")
+            }));
+
+            for profile in &ruleset.catalog.magic_profiles {
+                assert!(profile.spell_grants.iter().all(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .all(|spell| !bonus_ids.contains(spell.as_str()))
+                }));
+            }
+            for option in &ruleset.catalog.options {
+                assert!(option.effects.iter().all(|effect| {
+                    !matches!(effect, AtomicEffect::LearnSpell(spell) if bonus_ids.contains(spell.as_str()))
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn bonus_spell_grants_reject_missing_sources_and_slot_level_mismatches() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards"))
+            .expect("the standalone W&W ruleset should load");
+        let grant = ruleset
+            .catalog
+            .bonus_spell_grants
+            .first_mut()
+            .expect("the ruleset should define school spell grants");
+        grant.source = ContentId::new("ww.school.missing").unwrap();
+        grant.slot_level = Some(3);
+
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.missing-bonus-spell-source" })
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.bonus-spell-level-mismatch" })
+        );
     }
 
     #[test]
@@ -4707,29 +4994,38 @@ mod tests {
                         .first()
                         .expect("the completed character should have one class");
                     assert_eq!(class.hit_die, expected_hit_die, "{case}: hit die");
-                    let count_spells_at_level = |level| {
-                        aggregate
-                            .spellcasting
-                            .known_spells
-                            .iter()
-                            .filter(|known| {
-                                ruleset
-                                    .catalog
-                                    .spells
-                                    .iter()
-                                    .any(|spell| &spell.id == *known && spell.level == level)
-                            })
-                            .count()
+                    let count_spells_at_level =
+                        |level| {
+                            aggregate
+                                .spellcasting
+                                .known_spells
+                                .iter()
+                                .filter(|known| {
+                                    !aggregate.spellcasting.bonus_spells.contains(*known)
+                                        && ruleset.catalog.spells.iter().any(|spell| {
+                                            &spell.id == *known && spell.level == level
+                                        })
+                                })
+                                .count()
+                        };
+                    let expected_bonus_spells = if selected_school.as_str() == "ww.school.healing" {
+                        vec![ContentId::new("ww.spell.anapneo").unwrap()]
+                    } else {
+                        Vec::new()
                     };
+                    assert_eq!(
+                        aggregate.spellcasting.bonus_spells, expected_bonus_spells,
+                        "{case}: automatic School of Magic spells"
+                    );
                     assert_eq!(
                         count_spells_at_level(0),
                         expected_cantrips,
-                        "{case}: level-one cantrips"
+                        "{case}: level-one cantrips against the class table"
                     );
                     assert_eq!(
                         count_spells_at_level(1),
                         expected_spells,
-                        "{case}: level-one spells"
+                        "{case}: level-one spells against the class table"
                     );
                     let first_level_slot = aggregate
                         .spellcasting

@@ -28,6 +28,8 @@ pub struct MagicRules {
     learning_window_open: bool,
     preparation_window_open: bool,
     spell_grants: BTreeMap<ContentId, BTreeSet<ContentId>>,
+    #[serde(default)]
+    bonus_spell_grants: BTreeMap<ContentId, BTreeSet<ContentId>>,
     slot_progression: BTreeMap<u8, [u8; 9]>,
     #[serde(default)]
     metamagic_options: BTreeMap<ContentId, MetamagicOptionRules>,
@@ -70,6 +72,7 @@ impl MagicRules {
             learning_window_open: false,
             preparation_window_open: false,
             spell_grants: BTreeMap::new(),
+            bonus_spell_grants: BTreeMap::new(),
             slot_progression: BTreeMap::new(),
             metamagic_options: BTreeMap::new(),
             known_metamagic: BTreeSet::new(),
@@ -159,6 +162,18 @@ impl MagicRules {
     /// Registers spells that one class, feature, or other source can teach.
     pub fn grant_spells(&mut self, source: ContentId, spells: impl IntoIterator<Item = ContentId>) {
         self.spell_grants.entry(source).or_default().extend(spells);
+    }
+
+    /// Registers spells that a source teaches without using a known-spell limit.
+    pub fn grant_bonus_spells(
+        &mut self,
+        source: ContentId,
+        spells: impl IntoIterator<Item = ContentId>,
+    ) {
+        self.bonus_spell_grants
+            .entry(source)
+            .or_default()
+            .extend(spells);
     }
 
     /// Adds the slot maxima granted at one total character level.
@@ -353,11 +368,15 @@ impl MagicRules {
         if state.known_spells.contains(spell) {
             return Err(MagicError::SpellAlreadyKnown(spell.clone()));
         }
-        if !self
+        let bonus = self
+            .bonus_spell_grants
+            .get(source)
+            .is_some_and(|grants| grants.contains(spell));
+        let ordinary = self
             .spell_grants
             .get(source)
-            .is_some_and(|grants| grants.contains(spell))
-        {
+            .is_some_and(|grants| grants.contains(spell));
+        if !ordinary && !bonus {
             return Err(MagicError::SourceDoesNotGrantSpell {
                 spell: spell.clone(),
                 source_id: source.clone(),
@@ -366,6 +385,7 @@ impl MagicRules {
         Ok(vec![MagicEvent::SpellLearned {
             spell: spell.clone(),
             source: source.clone(),
+            bonus,
         }])
     }
 
@@ -382,6 +402,9 @@ impl MagicRules {
         }
         if !state.known_spells.contains(previous) {
             return Err(MagicError::SpellNotKnown(previous.clone()));
+        }
+        if state.bonus_spells.contains(previous) {
+            return Err(MagicError::BonusSpellCannotBeReplaced(previous.clone()));
         }
         let definition = find_spell(spells, replacement)?;
         validate_spell_definition(definition, self.maximum_spell_level)?;
@@ -885,6 +908,7 @@ impl Default for MagicRules {
             learning_window_open: false,
             preparation_window_open: false,
             spell_grants: BTreeMap::new(),
+            bonus_spell_grants: BTreeMap::new(),
             slot_progression: BTreeMap::new(),
             metamagic_options: BTreeMap::new(),
             known_metamagic: BTreeSet::new(),
@@ -988,7 +1012,7 @@ impl MagicRules {
 
 fn command_from_magic_events(events: &[MagicEvent]) -> Result<MagicCommand, MagicError> {
     match events {
-        [MagicEvent::SpellLearned { spell, source }] => Ok(MagicCommand::LearnSpell {
+        [MagicEvent::SpellLearned { spell, source, .. }] => Ok(MagicCommand::LearnSpell {
             spell: spell.clone(),
             source: source.clone(),
         }),
@@ -1179,6 +1203,9 @@ pub enum MagicEvent {
         spell: ContentId,
         /// Source that granted it.
         source: ContentId,
+        /// Whether the spell is excluded from the class's known-spell limit.
+        #[serde(default)]
+        bonus: bool,
     },
     /// A known spell was replaced during an authorized progression window.
     SpellReplaced {
@@ -1440,9 +1467,12 @@ const fn default_spell_damage_multiplier() -> u8 {
 pub fn apply_magic_events(state: &mut CharacterSpellcasting, events: &[MagicEvent]) {
     for event in events {
         match event {
-            MagicEvent::SpellLearned { spell, .. } => {
+            MagicEvent::SpellLearned { spell, bonus, .. } => {
                 if !state.known_spells.contains(spell) {
                     state.known_spells.push(spell.clone());
+                }
+                if *bonus && !state.bonus_spells.contains(spell) {
+                    state.bonus_spells.push(spell.clone());
                 }
             }
             MagicEvent::SpellReplaced {
@@ -1457,6 +1487,7 @@ pub fn apply_magic_events(state: &mut CharacterSpellcasting, events: &[MagicEven
                 {
                     state.known_spells[index] = replacement.clone();
                 }
+                state.bonus_spells.retain(|spell| spell != previous);
                 state.prepared_spells.retain(|spell| spell != previous);
             }
             MagicEvent::PreparedSpellsChanged { current, .. } => {
@@ -1511,6 +1542,9 @@ pub enum MagicError {
     /// A spell is already in the known-spell list.
     #[error("spell `{0}` is already known")]
     SpellAlreadyKnown(ContentId),
+    /// An automatically granted spell cannot be replaced by class progression.
+    #[error("bonus spell `{0}` cannot be replaced")]
+    BonusSpellCannotBeReplaced(ContentId),
     /// Learning or replacement was attempted outside an authorized window.
     #[error("spells can only be learned or replaced when the active rules allow it")]
     LearningWindowClosed,
@@ -2247,6 +2281,7 @@ mod tests {
             vec![MagicEvent::SpellLearned {
                 spell: lumos.id.clone(),
                 source,
+                bonus: false,
             }]
         );
         let mut learned = state;
@@ -2286,6 +2321,66 @@ mod tests {
         apply_magic_events(&mut state, &events);
         assert_eq!(state.known_spells, vec![replacement.id]);
         assert_eq!(state.prepared_spells, Vec::<ContentId>::new());
+    }
+
+    #[test]
+    fn bonus_spell_learning_is_tracked_and_replacements_are_rejected_without_mutation() {
+        let source = id("feature.school.secret-keeper");
+        let bonus = spell("spell.fidelius", 9);
+        let replacement = spell("spell.other", 9);
+        let spells = vec![bonus.clone(), replacement.clone()];
+        let mut state = CharacterSpellcasting::default();
+        let mut rules = rules(SpellPreparation::KnownSpells);
+        rules.grant_bonus_spells(source.clone(), [bonus.id.clone()]);
+        rules.grant_spells(source.clone(), [replacement.id.clone()]);
+        rules.set_learning_window_open(true);
+
+        let learned = rules.handle(
+            &state,
+            &MagicCommand::LearnSpell {
+                spell: bonus.id.clone(),
+                source: source.clone(),
+            },
+            &spells,
+        );
+        assert!(matches!(
+            learned.as_slice(),
+            [MagicEvent::SpellLearned { spell, bonus: true, .. }] if spell == &bonus.id
+        ));
+        rules
+            .apply_events(&mut state, &learned, &spells)
+            .expect("bonus spell event should replay");
+        assert_eq!(
+            state.known_spells.as_slice(),
+            std::slice::from_ref(&bonus.id)
+        );
+        assert_eq!(
+            state.bonus_spells.as_slice(),
+            std::slice::from_ref(&bonus.id)
+        );
+
+        let expected_rejection_error = MagicError::BonusSpellCannotBeReplaced(bonus.id.clone());
+        let expected_rejection = expected_rejection_error.to_string();
+
+        let rejected = rules.handle(
+            &state,
+            &MagicCommand::ReplaceSpell {
+                previous: bonus.id,
+                replacement: replacement.id,
+                source,
+            },
+            &spells,
+        );
+        assert!(matches!(
+            rejected.as_slice(),
+            [MagicEvent::MagicCommandRejected { reason }]
+                if reason == &expected_rejection
+        ));
+        let before_replay = state.clone();
+        rules
+            .apply_events(&mut state, &rejected, &spells)
+            .expect("rejected command events remain replay-safe");
+        assert_eq!(state, before_replay);
     }
 
     #[test]

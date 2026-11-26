@@ -2,7 +2,7 @@
     schema_version: 1,
     id: "storyforge.wands-wizards",
     name: "Wands & Wizards",
-    version: "1.4-storyforge.39",
+    version: "1.4-storyforge.40",
     edition: WandsAndWizards,
     extends: Some("storyforge.dnd5e-2014-srd"),
     capabilities: (multiclass: false, maximum_level: 20, maximum_spell_level: 9),

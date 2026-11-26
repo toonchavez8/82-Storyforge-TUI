@@ -1182,6 +1182,29 @@ pub struct SpellGrant {
     pub spells: Vec<ContentId>,
 }
 
+/// The kind of ruleset choice that activates an automatic spell grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BonusSpellSourceKind {
+    /// The source ID is selected in a character choice category.
+    Selection,
+    /// The source ID is a feature granted to the character.
+    Feature,
+}
+
+/// Spells a character learns automatically after meeting a slot-level gate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BonusSpellGrant {
+    /// Selected option or feature that activates this grant.
+    pub source: ContentId,
+    /// How to find the active source on a character.
+    pub source_kind: BonusSpellSourceKind,
+    /// Minimum spell slot level required; zero represents a cantrip grant.
+    /// `None` is used when selecting the feature itself grants the spell.
+    pub slot_level: Option<u8>,
+    /// Spell definitions learned without using the class's known-spell limit.
+    pub spells: Vec<ContentId>,
+}
+
 /// Spell-slot maxima granted at one class level.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpellSlotProgression {
@@ -1362,6 +1385,9 @@ pub struct RulesetCatalog {
     /// Spells and magical techniques available to the ruleset.
     #[serde(default)]
     pub spells: Vec<SpellDefinition>,
+    /// Automatic spells granted by selected options or features at slot levels.
+    #[serde(default)]
+    pub bonus_spell_grants: Vec<BonusSpellGrant>,
     /// Conditions with mechanics supported by the current combat engine.
     #[serde(default)]
     pub conditions: Vec<ConditionDefinition>,

@@ -40,7 +40,8 @@
   allowance on level-up. Source rows are checked against the supplied PDF.
 - [ ] Complete the remaining class and School of Magic progression and resolve
   school-feature effects during play. The sheet records feature text; some
-  effects still need check, spell, or initiative support.
+  effects still need check, spell, or initiative support. School spell grants
+  listed in the source tables are tracked separately below.
 - [x] Add typed item definitions and `GrantItem` effects, model all three
   Student's Packs and background gear in the Academy catalog, and show item
   names with grouped quantities in the generic Equipment sheet panel. Advance
@@ -57,11 +58,18 @@
   ignored Academy save remains at version `1.4-storyforge.1`; mismatch handling
   reports the changed fingerprints and leaves it and its backup untouched.
 - [x] Add catalog entries for all 40 page-65 cantrips and 28 indexed
-  first-level spells in both W&W packs; expose 40 cantrip and 29 first-level
-  options per Academy Casting Style. Keep Calvorio as a documented source
-  exception and require the Healing school for Anapneo.
-- [ ] Add complete spell text, higher-level spell options, and school-granted
-  runtime learning rules.
+  first-level spells in both W&W packs. The Academy offers 39 manual cantrip
+  picks because Anapneo is now an automatic Healing grant, plus 29 first-level
+  options per Casting Style. Keep Calvorio as a documented source exception.
+- [x] Add School of Magic spells and feature-granted spells from the W&W tables
+  to both packs and learn each automatically when its source is active and its
+  required slot level is available. Bonus spells retain source provenance,
+  replay from typed events, do not count against class spells-known limits, and
+  cannot be replaced. Compatible old saves keep previously known spells and
+  receive only missing grants during the exact content upgrade.
+- [ ] Complete full spell text and all source-backed higher-level class spell
+  options. Several spell definitions still contain short summaries or omit
+  source mechanics; spell behavior remains tracked in Phase 6.
 - [x] Confirm the W&W profile uses known spells and level-up replacement, not
   prepared spells. Do not show rest-time preparation for this profile. Keep a
   generic rest-time spell-selection flow in Phase 6, and show it only for rules

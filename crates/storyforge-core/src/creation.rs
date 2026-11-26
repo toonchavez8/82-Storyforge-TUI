@@ -11,7 +11,8 @@ use crate::{
     CreationCategoryDefinition, CreationStepDefinition, CreationStepKind, DiceGroup, DiceRoll,
     DiceRollRequest, PlayerCharacter, ProficiencyDomain, RollMode, RulePredicate, RuleValue,
     RulesetCapabilities, RulesetCatalog, SpellSlotState, SpellcastingState,
-    ability_adjustment_grants, ability_modifier, derive_character, roll_dice,
+    ability_adjustment_grants, ability_modifier, derive_character, eligible_bonus_spells,
+    roll_dice,
 };
 
 /// Stages of the character creation prologue.
@@ -2093,6 +2094,12 @@ pub fn complete_configured_character(
     let derived = derive_character(&aggregate, catalog)?;
     aggregate.spellcasting.slots = derived.spell_slots.clone();
     aggregate.resources.extend(derived.resources.clone());
+    for (_, spell) in eligible_bonus_spells(&aggregate, catalog) {
+        if !aggregate.spellcasting.known_spells.contains(&spell) {
+            aggregate.spellcasting.known_spells.push(spell.clone());
+            aggregate.spellcasting.bonus_spells.push(spell);
+        }
+    }
 
     let selection = |kind| {
         catalog

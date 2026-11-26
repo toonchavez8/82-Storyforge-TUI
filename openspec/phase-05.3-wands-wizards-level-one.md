@@ -107,19 +107,23 @@ rejected until both its Casting Style and a Wand are selected. Later spell
 replacement is a level-up choice, not long-rest preparation. The order test
 checks the wand, identity, abilities, adjustments, explicit Wand gating,
 contiguous spell steps, and immediate Review.
-School of Magic spells are separate: the rules grant each when the character
-gains a spell slot of its listed level. They are not manual creation or level-up
-choices.
+School of Magic spells are separate: the rules grant each automatically when
+the character has its source School or feature and gains a spell slot of the
+listed level. They are not manual creation or level-up choices. Feature grants
+without a slot-level gate become eligible when that feature is active. Bonus
+spells keep their source, do not count against class spells-known limits, and
+cannot be replaced by class progression.
 
 The order is data. Adding or removing a step must not require a Rust enum
 variant or a new TUI branch.
 
 The standalone and Academy catalogs now define all 40 cantrips and 28
-first-level spells in the shared list on PDF page 65. The Academy offers 40
-cantrip and 29 first-level options to each Casting Style, with class and
-school prerequisites checked by content tests. Calvorio remains available
-because its page 71 entry calls it a first-level Jinx, though page 65 omits it
-from the shared index. Anapneo is restricted to characters who chose Healing.
+first-level spells in the shared list on PDF page 65. The Academy offers 39
+manual cantrip and 29 first-level options to each Casting Style; Anapneo is an
+automatic grant for characters who chose Healing. Class and school
+prerequisites are checked by content tests. Calvorio remains available because
+its page 71 entry calls it a first-level Jinx, though page 65 omits it from the
+shared index.
 The three confirmed second-level records, Engorgio, Expelliarmus, and
 Stupefy, are Charms; Incendio is a first-level Transfiguration spell and
 Locomotor a first-level Charm. The complete spell text, higher-level spell
@@ -181,15 +185,41 @@ Implemented:
   Auror Training grants two class skill choices; Natural Remedies grants one.
   Curse-Breaking and Fortune Teller add their source-defined kits and tool
   proficiencies.
+- Automatic School of Magic and feature spell grants at their source-defined
+  slot thresholds, including feature grants without a matching slot gate.
+  Learning and event replay preserve bonus-spell provenance; class spell limits
+  and replacement rules exclude these grants. Exact Academy content migration
+  adds only missing grants to older characters so previously known legacy
+  spells retain their original status.
 
 Still open:
 
-- Resolve school-feature effects in spell, initiative, check, and saving-throw
-  systems and add the remaining class and School of Magic level tables.
-- Full spell text and all spell references from the source.
+- Resolve remaining school-feature effects in spell, initiative, check, and
+  saving-throw systems and complete missing class and School of Magic level
+  rules.
+- Full spell text and remaining higher-level class spell options and effects.
 - Generic long-rest spell preparation and selection for rulesets that grant
   those actions. The W&W profile uses known spells and has no rest-time
   preparation step.
+
+## Current spell-grant verification
+
+The Academy campaign is `0.1.44`, its embedded W&W ruleset is
+`1.4-storyforge.46`, and the standalone W&W ruleset is `1.4-storyforge.40`.
+The Academy compatibility path upgrades embedded ruleset `.45` saves to `.46`
+and backfills missing bonus spells without marking already-known legacy spells
+as bonus grants. Save schema 11 is unchanged. The current Academy doctor
+fingerprints are ruleset `0ed9bea0443da8026662ed543d60cd56f9312be4d9f82056ee7f0a109b5b64fc`
+and campaign `cd4937ea27fb38fb0ea85a83eb9edc286193803f23adf77a211aa40fc933613a`.
+
+The strict content suite checks all four School tables, the Legilimens feature
+grant, Secret-Keeper's Fidelius Mysteria Celare grant, spell levels, source
+references, duplicate grants, and exclusion from manual class and creation
+choices. Core tests cover slot eligibility, event replay, bonus counts, and
+replacement rejection. The Academy migration test preserves an existing
+Anapneo choice and adds only the missing Intus Sunt grant. The full workspace
+suite reports 423 passing tests; formatting, locked check, strict Clippy,
+strict Academy/W&W/2014/2024 validation, and `doctor` pass.
 
 ## Verification requirements
 

@@ -31,7 +31,8 @@ use storyforge_core::{
     RulesetCatalog, SceneChoiceSelection, SpellCastResolution, SpellDefinition, SpellEffect,
     SpellPreparation, ability_adjustment_grants, apply_creation_events, apply_option,
     complete_character, complete_configured_character, creation_predicate_matches,
-    creation_step_is_available, handle_creation_command_with_catalog, scene_condition_matches,
+    creation_step_is_available, eligible_bonus_spells, handle_creation_command_with_catalog,
+    scene_condition_matches,
 };
 
 /// Current on-disk save schema.
@@ -341,6 +342,7 @@ struct SaveCompatibility<'a> {
     ruleset_version: &'a str,
     ruleset_fingerprint: &'a str,
     previous_srd_fingerprints: Option<(&'a str, &'a str)>,
+    ruleset_catalog: Option<&'a RulesetCatalog>,
 }
 
 /// Owned ID lists used to construct the borrowed core catalog at dispatch time.
@@ -456,6 +458,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.43"
                 | "1.4-storyforge.44"
                 | "1.4-storyforge.45"
+                | "1.4-storyforge.46"
         )
     {
         return Ok(());
@@ -488,7 +491,7 @@ fn apply_academy_experience_upgrade(
         || !matches!(
             campaign.ruleset.manifest.version.as_str(),
             "1.4-storyforge.27" | "1.4-storyforge.28" | "1.4-storyforge.29" | "1.4-storyforge.30"
-                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45"
+                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45" | "1.4-storyforge.46"
         )
         || !state.scene_history.iter().any(|scene| scene.as_str() == "academy.scene.duel-victory")
         || !state.event_log.iter().any(|event| matches!(
@@ -706,6 +709,7 @@ fn decode_save(
             ruleset_version,
             ruleset_fingerprint,
             previous_srd_fingerprints: None,
+            ruleset_catalog: None,
         },
     )
 }
@@ -856,6 +860,7 @@ fn migrate_published_save_if_needed(
         ruleset_fingerprint,
         content_fingerprint,
         previous_srd_fingerprints,
+        ruleset_catalog,
     } = compatibility;
     let previous_ruleset_version = &envelope.ruleset_version;
     let academy_upgrade = campaign_id == "academy-demo"
@@ -878,6 +883,9 @@ fn migrate_published_save_if_needed(
     }
     if wands_upgrade {
         backfill_signature_spell_resources(&mut envelope.payload.game);
+        if let Some(catalog) = ruleset_catalog {
+            backfill_school_bonus_spells(&mut envelope.payload.game, catalog);
+        }
     }
     if academy_upgrade {
         backfill_academy_rain_wraith_saving_throws(&mut envelope.payload.game);
@@ -892,6 +900,29 @@ fn migrate_published_save_if_needed(
     true
 }
 
+fn backfill_school_bonus_spells(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
+    let Some(character) = game.character.as_mut() else {
+        return false;
+    };
+    let grants = eligible_bonus_spells(character, catalog);
+    let mut added = Vec::new();
+    for (_, spell) in grants {
+        if !character.spellcasting.known_spells.contains(&spell) {
+            character.spellcasting.known_spells.push(spell.clone());
+            character.spellcasting.bonus_spells.push(spell.clone());
+            added.push(spell);
+        }
+    }
+    if let Some(legacy) = game.player_character.as_mut() {
+        for spell in &added {
+            if !legacy.spellcasting.known_spells.contains(spell) {
+                legacy.spellcasting.known_spells.push(spell.clone());
+            }
+        }
+    }
+    !added.is_empty()
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "the exact prior fingerprints are kept together so save upgrades remain auditable"
@@ -901,6 +932,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.46" {
+        if previous_version == "1.4-storyforge.45" {
+            return envelope.ruleset_fingerprint
+                == "82bf0fca076fc4f8cd64d05de7c4278d0b15e810a2a62df01199992f0312e9e1"
+                && envelope.content_fingerprint
+                    == "bad2043bf88f1818a5030f925e6cced44631e2e3fb3867e2164feb295d8aba1b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.45");
+    }
     if current_version == "1.4-storyforge.45" {
         if previous_version == "1.4-storyforge.44" {
             return envelope.ruleset_fingerprint
@@ -1243,6 +1283,7 @@ fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
         ruleset_version: &campaign.ruleset.manifest.version,
         ruleset_fingerprint: &campaign.ruleset.fingerprint,
         previous_srd_fingerprints: previous_srd.zip(previous_campaign.as_deref()),
+        ruleset_catalog: Some(&campaign.ruleset.catalog),
     };
 
     if path.exists()
@@ -3911,6 +3952,18 @@ impl App {
     ) -> std::result::Result<(), String> {
         let mut known_cantrips = 0_usize;
         let mut known_spells = 0_usize;
+        let bonus_spells = character
+            .spellcasting
+            .bonus_spells
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        if bonus_spells.len() != character.spellcasting.bonus_spells.len()
+            || bonus_spells
+                .iter()
+                .any(|spell| !character.spellcasting.known_spells.contains(*spell))
+        {
+            return Err("Bonus spell records must be unique and already known.".to_owned());
+        }
         for spell_id in &character.spellcasting.known_spells {
             let Some(spell) = campaign
                 .ruleset
@@ -3923,6 +3976,9 @@ impl App {
                     "Known spell `{spell_id}` has no definition in the active ruleset."
                 ));
             };
+            if bonus_spells.contains(spell_id) {
+                continue;
+            }
             if spell.level == 0 {
                 known_cantrips += 1;
             } else {
@@ -4113,6 +4169,7 @@ impl App {
                         workflow.selection.replacements.len() < workflow.replacements_allowed
                             && (spell.level > 0 || profile.allow_cantrip_replacements)
                             && known_after_replacements.contains(&spell.id)
+                            && !character.spellcasting.bonus_spells.contains(&spell.id)
                             && !workflow
                                 .selection
                                 .replacements
@@ -10691,7 +10748,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10725,7 +10782,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10759,7 +10816,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10793,7 +10850,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10827,7 +10884,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10861,7 +10918,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10895,7 +10952,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10929,7 +10986,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10972,7 +11029,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(
             upgraded
                 .payload
@@ -11041,7 +11098,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11075,7 +11132,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11109,7 +11166,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(456));
@@ -11143,7 +11200,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(789));
@@ -11177,7 +11234,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(912));
@@ -11211,7 +11268,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.45");
+        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(945));
@@ -11223,6 +11280,67 @@ mod tests {
             resumed.envelope.unwrap().payload.game.total_experience(),
             Some(945)
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_school_spell_upgrade_backfills_only_missing_bonus_spells() {
+        let (app, save_dir) =
+            level_up_fixture_for_class(5, "ww.casting.technique", Some("ww.school.healing"));
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        let anapneo = ContentId::new("ww.spell.anapneo").unwrap();
+        let cantrip_index = character
+            .spellcasting
+            .known_spells
+            .iter()
+            .position(|known| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .any(|spell| &spell.id == known && spell.level == 0)
+            })
+            .expect("fixture should know a cantrip");
+        character.spellcasting.known_spells[cantrip_index] = anapneo.clone();
+        character.spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut previous = save_envelope(
+            state,
+            "bad2043bf88f1818a5030f925e6cced44631e2e3fb3867e2164feb295d8aba1b",
+        );
+        previous.ruleset_version = "1.4-storyforge.45".to_owned();
+        previous.ruleset_fingerprint =
+            "82bf0fca076fc4f8cd64d05de7c4278d0b15e810a2a62df01199992f0312e9e1".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+
+        assert_eq!(previous.ruleset_version, "1.4-storyforge.46");
+        let character = previous.payload.game.character.unwrap();
+        let intus_sunt = ContentId::new("ww.spell.intus-sunt").unwrap();
+        assert!(character.spellcasting.known_spells.contains(&anapneo));
+        assert!(!character.spellcasting.bonus_spells.contains(&anapneo));
+        assert!(character.spellcasting.known_spells.contains(&intus_sunt));
+        assert_eq!(character.spellcasting.bonus_spells, [intus_sunt]);
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -11827,6 +11945,7 @@ mod tests {
             ruleset_version: "1.4-storyforge.2",
             ruleset_fingerprint: "current-ruleset-fingerprint",
             previous_srd_fingerprints: None,
+            ruleset_catalog: None,
         };
 
         let loaded = preserve_incompatible_save(&path, &backup_path(&path), compatibility)

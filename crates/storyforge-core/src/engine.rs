@@ -5497,10 +5497,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
 mod tests {
     use crate::{
         Ability, AbilityCheckDefinition, AbilityDefinition, AbilityScores, AtomicEffect,
-        CastingStyle, CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition,
-        CharacterResource, ClassLevel, ClassMagicProfile, ClassMagicProgression, ClassMagicValue,
-        CombatAction, CombatActor, CombatCondition, CombatOutcome, CombatState, CombatTarget,
-        ContentId, CraftedItemDefinition, CraftingCheckDefinition, CraftingEvent, CraftingRules,
+        BonusSpellGrant, BonusSpellSourceKind, CastingStyle, CharacterAggregate,
+        CharacterChoiceKind, CharacterOptionDefinition, CharacterResource, ClassLevel,
+        ClassMagicProfile, ClassMagicProgression, ClassMagicValue, CombatAction, CombatActor,
+        CombatCondition, CombatOutcome, CombatState, CombatTarget, ContentId,
+        CraftedItemDefinition, CraftingCheckDefinition, CraftingEvent, CraftingRules,
         CreationCategoryDefinition, DiceGroup, DiceRollRequest, DuelSetup, EquipmentSlot,
         FeatureDefinition, FlexibleCastingAction, FlexibleCastingProfile,
         FlexibleCastingSlotSource, GameCommand, GameEngine, GameEvent, GameState,
@@ -7161,6 +7162,78 @@ mod tests {
             &magic_rules,
         );
         assert_eq!(forged_replay, before);
+        Ok(())
+    }
+
+    #[test]
+    fn level_up_learns_eligible_bonus_spells_and_replays_their_provenance()
+    -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset, selection) = level_up_fixture()?;
+        let school = ContentId::new("test.school.charms")?;
+        let bonus_spell = ContentId::new("test.spell.bonus-school-spell")?;
+        state
+            .character
+            .as_mut()
+            .expect("level-up fixture has a character")
+            .selections
+            .insert(
+                ContentId::new("test.category.school")?,
+                vec![school.clone()],
+            );
+        ruleset.spells.push(SpellDefinition {
+            id: bonus_spell.clone(),
+            title: "Bonus School Spell".to_owned(),
+            level: 1,
+            school: "Charms".to_owned(),
+            description: "A fixture bonus spell.".to_owned(),
+            casting: crate::SpellCasting::default(),
+            effects: Vec::new(),
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        });
+        ruleset.bonus_spell_grants.push(BonusSpellGrant {
+            source: school,
+            source_kind: BonusSpellSourceKind::Selection,
+            slot_level: Some(1),
+            spells: vec![bonus_spell.clone()],
+        });
+        let before = state.clone();
+        let magic_rules = MagicRules::new(9, SpellPreparation::KnownSpells)
+            .expect("fallback magic rules are valid");
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic_rules.clone(),
+        );
+
+        let events = engine.dispatch(GameCommand::LevelUp(Box::new(selection)));
+
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CharacterLeveledUp { magic_events, .. }]
+                if matches!(magic_events.last(), Some(MagicEvent::SpellLearned {
+                    spell,
+                    bonus: true,
+                    ..
+                }) if spell == &bonus_spell)
+        ));
+        let character = engine.state().character.as_ref().unwrap();
+        assert!(character.spellcasting.known_spells.contains(&bonus_spell));
+        assert_eq!(character.spellcasting.bonus_spells, [bonus_spell]);
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic_rules,
+        );
+        assert_eq!(replayed.character, engine.state().character);
         Ok(())
     }
 
