@@ -88,6 +88,11 @@ impl DiceRoll {
             .map(|group| format!("{}d{}", group.count, group.sides))
             .collect::<Vec<_>>()
             .join(" + ");
+        let groups = if groups.is_empty() {
+            "ability modifier".to_owned()
+        } else {
+            groups
+        };
         match self.request.mode {
             RollMode::Normal => groups,
             RollMode::Advantage => format!("{groups} advantage"),
@@ -115,14 +120,28 @@ impl DiceRoll {
             std::cmp::Ordering::Equal => String::new(),
             std::cmp::Ordering::Greater => format!(" + {}", self.request.modifier),
         };
-        format!(
-            "{}: {}: {}{} = {}",
-            self.request.label,
-            self.notation(),
-            values,
-            modifier,
-            self.total
-        )
+        if self.request.dice.is_empty() {
+            format!(
+                "{}: {} {} = {}",
+                self.request.label,
+                self.notation(),
+                if modifier.is_empty() {
+                    "0"
+                } else {
+                    modifier.trim()
+                },
+                self.total
+            )
+        } else {
+            format!(
+                "{}: {}: {}{} = {}",
+                self.request.label,
+                self.notation(),
+                values,
+                modifier,
+                self.total
+            )
+        }
     }
 }
 
@@ -201,7 +220,7 @@ mod tests {
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
-    use super::{DiceGroup, DiceRollRequest, RollMode, roll_dice};
+    use super::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, roll_dice};
 
     #[test]
     fn four_d6_drop_lowest_keeps_three_faces() {
@@ -221,6 +240,25 @@ mod tests {
 
         assert_eq!(roll.dice.iter().filter(|die| die.kept).count(), 3);
         assert_eq!(roll.dice.len(), 4);
+    }
+
+    #[test]
+    fn flat_modifier_roll_has_readable_notation_and_summary() {
+        let roll = DiceRoll {
+            request: DiceRollRequest {
+                label: "Ferula healing".to_owned(),
+                dice: Vec::new(),
+                modifier: 6,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            },
+            dice: Vec::new(),
+            total: 6,
+        };
+
+        assert_eq!(roll.notation(), "ability modifier");
+        assert_eq!(roll.summary(), "Ferula healing: ability modifier + 6 = 6");
     }
 
     #[test]

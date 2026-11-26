@@ -27,14 +27,16 @@ material remains in user-owned or imported packs.
 - Character-sheet sections, labels, fields, and visibility are ruleset data.
 - The Wands & Wizards source markdown is a reference, not a runtime dependency.
 - House replaces race/species for Wands & Wizards. Blood/heritage is a separate
-  mechanical choice.
+  descriptive choice; the supplied source does not define separate Blood
+  mechanics, so the adapter must not invent bonuses or features.
 - Wand and narrative background are separate choices.
-- `History of Magic` is the canonical Wands & Wizards skill name. Source names
-  such as `Magical Theory` may be retained as aliases.
+- `History of Magic` is the canonical Wands & Wizards skill name. Do not retain
+  source skill labels such as `Magical Theory` in the ruleset pack.
 - The six ability rows on the supplied sheet are saving throws; the eighteen
   named rows are skills.
-- House, blood, alignment, casting style, school of magic, wand components,
-  familiar, corruption, schedule, and spellcasting are mechanical data.
+- House, alignment, casting style, school of magic, wand components, familiar,
+  corruption, schedule, and spellcasting are mechanical data. Blood remains a
+  descriptive heritage choice unless a source-supported mechanic is identified.
 
 ## Pack Layout
 
@@ -143,11 +145,15 @@ The Wands & Wizards adapter maps:
   class-valid skills, starter magic, identity, abilities, and review. It also
   carries typed detail blocks for the creation panel and validates spell-slot
   effects and spell references.
-- The adapter is not complete yet: full progression tables, all source spell
-  text, complete equipment/inventory mechanics, and end-to-end configured-flow
-  fixtures remain open.
+- The adapter is not complete yet. Numeric W&W Casting Style magic tables now
+  cover all 20 class levels in the standalone and Academy packs. School-feature
+  progression, complete source spell data, and the rest of the class feature
+  set remain open. The Academy's 36 House/Casting Style/Student's Pack creation
+  fixture passes; 2014 and 2024 SRD fixtures and complete baseline adapters
+  remain open.
 - Complete Wands & Wizards houses, blood choices, casting styles, schools,
   backgrounds, wands, skills, familiar, corruption, schedule, and spell data.
+  Blood is descriptive unless source-backed mechanics are found.
 - Add conversion and end-to-end creation fixtures for all three profiles.
 
 ## Acceptance Criteria

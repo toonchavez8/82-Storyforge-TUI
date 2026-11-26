@@ -2,7 +2,7 @@
     schema_version: 1,
     id: "storyforge.dnd5e-2024-srd",
     name: "D&D 5e 2024 SRD",
-    version: "0.1.0",
+    version: "0.1.1",
     edition: Dnd5e2024,
     extends: None,
     capabilities: (multiclass: true, maximum_level: 20, maximum_spell_level: 9),

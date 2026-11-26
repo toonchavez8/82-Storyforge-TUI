@@ -60,6 +60,13 @@
                 ],
             ],
         ),
+        (
+            id: "academy.route.row-to-grounds",
+            from: "academy.location.lantern-row",
+            to: "academy.location.grounds",
+            distance: 2,
+            event_slots: [[], []],
+        ),
     ],
     schedules: [
         (

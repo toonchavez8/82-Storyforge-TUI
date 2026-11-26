@@ -3,6 +3,7 @@
     title: "A Narrow Route",
     body: [
         "Behind a curtain of rain, you find a service stair descending toward the grounds.",
+        "A sign by the practice ring points toward Lantern Row. The apothecary sells brewing supplies and buys finished tonics.",
     ],
     choices: [
         (
@@ -16,6 +17,7 @@
                     enemy_hp: 16,
                     enemy_ac: 12,
                     enemy_attack_bonus: 2,
+                    enemy_saving_throw_modifiers: {"core.ability.dexterity": 2, "core.ability.strength": 1},
                     enemy_damage: (
                         label: "Rain Wraith damage",
                         dice: [(count: 1, sides: 4)],

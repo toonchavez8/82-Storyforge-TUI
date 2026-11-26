@@ -13,7 +13,7 @@ use storyforge_content::{
 };
 use storyforge_core::{
     Ability, AbilityScores, CastingStyle, CharacterAggregate, CombatAction, CombatOutcome,
-    ContentId, DuelSetup, GameCommand, GameEngine, GameEvent, GameState, PlayerCharacter,
+    ContentId, DuelSetup, GameCommand, GameEngine, GameEvent, PlayerCharacter,
     SceneChoiceSelection, SpellSlotState, SpellcastingState,
 };
 
@@ -277,7 +277,16 @@ fn run_headless(pack: &Path, route: HeadlessRoute, seed: u64) -> Result<()> {
             1
         }
     };
-    let mut engine = GameEngine::new(GameState::new(campaign.manifest.entry_scene.clone()), seed);
+    let inventory_rules = campaign.ruleset.inventory_rules()?;
+    let ruleset_catalog = campaign.ruleset.catalog.clone();
+    let loot_rules = campaign.loot_rules()?;
+    let mut engine = GameEngine::new_with_loot_rules(
+        app::initial_game_state(&campaign)?,
+        seed,
+        inventory_rules.clone(),
+        ruleset_catalog.clone(),
+        loot_rules.clone(),
+    );
     engine.dispatch(GameCommand::InstallCharacter {
         character: Box::new(headless_character(hp)),
     });
@@ -297,7 +306,13 @@ fn run_headless(pack: &Path, route: HeadlessRoute, seed: u64) -> Result<()> {
     });
     let checkpoint = ron::ser::to_string(engine.state())?;
     let resumed_state = ron::from_str(&checkpoint)?;
-    let mut engine = GameEngine::new(resumed_state, seed);
+    let mut engine = GameEngine::new_with_loot_rules(
+        resumed_state,
+        seed,
+        inventory_rules,
+        ruleset_catalog,
+        loot_rules,
+    );
 
     let action = match route {
         HeadlessRoute::Victory | HeadlessRoute::Defeat => CombatAction::CastCantrip,
@@ -343,6 +358,7 @@ fn campaign_choice<'a>(
 fn choice_selection(choice: &ChoiceDefinition, combat: Option<DuelSetup>) -> SceneChoiceSelection {
     SceneChoiceSelection {
         choice_id: choice.id.clone(),
+        hidden: choice.hidden,
         disabled: choice.disabled,
         condition: choice.condition.clone(),
         target: choice.target.clone(),

@@ -26,6 +26,7 @@
         ]),
         (id: "ww.sheet.magic", title: "Magic", fields: [
             (id: "ww.field.school", label: "School of Magic", kind: Text, source: "choices.ww.category.school"),
+            (id: "ww.field.signature_spells", label: "Signature Spells", kind: Text, source: "choices.ww.category.signature_spells"),
             (id: "ww.field.corruption", label: "Corruption", kind: Resource, source: "resources.ww.resource.corruption"),
             (id: "ww.field.spellcasting", label: "Spellcasting", kind: Spellcasting, source: "spellcasting"),
         ]),

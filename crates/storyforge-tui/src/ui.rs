@@ -18,13 +18,14 @@ use tui_checkbox::Checkbox;
 use storyforge_core::{
     Ability, AbilityScores, CharacterAggregate, CharacterSheetDefinition, CombatAction,
     CombatActor, CombatOutcome, CombatTarget, CreationStage, CreationStepKind, DerivedCharacter,
-    GameEvent, OptionDetailBlock, ProficiencyDomain, SheetFieldDefinition, SheetFieldKind,
-    derive_character,
+    GameEvent, GameState, OptionDetailBlock, ProficiencyDomain, RecipeDefinition,
+    SheetFieldDefinition, SheetFieldKind, SpellDefinition, SpellPreparation, WorldClock,
+    derive_character, derive_character_with_equipment,
 };
 
 // file imports using crate
 use crate::{
-    app::{App, Focus, Screen, StartMenuPage},
+    app::{App, Focus, InventoryEntrySource, LevelUpMode, Screen, ShopMode, StartMenuPage},
     layout::{LayoutMode, mode_for},
     theme::Theme,
 };
@@ -316,10 +317,10 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
     let hint = Line::from(vec![
         Span::styled("q/Esc", Style::default().fg(theme.focus)),
         Span::styled(" quit  ", Style::default().fg(theme.muted)),
-        Span::styled("c/l/m/?", Style::default().fg(theme.focus)),
+        Span::styled("c/l/m/b/I/p/u/?", Style::default().fg(theme.focus)),
         Span::styled(" screens  ", Style::default().fg(theme.muted)),
         Span::styled("i", Style::default().fg(theme.focus)),
-        Span::styled(" inv  ", Style::default().fg(theme.muted)),
+        Span::styled(" sidebar  ", Style::default().fg(theme.muted)),
         Span::styled("v", Style::default().fg(theme.focus)),
         Span::styled(" dice  ", Style::default().fg(theme.muted)),
         Span::styled("j/k", Style::default().fg(theme.focus)),
@@ -357,41 +358,74 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let mut spans: Vec<Span> = Vec::new();
 
-    if let Some(character) = &app.character {
-        spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
+    // Keep the inventory's item actions visible while that screen is active.
+    if app.screen == Screen::Shop {
+        spans.extend([
+            Span::styled("Tab", Style::default().fg(theme.focus)),
+            Span::styled(" mode  ", Style::default().fg(theme.muted)),
+            Span::styled("↑/↓", Style::default().fg(theme.focus)),
+            Span::styled(" select  ", Style::default().fg(theme.muted)),
+            Span::styled("←/→", Style::default().fg(theme.focus)),
+            Span::styled(" qty  ", Style::default().fg(theme.muted)),
+            Span::styled("Enter", Style::default().fg(theme.focus)),
+            Span::styled(" trade  ", Style::default().fg(theme.muted)),
+            Span::styled("Esc", Style::default().fg(theme.focus)),
+            Span::styled(" back", Style::default().fg(theme.muted)),
+        ]);
+    } else if app.screen == Screen::Spellbook {
+        render_spellbook_footer_controls(&mut spans, app, theme);
+    } else if app.screen == Screen::LevelUp {
+        render_level_up_footer_controls(&mut spans, app, theme);
+    } else if app.screen == Screen::Inventory {
+        spans.push(Span::styled("↑/↓", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(" select  ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled("Enter", Style::default().fg(theme.focus)));
         spans.push(Span::styled(
-            format!("{}/{}", character.hp, character.hp),
-            Style::default().fg(theme.success),
-        ));
-        spans.push(Span::styled(" | SLOTS ", Style::default().fg(theme.muted)));
-        for (level, slot) in character.spellcasting.slots.iter().enumerate() {
-            if slot.maximum == 0 {
-                continue;
-            }
-            spans.push(Span::styled(
-                format!("{}:{}/{}  ", level + 1, slot.remaining, slot.maximum),
-                Style::default().fg(if slot.remaining == 0 {
-                    theme.danger
-                } else {
-                    theme.text
-                }),
-            ));
-        }
-    } else {
-        spans.push(Span::styled(
-            "HP --/--  |  SLOTS --",
+            " use/equip/attune  ",
             Style::default().fg(theme.muted),
         ));
+        spans.push(Span::styled("x", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(
+            " unattune  ",
+            Style::default().fg(theme.muted),
+        ));
+        spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
+    } else {
+        if let Some(character) = &app.character {
+            spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
+            spans.push(Span::styled(
+                format!("{}/{}", character.hp, character.hp),
+                Style::default().fg(theme.success),
+            ));
+            spans.push(Span::styled(" | SLOTS ", Style::default().fg(theme.muted)));
+            for (level, slot) in character.spellcasting.slots.iter().enumerate() {
+                if slot.maximum == 0 {
+                    continue;
+                }
+                spans.push(Span::styled(
+                    format!("{}:{}/{}  ", level + 1, slot.remaining, slot.maximum),
+                    Style::default().fg(if slot.remaining == 0 {
+                        theme.danger
+                    } else {
+                        theme.text
+                    }),
+                ));
+            }
+        } else {
+            spans.push(Span::styled(
+                "HP --/--  |  SLOTS --",
+                Style::default().fg(theme.muted),
+            ));
+        }
+        spans.push(Span::styled(" | ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled("j/k", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(" focus  ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled("w/a/s/d", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(" move  ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled("t", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(" theme", Style::default().fg(theme.muted)));
     }
-
-    // Add a short control reminder after the spell resources.
-    spans.push(Span::styled(" | ", Style::default().fg(theme.muted)));
-    spans.push(Span::styled("j/k", Style::default().fg(theme.focus)));
-    spans.push(Span::styled(" focus  ", Style::default().fg(theme.muted)));
-    spans.push(Span::styled("w/a/s/d", Style::default().fg(theme.focus)));
-    spans.push(Span::styled(" move  ", Style::default().fg(theme.muted)));
-    spans.push(Span::styled("t", Style::default().fg(theme.focus)));
-    spans.push(Span::styled(" theme", Style::default().fg(theme.muted)));
 
     let block = Block::default()
         .borders(Borders::ALL)
@@ -404,11 +438,107 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(footer, area);
 }
 
+fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: Theme) {
+    spans.push(Span::styled("↑/↓", Style::default().fg(theme.focus)));
+    spans.push(Span::styled(" select  ", Style::default().fg(theme.muted)));
+    if app.spellbook_casting() {
+        spans.extend([
+            Span::styled("Enter", Style::default().fg(theme.focus)),
+            Span::styled(" cast  ", Style::default().fg(theme.muted)),
+            Span::styled("g", Style::default().fg(theme.focus)),
+            Span::styled(" Metamagic  ", Style::default().fg(theme.muted)),
+        ]);
+        if app.spellbook_cast_fierce_spell_available() {
+            spans.extend([
+                Span::styled("h", Style::default().fg(theme.focus)),
+                Span::styled(" Fierce Spell  ", Style::default().fg(theme.muted)),
+            ]);
+        }
+        spans.extend([
+            Span::styled("Tab", Style::default().fg(theme.focus)),
+            Span::styled(" target  ", Style::default().fg(theme.muted)),
+            Span::styled("←/→", Style::default().fg(theme.focus)),
+            Span::styled(" cast mode  ", Style::default().fg(theme.muted)),
+            Span::styled("Esc", Style::default().fg(theme.focus)),
+            Span::styled(" cancel", Style::default().fg(theme.muted)),
+        ]);
+        return;
+    }
+    spans.push(Span::styled("z", Style::default().fg(theme.focus)));
+    spans.push(Span::styled(" cast  ", Style::default().fg(theme.muted)));
+    let prepared_profile = matches!(
+        app.spellbook_preparation_policy(),
+        Ok(Some(SpellPreparation::Prepared { .. }))
+    );
+    let selected_level = app
+        .spellbook_entries()
+        .get(app.spellbook_selected)
+        .map(|spell| spell.level);
+    match (prepared_profile, selected_level) {
+        (true, Some(level)) if level > 0 => {
+            spans.push(Span::styled("Enter", Style::default().fg(theme.focus)));
+            spans.push(Span::styled(
+                " prepare/unprepare  ",
+                Style::default().fg(theme.muted),
+            ));
+        }
+        (true, Some(0)) => spans.push(Span::styled(
+            "Cantrips stay known  ",
+            Style::default().fg(theme.muted),
+        )),
+        _ => {}
+    }
+    spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
+    spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
+}
+
+fn render_level_up_footer_controls(spans: &mut Vec<Span>, app: &App, theme: Theme) {
+    if let Some(workflow) = app.level_up.as_ref() {
+        let modes = app.level_up_modes();
+        let selected_mode = modes
+            .iter()
+            .position(|mode| *mode == workflow.mode)
+            .map_or(0, |index| index + 1);
+        spans.extend([
+            Span::styled("↑/↓", Style::default().fg(theme.focus)),
+            Span::styled(" select  ", Style::default().fg(theme.muted)),
+            Span::styled("Enter", Style::default().fg(theme.focus)),
+            Span::styled(" choose/apply  ", Style::default().fg(theme.muted)),
+            Span::styled("Tab", Style::default().fg(theme.focus)),
+            Span::styled(
+                format!(" section {selected_mode}/{}  ", modes.len()),
+                Style::default().fg(theme.muted),
+            ),
+            Span::styled("Backspace", Style::default().fg(theme.focus)),
+            Span::styled(" undo  ", Style::default().fg(theme.muted)),
+        ]);
+    }
+    spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
+    spans.push(Span::styled(" cancel", Style::default().fg(theme.muted)));
+}
+
 /// Compact body: story on top, then the currently selected tab.
 ///
 /// A small actions preview is rendered between them unless the selected tab
 /// itself is already showing Actions, so the same content never appears twice.
 fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
+    if app.screen == Screen::Shop {
+        render_shop_screen(frame, area, app);
+        return;
+    }
+    if app.screen == Screen::Inventory {
+        render_inventory_screen(frame, area, app);
+        return;
+    }
+    if app.screen == Screen::Spellbook {
+        render_spellbook_screen(frame, area, app);
+        return;
+    }
+    if app.screen == Screen::LevelUp {
+        render_level_up_screen(frame, area, app);
+        return;
+    }
+
     let actions_in_tab = app.selected_tab.is_multiple_of(4);
 
     // Resolve the main body area first. When the inventory sidebar is open it
@@ -455,7 +585,15 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Standard body: large story panel on top, four-column detail grid below.
 fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.character_open {
+    if app.screen == Screen::Shop {
+        render_shop_screen(frame, area, app);
+    } else if app.screen == Screen::Inventory {
+        render_inventory_screen(frame, area, app);
+    } else if app.screen == Screen::Spellbook {
+        render_spellbook_screen(frame, area, app);
+    } else if app.screen == Screen::LevelUp {
+        render_level_up_screen(frame, area, app);
+    } else if app.character_open {
         let [sidebar_area, main_area] = character_split(area, mode_for(frame.area()));
         let [story_area, detail_area]: [Rect; 2] =
             Layout::vertical([Constraint::Percentage(45), Constraint::Percentage(55)])
@@ -534,18 +672,28 @@ fn character_split(area: Rect, mode: LayoutMode) -> [Rect; 2] {
 fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Inventory;
-
+    let entries = app.inventory_entries();
     let mut lines = vec![String::new()];
-    for (index, item) in app.inventory_items.iter().enumerate() {
+    for (index, item) in entries.iter().enumerate() {
         let marker = if index == app.inventory_selected {
             ">"
         } else {
             " "
         };
-        lines.push(format!("{marker} {item}"));
+        let source = match item.source {
+            InventoryEntrySource::StartingKit => "starting",
+            InventoryEntrySource::Carried => "carried",
+        };
+        lines.push(format!(
+            "{marker} {} × {} ({source})",
+            item.quantity, item.title
+        ));
+    }
+    if entries.is_empty() {
+        lines.push("No starting or carried items.".to_owned());
     }
     lines.push(String::new());
-    lines.push("[w/a/s/d] Move  [i] Close".to_owned());
+    lines.push("[Up/Down] Select  [i] Close".to_owned());
 
     render_pane(
         frame,
@@ -556,6 +704,1062 @@ fn render_inventory_panel(frame: &mut Frame, area: Rect, app: &App) {
         focused,
         0,
     );
+}
+
+/// Renders starting grants and runtime inventory beside the selected item's details.
+fn render_inventory_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(area);
+    let entries = app.inventory_entries();
+    render_pane(
+        frame,
+        list_area,
+        "Starting Kit & Inventory",
+        inventory_list_text(app, &entries),
+        app.theme,
+        app.focus == Focus::Inventory,
+        0,
+    );
+
+    render_pane(
+        frame,
+        details_area,
+        "Item Details",
+        inventory_entry_details(app, entries.get(app.inventory_selected)),
+        app.theme,
+        app.focus == Focus::Actions,
+        0,
+    );
+}
+
+/// Renders campaign-authored shops with buy/sell lists and current quote details.
+fn render_shop_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(area);
+    render_pane(
+        frame,
+        list_area,
+        match app.shop_mode {
+            ShopMode::Buy => "Shop - Buy",
+            ShopMode::Sell => "Shop - Sell",
+        },
+        shop_list_text(app),
+        app.theme,
+        app.focus == Focus::Actions,
+        0,
+    );
+    render_pane(
+        frame,
+        details_area,
+        "Offer Details",
+        shop_entry_details(app),
+        app.theme,
+        app.focus == Focus::Character,
+        0,
+    );
+}
+
+/// Renders known spells with details and profile-authorized preparation controls.
+fn render_spellbook_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(area);
+    render_pane(
+        frame,
+        list_area,
+        "Known Spells",
+        spellbook_list_text(app),
+        app.theme,
+        app.focus == Focus::Actions,
+        0,
+    );
+    render_pane(
+        frame,
+        details_area,
+        "Spell Details",
+        spellbook_entry_details(app),
+        app.theme,
+        app.focus == Focus::Character,
+        0,
+    );
+}
+
+/// Renders staged class progression choices and their review summary.
+fn render_level_up_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(area);
+    let mode_title = level_up_mode_title(app);
+    render_pane(
+        frame,
+        list_area,
+        &mode_title,
+        level_up_choices_text(app),
+        app.theme,
+        app.focus == Focus::Actions,
+        0,
+    );
+    render_pane(
+        frame,
+        details_area,
+        "Level-up Details",
+        level_up_details_text(app),
+        app.theme,
+        app.focus == Focus::Character,
+        0,
+    );
+}
+
+fn level_up_mode_title(app: &App) -> String {
+    match app.level_up.as_ref().map(|workflow| workflow.mode) {
+        Some(LevelUpMode::Cantrips) => "New Cantrips".to_owned(),
+        Some(LevelUpMode::Spells) => "New Spells".to_owned(),
+        Some(LevelUpMode::Replacements) => "Spell Replacements".to_owned(),
+        Some(LevelUpMode::Metamagic) => "New Metamagic Options".to_owned(),
+        Some(LevelUpMode::FeatureChoices(index)) => app
+            .level_up
+            .as_ref()
+            .and_then(|workflow| workflow.feature_choices.get(index))
+            .and_then(|grant| {
+                app.campaign.as_ref().and_then(|campaign| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .creation_categories
+                        .iter()
+                        .find(|category| category.id == grant.category)
+                        .map(|category| format!("{} Choices", category.title))
+                })
+            })
+            .unwrap_or_else(|| "Class and School Choices".to_owned()),
+        Some(LevelUpMode::Review) => "Review Level-up".to_owned(),
+        None => "Level-up Unavailable".to_owned(),
+    }
+}
+
+fn level_up_choices_text(app: &App) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return format!(
+            "\n{}",
+            app.level_up_message
+                .as_deref()
+                .unwrap_or("No level-up draft is available.")
+        );
+    };
+    if workflow.mode == LevelUpMode::Review {
+        return level_up_summary_text(app);
+    }
+    if workflow.mode == LevelUpMode::Metamagic {
+        return level_up_metamagic_choices_text(app);
+    }
+    if let LevelUpMode::FeatureChoices(index) = workflow.mode {
+        return level_up_feature_choices_text(app, index);
+    }
+    let candidates = app.level_up_candidates();
+    if candidates.is_empty() {
+        return match workflow.mode {
+            LevelUpMode::Replacements if workflow.pending_replacement_source.is_some() => {
+                "\nNo eligible replacement spells are available. Press Backspace to cancel this exchange.".to_owned()
+            }
+            LevelUpMode::Replacements => {
+                if workflow.selection.replacements.len() == workflow.replacements_allowed {
+                    "\nAll available exchanges are staged. Press Tab to continue or Backspace to undo the last exchange.".to_owned()
+                } else {
+                    "\nNo eligible known spells are available to exchange.".to_owned()
+                }
+            }
+            LevelUpMode::FeatureChoices(_) => {
+                "\nNo eligible class or school options are available.".to_owned()
+            }
+            _ => "\nNo eligible spells are available from this class's configured grant.".to_owned(),
+        };
+    }
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "Class level {} -> {}",
+            workflow.previous_level, workflow.next_level
+        ),
+    ];
+    match workflow.mode {
+        LevelUpMode::Cantrips => lines.push(format!(
+            "Selected: {}/{}",
+            workflow.selection.new_cantrips.len(),
+            workflow.cantrips_required
+        )),
+        LevelUpMode::Spells => lines.push(format!(
+            "Selected: {}/{}",
+            workflow.selection.new_spells.len(),
+            workflow.spells_required
+        )),
+        LevelUpMode::Replacements => {
+            lines.push(format!(
+                "Exchanges: {}/{}",
+                workflow.selection.replacements.len(),
+                workflow.replacements_allowed
+            ));
+            lines.push(
+                if let Some(previous) = &workflow.pending_replacement_source {
+                    format!(
+                        "Choose a replacement for {}",
+                        level_up_spell_title(app, previous)
+                    )
+                } else {
+                    "Choose a known spell to exchange".to_owned()
+                },
+            );
+        }
+        LevelUpMode::Metamagic | LevelUpMode::FeatureChoices(_) | LevelUpMode::Review => {}
+    }
+    lines.push(String::new());
+    for (index, spell) in candidates.iter().enumerate() {
+        let marker = if index == workflow.selected { ">" } else { " " };
+        let selected = app.level_up_candidate_selected(&spell.id);
+        let check = if selected { "[x]" } else { "[ ]" };
+        let level = if spell.level == 0 {
+            "Cantrip".to_owned()
+        } else {
+            format!("Level {}", spell.level)
+        };
+        let label = if workflow.mode == LevelUpMode::Replacements
+            && workflow.pending_replacement_source.is_none()
+        {
+            "Replace"
+        } else {
+            "Choose"
+        };
+        lines.push(format!("{marker} {check} {label} {level}: {}", spell.title));
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_feature_choices_text(app: &App, index: usize) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return "\nNo level-up draft is available.".to_owned();
+    };
+    let Some(grant) = workflow.feature_choices.get(index) else {
+        return "\nThis level has no feature-choice grant.".to_owned();
+    };
+    let candidates = app.level_up_feature_choice_candidates();
+    let selected_count = workflow
+        .selection
+        .new_feature_choices
+        .get(&grant.category)
+        .map_or(0, Vec::len);
+    if candidates.is_empty() {
+        return format!(
+            "\nNo eligible options are available. This level requires {} to {} choice(s).",
+            grant.minimum, grant.maximum
+        );
+    }
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "Class level {} -> {}",
+            workflow.previous_level, workflow.next_level
+        ),
+        format!(
+            "Selected: {selected_count}/{} (minimum {})",
+            grant.maximum, grant.minimum
+        ),
+        String::new(),
+    ];
+    for (candidate_index, option) in candidates.iter().enumerate() {
+        let marker = if candidate_index == workflow.selected {
+            ">"
+        } else {
+            " "
+        };
+        let check = if app.level_up_candidate_selected(&option.id) {
+            "[x]"
+        } else {
+            "[ ]"
+        };
+        lines.push(format!("{marker} {check} Choose {}", option.title));
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_metamagic_choices_text(app: &App) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return "\nNo level-up draft is available.".to_owned();
+    };
+    let candidates = app.level_up_metamagic_candidates();
+    if candidates.is_empty() {
+        return "\nNo unlearned Metamagic options are available.".to_owned();
+    }
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "Class level {} -> {}",
+            workflow.previous_level, workflow.next_level
+        ),
+        format!(
+            "Selected: {}/{}",
+            workflow.selection.new_metamagic.len(),
+            workflow.metamagic_required
+        ),
+        String::new(),
+    ];
+    for (index, option) in candidates.iter().enumerate() {
+        let marker = if index == workflow.selected { ">" } else { " " };
+        let selected = app.level_up_candidate_selected(&option.id);
+        let check = if selected { "[x]" } else { "[ ]" };
+        lines.push(format!("{marker} {check} Choose {}", option.title));
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_details_text(app: &App) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return format!(
+            "\n{}",
+            app.level_up_message
+                .as_deref()
+                .unwrap_or("Level-up is unavailable for this character.")
+        );
+    };
+    if workflow.mode == LevelUpMode::Review {
+        return level_up_review_text(app, workflow);
+    }
+    if workflow.mode == LevelUpMode::Metamagic {
+        let Some(option) = app
+            .level_up_metamagic_candidates()
+            .get(workflow.selected)
+            .copied()
+        else {
+            return "\nChoose an available Metamagic option.".to_owned();
+        };
+        let mut lines = vec![
+            String::new(),
+            option.title.clone(),
+            String::new(),
+            option.description.clone(),
+            String::new(),
+            "Metamagic spending and cast effects are not resolved by level-up.".to_owned(),
+        ];
+        if let Some(message) = &workflow.message {
+            lines.push(String::new());
+            lines.push(message.clone());
+        }
+        return lines.join("\n");
+    }
+    if let LevelUpMode::FeatureChoices(index) = workflow.mode {
+        return level_up_feature_choice_details_text(app, index);
+    }
+    let Some(spell) = app.level_up_candidates().get(workflow.selected).copied() else {
+        return match workflow.mode {
+            LevelUpMode::Replacements => workflow.pending_replacement_source.as_ref().map_or_else(
+                || "\nNo spell is selected for exchange.".to_owned(),
+                |previous| {
+                    format!(
+                        "\nNo spell can replace {} under the active class grant and slot progression.",
+                        level_up_spell_title(app, previous)
+                    )
+                },
+            ),
+            LevelUpMode::Metamagic => "\nChoose a Metamagic option from the active class category.".to_owned(),
+            LevelUpMode::FeatureChoices(_) => "\nChoose an available class or school option.".to_owned(),
+            _ => "\nNo spell is selected. This level-up uses only spells granted by the active class.".to_owned(),
+        };
+    };
+    let mut lines = vec![
+        String::new(),
+        spell.title.clone(),
+        if spell.level == 0 {
+            "Cantrip".to_owned()
+        } else {
+            format!("Level {} spell", spell.level)
+        },
+        format!("School: {}", spell.school),
+        String::new(),
+        spell.description.clone(),
+    ];
+    if workflow.mode == LevelUpMode::Replacements
+        && let Some(previous) = &workflow.pending_replacement_source
+    {
+        lines.push(String::new());
+        lines.push(format!(
+            "Replacing: {}",
+            level_up_spell_title(app, previous)
+        ));
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_review_text(app: &App, workflow: &crate::app::LevelUpWorkflow) -> String {
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "{} -> class level {}",
+            app.creation_title(&workflow.class_id),
+            workflow.next_level
+        ),
+        String::new(),
+        "Press Enter to confirm level-up.".to_owned(),
+    ];
+    if let Some(sides) = workflow.hit_die {
+        let method = if workflow.selection.roll_hit_points {
+            format!("Roll 1d{sides} on confirmation")
+        } else {
+            "Take the fixed gain".to_owned()
+        };
+        lines.push(format!("Hit points: {method}"));
+        lines.push("Your class ability modifier applies to the gain.".to_owned());
+        lines.push("←/→ Change hit point method".to_owned());
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_feature_choice_details_text(app: &App, index: usize) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return "\nNo level-up draft is available.".to_owned();
+    };
+    let Some(option) = app
+        .level_up_feature_choice_candidates()
+        .get(workflow.selected)
+        .copied()
+    else {
+        return "\nChoose an available class or school option.".to_owned();
+    };
+    let mut lines = vec![
+        String::new(),
+        option.title.clone(),
+        String::new(),
+        option.description.clone(),
+    ];
+    if let Some(grant) = workflow.feature_choices.get(index) {
+        lines.extend([
+            String::new(),
+            format!("Choice category: {}", grant.category),
+        ]);
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_summary_text(app: &App) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return String::new();
+    };
+    let mut lines = vec![
+        String::new(),
+        format!(
+            "Class level {} -> {}",
+            workflow.previous_level, workflow.next_level
+        ),
+        format!(
+            "New cantrips: {}/{}",
+            workflow.selection.new_cantrips.len(),
+            workflow.cantrips_required
+        ),
+        format!(
+            "New leveled spells: {}/{}",
+            workflow.selection.new_spells.len(),
+            workflow.spells_required
+        ),
+        format!(
+            "Spell replacements: {}/{} maximum",
+            workflow.selection.replacements.len(),
+            workflow.replacements_allowed
+        ),
+        format!(
+            "New Metamagic options: {}/{}",
+            workflow.selection.new_metamagic.len(),
+            workflow.metamagic_required
+        ),
+    ];
+    for spell_id in &workflow.selection.new_cantrips {
+        lines.push(format!(
+            "+ Cantrip: {}",
+            level_up_spell_title(app, spell_id)
+        ));
+    }
+    for spell_id in &workflow.selection.new_spells {
+        lines.push(format!("+ Spell: {}", level_up_spell_title(app, spell_id)));
+    }
+    for replacement in &workflow.selection.replacements {
+        lines.push(format!(
+            "{} -> {}",
+            level_up_spell_title(app, &replacement.previous),
+            level_up_spell_title(app, &replacement.replacement)
+        ));
+    }
+    for option_id in &workflow.selection.new_metamagic {
+        lines.push(format!(
+            "+ Metamagic: {}",
+            level_up_metamagic_title(app, option_id)
+        ));
+    }
+    for grant in &workflow.feature_choices {
+        let selected = workflow
+            .selection
+            .new_feature_choices
+            .get(&grant.category)
+            .map_or(&[][..], Vec::as_slice);
+        let category_title = app
+            .campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .creation_categories
+                    .iter()
+                    .find(|category| category.id == grant.category)
+            })
+            .map_or_else(
+                || grant.category.to_string(),
+                |category| category.title.clone(),
+            );
+        lines.push(format!(
+            "{category_title} choices: {}/{}–{}",
+            selected.len(),
+            grant.minimum,
+            grant.maximum
+        ));
+        for option_id in selected {
+            lines.push(format!(
+                "+ {category_title}: {}",
+                level_up_option_title(app, option_id)
+            ));
+        }
+    }
+    if let Some(previous) = &workflow.pending_replacement_source {
+        lines.push(format!(
+            "Incomplete exchange: {} is waiting for a replacement.",
+            level_up_spell_title(app, previous)
+        ));
+    }
+    if let Some(message) = &workflow.message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn level_up_metamagic_title(app: &App, option_id: &storyforge_core::ContentId) -> String {
+    level_up_option_title(app, option_id)
+}
+
+fn level_up_option_title(app: &App, option_id: &storyforge_core::ContentId) -> String {
+    app.campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| &option.id == option_id)
+        })
+        .map_or_else(|| option_id.to_string(), |option| option.title.clone())
+}
+
+fn level_up_spell_title(app: &App, spell_id: &storyforge_core::ContentId) -> String {
+    app.campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| &spell.id == spell_id)
+        })
+        .map_or_else(|| spell_id.to_string(), |spell| spell.title.clone())
+}
+
+fn spellbook_list_text(app: &App) -> String {
+    let Some(character) = app.engine.state().character.as_ref() else {
+        return "\nCreate a character to see its known spells.".to_owned();
+    };
+    let entries = app.spellbook_entries();
+    if entries.is_empty() {
+        return if character.spellcasting.known_spells.is_empty() {
+            "\nNo spells are known.".to_owned()
+        } else {
+            "\nKnown spell IDs have no matching definitions in the active ruleset.".to_owned()
+        };
+    }
+
+    let prepared_profile = matches!(
+        app.spellbook_preparation_policy(),
+        Ok(Some(SpellPreparation::Prepared { .. }))
+    );
+    let mut lines = vec![String::new()];
+    for (index, spell) in entries.iter().enumerate() {
+        let marker = if index == app.spellbook_selected {
+            ">"
+        } else {
+            " "
+        };
+        let level = if spell.level == 0 {
+            "Cantrip".to_owned()
+        } else {
+            format!("Level {}", spell.level)
+        };
+        let prepared =
+            if prepared_profile && character.spellcasting.prepared_spells.contains(&spell.id) {
+                " [prepared]"
+            } else {
+                ""
+            };
+        lines.push(format!("{marker} {level}: {}{prepared}", spell.title));
+    }
+    if let Some(status) = app.spellbook_flexible_casting_status() {
+        lines.push(String::new());
+        lines.extend(status.lines().map(str::to_owned));
+    }
+    lines.join("\n")
+}
+
+fn spellbook_entry_details(app: &App) -> String {
+    let Some(spell) = app.spellbook_entries().get(app.spellbook_selected).copied() else {
+        return match app.engine.state().character.as_ref() {
+            Some(character) if character.spellcasting.known_spells.is_empty() => {
+                "\nNo spell is selected. Known spells from character creation or authorized progression will appear here.".to_owned()
+            }
+            Some(_) => "\nThe selected spell has no definition in the active ruleset.".to_owned(),
+            None => "\nNo character is installed.".to_owned(),
+        };
+    };
+
+    let mut lines = vec![
+        String::new(),
+        spell.title.clone(),
+        if spell.level == 0 {
+            "Cantrip".to_owned()
+        } else {
+            format!("Level {} spell", spell.level)
+        },
+        format!("School: {}", spell.school),
+        String::new(),
+        spell.description.clone(),
+        String::new(),
+    ];
+    if let Some((resource_id, cast_level)) = app.campaign.as_ref().and_then(|campaign| {
+        app.engine.state().character.as_ref().and_then(|character| {
+            campaign
+                .ruleset
+                .catalog
+                .available_free_spell_cast(character, &spell.id)
+        })
+    }) {
+        lines.push(format!(
+            "Signature Spell: one level {cast_level} free cast ready."
+        ));
+        if let Some(resource) = app
+            .engine
+            .state()
+            .character
+            .as_ref()
+            .and_then(|character| character.resources.get(&resource_id))
+        {
+            lines.push(format!(
+                "Free casts remaining: {}/{}",
+                resource.current, resource.maximum
+            ));
+        }
+        lines.push(String::new());
+    }
+    match app.spellbook_preparation_policy() {
+        Ok(Some(SpellPreparation::KnownSpells)) => lines.push(
+            "Casting policy: spells known. This profile does not prepare spells at rest."
+                .to_owned(),
+        ),
+        Ok(Some(SpellPreparation::Prepared { capacity })) => {
+            let prepared = app
+                .engine
+                .state()
+                .character
+                .as_ref()
+                .map_or(0, |character| character.spellcasting.prepared_spells.len());
+            lines.push(format!("Prepared leveled spells: {prepared}/{capacity}"));
+            if spell.level == 0 {
+                lines.push("Cantrips are always known and cannot be prepared.".to_owned());
+            } else {
+                lines.push(
+                    "Enter toggles this spell in the prepared list; core checks rest safety and capacity."
+                        .to_owned(),
+                );
+            }
+        }
+        Ok(None) => lines.push("No class spellcasting profile is configured.".to_owned()),
+        Err(reason) => lines.push(format!("Spellcasting profile unavailable: {reason}")),
+    }
+    append_spellbook_cast_preview(app, spell, &mut lines);
+    if let Some(message) = &app.creation_message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut Vec<String>) {
+    if !app.spellbook_casting() {
+        return;
+    }
+    lines.push(String::new());
+    let slot = if app.spellbook_cast_free_resource.is_some() {
+        app.spellbook_cast_slot.map_or_else(
+            || "free cast".to_owned(),
+            |level| format!("Signature free cast at level {level}"),
+        )
+    } else {
+        app.spellbook_cast_slot.map_or_else(
+            || "Cantrip".to_owned(),
+            |level| format!("Level {level} slot"),
+        )
+    };
+    let targeting = if app.spellbook_cast_targets_actor() {
+        format!("at {}", app.spellbook_cast_target_name())
+    } else {
+        "as a story effect".to_owned()
+    };
+    lines.push(format!(
+        "Cast preview: {} {targeting} using {slot}",
+        spell.title
+    ));
+    if matches!(
+        spell.casting.time,
+        storyforge_core::SpellCastingTime::BonusAction { .. }
+    ) {
+        lines.push("Casting time: Bonus action".to_owned());
+    }
+    if app.spellbook_can_cycle_cast_target() {
+        lines.push("Tab switches target.".to_owned());
+    }
+    if let Some(summary) = app.spellbook_cast_metamagic_summary() {
+        lines.push(summary);
+    } else {
+        lines.push("Press g to choose up to two learned Metamagic options.".to_owned());
+    }
+    if let Some(summary) = app.spellbook_cast_fierce_spell_summary() {
+        lines.push(summary);
+    } else if app.spellbook_cast_fierce_spell_available() {
+        lines.push("Press h to cycle Fierce Spell's level increase.".to_owned());
+    }
+    if let Some(cost) = app.spellbook_cast_sorcery_point_cost() {
+        let unit = if cost == 1 {
+            "Sorcery Point"
+        } else {
+            "Sorcery Points"
+        };
+        lines.push(format!("Total Sorcery Point cost: {cost} {unit}"));
+    }
+    if let Some(preview) = app.spellbook_cast_preview_text() {
+        if preview.is_empty() {
+            lines.push("No target effects are configured.".to_owned());
+        } else {
+            lines.extend(preview.lines().map(str::to_owned));
+        }
+    }
+    if let Some(choices) = app.spellbook_metamagic_selection_text() {
+        lines.push(String::new());
+        lines.extend(choices.lines().map(str::to_owned));
+    } else {
+        lines.push("Enter casts; Esc returns to the spell list.".to_owned());
+    }
+}
+
+fn shop_list_text(app: &App) -> String {
+    let state = app.engine.state();
+    let mut lines = vec![
+        String::new(),
+        format!("Wallet: {}", state.money.minor_units()),
+    ];
+    let Some(world) = state.world.as_ref() else {
+        lines.push("World location is unavailable.".to_owned());
+        return lines.join("\n");
+    };
+    lines.push(format!(
+        "Location: {}",
+        app.location_title(&world.current_location)
+    ));
+    if world.journey.is_some() {
+        lines.push("Trading is unavailable during travel.".to_owned());
+        return lines.join("\n");
+    }
+    let current_location = world.current_location.clone();
+    lines.push(
+        match app.shop_mode {
+            ShopMode::Buy => "Mode: Buy",
+            ShopMode::Sell => "Mode: Sell",
+        }
+        .to_owned(),
+    );
+    lines.push(String::new());
+    let entries = app.shop_entries();
+    for (index, entry) in entries.iter().enumerate() {
+        let marker = if index == app.shop_selected { ">" } else { " " };
+        match app.shop_mode {
+            ShopMode::Buy => lines.push(format!(
+                "{marker} {} (stock: {})",
+                entry.item_title, entry.stock
+            )),
+            ShopMode::Sell => lines.push(format!(
+                "{marker} {} × {}",
+                entry.item_title, entry.owned_quantity
+            )),
+        }
+    }
+    if entries.is_empty() {
+        let has_shop_here = app.campaign.as_ref().is_some_and(|campaign| {
+            campaign
+                .shops
+                .shops
+                .iter()
+                .any(|shop| shop.location == current_location)
+        });
+        if has_shop_here {
+            lines.push(match app.shop_mode {
+                ShopMode::Buy => "This shop has no products to sell.".to_owned(),
+                ShopMode::Sell => "No eligible owned items have a buyback offer.".to_owned(),
+            });
+        } else {
+            lines.push("No runtime shop is authored at this location.".to_owned());
+        }
+    }
+    lines.join("\n")
+}
+
+fn shop_entry_details(app: &App) -> String {
+    let Some(entry) = app.shop_entries().get(app.shop_selected).cloned() else {
+        return match app.shop_mode {
+            ShopMode::Buy => "\nChoose a shop product to inspect its price and stock.".to_owned(),
+            ShopMode::Sell => {
+                "\nChoose an accepted carried item to inspect its buyback quote.".to_owned()
+            }
+        };
+    };
+    let mut lines = vec![
+        String::new(),
+        format!("{} — {}", entry.shop_title, entry.item_title),
+        format!("Definition: {}", entry.item_id),
+        String::new(),
+        entry.description.clone(),
+        String::new(),
+    ];
+    match app.shop_mode {
+        ShopMode::Buy => {
+            lines.push(format!("Stock: {}", entry.stock));
+            lines.push(format!("Already owned: {}", entry.owned_quantity));
+        }
+        ShopMode::Sell => {
+            lines.push(format!("Owned: {}", entry.owned_quantity));
+            if let Some(instance) = entry.unique_instance {
+                lines.push(format!("Instance: #{}", instance.0));
+            }
+            lines.push(format!("Shop stock after sale: {}", entry.stock));
+        }
+    }
+    lines.push(format!(
+        "Quantity: {}",
+        app.shop_quantity.min(entry.max_quantity).max(1)
+    ));
+    if let Some(price) = entry.unit_price {
+        lines.push(format!("Unit price: {}", price.minor_units()));
+    } else if let Some(error) = &entry.price_error {
+        lines.push(format!("Price unavailable: {error}"));
+    }
+    match app.shop_quote_total(&entry) {
+        Ok(total) => {
+            lines.push(format!("Current total: {}", total.minor_units()));
+            if app.shop_mode == ShopMode::Buy && total > app.engine.state().money {
+                lines.push("Blocked: wallet balance is too low".to_owned());
+            }
+        }
+        Err(error) => lines.push(format!("Current quote unavailable: {error}")),
+    }
+    lines.push(format!(
+        "Modifiers (basis points): markup {}, scarcity {}, faction {}, relationship {}, difficulty {}; minimum {}",
+        entry.modifiers.shop_markup,
+        entry.modifiers.scarcity,
+        entry.modifiers.faction,
+        entry.modifiers.relationship,
+        entry.modifiers.difficulty,
+        entry.modifiers.minimum_legal_price.minor_units()
+    ));
+    if let Some(reason) = entry.blocked_reason {
+        lines.push(format!("Unavailable: {reason}"));
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn inventory_list_text(app: &App, entries: &[crate::app::InventoryEntry]) -> String {
+    let state = app.engine.state();
+    let mut lines = vec![
+        String::new(),
+        format!("Wallet: {} base units", state.money.minor_units()),
+    ];
+    if state.inventory.stacks().is_empty() && state.inventory.unique_items().is_empty() {
+        lines.push("Runtime inventory: empty".to_owned());
+    } else if let Some((used, capacity)) = app.inventory_usage() {
+        lines.push(format!("Runtime capacity: {used}/{capacity} units"));
+    }
+    lines.push(String::new());
+    for (index, entry) in entries.iter().enumerate() {
+        let marker = if index == app.inventory_selected {
+            ">"
+        } else {
+            " "
+        };
+        let source = match entry.source {
+            InventoryEntrySource::StartingKit => "starting",
+            InventoryEntrySource::Carried => "carried",
+        };
+        lines.push(format!(
+            "{marker} {} × {} ({source})",
+            entry.quantity, entry.title
+        ));
+    }
+    if entries.is_empty() {
+        lines.push("No starting or carried items.".to_owned());
+    }
+    lines.extend([
+        String::new(),
+        "Prices appear in runtime shops.".to_owned(),
+        "[Up/Down] Select  [Esc] Return".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>) -> String {
+    let Some(entry) = entry else {
+        return "\nChoose a starting-kit or carried item to inspect it.".to_owned();
+    };
+    let source = match entry.source {
+        InventoryEntrySource::StartingKit => "Starting kit (character creation)",
+        InventoryEntrySource::Carried => "Runtime inventory",
+    };
+    let kind = entry.kind.as_deref().unwrap_or("Unclassified");
+    let mut lines = vec![
+        String::new(),
+        format!("{} × {}", entry.quantity, entry.title),
+        format!("Source: {source}"),
+        format!("Kind: {kind}"),
+        format!("Definition: {}", entry.definition_id),
+        String::new(),
+        entry.description.clone(),
+    ];
+    if let Some(slot_cost) = entry.slot_cost {
+        lines.push(format!("Capacity cost: {slot_cost} per item"));
+    } else {
+        lines.push("Runtime item profile: not configured".to_owned());
+    }
+    if let Some(instance) = entry.unique_instance {
+        lines.push(format!("Instance: #{}", instance.0));
+    }
+    if let Some(quality) = entry.quality {
+        lines.push(format!("Quality: {quality:?}"));
+    }
+    if let Some(charges) = entry.charges {
+        lines.push(format!("Charges: {charges}"));
+    }
+    if entry.quest_item {
+        lines.push("Quest item: protected".to_owned());
+    }
+    if let Some(slot) = entry.equipped_slot {
+        lines.push(format!("Equipped: {}", equipment_slot_title(slot)));
+    } else if let Some(slot) = entry.equipment_slot {
+        lines.push(format!("Equipment slot: {}", equipment_slot_title(slot)));
+    }
+    if entry.requires_attunement {
+        lines.push(if entry.attuned {
+            "Attunement: attuned".to_owned()
+        } else {
+            "Attunement: required".to_owned()
+        });
+    }
+    lines.extend(
+        entry
+            .effects
+            .iter()
+            .map(|effect| format!("Effect: {effect}")),
+    );
+    if !entry.tags.is_empty() {
+        lines.push(format!("Tags: {}", entry.tags.join(", ")));
+    }
+    lines.push(String::new());
+    if entry.unique_instance.is_some() {
+        if let Some(effect) = &entry.use_effect {
+            let dice = effect
+                .healing
+                .iter()
+                .map(|group| format!("{}d{}", group.count, group.sides))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            let modifier = match effect.modifier.cmp(&0) {
+                std::cmp::Ordering::Greater => format!(" + {}", effect.modifier),
+                std::cmp::Ordering::Less => format!(" - {}", effect.modifier.unsigned_abs()),
+                std::cmp::Ordering::Equal => String::new(),
+            };
+            lines.push(format!("Heals {dice}{modifier} HP"));
+            if let Some(status) = &effect.scene_status {
+                lines.push(format!("{} until the scene changes", status.title));
+            }
+            lines.push("[Enter] Drink one dose".to_owned());
+        } else if entry.equipped_slot.is_some() {
+            lines.push("[Enter] Unequip".to_owned());
+        } else if entry.requires_attunement && !entry.attuned {
+            lines.push("[Enter] Attune, then Enter to equip".to_owned());
+        } else if entry.equipment_slot.is_some() {
+            lines.push("[Enter] Equip".to_owned());
+        }
+        if entry.attuned {
+            lines.push("[x] End attunement".to_owned());
+        }
+    } else if entry.source == InventoryEntrySource::StartingKit {
+        lines.push(
+            "This creation grant is view-only until runtime item rules are configured.".to_owned(),
+        );
+    } else {
+        lines.push("No direct action is configured for this stack.".to_owned());
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.push(String::new());
+    lines.push("[Esc] Return".to_owned());
+    lines.join("\n")
+}
+
+fn equipment_slot_title(slot: storyforge_core::EquipmentSlot) -> &'static str {
+    match slot {
+        storyforge_core::EquipmentSlot::Wand => "Wand",
+        storyforge_core::EquipmentSlot::Robe => "Robe",
+        storyforge_core::EquipmentSlot::AccessoryOne => "Accessory 1",
+        storyforge_core::EquipmentSlot::AccessoryTwo => "Accessory 2",
+        storyforge_core::EquipmentSlot::Utility => "Utility",
+        storyforge_core::EquipmentSlot::FamiliarGear => "Familiar gear",
+    }
 }
 
 /// Creation details use the same fixed sidebar geometry and focus treatment as inventory.
@@ -693,7 +1897,8 @@ fn structured_option_details(option: &storyforge_content::CreationOptionDefiniti
 
 /// Renders the full character mirror opened with `c`.
 fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
-    if let Some(character) = app.engine.state().character.as_ref()
+    let state = app.engine.state();
+    if let Some(character) = state.character.as_ref()
         && let Some(campaign) = app.campaign.as_ref()
     {
         render_character_sheet(
@@ -703,6 +1908,7 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
             character,
             &campaign.ruleset.sheet,
             &campaign.ruleset.catalog,
+            state,
         );
         return;
     }
@@ -796,15 +2002,26 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         ),
         Screen::Journal => "Journal entries will appear here.".to_owned(),
         Screen::Map => render_world_map(app),
+        Screen::Crafting => render_crafting_preview(app),
+        Screen::Inventory => {
+            "Starting kit and carried items are shown in the inventory screen.".to_owned()
+        }
+        Screen::Shop => "Shop offers and buyback quotes are shown here.".to_owned(),
+        Screen::Spellbook => "Known and prepared spells are shown here.".to_owned(),
+        Screen::LevelUp => level_up_details_text(app),
         Screen::Help => "Help text will appear here.".to_owned(),
         Screen::StartMenu => "Choose a campaign to load.".to_owned(),
         Screen::Creation => render_creation_story(app),
     };
 
-    let title = if app.engine.state().combat.is_some() {
-        "Battle"
-    } else {
-        "Story"
+    let title = match app.screen {
+        Screen::Crafting => "Crafting Preview",
+        Screen::Inventory => "Inventory",
+        Screen::Shop => "Shop",
+        Screen::Spellbook => "Spellbook",
+        Screen::LevelUp => "Level Up",
+        _ if app.engine.state().combat.is_some() => "Battle",
+        _ => "Story",
     };
     render_pane(frame, area, title, text, theme, focused, app.scroll.story);
 }
@@ -841,18 +2058,172 @@ fn render_world_map(app: &App) -> String {
     lines.join("\n")
 }
 
+fn render_crafting_actions(app: &App) -> String {
+    let recipes = app.known_crafting_recipes();
+    if recipes.is_empty() {
+        return "\nNo recipes have been learned.\n\n\n[Esc] Back".to_owned();
+    }
+
+    let mut lines = vec![String::new()];
+    for (index, recipe) in recipes.iter().enumerate() {
+        let marker = if index == app.crafting_selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!("{marker} {}", crafting_recipe_title(app, recipe)));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Brew".to_owned(),
+        "[Esc] Back".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn render_crafting_preview(app: &App) -> String {
+    let recipes = app.known_crafting_recipes();
+    let Some(recipe) = recipes.get(app.crafting_selected).copied() else {
+        return "\nNo known recipes are available.\n\nLearn a recipe through the story to see its preview here.".to_owned();
+    };
+    let Some(preview) = app.engine.crafting_preview(&recipe.id) else {
+        return "\nThis recipe is not available in the active campaign.".to_owned();
+    };
+
+    let mut lines = vec![
+        String::new(),
+        format!("Recipe: {}", crafting_recipe_title(app, recipe)),
+        format!("Duration: {} minutes", preview.duration_minutes),
+    ];
+    if let (Some(start), Some(end)) = (preview.current_minute, preview.completion_minute) {
+        lines.push(format!(
+            "Time: {} → {}",
+            WorldClock {
+                total_minutes: start
+            }
+            .display(),
+            WorldClock { total_minutes: end }.display()
+        ));
+    }
+
+    lines.push(String::new());
+    let skill = preview.check.skill.as_ref().map_or_else(
+        || format!("{} check", ability_title(preview.check.ability)),
+        |skill_id| format!("{} check", crafting_skill_title(app, skill_id)),
+    );
+    let modifier = preview
+        .check_modifier
+        .map_or_else(|| "unavailable".to_owned(), |value| format!("{value:+}"));
+    lines.push(format!(
+        "Check: {skill} {modifier} vs DC {} ({} exceptional)",
+        preview.check.dc, preview.check.exceptional_margin
+    ));
+    lines.push(
+        "Result: flawed on a miss, standard on success, exceptional at the margin.".to_owned(),
+    );
+
+    lines.push(String::new());
+    lines.push("Ingredients:".to_owned());
+    for ingredient in &preview.ingredients {
+        lines.push(format!(
+            "- {}  {}/{}",
+            crafting_item_title(app, &ingredient.item),
+            ingredient.available,
+            ingredient.required
+        ));
+    }
+    if let Some(tool) = &recipe.required_tool {
+        lines.push(format!("Tool: {}", crafting_item_title(app, tool)));
+    }
+    if let Some(location) = &recipe.required_location {
+        lines.push(format!("Location: {}", app.location_title(location)));
+    }
+    if !preview.due_schedules.is_empty() {
+        lines.push(format!(
+            "Schedule hooks due: {}",
+            preview
+                .due_schedules
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+
+    lines.push(String::new());
+    if let Some(reason) = &preview.blocked_reason {
+        lines.push(format!("Unavailable: {reason}"));
+    } else {
+        lines.push("Inventory capacity is checked again when you brew.".to_owned());
+        lines.push("Press Enter to brew; Esc returns without spending anything.".to_owned());
+    }
+    lines.join("\n")
+}
+
+fn crafting_recipe_title(app: &App, recipe: &RecipeDefinition) -> String {
+    recipe.standard.first().map_or_else(
+        || recipe.id.to_string(),
+        |result| crafting_item_title(app, &result.definition),
+    )
+}
+
+fn crafting_item_title(app: &App, item_id: &storyforge_core::ContentId) -> String {
+    app.campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| &item.id == item_id)
+        })
+        .map_or_else(|| item_id.to_string(), |item| item.title.clone())
+}
+
+fn crafting_skill_title(app: &App, skill_id: &storyforge_core::ContentId) -> String {
+    app.campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .skills
+                .iter()
+                .find(|skill| &skill.id == skill_id)
+        })
+        .map_or_else(|| skill_id.to_string(), |skill| skill.title.clone())
+}
+
 /// Builds the static ASCII battle board used while combat is active.
 fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width: u16) -> String {
     let state = app.engine.state();
+    let derived_maximum = state
+        .character
+        .as_ref()
+        .zip(app.campaign.as_ref())
+        .and_then(|(character, campaign)| {
+            let derived = derive_character_with_equipment(
+                character,
+                &campaign.ruleset.catalog,
+                &state.inventory,
+                &state.equipment,
+            )
+            .ok()?;
+            let maximum = derived_value(&derived, "core.derived.max_hit_points");
+            (maximum > 0).then_some(maximum)
+        });
     let (player_name, player_hp, player_max_hp) =
         state
             .player_character
             .as_ref()
             .map_or(("You".to_owned(), 0, 1), |character| {
-                let max_hp = i32::from(
-                    8 + storyforge_core::ability_modifier(character.abilities.constitution),
-                )
-                .max(1);
+                let max_hp = derived_maximum.unwrap_or_else(|| {
+                    i32::from(
+                        8 + storyforge_core::ability_modifier(character.abilities.constitution),
+                    )
+                    .max(1)
+                });
                 (character.name.clone(), character.hp, max_hp)
             });
     let player = [
@@ -1266,10 +2637,12 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
 
     let text = if app.screen == Screen::Creation {
         render_creation_actions(app)
+    } else if app.screen == Screen::Crafting {
+        render_crafting_actions(app)
     } else if app.screen == Screen::Map {
         if let Some(world) = &app.engine.state().world {
             if world.journey.is_some() {
-                "\nJourney active.\n[n] Advance one hour\n[r] Rest is unavailable while traveling"
+                "\nJourney active.\n[n] Advance one hour\n[r/R] Rest is unavailable while traveling"
                     .to_owned()
             } else {
                 let routes = app.available_routes();
@@ -1289,6 +2662,7 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
                 lines.push(String::new());
                 lines.push("[Up/Down] Choose  [Enter] Travel".to_owned());
                 lines.push("[r] Rest at current location".to_owned());
+                lines.push("[R] Short rest (one hour)".to_owned());
                 lines.join("\n")
             }
         } else {
@@ -1325,12 +2699,13 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
             }
             lines.push(String::new());
             lines.push("[Up/Down] Choose  [Enter] Confirm".to_owned());
+            lines.push("[r] Long rest  [R] Short rest (one hour)".to_owned());
             lines.join("\n")
         } else {
             "\nNo choices loaded.".to_owned()
         }
     } else {
-        "\n[c] Character\n[l] Journal\n[m] Map\n[?] Help\n[Esc] Back/Quit".to_owned()
+        "\n[c] Character\n[p] Spellbook\n[u] Level Up\n[l] Journal\n[m] Map\n[?] Help\n[Esc] Back/Quit".to_owned()
     };
 
     render_pane(
@@ -1362,6 +2737,23 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
         format!("Round {}", combat.round),
         String::new(),
     ];
+    if !combat.conditions.is_empty() {
+        lines.push("Conditions:".to_owned());
+        for condition in &combat.conditions {
+            let target = match condition.target {
+                CombatTarget::Player => "You",
+                CombatTarget::Enemy => &combat.setup.enemy_name,
+            };
+            lines.push(format!(
+                "  {target}: {} ({} rounds)",
+                condition.condition, condition.rounds_remaining
+            ));
+        }
+        lines.push(String::new());
+    }
+    for title in app.engine.state().scene_conditions.values() {
+        lines.push(format!("You: {title} (until the scene changes)"));
+    }
     for (index, action) in actions.iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
         let label = match action {
@@ -1740,7 +3132,16 @@ fn render_character_dashboard(
     frame.render_widget(dashboard_block, area);
     let [gauge_area, details_area] =
         Layout::vertical([Constraint::Length(2), Constraint::Min(4)]).areas(dashboard_area);
-    render_health_gauge(frame, gauge_area, theme, &character.resources, hp);
+    let health = current_hit_points(
+        &derived.resources,
+        hp,
+        app.engine
+            .state()
+            .player_character
+            .as_ref()
+            .map(|player| player.hp),
+    );
+    render_health_gauge(frame, gauge_area, theme, health);
     let dashboard = Table::new(
         [
             Row::new([
@@ -1773,10 +3174,13 @@ fn render_character_sheet(
     character: &CharacterAggregate,
     sheet: &CharacterSheetDefinition,
     catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
 ) {
     let focused = app.focus == Focus::Character;
     let theme = if focused { app.theme } else { app.theme.dim() };
-    if derive_character(character, catalog).is_err() {
+    if derive_character_with_equipment(character, catalog, &state.inventory, &state.equipment)
+        .is_err()
+    {
         render_pane(
             frame,
             area,
@@ -1797,6 +3201,7 @@ fn render_character_sheet(
         character,
         sheet,
         catalog,
+        state,
         theme,
         focused,
     );
@@ -1807,13 +3212,8 @@ fn render_health_gauge(
     frame: &mut Frame,
     area: Rect,
     theme: Theme,
-    resources: &std::collections::BTreeMap<
-        storyforge_core::ContentId,
-        storyforge_core::CharacterResource,
-    >,
-    derived_maximum: i32,
+    (current, maximum): (i32, i32),
 ) {
-    let (current, maximum) = current_hit_points(resources, derived_maximum);
     let ratio = f64::from(current) / f64::from(maximum);
     let percent = u16::try_from(current.saturating_mul(100) / maximum).unwrap_or(100);
     let filled = if ratio <= 0.25 {
@@ -1833,20 +3233,23 @@ fn render_health_gauge(
     frame.render_widget(gauge, area);
 }
 
-/// Resolves current and maximum hit points from the aggregate resource map.
+/// Displays current gameplay HP with the ruleset's derived maximum.
 fn current_hit_points(
     resources: &std::collections::BTreeMap<
         storyforge_core::ContentId,
         storyforge_core::CharacterResource,
     >,
     derived_maximum: i32,
+    player_hp: Option<i32>,
 ) -> (i32, i32) {
     let hit_points = resources
         .iter()
         .find(|(id, _)| id.as_str().ends_with("hit_points") || id.as_str().ends_with("hp"))
         .map(|(_, resource)| resource);
     let maximum = hit_points.map_or(derived_maximum.max(1), |resource| resource.maximum.max(1));
-    let current = hit_points.map_or(maximum, |resource| resource.current.clamp(0, maximum));
+    let current = player_hp
+        .unwrap_or_else(|| hit_points.map_or(maximum, |resource| resource.current))
+        .clamp(0, maximum);
     (current, maximum)
 }
 
@@ -1930,6 +3333,7 @@ fn render_scrollable_character_sheet(
     character: &CharacterAggregate,
     sheet: &CharacterSheetDefinition,
     catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
     theme: Theme,
     focused: bool,
 ) {
@@ -1950,8 +3354,15 @@ fn render_scrollable_character_sheet(
     Block::default()
         .style(Style::default().fg(theme.text).bg(theme.background))
         .render(canvas_area, &mut canvas);
-    let content_height =
-        render_sheet_canvas(&mut canvas, inner.width, character, sheet, catalog, theme);
+    let content_height = render_sheet_canvas(
+        &mut canvas,
+        inner.width,
+        character,
+        sheet,
+        catalog,
+        state,
+        theme,
+    );
     let max_scroll = content_height.saturating_sub(inner.height);
     let scroll = scroll_offset.min(max_scroll);
     let target = frame.buffer_mut();
@@ -1984,9 +3395,12 @@ fn render_sheet_canvas(
     character: &CharacterAggregate,
     sheet: &CharacterSheetDefinition,
     catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
     theme: Theme,
 ) -> u16 {
-    let Ok(derived) = derive_character(character, catalog) else {
+    let Ok(derived) =
+        derive_character_with_equipment(character, catalog, &state.inventory, &state.equipment)
+    else {
         Paragraph::new("Unable to derive this character from the active ruleset.")
             .render(Rect::new(0, 0, width, 3), canvas);
         return 3;
@@ -1996,6 +3410,8 @@ fn render_sheet_canvas(
         character,
         sheet,
         catalog,
+        player_hp: state.player_character.as_ref().map(|player| player.hp),
+        scene_conditions: &state.scene_conditions,
         derived: &derived,
         theme,
     };
@@ -2014,6 +3430,8 @@ struct SheetRenderContext<'a> {
     character: &'a CharacterAggregate,
     sheet: &'a CharacterSheetDefinition,
     catalog: &'a storyforge_core::RulesetCatalog,
+    player_hp: Option<i32>,
+    scene_conditions: &'a std::collections::BTreeMap<storyforge_core::ContentId, String>,
     derived: &'a DerivedCharacter,
     theme: Theme,
 }
@@ -2045,17 +3463,17 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
                 .collect::<Vec<_>>()
         });
     let (current_hp, maximum_hp) = current_hit_points(
-        &context.character.resources,
+        &context.derived.resources,
         derived_value(context.derived, "core.derived.max_hit_points"),
+        context.player_hp,
     );
-    let left = [
-        format!(
-            "⛨ AC {}",
-            derived_value(context.derived, "core.derived.armor_class")
-        ),
+    let mut left =
+        armor_class_badge(derived_value(context.derived, "core.derived.armor_class")).to_vec();
+    left.extend([
         format!("★ LEVEL {}", context.character.total_level()),
         format!("HP {current_hp}/{maximum_hp}"),
-    ];
+    ]);
+    left.extend(context.scene_conditions.values().cloned());
     let row_count = left.len().max(right.len());
     let rows = (0..row_count)
         .map(|index| {
@@ -2078,6 +3496,24 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
         );
     table.render(Rect::new(0, y, context.width, height), canvas);
     y.saturating_add(height)
+}
+
+/// Keeps Armor Class visually prominent with a shield badge in text-only terminals.
+fn armor_class_badge(armor_class: i32) -> [String; 4] {
+    let value = armor_class.to_string();
+    let interior_width = "⛨ AC"
+        .chars()
+        .count()
+        .max(value.chars().count())
+        .saturating_add(2);
+    let border = "─".repeat(interior_width);
+
+    [
+        format!("╭{border}╮"),
+        format!("│{:^interior_width$}│", "⛨ AC"),
+        format!("│{value:^interior_width$}│"),
+        format!("╰{border}╯"),
+    ]
 }
 
 fn render_equipment_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderContext<'_>) -> u16 {
@@ -2561,24 +3997,13 @@ fn dynamic_field_lines(
         SheetFieldKind::Text
         | SheetFieldKind::Number
         | SheetFieldKind::Familiar
-        | SheetFieldKind::Schedule
-        | SheetFieldKind::Inventory => {
+        | SheetFieldKind::Schedule => {
             let value = resolve_source(&field.source, character, derived, catalog);
-            let value = if field.kind == SheetFieldKind::Inventory {
-                if character.inventory.is_empty() {
-                    "-".to_owned()
-                } else {
-                    character
-                        .inventory
-                        .iter()
-                        .map(|item| content_title(item, catalog))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
-            } else {
-                value
-            };
             lines.push(format!("{}: {}", field.label, value));
+        }
+        SheetFieldKind::Inventory => {
+            lines.push(format!("{}:", field.label));
+            lines.extend(inventory_lines(&character.inventory, catalog));
         }
         SheetFieldKind::Spellcasting => {
             let ability = character
@@ -2592,6 +4017,36 @@ fn dynamic_field_lines(
     lines
 }
 
+fn inventory_lines(
+    items: &[storyforge_core::ContentId],
+    catalog: &storyforge_core::RulesetCatalog,
+) -> Vec<String> {
+    if items.is_empty() {
+        return vec!["  None recorded.".to_owned()];
+    }
+
+    let mut grouped = Vec::<(storyforge_core::ContentId, usize)>::new();
+    for item in items {
+        if let Some(index) = grouped.iter().position(|(candidate, _)| candidate == item) {
+            grouped[index].1 += 1;
+        } else {
+            grouped.push((item.clone(), 1));
+        }
+    }
+
+    grouped
+        .into_iter()
+        .map(|(item, quantity)| {
+            let title = content_title(&item, catalog);
+            if quantity == 1 {
+                format!("  - {title}")
+            } else {
+                format!("  - {quantity} × {title}")
+            }
+        })
+        .collect()
+}
+
 fn resolve_source(
     source: &str,
     character: &CharacterAggregate,
@@ -2603,6 +4058,16 @@ fn resolve_source(
     }
     if source == "identity.pronouns" {
         return character.identity.pronouns.clone();
+    }
+    if source == "progression.experience" {
+        let next_threshold = character
+            .total_level()
+            .checked_add(1)
+            .and_then(|level| catalog.experience.threshold_for_level(level));
+        return next_threshold.map_or_else(
+            || format!("{} XP", character.experience),
+            |threshold| format!("{} / {threshold} XP", character.experience),
+        );
     }
     if let Some(category) = source.strip_prefix("choices.") {
         let Ok(category) = storyforge_core::ContentId::new(category) else {
@@ -2651,10 +4116,17 @@ fn content_title(
     catalog: &storyforge_core::RulesetCatalog,
 ) -> String {
     catalog
-        .options
+        .items
         .iter()
-        .find(|option| &option.id == id)
-        .map(|option| option.title.clone())
+        .find(|item| &item.id == id)
+        .map(|item| item.title.clone())
+        .or_else(|| {
+            catalog
+                .options
+                .iter()
+                .find(|option| &option.id == id)
+                .map(|option| option.title.clone())
+        })
         .or_else(|| {
             catalog
                 .features
@@ -2742,6 +4214,11 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
 fn game_event_line(event: &GameEvent) -> String {
     match event {
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
+        GameEvent::ExperienceAwarded(award) => format!(
+            "Gained {} XP ({} total)",
+            award.current.saturating_sub(award.previous),
+            award.current
+        ),
         GameEvent::FlagChanged { key, value } => format!("Flag {key} = {value}"),
         GameEvent::AbilityCheckRolled {
             ability,
@@ -2800,6 +4277,14 @@ fn game_event_line(event: &GameEvent) -> String {
         GameEvent::CombatItemConsumed => "Healing item consumed".to_owned(),
         GameEvent::CombatSpellSlotSpent { level } => format!("Level {level} slot spent"),
         GameEvent::CombatPlayerHealed { hp } => format!("Player healed to {hp} HP"),
+        GameEvent::Item(item) => {
+            if let storyforge_core::ItemEvent::ItemUsed(resolution) = item.as_ref() {
+                let gain = resolution.current_hp - resolution.previous_hp.max(0);
+                format!("Drank {} (+{gain} HP)", resolution.title)
+            } else {
+                String::new()
+            }
+        }
         GameEvent::CombatEscapeResolved { total, dc, success } => format!(
             "Escape {} vs DC {} ({})",
             total,
@@ -2906,10 +4391,19 @@ fn wrapped_line_count(text: &Text, width: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use storyforge_core::{ContentId, CreationStage};
+    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, layout::Rect};
+    use storyforge_core::{
+        CharacterAggregate, CharacterSheetDefinition, ContentId, CreationStage, EquipmentSlot,
+        GameState, Inventory, InventoryItemRules, InventoryRules, ItemDefinition, ItemKind,
+        ItemQuality, RuleFormula, RulesetCatalog,
+    };
 
-    use super::creation_option_status;
-    use crate::app::App;
+    use super::{
+        SHEET_CANVAS_HEIGHT, armor_class_badge, creation_option_status, inventory_lines,
+        render_crafting_actions, render_crafting_preview, render_sheet_canvas,
+    };
+    use crate::app::{App, Screen};
+    use crate::theme::Theme;
 
     #[test]
     fn selected_trait_exposes_its_selection_order() {
@@ -2921,5 +4415,248 @@ mod tests {
         let status = creation_option_status(&app, 0, &trait_id, 0, 0);
 
         assert_eq!(status, " [selected 1/2]");
+    }
+
+    #[test]
+    fn crafting_screen_explains_when_no_recipe_is_known() {
+        let app = App::default();
+
+        assert!(render_crafting_actions(&app).contains("No recipes have been learned"));
+        assert!(render_crafting_preview(&app).contains("No known recipes are available"));
+    }
+
+    #[test]
+    fn inventory_screen_renders_its_empty_state_and_controls() {
+        let app = App {
+            screen: Screen::Inventory,
+            ..App::default()
+        };
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).expect("test terminal should build");
+
+        terminal
+            .draw(|frame| super::render(frame, &app))
+            .expect("inventory frame should render");
+        let buffer = terminal.backend().buffer();
+        let area = buffer.area;
+        let rendered = (0..area.height)
+            .map(|row| {
+                (0..area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(rendered.contains("Starting Kit & Inventory"));
+        assert!(rendered.contains("No starting or carried items."));
+        assert!(rendered.contains("Enter"));
+        assert!(rendered.contains("unattune"));
+    }
+
+    #[test]
+    fn shop_screen_renders_location_empty_state_and_controls() {
+        let app = App {
+            screen: Screen::Shop,
+            ..App::default()
+        };
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).expect("test terminal should build");
+
+        terminal
+            .draw(|frame| super::render(frame, &app))
+            .expect("shop frame should render");
+        let buffer = terminal.backend().buffer();
+        let area = buffer.area;
+        let rendered = (0..area.height)
+            .map(|row| {
+                (0..area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(rendered.contains("Shop - Buy"));
+        assert!(rendered.contains("World location is unavailable."));
+        assert!(rendered.contains("Tab"));
+        assert!(rendered.contains("trade"));
+    }
+
+    #[test]
+    fn spellbook_screen_renders_empty_state_and_navigation_controls() {
+        let app = App {
+            screen: Screen::Spellbook,
+            ..App::default()
+        };
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).expect("test terminal should build");
+
+        terminal
+            .draw(|frame| super::render(frame, &app))
+            .expect("spellbook frame should render");
+        let buffer = terminal.backend().buffer();
+        let area = buffer.area;
+        let rendered = (0..area.height)
+            .map(|row| {
+                (0..area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(rendered.contains("Known Spells"));
+        assert!(rendered.contains("Create a character"));
+        assert!(rendered.contains("select"));
+        assert!(rendered.contains("return"));
+        assert!(!rendered.contains("prepare/unprepare"));
+    }
+
+    #[test]
+    fn level_up_screen_shows_why_progression_is_unavailable() {
+        let app = App {
+            screen: Screen::LevelUp,
+            level_up_message: Some("Level 3 adds a Metamagic choice.".to_owned()),
+            ..App::default()
+        };
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).expect("test terminal should build");
+
+        terminal
+            .draw(|frame| super::render(frame, &app))
+            .expect("level-up frame should render");
+        let buffer = terminal.backend().buffer();
+        let area = buffer.area;
+        let rendered = (0..area.height)
+            .map(|row| {
+                (0..area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(rendered.contains("Level-up Unavailable"));
+        assert!(rendered.contains("Metamagic"));
+        assert!(rendered.contains("Esc"));
+    }
+
+    #[test]
+    fn armor_class_badge_should_emphasize_the_shield_and_value() {
+        let badge = armor_class_badge(17);
+
+        assert!(badge[1].contains("⛨ AC"));
+        assert!(badge[2].contains("17"));
+        assert_eq!(badge[0].chars().count(), badge[3].chars().count());
+    }
+
+    #[test]
+    fn equipment_panel_should_resolve_item_names_and_quantities() {
+        let parchment = ContentId::new("academy.item.parchment").expect("valid test ID");
+        let quill = ContentId::new("academy.item.quill").expect("valid test ID");
+        let catalog = RulesetCatalog {
+            items: vec![
+                ItemDefinition {
+                    id: parchment.clone(),
+                    title: "Parchment Roll".to_owned(),
+                    kind: ItemKind::Equipment,
+                    description: String::new(),
+                    tags: std::collections::BTreeSet::new(),
+                    modifiers: std::collections::BTreeMap::new(),
+                    use_effects: std::collections::BTreeMap::new(),
+                    inventory: None,
+                },
+                ItemDefinition {
+                    id: quill.clone(),
+                    title: "Quill".to_owned(),
+                    kind: ItemKind::Tool,
+                    description: String::new(),
+                    tags: std::collections::BTreeSet::new(),
+                    modifiers: std::collections::BTreeMap::new(),
+                    use_effects: std::collections::BTreeMap::new(),
+                    inventory: None,
+                },
+            ],
+            ..RulesetCatalog::default()
+        };
+
+        let lines = inventory_lines(&[parchment.clone(), quill, parchment], &catalog);
+
+        assert_eq!(lines, ["  - 2 × Parchment Roll", "  - Quill"]);
+    }
+
+    #[test]
+    fn character_sheet_should_include_equipped_item_modifiers() {
+        let item_id = ContentId::new("test.item.protective-wand").expect("valid item ID");
+        let armor_class = ContentId::new("core.derived.armor_class").expect("valid derived ID");
+        let profile = InventoryItemRules {
+            slot_cost: 1,
+            stack_limit: None,
+            quest_item: false,
+            equipment_slot: Some(EquipmentSlot::Wand),
+            equipment_requirements: Vec::new(),
+            requires_attunement: false,
+            attunement_requirements: Vec::new(),
+            incompatible_equipment_tags: std::collections::BTreeSet::new(),
+        };
+        let mut modifiers = std::collections::BTreeMap::new();
+        modifiers.insert(armor_class, vec![RuleFormula::Constant(2)]);
+        let catalog = RulesetCatalog {
+            items: vec![ItemDefinition {
+                id: item_id.clone(),
+                title: "Protective Wand".to_owned(),
+                kind: ItemKind::Equipment,
+                description: String::new(),
+                tags: std::collections::BTreeSet::new(),
+                modifiers,
+                use_effects: std::collections::BTreeMap::new(),
+                inventory: Some(profile.clone()),
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut character = CharacterAggregate::new(
+            ContentId::new("test.ruleset").expect("valid ruleset ID"),
+            "test-fingerprint".to_owned(),
+        );
+        character.abilities.insert(
+            ContentId::new("core.ability.dexterity").expect("valid ability ID"),
+            14,
+        );
+        let mut inventory_rules = InventoryRules::new();
+        inventory_rules
+            .insert(item_id.clone(), profile)
+            .expect("item profile is valid");
+        let mut state = GameState::new(ContentId::new("test.scene.start").expect("valid scene ID"));
+        state.inventory = Inventory::new(2);
+        let instance = state
+            .inventory
+            .add_unique_item(item_id, None, ItemQuality::Standard, None, &inventory_rules)
+            .expect("wand fits");
+        state
+            .equipment
+            .equip(&state.inventory, instance, &inventory_rules)
+            .expect("wand equips");
+
+        let mut canvas = Buffer::empty(Rect::new(0, 0, 80, SHEET_CANVAS_HEIGHT));
+        render_sheet_canvas(
+            &mut canvas,
+            80,
+            &character,
+            &CharacterSheetDefinition {
+                title: "Test Sheet".to_owned(),
+                sections: Vec::new(),
+            },
+            &catalog,
+            &state,
+            Theme::default(),
+        );
+        let rendered = canvas
+            .content
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect::<String>();
+
+        assert!(rendered.contains("14"));
     }
 }

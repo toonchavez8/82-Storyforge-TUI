@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{ContentId, DiceRollRequest};
@@ -44,6 +46,28 @@ pub enum CombatActor {
     Enemy,
 }
 
+/// Creature type relevant to effects that exclude undead and constructs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DuelCreatureKind {
+    /// A creature other than undead or a construct.
+    Living,
+    /// An undead creature.
+    Undead,
+    /// A construct.
+    Construct,
+}
+
+/// Encounter facts used by spells that require a visible target in range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelOpponent {
+    /// Opponent's creature type.
+    pub kind: DuelCreatureKind,
+    /// Distance from the character.
+    pub distance_feet: u16,
+    /// Whether the character can see the opponent.
+    pub visible: bool,
+}
+
 /// Content-authored setup for one one-versus-one duel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelSetup {
@@ -57,8 +81,17 @@ pub struct DuelSetup {
     pub enemy_ac: u8,
     /// Enemy d20 attack modifier.
     pub enemy_attack_bonus: i8,
+    /// Enemy saving throw modifiers keyed by ruleset ability ID.
+    ///
+    /// Missing abilities are not assumed to have a zero modifier. Spells that
+    /// call for an absent save fail before consuming a slot or random numbers.
+    #[serde(default)]
+    pub enemy_saving_throw_modifiers: BTreeMap<ContentId, i8>,
     /// Enemy damage expression.
     pub enemy_damage: DiceRollRequest,
+    /// Targeting facts, when authored for the encounter.
+    #[serde(default)]
+    pub opponent: Option<DuelOpponent>,
     /// DC used by the player's escape check.
     pub escape_dc: u8,
     /// Scene entered after victory.
@@ -84,8 +117,28 @@ pub struct CombatState {
     pub round: u32,
     /// Whether the one-use item remains available.
     pub item_available: bool,
+    /// Conditions applied to a combatant and their remaining round duration.
+    #[serde(default)]
+    pub conditions: Vec<CombatCondition>,
+    /// Whether the player has used a bonus action in the current round.
+    #[serde(default)]
+    pub bonus_action_used: bool,
+    /// Whether the next spell cast with an action must be a cantrip.
+    #[serde(default)]
+    pub bonus_spell_limits_action: bool,
     /// Terminal outcome, when the duel has ended.
     pub outcome: Option<CombatOutcome>,
+}
+
+/// One active, ruleset-named condition on a combatant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatCondition {
+    /// Combatant affected by the condition.
+    pub target: CombatTarget,
+    /// Condition identifier supplied by the ruleset.
+    pub condition: ContentId,
+    /// Remaining duration in combat rounds.
+    pub rounds_remaining: u16,
 }
 
 impl CombatState {
@@ -97,7 +150,60 @@ impl CombatState {
             setup,
             round: 1,
             item_available: true,
+            conditions: Vec::new(),
+            bonus_action_used: false,
+            bonus_spell_limits_action: false,
             outcome: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pre_bonus_action_combat_payload_defaults_to_unused() {
+        let setup = DuelSetup {
+            encounter_id: ContentId::new("test.encounter").expect("valid encounter ID"),
+            enemy_name: "Training Shade".to_owned(),
+            enemy_hp: 4,
+            enemy_ac: 12,
+            enemy_attack_bonus: 2,
+            enemy_saving_throw_modifiers: BTreeMap::new(),
+            enemy_damage: DiceRollRequest {
+                label: "shade damage".to_owned(),
+                dice: Vec::new(),
+                modifier: 0,
+                mode: crate::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+            },
+            escape_dc: 12,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            opponent: None,
+            item_heal: 4,
+        };
+        let current = CombatState::from_setup(setup);
+        let serialized = ron::ser::to_string(&current).expect("combat state should serialize");
+        let legacy = serialized
+            .replace("bonus_action_used:false,", "")
+            .replace("bonus_spell_limits_action:false,", "")
+            .replace("enemy_saving_throw_modifiers:{},", "")
+            .replace("opponent:None,", "");
+        assert_ne!(
+            serialized, legacy,
+            "the new field should be present in current saves"
+        );
+
+        let restored: CombatState =
+            ron::from_str(&legacy).expect("legacy combat payload should deserialize");
+        assert!(!restored.bonus_action_used);
+        assert!(!restored.bonus_spell_limits_action);
+        assert!(restored.setup.enemy_saving_throw_modifiers.is_empty());
+        assert!(restored.setup.opponent.is_none());
     }
 }

@@ -4,6 +4,7 @@
         (id: "ww.sheet.identity", title: "Identity", fields: [
             (id: "ww.field.name", label: "Name", kind: Text, source: "identity.name"),
             (id: "ww.field.pronouns", label: "Pronouns", kind: Text, source: "identity.pronouns"),
+            (id: "ww.field.experience", label: "Experience", kind: Text, source: "progression.experience"),
             (id: "ww.field.blood", label: "Blood", kind: Text, source: "choices.ww.category.blood"),
             (id: "ww.field.house", label: "House", kind: Text, source: "choices.ww.category.house"),
             (id: "ww.field.casting_style", label: "Casting Style", kind: Text, source: "choices.ww.category.casting_style"),
@@ -27,6 +28,7 @@
         ]),
         (id: "ww.sheet.magic", title: "Magic", fields: [
             (id: "ww.field.school", label: "School of Magic", kind: Text, source: "choices.ww.category.school"),
+            (id: "ww.field.signature_spells", label: "Signature Spells", kind: Text, source: "choices.ww.category.signature_spells"),
             (id: "ww.field.corruption", label: "Corruption", kind: Resource, source: "resources.ww.resource.corruption"),
             (id: "ww.field.spellcasting", label: "Spellcasting", kind: Spellcasting, source: "spellcasting"),
         ]),

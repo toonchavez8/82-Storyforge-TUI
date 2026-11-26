@@ -1,18 +1,19 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Ability, CharacterAggregate, CombatAction, CombatActor, CombatOutcome, CombatState,
-    CombatTarget, ContentId, DiceRoll, DuelSetup, JourneyState, PlayerCharacter, RollMode,
-    ScheduleHookSetup, TravelEventSetup, WorldState,
+    CombatTarget, ContentId, CraftingEvent, DiceRoll, DuelSetup, Equipment,
+    FlexibleCastingResolution, Inventory, ItemEvent, JourneyState, MagicEvent, Money,
+    PlayerCharacter, RollMode, ScheduleHookSetup, Shop, TargetedSpellCast, TravelEventSetup,
+    WorldState,
 };
 
 /// Represents the current state of an active game session.
 ///
-/// This structure contains all information needed to resume gameplay or save
-/// progress. As more gameplay systems are added, additional player state,
-/// inventory, quests, and flags can be stored here.
+/// This structure contains the gameplay state needed to resume or save a run,
+/// including character aggregates, inventory, equipment, combat, and world time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     /// Identifier of the scene currently being shown to the player.
@@ -65,6 +66,42 @@ pub struct GameState {
     #[serde(default)]
     pub combat: Option<CombatState>,
 
+    /// Stack and unique-item inventory owned during gameplay.
+    #[serde(default)]
+    pub inventory: Inventory,
+
+    /// Equipped unique-item instances.
+    #[serde(default)]
+    pub equipment: Equipment,
+
+    /// Currency balance in the active campaign's smallest unit.
+    #[serde(default)]
+    pub money: Money,
+
+    /// Campaign shops and their persistent stock revisions.
+    #[serde(default)]
+    pub shops: BTreeMap<ContentId, Shop>,
+
+    /// One-time loot containers already collected in this save.
+    #[serde(default)]
+    pub claimed_loot_containers: BTreeSet<ContentId>,
+
+    /// Named XP rewards already granted during the campaign.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub claimed_experience_awards: BTreeSet<ContentId>,
+
+    /// Persistent quest and objective progress keyed by stable quest ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quests: BTreeMap<ContentId, crate::QuestProgress>,
+
+    /// Recipes the character has learned through campaign content.
+    #[serde(default)]
+    pub known_recipes: BTreeSet<ContentId>,
+
+    /// Conditions that expire on the next scene entry.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scene_conditions: BTreeMap<ContentId, String>,
+
     /// Serializable world, clock, and journey aggregate.
     #[serde(default)]
     pub world: Option<WorldState>,
@@ -84,6 +121,7 @@ impl GameState {
     /// - the first choice is selected (`0`)
     /// - the turn counter starts at `0`
     /// - the event log is empty
+    /// - inventory and equipment are empty
     #[must_use]
     #[allow(clippy::needless_pass_by_value)]
     pub fn new(active_scene: ContentId) -> Self {
@@ -111,9 +149,42 @@ impl GameState {
             scene_history,
             last_check: None,
             combat: None,
+            inventory: Inventory::default(),
+            equipment: Equipment::default(),
+            money: Money::ZERO,
+            shops: BTreeMap::new(),
+            claimed_loot_containers: BTreeSet::new(),
+            claimed_experience_awards: BTreeSet::new(),
+            quests: BTreeMap::new(),
+            known_recipes: BTreeSet::new(),
+            scene_conditions: BTreeMap::new(),
             world: None,
         }
     }
+
+    /// Cumulative XP on the installed character, using the legacy sheet as a fallback.
+    #[must_use]
+    pub fn total_experience(&self) -> Option<u32> {
+        self.character
+            .as_ref()
+            .map(|character| character.experience)
+            .or_else(|| {
+                self.player_character
+                    .as_ref()
+                    .map(|character| character.experience)
+            })
+    }
+}
+
+/// An XP award projected from a named pack reward and the prior total.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExperienceAward {
+    /// Stable content identifier used to prevent claiming the same reward twice.
+    pub reward: ContentId,
+    /// Cumulative XP before the award.
+    pub previous: u32,
+    /// Cumulative XP after the award.
+    pub current: u32,
 }
 
 /// Represents an action or notable occurrence during gameplay.
@@ -158,6 +229,21 @@ pub enum GameEvent {
         character: Box<CharacterAggregate>,
     },
 
+    /// One class level and its choices were applied atomically.
+    CharacterLeveledUp {
+        /// Requested spell choices, including the source class.
+        selection: Box<crate::LevelUpSelection>,
+        /// Class level before this event.
+        previous_level: u8,
+        /// Class level after this event.
+        current_level: u8,
+        /// Replay-checked spell learning and slot recalculation events.
+        magic_events: Vec<MagicEvent>,
+        /// The recorded hit die roll when the player chose to roll.
+        #[serde(default)]
+        hit_point_roll: Option<Box<DiceRoll>>,
+    },
+
     /// Campaign world data entered the game aggregate.
     WorldInstalled {
         /// Initial world aggregate.
@@ -177,6 +263,14 @@ pub enum GameEvent {
         /// New flag value.
         value: i32,
     },
+
+    /// A recipe was learned from a campaign effect.
+    RecipeLearned {
+        /// Recipe now known by the player character.
+        recipe: ContentId,
+    },
+    /// Granted a campaign's named XP reward.
+    ExperienceAwarded(ExperienceAward),
 
     /// A scene ability check was rolled and resolved.
     AbilityCheckRolled {
@@ -221,6 +315,8 @@ pub enum GameEvent {
         /// Selected action.
         action: CombatAction,
     },
+    /// A targeted spell and its effects resolved as one replay-checked event.
+    TargetedSpellCast(Box<TargetedSpellCast>),
     /// An attack roll resolved against an armor class.
     CombatAttackResolved {
         /// Attacking combatant.
@@ -320,7 +416,40 @@ pub enum GameEvent {
     Rested {
         /// Recovered player hit points.
         hp: i32,
+        /// Long-rest resources restored from the active ruleset.
+        #[serde(default)]
+        resources: BTreeMap<ContentId, crate::CharacterResource>,
+        /// Spell slots restored by the rest.
+        #[serde(default)]
+        spell_slots: BTreeMap<u8, crate::CharacterResource>,
+        /// Temporary slots remaining after the long-rest expiry rule.
+        #[serde(default)]
+        temporary_spell_slots: BTreeMap<u8, u8>,
     },
+    /// The player completed a one-hour short rest.
+    ShortRested {
+        /// Short-rest resources restored from the active ruleset.
+        #[serde(default)]
+        resources: BTreeMap<ContentId, crate::CharacterResource>,
+    },
+
+    /// A stack inventory command was resolved or rejected.
+    Item(Box<ItemEvent>),
+
+    /// A spellcasting command was resolved or rejected.
+    Magic(Box<Vec<MagicEvent>>),
+
+    /// Flexible Casting changed Sorcery Points and spell-slot availability.
+    FlexibleCastingResolved {
+        /// Replay-checked resource and slot snapshots.
+        resolution: Box<FlexibleCastingResolution>,
+    },
+
+    /// A recipe was completed or rejected by the crafting rules.
+    Crafting(Box<CraftingEvent>),
+
+    /// Quest progress changed through a replay-checked root command.
+    QuestSchool(Box<crate::QuestSchoolEvent>),
 }
 
 /// Condition that controls whether a choice is available.
@@ -351,6 +480,16 @@ pub enum SceneEffect {
         key: String,
         /// Value delta.
         amount: i32,
+    },
+    /// Adds a campaign recipe to the character's known recipes.
+    LearnRecipe {
+        /// Recipe to learn.
+        recipe: ContentId,
+    },
+    /// Grants a named XP reward from the active ruleset's experience catalog.
+    AwardExperience {
+        /// Reward to grant once in this run.
+        reward: ContentId,
     },
 }
 

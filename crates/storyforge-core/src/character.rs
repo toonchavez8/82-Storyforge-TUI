@@ -309,6 +309,14 @@ pub enum CharacterError {
     #[error("ruleset reference `{0}` was not found")]
     MissingRuleReference(ContentId),
 
+    /// A hit point formula references a class without a configured hit point ability.
+    #[error("class `{0}` has no hit point progression")]
+    MissingHitPointProgression(ContentId),
+
+    /// A stored hit point roll does not match the character's class progression.
+    #[error("class `{0}` has an invalid hit point roll")]
+    InvalidHitPointRoll(ContentId),
+
     /// A feature recursively granted itself through declarative effects.
     #[error("feature effect cycle detected: {0:?}")]
     FeatureCycle(Vec<ContentId>),
@@ -316,6 +324,15 @@ pub enum CharacterError {
     /// A derived formula recursively referenced itself.
     #[error("derived formula cycle detected: {0:?}")]
     DerivedCycle(Vec<ContentId>),
+
+    /// A class magic formula has no progression row for the character's class level.
+    #[error("class `{class_id}` has no magic progression for level {level}")]
+    MissingClassMagicProgression {
+        /// Class whose formula requested the missing row.
+        class_id: ContentId,
+        /// Character level in that class.
+        level: u8,
+    },
 
     /// A formula operation exceeded the supported numeric range.
     #[error("ruleset formula result exceeded the supported numeric range")]
@@ -369,6 +386,14 @@ pub enum CharacterError {
     /// A selected ability adjustment does not reference a configured ability.
     #[error("ability adjustment references unknown ability `{0}`")]
     UnknownAbilityAdjustment(ContentId),
+
+    /// An equipment slot references an item instance not present in inventory.
+    #[error("equipped item instance {0:?} is not present in inventory")]
+    EquipmentInstanceMissing(crate::ItemInstanceId),
+
+    /// An equipped definition has no unique equipment profile in the ruleset.
+    #[error("item `{0}` has no unique equipment profile in the active ruleset")]
+    EquipmentDefinitionNotEquippable(ContentId),
 }
 
 /// Computes the standard d20 ability modifier for a score.

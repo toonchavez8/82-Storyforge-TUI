@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     CampaignManifest, ContentError, CreationCatalog, CreationMarketDefinition, LoadedRuleset,
-    SceneDefinition, WorldDefinition, load_ruleset,
+    LootCatalog, RecipeCatalog, RuntimeShopError, SceneDefinition, ShopCatalog, WorldDefinition,
+    build_crafting_rules, build_shop_states, load_ruleset,
 };
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -37,14 +38,30 @@ pub struct LoadedCampaign {
     /// World map and travel content.
     pub world: WorldDefinition,
 
+    /// Optional campaign-authored loot content.
+    pub loot: LootCatalog,
+
+    /// Optional runtime shop definitions and prices.
+    pub shops: ShopCatalog,
+
+    /// Optional recipes used by the crafting runtime.
+    pub recipes: RecipeCatalog,
+
     /// Versioned character and rules configuration selected by the campaign.
     pub ruleset: LoadedRuleset,
 
     /// SHA-256 fingerprint of every source file loaded for this campaign.
     pub fingerprint: String,
+    source_fingerprint: String,
 }
 
 impl LoadedCampaign {
+    /// Calculates a combined fingerprint for unchanged campaign files and a specified ruleset revision.
+    #[must_use]
+    pub fn fingerprint_with_ruleset(&self, ruleset_fingerprint: &str) -> String {
+        combine_fingerprints(&self.source_fingerprint, ruleset_fingerprint)
+    }
+
     /// Returns a scene matching the given content ID.
     ///
     /// This is the main lookup method used by the runtime whenever
@@ -52,6 +69,37 @@ impl LoadedCampaign {
     #[must_use]
     pub fn scene(&self, id: &storyforge_core::ContentId) -> Option<&SceneDefinition> {
         self.scenes.iter().find(|s| &s.id == id)
+    }
+
+    /// Builds validated runtime lookups for the campaign's loot definitions.
+    ///
+    /// # Errors
+    ///
+    /// Returns a loot error when a table is invalid, IDs are duplicated, or a
+    /// container refers to a missing table.
+    pub fn loot_rules(&self) -> Result<storyforge_core::LootRules, storyforge_core::LootError> {
+        storyforge_core::LootRules::new(self.loot.tables.clone(), self.loot.containers.clone())
+    }
+
+    /// Builds persistent shop states from the optional campaign shop catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeShopError`] when IDs repeat or the core commerce rules
+    /// reject a product definition.
+    pub fn runtime_shops(&self) -> Result<Vec<storyforge_core::Shop>, RuntimeShopError> {
+        build_shop_states(&self.shops)
+    }
+
+    /// Builds core crafting rules from the optional campaign recipe catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns a crafting error when a recipe is invalid or an ID is repeated.
+    pub fn crafting_rules(
+        &self,
+    ) -> Result<storyforge_core::CraftingRules, storyforge_core::CraftingError> {
+        build_crafting_rules(&self.recipes)
     }
 }
 
@@ -63,6 +111,7 @@ impl LoadedCampaign {
 /// 3. Sort the files to guarantee deterministic loading.
 /// 4. Parse each scene into memory.
 /// 5. Parse optional location files as creation markets.
+/// 6. Parse optional loot, shop, and recipe catalogs.
 ///
 /// Sorting the file list avoids subtle differences between
 /// operating systems where directory iteration order is not guaranteed.
@@ -137,6 +186,8 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         WorldDefinition::default()
     };
 
+    let (loot, shops, recipes, catalog_paths) = load_optional_runtime_catalogs(root)?;
+
     let locations_dir = root.join("locations");
     let market_paths = if locations_dir.is_dir() {
         ron_paths(&locations_dir)?
@@ -155,6 +206,7 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     if world_path.is_file() {
         source_paths.push(world_path);
     }
+    source_paths.extend(catalog_paths);
     source_paths.extend(paths);
     source_paths.extend(market_paths);
     source_paths.sort();
@@ -168,9 +220,66 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         creation,
         markets,
         world,
+        loot,
+        shops,
+        recipes,
         ruleset,
         fingerprint,
+        source_fingerprint: campaign_fingerprint,
     })
+}
+
+fn load_optional_runtime_catalogs(
+    root: &Path,
+) -> Result<(LootCatalog, ShopCatalog, RecipeCatalog, Vec<PathBuf>), ContentError> {
+    let mut source_paths = Vec::new();
+
+    let loot_path = root.join("loot.ron");
+    let loot = if loot_path.is_file() {
+        source_paths.push(loot_path.clone());
+        let text = fs::read_to_string(&loot_path).map_err(|source| ContentError::Read {
+            path: loot_path.clone(),
+            source,
+        })?;
+        ron::from_str(&text).map_err(|source| ContentError::LootData {
+            path: loot_path,
+            source: Box::new(source),
+        })?
+    } else {
+        LootCatalog::default()
+    };
+
+    let shops_path = root.join("shops.ron");
+    let shops = if shops_path.is_file() {
+        source_paths.push(shops_path.clone());
+        let text = fs::read_to_string(&shops_path).map_err(|source| ContentError::Read {
+            path: shops_path.clone(),
+            source,
+        })?;
+        ron::from_str(&text).map_err(|source| ContentError::ShopData {
+            path: shops_path,
+            source: Box::new(source),
+        })?
+    } else {
+        ShopCatalog::default()
+    };
+
+    let recipes_path = root.join("recipes.ron");
+    let recipes = if recipes_path.is_file() {
+        source_paths.push(recipes_path.clone());
+        let text = fs::read_to_string(&recipes_path).map_err(|source| ContentError::Read {
+            path: recipes_path.clone(),
+            source,
+        })?;
+        ron::from_str(&text).map_err(|source| ContentError::RecipeData {
+            path: recipes_path,
+            source: Box::new(source),
+        })?
+    } else {
+        RecipeCatalog::default()
+    };
+
+    Ok((loot, shops, recipes, source_paths))
 }
 
 /// Combines campaign and ruleset compatibility hashes without path coupling.
@@ -273,9 +382,43 @@ fn load_market(path: &Path) -> Result<CreationMarketDefinition, ContentError> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{
+        fs,
+        path::Path,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    use storyforge_core::{
+        Ability, ContentId, CraftedItemDefinition, CraftingCheckDefinition, IngredientRequirement,
+        ItemQuality, LootContainer, LootEntry, LootReward, LootTable, Money, PriceModifiers,
+        RecipeDefinition, RollMode,
+    };
+
+    use crate::{
+        BuybackDefinition, LootCatalog, RecipeCatalog, ShopCatalog, ShopDefinition,
+        ShopProductDefinition,
+    };
 
     use super::load_campaign;
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        for entry in walkdir::WalkDir::new(source) {
+            let entry = entry.expect("campaign fixture should be readable");
+            let relative = entry
+                .path()
+                .strip_prefix(source)
+                .expect("entry belongs to campaign fixture");
+            let target = destination.join(relative);
+            if entry.file_type().is_dir() {
+                fs::create_dir_all(&target).expect("campaign directories should copy");
+            } else if entry.file_type().is_file() {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent).expect("campaign parent should exist");
+                }
+                fs::copy(entry.path(), target).expect("campaign file should copy");
+            }
+        }
+    }
 
     /// Basic integration test that verifies the demo campaign
     /// bundled with the repository can be loaded successfully.
@@ -292,11 +435,212 @@ mod tests {
         assert!(campaign.scene(&campaign.manifest.entry_scene).is_some());
         assert_eq!(campaign.markets.len(), 1);
         assert_eq!(campaign.markets[0].shops.len(), 3);
+        assert_eq!(campaign.manifest.starting_money.minor_units(), 12);
+        assert_eq!(campaign.manifest.inventory_capacity, 12);
+        assert_eq!(campaign.runtime_shops().unwrap().len(), 1);
         assert_eq!(
             campaign.ruleset.manifest.id.as_str(),
             "storyforge.wands-wizards"
         );
         assert_eq!(campaign.ruleset.catalog.skills.len(), 18);
+        assert_eq!(campaign.loot.tables.len(), 0);
+        assert_eq!(campaign.loot.containers.len(), 0);
+        assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
+        assert_eq!(campaign.recipes.recipes.len(), 1);
+        let tonic = &campaign.recipes.recipes[0];
+        assert_eq!(tonic.id.as_str(), "academy.recipe.mending-tonic");
+        assert_eq!(tonic.ingredients.len(), 2);
+        assert_eq!(tonic.duration_minutes, 30);
+        assert_eq!(
+            tonic.required_tool.as_ref().unwrap().as_str(),
+            "academy.item.brewing-kit"
+        );
+        assert_eq!(tonic.flawed[0].quality, ItemQuality::Flawed);
+        assert_eq!(tonic.standard[0].quality, ItemQuality::Standard);
+        assert_eq!(tonic.exceptional.len(), 2);
+        assert!(
+            tonic
+                .exceptional
+                .iter()
+                .all(|item| item.quality == ItemQuality::Exceptional)
+        );
+        assert!(
+            campaign
+                .crafting_rules()
+                .unwrap()
+                .recipe(&tonic.id)
+                .is_some()
+        );
         assert_eq!(campaign.fingerprint.len(), 64);
+    }
+
+    #[test]
+    fn manifest_rejects_a_negative_starting_wallet() {
+        let manifest = include_str!("../../../campaigns/academy-demo/campaign.toml");
+        let invalid = manifest.replace("starting-money = 12", "starting-money = -1");
+        assert!(toml::from_str::<crate::CampaignManifest>(&invalid).is_err());
+    }
+
+    #[test]
+    fn optional_loot_file_loads_and_changes_the_campaign_fingerprint() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let original = load_campaign(&source).expect("academy campaign should load");
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after the epoch")
+            .as_nanos();
+        let destination = std::env::temp_dir().join(format!(
+            "storyforge-loot-loader-{}-{timestamp}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&destination).expect("test campaign directory should be created");
+        copy_tree(&source, &destination);
+
+        let catalog = LootCatalog {
+            tables: vec![
+                LootTable::new(
+                    ContentId::new("academy.loot.table.fixture").expect("valid table ID"),
+                    vec![LootEntry {
+                        id: ContentId::new("academy.loot.entry.fixture").expect("valid entry ID"),
+                        weight: 1,
+                        rewards: vec![LootReward::Currency {
+                            amount: Money::new(5).expect("test money is nonnegative"),
+                        }],
+                    }],
+                )
+                .expect("test loot table should be valid"),
+            ],
+            containers: vec![LootContainer {
+                id: ContentId::new("academy.loot.container.fixture").expect("valid container ID"),
+                scene: original.manifest.entry_scene.clone(),
+                table: ContentId::new("academy.loot.table.fixture").expect("valid table ID"),
+            }],
+        };
+        let loot_text = ron::ser::to_string(&catalog).expect("loot catalog should serialize");
+        fs::write(destination.join("loot.ron"), loot_text)
+            .expect("test loot file should be written");
+
+        let loaded = load_campaign(&destination).expect("campaign loot file should load");
+
+        assert_eq!(loaded.loot.tables.len(), 1);
+        assert_eq!(loaded.loot.containers.len(), 1);
+        assert_ne!(loaded.fingerprint, original.fingerprint);
+        assert_eq!(loaded.loot_rules().unwrap().containers().count(), 1);
+        drop(loaded);
+        drop(original);
+        fs::remove_dir_all(destination).expect("test campaign directory should be removed");
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the integration fixture verifies the full shop and recipe loading path"
+    )]
+    fn optional_shop_and_recipe_files_load_build_and_change_the_fingerprint() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let original = load_campaign(&source).expect("academy campaign should load");
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after the epoch")
+            .as_nanos();
+        let destination = std::env::temp_dir().join(format!(
+            "storyforge-commerce-loader-{}-{timestamp}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&destination).expect("test campaign directory should be created");
+        copy_tree(&source, &destination);
+
+        let shop_id = ContentId::new("academy.shop.fixture").expect("valid shop ID");
+        let item_id = ContentId::new("academy.item.fixture").expect("valid item ID");
+        let shops = ShopCatalog {
+            shops: vec![ShopDefinition {
+                id: shop_id.clone(),
+                title: "Fixture Apothecary".to_owned(),
+                location: ContentId::new("academy.location.fixture").expect("valid location ID"),
+                products: vec![ShopProductDefinition {
+                    item: item_id.clone(),
+                    stock: 4,
+                    base_unit_price: Money::new(5).expect("price is nonnegative"),
+                    modifiers: PriceModifiers::default(),
+                    buyback: Some(BuybackDefinition {
+                        base_unit_price: Money::new(2).expect("buyback price is nonnegative"),
+                        modifiers: PriceModifiers::default(),
+                    }),
+                }],
+            }],
+        };
+        let recipe_id = ContentId::new("academy.recipe.fixture").expect("valid recipe ID");
+        let result_id = ContentId::new("academy.item.tonic").expect("valid result definition ID");
+        let recipes = RecipeCatalog {
+            recipes: vec![RecipeDefinition {
+                id: recipe_id,
+                ingredients: vec![IngredientRequirement {
+                    item: item_id.clone(),
+                    quantity: 1,
+                }],
+                flawed: vec![CraftedItemDefinition {
+                    definition: result_id.clone(),
+                    charges: None,
+                    quality: ItemQuality::Flawed,
+                    custom_name: None,
+                }],
+                standard: vec![CraftedItemDefinition {
+                    definition: result_id.clone(),
+                    charges: None,
+                    quality: ItemQuality::Standard,
+                    custom_name: None,
+                }],
+                exceptional: vec![CraftedItemDefinition {
+                    definition: result_id,
+                    charges: None,
+                    quality: ItemQuality::Exceptional,
+                    custom_name: None,
+                }],
+                check: Some(CraftingCheckDefinition {
+                    ability: Ability::Wisdom,
+                    skill: None,
+                    dc: 11,
+                    exceptional_margin: 5,
+                    mode: RollMode::Normal,
+                    modifier: 0,
+                }),
+                duration_minutes: 30,
+                required_location: None,
+                required_tool: None,
+            }],
+        };
+        fs::write(
+            destination.join("shops.ron"),
+            ron::ser::to_string(&shops).expect("shop catalog should serialize"),
+        )
+        .expect("test shop file should be written");
+        fs::write(
+            destination.join("recipes.ron"),
+            ron::ser::to_string(&recipes).expect("recipe catalog should serialize"),
+        )
+        .expect("test recipe file should be written");
+
+        let loaded = load_campaign(&destination).expect("optional commerce files should load");
+        assert_eq!(loaded.shops.shops.len(), 1);
+        assert_eq!(loaded.recipes.recipes.len(), 1);
+        assert_ne!(loaded.fingerprint, original.fingerprint);
+
+        let runtime_shops = loaded.runtime_shops().expect("shop state should build");
+        let runtime_shop = runtime_shops.first().expect("one shop should be built");
+        assert_eq!(runtime_shop.id(), &shop_id);
+        assert_eq!(runtime_shop.stock(&item_id), Some(4));
+        assert_eq!(
+            runtime_shop.quote_buy(&item_id, 1).unwrap().total(),
+            Money::new(5).unwrap()
+        );
+        assert_eq!(
+            runtime_shop.quote_sell(&item_id, 1).unwrap().total(),
+            Money::new(2).unwrap()
+        );
+        assert!(loaded.crafting_rules().is_ok());
+
+        drop(loaded);
+        drop(original);
+        fs::remove_dir_all(destination).expect("test campaign directory should be removed");
     }
 }

@@ -3,6 +3,7 @@
     sections: [
         (id: "srd2014.sheet.identity", title: "Identity", fields: [
             (id: "srd2014.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "srd2014.field.experience", label: "Experience", kind: Text, source: "progression.experience"),
             (id: "srd2014.field.classes", label: "Classes & Levels", kind: Features, source: "progression.classes"),
             (id: "srd2014.field.background", label: "Background", kind: Text, source: "choices.background"),
         ]),

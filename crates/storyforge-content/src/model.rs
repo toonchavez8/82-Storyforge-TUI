@@ -1,10 +1,137 @@
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use storyforge_core::{
-    AbilityCheckDefinition, ContentId, DuelSetup, OptionDetailBlock, SceneCondition, SceneEffect,
-    ScheduleHookSetup, TravelEventSetup,
+    AbilityCheckDefinition, ContentId, CraftingError, CraftingRules, DuelSetup, EconomyError,
+    LootContainer, LootTable, Money, OptionDetailBlock, PriceModifiers, RecipeDefinition,
+    SceneCondition, SceneEffect, ScheduleHookSetup, Shop, TravelEventSetup,
 };
+
+/// Campaign-authored runtime shops and their purchasable products.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopCatalog {
+    /// Shops available to runtime commerce.
+    #[serde(default)]
+    pub shops: Vec<ShopDefinition>,
+}
+
+/// One campaign shop attached to a world location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopDefinition {
+    /// Stable shop identifier.
+    pub id: ContentId,
+    /// Display name for the future shop panel.
+    pub title: String,
+    /// World location where the shop can be used.
+    pub location: ContentId,
+    /// Product stock, prices, and optional buyback policy.
+    #[serde(default)]
+    pub products: Vec<ShopProductDefinition>,
+}
+
+/// Price and stock data for one product in a runtime shop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopProductDefinition {
+    /// Item definition sold by this shop.
+    pub item: ContentId,
+    /// Current stock when a new game is created.
+    pub stock: u32,
+    /// Price per item in the campaign's smallest currency unit.
+    pub base_unit_price: Money,
+    /// Ordered currency multipliers and minimum price.
+    #[serde(default)]
+    pub modifiers: PriceModifiers,
+    /// Optional price this shop pays to buy the product back.
+    #[serde(default)]
+    pub buyback: Option<BuybackDefinition>,
+}
+
+/// Optional buyback price data for a shop product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuybackDefinition {
+    /// Buyback price per item in minor currency units.
+    pub base_unit_price: Money,
+    /// Ordered currency multipliers and minimum price.
+    #[serde(default)]
+    pub modifiers: PriceModifiers,
+}
+
+/// Converts loaded campaign shop records into persistent core shop state.
+///
+/// # Errors
+///
+/// Returns [`RuntimeShopError`] for duplicate shop IDs or invalid products.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RuntimeShopError {
+    /// Two content records use the same shop identifier.
+    #[error("shop ID `{0}` is defined more than once")]
+    DuplicateShopId(ContentId),
+    /// A product could not be installed into a core shop.
+    #[error(transparent)]
+    Economy(#[from] EconomyError),
+}
+
+/// Campaign-authored recipes available to the crafting runtime.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeCatalog {
+    /// Recipes that can be learned or used by campaign systems.
+    #[serde(default)]
+    pub recipes: Vec<RecipeDefinition>,
+}
+
+/// Builds the validated core recipe table from loaded campaign records.
+///
+/// # Errors
+///
+/// Returns [`CraftingError`] when a recipe is invalid or an ID is repeated.
+pub fn build_crafting_rules(catalog: &RecipeCatalog) -> Result<CraftingRules, CraftingError> {
+    let mut rules = CraftingRules::new();
+    for recipe in &catalog.recipes {
+        rules.add_recipe(recipe.clone())?;
+    }
+    Ok(rules)
+}
+
+/// Builds deterministic shop states from the campaign's shop catalog.
+///
+/// # Errors
+///
+/// Returns an error when a shop ID is repeated or the core shop rejects one
+/// of its products.
+pub fn build_shop_states(catalog: &ShopCatalog) -> Result<Vec<Shop>, RuntimeShopError> {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut shops = Vec::with_capacity(catalog.shops.len());
+    for definition in &catalog.shops {
+        if !ids.insert(definition.id.clone()) {
+            return Err(RuntimeShopError::DuplicateShopId(definition.id.clone()));
+        }
+        let mut shop = Shop::new(definition.id.clone());
+        for product in &definition.products {
+            shop.define_product(
+                product.item.clone(),
+                product.stock,
+                product.base_unit_price,
+                product.modifiers,
+            )?;
+            if let Some(buyback) = product.buyback {
+                shop.set_buyback_price(&product.item, buyback.base_unit_price, buyback.modifiers)?;
+            }
+        }
+        shops.push(shop);
+    }
+    Ok(shops)
+}
+
+/// Optional campaign-authored weighted loot and collection sources.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LootCatalog {
+    /// Weighted reward tables.
+    #[serde(default)]
+    pub tables: Vec<LootTable>,
+    /// One-time sources placed in campaign scenes.
+    #[serde(default)]
+    pub containers: Vec<LootContainer>,
+}
 
 /// Basic information that describes a campaign.
 ///
@@ -40,6 +167,15 @@ pub struct CampaignManifest {
 
     /// Story arc that is active when the campaign starts.
     pub starting_arc: String,
+
+    /// New-game wallet balance in the campaign's smallest currency unit.
+    #[serde(default)]
+    pub starting_money: Money,
+
+    /// Capacity for runtime inventory in a new game. Starting gear displayed
+    /// on the character sheet is independent of this capacity.
+    #[serde(default)]
+    pub inventory_capacity: u16,
 }
 
 /// Represents a single scene in the story.

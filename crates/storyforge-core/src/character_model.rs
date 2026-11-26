@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AbilityAdjustmentGrant, AtomicEffect, CharacterError, CharacterOptionDefinition,
-    ClassDefinition, ContentId, PlayerCharacter, ProficiencyDomain, RuleFormula, RulePredicate,
-    RuleValue, RulesetCapabilities, RulesetCatalog,
+    ClassDefinition, ContentId, Equipment, Inventory, PlayerCharacter, ProficiencyDomain,
+    RuleFormula, RulePredicate, RuleValue, RulesetCapabilities, RulesetCatalog,
 };
 
 /// The source of a generic character aggregate.
@@ -57,6 +57,12 @@ pub struct CharacterSpellcasting {
     pub prepared_spells: Vec<ContentId>,
     /// Spell slots keyed by spell level.
     pub slots: BTreeMap<u8, CharacterResource>,
+    /// Available temporary spell slots keyed by spell level.
+    ///
+    /// This field defaults empty when reading saves written before temporary
+    /// slots were introduced. Temporary slots are removed by a long rest.
+    #[serde(default)]
+    pub temporary_slots: BTreeMap<u8, u8>,
 }
 
 /// Ruleset-aware character source state.
@@ -82,6 +88,9 @@ pub struct CharacterAggregate {
     pub selections: BTreeMap<ContentId, Vec<ContentId>>,
     /// Class levels, in stable selection order.
     pub classes: Vec<ClassLevel>,
+    /// Hit die results by class and class level. Missing levels use the fixed gain.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hit_point_rolls: BTreeMap<ContentId, BTreeMap<u8, u8>>,
     /// Proficiencies grouped by domain.
     pub proficiencies: BTreeMap<ProficiencyDomain, BTreeSet<ContentId>>,
     /// Granted atomic feature IDs.
@@ -119,6 +128,7 @@ impl CharacterAggregate {
             abilities: BTreeMap::new(),
             selections: BTreeMap::new(),
             classes: Vec::new(),
+            hit_point_rolls: BTreeMap::new(),
             proficiencies: BTreeMap::new(),
             features: BTreeSet::new(),
             resources: BTreeMap::new(),
@@ -205,6 +215,32 @@ impl CharacterAggregate {
                 .cloned()
                 .unwrap_or_default();
             let actual = selected.len();
+            let step_is_active = catalog
+                .creation_steps
+                .iter()
+                .find(|step| {
+                    matches!(
+                        &step.kind,
+                        crate::CreationStepKind::Category(step_category)
+                            if step_category == &category.id
+                    )
+                })
+                .is_none_or(|step| {
+                    step.prerequisites
+                        .iter()
+                        .all(|predicate| aggregate.satisfies(predicate))
+                });
+            if !step_is_active && actual > 0 {
+                return Err(CharacterError::InvalidChoiceCount {
+                    category: category.id.clone(),
+                    actual,
+                    minimum: 0,
+                    maximum: 0,
+                });
+            }
+            if !step_is_active {
+                continue;
+            }
             if actual < usize::from(category.minimum) || actual > usize::from(category.maximum) {
                 return Err(CharacterError::InvalidChoiceCount {
                     category: category.id.clone(),
@@ -439,6 +475,7 @@ impl CharacterAggregate {
                     )
                 })
                 .collect(),
+            temporary_slots: BTreeMap::new(),
         };
         aggregate.provenance.insert(
             "legacy.player_character".to_owned(),
@@ -848,6 +885,10 @@ fn apply_effects(
                     },
                 );
             }
+            AtomicEffect::GrantFreeSpellCast {
+                resource,
+                cast_level,
+            } => apply_free_spell_cast_grant(character, resource, *cast_level, catalog)?,
             AtomicEffect::GrantSpellSlots { level, maximum } => {
                 let value = evaluate_formula(maximum, character, catalog)?;
                 character.spellcasting.slots.insert(
@@ -901,8 +942,56 @@ fn apply_effects(
                     character.spellcasting.known_spells.push(spell.clone());
                 }
             }
+            AtomicEffect::GrantItem(item) => apply_item_grant(character, source, item, catalog)?,
         }
     }
+    Ok(())
+}
+
+fn apply_free_spell_cast_grant(
+    character: &mut CharacterAggregate,
+    resource: &ContentId,
+    cast_level: u8,
+    catalog: &RulesetCatalog,
+) -> Result<(), CharacterError> {
+    if cast_level == 0 {
+        return Err(CharacterError::MissingRuleReference(resource.clone()));
+    }
+    let definition = catalog
+        .resources
+        .iter()
+        .find(|definition| definition.id == *resource)
+        .ok_or_else(|| CharacterError::MissingRuleReference(resource.clone()))?;
+    let maximum = evaluate_formula(&definition.maximum, character, catalog)?;
+    character.resources.insert(
+        resource.clone(),
+        CharacterResource {
+            current: maximum,
+            maximum,
+        },
+    );
+    Ok(())
+}
+
+fn apply_item_grant(
+    character: &mut CharacterAggregate,
+    source: &ContentId,
+    item: &ContentId,
+    catalog: &RulesetCatalog,
+) -> Result<(), CharacterError> {
+    if !catalog
+        .items
+        .iter()
+        .any(|definition| &definition.id == item)
+    {
+        return Err(CharacterError::MissingRuleReference(item.clone()));
+    }
+    character.inventory.push(item.clone());
+    character
+        .provenance
+        .entry(format!("inventory.{item}"))
+        .or_default()
+        .push(source.clone());
     Ok(())
 }
 
@@ -940,7 +1029,8 @@ pub fn derive_character(
     }
 
     for ability in &catalog.abilities {
-        let value = ability_modifier_value(character, &ability.id);
+        let value = ability_modifier_value(character, &ability.id)
+            + evaluate_modifiers(&ability.id, character, catalog, &mut cache, &mut active)?;
         derived.ability_modifiers.insert(ability.id.clone(), value);
     }
     for skill in &catalog.skills {
@@ -987,6 +1077,63 @@ pub fn derive_character(
     }
     derived.spell_slots = character.spellcasting.slots.clone();
     Ok(derived)
+}
+
+/// Derives character values with modifiers from currently equipped instances.
+///
+/// Equipment modifiers are applied to a temporary source aggregate and never
+/// persisted on the character. Every equipped instance must still exist in
+/// inventory and have a matching item definition.
+///
+/// # Errors
+///
+/// Returns a character derivation error for invalid formulas, missing item
+/// definitions, or equipment references that no longer exist in inventory.
+pub fn derive_character_with_equipment(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    inventory: &Inventory,
+    equipment: &Equipment,
+) -> Result<DerivedCharacter, CharacterError> {
+    let mut equipped_character = character.clone();
+    for instance_id in equipment.equipped_instances() {
+        let Some(instance) = inventory.unique_items().get(&instance_id) else {
+            return Err(CharacterError::EquipmentInstanceMissing(instance_id));
+        };
+        let item = catalog
+            .items
+            .iter()
+            .find(|item| item.id == instance.definition_id)
+            .ok_or_else(|| CharacterError::MissingRuleReference(instance.definition_id.clone()))?;
+        let profile = item.inventory.as_ref();
+        if !profile.is_some_and(|profile| {
+            profile.stack_limit.is_none() && profile.equipment_slot.is_some()
+        }) {
+            return Err(CharacterError::EquipmentDefinitionNotEquippable(
+                instance.definition_id.clone(),
+            ));
+        }
+        if profile.is_some_and(|profile| profile.requires_attunement)
+            && !equipment.attuned_items().contains(&instance_id)
+        {
+            continue;
+        }
+        for (target, modifiers) in &item.modifiers {
+            equipped_character
+                .modifiers
+                .entry(target.clone())
+                .or_default()
+                .extend(modifiers.iter().cloned());
+            let sources = equipped_character
+                .provenance
+                .entry(format!("modifier.{target}"))
+                .or_default();
+            if !sources.contains(&instance.definition_id) {
+                sources.push(instance.definition_id.clone());
+            }
+        }
+    }
+    derive_character(&equipped_character, catalog)
 }
 
 fn evaluate_named(
@@ -1060,6 +1207,35 @@ fn evaluate_formula_inner(
                 .find(|class| &class.class_id == class_id)
                 .map_or(0, |class| class.level),
         )),
+        RuleFormula::ClassHitPoints(class_id) => class_hit_points(character, catalog, class_id),
+        RuleFormula::ClassMagicProgression(class_id, value) => {
+            let Some(class_level) = character
+                .classes
+                .iter()
+                .find(|class| &class.class_id == class_id)
+                .map(|class| class.level)
+            else {
+                return Ok(0);
+            };
+            let profile = catalog
+                .magic_profiles
+                .iter()
+                .find(|profile| &profile.class_id == class_id)
+                .ok_or_else(|| CharacterError::MissingRuleReference(class_id.clone()))?;
+            let progression = profile.progression_at(class_level).ok_or_else(|| {
+                CharacterError::MissingClassMagicProgression {
+                    class_id: class_id.clone(),
+                    level: class_level,
+                }
+            })?;
+            let value = match value {
+                crate::ClassMagicValue::CantripsKnown => progression.cantrips_known,
+                crate::ClassMagicValue::SpellsKnown => progression.spells_known,
+                crate::ClassMagicValue::SorceryPoints => progression.sorcery_points,
+                crate::ClassMagicValue::MetamagicOptions => progression.metamagic_options,
+            };
+            Ok(i32::from(value))
+        }
         RuleFormula::Derived(id) => evaluate_named(id, character, catalog, cache, active),
         RuleFormula::Add(children) => children.iter().try_fold(0_i32, |total, child| {
             total
@@ -1108,6 +1284,53 @@ fn evaluate_modifiers(
             )?)
             .ok_or(CharacterError::FormulaOverflow)
     })
+}
+
+fn class_hit_points(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    class_id: &ContentId,
+) -> Result<i32, CharacterError> {
+    let Some(class) = character
+        .classes
+        .iter()
+        .find(|level| &level.class_id == class_id)
+    else {
+        return Ok(0);
+    };
+    let definition = catalog
+        .classes
+        .iter()
+        .find(|class| &class.id == class_id)
+        .ok_or_else(|| CharacterError::MissingRuleReference(class_id.clone()))?;
+    let ability = definition
+        .hit_point_ability
+        .as_ref()
+        .ok_or_else(|| CharacterError::MissingHitPointProgression(class_id.clone()))?;
+    let modifier = ability_modifier_value(character, ability);
+    let fixed = i32::from(definition.hit_die / 2 + 1);
+    let rolls = character.hit_point_rolls.get(class_id);
+    if rolls.is_some_and(|rolls| {
+        rolls.iter().any(|(level, roll)| {
+            !(2..=class.level).contains(level)
+                || *roll == 0
+                || u16::from(*roll) > definition.hit_die
+        })
+    }) {
+        return Err(CharacterError::InvalidHitPointRoll(class_id.clone()));
+    }
+    Ok((1..=class.level)
+        .map(|level| {
+            let die = if level == 1 {
+                i32::from(definition.hit_die)
+            } else {
+                rolls
+                    .and_then(|rolls| rolls.get(&level))
+                    .map_or(fixed, |roll| i32::from(*roll))
+            };
+            (die + modifier).max(1)
+        })
+        .sum())
 }
 
 fn ability_modifier_value(character: &CharacterAggregate, ability: &ContentId) -> i32 {
@@ -1188,12 +1411,22 @@ mod tests {
     use super::*;
     use crate::{
         AbilityDefinition, AbilityScores, CastingStyle, CharacterChoiceKind,
-        CreationCategoryDefinition, DerivedDefinition, FeatureDefinition, SpellSlotState,
-        SpellcastingState,
+        CreationCategoryDefinition, DerivedDefinition, Equipment, EquipmentSlot, FeatureDefinition,
+        Inventory, InventoryItemRules, InventoryRules, ItemDefinition, ItemKind, ItemQuality,
+        SpellSlotState, SpellcastingState,
     };
 
     fn id(value: &str) -> ContentId {
         ContentId::new(value).expect("test ID should be valid")
+    }
+
+    #[test]
+    fn pre_temporary_slot_spellcasting_payload_defaults_to_no_temporary_slots() {
+        let legacy = r"(casting_ability: None, known_spells: [], prepared_spells: [], slots: {})";
+        let spellcasting: CharacterSpellcasting =
+            ron::from_str(legacy).expect("legacy spellcasting payload should deserialize");
+
+        assert!(spellcasting.temporary_slots.is_empty());
     }
 
     fn legacy_character() -> PlayerCharacter {
@@ -1263,6 +1496,7 @@ mod tests {
             id: id("class.first"),
             title: "First".to_owned(),
             hit_die: 8,
+            hit_point_ability: None,
             prerequisites: Vec::new(),
             multiclass_prerequisites: Vec::new(),
         };
@@ -1270,6 +1504,7 @@ mod tests {
             id: id("class.second"),
             title: "Second".to_owned(),
             hit_die: 6,
+            hit_point_ability: None,
             prerequisites: Vec::new(),
             multiclass_prerequisites: Vec::new(),
         };
@@ -1277,6 +1512,7 @@ mod tests {
             multiclass: false,
             maximum_level: 20,
             maximum_spell_level: 9,
+            attunement_limit: None,
         };
 
         aggregate
@@ -1299,6 +1535,7 @@ mod tests {
             id: id("class.scholar"),
             title: "Scholar".to_owned(),
             hit_die: 6,
+            hit_point_ability: None,
             prerequisites: Vec::new(),
             multiclass_prerequisites: vec![RulePredicate::MinimumAbility {
                 ability: id("core.ability.intelligence"),
@@ -1314,6 +1551,7 @@ mod tests {
             multiclass: true,
             maximum_level: 20,
             maximum_spell_level: 9,
+            attunement_limit: None,
         };
 
         let error = aggregate
@@ -1358,9 +1596,12 @@ mod tests {
                     target: id("core.derived.armor_class"),
                     value: RuleFormula::Constant(2),
                 },
+                AtomicEffect::GrantItem(id("item.study-book")),
+                AtomicEffect::GrantItem(id("item.study-book")),
             ],
             features: vec![id("feature.training")],
             values: BTreeMap::new(),
+            metamagic: None,
         };
         let catalog = RulesetCatalog {
             abilities: vec![
@@ -1389,6 +1630,16 @@ mod tests {
                     id: id("skill.arcana"),
                 }],
             }],
+            items: vec![ItemDefinition {
+                id: id("item.study-book"),
+                title: "Study Book".to_owned(),
+                kind: ItemKind::Equipment,
+                description: "A book carried for study.".to_owned(),
+                tags: std::collections::BTreeSet::new(),
+                modifiers: BTreeMap::new(),
+                use_effects: std::collections::BTreeMap::new(),
+                inventory: None,
+            }],
             ..RulesetCatalog::default()
         };
 
@@ -1399,12 +1650,136 @@ mod tests {
         assert_eq!(derived.values[&id("core.derived.armor_class")], 14);
         assert!(aggregate.has_feature(&id("feature.training")));
         assert_eq!(
+            aggregate.inventory,
+            vec![id("item.study-book"), id("item.study-book")]
+        );
+        assert_eq!(
+            aggregate.provenance["inventory.item.study-book"],
+            vec![id("option.arcane"), id("option.arcane")]
+        );
+        assert_eq!(
             aggregate.provenance["modifier.core.derived.armor_class"],
             vec![id("option.arcane")]
         );
         assert_eq!(
             derived.provenance[&id("core.derived.armor_class")],
             vec![id("option.arcane")]
+        );
+    }
+
+    #[test]
+    fn equipment_modifiers_should_be_recalculated_from_equipped_items() {
+        let item_id = id("item.protective-wand");
+        let mut modifiers = BTreeMap::new();
+        modifiers.insert(
+            id("core.derived.armor_class"),
+            vec![RuleFormula::Constant(2)],
+        );
+        let item_profile = InventoryItemRules {
+            slot_cost: 1,
+            stack_limit: None,
+            quest_item: false,
+            equipment_slot: Some(EquipmentSlot::Wand),
+            equipment_requirements: Vec::new(),
+            requires_attunement: true,
+            attunement_requirements: Vec::new(),
+            incompatible_equipment_tags: std::collections::BTreeSet::new(),
+        };
+        let catalog = RulesetCatalog {
+            items: vec![ItemDefinition {
+                id: item_id.clone(),
+                title: "Protective Wand".to_owned(),
+                kind: ItemKind::Equipment,
+                description: String::new(),
+                tags: std::collections::BTreeSet::new(),
+                modifiers,
+                use_effects: std::collections::BTreeMap::new(),
+                inventory: Some(item_profile.clone()),
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+        character.abilities.insert(id("core.ability.dexterity"), 14);
+        let base = derive_character(&character, &catalog).expect("base values derive");
+        assert_eq!(base.values[&id("core.derived.armor_class")], 12);
+
+        let mut inventory_rules = InventoryRules::with_attunement_limit(Some(1))
+            .expect("positive attunement limit is valid");
+        inventory_rules
+            .insert(item_id.clone(), item_profile)
+            .expect("wand rules are valid");
+        let mut inventory = Inventory::new(2);
+        let instance = inventory
+            .add_unique_item(
+                item_id.clone(),
+                None,
+                ItemQuality::Standard,
+                None,
+                &inventory_rules,
+            )
+            .expect("wand fits");
+        let mut equipment = Equipment::default();
+        assert_eq!(
+            equipment.equip(&inventory, instance, &inventory_rules),
+            Err(crate::InventoryError::ItemRequiresAttunement(instance))
+        );
+        equipment
+            .attune(&inventory, instance, &inventory_rules, None)
+            .expect("wand can be attuned");
+        equipment
+            .equip(&inventory, instance, &inventory_rules)
+            .expect("wand equips");
+
+        let equipped =
+            derive_character_with_equipment(&character, &catalog, &inventory, &equipment)
+                .expect("equipment modifiers derive");
+        assert_eq!(equipped.values[&id("core.derived.armor_class")], 14);
+        assert_eq!(
+            equipped.provenance[&id("core.derived.armor_class")],
+            vec![item_id]
+        );
+
+        equipment
+            .unattune(instance)
+            .expect("attunement can end while the item is equipped");
+        let inactive =
+            derive_character_with_equipment(&character, &catalog, &inventory, &equipment)
+                .expect("unattuned item modifiers are inactive");
+        assert_eq!(inactive.values[&id("core.derived.armor_class")], 12);
+
+        equipment.unequip(instance).expect("wand unequips");
+        let unequipped =
+            derive_character_with_equipment(&character, &catalog, &inventory, &equipment)
+                .expect("unequipped values derive");
+        assert_eq!(unequipped.values[&id("core.derived.armor_class")], 12);
+    }
+
+    #[test]
+    fn granting_a_missing_item_should_leave_the_aggregate_unchanged() {
+        let mut aggregate = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+        aggregate.identity.name = "Unaffected Character".to_owned();
+        let original = aggregate.clone();
+        let missing_item = id("item.missing");
+        let option = CharacterOptionDefinition {
+            id: id("option.missing-item"),
+            category: id("category.equipment"),
+            title: "Broken Pack Option".to_owned(),
+            description: String::new(),
+            details: Vec::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantItem(missing_item.clone())],
+            features: Vec::new(),
+            values: BTreeMap::new(),
+            metamagic: None,
+        };
+
+        let error = apply_option(&mut aggregate, &option, &RulesetCatalog::default())
+            .expect_err("an undefined item should be rejected");
+
+        assert_eq!(error, CharacterError::MissingRuleReference(missing_item));
+        assert_eq!(
+            aggregate, original,
+            "rejection must not mutate the character"
         );
     }
 
@@ -1454,11 +1829,13 @@ mod tests {
                 effects: Vec::new(),
                 features: Vec::new(),
                 values: BTreeMap::new(),
+                metamagic: None,
             }],
             classes: vec![ClassDefinition {
                 id: class_id.clone(),
                 title: "Scholar".to_owned(),
                 hit_die: 6,
+                hit_point_ability: None,
                 prerequisites: Vec::new(),
                 multiclass_prerequisites: Vec::new(),
             }],
@@ -1479,6 +1856,7 @@ mod tests {
                 multiclass: true,
                 maximum_level: 20,
                 maximum_spell_level: 9,
+                attunement_limit: None,
             },
         )
         .expect("configured creation should build");

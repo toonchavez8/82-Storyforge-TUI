@@ -51,5 +51,13 @@ under `legacy.*` categories with provenance.
 - [ ] Complete the redistributable 2024 SRD profile.
 - [x] Add the Academy level-1 Wands & Wizards creation sequence, typed option
   details, class-filtered skill choices, starter magic, and spell-slot effects.
-- [ ] Complete the Wands & Wizards profile.
-- [ ] Add end-to-end creation and sheet fixtures for all profiles.
+- [x] Add two-choice, Casting Style-filtered skill selections to the standalone
+  Wands & Wizards catalog; remove the former hard-coded extra skill grants.
+- [ ] Complete the Wands & Wizards profile, including full class and school
+  progression, spell data, and remaining ruleset adapters. Numeric Casting
+  Style magic tables now cover all 20 levels in both W&W packs; school-feature
+  progression, complete spell records, and other class details remain open.
+- [x] Add and verify the Academy Wands & Wizards House/Casting Style/Student's
+  Pack end-to-end creation and sheet fixture (36 combinations).
+- [ ] Add end-to-end creation and sheet fixtures for the 2014 and 2024 SRD
+  profiles after their baseline adapters are complete.

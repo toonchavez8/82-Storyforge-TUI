@@ -1,0 +1,32 @@
+(
+    recipes: [
+        (
+            id: "academy.recipe.mending-tonic",
+            ingredients: [
+                (item: "academy.item.common-herb", quantity: 1),
+                (item: "academy.item.clean-water", quantity: 1),
+            ],
+            flawed: [
+                (definition: "academy.item.mending-tonic", charges: None, quality: Flawed, custom_name: None),
+            ],
+            standard: [
+                (definition: "academy.item.mending-tonic", charges: None, quality: Standard, custom_name: None),
+            ],
+            exceptional: [
+                (definition: "academy.item.mending-tonic", charges: None, quality: Exceptional, custom_name: None),
+                (definition: "academy.item.mending-tonic", charges: None, quality: Exceptional, custom_name: None),
+            ],
+            check: Some((
+                ability: Wisdom,
+                skill: Some("ww.skill.potion_making"),
+                dc: 11,
+                exceptional_margin: 5,
+                mode: Normal,
+                modifier: 0,
+            )),
+            duration_minutes: 30,
+            required_location: None,
+            required_tool: Some("academy.item.brewing-kit"),
+        ),
+    ],
+)

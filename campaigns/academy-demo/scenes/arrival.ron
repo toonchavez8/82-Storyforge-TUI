@@ -49,6 +49,14 @@
             label: "Take the service stair toward the practice ring.",
             target: Some("academy.scene.route-found"),
         ),
+        (
+            id: "copy-mending-tonic-recipe",
+            label: "Ask Iren for a copy of the Mending Tonic recipe.",
+            target: Some("academy.scene.route-found"),
+            effects: [
+                LearnRecipe(recipe: "academy.recipe.mending-tonic"),
+            ],
+        ),
     ],
     terminal: false,
 )

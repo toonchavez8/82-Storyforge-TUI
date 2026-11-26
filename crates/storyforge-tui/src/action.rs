@@ -32,6 +32,42 @@ pub enum UiAction {
     /// Open or close the dice tray overlay.
     ToggleDiceTray,
 
+    /// Open the known-recipe crafting screen.
+    OpenCrafting,
+
+    /// Open the full inventory and starting-kit screen.
+    OpenInventory,
+
+    /// Open the runtime shop screen.
+    OpenShop,
+
+    /// Open the known and prepared spell list.
+    OpenSpellbook,
+
+    /// Begin casting the selected known spell from the spellbook.
+    CastSpell,
+
+    /// Open Metamagic choices for the staged spellbook cast.
+    OpenMetamagicSelection,
+
+    /// Cycle the staged spell cast's Fierce Spell level increase.
+    CycleFierceSpellIncrease,
+
+    /// Open Flexible Casting conversions in the spellbook.
+    FlexibleCasting,
+
+    /// Open the class level-up selection screen.
+    OpenLevelUp,
+
+    /// Move between modes on the active shop or level-up screen.
+    CycleSelectionMode,
+
+    /// Remove a staged choice from the active selection workflow.
+    RemoveSelection,
+
+    /// End attunement for the selected runtime item.
+    UnattuneSelectedItem,
+
     /// Switch to the next color theme.
     NextTheme,
 
@@ -44,6 +80,8 @@ pub enum UiAction {
     AdvanceJourney,
     /// Rest at the current location.
     Rest,
+    /// Take a one-hour short rest at the current location.
+    ShortRest,
     OpenHelp,
     Quit,
     None,
@@ -73,6 +111,26 @@ impl From<KeyEvent> for UiAction {
             // i key toggles inventory normally and the creation details drawer during setup.
             KeyCode::Char('i') => Self::ToggleInventory,
 
+            // b opens recipe preview and confirmation.
+            KeyCode::Char('b') => Self::OpenCrafting,
+
+            // Shift+i opens the full inventory screen; lowercase i keeps the compact sidebar.
+            KeyCode::Char('I') => Self::OpenInventory,
+
+            // Shift+s opens runtime commerce; Tab changes the active selection mode.
+            KeyCode::Char('S') => Self::OpenShop,
+            KeyCode::Char('p') => Self::OpenSpellbook,
+            KeyCode::Char('z') => Self::CastSpell,
+            KeyCode::Char('f') => Self::FlexibleCasting,
+            KeyCode::Char('g') => Self::OpenMetamagicSelection,
+            KeyCode::Char('h') => Self::CycleFierceSpellIncrease,
+            KeyCode::Char('u') => Self::OpenLevelUp,
+            KeyCode::Tab => Self::CycleSelectionMode,
+            KeyCode::Backspace => Self::RemoveSelection,
+
+            // x ends attunement for the selected item on the inventory screen.
+            KeyCode::Char('x') => Self::UnattuneSelectedItem,
+
             // v keeps the dice tray discoverable without colliding with movement keys.
             KeyCode::Char('v') => Self::ToggleDiceTray,
 
@@ -86,6 +144,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('m') => Self::OpenMap,
             KeyCode::Char('n') => Self::AdvanceJourney,
             KeyCode::Char('r') => Self::Rest,
+            KeyCode::Char('R') => Self::ShortRest,
             KeyCode::Char('?') => Self::OpenHelp,
             KeyCode::Char('q') => Self::Quit,
             _ => Self::None,
@@ -126,6 +185,13 @@ mod tests {
     }
 
     #[test]
+    fn uppercase_r_should_map_to_short_rest() {
+        let short_rest = KeyEvent::new(KeyCode::Char('R'), KeyModifiers::SHIFT);
+
+        assert_eq!(UiAction::from(short_rest), UiAction::ShortRest);
+    }
+
+    #[test]
     fn j_and_k_should_move_focus() {
         let next = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
         let previous = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE);
@@ -139,6 +205,89 @@ mod tests {
         let key = KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE);
 
         assert_eq!(UiAction::from(key), UiAction::ToggleInventory);
+    }
+
+    #[test]
+    fn b_should_open_crafting() {
+        let key = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenCrafting);
+    }
+
+    #[test]
+    fn uppercase_i_should_open_the_inventory_screen() {
+        let key = KeyEvent::new(KeyCode::Char('I'), KeyModifiers::SHIFT);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenInventory);
+    }
+
+    #[test]
+    fn uppercase_s_should_open_the_shop_screen() {
+        let key = KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenShop);
+    }
+
+    #[test]
+    fn p_should_open_the_spellbook() {
+        let key = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenSpellbook);
+    }
+
+    #[test]
+    fn z_should_start_spell_casting() {
+        let key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::CastSpell);
+    }
+
+    #[test]
+    fn f_should_open_flexible_casting() {
+        let key = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::FlexibleCasting);
+    }
+
+    #[test]
+    fn g_should_open_cast_metamagic_selection() {
+        let key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenMetamagicSelection);
+    }
+
+    #[test]
+    fn h_should_cycle_fierce_spell_increase() {
+        let key = KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE);
+        assert_eq!(UiAction::from(key), UiAction::CycleFierceSpellIncrease);
+    }
+
+    #[test]
+    fn tab_should_cycle_the_active_selection_mode() {
+        let key = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::CycleSelectionMode);
+    }
+
+    #[test]
+    fn u_should_open_level_up() {
+        let key = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::OpenLevelUp);
+    }
+
+    #[test]
+    fn backspace_should_remove_a_staged_selection() {
+        let key = KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::RemoveSelection);
+    }
+
+    #[test]
+    fn x_should_unattune_the_selected_inventory_item() {
+        let key = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::UnattuneSelectedItem);
     }
 
     #[test]

@@ -1,9 +1,62 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AbilityCheckDefinition, CharacterAggregate, CombatAction, DiceRollRequest, DuelSetup,
-    JourneySetup, PlayerCharacter, SceneCondition, SceneEffect, WorldState,
+    AbilityCheckDefinition, CharacterAggregate, CombatAction, ContentId, DiceRollRequest,
+    DuelSetup, ItemCommand, JourneySetup, MagicCommand, PlayerCharacter, QuestSchoolCommand,
+    SceneCondition, SceneEffect, WorldState,
 };
+
+/// One Sorcery Point conversion offered by a class's Flexible Casting feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FlexibleCastingAction {
+    /// Spend the configured Sorcery Point cost to create a temporary slot.
+    CreateSlot {
+        /// Level of the slot to create.
+        slot_level: u8,
+    },
+    /// Expend a slot to gain Sorcery Points equal to its level.
+    ConvertSlot {
+        /// Level of the slot to expend.
+        slot_level: u8,
+    },
+}
+
+/// One known leveled spell exchanged during a class level-up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LevelUpSpellReplacement {
+    /// Previously known spell to remove.
+    pub previous: ContentId,
+    /// Newly learned spell to add in its place.
+    pub replacement: ContentId,
+}
+
+/// Choices made as part of one atomic class level-up command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LevelUpSelection {
+    /// The single class whose next progression row is being applied.
+    pub class_id: ContentId,
+    /// Roll the class hit die instead of using the fixed hit point gain.
+    #[serde(default)]
+    pub roll_hit_points: bool,
+    /// New cantrips required by the next class progression row.
+    pub new_cantrips: Vec<ContentId>,
+    /// New leveled spells required by the next class progression row.
+    pub new_spells: Vec<ContentId>,
+    /// Optional spell exchanges allowed by the class profile and progression row.
+    pub replacements: Vec<LevelUpSpellReplacement>,
+    /// Newly learned Metamagic options required by the next progression row.
+    ///
+    /// This defaults empty so level-up events saved before Metamagic selection
+    /// was added remain readable.
+    #[serde(default)]
+    pub new_metamagic: Vec<ContentId>,
+    /// Options selected from class progression choice grants.
+    ///
+    /// Older level-up events did not carry feature choices, so this defaults
+    /// to an empty map when loading those payloads.
+    #[serde(default)]
+    pub new_feature_choices: std::collections::BTreeMap<ContentId, Vec<ContentId>>,
+}
 
 /// A player action that requests the game state to change.
 ///
@@ -90,6 +143,115 @@ pub enum GameCommand {
 
     /// Rests for one in-game night at a location that permits rest.
     Rest,
+
+    /// Rests for one hour and recovers resources configured for a short rest.
+    ShortRest,
+
+    /// Changes the stack inventory using rules supplied by the loaded pack.
+    Item(Box<ItemCommand>),
+
+    /// Changes spellcasting state using the active profile's magic rules.
+    Magic(Box<MagicCommand>),
+
+    /// Uses the active class's Flexible Casting feature.
+    FlexibleCasting {
+        /// Slot creation or conversion action.
+        action: FlexibleCastingAction,
+    },
+
+    /// Casts a known spell at a character or active duel opponent.
+    ///
+    /// The ruleset still controls spell access and slot use. The target is
+    /// resolved only by the active exploration or duel context.
+    CastSpellAtTarget {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Selected slot level, or `None` for a cantrip.
+        slot_level: Option<u8>,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Character or opponent affected by the spell.
+        target: crate::CombatTarget,
+    },
+
+    /// Casts a selected feature-granted spell at a target without spending a slot.
+    CastFreeSpellAtTarget {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Resource granted by the selected spell option.
+        resource: ContentId,
+        /// Slot level used to resolve the free cast.
+        cast_level: u8,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Character or opponent affected by the spell.
+        target: crate::CombatTarget,
+    },
+
+    /// Casts a spell at a target while applying learned Metamagic options.
+    CastSpellAtTargetWithMetamagic {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Selected slot level, or `None` for a cantrip.
+        slot_level: Option<u8>,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Character or opponent affected by the spell.
+        target: crate::CombatTarget,
+        /// Learned Metamagic options applied to the spell.
+        metamagic_options: Vec<ContentId>,
+    },
+
+    /// Casts a feature-granted spell at a target with Metamagic and no slot.
+    CastFreeSpellAtTargetWithMetamagic {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Resource granted by the selected spell option.
+        resource: ContentId,
+        /// Slot level used to resolve the free cast.
+        cast_level: u8,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Character or opponent affected by the spell.
+        target: crate::CombatTarget,
+        /// Learned Metamagic options applied to the spell.
+        metamagic_options: Vec<ContentId>,
+    },
+
+    /// Cast a targeted spell with a feature-granted level increase and
+    /// optional Metamagic while preserving its selected slot or free cast.
+    CastSpellAtTargetWithAdjustments {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Slot level consumed, or the level of a free cast.
+        slot_level: Option<u8>,
+        /// Free-cast use consumed instead of a slot, when applicable.
+        free_cast_resource: Option<ContentId>,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Character or opponent affected by the spell.
+        target: crate::CombatTarget,
+        /// Learned Metamagic options applied to the spell.
+        metamagic_options: Vec<ContentId>,
+        /// Effective spell-level increase granted by Fierce Spell.
+        fierce_spell_level_increase: u8,
+    },
+
+    /// Advances the character by one class level and resolves its spell picks.
+    ///
+    /// The engine accepts this command only when the active class has complete
+    /// current and next progression rows. Learning choices are validated and
+    /// applied atomically with the class-level increase.
+    LevelUp(Box<LevelUpSelection>),
+
+    /// Attempts a learned recipe using its configured check and time cost.
+    CraftRecipe {
+        /// Known recipe to complete.
+        recipe: ContentId,
+    },
+
+    /// Advances campaign quest progress using loaded quest definitions.
+    QuestSchool(Box<QuestSchoolCommand>),
 }
 
 /// Content-independent scene choice data passed to the game engine.
@@ -97,6 +259,9 @@ pub enum GameCommand {
 pub struct SceneChoiceSelection {
     /// Stable choice identifier.
     pub choice_id: String,
+    /// Whether content hides this choice from the player.
+    #[serde(default)]
+    pub hidden: bool,
     /// Whether the content currently marks this choice as unavailable.
     pub disabled: bool,
     /// Optional condition required before this choice may resolve.
@@ -109,4 +274,31 @@ pub struct SceneChoiceSelection {
     pub effects: Vec<SceneEffect>,
     /// Optional visible ability check.
     pub check: Option<AbilityCheckDefinition>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LevelUpSelection, SceneChoiceSelection};
+
+    #[test]
+    fn old_scene_choice_payload_defaults_hidden_to_false() {
+        let previous = r#"(choice_id: "ask_gate", disabled: false, condition: None, combat: None, target: None, effects: [], check: None)"#;
+
+        let selection: SceneChoiceSelection =
+            ron::from_str(previous).expect("older scene choice payload should decode");
+
+        assert!(!selection.hidden);
+    }
+
+    #[test]
+    fn old_level_up_selection_defaults_new_choice_fields() {
+        let old_event_selection = r#"(class_id: "ww.casting.willpower", new_cantrips: [], new_spells: [], replacements: [])"#;
+
+        let selection: LevelUpSelection =
+            ron::from_str(old_event_selection).expect("older level-up payload should decode");
+
+        assert!(selection.new_metamagic.is_empty());
+        assert!(selection.new_feature_choices.is_empty());
+        assert!(!selection.roll_hit_points);
+    }
 }

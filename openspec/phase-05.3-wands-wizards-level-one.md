@@ -1,6 +1,7 @@
 # Phase 5.3: Wands & Wizards level-one creation
 
-Status: implementation slice complete; full ruleset adapter remains active.
+Status: level-one creation and numeric class magic progression are implemented
+and verified; the full ruleset adapter remains active.
 
 ## Intent
 
@@ -22,25 +23,53 @@ dependency.
 ## Accepted decisions
 
 - House maps to the shared `Species`/ancestry slot used by the generic model.
-- Blood is a separate `Heritage` selection and is never folded into House.
+- Blood is a separate `Heritage` selection and is never folded into House. The
+  supplied W&W PDF does not give Blood its own character-creation mechanic, so
+  the current choice records family history without adding invented modifiers.
 - Casting Style maps to the generic `Class` slot.
 - School of Magic maps to the generic `Subclass` slot.
 - Wand, Background, Starting Equipment, Familiar, Feat, Skills, and Starting
   Magic are separate categories.
-- `History of Magic` is the canonical skill label. `Magical Theory` remains an
-  import alias only.
+- `History of Magic` is the canonical skill label. The ruleset pack does not
+  retain the source label `Magical Theory` as a display name or import alias.
 - Herbology uses Intelligence. Potion-making uses Wisdom.
 - Saving throws and named skills use separate proficiency domains.
 - Class-valid skill choices are represented as option prerequisites, not TUI
   conditionals.
-- Starter magic is represented by typed spell options and declarative
-  `LearnSpell` effects. Later spell preparation and replacement belongs to the
-  long-rest spell menu.
+- Willpower and Technique choose one of their School of Magic's two level-one
+  features. Intellect chooses a School at level one and receives both of its
+  features at level 3. Auror Training and Natural Remedies also ask for their
+  source-defined skill choices during creation.
+- Level-one spells are chosen from ruleset-defined options with declarative
+  `LearnSpell` effects. The Academy offers the source's exact class counts:
+  Willpower chooses four cantrips and three spells, Technique chooses four and
+  four, and Intellect chooses six and six. These remain known spells; the W&W
+  profile does not prepare spells during a long rest.
 - Source descriptions that need tables or callouts use typed detail blocks,
   not delimiter parsing in the renderer.
 - Completed characters retain the generic aggregate as authoritative source
   state. The legacy `PlayerCharacter` remains a compatibility projection while
   gameplay migration finishes.
+- Creation-time grants continue to serialize as
+  `CharacterAggregate.inventory: Vec<ContentId>`; repeated IDs represent
+  multiple copies and older option IDs render through the sheet's option-title
+  fallback. Phase 6 adds a separate runtime `GameState.inventory` for stacks
+  and unique instances, plus `GameState.equipment`.
+- The equipment increment advanced the Academy campaign to `0.1.2` and its
+  W&W ruleset to `1.4-storyforge.3`; the standalone W&W pack reached
+  `1.4-storyforge.4` for its skill and School of Magic data. The spell-choice
+  increment advanced the Academy campaign to `0.1.3` and both W&W rule packs
+  to `1.4-storyforge.5`. The final-step spell-order change advances the Academy
+  campaign to `0.1.4` and its embedded W&W ruleset to `1.4-storyforge.6`; the
+  standalone W&W pack stays at `1.4-storyforge.5`. Campaign-pack and ruleset
+  schema versions stay unchanged. Save schema 3 adds runtime
+  inventory and equipment to `GameState`; schema-2 saves migrate with empty
+  defaults when their campaign and ruleset fingerprints match. Content changes
+  remain gated by fingerprints: a schema-2 save with different content
+  fingerprints is rejected in place and reported without archiving or rewriting
+  the primary save or backup. No automatic migration applies to content
+  changes. The ignored Academy save in this workspace still carries version
+  `.1` and remains unavailable under the new fingerprints.
 
 ## Academy creation order
 
@@ -49,20 +78,58 @@ The campaign-owned ruleset currently declares this order:
 1. House
 2. Casting Style
 3. School of Magic
-4. Background
-5. Wand
-6. Starting Equipment
-7. Familiar
-8. Blood
-9. House Feat
-10. Wizarding Skills
-11. Starting Magic
-12. Identity
-13. Ability Scores
-14. Review
+4. School Feature (Willpower and Technique only)
+5. Auror Training Skills when Auror Training is selected
+6. Natural Remedies Skill when Natural Remedies is selected
+7. Background
+8. Wand
+9. Starting Equipment
+10. Familiar
+11. Blood
+12. House Feat
+13. Wizarding Skills
+14. Identity
+15. Ability Scores
+16. Ability Adjustments
+17. Willpower Cantrips (Willpower only)
+18. Willpower Spells Known (Willpower only)
+19. Technique Cantrips (Technique only)
+20. Technique Spells Known (Technique only)
+21. Intellect Cantrips (Intellect only)
+22. Intellect Spells Known (Intellect only)
+23. Review
+
+The starting spell choices are the last creation choices. They follow the wand,
+identity, ability scores, and House adjustments, then lead straight to Review.
+Keep them in character creation: the W&W level-one tables give each Casting
+Style its starting cantrip and known-spell counts. Each spell step is hidden and
+rejected until both its Casting Style and a Wand are selected. Later spell
+replacement is a level-up choice, not long-rest preparation. The order test
+checks the wand, identity, abilities, adjustments, explicit Wand gating,
+contiguous spell steps, and immediate Review.
+School of Magic spells are separate: the rules grant each when the character
+gains a spell slot of its listed level. They are not manual creation or level-up
+choices.
 
 The order is data. Adding or removing a step must not require a Rust enum
 variant or a new TUI branch.
+
+The standalone and Academy catalogs now define all 40 cantrips and 28
+first-level spells in the shared list on PDF page 65. The Academy offers 40
+cantrip and 29 first-level options to each Casting Style, with class and
+school prerequisites checked by content tests. Calvorio remains available
+because its page 71 entry calls it a first-level Jinx, though page 65 omits it
+from the shared index. Anapneo is restricted to characters who chose Healing.
+The three confirmed second-level records, Engorgio, Expelliarmus, and
+Stupefy, are Charms; Incendio is a first-level Transfiguration spell and
+Locomotor a first-level Charm. The complete spell text, higher-level spell
+options, school-granted learning rules, and level-up flow remain open.
+
+Numeric casting progression for Willpower, Technique, and Intellect covers
+levels 1–20 in both packs. The tables include proficiency bonus, cantrips and
+spells known, slot maxima, Sorcery Points, Metamagic choices, and two
+known-spell replacements on level-up. The W&W PDF's slot table is on page 10;
+the class tables are on pages 12, 14, and 16.
 
 ## Runtime model
 
@@ -71,11 +138,14 @@ variant or a new TUI branch.
 - `Category(category-id)` for a ruleset category.
 - `Identity` for name and pronouns.
 - `AbilityScores` for the existing deterministic roll/point-buy editor.
+- `AbilityAdjustments` for assigning flexible increases granted by selected
+  ruleset options or features.
 - `Review` for final validation and confirmation.
 
-`CharacterDraft.selections` stores selected option IDs by category. The
-configured reducer validates category ownership, count limits, option
-prerequisites, and no-op removals before emitting serializable events.
+`CharacterDraft.selections` stores selected option IDs by category. Each step
+may declare prerequisites. The configured reducer skips inactive steps,
+validates category ownership, count limits, and option prerequisites, and
+removes dependent selections when an earlier choice changes.
 
 `CharacterOptionDefinition.details` stores prose, callouts, and rectangular
 tables. The TUI renders these blocks in the existing creation details drawer.
@@ -87,22 +157,39 @@ Implemented:
 - Ordered configured creation steps.
 - Campaign-owned Academy ruleset content.
 - Category selection and multi-select support.
-- Option prerequisite filtering and reducer validation.
+- Option and step prerequisite filtering, reducer validation, and stale-choice
+  cleanup.
 - Generic aggregate construction from configured selections.
-- Level-one starter magic and spell-slot effects.
+- Ruleset-driven, Casting Style-filtered choices for the class-specific
+  cantrip and leveled-spell counts, with typed `LearnSpell` effects.
 - Typed option details and strict table validation.
 - HP rendering through Ratatui `LineGauge` with thick symbols and themed
   filled/unfilled styles.
+- Level-one class rules follow the supplied class tables: Willpower uses d10,
+  Charisma, 4 cantrips, 3 known spells, 2 first-level slots, and Armor Class
+  13 + Dexterity; Technique uses d6, Wisdom, 4 cantrips, 4 known spells, and
+  2 first-level slots; Intellect uses d8, Intelligence, 6 cantrips, 6 known
+  spells, and 2 first-level slots. All three start with zero sorcery points.
+  Intellect's Ritual Casting is displayed as a class feature; ritual spell
+  resolution still belongs to the later magic phase.
+- Typed item definitions, `GrantItem` effects, and a generic Equipment panel
+  that resolves item names and groups repeated IDs. Student's Pack contents
+  are modeled as campaign data. Strict catalog checks, focused tests, and a
+  manual create/save/resume playtest pass.
+- Level-one school feature selection for all six Schools of Magic. Willpower
+  and Technique choose one feature; Intellect's conditional step is skipped.
+  Auror Training grants two class skill choices; Natural Remedies grants one.
+  Curse-Breaking and Fortune Teller add their source-defined kits and tool
+  proficiencies.
 
 Still open:
 
-- Complete progression features and level tables.
+- Resolve school-feature effects in spell, initiative, check, and saving-throw
+  systems and add the remaining class and School of Magic level tables.
 - Full spell text and all spell references from the source.
-- Equipment as typed inventory definitions rather than descriptive values.
-- Explicit blood effects once the source rules are finalized.
-- Long-rest spell preparation, replacement, and attack selection UI.
-- End-to-end fixtures that create one character for every House and Casting
-  Style, then save and resume it.
+- Generic long-rest spell preparation and selection for rulesets that grant
+  those actions. The W&W profile uses known spells and has no rest-time
+  preparation step.
 
 ## Verification requirements
 
@@ -123,6 +210,14 @@ Manual TUI checks:
 - Start a new Academy campaign and confirm the declared step order.
 - Verify a skill option from another Casting Style is hidden and rejected if
   submitted directly.
+- Verify Willpower and Technique get a School Feature step, Intellect skips it,
+  and changing the Casting Style removes now-invalid school-feature choices.
+- Verify each Casting Style sees only its own cantrip and spell steps, can
+  choose the source-defined number of entries, and loses those picks when the
+  Casting Style changes.
+- Choose Jinxes/Auror Training and Healing/Natural Remedies to verify their
+  conditional skill-choice steps appear; switch away and verify stale choices
+  are removed.
 - Open `i` on House, Casting Style, and Wand options and verify the detail
   blocks remain readable.
 - Confirm a selected House changes the palette without changing the ruleset

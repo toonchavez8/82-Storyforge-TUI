@@ -250,7 +250,7 @@ mod tests {
             character.abilities.insert(ability.id.clone(), 10);
         }
 
-        assert!(validate_character(&character, &ruleset).is_empty());
+        assert_eq!(validate_character(&character, &ruleset), Vec::new());
     }
 
     #[test]

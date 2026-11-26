@@ -27,3 +27,5 @@ cross-cutting runtime decisions used by completed and active phases.
 ## Active tasklists
 
 - [Phase 5.2: ruleset and character platform](tasklists/phase-05.2.md)
+- [Phase 5.3: Wands & Wizards level-one creation](tasklists/phase-05.3.md)
+- [Phase 6: magic, inventory, economy, and crafting](tasklists/phase-06.md)

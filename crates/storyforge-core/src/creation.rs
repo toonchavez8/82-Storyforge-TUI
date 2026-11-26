@@ -1386,6 +1386,9 @@ fn handle_configured_command(
     let Some(step) = catalog.steps.get(creation.configured_step) else {
         return rejected("The active creation step is not in the ruleset catalog.");
     };
+    if !creation_step_is_available(creation, step, catalog.options) {
+        return rejected("This creation step's prerequisites are not satisfied.");
+    }
 
     match command {
         CreationCommand::ChooseConfiguredOption { category, option } => {
@@ -1405,7 +1408,7 @@ fn handle_configured_command(
             if !option_definition
                 .prerequisites
                 .iter()
-                .all(|predicate| creation_predicate_matches(creation, predicate))
+                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
             {
                 return rejected("That option's prerequisites are not satisfied.");
             }
@@ -1436,6 +1439,11 @@ fn handle_configured_command(
                 category: category.clone(),
                 option: option.clone(),
             });
+            events.extend(invalid_option_removal_events(
+                creation,
+                &events,
+                catalog.options,
+            ));
             events
         }
         CreationCommand::ChooseAbilityAdjustment { source, ability } => {
@@ -1503,29 +1511,35 @@ fn handle_configured_command(
             {
                 return rejected("That option is not selected in the active creation step.");
             }
-            vec![CreationEvent::ConfiguredOptionRemoved {
+            let mut events = vec![CreationEvent::ConfiguredOptionRemoved {
                 category: category.clone(),
                 option: option.clone(),
-            }]
+            }];
+            events.extend(invalid_option_removal_events(
+                creation,
+                &events,
+                catalog.options,
+            ));
+            events
         }
         CreationCommand::AdvanceStage => {
             if let Some(reason) = configured_step_problem(creation, step, catalog) {
                 return rejected(reason);
             }
-            let next = creation.configured_step.saturating_add(1);
-            if next >= catalog.steps.len() {
+            let Some(next) = ((creation.configured_step + 1)..catalog.steps.len()).find(|index| {
+                creation_step_is_available(creation, &catalog.steps[*index], catalog.options)
+            }) else {
                 return rejected("Already at the final configured step.");
-            }
+            };
             vec![CreationEvent::ConfiguredStepChanged { index: next }]
         }
         CreationCommand::GoBack => {
-            if creation.configured_step == 0 {
-                rejected("Already at the first configured step.")
-            } else {
-                vec![CreationEvent::ConfiguredStepChanged {
-                    index: creation.configured_step - 1,
-                }]
-            }
+            let Some(previous) = (0..creation.configured_step).rev().find(|index| {
+                creation_step_is_available(creation, &catalog.steps[*index], catalog.options)
+            }) else {
+                return rejected("Already at the first configured step.");
+            };
+            vec![CreationEvent::ConfiguredStepChanged { index: previous }]
         }
         CreationCommand::Confirm | CreationCommand::ConfirmCharacter => {
             if !matches!(step.kind, CreationStepKind::Review) {
@@ -1561,9 +1575,12 @@ fn handle_configured_command(
     }
 }
 
-fn creation_predicate_matches(
+/// Evaluates one ruleset prerequisite against a character-creation draft.
+#[must_use]
+pub fn creation_predicate_matches(
     creation: &CharacterCreationState,
     predicate: &RulePredicate,
+    options: &[CharacterOptionDefinition],
 ) -> bool {
     match predicate {
         RulePredicate::HasOption(option) => creation
@@ -1586,15 +1603,76 @@ fn creation_predicate_matches(
             })
             .is_some_and(|value| i16::from(value) >= *score),
         RulePredicate::MinimumLevel(level) => *level <= 1,
+        RulePredicate::HasFeature(feature) => creation
+            .draft
+            .selections
+            .values()
+            .flatten()
+            .filter_map(|selected| options.iter().find(|option| &option.id == selected))
+            .any(|option| {
+                option.features.contains(feature)
+                    || option.effects.iter().any(|effect| {
+                        matches!(effect, crate::AtomicEffect::GrantFeature(granted) if granted == feature)
+                    })
+            }),
         RulePredicate::All(predicates) => predicates
             .iter()
-            .all(|predicate| creation_predicate_matches(creation, predicate)),
+            .all(|predicate| creation_predicate_matches(creation, predicate, options)),
         RulePredicate::Any(predicates) => predicates
             .iter()
-            .any(|predicate| creation_predicate_matches(creation, predicate)),
-        RulePredicate::Not(predicate) => !creation_predicate_matches(creation, predicate),
-        RulePredicate::HasFeature(_) => false,
+            .any(|predicate| creation_predicate_matches(creation, predicate, options)),
+        RulePredicate::Not(predicate) => {
+            !creation_predicate_matches(creation, predicate, options)
+        }
     }
+}
+
+/// Returns whether a configured creation step applies to the current draft.
+#[must_use]
+pub fn creation_step_is_available(
+    creation: &CharacterCreationState,
+    step: &CreationStepDefinition,
+    options: &[CharacterOptionDefinition],
+) -> bool {
+    step.prerequisites
+        .iter()
+        .all(|predicate| creation_predicate_matches(creation, predicate, options))
+}
+
+fn invalid_option_removal_events(
+    creation: &CharacterCreationState,
+    planned_events: &[CreationEvent],
+    options: &[CharacterOptionDefinition],
+) -> Vec<CreationEvent> {
+    let mut simulated = creation.clone();
+    apply_creation_events(&mut simulated, planned_events);
+    let mut removals = Vec::new();
+
+    loop {
+        let invalid = simulated
+            .draft
+            .selections
+            .iter()
+            .flat_map(|(category, selected)| {
+                selected.iter().filter_map(|selected_id| {
+                    let option = options.iter().find(|option| &option.id == selected_id)?;
+                    (!option.prerequisites.iter().all(|predicate| {
+                        creation_predicate_matches(&simulated, predicate, options)
+                    }))
+                    .then(|| CreationEvent::ConfiguredOptionRemoved {
+                        category: category.clone(),
+                        option: selected_id.clone(),
+                    })
+                })
+            })
+            .collect::<Vec<_>>();
+        if invalid.is_empty() {
+            break;
+        }
+        apply_creation_events(&mut simulated, &invalid);
+        removals.extend(invalid);
+    }
+    removals
 }
 
 fn configured_category<'a>(
@@ -1614,6 +1692,9 @@ fn configured_step_problem(
     step: &CreationStepDefinition,
     catalog: CreationCatalog<'_>,
 ) -> Option<String> {
+    if !creation_step_is_available(creation, step, catalog.options) {
+        return None;
+    }
     match &step.kind {
         CreationStepKind::Category(_) => {
             let category = configured_category(step, catalog.categories)?;
@@ -1675,12 +1756,43 @@ pub fn configured_creation_problems(
     creation: &CharacterCreationState,
     catalog: CreationCatalog<'_>,
 ) -> Vec<CharacterProblem> {
-    catalog
+    let mut problems = catalog
         .steps
         .iter()
+        .filter(|step| creation_step_is_available(creation, step, catalog.options))
         .filter_map(|step| configured_step_problem(creation, step, catalog))
         .map(|message| CharacterProblem::new("configured_step", message))
-        .collect()
+        .collect::<Vec<_>>();
+
+    for (category, selected) in &creation.draft.selections {
+        for selected_id in selected {
+            let Some(option) = catalog
+                .options
+                .iter()
+                .find(|option| &option.id == selected_id && &option.category == category)
+            else {
+                problems.push(CharacterProblem::new(
+                    "configured_option",
+                    format!("A selected option in {category} is no longer available."),
+                ));
+                continue;
+            };
+            if !option
+                .prerequisites
+                .iter()
+                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
+            {
+                problems.push(CharacterProblem::new(
+                    "configured_option",
+                    format!(
+                        "The selected option {} no longer meets its prerequisites.",
+                        option.title
+                    ),
+                ));
+            }
+        }
+    }
+    problems
 }
 
 /// Applies creation events to the state.
@@ -2244,7 +2356,7 @@ mod tests {
         let state = CharacterCreationState::new(0);
         let problems = state.problems();
 
-        assert!(!problems.is_empty());
+        assert_ne!(problems, Vec::new());
     }
 
     #[test]

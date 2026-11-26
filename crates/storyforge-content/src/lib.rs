@@ -11,9 +11,11 @@ pub use character::validate_character;
 pub use error::{ContentError, Diagnostic, Severity};
 pub use loader::{LoadedCampaign, load_campaign};
 pub use model::{
-    CampaignManifest, ChoiceDefinition, CreationCatalog, CreationMarketDefinition,
-    CreationOptionDefinition, CreationShopDefinition, CreationShopKind, LocationDefinition,
-    RouteDefinition, SceneDefinition, WorldDefinition,
+    BuybackDefinition, CampaignManifest, ChoiceDefinition, CreationCatalog,
+    CreationMarketDefinition, CreationOptionDefinition, CreationShopDefinition, CreationShopKind,
+    LocationDefinition, LootCatalog, RecipeCatalog, RouteDefinition, RuntimeShopError,
+    SceneDefinition, ShopCatalog, ShopDefinition, ShopProductDefinition, WorldDefinition,
+    build_crafting_rules, build_shop_states,
 };
 pub use ruleset::{
     LoadedRuleset, RULESET_SCHEMA_VERSION, RulesetFiles, RulesetManifest, load_ruleset,

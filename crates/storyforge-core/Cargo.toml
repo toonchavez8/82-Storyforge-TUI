@@ -12,6 +12,9 @@ rand_chacha = { version = "0.9", features = ["serde"] }
 serde.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+ron = "0.12.2"
+
 [lints]
 workspace = true
 

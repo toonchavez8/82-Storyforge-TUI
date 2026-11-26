@@ -84,6 +84,36 @@ pub enum ContentError {
         source: Box<ron::error::SpannedError>,
     },
 
+    /// A campaign loot catalog contains invalid RON syntax or schema data.
+    #[error("invalid loot catalog `{path}`: {source}")]
+    LootData {
+        /// Loot catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
+    /// A campaign shop catalog contains invalid RON syntax or schema data.
+    #[error("invalid shop catalog `{path}`: {source}")]
+    ShopData {
+        /// Shop catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
+    /// A campaign recipe catalog contains invalid RON syntax or schema data.
+    #[error("invalid recipe catalog `{path}`: {source}")]
+    RecipeData {
+        /// Recipe catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
     /// One or more validation rules failed after the campaign
     /// was successfully loaded.
     #[error("campaign validation failed with {0} error(s)")]

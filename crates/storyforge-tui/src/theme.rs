@@ -53,9 +53,8 @@ impl ThemeId {
 /// their own RGB values. Centralizing the palette makes theming and snapshot
 /// testing straightforward.
 ///
-/// `primary` and `secondary` are reserved for future buttons and highlighted
-/// controls. They are not used anywhere yet, but they live here so no other
-/// file invents a one-off color when that time comes.
+/// `primary` and `secondary` supply emphasized values and panel surfaces in
+/// the character sheet and dice tray.
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
     pub background: Color,
