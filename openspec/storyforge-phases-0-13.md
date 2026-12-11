@@ -1,17 +1,25 @@
 # Storyforge implementation plan
 
-Status: Phase 6 / Guide 13 is active. Earlier phases and remaining 5.2.5/5.3
-data-adapter work stay tracked at their recorded completion states.
-Current content versions are Academy 0.1.125, embedded W&W 1.4-storyforge.137,
-standalone W&W 1.4-storyforge.131, and D&D 2014/2024 SRD 0.1.4. Save schema 11
-remains current. General player and opponent exhaustion now follows profile data
+Status (2026-12-11): Phase 6 / Guide 13 is active, advancing sequentially
+toward Phase 23 / Guide 23 / version `1.23.1`. Earlier phases and remaining
+5.2.5/5.3 data-adapter work stay tracked at their recorded completion states.
+Current content versions are Academy 0.1.127, embedded W&W 1.4-storyforge.139,
+standalone W&W 1.4-storyforge.133, and D&D 2014/2024 SRD 0.1.4. Save schema 11
+remains current. Melofors now records its blinded and deafened effects as
+separate typed conditions in both W&W packs; hearing-dependent checks and
+extra targets from higher slots remain unsupported. General player and opponent
+exhaustion now follows profile data
 through supported checks, attacks, saves, movement, hit points, death, Brackium
 Emendo, and long-rest recovery. The 2014/W&W profiles require tagged food and
 drink to recover a level; the 2024 profile uses its separate per-level penalties.
 The schema-11 compatibility, event replay, and automated ruleset coverage pass.
 Manual 80x24 exhaustion and save/resume review remains open. Phase 6 / Guide 13
 stays active until its remaining manual checks are complete; npm/npx remains
-out of scope.
+out of scope. The current verification run passes 894 workspace tests,
+formatting, locked check, strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024
+validation, and Academy doctor. Doctor fingerprints are ruleset
+`58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76` and
+campaign `b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a`.
 Veela Charm now resolves in the one-opponent duel for a visible, attracted
 Humanoid. The typed action uses a Wisdom save against 8 + proficiency bonus +
 Charisma modifier, grants Advantage to a hostile target, spends one long-rest

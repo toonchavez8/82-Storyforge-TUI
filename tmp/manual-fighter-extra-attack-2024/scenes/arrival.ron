@@ -1,0 +1,9 @@
+(
+    id: "academy.scene.arrival",
+    title: "Fighter Extra Attack Review",
+    body: ["Choose the practice-ring route to begin the disposable duel."],
+    choices: [
+        (id: "start-review-duel", label: "Enter the practice ring.", target: Some("academy.scene.route-found")),
+    ],
+    terminal: false,
+)

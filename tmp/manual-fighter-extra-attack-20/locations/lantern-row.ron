@@ -1,0 +1,6 @@
+(
+    id: "academy.market.lantern-row",
+    title: "Lantern Row",
+    arrival_scene: "academy.scene.market-arrival",
+    shops: [],
+)

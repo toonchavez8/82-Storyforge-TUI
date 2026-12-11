@@ -1,0 +1,11 @@
+id = "manual-fighter-extra-attack-11"
+name = "Disposable Fighter Extra Attack Level 11"
+version = "0.1.124"
+schema-version = 1
+rules-profile = "storyforge.dnd5e-2014-srd"
+ruleset-path = "../../rulesets/dnd-5e-2014-srd"
+default-locale = "en"
+entry-scene = "academy.scene.arrival"
+starting-arc = "reconstruction"
+starting-money = 12
+inventory-capacity = 12

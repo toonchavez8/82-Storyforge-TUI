@@ -1,0 +1,9 @@
+(
+    id: "academy.scene.duel-victory",
+    title: "The Ring Holds",
+    body: ["The disposable duel is complete."],
+    choices: [
+        (id: "victory-continue", label: "Continue.", target: Some("academy.scene.debug-end")),
+    ],
+    terminal: false,
+)

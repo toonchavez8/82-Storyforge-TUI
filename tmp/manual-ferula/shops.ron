@@ -1,0 +1,16 @@
+(
+    shops: [
+        (
+            id: "academy.shop.lantern-apothecary",
+            title: "Lantern Row Apothecary",
+            location: "academy.location.lantern-row",
+            products: [
+                (item: "academy.item.brewing-kit", stock: 2, base_unit_price: 4),
+                (item: "academy.item.clean-water", stock: 6, base_unit_price: 1),
+                (item: "academy.item.common-herb", stock: 6, base_unit_price: 2, buyback: Some((base_unit_price: 1))),
+                (item: "academy.item.mending-tonic", stock: 0, base_unit_price: 5, buyback: Some((base_unit_price: 1))),
+                (item: "academy.item.ward-pin", stock: 1, base_unit_price: 4),
+            ],
+        ),
+    ],
+)

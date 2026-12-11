@@ -6539,14 +6539,27 @@ fn target_is_immune_to_damage_type(
     match target {
         CombatTarget::Player => {
             player_is_immune_to_damage_type(state, ruleset_catalog, damage_type)
+                || condition_grants_damage_immunity(
+                    state,
+                    ruleset_catalog,
+                    CombatTarget::Player,
+                    damage_type,
+                )
         }
-        CombatTarget::Enemy => state.combat.as_ref().is_some_and(|combat| {
-            combat
-                .setup
-                .enemy_damage_immunities
-                .iter()
-                .any(|immunity| damage_types_match(immunity, damage_type))
-        }),
+        CombatTarget::Enemy => {
+            state.combat.as_ref().is_some_and(|combat| {
+                combat
+                    .setup
+                    .enemy_damage_immunities
+                    .iter()
+                    .any(|immunity| damage_types_match(immunity, damage_type))
+            }) || condition_grants_damage_immunity(
+                state,
+                ruleset_catalog,
+                CombatTarget::Enemy,
+                damage_type,
+            )
+        }
     }
 }
 
@@ -6569,6 +6582,27 @@ fn player_is_immune_to_damage_type(
                     } if damage_types_match(immunity, damage_type)
                 )
             })
+    })
+}
+
+fn condition_grants_damage_immunity(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    damage_type: &crate::ContentId,
+) -> bool {
+    state.combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|active| {
+            active.target == target
+                && active.rounds_remaining > 0
+                && ruleset_catalog
+                    .condition_damage_immunities
+                    .iter()
+                    .any(|immunity| {
+                        immunity.condition == active.condition
+                            && damage_types_match(&immunity.damage_type, damage_type)
+                    })
+        })
     })
 }
 
@@ -18613,7 +18647,7 @@ mod tests {
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
             target: CombatTarget::Enemy,
-            condition: condition_id,
+            condition: condition_id.clone(),
             source_spell: Some(ContentId::new(source_spell)?),
             source_spell_level: Some(0),
             rounds_remaining: 1,
@@ -18931,7 +18965,7 @@ mod tests {
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
             target: CombatTarget::Player,
-            condition: condition_id,
+            condition: condition_id.clone(),
             source_spell: None,
             source_spell_level: None,
             rounds_remaining: 2,
@@ -19175,9 +19209,11 @@ mod tests {
             title: "Fire Immunity".to_owned(),
             description: "Prevents incoming fire damage.".to_owned(),
             prerequisites: Vec::new(),
-            effects: vec![crate::AtomicEffect::ImmuneToDamageType { damage_type }],
+            effects: vec![crate::AtomicEffect::ImmuneToDamageType {
+                damage_type: damage_type.clone(),
+            }],
         });
-        let mut immune_before = before;
+        let mut immune_before = before.clone();
         let mut immune_character = crate::CharacterAggregate::new(
             ContentId::new("test.ruleset")?,
             "test-fingerprint".to_owned(),
@@ -19257,6 +19293,93 @@ mod tests {
             rejected_immunity.player_character.as_ref().unwrap().hp,
             30,
             "replay rejects a forged immunity marker"
+        );
+
+        let mut condition_immunity_rules = ruleset.clone();
+        condition_immunity_rules
+            .condition_damage_immunities
+            .push(crate::ConditionDamageImmunity {
+                condition: condition_id.clone(),
+                damage_type: damage_type.clone(),
+            });
+        let condition_immunity_before = before.clone();
+        let mut condition_immunity_engine = GameEngine::new_with_loot_rules(
+            condition_immunity_before.clone(),
+            704,
+            InventoryRules::default(),
+            condition_immunity_rules.clone(),
+            LootRules::default(),
+        );
+        let condition_immunity_events =
+            condition_immunity_engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+        let condition_immunity_cast = condition_immunity_events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatHostileSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("enemy should resolve its authored fire spell");
+        assert!(matches!(
+            condition_immunity_cast.applications.as_slice(),
+            [SpellEffectApplication::Damage {
+                damage_multiplier: 0,
+                damage_resisted: false,
+                damage_immune: true,
+                previous_hit_points: 30,
+                current_hit_points: 30,
+                ..
+            }]
+        ));
+        let mut replayed_condition_immunity = condition_immunity_before.clone();
+        super::apply_events_with_magic_rules(
+            &mut replayed_condition_immunity,
+            &condition_immunity_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &condition_immunity_rules,
+            &MagicRules::default(),
+        );
+        assert_eq!(
+            replayed_condition_immunity
+                .player_character
+                .as_ref()
+                .unwrap()
+                .hp,
+            30,
+            "replay preserves immunity granted by an active condition"
+        );
+        let mut forged_condition_immunity_events = condition_immunity_events;
+        let Some(GameEvent::CombatHostileSpellCast(cast)) = forged_condition_immunity_events
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::CombatHostileSpellCast(_)))
+        else {
+            unreachable!("the condition-immune hostile cast is present")
+        };
+        let Some(SpellEffectApplication::Damage { damage_immune, .. }) =
+            cast.applications.first_mut()
+        else {
+            unreachable!("the hostile spell applies direct damage")
+        };
+        *damage_immune = false;
+        let mut rejected_condition_immunity = condition_immunity_before;
+        super::apply_events_with_magic_rules(
+            &mut rejected_condition_immunity,
+            &forged_condition_immunity_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &condition_immunity_rules,
+            &MagicRules::default(),
+        );
+        assert_eq!(
+            rejected_condition_immunity
+                .player_character
+                .as_ref()
+                .unwrap()
+                .hp,
+            30,
+            "replay rejects a forged condition-granted immunity marker"
         );
         Ok(())
     }

@@ -583,6 +583,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.137"
                 | "1.4-storyforge.138"
                 | "1.4-storyforge.139"
+                | "1.4-storyforge.140"
         )
     {
         return Ok(());
@@ -640,6 +641,7 @@ fn apply_academy_experience_upgrade(
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.137"
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.138"
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.139"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.140"
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.111"
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.110"
             && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.109"
@@ -839,6 +841,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.136", "1.4-storyforge.137")
                     | ("1.4-storyforge.137", "1.4-storyforge.138")
                     | ("1.4-storyforge.138", "1.4-storyforge.139")
+                    | ("1.4-storyforge.139", "1.4-storyforge.140")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -870,6 +873,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.137"
                         | "1.4-storyforge.138"
                         | "1.4-storyforge.139"
+                        | "1.4-storyforge.140"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1298,6 +1302,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.140" {
+        if previous_version == "1.4-storyforge.139" {
+            return envelope.ruleset_fingerprint
+                == "58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76"
+                && envelope.content_fingerprint
+                    == "b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.139");
+    }
     if current_version == "1.4-storyforge.139" {
         if previous_version == "1.4-storyforge.138" {
             return envelope.ruleset_fingerprint
@@ -10124,6 +10137,24 @@ mod tests {
     )]
     #[test]
     fn standalone_wands_wizards_spell_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.133",
+            "1.4-storyforge.134",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.133",
+            "1.4-storyforge.134",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.132",
+            "1.4-storyforge.134",
+        ));
         assert!(super::is_compatible_wands_wizards_patch(
             "custom-campaign",
             "storyforge.wands-wizards",
@@ -20907,6 +20938,60 @@ mod tests {
         assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(previous.content_fingerprint, campaign.fingerprint);
         assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_140_ne_ustio_release_migrates_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let previous_ruleset_fingerprint =
+            "58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76";
+        let previous_content_fingerprint =
+            "b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a";
+        let mut previous = save_envelope(before.clone(), previous_content_fingerprint);
+        previous.ruleset_version = "1.4-storyforge.139".to_owned();
+        previous.ruleset_fingerprint = previous_ruleset_fingerprint.to_owned();
+
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.139",
+            "1.4-storyforge.140",
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.139",
+            "1.4-storyforge.140",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.139",
+            "1.4-storyforge.140",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        assert_eq!(previous.payload.game.combat, before.combat);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

@@ -1,0 +1,16 @@
+(
+    id: "academy.scene.duel-defeat",
+    title: "The Rain Takes You",
+    body: [
+        "The ring goes dark. When you wake, the induction bells have stopped.",
+        "The academy's first lesson will have to wait for another attempt.",
+    ],
+    choices: [
+        (
+            id: "defeat-acknowledge",
+            label: "Acknowledge the defeat.",
+            target: Some("academy.scene.debug-end"),
+        ),
+    ],
+    terminal: false,
+)

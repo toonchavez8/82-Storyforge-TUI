@@ -1,0 +1,10 @@
+(
+ backgrounds: [],
+ traits: [],
+ casting_styles: [],
+ study_interests: [],
+ affiliations: [],
+ equipment_packages: [(id: "academy.equipment.standard", title: "Standard Kit", description: "A uniform, notebook, travel cloak, and durable satchel."), (id: "academy.equipment.second-hand", title: "Second-hand Kit", description: "Well-kept supplies with useful repairs and annotations.")],
+ companions: [],
+ wands: [],
+)

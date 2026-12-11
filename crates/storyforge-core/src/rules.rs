@@ -2114,6 +2114,15 @@ pub struct ConditionDamageResistance {
     pub damage_type: ContentId,
 }
 
+/// A damage type prevented while a named combat condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionDamageImmunity {
+    /// Condition that grants immunity while active on a combatant.
+    pub condition: ContentId,
+    /// Damage type prevented by this condition.
+    pub damage_type: ContentId,
+}
+
 /// A damage type that is doubled while a named combat condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionDamageVulnerability {
@@ -2634,6 +2643,9 @@ pub struct RulesetCatalog {
     /// Damage type resistances granted by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_damage_resistances: Vec<ConditionDamageResistance>,
+    /// Damage types prevented by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_damage_immunities: Vec<ConditionDamageImmunity>,
     /// Damage type vulnerabilities granted by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_damage_vulnerabilities: Vec<ConditionDamageVulnerability>,

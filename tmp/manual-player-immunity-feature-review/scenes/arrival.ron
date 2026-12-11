@@ -1,0 +1,64 @@
+(
+    // This ID must match the manifest's entry-scene value.
+    id: "academy.scene.arrival",
+    title: "The Rain Gate",
+    body: [
+        "Rain ticks against the glass roof of the arrival hall.",
+        "Iren waits beside a sealed gate while the induction bells count down.",
+    ],
+    choices: [
+        (
+            id: "ask_gate",
+            label: "Ask Iren what sealed the gate.",
+            // Choice targets are optional, so RON wraps this ID in Some(...).
+            target: Some("academy.scene.debug-end"),
+            effects: [
+                SetFlag(key: "asked_about_gate", value: 1),
+            ],
+        ),
+        (
+            id: "search_route",
+            label: "Search for another route.",
+            target: None,
+            check: Some(
+                (
+                    ability: Intelligence,
+                    skill: Some("ww.skill.investigation"),
+                    dc: 12,
+                    mode: Advantage,
+                    success_target: Some("academy.scene.route-found"),
+                    failure_target: Some("academy.scene.route-lost"),
+                )
+            ),
+        ),
+        (
+            id: "follow_bell",
+            label: "Follow the bell's echo through the rain.",
+            target: None,
+            check: Some(
+                (
+                    ability: Wisdom,
+                    skill: Some("ww.skill.perception"),
+                    dc: 12,
+                    mode: Disadvantage,
+                    success_target: Some("academy.scene.route-found"),
+                    failure_target: Some("academy.scene.route-lost"),
+                )
+            ),
+        ),
+        (
+            id: "take-service-stair",
+            label: "Take the service stair toward the practice ring.",
+            target: Some("academy.scene.route-found"),
+        ),
+        (
+            id: "copy-mending-tonic-recipe",
+            label: "Ask Iren for a copy of the Mending Tonic recipe.",
+            target: Some("academy.scene.route-found"),
+            effects: [
+                LearnRecipe(recipe: "academy.recipe.mending-tonic"),
+            ],
+        ),
+    ],
+    terminal: false,
+)

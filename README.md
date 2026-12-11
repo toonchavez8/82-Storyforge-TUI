@@ -6,18 +6,26 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and core
 magic, inventory, economy, and crafting screens are in place; source-backed
 W&W spell and combat rules continue to be implemented. The active goal is
 Phase 23 / Guide 23 at version 1.23.1. npm/npx packaging is out of scope until
-OpenSpec reopens it. Current content versions are Academy 0.1.125, embedded
-W&W 1.4-storyforge.137, standalone W&W 1.4-storyforge.131, and D&D 2014/2024
-SRD 0.1.4. Save schema 11 remains current. Ruleset-configured exhaustion now
-applies the 2014/W&W penalties or 2024 per-level penalties, level-six death,
-and profile-specific long-rest recovery; 2014/W&W recovery consumes tagged
-food and drink. Brackium Emendo adds exhaustion while preserving healing and
-upcasting, and replay verifies the effect. The persistent level defaults to
-zero for older schema-11 saves. An isolated 80x24 TUI review confirmed Intus
-Sunt's failed initial and end-of-turn saves, two temporary exhaustion levels,
-and condition persistence after relaunch. The general exhaustion, Brackium,
-and rest flow still needs a live 80x24 review. Ritual casting and poison
-removal remain unsupported. Ferula
+OpenSpec reopens it. Current content versions are Academy 0.1.127, embedded
+W&W 1.4-storyforge.139, standalone W&W 1.4-storyforge.133, and D&D 2014/2024
+SRD 0.1.4. Save schema 11 remains current. Melofors records Blinded and
+Deafened as separate typed conditions in both W&W packs; hearing-dependent
+checks and extra targets from higher slots remain unsupported.
+Ruleset-configured exhaustion now applies the 2014/W&W penalties or 2024
+per-level penalties, level-six death, and profile-specific long-rest recovery;
+2014/W&W recovery consumes tagged food and drink. Brackium Emendo adds
+exhaustion while preserving healing and upcasting, and replay verifies the
+effect. The persistent level defaults to zero for older schema-11 saves. An
+isolated 80x24 TUI review confirmed Intus Sunt's failed initial and end-of-turn
+saves, two temporary exhaustion levels, and condition persistence after
+relaunch. The general exhaustion, Brackium, and rest flow still needs a live
+80x24 review. Ritual casting and poison removal remain unsupported. Automated
+verification currently passes all 894 workspace tests, formatting, locked
+checks, strict Clippy, strict Academy, W&W, D&D 2014/2024 validation, and
+Academy doctor. Current doctor fingerprints are ruleset
+`58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76` and
+campaign `b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a`.
+Ferula
 now adds its Medicine stabilization benefit during duels; its timed condition
 is recorded as untracked for casts outside a duel because no campaign-time
 condition clock exists yet. Duel combat also offers a replay-checked Disarm

@@ -1,0 +1,19 @@
+(
+    id: "academy.scene.duel",
+    title: "The Practice Ring",
+    body: [
+        "The service stair opens onto a circular platform under the rain.",
+        "A Rain Wraith rises from the runnel and waits for your first move.",
+    ],
+    // The validator requires a nonterminal scene to expose a choice. Combat
+    // actions replace this placeholder while the duel is active.
+    choices: [
+        (
+            id: "combat-actions",
+            label: "Resolve the duel.",
+            target: Some("academy.scene.duel"),
+            disabled: true,
+        ),
+    ],
+    terminal: false,
+)

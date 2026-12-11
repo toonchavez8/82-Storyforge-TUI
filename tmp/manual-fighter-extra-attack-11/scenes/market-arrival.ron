@@ -1,0 +1,10 @@
+(
+    id: "academy.scene.market-arrival",
+    title: "Lantern Row",
+    body: [
+        "Lanterns gather under the awnings of the shopping street.",
+        "Your affiliation choice will shape who notices you first.",
+    ],
+    choices: [],
+    terminal: true,
+)

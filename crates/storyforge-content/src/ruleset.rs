@@ -1017,6 +1017,33 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
     }
+    let mut condition_damage_immunities = BTreeSet::new();
+    for immunity in &ruleset.catalog.condition_damage_immunities {
+        if !condition_ids.contains(immunity.condition.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-condition-damage-immunity-condition",
+                message: format!(
+                    "damage immunity references undefined condition `{}`",
+                    immunity.condition
+                ),
+                path: None,
+            });
+        }
+        if !condition_damage_immunities
+            .insert((immunity.condition.as_str(), immunity.damage_type.as_str()))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.duplicate-condition-damage-immunity",
+                message: format!(
+                    "condition `{}` repeats immunity to damage type `{}`",
+                    immunity.condition, immunity.damage_type
+                ),
+                path: None,
+            });
+        }
+    }
     let mut condition_damage_vulnerabilities = BTreeSet::new();
     for vulnerability in &ruleset.catalog.condition_damage_vulnerabilities {
         if !condition_ids.contains(vulnerability.condition.as_str()) {
@@ -5709,6 +5736,122 @@ mod tests {
                     == "ruleset.missing-condition-damage-resistance-condition"),
             "a resistance must reference a declared condition"
         );
+    }
+
+    #[test]
+    fn condition_damage_immunity_requires_a_known_condition_and_unique_pair() {
+        let root = ruleset_path("wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        let immunity = storyforge_core::ConditionDamageImmunity {
+            condition: ruleset.catalog.conditions[0].id.clone(),
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset
+            .catalog
+            .condition_damage_immunities
+            .push(immunity.clone());
+        assert!(
+            !validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.missing-condition-damage-immunity-condition"
+                    || diagnostic.code == "ruleset.duplicate-condition-damage-immunity"
+            }),
+            "a known condition should grant one typed immunity"
+        );
+
+        ruleset.catalog.condition_damage_immunities.push(immunity);
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.duplicate-condition-damage-immunity"
+        }));
+
+        ruleset.catalog.condition_damage_immunities[1].condition =
+            ContentId::new("test.condition.missing").expect("condition ID is valid");
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-condition-damage-immunity-condition"
+        }));
+    }
+
+    #[test]
+    fn ne_ustio_fire_ward_is_typed_in_both_wands_catalogs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let spell_id = ContentId::new("ww.spell.ne-ustio").expect("spell ID is valid");
+        let fire_condition =
+            ContentId::new("ww.condition.ne-ustio").expect("condition ID is valid");
+        let dragon_condition =
+            ContentId::new("ww.condition.ne-ustio-dragonfire").expect("condition ID is valid");
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == spell_id)
+                .expect("Ne Ustio is declared in both packs");
+            assert_eq!(spell.level, 5);
+            assert_eq!(spell.school, "Charms");
+            assert!(spell.casting.concentration);
+            assert_eq!(
+                spell.casting.targets,
+                storyforge_core::SpellTargets::VisibleCreatureWithin { feet: 5 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [storyforge_core::SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 600,
+                    ..
+                }] if condition == &fire_condition
+            ));
+            let upcast_durations = spell
+                .upcast
+                .iter()
+                .map(|step| {
+                    let effects = &step.additional_effects;
+                    let fire_duration = effects.iter().find_map(|effect| match effect {
+                        storyforge_core::SpellEffect::ApplyCondition {
+                            condition, rounds, ..
+                        } if condition == &fire_condition => Some(*rounds),
+                        _ => None,
+                    });
+                    let dragon_duration = effects.iter().find_map(|effect| match effect {
+                        storyforge_core::SpellEffect::ApplyCondition {
+                            condition, rounds, ..
+                        } if condition == &dragon_condition => Some(*rounds),
+                        _ => None,
+                    });
+                    (step.slot_level, fire_duration, dragon_duration)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                upcast_durations,
+                [
+                    (6, Some(1200), None),
+                    (7, Some(2400), None),
+                    (8, Some(4800), Some(4800)),
+                    (9, Some(9600), Some(9600)),
+                ]
+            );
+            assert!(ruleset.catalog.condition_damage_immunities.contains(
+                &storyforge_core::ConditionDamageImmunity {
+                    condition: fire_condition.clone(),
+                    damage_type: ContentId::new("ww.damage.fire").unwrap(),
+                }
+            ));
+            assert!(ruleset.catalog.condition_damage_immunities.contains(
+                &storyforge_core::ConditionDamageImmunity {
+                    condition: dragon_condition.clone(),
+                    damage_type: ContentId::new("ww.damage.dragon-fire").unwrap(),
+                }
+            ));
+            assert!(ruleset.catalog.bonus_spell_grants.iter().any(|grant| {
+                grant.source.as_str() == "ww.school.charms"
+                    && grant.slot_level == Some(5)
+                    && grant.spells.contains(&spell_id)
+            }));
+        }
     }
 
     #[test]
