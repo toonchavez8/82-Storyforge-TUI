@@ -919,6 +919,7 @@ pub fn handle_creation_command(
                         mode: RollMode::Normal,
                         drop_lowest: 1,
                         drop_highest: 0,
+                        d20_floor: None,
                     },
                 ) else {
                     return rejected("The ability dice could not be rolled.");
@@ -966,6 +967,7 @@ pub fn handle_creation_command(
                     mode: RollMode::Normal,
                     drop_lowest: 1,
                     drop_highest: 0,
+                    d20_floor: None,
                 },
             ) else {
                 return rejected("The ability die could not be rerolled.");
@@ -1406,11 +1408,7 @@ fn handle_configured_command(
             else {
                 return rejected("That option is not defined by the active ruleset.");
             };
-            if !option_definition
-                .prerequisites
-                .iter()
-                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
-            {
+            if !creation_option_prerequisites_match(creation, option_definition, catalog.options) {
                 return rejected("That option's prerequisites are not satisfied.");
             }
             let selected = creation
@@ -1583,12 +1581,22 @@ pub fn creation_predicate_matches(
     predicate: &RulePredicate,
     options: &[CharacterOptionDefinition],
 ) -> bool {
+    creation_predicate_matches_excluding(creation, predicate, options, None)
+}
+
+fn creation_predicate_matches_excluding(
+    creation: &CharacterCreationState,
+    predicate: &RulePredicate,
+    options: &[CharacterOptionDefinition],
+    excluded_option: Option<&ContentId>,
+) -> bool {
     match predicate {
         RulePredicate::HasOption(option) => creation
             .draft
             .selections
             .values()
-            .any(|selected| selected.contains(option)),
+            .flatten()
+            .any(|selected| selected == option && excluded_option != Some(selected)),
         RulePredicate::MinimumAbility { ability, score } => creation
             .draft
             .ability_scores
@@ -1609,23 +1617,83 @@ pub fn creation_predicate_matches(
             .selections
             .values()
             .flatten()
-            .filter_map(|selected| options.iter().find(|option| &option.id == selected))
+            .filter_map(|selected| {
+                (excluded_option != Some(selected))
+                    .then(|| options.iter().find(|option| &option.id == selected))
+                    .flatten()
+            })
             .any(|option| {
                 option.features.contains(feature)
                     || option.effects.iter().any(|effect| {
                         matches!(effect, crate::AtomicEffect::GrantFeature(granted) if granted == feature)
                     })
             }),
+        RulePredicate::HasSkillProficiency(skill) => creation
+            .draft
+            .selections
+            .values()
+            .flatten()
+            .filter_map(|selected| {
+                (excluded_option != Some(selected))
+                    .then(|| options.iter().find(|option| &option.id == selected))
+                    .flatten()
+            })
+            .any(|option| {
+                option.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::AtomicEffect::GrantProficiency {
+                            domain: crate::ProficiencyDomain::Skill,
+                            id,
+                        } if id == skill
+                    )
+                })
+            }),
         RulePredicate::All(predicates) => predicates
             .iter()
-            .all(|predicate| creation_predicate_matches(creation, predicate, options)),
+            .all(|predicate| {
+                creation_predicate_matches_excluding(
+                    creation,
+                    predicate,
+                    options,
+                    excluded_option,
+                )
+            }),
         RulePredicate::Any(predicates) => predicates
             .iter()
-            .any(|predicate| creation_predicate_matches(creation, predicate, options)),
+            .any(|predicate| {
+                creation_predicate_matches_excluding(
+                    creation,
+                    predicate,
+                    options,
+                    excluded_option,
+                )
+            }),
         RulePredicate::Not(predicate) => {
-            !creation_predicate_matches(creation, predicate, options)
+            !creation_predicate_matches_excluding(
+                creation,
+                predicate,
+                options,
+                excluded_option,
+            )
         }
     }
+}
+
+/// Evaluates an option's prerequisites without treating its own effects as prior choices.
+///
+/// A selected option may grant the very proficiency that its prerequisite says
+/// must not already be present. Excluding that option while evaluating its own
+/// prerequisites keeps it valid while still checking every other selection.
+#[must_use]
+pub fn creation_option_prerequisites_match(
+    creation: &CharacterCreationState,
+    option: &CharacterOptionDefinition,
+    options: &[CharacterOptionDefinition],
+) -> bool {
+    option.prerequisites.iter().all(|predicate| {
+        creation_predicate_matches_excluding(creation, predicate, options, Some(&option.id))
+    })
 }
 
 /// Returns whether a configured creation step applies to the current draft.
@@ -1657,12 +1725,11 @@ fn invalid_option_removal_events(
             .flat_map(|(category, selected)| {
                 selected.iter().filter_map(|selected_id| {
                     let option = options.iter().find(|option| &option.id == selected_id)?;
-                    (!option.prerequisites.iter().all(|predicate| {
-                        creation_predicate_matches(&simulated, predicate, options)
-                    }))
-                    .then(|| CreationEvent::ConfiguredOptionRemoved {
-                        category: category.clone(),
-                        option: selected_id.clone(),
+                    (!creation_option_prerequisites_match(&simulated, option, options)).then(|| {
+                        CreationEvent::ConfiguredOptionRemoved {
+                            category: category.clone(),
+                            option: selected_id.clone(),
+                        }
                     })
                 })
             })
@@ -1778,11 +1845,7 @@ pub fn configured_creation_problems(
                 ));
                 continue;
             };
-            if !option
-                .prerequisites
-                .iter()
-                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
-            {
+            if !creation_option_prerequisites_match(creation, option, catalog.options) {
                 problems.push(CharacterProblem::new(
                     "configured_option",
                     format!(
@@ -2192,6 +2255,17 @@ pub fn complete_configured_character(
         })
         .cloned()
         .collect::<Vec<_>>();
+    let prepared_spells = if catalog.magic_profiles.iter().any(|profile| {
+        profile.class_id == class_id
+            && matches!(
+                profile.preparation,
+                crate::SpellPreparation::Prepared { .. }
+            )
+    }) {
+        Vec::new()
+    } else {
+        known_spells.clone()
+    };
     let character = PlayerCharacter {
         name: aggregate.identity.name.clone(),
         pronouns: aggregate.identity.pronouns.clone(),
@@ -2211,8 +2285,8 @@ pub fn complete_configured_character(
         spellcasting: SpellcastingState {
             casting_ability: casting_style.casting_ability(),
             known_cantrips,
-            known_spells: known_spells.clone(),
-            prepared_spells: known_spells,
+            known_spells,
+            prepared_spells,
             slots,
         },
     };
@@ -2293,13 +2367,217 @@ impl CreationEngine {
 mod tests {
     use super::{
         AbilityGenerationMethod, AbilityScores, CastingStyle, CharacterCreationState,
-        CreationCommand, CreationEngine, CreationEvent, CreationStage, apply_creation_events,
-        complete_character, handle_creation_command,
+        CreationCatalog, CreationCommand, CreationEngine, CreationEvent, CreationStage,
+        apply_creation_events, complete_character, configured_creation_problems,
+        handle_creation_command, handle_creation_command_with_catalog,
     };
-    use crate::ContentId;
+    use crate::{
+        AtomicEffect, CharacterChoiceKind, CharacterOptionDefinition, ContentId,
+        CreationCategoryDefinition, CreationStepDefinition, CreationStepKind, ProficiencyDomain,
+        RulePredicate,
+    };
 
     fn id(value: &str) -> ContentId {
         ContentId::new(value).expect("test IDs should be valid")
+    }
+
+    fn configured_option(
+        option_id: &str,
+        category_id: &str,
+        prerequisites: Vec<RulePredicate>,
+        effects: Vec<AtomicEffect>,
+    ) -> CharacterOptionDefinition {
+        CharacterOptionDefinition {
+            id: id(option_id),
+            category: id(category_id),
+            title: option_id.to_owned(),
+            description: String::new(),
+            details: Vec::new(),
+            prerequisites,
+            effects,
+            features: Vec::new(),
+            values: std::collections::BTreeMap::new(),
+            metamagic: None,
+        }
+    }
+
+    fn proficiency_choice(skill: &str) -> AtomicEffect {
+        AtomicEffect::GrantProficiency {
+            domain: ProficiencyDomain::Skill,
+            id: id(skill),
+        }
+    }
+
+    #[test]
+    fn selected_option_can_grant_the_proficiency_its_prerequisite_excludes() {
+        let feat_category = id("ww.category.feat");
+        let skill_category = id("ww.category.veela-skill");
+        let feat_id = id("ww.feat.veela-charm");
+        let skill_option = configured_option(
+            "ww.veela-skill.intimidation",
+            "ww.category.veela-skill",
+            vec![RulePredicate::Not(Box::new(
+                RulePredicate::HasSkillProficiency(id("ww.skill.intimidation")),
+            ))],
+            vec![proficiency_choice("ww.skill.intimidation")],
+        );
+        let categories = [
+            CreationCategoryDefinition {
+                id: feat_category.clone(),
+                title: "Feat".to_owned(),
+                kind: CharacterChoiceKind::Feat,
+                minimum: 1,
+                maximum: 1,
+                options: vec![feat_id.clone()],
+            },
+            CreationCategoryDefinition {
+                id: skill_category.clone(),
+                title: "Veela Charm Skill".to_owned(),
+                kind: CharacterChoiceKind::Skill,
+                minimum: 1,
+                maximum: 1,
+                options: vec![skill_option.id.clone()],
+            },
+        ];
+        let feat = configured_option(
+            "ww.feat.veela-charm",
+            "ww.category.feat",
+            Vec::new(),
+            Vec::new(),
+        );
+        let options = [feat, skill_option.clone()];
+        let steps = [CreationStepDefinition {
+            id: id("ww.step.veela-skill"),
+            title: "Veela Charm Skill".to_owned(),
+            description: String::new(),
+            kind: CreationStepKind::Category(skill_category.clone()),
+            prerequisites: vec![RulePredicate::HasOption(feat_id.clone())],
+        }];
+        let catalog = CreationCatalog {
+            steps: &steps,
+            categories: &categories,
+            options: &options,
+            ..CreationCatalog::empty()
+        };
+        let mut creation = CharacterCreationState::new(1);
+        creation.stage = CreationStage::Configured;
+        creation
+            .draft
+            .selections
+            .insert(feat_category, vec![feat_id]);
+
+        let events = handle_creation_command_with_catalog(
+            &creation,
+            &CreationCommand::ChooseConfiguredOption {
+                category: skill_category.clone(),
+                option: skill_option.id.clone(),
+            },
+            catalog,
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, CreationEvent::CreationRejected { .. }))
+        );
+        apply_creation_events(&mut creation, &events);
+
+        assert_eq!(
+            creation.draft.selections.get(&skill_category),
+            Some(&vec![skill_option.id])
+        );
+        assert!(configured_creation_problems(&creation, catalog).is_empty());
+    }
+
+    #[test]
+    fn option_prerequisite_still_rejects_proficiency_from_another_choice() {
+        let feat_category = id("ww.category.feat");
+        let prior_category = id("ww.category.prior-skill");
+        let skill_category = id("ww.category.veela-skill");
+        let feat_id = id("ww.feat.veela-charm");
+        let prior_option = configured_option(
+            "ww.prior-skill.intimidation",
+            "ww.category.prior-skill",
+            Vec::new(),
+            vec![proficiency_choice("ww.skill.intimidation")],
+        );
+        let veela_option = configured_option(
+            "ww.veela-skill.intimidation",
+            "ww.category.veela-skill",
+            vec![RulePredicate::Not(Box::new(
+                RulePredicate::HasSkillProficiency(id("ww.skill.intimidation")),
+            ))],
+            vec![proficiency_choice("ww.skill.intimidation")],
+        );
+        let categories = [
+            CreationCategoryDefinition {
+                id: feat_category.clone(),
+                title: "Feat".to_owned(),
+                kind: CharacterChoiceKind::Feat,
+                minimum: 1,
+                maximum: 1,
+                options: vec![feat_id.clone()],
+            },
+            CreationCategoryDefinition {
+                id: prior_category.clone(),
+                title: "Prior Skill".to_owned(),
+                kind: CharacterChoiceKind::Skill,
+                minimum: 1,
+                maximum: 1,
+                options: vec![prior_option.id.clone()],
+            },
+            CreationCategoryDefinition {
+                id: skill_category.clone(),
+                title: "Veela Charm Skill".to_owned(),
+                kind: CharacterChoiceKind::Skill,
+                minimum: 1,
+                maximum: 1,
+                options: vec![veela_option.id.clone()],
+            },
+        ];
+        let feat = configured_option(
+            "ww.feat.veela-charm",
+            "ww.category.feat",
+            Vec::new(),
+            Vec::new(),
+        );
+        let options = [feat, prior_option.clone(), veela_option.clone()];
+        let steps = [CreationStepDefinition {
+            id: id("ww.step.veela-skill"),
+            title: "Veela Charm Skill".to_owned(),
+            description: String::new(),
+            kind: CreationStepKind::Category(skill_category.clone()),
+            prerequisites: vec![RulePredicate::HasOption(feat_id.clone())],
+        }];
+        let catalog = CreationCatalog {
+            steps: &steps,
+            categories: &categories,
+            options: &options,
+            ..CreationCatalog::empty()
+        };
+        let mut creation = CharacterCreationState::new(1);
+        creation.stage = CreationStage::Configured;
+        creation
+            .draft
+            .selections
+            .insert(feat_category, vec![feat_id]);
+        creation
+            .draft
+            .selections
+            .insert(prior_category, vec![prior_option.id]);
+
+        let events = handle_creation_command_with_catalog(
+            &creation,
+            &CreationCommand::ChooseConfiguredOption {
+                category: skill_category,
+                option: veela_option.id,
+            },
+            catalog,
+        );
+
+        assert!(matches!(
+            events.as_slice(),
+            [CreationEvent::CreationRejected { reason }] if reason.contains("prerequisites")
+        ));
     }
 
     fn complete_draft(engine: &mut CreationEngine) {

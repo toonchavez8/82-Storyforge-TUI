@@ -1,5 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use storyforge_core::{
+    CombatTarget, DuelHostileSpellAction, QuestCondition, SceneEffect, SpellDefinition, SpellEffect,
+};
+
 use crate::{
     CreationShopKind, Diagnostic, LoadedCampaign, Severity, schema_version, validate_ruleset,
 };
@@ -65,6 +69,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
 
     // Build a lookup set to make existence checks inexpensive.
     let scene_ids = scene_counts.keys().copied().collect::<BTreeSet<_>>();
+    validate_quests(campaign, &scene_ids, &mut diagnostics);
 
     // Loot definitions are optional, but every declared source must resolve
     // to real scenes, tables, and inventory-configured item definitions.
@@ -684,6 +689,76 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
         let mut choice_ids = BTreeSet::new();
 
         for choice in &scene.choices {
+            if let Some(duel) = &choice.combat
+                && !duel.has_valid_movement()
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.invalid-duel-movement",
+                    message: format!(
+                        "choice `{}` in scene `{}` defines invalid duel movement or separation",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(duel) = &choice.combat
+                && !duel.has_unique_enemy_damage_resistances()
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.duplicate-duel-damage-resistance",
+                    message: format!(
+                        "choice `{}` in scene `{}` repeats an enemy damage resistance",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(duel) = &choice.combat
+                && !duel.has_unique_enemy_damage_immunities()
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.duplicate-duel-damage-immunity",
+                    message: format!(
+                        "choice `{}` in scene `{}` repeats an enemy damage immunity",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(duel) = &choice.combat
+                && !duel.has_unique_enemy_damage_vulnerabilities()
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.duplicate-duel-damage-vulnerability",
+                    message: format!(
+                        "choice `{}` in scene `{}` repeats an enemy damage vulnerability",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(duel) = &choice.combat
+                && let Some(action) = &duel.enemy_spell_action
+            {
+                validate_hostile_spell_action(
+                    action,
+                    HostileSpellActionValidation {
+                        enemy_saving_throw_modifiers: &duel.enemy_saving_throw_modifiers,
+                        opponent_distance_feet: duel
+                            .opponent
+                            .map(|opponent| opponent.distance_feet),
+                        features: &campaign.ruleset.catalog.features,
+                        spells: &campaign.ruleset.catalog.spells,
+                        scene_id: &scene.id,
+                        choice_id: &choice.id,
+                    },
+                    &mut diagnostics,
+                );
+            }
             // Detect duplicate choice IDs.
             if !choice_ids.insert(choice.id.as_str()) {
                 diagnostics.push(Diagnostic {
@@ -760,6 +835,24 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             }
 
             if let Some(check) = &choice.check {
+                if let Some(skill) = &check.skill
+                    && !campaign
+                        .ruleset
+                        .catalog
+                        .skills
+                        .iter()
+                        .any(|definition| &definition.id == skill)
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.missing-check-skill",
+                        message: format!(
+                            "choice `{}` in scene `{}` names unknown check skill `{skill}`",
+                            choice.id, scene.id
+                        ),
+                        path: None,
+                    });
+                }
                 for (branch, target) in [
                     ("success", check.success_target.as_ref()),
                     ("failure", check.failure_target.as_ref()),
@@ -783,11 +876,16 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             // Duel routes must point at real scenes so an encounter can never
             // resolve into an unplayable save state.
             if let Some(combat) = &choice.combat {
+                let mut held_object_ids = BTreeSet::new();
+                let invalid_held_object = combat.enemy_held_objects.iter().any(|object| {
+                    object.title.trim().is_empty() || !held_object_ids.insert(&object.id)
+                });
                 if combat.enemy_hp <= 0
                     || combat.enemy_ac == 0
                     || combat.item_heal <= 0
                     || combat.item_name.trim().is_empty()
                     || !combat.enemy_damage.is_valid()
+                    || invalid_held_object
                 {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -845,14 +943,346 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     diagnostics
 }
 
+#[derive(Clone, Copy)]
+struct HostileSpellActionValidation<'a> {
+    enemy_saving_throw_modifiers: &'a BTreeMap<storyforge_core::ContentId, i8>,
+    opponent_distance_feet: Option<u16>,
+    features: &'a [storyforge_core::FeatureDefinition],
+    spells: &'a [SpellDefinition],
+    scene_id: &'a storyforge_core::ContentId,
+    choice_id: &'a str,
+}
+
+fn validate_hostile_spell_action(
+    action: &DuelHostileSpellAction,
+    context: HostileSpellActionValidation<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(spell) = context.spells.iter().find(|spell| spell.id == action.spell) else {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.missing-hostile-spell",
+            message: format!(
+                "choice `{}` in scene `{}` references missing hostile spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+        return;
+    };
+
+    if !action.has_valid_setup() || action.cast_level < spell.level {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.invalid-hostile-spell-action",
+            message: format!(
+                "choice `{}` in scene `{}` has invalid level, save DC, or target membership for hostile spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+
+    let mut contains_area = false;
+    let mut save_abilities = BTreeSet::new();
+    if !collect_hostile_spell_definition_rules(
+        spell,
+        action.cast_level,
+        action.caster_level,
+        &mut contains_area,
+        &mut save_abilities,
+    ) {
+        // The invalid cast level has already produced a diagnostic above.
+        return;
+    }
+
+    if contains_area == action.area_targets.is_empty() {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.invalid-hostile-spell-area-membership",
+            message: format!(
+                "choice `{}` in scene `{}` must record area members only for area spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+
+    let target_plan_is_supported = if contains_area {
+        action.directly_targeted.is_empty()
+    } else {
+        action.directly_targeted == [CombatTarget::Player] && action.area_targets.is_empty()
+    };
+    if !target_plan_is_supported {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.invalid-hostile-spell-target-plan",
+            message: format!(
+                "choice `{}` in scene `{}` must target only the player directly, or use one area centered on the player, for hostile spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+
+    if let Ok(effects) =
+        storyforge_core::spell_effects_for_cast_level(spell, action.cast_level, action.caster_level)
+    {
+        validate_hostile_spell_cast_statistics(action, &effects, &context, diagnostics);
+    }
+
+    validate_hostile_spell_enemy_saves(action, save_abilities, &context, diagnostics);
+}
+
+fn validate_hostile_spell_cast_statistics(
+    action: &DuelHostileSpellAction,
+    effects: &[storyforge_core::SpellEffect],
+    context: &HostileSpellActionValidation<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let missing_attack_bonus = storyforge_core::hostile_spell_effects_need_attack_bonus(effects)
+        && action.spell_attack_bonus.is_none();
+    let missing_casting_modifier =
+        storyforge_core::hostile_spell_effects_need_casting_ability_modifier(effects)
+            && action.spellcasting_ability_modifier.is_none();
+    if missing_attack_bonus {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.missing-hostile-spell-attack-bonus",
+            message: format!(
+                "choice `{}` in scene `{}` needs a spell attack bonus for hostile spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+    if missing_casting_modifier {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.missing-hostile-spell-casting-ability-modifier",
+            message: format!(
+                "choice `{}` in scene `{}` needs a spellcasting ability modifier for hostile spell `{}`",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+    if !missing_attack_bonus
+        && !missing_casting_modifier
+        && !storyforge_core::hostile_spell_effects_supported_with_caster_stats(
+            effects,
+            action.spell_attack_bonus,
+            action.spellcasting_ability_modifier,
+        )
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "combat.unsupported-hostile-spell-effect",
+            message: format!(
+                "choice `{}` in scene `{}` uses hostile spell `{}` effects that need casting-ability data or unsupported duel mechanics",
+                context.choice_id, context.scene_id, action.spell
+            ),
+            path: None,
+        });
+    }
+}
+
+fn validate_hostile_spell_enemy_saves(
+    action: &DuelHostileSpellAction,
+    save_abilities: BTreeSet<storyforge_core::ContentId>,
+    context: &HostileSpellActionValidation<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let enemy_was_affected = action.directly_targeted.contains(&CombatTarget::Enemy)
+        || action.area_targets.contains(&CombatTarget::Enemy);
+    let enemy_can_be_redirected_to = !enemy_was_affected
+        && context.opponent_distance_feet.is_some_and(|distance| {
+            context
+                .features
+                .iter()
+                .flat_map(|feature| &feature.effects)
+                .any(|effect| {
+                    matches!(
+                        effect,
+                        storyforge_core::AtomicEffect::DeflectIncomingSpell {
+                            redirection_range_feet,
+                            ..
+                        } if distance <= *redirection_range_feet
+                    )
+                })
+        });
+    if !enemy_was_affected && !enemy_can_be_redirected_to {
+        return;
+    }
+    for ability in save_abilities {
+        if !context.enemy_saving_throw_modifiers.contains_key(&ability) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "combat.missing-hostile-spell-enemy-save",
+                message: format!(
+                    "choice `{}` in scene `{}` needs an enemy saving throw modifier for `{ability}` when hostile spell `{}` affects the opponent",
+                    context.choice_id, context.scene_id, action.spell
+                ),
+                path: None,
+            });
+        }
+    }
+}
+
+fn collect_hostile_spell_definition_rules(
+    spell: &SpellDefinition,
+    cast_level: u8,
+    caster_level: u8,
+    contains_area: &mut bool,
+    save_abilities: &mut BTreeSet<storyforge_core::ContentId>,
+) -> bool {
+    let Ok(effects) =
+        storyforge_core::spell_effects_for_cast_level(spell, cast_level, caster_level)
+    else {
+        return false;
+    };
+    collect_hostile_spell_rules(&effects, contains_area, save_abilities);
+    true
+}
+
+fn collect_hostile_spell_rules(
+    effects: &[SpellEffect],
+    contains_area: &mut bool,
+    save_abilities: &mut BTreeSet<storyforge_core::ContentId>,
+) {
+    for effect in effects {
+        match effect {
+            SpellEffect::SavingThrow {
+                ability,
+                on_success,
+                on_failure,
+                upcast,
+                ..
+            } => {
+                save_abilities.insert(ability.clone());
+                collect_hostile_spell_rules(on_success, contains_area, save_abilities);
+                collect_hostile_spell_rules(on_failure, contains_area, save_abilities);
+                for step in upcast {
+                    collect_hostile_spell_rules(
+                        &step.additional_effects,
+                        contains_area,
+                        save_abilities,
+                    );
+                }
+            }
+            SpellEffect::Area { effects, .. } => {
+                *contains_area = true;
+                collect_hostile_spell_rules(effects, contains_area, save_abilities);
+            }
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_hit_cantrip_scaling,
+                on_hit_upcast,
+                ..
+            } => {
+                collect_hostile_spell_rules(on_hit, contains_area, save_abilities);
+                for step in on_hit_cantrip_scaling {
+                    collect_hostile_spell_rules(
+                        &step.additional_effects,
+                        contains_area,
+                        save_abilities,
+                    );
+                }
+                for step in on_hit_upcast {
+                    collect_hostile_spell_rules(
+                        &step.additional_effects,
+                        contains_area,
+                        save_abilities,
+                    );
+                }
+            }
+            SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+                collect_hostile_spell_rules(
+                    std::slice::from_ref(effect.as_ref()),
+                    contains_area,
+                    save_abilities,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+fn validate_quests(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let path = campaign.root.join("quests.ron");
+    let recipe_ids = campaign
+        .recipes
+        .recipes
+        .iter()
+        .map(|recipe| recipe.id.as_str())
+        .collect::<BTreeSet<_>>();
+    let mut quest_ids = BTreeSet::new();
+    for quest in &campaign.quests.quests {
+        let mut report = |code, message: String| {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code,
+                message: format!("quest `{}`: {message}", quest.id),
+                path: Some(path.clone()),
+            });
+        };
+        if !quest_ids.insert(quest.id.as_str()) {
+            report("quest.duplicate-id", "ID appears more than once".to_owned());
+        }
+        if let Err(error) = quest.validate() {
+            report("quest.invalid", error.to_string());
+        }
+        for condition in quest.conditions() {
+            if let QuestCondition::SceneVisited { scene } = condition
+                && !scene_ids.contains(scene.as_str())
+            {
+                report(
+                    "quest.missing-scene",
+                    format!("condition references unknown scene `{scene}`"),
+                );
+            }
+        }
+        for reward in &quest.rewards {
+            match reward {
+                SceneEffect::LearnRecipe { recipe } if !recipe_ids.contains(recipe.as_str()) => {
+                    report(
+                        "quest.missing-recipe",
+                        format!("reward teaches unknown recipe `{recipe}`"),
+                    );
+                }
+                SceneEffect::AwardExperience { reward }
+                    if !campaign
+                        .ruleset
+                        .catalog
+                        .experience
+                        .awards
+                        .contains_key(reward) =>
+                {
+                    report(
+                        "quest.missing-experience-award",
+                        format!("reward grants unknown XP award `{reward}`"),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use storyforge_core::{
-        Ability, ContentId, CraftedItemDefinition, CraftingCheckDefinition, IngredientRequirement,
-        InventoryItemRules, ItemQuality, LootContainer, LootEntry, LootReward, LootTable, Money,
-        PriceModifiers, RecipeDefinition, RollMode,
+        Ability, CantripScale, CombatTarget, ContentId, CraftedItemDefinition,
+        CraftingCheckDefinition, DuelHostileSpellAction, IngredientRequirement, InventoryItemRules,
+        ItemQuality, LootContainer, LootEntry, LootReward, LootTable, Money, PriceModifiers,
+        RecipeDefinition, RollMode, SpellEffect, SpellUpcastStep,
     };
 
     use crate::{
@@ -860,7 +1290,654 @@ mod tests {
         ShopProductDefinition, load_campaign,
     };
 
-    use super::validate_campaign;
+    use super::{
+        HostileSpellActionValidation, collect_hostile_spell_definition_rules, validate_campaign,
+        validate_hostile_spell_action,
+    };
+
+    fn hostile_spell_context<'a>(
+        enemy_saving_throw_modifiers: &'a BTreeMap<ContentId, i8>,
+        opponent_distance_feet: Option<u16>,
+        features: &'a [storyforge_core::FeatureDefinition],
+        spells: &'a [storyforge_core::SpellDefinition],
+        scene_id: &'a ContentId,
+        choice_id: &'a str,
+    ) -> HostileSpellActionValidation<'a> {
+        HostileSpellActionValidation {
+            enemy_saving_throw_modifiers,
+            opponent_distance_feet,
+            features,
+            spells,
+            scene_id,
+            choice_id,
+        }
+    }
+
+    #[test]
+    fn campaign_validation_reports_dangling_quest_references_and_duplicate_ids() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let fixture = include_str!("../tests/fixtures/academy-quests.ron")
+            .replace("academy.scene.arrival", "academy.scene.missing-start")
+            .replace("academy.scene.duel", "academy.scene.missing-completion")
+            .replace("objective: \"find-stair\"", "objective: \"missing-objective\"")
+            .replace("academy.quest.field-notes", "academy.quest.practice-ring")
+            .replace(
+                "LearnRecipe(recipe: \"academy.recipe.mending-tonic\")",
+                "LearnRecipe(recipe: \"academy.recipe.missing\"), AwardExperience(reward: \"academy.xp.missing\")",
+            );
+        campaign.quests = ron::from_str(&fixture).unwrap();
+        let diagnostics = validate_campaign(&campaign);
+        for (code, detail) in [
+            ("quest.duplicate-id", "academy.quest.practice-ring"),
+            ("quest.invalid", "missing-objective"),
+            ("quest.missing-scene", "missing-start"),
+            ("quest.missing-scene", "missing-completion"),
+            ("quest.missing-recipe", "academy.recipe.missing"),
+            ("quest.missing-experience-award", "academy.xp.missing"),
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.code == code
+                        && diagnostic.message.contains(detail)
+                        && diagnostic
+                            .path
+                            .as_ref()
+                            .is_some_and(|path| path.ends_with("quests.ron"))
+                }),
+                "missing {code} for {detail}"
+            );
+        }
+    }
+
+    #[test]
+    fn duel_movement_requires_an_opponent_and_valid_initial_separation() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        for remove_opponent in [true, false] {
+            let mut campaign = load_campaign(&root).unwrap();
+            let duel = campaign
+                .scenes
+                .iter_mut()
+                .flat_map(|scene| &mut scene.choices)
+                .find_map(|choice| choice.combat.as_mut())
+                .unwrap();
+            if remove_opponent {
+                duel.opponent = None;
+            } else {
+                duel.opponent.as_mut().unwrap().distance_feet = 121;
+            }
+            assert!(
+                validate_campaign(&campaign)
+                    .iter()
+                    .any(|diagnostic| { diagnostic.code == "scene.invalid-duel-movement" })
+            );
+        }
+    }
+
+    #[test]
+    fn duel_held_objects_require_nonblank_titles_and_unique_ids() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        let id = ContentId::new("test.object.opponent-wand").unwrap();
+        duel.enemy_held_objects = vec![
+            storyforge_core::HeldDuelObject {
+                id: id.clone(),
+                title: "  ".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+            storyforge_core::HeldDuelObject {
+                id,
+                title: "Duplicate wand".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+        ];
+
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "combat.invalid-setup"
+                && diagnostic.message.contains("invalid duel setup")
+        }));
+    }
+
+    #[test]
+    fn duel_damage_resistances_must_not_repeat_a_damage_type() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        let fire = storyforge_core::ContentId::new("ww.damage.fire").unwrap();
+        duel.enemy_damage_resistances = vec![fire.clone(), fire];
+
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "scene.duplicate-duel-damage-resistance" })
+        );
+    }
+
+    #[test]
+    fn duel_damage_immunities_must_not_repeat_a_damage_type() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        let fire = storyforge_core::ContentId::new("ww.damage.fire").unwrap();
+        duel.enemy_damage_immunities = vec![fire.clone(), fire];
+
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "scene.duplicate-duel-damage-immunity" })
+        );
+    }
+
+    #[test]
+    fn duel_damage_vulnerabilities_must_not_repeat_a_damage_type() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        let fire = storyforge_core::ContentId::new("ww.damage.fire").unwrap();
+        duel.enemy_damage_vulnerabilities = vec![fire.clone(), fire];
+
+        assert!(
+            validate_campaign(&campaign).iter().any(|diagnostic| {
+                diagnostic.code == "scene.duplicate-duel-damage-vulnerability"
+            })
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test exercises hostile-spell catalog, target, area, and save-fact validation together"
+    )]
+    fn hostile_spell_action_checks_catalog_level_target_membership_and_area_facts() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let scene_index = campaign
+            .scenes
+            .iter()
+            .position(|scene| scene.choices.iter().any(|choice| choice.combat.is_some()))
+            .unwrap();
+        let choice_index = campaign.scenes[scene_index]
+            .choices
+            .iter()
+            .position(|choice| choice.combat.is_some())
+            .unwrap();
+
+        let missing_spell = storyforge_core::ContentId::new("test.missing-spell").unwrap();
+        campaign.scenes[scene_index].choices[choice_index]
+            .combat
+            .as_mut()
+            .unwrap()
+            .enemy_spell_action = Some(Box::new(DuelHostileSpellAction {
+            spell: missing_spell,
+            cast_level: 1,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        }));
+        let missing = validate_campaign(&campaign);
+        assert!(
+            missing
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.missing-hostile-spell" })
+        );
+
+        let spell = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter()
+            .find(|spell| {
+                let mut contains_area = false;
+                let mut saves = BTreeSet::new();
+                collect_hostile_spell_definition_rules(
+                    spell,
+                    spell.level,
+                    1,
+                    &mut contains_area,
+                    &mut saves,
+                ) && !saves.is_empty()
+            })
+            .expect("the campaign ruleset should contain a save-bearing spell")
+            .clone();
+        let mut contains_area = false;
+        let mut save_abilities = BTreeSet::new();
+        assert!(collect_hostile_spell_definition_rules(
+            &spell,
+            spell.level,
+            1,
+            &mut contains_area,
+            &mut save_abilities,
+        ));
+        assert!(
+            !save_abilities.is_empty(),
+            "the spell should require a save"
+        );
+
+        let affected = vec![CombatTarget::Player, CombatTarget::Enemy];
+        let duel = campaign.scenes[scene_index].choices[choice_index]
+            .combat
+            .as_mut()
+            .unwrap();
+        duel.enemy_saving_throw_modifiers.clear();
+        duel.enemy_spell_action = Some(Box::new(DuelHostileSpellAction {
+            spell: spell.id.clone(),
+            cast_level: spell.level,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: if contains_area {
+                Vec::new()
+            } else {
+                affected.clone()
+            },
+            area_targets: if contains_area { affected } else { Vec::new() },
+        }));
+        let missing_enemy_save = validate_campaign(&campaign);
+        assert!(
+            missing_enemy_save
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.missing-hostile-spell-enemy-save" })
+        );
+
+        campaign.scenes[scene_index].choices[choice_index]
+            .combat
+            .as_mut()
+            .unwrap()
+            .enemy_saving_throw_modifiers
+            .extend(save_abilities.into_iter().map(|ability| (ability, 0)));
+        let invalid_area = validate_campaign(&campaign);
+        assert!(
+            invalid_area.iter().all(|diagnostic| {
+                diagnostic.code != "combat.missing-hostile-spell"
+                    && diagnostic.code != "combat.invalid-hostile-spell-action"
+                    && diagnostic.code != "combat.invalid-hostile-spell-area-membership"
+                    && diagnostic.code != "combat.missing-hostile-spell-enemy-save"
+            }),
+            "valid catalog spell facts should pass hostile action validation: {invalid_area:?}"
+        );
+
+        campaign.scenes[scene_index].choices[choice_index]
+            .combat
+            .as_mut()
+            .unwrap()
+            .enemy_spell_action
+            .as_mut()
+            .unwrap()
+            .save_dc = 31;
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.invalid-hostile-spell-action" })
+        );
+        {
+            let action = campaign.scenes[scene_index].choices[choice_index]
+                .combat
+                .as_mut()
+                .unwrap()
+                .enemy_spell_action
+                .as_mut()
+                .unwrap();
+            action.save_dc = 14;
+            action.caster_level = 21;
+        }
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.invalid-hostile-spell-action" })
+        );
+        {
+            let action = campaign.scenes[scene_index].choices[choice_index]
+                .combat
+                .as_mut()
+                .unwrap()
+                .enemy_spell_action
+                .as_mut()
+                .unwrap();
+            action.caster_level = 1;
+            action.area_targets.push(CombatTarget::Player);
+        }
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.invalid-hostile-spell-action" })
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one regression covers both slot and caster-level scaling through campaign validation"
+    )]
+    fn hostile_spell_validation_uses_effects_at_the_authored_cast_level() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&root).unwrap();
+        let saving_throw = SpellEffect::SavingThrow {
+            ability: ContentId::new("test.ability.dexterity").unwrap(),
+            on_success: Vec::new(),
+            on_failure: Vec::new(),
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        };
+        let mut spell = campaign.ruleset.catalog.spells[0].clone();
+        spell.level = 1;
+        spell.effects.clear();
+        spell.cantrip_scaling.clear();
+        spell.upcast = vec![SpellUpcastStep {
+            slot_level: 2,
+            additional_effects: vec![SpellEffect::Area {
+                radius_feet: 10,
+                radius_feet_per_slot_above: 0,
+                push_non_center_on_failure_feet: None,
+                effects: vec![saving_throw],
+            }],
+        }];
+        let scene_id = ContentId::new("test.scene.hostile-spell").unwrap();
+        let action = DuelHostileSpellAction {
+            spell: spell.id.clone(),
+            cast_level: 1,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        let mut diagnostics = Vec::new();
+        validate_hostile_spell_action(
+            &action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&spell),
+                &scene_id,
+                "low-slot",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics.is_empty(),
+            "base cast was rejected: {diagnostics:?}"
+        );
+
+        let high_cast = DuelHostileSpellAction {
+            cast_level: 2,
+            directly_targeted: Vec::new(),
+            area_targets: vec![CombatTarget::Player, CombatTarget::Enemy],
+            ..action.clone()
+        };
+        validate_hostile_spell_action(
+            &high_cast,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&spell),
+                &scene_id,
+                "high-slot",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.missing-hostile-spell-enemy-save" })
+        );
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.code != "combat.invalid-hostile-spell-area-membership"
+        }));
+
+        let mut cantrip = spell;
+        cantrip.level = 0;
+        cantrip.upcast.clear();
+        let scaled_damage = SpellEffect::Damage {
+            dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+            damage_type: ContentId::new("test.damage.fire").unwrap(),
+            double_damage_to_magic_resistance: false,
+        };
+        cantrip.cantrip_scaling = vec![CantripScale {
+            character_level: 5,
+            additional_effects: vec![SpellEffect::Area {
+                radius_feet: 10,
+                radius_feet_per_slot_above: 0,
+                push_non_center_on_failure_feet: None,
+                effects: vec![SpellEffect::SavingThrow {
+                    ability: ContentId::new("test.ability.dexterity").unwrap(),
+                    on_success: vec![scaled_damage.clone()],
+                    on_failure: vec![scaled_damage],
+                    half_damage_on_success: true,
+                    upcast: Vec::new(),
+                }],
+            }],
+        }];
+        let cantrip_action = DuelHostileSpellAction {
+            spell: cantrip.id.clone(),
+            cast_level: 0,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        diagnostics.clear();
+        validate_hostile_spell_action(
+            &cantrip_action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&cantrip),
+                &scene_id,
+                "unscaled-cantrip",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics.is_empty(),
+            "unscaled cantrip was rejected: {diagnostics:?}"
+        );
+
+        let scaled_cantrip = DuelHostileSpellAction {
+            caster_level: 5,
+            directly_targeted: Vec::new(),
+            area_targets: vec![CombatTarget::Player, CombatTarget::Enemy],
+            ..cantrip_action
+        };
+        validate_hostile_spell_action(
+            &scaled_cantrip,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&cantrip),
+                &scene_id,
+                "scaled-cantrip",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.missing-hostile-spell-enemy-save" })
+        );
+
+        let mut attack_spell = cantrip.clone();
+        attack_spell.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::CastingAbilityDamage {
+                dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+                damage_type: ContentId::new("test.damage.force").unwrap(),
+                ability_modifier_multiplier: 1,
+                double_damage_to_magic_resistance: false,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        }];
+        let attack_action = DuelHostileSpellAction {
+            spell: attack_spell.id.clone(),
+            cast_level: 0,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        diagnostics.clear();
+        validate_hostile_spell_action(
+            &attack_action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&attack_spell),
+                &scene_id,
+                "unsupported-attack",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "combat.missing-hostile-spell-attack-bonus"
+            })
+        );
+        let attack_action = DuelHostileSpellAction {
+            spell_attack_bonus: Some(6),
+            ..attack_action
+        };
+        diagnostics.clear();
+        validate_hostile_spell_action(
+            &attack_action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&attack_spell),
+                &scene_id,
+                "supported-attack",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "combat.missing-hostile-spell-casting-ability-modifier"
+            }),
+            "modifier-based damage should require the enemy casting modifier: {diagnostics:?}"
+        );
+        let attack_action = DuelHostileSpellAction {
+            spellcasting_ability_modifier: Some(4),
+            ..attack_action
+        };
+        diagnostics.clear();
+        validate_hostile_spell_action(
+            &attack_action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                None,
+                &[],
+                std::slice::from_ref(&attack_spell),
+                &scene_id,
+                "supported-attack",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics.is_empty(),
+            "authored enemy attack and casting stats should support the hostile attack: {diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn hostile_spell_validation_requires_saves_for_a_legal_deflection_target() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&root).unwrap();
+        let mut spell = campaign.ruleset.catalog.spells[0].clone();
+        spell.level = 1;
+        spell.cantrip_scaling.clear();
+        spell.upcast.clear();
+        spell.effects = vec![SpellEffect::SavingThrow {
+            ability: campaign.ruleset.catalog.abilities[0].id.clone(),
+            on_success: Vec::new(),
+            on_failure: Vec::new(),
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        }];
+        let action = DuelHostileSpellAction {
+            spell: spell.id.clone(),
+            cast_level: 1,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        let scene_id = ContentId::new("test.scene.hostile-spell-redirect").unwrap();
+        let mut diagnostics = Vec::new();
+
+        validate_hostile_spell_action(
+            &action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                Some(10),
+                &campaign.ruleset.catalog.features,
+                std::slice::from_ref(&spell),
+                &scene_id,
+                "redirect-in-range",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "combat.missing-hostile-spell-enemy-save")
+        );
+
+        diagnostics.clear();
+        validate_hostile_spell_action(
+            &action,
+            hostile_spell_context(
+                &BTreeMap::new(),
+                Some(11),
+                &campaign.ruleset.catalog.features,
+                std::slice::from_ref(&spell),
+                &scene_id,
+                "redirect-out-of-range",
+            ),
+            &mut diagnostics,
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .all(|diagnostic| { diagnostic.code != "combat.missing-hostile-spell-enemy-save" })
+        );
+    }
 
     fn inventory_profile(stack_limit: Option<u32>) -> InventoryItemRules {
         InventoryItemRules {
@@ -959,6 +2036,24 @@ mod tests {
         assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
             diagnostic.code == "scene.missing-experience-award"
                 && diagnostic.message.contains("academy.xp.brass-seal")
+        }));
+    }
+
+    #[test]
+    fn campaign_validation_rejects_an_unknown_skill_on_scene_check() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).expect("academy campaign should load");
+        let check = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.check.as_mut())
+            .expect("academy should define a scene ability check");
+        check.skill = Some(ContentId::new("ww.skill.missing").expect("valid skill ID"));
+
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.missing-check-skill"
+                && diagnostic.message.contains("ww.skill.missing")
         }));
     }
 

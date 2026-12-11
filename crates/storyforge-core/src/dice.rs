@@ -41,6 +41,10 @@ pub struct DiceRollRequest {
     /// Highest dice to drop after rolling.
     #[serde(default)]
     pub drop_highest: u8,
+    /// Optional minimum face applied to each d20 before advantage or
+    /// disadvantage selects a result.
+    #[serde(default)]
+    pub d20_floor: Option<u8>,
 }
 
 impl DiceRollRequest {
@@ -52,6 +56,9 @@ impl DiceRollRequest {
                 .dice
                 .iter()
                 .all(|group| group.count > 0 && group.sides > 0)
+            && self.d20_floor.is_none_or(|floor| {
+                (1..=20).contains(&floor) && self.dice.iter().any(|group| group.sides == 20)
+            })
     }
 }
 
@@ -93,10 +100,14 @@ impl DiceRoll {
         } else {
             groups
         };
-        match self.request.mode {
+        let notation = match self.request.mode {
             RollMode::Normal => groups,
             RollMode::Advantage => format!("{groups} advantage"),
             RollMode::Disadvantage => format!("{groups} disadvantage"),
+        };
+        match self.request.d20_floor {
+            Some(floor) => format!("{notation} (d20 floor {floor})"),
+            None => notation,
         }
     }
 
@@ -155,7 +166,10 @@ pub fn roll_dice<R: RngCore>(rng: &mut R, request: &DiceRollRequest) -> Option<D
     let mut dice = Vec::new();
     for group in &request.dice {
         for _ in 0..group.count {
-            let value = u8::try_from(rng.next_u32() % u32::from(group.sides) + 1).ok()?;
+            let mut value = u8::try_from(rng.next_u32() % u32::from(group.sides) + 1).ok()?;
+            if group.sides == 20 {
+                value = value.max(request.d20_floor.unwrap_or(1));
+            }
             dice.push(RolledDie {
                 sides: group.sides,
                 value,
@@ -170,7 +184,9 @@ pub fn roll_dice<R: RngCore>(rng: &mut R, request: &DiceRollRequest) -> Option<D
     {
         let first = dice[0].clone();
         dice.push(first);
-        let value = u8::try_from(rng.next_u32() % 20 + 1).ok()?;
+        let value = u8::try_from(rng.next_u32() % 20 + 1)
+            .ok()?
+            .max(request.d20_floor.unwrap_or(1));
         dice[1].value = value;
         let keep_first = match request.mode {
             RollMode::Advantage => dice[0].value >= dice[1].value,
@@ -234,6 +250,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 1,
                 drop_highest: 0,
+                d20_floor: None,
             },
         )
         .expect("request is valid");
@@ -252,6 +269,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             dice: Vec::new(),
             total: 6,
@@ -276,6 +294,7 @@ mod tests {
                 mode: RollMode::Advantage,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
         )
         .expect("request is valid");
@@ -285,5 +304,95 @@ mod tests {
             roll.total,
             i16::from(roll.dice.iter().map(|die| die.value).max().unwrap()) + 2
         );
+    }
+
+    #[test]
+    fn d20_floor_applies_before_advantage_selection() {
+        let unfloored_request = DiceRollRequest {
+            label: "seed search".to_owned(),
+            dice: vec![DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier: 0,
+            mode: RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: None,
+        };
+        let seed = (0..1024)
+            .find(|seed| {
+                let mut probe = ChaCha8Rng::seed_from_u64(*seed);
+                roll_dice(&mut probe, &unfloored_request)
+                    .is_some_and(|roll| roll.dice[0].value <= 5)
+            })
+            .expect("the deterministic seed search should find a low d20");
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let roll = roll_dice(
+            &mut rng,
+            &DiceRollRequest {
+                label: "Ravenclaw check".to_owned(),
+                dice: vec![DiceGroup {
+                    count: 1,
+                    sides: 20,
+                }],
+                modifier: 2,
+                mode: RollMode::Advantage,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: Some(6),
+            },
+        )
+        .expect("valid floored d20 request");
+
+        assert_eq!(roll.dice[0].value, 6);
+        assert!(roll.dice.iter().all(|die| die.value >= 6));
+        assert_eq!(roll.dice.iter().filter(|die| die.kept).count(), 1);
+        assert_eq!(
+            roll.total,
+            i16::from(roll.dice.iter().map(|die| die.value).max().unwrap()) + 2
+        );
+        assert_eq!(roll.notation(), "1d20 advantage (d20 floor 6)");
+        assert!(roll.summary().contains(&format!("= {}", roll.total)));
+    }
+
+    #[test]
+    fn d20_floor_rejects_invalid_bounds_and_non_d20_requests() {
+        for d20_floor in [Some(0), Some(21)] {
+            let request = DiceRollRequest {
+                label: "invalid floor".to_owned(),
+                dice: vec![DiceGroup {
+                    count: 1,
+                    sides: 20,
+                }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor,
+            };
+            assert!(!request.is_valid());
+        }
+        let request = DiceRollRequest {
+            label: "not a d20".to_owned(),
+            dice: vec![DiceGroup { count: 1, sides: 6 }],
+            modifier: 0,
+            mode: RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: Some(6),
+        };
+        assert!(!request.is_valid());
+    }
+
+    #[test]
+    fn old_dice_roll_payload_defaults_to_no_d20_floor() {
+        let roll: DiceRoll = ron::from_str(
+            "(request: (label: \"legacy\", dice: [(count: 1, sides: 20)], modifier: 0, mode: Normal, drop_lowest: 0, drop_highest: 0), dice: [(sides: 20, value: 5, kept: true)], total: 5)",
+        )
+        .expect("older dice-roll payloads omit the optional d20 floor");
+
+        assert_eq!(roll.request.d20_floor, None);
+        assert_eq!(roll.total, 5);
     }
 }

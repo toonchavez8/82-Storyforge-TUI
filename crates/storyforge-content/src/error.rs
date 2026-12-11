@@ -114,6 +114,16 @@ pub enum ContentError {
         source: Box<ron::error::SpannedError>,
     },
 
+    /// A campaign quest catalog contains invalid RON syntax or schema data.
+    #[error("invalid quest catalog `{path}`: {source}")]
+    QuestData {
+        /// Quest catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+
     /// One or more validation rules failed after the campaign
     /// was successfully loaded.
     #[error("campaign validation failed with {0} error(s)")]

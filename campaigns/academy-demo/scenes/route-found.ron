@@ -18,6 +18,9 @@
                     enemy_ac: 12,
                     enemy_attack_bonus: 2,
                     enemy_saving_throw_modifiers: {"core.ability.dexterity": 2, "core.ability.strength": 1},
+                    enemy_ability_check_modifiers: {"core.ability.strength": 1},
+                    movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 30, player_basic_range_feet: 60)),
+                    opponent: Some((kind: Undead, distance_feet: 30, visible: true, magical_resistance: false, size: Some(Medium), on_ground: Some(true))),
                     enemy_damage: (
                         label: "Rain Wraith damage",
                         dice: [(count: 1, sides: 4)],

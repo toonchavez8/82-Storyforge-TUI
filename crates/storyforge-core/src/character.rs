@@ -5,7 +5,7 @@ use crate::ContentId;
 /// The six classic ability scores used throughout the game.
 ///
 /// These are the raw numbers that feed into modifiers, saves, and skill checks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Ability {
     /// Physical power and melee effectiveness.
     Strength,

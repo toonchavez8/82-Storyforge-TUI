@@ -2,19 +2,53 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ContentId, DiceRollRequest};
+use crate::{ContentId, DiceRollRequest, SpellDelayedDamage};
 
 /// A player action available during the minimal duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatAction {
+    /// Attempt a Strength (Athletics) grapple against the duel opponent.
+    Grapple,
+    /// Attempt to disarm one encounter-authored object held by the opponent.
+    Disarm {
+        /// Index into the opponent's current held-object list.
+        object_index: u16,
+    },
+    /// Make a melee strike without a weapon against an opponent within reach.
+    UnarmedStrike,
+    /// Use an active ruleset feature that charms an eligible humanoid.
+    UseCharmAction,
+    /// Attack with the currently equipped, pack-defined weapon.
+    WeaponStrike,
     /// Cast a repeatable low-power spell.
     CastCantrip,
     /// Spend a first-level slot for a stronger spell.
     CastLeveledSpell,
     /// Consume the duel's one healing item.
     UseItem,
+    /// Spend the action to remove an active condition selected from the
+    /// player's action-removable conditions.
+    ///
+    RemoveActionRemovableCondition {
+        /// Index into [`crate::GameEngine::player_action_removable_conditions`].
+        condition_index: u16,
+    },
     /// Make a Dexterity escape check.
     AttemptEscape,
+    /// Use the action granted by an active concentration effect.
+    UseSustainedSpell,
+    /// Make a pack-configured skill check to stabilize a downed, bandaged opponent.
+    AttemptStabilization,
+    /// Spend this turn's action maintaining an active dedication.
+    MaintainDedication,
+    /// End the player's concentration without spending the turn.
+    ReleaseConcentration,
+    /// Spend movement to close the distance to the opponent.
+    MoveCloser,
+    /// Spend movement to increase the distance to the opponent.
+    MoveAway,
+    /// Spend half the creature's speed to end Prone.
+    StandUp,
 }
 
 /// The three terminal outcomes of the duel.
@@ -37,6 +71,34 @@ pub enum CombatTarget {
     Enemy,
 }
 
+/// Life state for a duel participant at the current hit-point total.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CombatLifeState {
+    /// The participant has at least 1 hit point and can act.
+    Conscious,
+    /// The participant has 0 hit points and has not been stabilized.
+    Downed,
+    /// The participant has 0 hit points and has been stabilized.
+    Stable,
+}
+
+/// Ordered creature sizes used by rules that constrain their targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CreatureSize {
+    /// Tiny creatures, such as a small bird.
+    Tiny,
+    /// Small creatures, such as a house cat.
+    Small,
+    /// Medium creatures, such as most humanoids.
+    Medium,
+    /// Large creatures, such as a horse.
+    Large,
+    /// Huge creatures, such as an elephant.
+    Huge,
+    /// Gargantuan creatures, larger than Huge.
+    Gargantuan,
+}
+
 /// Identifies which combatant made an attack roll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatActor {
@@ -51,6 +113,8 @@ pub enum CombatActor {
 pub enum DuelCreatureKind {
     /// A creature other than undead or a construct.
     Living,
+    /// A humanoid, such as a human or wizard.
+    Humanoid,
     /// A beast that can be distinguished from other living targets.
     Beast,
     /// An undead creature.
@@ -60,6 +124,10 @@ pub enum DuelCreatureKind {
 }
 
 /// Encounter facts used by spells that require a visible target in range.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "visibility, hostility, attraction, and magical resistance are independent authored facts"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelOpponent {
     /// Opponent's creature type.
@@ -68,9 +136,84 @@ pub struct DuelOpponent {
     pub distance_feet: u16,
     /// Whether the character can see the opponent.
     pub visible: bool,
+    /// Whether the opponent is hostile to the character.
+    ///
+    /// Existing duel opponents default to hostile when loading older content.
+    #[serde(default = "duel_opponent_hostile_by_default")]
+    pub hostile: bool,
+    /// Whether the opponent would be attracted to the character.
+    #[serde(default)]
+    pub attracted_to_character: bool,
     /// Whether this opponent has the source-defined magical resistance trait.
     #[serde(default)]
     pub magical_resistance: bool,
+    /// Size, when the encounter authors it for size-restricted effects.
+    #[serde(default)]
+    pub size: Option<CreatureSize>,
+    /// Whether the opponent currently occupies a space on the ground.
+    ///
+    /// `None` means the encounter does not define this fact.
+    #[serde(default)]
+    pub on_ground: Option<bool>,
+    /// Whether the opponent is wearing shoes, when the encounter defines it.
+    ///
+    /// `None` means a shoe-targeting spell cannot establish that this target
+    /// meets its source requirement.
+    #[serde(default)]
+    pub wearing_shoes: Option<bool>,
+}
+
+const fn duel_opponent_hostile_by_default() -> bool {
+    true
+}
+
+/// An object that an encounter says a duel opponent is holding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldDuelObject {
+    /// Stable identifier within the duel encounter.
+    pub id: ContentId,
+    /// Name shown when the object is dropped or targeted.
+    pub title: String,
+    /// Exclusive duel round after which its holder loses Advantage against
+    /// nonmagical Disarm attempts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disarm_advantage_expires_after_round: Option<u32>,
+}
+
+/// Direction or special position used to place a dropped object in a duel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DuelObjectDirection {
+    /// North of the opponent.
+    North,
+    /// Northeast of the opponent.
+    NorthEast,
+    /// East of the opponent.
+    East,
+    /// Southeast of the opponent.
+    SouthEast,
+    /// South of the opponent.
+    South,
+    /// Southwest of the opponent.
+    SouthWest,
+    /// West of the opponent.
+    West,
+    /// Northwest of the opponent.
+    NorthWest,
+    /// Directly away from the player who cast a movement spell.
+    AwayFromPlayer,
+    /// At the opponent's feet after a non-magical disarm.
+    AtFeet,
+}
+
+/// Location of an object dropped by a duel opponent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DroppedDuelObject {
+    /// The object that left the opponent's hand.
+    pub object: HeldDuelObject,
+    /// Distance from the opponent to the object.
+    pub distance_from_enemy_feet: u16,
+    /// Direction from the opponent to the object.
+    pub direction: DuelObjectDirection,
 }
 
 /// Content-authored setup for one one-versus-one duel.
@@ -92,11 +235,44 @@ pub struct DuelSetup {
     /// call for an absent save fail before consuming a slot or random numbers.
     #[serde(default)]
     pub enemy_saving_throw_modifiers: BTreeMap<ContentId, i8>,
+    /// Damage types this encounter's opponent resists when a supported effect deals them.
+    ///
+    /// Resistance halves spell damage after save-based damage adjustments.
+    /// The opponent's basic attack has its own optional damage type below.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enemy_damage_resistances: Vec<ContentId>,
+    /// Damage types this encounter's opponent is immune to in supported combat paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enemy_damage_immunities: Vec<ContentId>,
+    /// Damage types this encounter's opponent is vulnerable to in supported combat paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enemy_damage_vulnerabilities: Vec<ContentId>,
+    /// Enemy ability checks keyed separately from saving throws.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub enemy_ability_check_modifiers: BTreeMap<ContentId, i8>,
     /// Enemy damage expression.
     pub enemy_damage: DiceRollRequest,
+    /// Optional damage type for the opponent's basic attack.
+    ///
+    /// When present, the player's matching `ResistDamageType` feature halves
+    /// this damage. Missing values keep older encounter content untyped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_basic_attack_damage_type: Option<Box<ContentId>>,
     /// Targeting facts, when authored for the encounter.
     #[serde(default)]
     pub opponent: Option<DuelOpponent>,
+    /// Objects the opponent holds when the duel begins.
+    #[serde(default)]
+    pub enemy_held_objects: Vec<HeldDuelObject>,
+    /// Opt-in movement and basic attack ranges for this encounter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement: Option<DuelMovement>,
+    /// Optional content-authored hostile spell action for the opponent.
+    ///
+    /// The action records which duel participants were directly targeted and
+    /// which were inside its area so reaction rules can distinguish the two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_spell_action: Option<Box<DuelHostileSpellAction>>,
     /// DC used by the player's escape check.
     pub escape_dc: u8,
     /// Scene entered after victory.
@@ -111,28 +287,505 @@ pub struct DuelSetup {
     pub item_heal: i32,
 }
 
+/// One spell action an opponent may use in the supported two-combatant duel.
+///
+/// Spell effects come from the loaded ruleset catalog. This record supplies
+/// encounter-specific casting facts and the original target membership; it
+/// does not contain executable rules or replace the spell's typed effect DSL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelHostileSpellAction {
+    /// Ruleset spell cast by the opponent.
+    pub spell: ContentId,
+    /// Slot level used for this encounter-authored cast.
+    pub cast_level: u8,
+    /// Opponent level used to expand any cantrip effects.
+    ///
+    /// Older saved actions default to level one because no enemy caster level
+    /// was recorded before hostile spell execution was modeled.
+    #[serde(default = "legacy_hostile_spell_caster_level")]
+    pub caster_level: u8,
+    /// Opponent's save DC for this spell.
+    pub save_dc: u8,
+    /// Opponent's attack bonus for ranged spell attacks in this cast.
+    ///
+    /// Missing values preserve the older encounter format and leave attack
+    /// spells unsupported until the encounter authors the caster's bonus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spell_attack_bonus: Option<i8>,
+    /// Opponent's casting-ability modifier for effects that use it directly.
+    ///
+    /// Values are optional for older encounters and must be in the standard
+    /// D&D ability-modifier range of -5 through +10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spellcasting_ability_modifier: Option<i8>,
+    /// Combatants directly selected as targets.
+    #[serde(default)]
+    pub directly_targeted: Vec<CombatTarget>,
+    /// Combatants included in the resolved area.
+    #[serde(default)]
+    pub area_targets: Vec<CombatTarget>,
+}
+
+impl DuelHostileSpellAction {
+    /// Whether the action has a supported cast level, DC, and target list.
+    #[must_use]
+    pub fn has_valid_setup(&self) -> bool {
+        let mut seen = Vec::with_capacity(self.directly_targeted.len() + self.area_targets.len());
+        let unique = self
+            .directly_targeted
+            .iter()
+            .chain(&self.area_targets)
+            .all(|target| {
+                if seen.contains(target) {
+                    false
+                } else {
+                    seen.push(*target);
+                    true
+                }
+            });
+        unique
+            && seen.contains(&CombatTarget::Player)
+            && self.cast_level <= 9
+            && (1..=20).contains(&self.caster_level)
+            && (1..=30).contains(&self.save_dc)
+            && self
+                .spellcasting_ability_modifier
+                .is_none_or(|modifier| (-5..=10).contains(&modifier))
+    }
+}
+
+const fn legacy_hostile_spell_caster_level() -> u8 {
+    1
+}
+
+/// Authored movement limits for a duel that tracks exact separation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelMovement {
+    /// Maximum separation the player can reach by moving away.
+    pub retreat_limit_feet: u16,
+    /// Opponent's walking speed before conditions apply.
+    pub enemy_speed_feet: u16,
+    /// Maximum distance the opponent's standard attack can reach.
+    pub enemy_attack_range_feet: u16,
+    /// Range of the player's two basic duel casting actions.
+    pub player_basic_range_feet: u16,
+}
+
+impl DuelSetup {
+    /// Whether each authored enemy spell-damage resistance appears only once.
+    #[must_use]
+    pub fn has_unique_enemy_damage_resistances(&self) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        self.enemy_damage_resistances
+            .iter()
+            .all(|damage_type| seen.insert(damage_type))
+    }
+
+    /// Whether each authored enemy damage immunity appears only once.
+    #[must_use]
+    pub fn has_unique_enemy_damage_immunities(&self) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        self.enemy_damage_immunities
+            .iter()
+            .all(|damage_type| seen.insert(damage_type))
+    }
+
+    /// Whether each authored enemy damage vulnerability appears only once.
+    #[must_use]
+    pub fn has_unique_enemy_damage_vulnerabilities(&self) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        self.enemy_damage_vulnerabilities
+            .iter()
+            .all(|damage_type| seen.insert(damage_type))
+    }
+
+    /// Whether this setup can start with its authored movement and separation.
+    #[must_use]
+    pub fn has_valid_movement(&self) -> bool {
+        self.movement.is_none_or(|movement| {
+            movement.is_valid()
+                && self.opponent.is_some_and(|opponent| {
+                    (5..=movement.retreat_limit_feet).contains(&opponent.distance_feet)
+                })
+        })
+    }
+}
+
+impl DuelMovement {
+    /// Whether the authored retreat limit and attack ranges are usable.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.retreat_limit_feet >= 5
+            && self.enemy_attack_range_feet >= 5
+            && self.player_basic_range_feet >= 5
+    }
+}
+
 /// Runtime state for an active or just-completed duel.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "combat resource flags are independent and may be used together in a turn"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombatState {
     /// Content setup that defines the encounter.
     pub setup: DuelSetup,
+    /// Objects still held by the opponent during this duel.
+    #[serde(default)]
+    pub enemy_held_objects: Vec<HeldDuelObject>,
+    /// Objects dropped by duel participants and still on the ground.
+    #[serde(default)]
+    pub dropped_objects: Vec<DroppedDuelObject>,
     /// Current enemy hit points.
     pub enemy_hp: i32,
+    /// Saved life state for the player. Missing values in older saves are
+    /// inferred from the player's current hit points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_life_state: Option<CombatLifeState>,
+    /// Saved life state for the opponent. Missing values in older saves are
+    /// inferred from the opponent's current hit points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_life_state: Option<CombatLifeState>,
     /// Current round number, beginning at one.
     pub round: u32,
+    /// Incoming attack waiting for the player to use or decline a reaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_enemy_attack: Option<PendingEnemyAttack>,
+    /// Incoming spell waiting for the player to use or decline a reaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_enemy_spell: Option<Box<PendingEnemySpell>>,
     /// Whether the one-use item remains available.
     pub item_available: bool,
     /// Conditions applied to a combatant and their remaining round duration.
     #[serde(default)]
     pub conditions: Vec<CombatCondition>,
+    /// Exhaustion levels currently recorded for the duel opponent.
+    #[serde(default)]
+    pub enemy_exhaustion_levels: u8,
+    /// Temporary exhaustion effect currently imposed on the opponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_exhaustion: Option<TemporaryExhaustionState>,
     /// Whether the player has used a bonus action in the current round.
     #[serde(default)]
     pub bonus_action_used: bool,
     /// Whether the next spell cast with an action must be a cantrip.
     #[serde(default)]
     pub bonus_spell_limits_action: bool,
+    /// Whether the player's movement budget was fully spent this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub player_movement_used: bool,
+    /// Movement already spent this turn, including any cost to stand or crawl.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub player_movement_spent_feet: u16,
+    /// Whether an active dedicated spell must be maintained with this turn's action.
+    ///
+    /// Older saves default to due so a previously active dedication is never
+    /// silently treated as maintained after loading.
+    #[serde(default = "legacy_dedication_upkeep_due")]
+    pub dedication_upkeep_due: bool,
     /// Terminal outcome, when the duel has ended.
     pub outcome: Option<CombatOutcome>,
+}
+
+/// An enemy attack paused before damage while the player can respond.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingEnemyAttack {
+    /// The original attack roll, retained so a reaction never rerolls it.
+    pub roll: crate::DiceRoll,
+    /// Armor class used for the initial hit determination.
+    pub target_ac: u8,
+    /// Known or prepared reaction spells with a currently available slot.
+    pub available_spells: Vec<ContentId>,
+}
+
+/// An enemy spell paused while the character may use a spell reaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingEnemySpell {
+    /// Encounter-authored spell, cast facts, and original affected combatants.
+    pub action: DuelHostileSpellAction,
+    /// Successful component save already resolved before this reaction window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub casting_save: Option<HostileSpellcastingSave>,
+}
+
+/// A target's save to complete a verbal spell while a condition disrupts speech.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostileSpellcastingSave {
+    /// Active condition that required the save.
+    pub condition: ContentId,
+    /// Ability used for the save.
+    pub ability: crate::Ability,
+    /// Result of the target's d20 save.
+    pub roll: crate::DiceRoll,
+    /// DC captured when the disrupting condition was applied.
+    pub dc: u8,
+    /// One-time saving-throw penalty condition consumed by this save, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_condition: Option<ContentId>,
+    /// Roll for the one-time penalty, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_roll: Option<crate::DiceRoll>,
+    /// Whether the target met the DC without being forced to fail.
+    pub success: bool,
+}
+
+/// Replayable effect applications produced by an encounter-authored enemy cast.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostileSpellCast {
+    /// Encounter spell action whose cast plan was resolved.
+    pub action: DuelHostileSpellAction,
+    /// Save already resolved for any active verbal-spell disruption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub casting_save: Option<HostileSpellcastingSave>,
+    /// Applications in the same order as the expanded spell effect plan.
+    pub applications: Vec<crate::SpellEffectApplication>,
+}
+
+/// A hostile spell redirected by the player's Spell Deflection reaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostileSpellDeflection {
+    /// Encounter spell and original affected-combatant facts.
+    pub action: DuelHostileSpellAction,
+    /// Save already resolved before this reaction window was offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub casting_save: Option<HostileSpellcastingSave>,
+    /// Sorcery Point resource consumed by the reaction.
+    pub resource: ContentId,
+    /// Sorcery Point pool before the reaction.
+    pub previous_points: crate::CharacterResource,
+    /// Sorcery Point pool after the reaction.
+    pub current_points: crate::CharacterResource,
+    /// Creature selected to receive the redirected spell effect, if any.
+    pub redirect_target: Option<CombatTarget>,
+    /// Ordered effect applications produced by the deflection.
+    pub applications: Vec<crate::SpellEffectApplication>,
+}
+
+/// Reports whether the current duel model can resolve an enemy spell plan.
+///
+/// This compatibility check excludes ranged spell attacks because it has no
+/// encounter action from which to read the required spell attack bonus.
+#[must_use]
+pub fn hostile_spell_effects_supported(effects: &[crate::SpellEffect]) -> bool {
+    hostile_spell_effects_supported_with_attack_bonus(effects, None)
+}
+
+/// Reports whether a hostile spell plan can resolve with its authored attack bonus.
+///
+/// Ranged spell attacks need the enemy's explicit bonus. Other effects must
+/// fit the duel's existing typed resolver and caster-stat model.
+#[must_use]
+pub fn hostile_spell_effects_supported_with_attack_bonus(
+    effects: &[crate::SpellEffect],
+    spell_attack_bonus: Option<i8>,
+) -> bool {
+    hostile_spell_effects_supported_with_caster_stats(effects, spell_attack_bonus, None)
+}
+
+/// Reports whether a hostile spell plan fits the duel and supplied caster stats.
+#[must_use]
+pub fn hostile_spell_effects_supported_with_caster_stats(
+    effects: &[crate::SpellEffect],
+    spell_attack_bonus: Option<i8>,
+    spellcasting_ability_modifier: Option<i8>,
+) -> bool {
+    let area_effects = effects
+        .iter()
+        .filter(|effect| matches!(effect, crate::SpellEffect::Area { .. }))
+        .count();
+    area_effects <= 1
+        && effects.iter().all(|effect| {
+            hostile_spell_effect_supported(
+                effect,
+                spell_attack_bonus.is_some(),
+                spellcasting_ability_modifier.is_some(),
+            )
+        })
+}
+
+/// Reports whether the typed hostile-spell plan needs a ranged attack bonus.
+#[must_use]
+pub fn hostile_spell_effects_need_attack_bonus(effects: &[crate::SpellEffect]) -> bool {
+    effects.iter().any(|effect| match effect {
+        crate::SpellEffect::RangedSpellAttack { .. } => true,
+        crate::SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            ..
+        } => {
+            hostile_spell_effects_need_attack_bonus(on_success)
+                || hostile_spell_effects_need_attack_bonus(on_failure)
+        }
+        crate::SpellEffect::Area { effects, .. } => {
+            hostile_spell_effects_need_attack_bonus(effects)
+        }
+        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            hostile_spell_effects_need_attack_bonus(std::slice::from_ref(effect.as_ref()))
+        }
+        _ => false,
+    })
+}
+
+/// Reports whether the active hostile spell plan needs an authored casting modifier.
+#[must_use]
+pub fn hostile_spell_effects_need_casting_ability_modifier(effects: &[crate::SpellEffect]) -> bool {
+    effects.iter().any(|effect| match effect {
+        crate::SpellEffect::CastingAbilityDamage { .. }
+        | crate::SpellEffect::CastingAbilityHealing { .. }
+        | crate::SpellEffect::Knockback { .. } => true,
+        crate::SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            ..
+        } => {
+            hostile_spell_effects_need_casting_ability_modifier(on_success)
+                || hostile_spell_effects_need_casting_ability_modifier(on_failure)
+        }
+        crate::SpellEffect::Area { effects, .. } => {
+            hostile_spell_effects_need_casting_ability_modifier(effects)
+        }
+        crate::SpellEffect::RangedSpellAttack { on_hit, .. } => {
+            hostile_spell_effects_need_casting_ability_modifier(on_hit)
+        }
+        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            hostile_spell_effects_need_casting_ability_modifier(std::slice::from_ref(
+                effect.as_ref(),
+            ))
+        }
+        _ => false,
+    })
+}
+
+fn hostile_spell_effect_supported(
+    effect: &crate::SpellEffect,
+    has_attack_bonus: bool,
+    has_casting_modifier: bool,
+) -> bool {
+    match effect {
+        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
+        crate::SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            ..
+        } => on_success
+            .iter()
+            .chain(on_failure)
+            .all(|effect| hostile_spell_save_branch_effect_supported(effect, has_casting_modifier)),
+        crate::SpellEffect::Area {
+            radius_feet,
+            effects,
+            ..
+        } => {
+            if *radius_feet == 0 {
+                return false;
+            }
+            let [
+                crate::SpellEffect::SavingThrow {
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: true,
+                    ..
+                },
+            ] = effects.as_slice()
+            else {
+                return false;
+            };
+            let [
+                crate::SpellEffect::Damage {
+                    dice: success_dice, ..
+                },
+            ] = on_success.as_slice()
+            else {
+                return false;
+            };
+            matches!(
+                on_failure.as_slice(),
+                [crate::SpellEffect::Damage { dice: failure_dice, .. }]
+                    if failure_dice == success_dice
+            )
+        }
+        crate::SpellEffect::RangedSpellAttack { on_hit, .. } => {
+            has_attack_bonus
+                && on_hit.iter().all(|effect| {
+                    hostile_spell_attack_hit_effect_supported(effect, has_casting_modifier)
+                })
+        }
+        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. }
+            if has_casting_modifier =>
+        {
+            true
+        }
+        crate::SpellEffect::CastingAbilityDamage { .. }
+        | crate::SpellEffect::Healing { .. }
+        | crate::SpellEffect::Stabilize
+        | crate::SpellEffect::CastingAbilityHealing { .. }
+        | crate::SpellEffect::HitPointBudgetAreaCondition { .. }
+        | crate::SpellEffect::ApplyConditionOnSaveFailureBy { .. }
+        | crate::SpellEffect::ApplyTemporaryExhaustionCondition { .. }
+        | crate::SpellEffect::AddExhaustion { .. }
+        | crate::SpellEffect::RemoveCondition { .. }
+        | crate::SpellEffect::RemoveOneCondition { .. }
+        | crate::SpellEffect::DispelSpell { .. }
+        | crate::SpellEffect::DispelSpellsByConditionTag { .. }
+        | crate::SpellEffect::Knockback { .. }
+        | crate::SpellEffect::DropHeldObject { .. }
+        | crate::SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+        | crate::SpellEffect::RestoreResource { .. }
+        | crate::SpellEffect::SceneFlag { .. }
+        | crate::SpellEffect::PointWandNorth
+        | crate::SpellEffect::InterruptHostileSpell { .. }
+        | crate::SpellEffect::PriorIncantato => false,
+    }
+}
+
+fn hostile_spell_attack_hit_effect_supported(
+    effect: &crate::SpellEffect,
+    has_casting_modifier: bool,
+) -> bool {
+    match effect {
+        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
+        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. } => {
+            has_casting_modifier
+        }
+        crate::SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            ..
+        } => on_success
+            .iter()
+            .chain(on_failure)
+            .all(|effect| hostile_spell_save_branch_effect_supported(effect, has_casting_modifier)),
+        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
+        }
+        _ => false,
+    }
+}
+
+fn hostile_spell_save_branch_effect_supported(
+    effect: &crate::SpellEffect,
+    has_casting_modifier: bool,
+) -> bool {
+    match effect {
+        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
+        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. } => {
+            has_casting_modifier
+        }
+        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
+        }
+        _ => false,
+    }
+}
+
+const fn legacy_dedication_upkeep_due() -> bool {
+    true
+}
+
+// Serde's `skip_serializing_if` requires a predicate that borrows the field.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+const fn is_zero(value: &u16) -> bool {
+    *value == 0
 }
 
 /// One active, ruleset-named condition on a combatant.
@@ -142,29 +795,121 @@ pub struct CombatCondition {
     pub target: CombatTarget,
     /// Condition identifier supplied by the ruleset.
     pub condition: ContentId,
+    /// Spell that created this condition, when it came from a spell cast.
+    #[serde(default)]
+    pub source_spell: Option<ContentId>,
+    /// Effective slot level of the spell that created this condition.
+    #[serde(default)]
+    pub source_spell_level: Option<u8>,
     /// Remaining duration in combat rounds.
     pub rounds_remaining: u16,
-    /// Ability save that can end this condition at the target's turn end.
+    /// Ability save that can end this condition.
     #[serde(default)]
     pub ends_on_save: Option<ContentId>,
-    /// Save DC captured when the condition was applied.
+    /// Turn timing for the save that can end this condition.
+    #[serde(default)]
+    pub save_timing: crate::ConditionSaveTiming,
+    /// Save or action-escape DC captured when the condition was applied.
     #[serde(default)]
     pub save_dc: Option<u8>,
+    /// One-time damage that resolves at the affected creature's next turn end.
+    #[serde(default)]
+    pub pending_damage: Option<PendingCombatDamage>,
+    /// Original cast values for actions granted by this condition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustained_cast: Option<SustainedCast>,
+}
+
+/// Baseline and imposed exhaustion levels for one temporary condition effect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporaryExhaustionState {
+    /// Condition that owns this temporary exhaustion effect.
+    pub condition: ContentId,
+    /// Exhaustion level recorded before this condition imposed its effect.
+    pub baseline_levels: u8,
+    /// Exhaustion level imposed while this condition remains active.
+    pub imposed_levels: u8,
+}
+
+/// Values carried from the original spell cast into later turns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SustainedCast {
+    /// Effective level for damage scaling, independent of dispel resistance.
+    pub level: u8,
+    /// Caster's spell save DC when the effect was applied.
+    pub dc: u8,
+}
+
+/// A typed damage trigger stored on an active combat condition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingCombatDamage {
+    /// Damage rule recorded by the spell effect.
+    pub damage: SpellDelayedDamage,
+    /// Whether the target's successful initial save halves this damage.
+    pub half_damage: bool,
+}
+
+/// Constitution save prompted by damage while sustaining a spell in a duel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConcentrationSave {
+    /// Spell being sustained when damage is applied.
+    pub spell: ContentId,
+    /// Constitution saving throw, including any proficiency and roll mode.
+    pub roll: crate::DiceRoll,
+    /// Higher of ten or half the damage taken, rounded down.
+    pub dc: i32,
+    /// Whether concentration survived the damage.
+    pub success: bool,
 }
 
 impl CombatState {
     /// Creates runtime state from content-authored duel setup.
     #[must_use]
     pub fn from_setup(setup: DuelSetup) -> Self {
+        let enemy_held_objects = setup.enemy_held_objects.clone();
         Self {
+            enemy_held_objects,
+            dropped_objects: Vec::new(),
             enemy_hp: setup.enemy_hp,
+            player_life_state: Some(CombatLifeState::Conscious),
+            enemy_life_state: Some(CombatLifeState::Conscious),
             setup,
             round: 1,
+            pending_enemy_attack: None,
+            pending_enemy_spell: None,
             item_available: true,
             conditions: Vec::new(),
+            enemy_exhaustion_levels: 0,
+            temporary_exhaustion: None,
             bonus_action_used: false,
             bonus_spell_limits_action: false,
+            player_movement_used: false,
+            player_movement_spent_feet: 0,
+            dedication_upkeep_due: false,
             outcome: None,
+        }
+    }
+
+    /// Returns the saved life state, or infers it for a save made before life
+    /// states were recorded.
+    #[must_use]
+    pub fn life_state(&self, target: CombatTarget, player_hp: i32) -> CombatLifeState {
+        let (saved_state, hit_points) = match target {
+            CombatTarget::Player => (self.player_life_state, player_hp),
+            CombatTarget::Enemy => (self.enemy_life_state, self.enemy_hp),
+        };
+        match (hit_points > 0, saved_state) {
+            (true, _) => CombatLifeState::Conscious,
+            (false, Some(CombatLifeState::Stable)) => CombatLifeState::Stable,
+            (false, _) => CombatLifeState::Downed,
+        }
+    }
+
+    /// Updates the saved life state for one duel participant.
+    pub fn set_life_state(&mut self, target: CombatTarget, life_state: CombatLifeState) {
+        match target {
+            CombatTarget::Player => self.player_life_state = Some(life_state),
+            CombatTarget::Enemy => self.enemy_life_state = Some(life_state),
         }
     }
 }
@@ -174,6 +919,106 @@ mod tests {
     use super::*;
 
     #[test]
+    fn old_held_object_save_defaults_to_no_disarm_protection() {
+        let previous = r#"(id: "test.object.practice-wand", title: "Practice Wand")"#;
+        let object: HeldDuelObject =
+            ron::from_str(previous).expect("old held-object saves should remain readable");
+
+        assert_eq!(object.disarm_advantage_expires_after_round, None);
+        let serialized = ron::ser::to_string(&object).expect("held object should serialize");
+        assert!(!serialized.contains("disarm_advantage_expires_after_round"));
+    }
+
+    #[test]
+    fn previous_duel_opponent_content_defaults_target_facts_to_unknown() {
+        let previous =
+            r"(kind: Undead, distance_feet: 30, visible: true, magical_resistance: false)";
+        let opponent: DuelOpponent =
+            ron::from_str(previous).expect("previous opponent content should remain readable");
+
+        assert_eq!(opponent.size, None);
+        assert_eq!(opponent.on_ground, None);
+    }
+
+    #[test]
+    fn hostile_spell_support_matches_the_enemy_casting_data() {
+        let damage = crate::SpellEffect::Damage {
+            dice: vec![crate::DiceGroup { count: 1, sides: 6 }],
+            damage_type: ContentId::new("core.damage.force").expect("valid damage ID"),
+            double_damage_to_magic_resistance: false,
+        };
+        let save = crate::SpellEffect::SavingThrow {
+            ability: ContentId::new("core.ability.dexterity").expect("valid ability ID"),
+            on_success: vec![damage.clone()],
+            on_failure: vec![damage.clone()],
+            half_damage_on_success: true,
+            upcast: Vec::new(),
+        };
+        assert!(hostile_spell_effects_supported(std::slice::from_ref(&save)));
+        let attack = crate::SpellEffect::RangedSpellAttack {
+            on_hit: vec![damage],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        };
+        assert!(!hostile_spell_effects_supported(std::slice::from_ref(
+            &attack
+        )));
+        assert!(hostile_spell_effects_supported_with_attack_bonus(
+            std::slice::from_ref(&attack),
+            Some(5)
+        ));
+        let ability_damage_attack = crate::SpellEffect::RangedSpellAttack {
+            on_hit: vec![crate::SpellEffect::CastingAbilityDamage {
+                dice: vec![crate::DiceGroup { count: 1, sides: 6 }],
+                damage_type: ContentId::new("core.damage.force").expect("valid damage ID"),
+                ability_modifier_multiplier: 1,
+                double_damage_to_magic_resistance: false,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        };
+        assert!(hostile_spell_effects_need_casting_ability_modifier(
+            std::slice::from_ref(&ability_damage_attack)
+        ));
+        assert!(!hostile_spell_effects_supported_with_attack_bonus(
+            std::slice::from_ref(&ability_damage_attack),
+            Some(5)
+        ));
+        assert!(hostile_spell_effects_supported_with_caster_stats(
+            std::slice::from_ref(&ability_damage_attack),
+            Some(5),
+            Some(3)
+        ));
+        let knockback_save = crate::SpellEffect::SavingThrow {
+            ability: ContentId::new("core.ability.strength").expect("valid ability ID"),
+            on_success: vec![crate::SpellEffect::Knockback {
+                base_feet: 5,
+                casting_modifier_multiplier: 1,
+                feet_per_spell_level_above_base: 0,
+                allow_held_object_target: false,
+                contest_strength_modifier: None,
+            }],
+            on_failure: Vec::new(),
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        };
+        assert!(hostile_spell_effects_need_casting_ability_modifier(
+            std::slice::from_ref(&knockback_save)
+        ));
+        assert!(hostile_spell_effects_supported_with_caster_stats(
+            std::slice::from_ref(&knockback_save),
+            None,
+            Some(3)
+        ));
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the compatibility test covers all serialized combat fields and legacy defaults"
+    )]
+    #[test]
     fn pre_bonus_action_combat_payload_defaults_to_unused() {
         let setup = DuelSetup {
             encounter_id: ContentId::new("test.encounter").expect("valid encounter ID"),
@@ -182,6 +1027,13 @@ mod tests {
             enemy_ac: 12,
             enemy_attack_bonus: 2,
             enemy_saving_throw_modifiers: BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
             enemy_damage: DiceRollRequest {
                 label: "shade damage".to_owned(),
                 dice: Vec::new(),
@@ -189,6 +1041,7 @@ mod tests {
                 mode: crate::RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             escape_dc: 12,
             victory_target: None,
@@ -196,14 +1049,24 @@ mod tests {
             defeat_target: None,
             item_name: "Tonic".to_owned(),
             opponent: None,
+            enemy_held_objects: Vec::new(),
             item_heal: 4,
         };
-        let current = CombatState::from_setup(setup);
+        let mut current = CombatState::from_setup(setup);
+        current.player_movement_used = true;
+        current.player_movement_spent_feet = 15;
         let serialized = ron::ser::to_string(&current).expect("combat state should serialize");
         let legacy = serialized
             .replace("bonus_action_used:false,", "")
             .replace("bonus_spell_limits_action:false,", "")
+            .replace("enemy_exhaustion_levels:0,", "")
+            .replace("dedication_upkeep_due:false,", "")
+            .replace("player_life_state:Some(Conscious),", "")
+            .replace("enemy_life_state:Some(Conscious),", "")
+            .replace("player_movement_spent_feet:15,", "")
             .replace("enemy_saving_throw_modifiers:{},", "")
+            .replace("enemy_held_objects:[],", "")
+            .replace("dropped_objects:[],", "")
             .replace("opponent:None,", "");
         assert_ne!(
             serialized, legacy,
@@ -214,16 +1077,111 @@ mod tests {
             ron::from_str(&legacy).expect("legacy combat payload should deserialize");
         assert!(!restored.bonus_action_used);
         assert!(!restored.bonus_spell_limits_action);
+        assert_eq!(restored.enemy_exhaustion_levels, 0);
+        assert!(restored.player_movement_used);
+        assert_eq!(restored.player_movement_spent_feet, 0);
+        assert!(restored.dedication_upkeep_due);
+        assert!(restored.pending_enemy_attack.is_none());
+        assert!(restored.pending_enemy_spell.is_none());
         assert!(restored.setup.enemy_saving_throw_modifiers.is_empty());
+        assert!(restored.setup.enemy_damage_resistances.is_empty());
+        assert!(restored.setup.enemy_damage_immunities.is_empty());
+        assert!(restored.setup.enemy_basic_attack_damage_type.is_none());
+        assert!(restored.setup.enemy_spell_action.is_none());
         assert!(restored.setup.opponent.is_none());
+        assert!(restored.setup.enemy_held_objects.is_empty());
+        assert!(restored.enemy_held_objects.is_empty());
+        assert!(restored.dropped_objects.is_empty());
+        assert_eq!(
+            restored.life_state(CombatTarget::Enemy, 10),
+            CombatLifeState::Conscious
+        );
+
+        let mut paused = restored;
+        paused.pending_enemy_attack = Some(PendingEnemyAttack {
+            roll: crate::DiceRoll {
+                request: DiceRollRequest {
+                    label: "Training Shade attack".to_owned(),
+                    dice: vec![crate::DiceGroup {
+                        count: 1,
+                        sides: 20,
+                    }],
+                    modifier: 2,
+                    mode: crate::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![crate::RolledDie {
+                    sides: 20,
+                    value: 12,
+                    kept: true,
+                }],
+                total: 14,
+            },
+            target_ac: 12,
+            available_spells: vec![ContentId::new("test.spell.protego").expect("valid spell ID")],
+        });
+        let paused_save = ron::ser::to_string(&paused).expect("paused combat should serialize");
+        let paused_restored: CombatState =
+            ron::from_str(&paused_save).expect("paused combat should deserialize");
+        assert_eq!(
+            paused_restored.pending_enemy_attack,
+            paused.pending_enemy_attack
+        );
+
+        let legacy_downed = legacy.replace("enemy_hp:4,", "enemy_hp:0,");
+        let restored_downed: CombatState =
+            ron::from_str(&legacy_downed).expect("legacy zero-HP combat should deserialize");
+        assert_eq!(
+            restored_downed.life_state(CombatTarget::Enemy, 10),
+            CombatLifeState::Downed
+        );
+
+        let mut inconsistent = restored_downed;
+        inconsistent.enemy_life_state = Some(CombatLifeState::Conscious);
+        assert_eq!(
+            inconsistent.life_state(CombatTarget::Enemy, 10),
+            CombatLifeState::Downed,
+            "zero hit points cannot be conscious even if a save says otherwise"
+        );
+        inconsistent.enemy_life_state = Some(CombatLifeState::Stable);
+        assert_eq!(
+            inconsistent.life_state(CombatTarget::Enemy, 10),
+            CombatLifeState::Stable
+        );
+        inconsistent.enemy_hp = 1;
+        assert_eq!(
+            inconsistent.life_state(CombatTarget::Enemy, 10),
+            CombatLifeState::Conscious,
+            "positive hit points restore consciousness"
+        );
     }
 
     #[test]
     fn old_opponent_and_condition_payloads_default_new_spell_fields() {
+        let hostile_action: DuelHostileSpellAction = ron::from_str(
+            "(spell: \"test.spell.hostile\", cast_level: 0, save_dc: 14, directly_targeted: [Player])",
+        )
+        .expect("older hostile actions omit the caster level and area list");
+        assert_eq!(hostile_action.caster_level, 1);
+        assert_eq!(hostile_action.spell_attack_bonus, None);
+        assert_eq!(hostile_action.spellcasting_ability_modifier, None);
+        assert!(hostile_action.has_valid_setup());
+        let mut invalid_modifier = hostile_action.clone();
+        invalid_modifier.spellcasting_ability_modifier = Some(11);
+        assert!(!invalid_modifier.has_valid_setup());
+        invalid_modifier.spellcasting_ability_modifier = Some(-6);
+        assert!(!invalid_modifier.has_valid_setup());
+        assert!(hostile_action.area_targets.is_empty());
+
         let opponent: DuelOpponent =
             ron::from_str("(kind: Living, distance_feet: 30, visible: true)")
-                .expect("older opponent records omit magical resistance");
+                .expect("older opponent records omit optional encounter facts");
+        assert!(opponent.hostile);
+        assert!(!opponent.attracted_to_character);
         assert!(!opponent.magical_resistance);
+        assert_eq!(opponent.wearing_shoes, None);
 
         let condition: CombatCondition = ron::from_str(
             "(target: Enemy, condition: \"test.condition.blinded\", rounds_remaining: 10)",
@@ -231,5 +1189,69 @@ mod tests {
         .expect("older conditions omit their save-ending fields");
         assert_eq!(condition.ends_on_save, None);
         assert_eq!(condition.save_dc, None);
+        assert_eq!(condition.pending_damage, None);
+        assert_eq!(condition.source_spell, None);
+        assert_eq!(condition.source_spell_level, None);
+        assert_eq!(condition.save_timing, crate::ConditionSaveTiming::EndOfTurn);
+
+        let effect: crate::SpellEffect =
+            ron::from_str("ApplyCondition(condition: \"test.condition.wound\", rounds: 1)")
+                .expect("older spell effects omit their delayed-damage field");
+        assert!(matches!(
+            effect,
+            crate::SpellEffect::ApplyCondition {
+                damage_at_target_turn_end: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                ..
+            }
+        ));
+
+        let save_event = crate::GameEvent::CombatConditionSaveResolved {
+            target: CombatTarget::Enemy,
+            condition: ContentId::new("test.condition.wound")
+                .expect("condition ID should be valid"),
+            roll: Box::new(crate::DiceRoll {
+                request: crate::DiceRollRequest {
+                    label: "condition save".to_owned(),
+                    dice: vec![crate::DiceGroup {
+                        count: 1,
+                        sides: 20,
+                    }],
+                    modifier: 0,
+                    mode: crate::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![crate::RolledDie {
+                    sides: 20,
+                    value: 12,
+                    kept: true,
+                }],
+                total: 12,
+            }),
+            dc: 13,
+            timing: crate::ConditionSaveTiming::StartOfTurn,
+            penalty_condition: None,
+            penalty_roll: None,
+            success: false,
+        };
+        let serialized = ron::ser::to_string(&save_event).expect("save event should serialize");
+        let (prefix, timing_and_rest) = serialized
+            .split_once("timing:")
+            .expect("current save events include their turn timing");
+        let (_, rest) = timing_and_rest
+            .split_once(',')
+            .expect("save timing precedes the save outcome");
+        let legacy = format!("{prefix}{rest}");
+        let restored: crate::GameEvent =
+            ron::from_str(&legacy).expect("old save events default their timing");
+        assert!(matches!(
+            restored,
+            crate::GameEvent::CombatConditionSaveResolved {
+                timing: crate::ConditionSaveTiming::EndOfTurn,
+                ..
+            }
+        ));
     }
 }

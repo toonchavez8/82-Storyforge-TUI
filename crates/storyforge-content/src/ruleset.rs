@@ -7,9 +7,11 @@ use std::{
 use serde::Deserialize;
 use storyforge_core::{
     AtomicEffect, BonusSpellSourceKind, CharacterChoiceKind, CharacterSheetDefinition,
-    ClassMagicProfile, ClassMagicProgression, ContentId, InventoryError, InventoryRules,
+    ClassMagicProfile, ClassMagicProgression, ConditionTag, ContentId, CreationCategoryDefinition,
+    ExhaustionPenaltyEffect, ExhaustionRules, InventoryError, InventoryRules, LevelUpChoiceGrant,
     MetamagicPointCost, MetamagicTransformation, RollMode, RuleFormula, RulePredicate,
-    RulesEdition, RulesetCapabilities, RulesetCatalog, SpellEffect, SpellTargets,
+    RulesEdition, RulesetCapabilities, RulesetCatalog, SpellEffect, SpellReactionTrigger,
+    SpellTargets,
 };
 
 use crate::{ContentError, Diagnostic, Severity, loader::fingerprint_sources};
@@ -45,8 +47,16 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
     for effect in effects {
         match effect {
             SpellEffect::ApplyCondition { condition, .. }
-            | SpellEffect::RemoveCondition { condition } => ids.push(condition.clone()),
-            SpellEffect::RemoveOneCondition { conditions } => {
+            | SpellEffect::ApplyTemporaryExhaustionCondition { condition, .. }
+            | SpellEffect::HitPointBudgetAreaCondition { condition, .. }
+            | SpellEffect::RemoveCondition { condition }
+            | SpellEffect::InterruptHostileSpell { condition, .. } => {
+                ids.push(condition.clone());
+            }
+            SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+                spell_effect_condition_ids(std::slice::from_ref(effect.as_ref()), ids);
+            }
+            SpellEffect::RemoveOneCondition { conditions, .. } => {
                 ids.extend(conditions.iter().cloned());
             }
             SpellEffect::RangedSpellAttack {
@@ -75,13 +85,130 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
                     spell_effect_condition_ids(&step.additional_effects, ids);
                 }
             }
+            SpellEffect::Area { effects, .. } => spell_effect_condition_ids(effects, ids),
             SpellEffect::Damage { .. }
             | SpellEffect::CastingAbilityDamage { .. }
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
             | SpellEffect::RestoreResource { .. }
             | SpellEffect::Knockback { .. }
-            | SpellEffect::SceneFlag { .. } => {}
+            | SpellEffect::DropHeldObject { .. }
+            | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+            | SpellEffect::AddExhaustion { .. }
+            | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelSpellsByConditionTag { .. }
+            | SpellEffect::SceneFlag { .. }
+            | SpellEffect::PointWandNorth
+            | SpellEffect::PriorIncantato
+            | SpellEffect::Stabilize => {}
+        }
+    }
+}
+
+fn spell_effect_condition_tags(effects: &[SpellEffect], tags: &mut BTreeSet<ConditionTag>) {
+    for effect in effects {
+        match effect {
+            SpellEffect::DispelSpellsByConditionTag { tag } => {
+                tags.insert(*tag);
+            }
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_hit_cantrip_scaling,
+                on_hit_upcast,
+                ..
+            } => {
+                spell_effect_condition_tags(on_hit, tags);
+                for scale in on_hit_cantrip_scaling {
+                    spell_effect_condition_tags(&scale.additional_effects, tags);
+                }
+                for step in on_hit_upcast {
+                    spell_effect_condition_tags(&step.additional_effects, tags);
+                }
+            }
+            SpellEffect::SavingThrow {
+                on_success,
+                on_failure,
+                upcast,
+                ..
+            } => {
+                spell_effect_condition_tags(on_success, tags);
+                spell_effect_condition_tags(on_failure, tags);
+                for step in upcast {
+                    spell_effect_condition_tags(&step.additional_effects, tags);
+                }
+            }
+            SpellEffect::Area { effects, .. } => spell_effect_condition_tags(effects, tags),
+            SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+                spell_effect_condition_tags(std::slice::from_ref(effect.as_ref()), tags);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn spell_effect_automatic_success_feature_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
+    for effect in effects {
+        match effect {
+            SpellEffect::DispelSpell {
+                automatic_success_feature: Some(feature),
+                ..
+            } => ids.push(feature.clone()),
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_hit_cantrip_scaling,
+                on_hit_upcast,
+                ..
+            } => {
+                spell_effect_automatic_success_feature_ids(on_hit, ids);
+                for scale in on_hit_cantrip_scaling {
+                    spell_effect_automatic_success_feature_ids(&scale.additional_effects, ids);
+                }
+                for step in on_hit_upcast {
+                    spell_effect_automatic_success_feature_ids(&step.additional_effects, ids);
+                }
+            }
+            SpellEffect::SavingThrow {
+                on_success,
+                on_failure,
+                upcast,
+                ..
+            } => {
+                spell_effect_automatic_success_feature_ids(on_success, ids);
+                spell_effect_automatic_success_feature_ids(on_failure, ids);
+                for step in upcast {
+                    spell_effect_automatic_success_feature_ids(&step.additional_effects, ids);
+                }
+            }
+            SpellEffect::Area { effects, .. } => {
+                spell_effect_automatic_success_feature_ids(effects, ids);
+            }
+            SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+                spell_effect_automatic_success_feature_ids(
+                    std::slice::from_ref(effect.as_ref()),
+                    ids,
+                );
+            }
+            SpellEffect::Damage { .. }
+            | SpellEffect::CastingAbilityDamage { .. }
+            | SpellEffect::Healing { .. }
+            | SpellEffect::CastingAbilityHealing { .. }
+            | SpellEffect::ApplyCondition { .. }
+            | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
+            | SpellEffect::HitPointBudgetAreaCondition { .. }
+            | SpellEffect::InterruptHostileSpell { .. }
+            | SpellEffect::RemoveCondition { .. }
+            | SpellEffect::RemoveOneCondition { .. }
+            | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelSpellsByConditionTag { .. }
+            | SpellEffect::Knockback { .. }
+            | SpellEffect::DropHeldObject { .. }
+            | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+            | SpellEffect::AddExhaustion { .. }
+            | SpellEffect::RestoreResource { .. }
+            | SpellEffect::SceneFlag { .. }
+            | SpellEffect::PointWandNorth
+            | SpellEffect::PriorIncantato
+            | SpellEffect::Stabilize => {}
         }
     }
 }
@@ -103,6 +230,7 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
                     spell_effect_ability_ids(&step.additional_effects, ids);
                 }
             }
+            SpellEffect::Area { effects, .. } => spell_effect_ability_ids(effects, ids),
             SpellEffect::RangedSpellAttack {
                 on_hit,
                 on_hit_cantrip_scaling,
@@ -122,17 +250,60 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
                     ids.push(ability.clone());
                 }
             }
+            SpellEffect::ApplyTemporaryExhaustionCondition { ends_on_save, .. } => {
+                ids.push(ends_on_save.clone());
+            }
+            SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+                spell_effect_ability_ids(std::slice::from_ref(effect.as_ref()), ids);
+            }
             SpellEffect::Damage { .. }
             | SpellEffect::CastingAbilityDamage { .. }
             | SpellEffect::Healing { .. }
             | SpellEffect::CastingAbilityHealing { .. }
+            | SpellEffect::HitPointBudgetAreaCondition { .. }
             | SpellEffect::RemoveCondition { .. }
             | SpellEffect::RemoveOneCondition { .. }
+            | SpellEffect::InterruptHostileSpell { .. }
+            | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelSpellsByConditionTag { .. }
             | SpellEffect::Knockback { .. }
+            | SpellEffect::DropHeldObject { .. }
+            | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+            | SpellEffect::AddExhaustion { .. }
             | SpellEffect::RestoreResource { .. }
-            | SpellEffect::SceneFlag { .. } => {}
+            | SpellEffect::SceneFlag { .. }
+            | SpellEffect::PointWandNorth
+            | SpellEffect::PriorIncantato
+            | SpellEffect::Stabilize => {}
         }
     }
+}
+
+fn spell_effects_use_strength_contest(effects: &[SpellEffect]) -> bool {
+    effects.iter().any(|effect| match effect {
+        SpellEffect::Knockback {
+            contest_strength_modifier: Some(_),
+            ..
+        } => true,
+        SpellEffect::RangedSpellAttack { on_hit, .. } => spell_effects_use_strength_contest(on_hit),
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            spell_effects_use_strength_contest(on_success)
+                || spell_effects_use_strength_contest(on_failure)
+                || upcast
+                    .iter()
+                    .any(|step| spell_effects_use_strength_contest(&step.additional_effects))
+        }
+        SpellEffect::Area { effects, .. } => spell_effects_use_strength_contest(effects),
+        SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            spell_effects_use_strength_contest(std::slice::from_ref(effect.as_ref()))
+        }
+        _ => false,
+    })
 }
 
 /// File references used by one ruleset pack.
@@ -301,6 +472,20 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             path,
         });
     }
+    if ruleset
+        .catalog
+        .exhaustion
+        .as_ref()
+        .is_some_and(|profile| !valid_exhaustion_profile(profile))
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-exhaustion-profile",
+            message: "exhaustion levels, recovery, and penalties must fit the configured profile."
+                .to_owned(),
+            path: Some(ruleset.root.join("catalog.ron")),
+        });
+    }
     let experience = &ruleset.catalog.experience;
     if !experience.thresholds.is_empty()
         && (experience.thresholds.first() != Some(&0)
@@ -383,6 +568,13 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "character option",
         &mut diagnostics,
     );
+    let metamagic_option_ids = ruleset
+        .catalog
+        .options
+        .iter()
+        .filter(|option| option.metamagic.is_some())
+        .map(|option| option.id.as_str())
+        .collect::<BTreeSet<_>>();
     validate_metamagic_option_metadata(&ruleset.catalog, &mut diagnostics);
     let item_ids = unique_ids(
         ruleset.catalog.items.iter().map(|item| &item.id),
@@ -420,6 +612,30 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 code: "ruleset.invalid-item-use",
                 message: format!(
                     "item `{}` requires a unique consumable profile and a valid healing roll for each use effect",
+                    item.id
+                ),
+                path: None,
+            });
+        }
+        let occupies_weapon_slot = item.inventory.as_ref().is_some_and(|profile| {
+            profile.stack_limit.is_none()
+                && profile.equipment_slot == Some(storyforge_core::EquipmentSlot::Weapon)
+        });
+        if occupies_weapon_slot != item.weapon_profile.is_some()
+            || item.weapon_profile.as_ref().is_some_and(|profile| {
+                profile.reach_feet == 0
+                    || profile.damage_dice.is_empty()
+                    || profile
+                        .damage_dice
+                        .iter()
+                        .any(|die| die.count == 0 || die.sides == 0)
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-item-weapon-profile",
+                message: format!(
+                    "item `{}` must pair a valid weapon profile with a unique Weapon-slot inventory profile",
                     item.id
                 ),
                 path: None,
@@ -482,6 +698,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 &ability_ids,
                 &option_ids,
                 &feature_ids,
+                &skill_ids,
                 &mut diagnostics,
             );
             validate_predicates(
@@ -489,6 +706,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 &ability_ids,
                 &option_ids,
                 &feature_ids,
+                &skill_ids,
                 &mut diagnostics,
             );
         }
@@ -565,6 +783,12 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "spell",
         &mut diagnostics,
     );
+    let condition_tags = ruleset
+        .catalog
+        .conditions
+        .iter()
+        .flat_map(|condition| condition.tags.iter().copied())
+        .collect::<BTreeSet<_>>();
     for option in &ruleset.catalog.options {
         for effect in &option.effects {
             let AtomicEffect::GrantFreeSpellCast {
@@ -618,15 +842,141 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "condition",
         &mut diagnostics,
     );
+    let rest_recovery_resource_ids = ruleset
+        .catalog
+        .resources
+        .iter()
+        .filter(|resource| {
+            matches!(
+                resource.recovery.as_deref(),
+                Some("long-rest" | "short-or-long-rest")
+            )
+        })
+        .map(|resource| resource.id.as_str())
+        .collect::<BTreeSet<_>>();
     for condition in &ruleset.catalog.conditions {
-        let mut auto_fail_saves = BTreeSet::new();
-        let invalid_auto_fail_save = condition.auto_fail_saves.iter().any(|ability| {
-            !ability_ids.contains(ability.as_str()) || !auto_fail_saves.insert(ability.as_str())
+        let mut tags = BTreeSet::new();
+        let mut saving_throw_advantage_tags = BTreeSet::new();
+        let invalid_save_ability = [&condition.auto_fail_saves, &condition.disadvantage_on_saves]
+            .into_iter()
+            .any(|abilities| {
+                let mut seen = BTreeSet::new();
+                abilities.iter().any(|ability| {
+                    !ability_ids.contains(ability.as_str()) || !seen.insert(ability.as_str())
+                })
+            })
+            || condition
+                .saving_throw_modifiers
+                .keys()
+                .any(|ability| !ability_ids.contains(ability.as_str()))
+            || condition
+                .action_escape_ability
+                .as_ref()
+                .is_some_and(|ability| !ability_ids.contains(ability.as_str()));
+        let invalid_save_damage_adjustment = condition
+            .saving_throw_damage_adjustment
+            .as_ref()
+            .is_some_and(|adjustment| {
+                let mut seen = BTreeSet::new();
+                adjustment.abilities.is_empty()
+                    || adjustment.abilities.iter().any(|ability| {
+                        !ability_ids.contains(ability.as_str()) || !seen.insert(ability.as_str())
+                    })
+            });
+        let duplicate_tag = condition.tags.iter().any(|tag| !tags.insert(*tag));
+        let saving_throw_penalty_dice = condition
+            .tags
+            .iter()
+            .filter_map(|tag| match tag {
+                storyforge_core::ConditionTag::SavingThrowPenaltyDie { sides } => Some(*sides),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let invalid_saving_throw_penalty = saving_throw_penalty_dice.len() > 1
+            || saving_throw_penalty_dice
+                .iter()
+                .any(|sides| !(2..=100).contains(sides));
+        let invalid_grapple_contest = condition
+            .tags
+            .contains(&storyforge_core::ConditionTag::GrappleContest)
+            && (!condition
+                .tags
+                .contains(&storyforge_core::ConditionTag::Grappled)
+                || !condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::ActionRemovable)
+                || !condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::UntilDispelled)
+                || condition.action_escape_ability.is_none()
+                || condition.movement_restriction
+                    != Some(storyforge_core::MovementRestriction::Stopped));
+        let invalid_saving_throw_advantage_tag =
+            condition.saving_throw_advantage_against.iter().any(|tag| {
+                !saving_throw_advantage_tags.insert(*tag)
+                    || !ruleset
+                        .catalog
+                        .conditions
+                        .iter()
+                        .any(|candidate| candidate.tags.contains(tag))
+            });
+        let invalid_sustained_action = condition.sustained_action.as_ref().is_some_and(|action| {
+            action.title.trim().is_empty()
+                || !ability_ids.contains(action.save_ability.as_str())
+                || !ability_ids.contains(action.escape_ability.as_str())
+                || action.dice.count == 0
+                || action.dice.sides == 0
+                || action.extra_die_per_level == Some(0)
+                || i32::from(action.dice.count) * i32::from(action.dice.sides)
+                    + 9 * i32::from(action.extra_die_per_level.unwrap_or(0))
+                    > i32::from(i16::MAX)
         });
+        let invalid_movement_trigger = condition.movement_trigger.as_ref().is_some_and(|trigger| {
+            let damage_dice = &trigger.damage_on_failure.dice;
+            !ability_ids.contains(trigger.ability.as_str())
+                || !condition_ids.contains(trigger.condition_on_failure.as_str())
+                || trigger.condition_rounds == 0
+                || damage_dice.is_empty()
+                || damage_dice
+                    .iter()
+                    .any(|dice| dice.count == 0 || dice.sides == 0)
+                || damage_dice
+                    .iter()
+                    .try_fold(0_i32, |total, dice| {
+                        total.checked_add(i32::from(dice.count) * i32::from(dice.sides))
+                    })
+                    .is_none_or(|total| total > i32::from(i16::MAX))
+        });
+        let invalid_stabilization_check =
+            condition.stabilization_check.as_ref().is_some_and(|check| {
+                let ability_id = match check.ability {
+                    storyforge_core::Ability::Strength => "core.ability.strength",
+                    storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                    storyforge_core::Ability::Constitution => "core.ability.constitution",
+                    storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                    storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                    storyforge_core::Ability::Charisma => "core.ability.charisma",
+                };
+                !ability_ids.contains(ability_id)
+                    || !skill_ids.contains(check.skill.as_str())
+                    || !ruleset.catalog.skills.iter().any(|skill| {
+                        skill.id == check.skill && skill.ability.as_str() == ability_id
+                    })
+                    || !(1..=30).contains(&check.dc)
+                    || check.hit_points_on_success == 0
+            });
         if condition.title.trim().is_empty()
             || condition.description.trim().is_empty()
             || condition.attack_rolls_against == Some(RollMode::Normal)
-            || invalid_auto_fail_save
+            || invalid_save_ability
+            || invalid_save_damage_adjustment
+            || duplicate_tag
+            || invalid_saving_throw_penalty
+            || invalid_grapple_contest
+            || invalid_saving_throw_advantage_tag
+            || invalid_sustained_action
+            || invalid_movement_trigger
+            || invalid_stabilization_check
         {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -639,7 +989,112 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
     }
+    let mut condition_damage_resistances = BTreeSet::new();
+    for resistance in &ruleset.catalog.condition_damage_resistances {
+        if !condition_ids.contains(resistance.condition.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-condition-damage-resistance-condition",
+                message: format!(
+                    "damage resistance references undefined condition `{}`",
+                    resistance.condition
+                ),
+                path: None,
+            });
+        }
+        if !condition_damage_resistances.insert((
+            resistance.condition.as_str(),
+            resistance.damage_type.as_str(),
+        )) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.duplicate-condition-damage-resistance",
+                message: format!(
+                    "condition `{}` repeats resistance to damage type `{}`",
+                    resistance.condition, resistance.damage_type
+                ),
+                path: None,
+            });
+        }
+    }
+    let mut condition_damage_vulnerabilities = BTreeSet::new();
+    for vulnerability in &ruleset.catalog.condition_damage_vulnerabilities {
+        if !condition_ids.contains(vulnerability.condition.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-condition-damage-vulnerability-condition",
+                message: format!(
+                    "damage vulnerability references undefined condition `{}`",
+                    vulnerability.condition
+                ),
+                path: None,
+            });
+        }
+        if !condition_damage_vulnerabilities.insert((
+            vulnerability.condition.as_str(),
+            vulnerability.damage_type.as_str(),
+        )) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.duplicate-condition-damage-vulnerability",
+                message: format!(
+                    "condition `{}` repeats vulnerability to damage type `{}`",
+                    vulnerability.condition, vulnerability.damage_type
+                ),
+                path: None,
+            });
+        }
+    }
     for spell in &ruleset.catalog.spells {
+        if spell_effects_use_strength_contest(&spell.effects)
+            && !ruleset.catalog.skills.iter().any(|skill| {
+                skill.title.eq_ignore_ascii_case("Athletics")
+                    && skill.ability.as_str() == "core.ability.strength"
+                    && ability_ids.contains(skill.ability.as_str())
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.knockback-contest-requires-athletics",
+                message: format!(
+                    "spell `{}` has a Strength contest but the ruleset does not define Strength (Athletics)",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
+        if matches!(
+            spell.casting.reaction_trigger,
+            Some(SpellReactionTrigger::WhenHitByAttack)
+        ) && (spell.casting.targets != SpellTargets::SelfOnly
+            || !spell
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::ApplyCondition { .. })))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-spell-reaction",
+                message: format!(
+                    "reaction spell `{}` must target the caster and apply a condition",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
+        if (spell.casting.concentration || spell.casting.dedication)
+            && !ability_ids.contains("core.ability.constitution")
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-concentration-ability",
+                message: format!(
+                    "spell `{}` requires a configured Constitution ability for concentration or dedication saves",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
         let invalid_effect = !spell.has_valid_effects();
         if invalid_effect {
             diagnostics.push(Diagnostic {
@@ -652,8 +1107,12 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         if matches!(
             spell.casting.targets,
             SpellTargets::VisibleLivingWithin { feet: 0 }
+                | SpellTargets::VisibleBeingWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithin { feet: 0 }
+                | SpellTargets::VisibleCreatureWearingShoesWithin { feet: 0 }
+                | SpellTargets::VisibleCreatureWithinSizeBySlot { feet: 0, .. }
                 | SpellTargets::OpponentWithin { feet: 0 }
+                | SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { feet: 0, .. }
                 | SpellTargets::BeingOrBeastWithin { feet: 0, .. }
         ) {
             diagnostics.push(Diagnostic {
@@ -673,6 +1132,17 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 code: "ruleset.invalid-spell-target-upcast",
                 message: format!(
                     "spell `{}` must enable beast targets at a valid slot level",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
+        if !spell.casting.targets.has_valid_size_upcast(spell.level) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-spell-target-upcast",
+                message: format!(
+                    "spell `{}` has an invalid slot-based target-size rule",
                     spell.id
                 ),
                 path: None,
@@ -700,6 +1170,62 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                     code: "ruleset.missing-spell-condition",
                     message: format!(
                         "spell `{}` references undefined condition `{condition}`",
+                        spell.id
+                    ),
+                    path: None,
+                });
+            }
+        }
+        let mut referenced_condition_tags = BTreeSet::new();
+        spell_effect_condition_tags(&spell.effects, &mut referenced_condition_tags);
+        for effects in spell
+            .cantrip_scaling
+            .iter()
+            .map(|scale| scale.additional_effects.as_slice())
+            .chain(
+                spell
+                    .upcast
+                    .iter()
+                    .map(|step| step.additional_effects.as_slice()),
+            )
+        {
+            spell_effect_condition_tags(effects, &mut referenced_condition_tags);
+        }
+        for tag in referenced_condition_tags {
+            if !condition_tags.contains(&tag) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.missing-spell-condition-tag",
+                    message: format!(
+                        "spell `{}` references condition tag `{tag:?}` with no matching condition",
+                        spell.id
+                    ),
+                    path: None,
+                });
+            }
+        }
+        let mut referenced_features = Vec::new();
+        spell_effect_automatic_success_feature_ids(&spell.effects, &mut referenced_features);
+        for effects in spell
+            .cantrip_scaling
+            .iter()
+            .map(|scale| scale.additional_effects.as_slice())
+            .chain(
+                spell
+                    .upcast
+                    .iter()
+                    .map(|step| step.additional_effects.as_slice()),
+            )
+        {
+            spell_effect_automatic_success_feature_ids(effects, &mut referenced_features);
+        }
+        for feature in referenced_features {
+            if !feature_ids.contains(feature.as_str()) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.missing-spell-effect-feature",
+                    message: format!(
+                        "spell `{}` references missing automatic-success feature `{feature}`",
                         spell.id
                     ),
                     path: None,
@@ -874,6 +1400,53 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                     code: "ruleset.fierce-spell-resource-count",
                     message: format!(
                         "Fierce Spell for `{}` requires exactly one Sorcery Point resource; found {sorcery_resources}",
+                        profile.class_id
+                    ),
+                    path: None,
+                });
+            }
+        }
+        if let Some(resistant) = &profile.resistant_spell {
+            if resistant.minimum_class_level == 0
+                || !profile.class_progression.iter().any(|row| {
+                    row.class_level == resistant.minimum_class_level && row.sorcery_points > 0
+                })
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-resistant-spell-unlock",
+                    message: format!(
+                        "Resistant Spell for `{}` must unlock at a class level with Sorcery Points",
+                        profile.class_id
+                    ),
+                    path: None,
+                });
+            }
+            if resistant.sorcery_points_per_level == 0 {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-resistant-spell-cost",
+                    message: format!(
+                        "Resistant Spell for `{}` must define a positive per-level cost",
+                        profile.class_id
+                    ),
+                    path: None,
+                });
+            }
+            let sorcery_resources = ruleset
+                .catalog
+                .resources
+                .iter()
+                .filter(|resource| {
+                    formula_uses_sorcery_points(&resource.maximum, &profile.class_id)
+                })
+                .count();
+            if sorcery_resources != 1 {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.resistant-spell-resource-count",
+                    message: format!(
+                        "Resistant Spell for `{}` requires exactly one Sorcery Point resource; found {sorcery_resources}",
                         profile.class_id
                     ),
                     path: None,
@@ -1090,6 +1663,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &ability_ids,
             &option_ids,
             &feature_ids,
+            &skill_ids,
             &mut diagnostics,
         );
         validate_predicates(
@@ -1097,6 +1671,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &ability_ids,
             &option_ids,
             &feature_ids,
+            &skill_ids,
             &mut diagnostics,
         );
     }
@@ -1144,6 +1719,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &ability_ids,
             &option_ids,
             &feature_ids,
+            &skill_ids,
             &mut diagnostics,
         );
     }
@@ -1175,20 +1751,27 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &ability_ids,
             &option_ids,
             &feature_ids,
+            &skill_ids,
             &mut diagnostics,
         );
         validate_effects(
             &option.effects,
             &ability_ids,
             &category_ids,
+            &metamagic_option_ids,
             &feature_ids,
             &resource_ids,
+            &rest_recovery_resource_ids,
             &skill_ids,
             &spell_ids,
             &item_ids,
+            &ruleset.catalog.conditions,
+            &condition_ids,
             &derived_ids,
             &class_ids,
             &magic_profile_class_ids,
+            &condition_tags,
+            false,
             &mut diagnostics,
         );
         for detail in &option.details {
@@ -1224,20 +1807,27 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &ability_ids,
             &option_ids,
             &feature_ids,
+            &skill_ids,
             &mut diagnostics,
         );
         validate_effects(
             &feature.effects,
             &ability_ids,
             &category_ids,
+            &metamagic_option_ids,
             &feature_ids,
             &resource_ids,
+            &rest_recovery_resource_ids,
             &skill_ids,
             &spell_ids,
             &item_ids,
+            &ruleset.catalog.conditions,
+            &condition_ids,
             &derived_ids,
             &class_ids,
             &magic_profile_class_ids,
+            &condition_tags,
+            true,
             &mut diagnostics,
         );
     }
@@ -1311,6 +1901,38 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
     }
 
     diagnostics
+}
+
+fn valid_exhaustion_profile(profile: &ExhaustionRules) -> bool {
+    if profile.maximum_level == 0
+        || profile.death_level == 0
+        || profile.death_level > profile.maximum_level
+        || profile.long_rest_recovery_levels > profile.maximum_level
+    {
+        return false;
+    }
+    for (index, penalty) in profile.penalties.iter().enumerate() {
+        if penalty.minimum_level == 0 || penalty.minimum_level > profile.maximum_level {
+            return false;
+        }
+        if profile.penalties[..index].iter().any(|previous| {
+            previous.minimum_level == penalty.minimum_level && previous.effect == penalty.effect
+        }) {
+            return false;
+        }
+        match penalty.effect {
+            ExhaustionPenaltyEffect::D20TestPenaltyPerLevel { points: 0 }
+            | ExhaustionPenaltyEffect::SpeedReductionPerLevel { feet: 0 } => return false,
+            ExhaustionPenaltyEffect::DisadvantageOnAbilityChecks
+            | ExhaustionPenaltyEffect::HalveSpeed
+            | ExhaustionPenaltyEffect::DisadvantageOnAttacksAndSaves
+            | ExhaustionPenaltyEffect::HalveMaximumHitPoints
+            | ExhaustionPenaltyEffect::SpeedZero
+            | ExhaustionPenaltyEffect::D20TestPenaltyPerLevel { .. }
+            | ExhaustionPenaltyEffect::SpeedReductionPerLevel { .. } => {}
+        }
+    }
+    true
 }
 
 fn validate_metamagic_category(
@@ -1442,7 +2064,9 @@ fn validate_metamagic_option_metadata(catalog: &RulesetCatalog, diagnostics: &mu
                                 path: None,
                             });
                         }
-                        MetamagicTransformation::DoubleConditionDuration { .. } => {}
+                        MetamagicTransformation::DoubleConditionDuration { .. }
+                        | MetamagicTransformation::DisadvantageOnFirstSavingThrow
+                        | MetamagicTransformation::QuickenedSpell => {}
                     }
                 }
 
@@ -1503,6 +2127,7 @@ fn validate_class_magic_progression(
                 });
 
         validate_level_up_choice_grants(profile, progression, catalog, diagnostics);
+        validate_level_up_feature_grants(profile, progression, catalog, diagnostics);
 
         if let Some(previous) = previous {
             let exchangeable_spells = u16::from(previous.spells_known)
@@ -1554,6 +2179,33 @@ fn validate_class_magic_progression(
     }
 }
 
+fn validate_level_up_feature_grants(
+    profile: &ClassMagicProfile,
+    progression: &ClassMagicProgression,
+    catalog: &RulesetCatalog,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let known_features = catalog
+        .features
+        .iter()
+        .map(|feature| feature.id.as_str())
+        .collect::<BTreeSet<_>>();
+    let mut grants = BTreeSet::new();
+    for feature in &progression.feature_grants {
+        if !known_features.contains(feature.as_str()) || !grants.insert(feature.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-class-feature-grant",
+                message: format!(
+                    "magic profile for `{}` has a missing or duplicate feature grant `{feature}` at class level {}",
+                    profile.class_id, progression.class_level
+                ),
+                path: None,
+            });
+        }
+    }
+}
+
 fn validate_level_up_choice_grants(
     profile: &ClassMagicProfile,
     progression: &ClassMagicProgression,
@@ -1575,6 +2227,11 @@ fn validate_level_up_choice_grants(
         .iter()
         .map(|feature| feature.id.as_str())
         .collect::<BTreeSet<_>>();
+    let skills = catalog
+        .skills
+        .iter()
+        .map(|skill| skill.id.as_str())
+        .collect::<BTreeSet<_>>();
     let mut choice_categories = BTreeSet::new();
     for grant in &progression.feature_choices {
         validate_predicates(
@@ -1582,8 +2239,19 @@ fn validate_level_up_choice_grants(
             &abilities,
             &options,
             &features,
+            &skills,
             diagnostics,
         );
+        if let Some(required_when) = &grant.required_when {
+            validate_predicates(
+                std::slice::from_ref(required_when),
+                &abilities,
+                &options,
+                &features,
+                &skills,
+                diagnostics,
+            );
+        }
         if !choice_categories.insert(grant.category.as_str())
             || grant.minimum > grant.maximum
             || grant.maximum == 0
@@ -1629,27 +2297,38 @@ fn validate_level_up_choice_grants(
                 path: None,
             });
         }
-        if let Some(spell_level) = grant.spell_level {
-            let spells_match = category.kind == CharacterChoiceKind::Spell
-                && (1..=9).contains(&spell_level)
-                && category.options.iter().all(|option_id| {
-                    catalog
-                        .spells
-                        .iter()
-                        .any(|spell| spell.id == *option_id && spell.level == spell_level)
-                });
-            if !spells_match {
-                diagnostics.push(Diagnostic {
-                    severity: Severity::Error,
-                    code: "ruleset.invalid-class-spell-choice",
-                    message: format!(
-                        "magic profile for `{}` grants spell choices from `{}` that do not all reference level-{spell_level} spells",
-                        profile.class_id, grant.category
-                    ),
-                    path: None,
-                });
-            }
-        }
+        validate_level_up_spell_choice(profile, grant, category, catalog, diagnostics);
+    }
+}
+
+fn validate_level_up_spell_choice(
+    profile: &ClassMagicProfile,
+    grant: &LevelUpChoiceGrant,
+    category: &CreationCategoryDefinition,
+    catalog: &RulesetCatalog,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(spell_level) = grant.spell_level else {
+        return;
+    };
+    let spells_match = category.kind == CharacterChoiceKind::Spell
+        && (1..=9).contains(&spell_level)
+        && category.options.iter().all(|option_id| {
+            catalog
+                .spells
+                .iter()
+                .any(|spell| spell.id == *option_id && spell.level == spell_level)
+        });
+    if !spells_match {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-class-spell-choice",
+            message: format!(
+                "magic profile for `{}` grants spell choices from `{}` that do not all reference level-{spell_level} spells",
+                profile.class_id, grant.category
+            ),
+            path: None,
+        });
     }
 }
 
@@ -1688,6 +2367,7 @@ fn validate_predicates(
     abilities: &BTreeSet<&str>,
     options: &BTreeSet<&str>,
     features: &BTreeSet<&str>,
+    skills: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for predicate in predicates {
@@ -1698,29 +2378,38 @@ fn validate_predicates(
             RulePredicate::HasFeature(id) if !features.contains(id.as_str()) => {
                 missing_reference("predicate feature", id, diagnostics);
             }
+            RulePredicate::HasSkillProficiency(id) if !skills.contains(id.as_str()) => {
+                missing_reference("predicate skill proficiency", id, diagnostics);
+            }
             RulePredicate::MinimumAbility { ability, .. }
                 if !abilities.contains(ability.as_str()) =>
             {
                 missing_reference("predicate ability", ability, diagnostics);
             }
             RulePredicate::All(children) | RulePredicate::Any(children) => {
-                validate_predicates(children, abilities, options, features, diagnostics);
+                validate_predicates(children, abilities, options, features, skills, diagnostics);
             }
             RulePredicate::Not(child) => validate_predicates(
                 std::slice::from_ref(child),
                 abilities,
                 options,
                 features,
+                skills,
                 diagnostics,
             ),
             RulePredicate::HasOption(_)
             | RulePredicate::HasFeature(_)
+            | RulePredicate::HasSkillProficiency(_)
             | RulePredicate::MinimumAbility { .. }
             | RulePredicate::MinimumLevel(_) => {}
         }
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "effect validation keeps typed reference diagnostics together"
+)]
 #[expect(
     clippy::too_many_arguments,
     reason = "effect validation passes each typed reference set explicitly"
@@ -1729,14 +2418,20 @@ fn validate_effects(
     effects: &[AtomicEffect],
     abilities: &BTreeSet<&str>,
     categories: &BTreeSet<&str>,
+    metamagic_options: &BTreeSet<&str>,
     features: &BTreeSet<&str>,
     resources: &BTreeSet<&str>,
+    rest_recovery_resources: &BTreeSet<&str>,
     skills: &BTreeSet<&str>,
     spells: &BTreeSet<&str>,
     items: &BTreeSet<&str>,
+    condition_definitions: &[storyforge_core::ConditionDefinition],
+    conditions: &BTreeSet<&str>,
     derived: &BTreeSet<&str>,
     classes: &BTreeSet<&str>,
     magic_profiles: &BTreeSet<&str>,
+    condition_tags: &BTreeSet<storyforge_core::ConditionTag>,
+    allow_feature_passives: bool,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for effect in effects {
@@ -1750,12 +2445,537 @@ fn validate_effects(
             AtomicEffect::GrantFeature(feature) if !features.contains(feature.as_str()) => {
                 missing_reference("effect feature", feature, diagnostics);
             }
+            AtomicEffect::GrantMetamagicOption(option)
+                if !metamagic_options.contains(option.as_str()) =>
+            {
+                missing_reference("feature Metamagic option", option, diagnostics);
+            }
+            AtomicEffect::GrantSaveAdvantageAgainst(tag) => validate_save_advantage_effect(
+                *tag,
+                condition_tags,
+                allow_feature_passives,
+                diagnostics,
+            ),
+            AtomicEffect::GrantSaveAdvantageAgainstExcept {
+                condition_tag,
+                excluded_tag,
+            } => {
+                validate_save_advantage_effect(
+                    *condition_tag,
+                    condition_tags,
+                    allow_feature_passives,
+                    diagnostics,
+                );
+                if condition_tag == excluded_tag {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-save-advantage-exclusion",
+                        message: "save-advantage condition and exclusion tags must differ"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::FloorProficientAbilityCheckD20 {
+                abilities: effect_abilities,
+                minimum,
+            } => {
+                if effect_abilities.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-proficient-check-abilities",
+                        message: "proficient-check d20 floors must name at least one ability"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                let mut seen = BTreeSet::new();
+                for ability in effect_abilities {
+                    if !abilities.contains(ability.as_str()) {
+                        missing_reference("proficient-check ability", ability, diagnostics);
+                    }
+                    if !seen.insert(ability) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-proficient-check-ability",
+                            message: format!(
+                                "proficient-check d20 floor repeats ability `{ability}`"
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+                if !(1..=20).contains(minimum) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-proficient-check-d20-floor",
+                        message: "proficient-check d20 floor must be from one through twenty"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message:
+                            "proficient-check d20 floors must be declared by an atomic feature"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::GrantAbilityCheckAdvantage {
+                ability,
+                tags: check_tags,
+            } => {
+                let ability_id = match ability {
+                    storyforge_core::Ability::Strength => "core.ability.strength",
+                    storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                    storyforge_core::Ability::Constitution => "core.ability.constitution",
+                    storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                    storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                    storyforge_core::Ability::Charisma => "core.ability.charisma",
+                };
+                if !abilities.contains(ability_id) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.missing-reference",
+                        message: format!(
+                            "ability-check advantage references missing ability `{ability_id}`"
+                        ),
+                        path: None,
+                    });
+                }
+                if check_tags.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-ability-check-advantage-tags",
+                        message: "ability-check Advantage must name at least one situation tag"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                let mut seen = BTreeSet::new();
+                for tag in check_tags {
+                    if !seen.insert(tag) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-ability-check-advantage-tag",
+                            message: format!(
+                                "ability-check Advantage repeats situation tag `{tag:?}`"
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "ability-check Advantage must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::AddProficiencyBonusToAbilityCheck {
+                ability,
+                tags: check_tags,
+            } => {
+                let ability_id = match ability {
+                    storyforge_core::Ability::Strength => "core.ability.strength",
+                    storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                    storyforge_core::Ability::Constitution => "core.ability.constitution",
+                    storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                    storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                    storyforge_core::Ability::Charisma => "core.ability.charisma",
+                };
+                if !abilities.contains(ability_id) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.missing-reference",
+                        message: format!(
+                            "proficiency-bonus ability check references missing ability `{ability_id}`"
+                        ),
+                        path: None,
+                    });
+                }
+                if check_tags.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-proficiency-ability-check-tags",
+                        message:
+                            "proficiency-bonus ability checks must name at least one situation tag"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+                let mut seen = BTreeSet::new();
+                for tag in check_tags {
+                    if !seen.insert(tag) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-proficiency-ability-check-tag",
+                            message: format!(
+                                "proficiency-bonus ability check repeats situation tag `{tag:?}`"
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message:
+                            "proficiency-bonus ability checks must be declared by an atomic feature"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::GrantSkillCheckAdvantage {
+                skills: check_skills,
+                tags: check_tags,
+            } => {
+                if check_skills.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-skill-check-advantage-skills",
+                        message: "skill-check Advantage must name at least one skill".to_owned(),
+                        path: None,
+                    });
+                }
+                let mut seen_skills = BTreeSet::new();
+                for skill in check_skills {
+                    if !skills.contains(skill.as_str()) {
+                        missing_reference("skill-check Advantage skill", skill, diagnostics);
+                    }
+                    if !seen_skills.insert(skill) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-skill-check-advantage-skill",
+                            message: format!("skill-check Advantage repeats skill `{skill}`"),
+                            path: None,
+                        });
+                    }
+                }
+                if check_tags.is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.empty-skill-check-advantage-tags",
+                        message: "skill-check Advantage must name at least one situation tag"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                let mut seen_tags = BTreeSet::new();
+                for tag in check_tags {
+                    if !seen_tags.insert(tag) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-skill-check-advantage-tag",
+                            message: format!(
+                                "skill-check Advantage repeats situation tag `{tag:?}`"
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "skill-check Advantage must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::AddAbilityModifierToProficientSkillCheck { skill, ability } => {
+                if !skills.contains(skill.as_str()) {
+                    missing_reference("proficient-check skill", skill, diagnostics);
+                }
+                let ability_id = match ability {
+                    storyforge_core::Ability::Strength => "core.ability.strength",
+                    storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                    storyforge_core::Ability::Constitution => "core.ability.constitution",
+                    storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                    storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                    storyforge_core::Ability::Charisma => "core.ability.charisma",
+                };
+                if !abilities.contains(ability_id) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.missing-reference",
+                        message: format!(
+                            "proficient-check bonus references missing ability `{ability_id}`"
+                        ),
+                        path: None,
+                    });
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "proficient-check bonuses must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::BonusSpellHealing {
+                minimum_spell_level,
+                base_bonus,
+                bonus_per_spell_level,
+            } => {
+                if !(1..=9).contains(minimum_spell_level)
+                    || u32::from(*base_bonus) + u32::from(*bonus_per_spell_level) * 9
+                        > i16::MAX as u32
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-spell-healing-bonus",
+                        message: "spell-healing bonuses need a minimum level from 1 through 9 and a maximum bonus within the supported range".to_owned(),
+                        path: None,
+                    });
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "spell-healing bonuses must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::BonusSpellDamageDice { dice } => {
+                if dice.is_empty()
+                    || dice
+                        .iter()
+                        .any(|group| group.count == 0 || group.sides == 0)
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-spell-damage-bonus-dice",
+                        message: "spell damage bonuses must contain positive dice groups"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "spell damage bonuses must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::ResistDamageType { .. } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "damage resistance must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::VulnerableToDamageType { .. } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "damage vulnerability must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::ImmuneToDamageType { .. } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "damage immunity must be declared by an atomic feature".to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::DoubleCharmAreaSize => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "Charm area size bonuses must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::BonusHalfDexterityToSpellAttack => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "spell attack bonuses must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::BonusProficiencyToUnarmedStrikeDamage => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message:
+                            "unarmed strike damage bonuses must be declared by an atomic feature"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::AttackActionAttackCount { attacks } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "Attack action counts must be granted by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !(2..=20).contains(attacks) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-attack-action-count",
+                        message: "Attack action counts must be from two through twenty".to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::AllowHealingSpellsOnBeasts => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message:
+                            "Healing spells targeting beasts must be granted by an atomic feature"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::DeflectIncomingSpell {
+                sorcery_points_per_spell_level,
+                redirection_range_feet,
+            } => {
+                if *sorcery_points_per_spell_level == 0 || *redirection_range_feet == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-spell-deflection",
+                        message: "spell deflection needs a positive Sorcery Point cost and redirection range"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "spell deflection must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantResource { resource, maximum } => {
                 if !resources.contains(resource.as_str()) {
                     missing_reference("effect resource", resource, diagnostics);
                 }
                 validate_formula(
                     maximum,
+                    abilities,
+                    classes,
+                    magic_profiles,
+                    derived,
+                    diagnostics,
+                );
+            }
+            AtomicEffect::CharmHumanoid {
+                resource,
+                range_feet,
+                save_ability,
+                save_dc,
+                condition,
+                duration_rounds,
+                ..
+            } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-charm-action",
+                        message: "humanoid charm actions must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !effects.iter().any(|candidate| {
+                    matches!(
+                        candidate,
+                        AtomicEffect::GrantResource {
+                            resource: granted_resource,
+                            ..
+                        } if granted_resource == resource
+                    )
+                }) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-charm-resource",
+                        message: "humanoid charm features must grant their tracked resource"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !rest_recovery_resources.contains(resource.as_str()) {
+                    missing_reference("long-rest charm resource", resource, diagnostics);
+                }
+                if !abilities.contains(save_ability.as_str()) {
+                    missing_reference("charm saving throw ability", save_ability, diagnostics);
+                }
+                if !conditions.contains(condition.as_str()) {
+                    missing_reference("charm condition", condition, diagnostics);
+                }
+                if let Some(definition) = condition_definitions
+                    .iter()
+                    .find(|definition| definition.id == *condition)
+                    && !(definition.prevents_hostile_actions
+                        && definition.ends_when_harmed_by_player)
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-charm-condition",
+                        message: "humanoid charm conditions must suppress hostile responses and end when the player harms the target".to_owned(),
+                        path: None,
+                    });
+                }
+                if *range_feet == 0 || *duration_rounds == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-charm-action",
+                        message: "humanoid charm actions need a positive range and duration"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                validate_formula(
+                    save_dc,
                     abilities,
                     classes,
                     magic_profiles,
@@ -1821,6 +3041,8 @@ fn validate_effects(
             AtomicEffect::AdjustAbility { .. }
             | AtomicEffect::GrantProficiency { .. }
             | AtomicEffect::GrantFeature(_)
+            | AtomicEffect::GrantMetamagicOption(_)
+            | AtomicEffect::AllowLeveledActionSpellAfterQuickened
             | AtomicEffect::GrantChoice { .. }
             | AtomicEffect::GrantAbilityChoice { .. }
             | AtomicEffect::SetCastingAbility(_)
@@ -1828,6 +3050,32 @@ fn validate_effects(
             | AtomicEffect::LearnSpell(_)
             | AtomicEffect::GrantItem(_) => {}
         }
+    }
+}
+
+fn validate_save_advantage_effect(
+    tag: storyforge_core::ConditionTag,
+    condition_tags: &BTreeSet<storyforge_core::ConditionTag>,
+    allow_feature_passives: bool,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if !condition_tags.contains(&tag) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.missing-condition-tag",
+            message: format!(
+                "save-advantage effect references condition tag `{tag:?}` with no matching condition"
+            ),
+            path: None,
+        });
+    }
+    if !allow_feature_passives {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-passive-feature-effect",
+            message: "save-advantage effects must be declared by an atomic feature".to_owned(),
+            path: None,
+        });
     }
 }
 
@@ -2019,14 +3267,14 @@ mod tests {
 
     use storyforge_core::{
         Ability, AbilityGenerationMethod, AtomicEffect, BonusSpellSourceKind, CharacterAggregate,
-        CharacterChoiceKind, CharacterCreationState, CharacterIdentity, ContentId, CreationCatalog,
-        CreationCommand, CreationEvent, CreationStage, CreationStepKind, DerivedDefinition,
-        DiceGroup, EquipmentSlot, InventoryItemRules, ItemDefinition, ItemKind, LevelUpChoiceGrant,
-        RuleFormula, RulePredicate, RulesEdition, SpellEffect, SpellPreparation,
-        SpellSlotProgression, SpellTargets, ability_adjustment_grants, apply_creation_events,
-        apply_option, complete_configured_character, configured_creation_problems,
-        creation_predicate_matches, creation_step_is_available, derive_character,
-        handle_creation_command_with_catalog,
+        CharacterChoiceKind, CharacterCreationState, CharacterIdentity, ConditionTag, ContentId,
+        CreationCatalog, CreationCommand, CreationEvent, CreationStage, CreationStepKind,
+        DerivedDefinition, DiceGroup, EquipmentSlot, InventoryItemRules, ItemDefinition, ItemKind,
+        LevelUpChoiceGrant, ProficiencyDomain, RuleFormula, RulePredicate, RulesEdition,
+        SpellEffect, SpellPreparation, SpellReactionTrigger, SpellSlotProgression, SpellTargets,
+        WeaponProfile, ability_adjustment_grants, apply_creation_events, apply_option,
+        complete_configured_character, configured_creation_problems, creation_predicate_matches,
+        creation_step_is_available, derive_character, handle_creation_command_with_catalog,
     };
 
     use super::{Severity, load_ruleset, validate_ruleset};
@@ -2116,6 +3364,292 @@ mod tests {
     }
 
     #[test]
+    fn capto_uses_the_typed_100_round_object_protection_in_both_wands_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.capto")
+                .expect("both W&W catalogs should define Capto");
+            assert_eq!(spell.level, 0);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 5 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ProtectHeldObjectAgainstDisarm { rounds: 100 }]
+            ));
+            assert!(spell.description.contains("10 minutes"));
+            assert!(spell.description.contains("nonmagical Disarm"));
+        }
+    }
+
+    #[test]
+    fn parseltongue_innate_feat_grants_language_in_both_wands_wizards_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            assert!(ruleset.sheet.sections.iter().any(|section| {
+                section.fields.iter().any(|field| {
+                    field.kind == storyforge_core::SheetFieldKind::Languages
+                        && field.source == "proficiencies.languages"
+                })
+            }));
+            let category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.feat")
+                .expect("House feat category should exist");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.parseltongue")
+                .expect("Parseltongue should be offered as a feat");
+            let feature_id = ContentId::new("ww.feature.feat.parseltongue").unwrap();
+            assert!(category.options.contains(&option.id));
+            assert_eq!(
+                option.features.as_slice(),
+                std::slice::from_ref(&feature_id)
+            );
+
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == feature_id)
+                .expect("the Parseltongue feature should exist");
+            assert_eq!(
+                feature.effects,
+                [AtomicEffect::GrantProficiency {
+                    domain: ProficiencyDomain::Language,
+                    id: ContentId::new("ww.language.parseltongue").unwrap(),
+                }]
+            );
+
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            apply_option(&mut character, option, &ruleset.catalog)
+                .expect("the feat should apply through the standard effect path");
+            assert!(character.features.contains(&feature_id));
+            assert!(
+                character
+                    .proficiencies
+                    .get(&ProficiencyDomain::Language)
+                    .is_some_and(|languages| {
+                        languages.contains(&ContentId::new("ww.language.parseltongue").unwrap())
+                    })
+            );
+            let saved = ron::ser::to_string(&character).unwrap();
+            let resumed: CharacterAggregate = ron::de::from_str(&saved).unwrap();
+            assert_eq!(resumed, character);
+        }
+    }
+
+    #[test]
+    fn veela_charm_feat_and_typed_skill_options_exist_in_both_wands_packs() {
+        let roots = [
+            (ruleset_path("wands-wizards"), false),
+            (
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+                true,
+            ),
+        ];
+        let charisma_skills = [
+            ("deception", "ww.skill.deception"),
+            ("intimidation", "ww.skill.intimidation"),
+            ("performance", "ww.skill.performance"),
+            ("persuasion", "ww.skill.persuasion"),
+        ];
+
+        for (root, is_academy) in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feat_category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.feat")
+                .expect("the feat category should exist");
+            let feat = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.veela-charm")
+                .expect("Veela Charm should be offered as a feat");
+            let feature_id = ContentId::new("ww.feature.feat.veela-charm").unwrap();
+            assert!(feat_category.options.contains(&feat.id));
+            assert_eq!(feat.features.as_slice(), std::slice::from_ref(&feature_id));
+
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == feature_id)
+                .expect("the Veela Charm feature should exist");
+            assert!(feature.description.contains("30 feet"));
+            assert!(feature.description.contains("Wisdom saving throw"));
+            assert!(feature.description.contains("one hour"));
+
+            let skill_category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.veela-charm-skill")
+                .expect("the Veela Charm skill category should exist");
+            assert_eq!(skill_category.minimum, u8::from(is_academy));
+            assert_eq!(skill_category.maximum, 1);
+            assert_eq!(skill_category.options.len(), charisma_skills.len());
+
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            apply_option(&mut character, feat, &ruleset.catalog)
+                .expect("the feat should apply through the standard effect path");
+            assert!(character.features.contains(&feature_id));
+
+            for (name, skill_id) in charisma_skills {
+                let skill_id = ContentId::new(skill_id).unwrap();
+                let option_id = format!("ww.veela-charm-skill.{name}");
+                let option = ruleset
+                    .catalog
+                    .options
+                    .iter()
+                    .find(|option| option.id.as_str() == option_id)
+                    .expect("each Charisma skill should have a feat option");
+                let skill = ruleset
+                    .catalog
+                    .skills
+                    .iter()
+                    .find(|skill| skill.id == skill_id)
+                    .expect("the selected skill should exist");
+                assert!(skill.ability.as_str() == "core.ability.charisma");
+                assert!(skill_category.options.contains(&option.id));
+                assert_eq!(
+                    option.prerequisites,
+                    [RulePredicate::Not(Box::new(
+                        RulePredicate::HasSkillProficiency(skill_id.clone(),)
+                    ))]
+                );
+                assert_eq!(
+                    option.effects,
+                    [AtomicEffect::GrantProficiency {
+                        domain: ProficiencyDomain::Skill,
+                        id: skill_id.clone(),
+                    }]
+                );
+                apply_option(&mut character, option, &ruleset.catalog)
+                    .expect("the skill pick should grant proficiency through typed effects");
+                assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
+            }
+        }
+    }
+
+    #[test]
+    fn academy_veela_skill_step_is_gated_and_excludes_existing_proficiency() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let feat = ContentId::new("ww.feat.veela-charm").unwrap();
+        let step = ruleset
+            .catalog
+            .creation_steps
+            .iter()
+            .find(|step| step.id.as_str() == "ww.step.veela-charm-skill")
+            .expect("Academy creation should define the gated skill step");
+        let skill_step_index = ruleset
+            .catalog
+            .creation_steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.skills")
+            .expect("the Casting Style skill step should exist");
+        let veela_step_index = ruleset
+            .catalog
+            .creation_steps
+            .iter()
+            .position(|candidate| candidate.id == step.id)
+            .expect("the gated Veela step should exist");
+        assert!(veela_step_index > skill_step_index);
+        assert_eq!(step.prerequisites, [RulePredicate::HasOption(feat.clone())]);
+
+        let mut creation = CharacterCreationState::new(0);
+        assert!(!creation_step_is_available(
+            &creation,
+            step,
+            &ruleset.catalog.options
+        ));
+        creation
+            .draft
+            .selections
+            .insert(ContentId::new("ww.category.feat").unwrap(), vec![feat]);
+        assert!(creation_step_is_available(
+            &creation,
+            step,
+            &ruleset.catalog.options
+        ));
+
+        creation.draft.selections.insert(
+            ContentId::new("ww.category.skills").unwrap(),
+            vec![ContentId::new("ww.training.persuasion").unwrap()],
+        );
+        let persuasion = ruleset
+            .catalog
+            .options
+            .iter()
+            .find(|option| option.id.as_str() == "ww.veela-charm-skill.persuasion")
+            .expect("Persuasion should be a Veela skill option");
+        assert!(!creation_predicate_matches(
+            &creation,
+            &persuasion.prerequisites[0],
+            &ruleset.catalog.options
+        ));
+    }
+
+    #[test]
+    fn spell_deflection_effect_requires_positive_cost_range_and_atomic_feature() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        ruleset.catalog.features[0].effects = vec![AtomicEffect::DeflectIncomingSpell {
+            sorcery_points_per_spell_level: 2,
+            redirection_range_feet: 10,
+        }];
+        assert!(validate_ruleset(&ruleset).iter().all(|diagnostic| {
+            diagnostic.code != "ruleset.invalid-spell-deflection"
+                && diagnostic.code != "ruleset.invalid-passive-feature-effect"
+        }));
+
+        ruleset.catalog.features[0].effects = vec![AtomicEffect::DeflectIncomingSpell {
+            sorcery_points_per_spell_level: 0,
+            redirection_range_feet: 0,
+        }];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-deflection")
+        );
+
+        ruleset.catalog.options[0].effects = vec![AtomicEffect::DeflectIncomingSpell {
+            sorcery_points_per_spell_level: 2,
+            redirection_range_feet: 10,
+        }];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+        );
+    }
+
+    #[test]
     fn wands_wizards_packs_configure_technique_sorcery_restoration() {
         let academy_path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
@@ -2172,6 +3706,65 @@ mod tests {
     }
 
     #[test]
+    fn protego_reaction_triggers_are_declared_and_require_a_self_condition_effect() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            for id in ["ww.spell.protego", "ww.spell.protego-maxima"] {
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .expect("Protego spell should exist");
+                assert_eq!(
+                    spell.casting.reaction_trigger,
+                    Some(SpellReactionTrigger::WhenHitByAttack)
+                );
+                assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+                assert!(
+                    spell
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }))
+                );
+            }
+        }
+
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W pack should load");
+        let protego = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.protego")
+            .expect("Protego should exist");
+        protego.casting.targets = SpellTargets::OpponentWithin { feet: 30 };
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-spell-reaction"
+                && diagnostic.message.contains("ww.spell.protego")
+        }));
+
+        let protego = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.protego")
+            .expect("Protego should exist");
+        protego.casting.targets = SpellTargets::SelfOnly;
+        protego.effects = vec![SpellEffect::PointWandNorth];
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-spell-reaction"
+                && diagnostic.message.contains("ww.spell.protego")
+        }));
+    }
+
+    #[test]
     fn ruleset_validation_rejects_malformed_spell_effect_dice() {
         let path = ruleset_path("wands-wizards");
         let mut ruleset = load_ruleset(&path).expect("the W&W ruleset should load");
@@ -2202,6 +3795,53 @@ mod tests {
     }
 
     #[test]
+    fn ruleset_validation_rejects_invalid_movement_trigger_references_and_damage() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let condition = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.locomotor-mortis")
+            .expect("Locomotor Mortis should be configured");
+        let trigger = condition
+            .movement_trigger
+            .as_mut()
+            .expect("Locomotor Mortis should configure its movement trigger");
+        trigger.condition_on_failure =
+            ContentId::new("ww.condition.missing-prone").expect("valid missing condition ID");
+        trigger.damage_on_failure.dice[0].count = 0;
+
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.locomotor-mortis")
+        }));
+    }
+
+    #[test]
+    fn ruleset_validation_rejects_incomplete_grapple_contest_conditions() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let grappled = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.grappled")
+            .expect("Grappled should be configured");
+        grappled
+            .tags
+            .retain(|tag| *tag != storyforge_core::ConditionTag::ActionRemovable);
+
+        let diagnostics = validate_ruleset(&ruleset);
+
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.grappled")
+        }));
+    }
+
+    #[test]
     fn ruleset_validation_rejects_invalid_auto_failed_saves_and_beast_slot_thresholds() {
         let mut ruleset =
             load_ruleset(&ruleset_path("wands-wizards")).expect("the W&W ruleset should load");
@@ -2212,7 +3852,7 @@ mod tests {
             .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
             .expect("the paralyzed condition should exist");
         let strength = ContentId::new("core.ability.strength").expect("valid ability ID");
-        paralyzed.auto_fail_saves = vec![strength.clone(), strength];
+        paralyzed.auto_fail_saves = vec![strength.clone(), strength.clone()];
 
         let petrificus = ruleset
             .catalog
@@ -2228,6 +3868,20 @@ mod tests {
         } else {
             panic!("Petrificus Totalus should define a beast slot threshold");
         }
+        let diffindo = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.diffindo")
+            .expect("Diffindo should exist");
+        if let SpellTargets::VisibleCreatureWithinSizeBySlot {
+            base_slot_level, ..
+        } = &mut diffindo.casting.targets
+        {
+            *base_slot_level = 2;
+        } else {
+            panic!("Diffindo should define a slot-based creature-size limit");
+        }
 
         let diagnostics = validate_ruleset(&ruleset);
 
@@ -2241,19 +3895,378 @@ mod tests {
             diagnostic.code == "ruleset.invalid-spell-target-upcast"
                 && diagnostic.message.contains("ww.spell.petrificus-totalus")
         }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-spell-target-upcast"
+                && diagnostic.message.contains("ww.spell.diffindo")
+        }));
 
-        let paralyzed = ruleset
-            .catalog
-            .conditions
-            .iter_mut()
-            .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
-            .expect("the paralyzed condition should exist");
-        paralyzed.auto_fail_saves = vec![ContentId::new("core.ability.missing").unwrap()];
+        {
+            let paralyzed = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
+                .expect("the paralyzed condition should exist");
+            paralyzed.auto_fail_saves = vec![ContentId::new("core.ability.missing").unwrap()];
+        }
         assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-condition"
                 && diagnostic
                     .message
                     .contains("ww.condition.petrificus-paralyzed")
+        }));
+        {
+            let paralyzed = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.id.as_str() == "ww.condition.petrificus-paralyzed")
+                .expect("the paralyzed condition should exist");
+            paralyzed.auto_fail_saves = vec![strength];
+            paralyzed
+                .saving_throw_modifiers
+                .insert(ContentId::new("core.ability.missing").unwrap(), -2);
+        }
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic
+                    .message
+                    .contains("ww.condition.petrificus-paralyzed")
+        }));
+    }
+
+    #[test]
+    fn impedimenta_uses_typed_save_ac_and_speed_effects_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.impedimenta")
+                .expect("W&W pack should include Impedimenta");
+            assert_eq!(spell.level, 3);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 60 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::SavingThrow {
+                    ability: save_ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: false,
+                    upcast,
+                }] if save_ability.as_str() == "core.ability.wisdom"
+                    && on_success.is_empty()
+                    && on_failure.iter().any(|effect| matches!(
+                        effect,
+                        SpellEffect::ApplyCondition {
+                            condition,
+                            rounds: 10,
+                            ends_on_save: Some(recovery_ability),
+                            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                            ..
+                        } if condition.as_str() == "ww.condition.impedimenta"
+                            && recovery_ability.as_str() == "core.ability.wisdom"
+                    ))
+                    && upcast.is_empty()
+                    && save_ability.as_str() == "core.ability.wisdom"
+            ));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.impedimenta")
+                .expect("Impedimenta should define its active condition");
+            assert_eq!(condition.armor_class_modifier, Some(-2));
+            assert_eq!(
+                condition
+                    .saving_throw_modifiers
+                    .get(&ContentId::new("core.ability.dexterity").unwrap()),
+                Some(&-2)
+            );
+            assert_eq!(
+                condition.movement_restriction,
+                Some(storyforge_core::MovementRestriction::Halved)
+            );
+            assert!(spell.description.contains("reactions"));
+            assert!(spell.description.contains("delayed one-action spell roll"));
+        }
+    }
+
+    #[test]
+    fn infirma_cerebra_uses_a_typed_one_save_d4_penalty_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.infirma-cerebra")
+                .expect("W&W pack should include Infirma Cerebra");
+            assert_eq!(spell.level, 0);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            let [
+                SpellEffect::RangedSpellAttack {
+                    on_hit,
+                    on_hit_cantrip_scaling,
+                    on_hit_upcast,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Infirma Cerebra should have one ranged spell attack")
+            };
+            assert!(matches!(
+                on_hit.as_slice(),
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 2, .. }
+                ] if dice == &[DiceGroup { count: 1, sides: 6 }]
+                    && damage_type.as_str() == "ww.damage.psychic"
+                    && condition.as_str() == "ww.condition.infirma-cerebra"
+            ));
+            assert_eq!(
+                on_hit_cantrip_scaling
+                    .iter()
+                    .map(|scale| scale.character_level)
+                    .collect::<Vec<_>>(),
+                [5, 11, 17]
+            );
+            assert!(on_hit_upcast.is_empty());
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.infirma-cerebra")
+                .expect("Infirma Cerebra should define its active condition");
+            assert_eq!(
+                condition.tags,
+                [storyforge_core::ConditionTag::SavingThrowPenaltyDie { sides: 4 }]
+            );
+            assert!(spell.description.contains("first modeled save"));
+        }
+    }
+
+    #[test]
+    fn obscuro_models_its_blindfold_and_action_removal_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.obscuro")
+                .expect("W&W pack should include Obscuro");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 60 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: false,
+                    ..
+                }] if ability.as_str() == "core.ability.dexterity"
+                    && on_success.is_empty()
+                    && matches!(
+                        on_failure.as_slice(),
+                        [SpellEffect::ApplyCondition {
+                            condition,
+                            rounds: 10,
+                            ..
+                        }] if condition.as_str() == "ww.condition.obscuro"
+                    )
+            ));
+            assert!(spell.description.contains("Ritual casting is not modeled"));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|spell| spell.as_str() == "ww.spell.obscuro")
+                })
+            }));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.obscuro")
+                .expect("Obscuro should define its blindfold condition");
+            assert_eq!(
+                condition.tags,
+                [
+                    storyforge_core::ConditionTag::Blinded,
+                    storyforge_core::ConditionTag::ActionRemovable,
+                    storyforge_core::ConditionTag::UntilDispelled,
+                ]
+            );
+            for id in [
+                "ww.condition.conjunctivia",
+                "ww.condition.melofors",
+                "ww.condition.obscuro",
+            ] {
+                let condition = ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|condition| condition.id.as_str() == id)
+                    .expect("W&W blindness spell should define its active condition");
+                assert!(
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::Blinded)
+                );
+            }
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Advantage)
+            );
+            assert_eq!(
+                condition.attack_rolls_by,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+        }
+    }
+
+    #[test]
+    fn colloshoo_models_shoe_targeting_margin_prone_and_escape_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.colloshoo")
+                .expect("W&W pack should include Colloshoo");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Jinxes");
+            assert!(spell.casting.concentration);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWearingShoesWithin { feet: 90 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: false,
+                    ..
+                }] if ability.as_str() == "core.ability.dexterity"
+                    && on_success.is_empty()
+                    && matches!(
+                        on_failure.as_slice(),
+                        [
+                            SpellEffect::ApplyCondition {
+                                condition: restrained,
+                                rounds: 10,
+                                ..
+                            },
+                            SpellEffect::ApplyConditionOnSaveFailureBy {
+                                minimum_failure_by: 5,
+                                effect,
+                            },
+                        ] if restrained.as_str() == "ww.condition.colloshoo"
+                            && matches!(
+                                effect.as_ref(),
+                                SpellEffect::ApplyCondition {
+                                    condition,
+                                    rounds: 10,
+                                    ..
+                                } if condition.as_str() == "ww.condition.petrificus-prone"
+                            )
+                    )
+            ));
+            assert!(spell.description.contains("wearing shoes"));
+            assert!(spell.description.contains("by 5 or more"));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|spell| spell.as_str() == "ww.spell.colloshoo")
+                })
+            }));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.colloshoo")
+                .expect("Colloshoo should define its restraint condition");
+            assert!(
+                condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::ActionRemovable)
+            );
+            assert_eq!(
+                condition.action_escape_ability.as_ref().unwrap().as_str(),
+                "core.ability.strength"
+            );
+            assert_eq!(
+                condition.movement_restriction,
+                Some(storyforge_core::MovementRestriction::Stopped)
+            );
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Advantage)
+            );
+            assert_eq!(
+                condition.attack_rolls_by,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+            assert!(
+                condition
+                    .disadvantage_on_saves
+                    .iter()
+                    .any(|ability| ability.as_str() == "core.ability.dexterity")
+            );
+        }
+    }
+
+    #[test]
+    fn condition_save_advantage_requires_a_matching_typed_condition_tag() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("the W&W ruleset should load");
+        let frightened = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.frightened")
+            .expect("the ruleset should define its frightened condition");
+        frightened.tags.clear();
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.exhilaro-ward")
         }));
     }
 
@@ -2401,9 +4414,10 @@ mod tests {
                     ability_modifier_multiplier,
                     ..
                 },
+                ..,
             ] = spell.effects.as_mut_slice()
             else {
-                panic!("Ferula should have one casting-ability healing effect");
+                panic!("Ferula should begin with its casting-ability healing effect");
             };
             *ability_modifier_multiplier = 0;
         }
@@ -2425,9 +4439,10 @@ mod tests {
                     target_hp_at_most_percent,
                     ..
                 },
+                ..,
             ] = spell.effects.as_mut_slice()
             else {
-                panic!("Ferula should have one casting-ability healing effect");
+                panic!("Ferula should begin with its casting-ability healing effect");
             };
             *ability_modifier_multiplier = 2;
             *target_hp_at_most_percent = Some(101);
@@ -2435,6 +4450,67 @@ mod tests {
         assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-spell-effect"
                 && diagnostic.message.contains("ww.spell.ferula")
+        }));
+    }
+
+    #[test]
+    fn ferula_bandaging_is_configured_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.ferula")
+                .expect("Ferula should exist");
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [
+                    SpellEffect::CastingAbilityHealing { .. },
+                    SpellEffect::ApplyCondition { condition, rounds, .. },
+                ] if condition.as_str() == "ww.condition.ferula-bandaged" && *rounds == 100
+            ));
+            let bandage = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.ferula-bandaged")
+                .expect("Ferula's bandaging condition should exist");
+            assert!(matches!(
+                bandage.stabilization_check.as_ref(),
+                Some(check)
+                    if check.skill.as_str() == "ww.skill.medicine"
+                        && check.ability == storyforge_core::Ability::Wisdom
+                        && check.dc == 10
+                        && check.mode == storyforge_core::RollMode::Advantage
+                        && check.hit_points_on_success == 1
+            ));
+        }
+    }
+
+    #[test]
+    fn ruleset_validation_rejects_stabilization_checks_with_mismatched_skills() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let bandage = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.ferula-bandaged")
+            .expect("Ferula's bandaging condition should exist");
+        let check = bandage
+            .stabilization_check
+            .as_mut()
+            .expect("Ferula should configure a stabilization check");
+        check.skill = ContentId::new("ww.skill.unlisted").expect("valid skill ID");
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.ferula-bandaged")
         }));
     }
 
@@ -2574,6 +4650,34 @@ mod tests {
     }
 
     #[test]
+    fn srd_class_hit_points_follow_the_die_and_class_level_in_both_editions() {
+        for (pack, class_id, hit_die) in [
+            ("dnd-5e-2014-srd", "srd2014.class.fighter", 10),
+            ("dnd-5e-2024-srd", "srd2024.class.fighter", 10),
+        ] {
+            let ruleset = load_ruleset(&ruleset_path(pack)).expect("SRD ruleset should load");
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            character
+                .abilities
+                .insert(ContentId::new("core.ability.constitution").unwrap(), 16);
+            character.classes.push(storyforge_core::ClassLevel {
+                class_id: ContentId::new(class_id).unwrap(),
+                level: 1,
+                hit_die,
+            });
+            let maximum = ContentId::new("core.derived.max_hit_points").unwrap();
+
+            for (level, expected) in [(1, 13), (5, 49), (11, 103), (20, 184)] {
+                character.classes[0].level = level;
+                let derived = derive_character(&character, &ruleset.catalog)
+                    .expect("class hit points should derive");
+                assert_eq!(derived.values[&maximum], expected, "{pack} Fighter {level}");
+            }
+        }
+    }
+
+    #[test]
     fn fierce_spell_is_configured_only_for_willpower_from_the_source_feature() {
         let ruleset = load_ruleset(&ruleset_path("wands-wizards"))
             .expect("Wands & Wizards ruleset should load");
@@ -2625,6 +4729,62 @@ mod tests {
         assert!(codes.contains(&"ruleset.invalid-fierce-spell-unlock"));
         assert!(codes.contains(&"ruleset.invalid-fierce-spell-cost"));
         assert!(codes.contains(&"ruleset.fierce-spell-resource-count"));
+    }
+
+    #[test]
+    fn resistant_spell_is_willpower_only_and_matches_the_source_in_both_packs() {
+        let academy_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        for path in [ruleset_path("wands-wizards"), academy_path] {
+            let ruleset = load_ruleset(&path).expect("W&W ruleset should load");
+            let profile = |class_id: &str| {
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .find(|profile| profile.class_id.as_str() == class_id)
+                    .expect("casting style should have a magic profile")
+            };
+            let resistant = profile("ww.casting.willpower")
+                .resistant_spell
+                .as_ref()
+                .expect("Willpower should receive Resistant Spell");
+            assert_eq!(resistant.minimum_class_level, 3);
+            assert_eq!(resistant.sorcery_points_per_level, 1);
+            assert!(profile("ww.casting.technique").resistant_spell.is_none());
+            assert!(profile("ww.casting.intellect").resistant_spell.is_none());
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn resistant_spell_validation_rejects_invalid_unlock_cost_and_resource() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards"))
+            .expect("Wands & Wizards ruleset should load");
+        let profile = ruleset
+            .catalog
+            .magic_profiles
+            .iter_mut()
+            .find(|profile| profile.class_id.as_str() == "ww.casting.willpower")
+            .expect("Willpower should have a magic profile");
+        let resistant = profile
+            .resistant_spell
+            .as_mut()
+            .expect("Willpower should receive Resistant Spell");
+        resistant.minimum_class_level = 0;
+        resistant.sorcery_points_per_level = 0;
+        ruleset
+            .catalog
+            .resources
+            .retain(|resource| resource.id.as_str() != "ww.resource.sorcery_points");
+
+        let codes = validate_ruleset(&ruleset)
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert!(codes.contains(&"ruleset.invalid-resistant-spell-unlock"));
+        assert!(codes.contains(&"ruleset.invalid-resistant-spell-cost"));
+        assert!(codes.contains(&"ruleset.resistant-spell-resource-count"));
     }
 
     #[test]
@@ -2743,6 +4903,179 @@ mod tests {
     }
 
     #[test]
+    fn protego_uses_a_self_only_action_condition_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.protego")
+                .expect("W&W pack should include Protego");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            assert!(spell.casting.dedication);
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 100,
+                    ends_on_save: None,
+                    ..
+                }] if condition.as_str() == "ww.condition.protego"
+            ));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.protego")
+                .expect("Protego defense condition should be defined");
+            assert_eq!(condition.armor_class_modifier, Some(5));
+            assert!(
+                condition
+                    .tags
+                    .contains(&ConditionTag::LowLevelSpellAttackWard)
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("at most half the protected character's proficiency bonus")
+            );
+            assert!(spell.description.contains("requires an action each turn"));
+            assert!(spell.description.contains("reaction when hit by an attack"));
+            assert!(spell.description.contains("rechecks the saved attack roll"));
+            assert!(
+                !spell
+                    .description
+                    .contains("does not yet pause to resolve it")
+            );
+        }
+    }
+
+    #[test]
+    fn petrificus_totalus_uses_dedication_upkeep_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.petrificus-totalus")
+                .expect("W&W pack should include Petrificus Totalus");
+            assert_eq!(spell.level, 1);
+            assert!(spell.casting.dedication);
+            assert!(matches!(
+                spell.casting.targets,
+                SpellTargets::BeingOrBeastWithin {
+                    feet: 60,
+                    beasts_from_slot: 3,
+                }
+            ));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::RangedSpellAttack { on_hit, .. }]
+                    if on_hit.iter().filter(|effect| matches!(
+                        effect,
+                        SpellEffect::ApplyCondition { rounds: 10, .. }
+                    )).count() == 2
+            ));
+            assert!(
+                spell
+                    .description
+                    .contains("Dedication takes an action each turn")
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("Target sight-loss is not tracked")
+            );
+        }
+    }
+
+    #[test]
+    fn protego_maxima_is_a_granted_second_level_dedication_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.protego-maxima")
+                .expect("W&W pack should include Protego Maxima");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Charms");
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            assert!(spell.casting.dedication);
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 100,
+                    ends_on_save: None,
+                    ..
+                }] if condition.as_str() == "ww.condition.protego-maxima"
+            ));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.protego-maxima")
+                .expect("Protego Maxima defense condition should be defined");
+            assert_eq!(condition.armor_class_modifier, Some(3));
+            assert!(
+                !condition
+                    .tags
+                    .contains(&ConditionTag::LowLevelSpellAttackWard)
+            );
+            assert_eq!(
+                condition.saving_throw_damage_adjustment,
+                Some(storyforge_core::SavingThrowDamageAdjustment {
+                    abilities: vec![
+                        ContentId::new("core.ability.strength").unwrap(),
+                        ContentId::new("core.ability.dexterity").unwrap(),
+                    ],
+                    on_success: storyforge_core::SaveDamageOutcome::Prevented,
+                    on_failure: storyforge_core::SaveDamageOutcome::Half,
+                })
+            );
+            assert_eq!(ruleset.catalog.magic_profiles.len(), 3);
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.protego-maxima")
+                })
+            }));
+            assert!(spell.description.contains("reaction when hit by an attack"));
+            assert!(spell.description.contains("rechecks the saved attack roll"));
+            assert!(
+                !spell
+                    .description
+                    .contains("does not yet pause to resolve it")
+            );
+            assert!(spell.description.contains("no damage on a success"));
+            assert!(
+                !spell
+                    .description
+                    .contains("half the protected character's proficiency bonus")
+            );
+        }
+    }
+
+    #[test]
     fn brackium_emendo_matches_source_healing_and_grants_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
@@ -2764,15 +5097,21 @@ mod tests {
             );
             assert!(matches!(
                 spell.effects.as_slice(),
-                [SpellEffect::CastingAbilityHealing {
-                    dice,
-                    extra_die_per_slot: Some(10),
-                    ability_modifier_multiplier: 1,
-                    target_hp_at_most_percent: None,
-                }] if dice == &[DiceGroup { count: 5, sides: 10 }]
+                [
+                    SpellEffect::CastingAbilityHealing {
+                        dice,
+                        extra_die_per_slot: Some(10),
+                        ability_modifier_multiplier: 1,
+                        target_hp_at_most_percent: None,
+                    },
+                    SpellEffect::AddExhaustion {
+                        levels: 1,
+                        maximum: 6,
+                    },
+                ] if dice == &[DiceGroup { count: 5, sides: 10 }]
             ));
             assert!(spell.upcast.is_empty());
-            assert!(spell.description.contains("Exhaustion is not modeled yet"));
+            assert!(spell.description.contains("one exhaustion level"));
 
             assert_eq!(ruleset.catalog.magic_profiles.len(), 3);
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
@@ -2783,6 +5122,95 @@ mod tests {
                         .any(|id| id.as_str() == "ww.spell.brackium-emendo")
                 })
             }));
+        }
+    }
+
+    #[test]
+    fn exhaustion_profiles_are_pack_data_and_invalid_thresholds_are_rejected() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+
+        for root in &roots {
+            let ruleset = load_ruleset(root).expect("ruleset pack should load");
+            let profile = ruleset
+                .catalog
+                .exhaustion
+                .as_ref()
+                .expect("profile should author exhaustion rules");
+            assert_eq!(profile.maximum_level, 6);
+            assert_eq!(profile.death_level, 6);
+            assert_eq!(profile.long_rest_recovery_levels, 1);
+            let rations = ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| item.id.as_str() == "core.item.rations")
+                .expect("classic provision rules should include food");
+            let water = ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| item.id.as_str() == "core.item.water-flask")
+                .expect("classic provision rules should include drink");
+            assert!(
+                rations
+                    .tags
+                    .iter()
+                    .any(|tag| tag.as_str() == "core.inventory-tag.food")
+            );
+            assert!(
+                water
+                    .tags
+                    .iter()
+                    .any(|tag| tag.as_str() == "core.inventory-tag.drink")
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .all(|diagnostic| diagnostic.code != "ruleset.invalid-exhaustion-profile")
+            );
+        }
+
+        let mut invalid = load_ruleset(&roots[0]).expect("2014 ruleset should load");
+        invalid
+            .catalog
+            .exhaustion
+            .as_mut()
+            .expect("2014 profile should exist")
+            .penalties[0]
+            .minimum_level = 0;
+        assert!(
+            validate_ruleset(&invalid)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-exhaustion-profile")
+        );
+    }
+
+    #[test]
+    fn expelliarmus_is_granted_to_every_casting_style_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            assert_eq!(ruleset.catalog.magic_profiles.len(), 3);
+            for profile in &ruleset.catalog.magic_profiles {
+                assert!(
+                    profile.spell_grants.iter().any(|grant| {
+                        grant
+                            .spells
+                            .iter()
+                            .any(|id| id.as_str() == "ww.spell.expelliarmus")
+                    }),
+                    "{} should grant the shared unstarred spell list",
+                    profile.class_id
+                );
+            }
         }
     }
 
@@ -2820,7 +5248,7 @@ mod tests {
             assert_eq!(metamagic_category.kind, CharacterChoiceKind::Metamagic);
             assert_eq!(metamagic_category.options.len(), 8);
             assert_eq!(profile.spell_grants.len(), 1);
-            assert_eq!(profile.spell_grants[0].spells.len(), 87);
+            assert_eq!(profile.spell_grants[0].spells.len(), 93);
             for spell_id in [
                 "ww.spell.deprimo",
                 "ww.spell.depulso",
@@ -2839,6 +5267,10 @@ mod tests {
                 "ww.spell.avis",
                 "ww.spell.evanesco",
                 "ww.spell.melofors",
+                "ww.spell.obscuro",
+                "ww.spell.expelliarmus",
+                "ww.spell.finite-incantatem",
+                "ww.spell.incarcerous",
                 "ww.spell.revelio",
             ] {
                 assert!(
@@ -2940,7 +5372,7 @@ mod tests {
         for profile in &academy.catalog.magic_profiles {
             assert_eq!(profile.preparation, SpellPreparation::KnownSpells);
             assert!(profile.metamagic_category.is_some());
-            assert_eq!(profile.spell_grants[0].spells.len(), 87);
+            assert_eq!(profile.spell_grants[0].spells.len(), 93);
             assert_eq!(profile.class_progression.len(), 20);
             assert_eq!(profile.class_progression[0].slot_maxima[0], 2);
         }
@@ -2978,6 +5410,7 @@ mod tests {
             .push(LevelUpChoiceGrant {
                 category: ContentId::new("ww.category.missing-school").unwrap(),
                 prerequisites: Vec::new(),
+                required_when: None,
                 minimum: 1,
                 maximum: 1,
                 spell_level: None,
@@ -2999,6 +5432,7 @@ mod tests {
             .push(LevelUpChoiceGrant {
                 category: profile.metamagic_category.clone().unwrap(),
                 prerequisites: Vec::new(),
+                required_when: None,
                 minimum: 1,
                 maximum: 1,
                 spell_level: None,
@@ -3010,6 +5444,71 @@ mod tests {
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.invalid-class-feature-choice" })
         );
+    }
+
+    #[test]
+    fn class_progression_feature_grants_require_unique_existing_features() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards"))
+            .expect("Wands & Wizards ruleset should load");
+        let profile = ruleset
+            .catalog
+            .magic_profiles
+            .iter_mut()
+            .find(|profile| profile.class_id.as_str() == "ww.casting.willpower")
+            .expect("Willpower profile should exist");
+        let grants = &mut profile
+            .class_progression
+            .iter_mut()
+            .find(|row| row.class_level == 3)
+            .expect("Willpower level three should exist")
+            .feature_grants;
+        let missing = ContentId::new("ww.feature.missing-level-grant").unwrap();
+        grants.extend([missing.clone(), missing]);
+
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-class-feature-grant" })
+        );
+    }
+
+    #[test]
+    fn spell_deflection_is_granted_to_willpower_at_level_three_in_both_packs() {
+        let standalone = ruleset_path("wands-wizards");
+        let academy =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let feature_id = "ww.feature.willpower.spell-deflection";
+        for root in [&standalone, &academy] {
+            let ruleset = load_ruleset(root).expect("W&W ruleset should load");
+            let profile = ruleset
+                .catalog
+                .magic_profiles
+                .iter()
+                .find(|profile| profile.class_id.as_str() == "ww.casting.willpower")
+                .expect("Willpower profile should exist");
+            let progression = profile
+                .progression_at(3)
+                .expect("Willpower level three should exist");
+            assert!(
+                progression
+                    .feature_grants
+                    .iter()
+                    .any(|grant| grant.as_str() == feature_id)
+            );
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == feature_id)
+                .expect("Spell Deflection feature should exist");
+            assert_eq!(
+                feature.effects,
+                [AtomicEffect::DeflectIncomingSpell {
+                    sorcery_points_per_spell_level: 2,
+                    redirection_range_feet: 10,
+                }]
+            );
+        }
     }
 
     #[test]
@@ -3066,6 +5565,237 @@ mod tests {
     }
 
     #[test]
+    fn forceful_magic_is_typed_in_both_wands_wizards_catalogs() {
+        let paths = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let expected = storyforge_core::AtomicEffect::BonusSpellDamageDice {
+            dice: vec![storyforge_core::DiceGroup { count: 1, sides: 6 }],
+        };
+
+        for path in paths {
+            let ruleset = load_ruleset(&path).expect("the W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.forceful-magic")
+                .expect("Jinxes should define Forceful Magic");
+            assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&expected));
+        }
+    }
+
+    #[test]
+    fn protective_enchantments_is_typed_in_both_wands_wizards_catalogs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.charms.protective-enchantments"
+                })
+                .expect("both W&W packs should define Protective Enchantments");
+            assert_eq!(
+                feature.effects,
+                [storyforge_core::AtomicEffect::DoubleCharmAreaSize]
+            );
+
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::DoubleCharmAreaSize);
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
+        }
+    }
+
+    #[test]
+    fn typed_damage_defenses_are_feature_passives() {
+        let root = ruleset_path("wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        let effect = storyforge_core::AtomicEffect::ResistDamageType {
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset.catalog.features[0].effects.push(effect.clone());
+        let immunity = storyforge_core::AtomicEffect::ImmuneToDamageType {
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset.catalog.features[0].effects.push(immunity.clone());
+        let vulnerability = storyforge_core::AtomicEffect::VulnerableToDamageType {
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset.catalog.features[0]
+            .effects
+            .push(vulnerability.clone());
+        assert!(
+            !validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect"),
+            "an atomic feature may grant typed resistance, vulnerability, and immunity"
+        );
+
+        ruleset.catalog.options[0].effects.push(effect);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect"),
+            "a selectable option should not declare resistance directly"
+        );
+        ruleset.catalog.options[0].effects.pop();
+        ruleset.catalog.options[0].effects.push(immunity);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect"),
+            "a selectable option should not declare immunity directly"
+        );
+        ruleset.catalog.options[0].effects.pop();
+        ruleset.catalog.options[0].effects.push(vulnerability);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect"),
+            "a selectable option should not declare vulnerability directly"
+        );
+    }
+
+    #[test]
+    fn condition_damage_resistance_requires_a_known_condition_and_unique_pair() {
+        let root = ruleset_path("wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        let resistance = storyforge_core::ConditionDamageResistance {
+            condition: ruleset.catalog.conditions[0].id.clone(),
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset
+            .catalog
+            .condition_damage_resistances
+            .push(resistance.clone());
+        assert!(
+            !validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.missing-condition-damage-resistance-condition"
+                    || diagnostic.code == "ruleset.duplicate-condition-damage-resistance"
+            }),
+            "a known condition should grant one typed resistance"
+        );
+
+        ruleset
+            .catalog
+            .condition_damage_resistances
+            .push(resistance);
+        assert!(
+            validate_ruleset(&ruleset).iter().any(
+                |diagnostic| diagnostic.code == "ruleset.duplicate-condition-damage-resistance"
+            ),
+            "the same condition and damage type pair should not be repeated"
+        );
+
+        ruleset.catalog.condition_damage_resistances[1].condition =
+            ContentId::new("test.condition.missing").expect("condition ID is valid");
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code
+                    == "ruleset.missing-condition-damage-resistance-condition"),
+            "a resistance must reference a declared condition"
+        );
+    }
+
+    #[test]
+    fn condition_damage_vulnerability_requires_a_known_condition_and_unique_pair() {
+        let root = ruleset_path("wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        let vulnerability = storyforge_core::ConditionDamageVulnerability {
+            condition: ruleset.catalog.conditions[0].id.clone(),
+            damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+        };
+        ruleset
+            .catalog
+            .condition_damage_vulnerabilities
+            .push(vulnerability.clone());
+        assert!(
+            !validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.missing-condition-damage-vulnerability-condition"
+                    || diagnostic.code == "ruleset.duplicate-condition-damage-vulnerability"
+            }),
+            "a known condition should grant one typed vulnerability"
+        );
+
+        ruleset
+            .catalog
+            .condition_damage_vulnerabilities
+            .push(vulnerability);
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.duplicate-condition-damage-vulnerability"
+        }));
+
+        ruleset.catalog.condition_damage_vulnerabilities[1].condition =
+            ContentId::new("test.condition.missing").expect("condition ID is valid");
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-condition-damage-vulnerability-condition"
+        }));
+    }
+
+    #[test]
+    fn magical_adrenaline_resources_and_hit_dice_sheet_field_are_configured_in_both_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let hit_dice = ruleset
+                .catalog
+                .resources
+                .iter()
+                .find(|resource| resource.id.as_str() == "ww.resource.hit-dice")
+                .expect("each pack should configure the Hit Dice pool");
+            assert_eq!(hit_dice.maximum, storyforge_core::RuleFormula::TotalLevel);
+            assert_eq!(hit_dice.recovery.as_deref(), Some("long-rest-half"));
+
+            let uses = ruleset
+                .catalog
+                .resources
+                .iter()
+                .find(|resource| resource.id.as_str() == "ww.resource.magical-adrenaline-uses")
+                .expect("each pack should configure Magical Adrenaline uses");
+            assert_eq!(uses.maximum, storyforge_core::RuleFormula::ProficiencyBonus);
+            assert_eq!(uses.recovery.as_deref(), Some("long-rest"));
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.jinxes.magical-adrenaline"
+                })
+                .expect("each pack should define Magical Adrenaline");
+            assert_eq!(
+                feature.effects,
+                [storyforge_core::AtomicEffect::GrantResource {
+                    resource: uses.id.clone(),
+                    maximum: storyforge_core::RuleFormula::ProficiencyBonus,
+                }]
+            );
+            assert!(ruleset.sheet.sections.iter().any(|section| {
+                section.fields.iter().any(|field| {
+                    field.kind == storyforge_core::SheetFieldKind::Resource
+                        && field.source == "resources.ww.resource.hit-dice"
+                })
+            }));
+        }
+    }
+
+    #[test]
     #[expect(
         clippy::too_many_lines,
         reason = "checks source progression across both mirrored W&W catalogs"
@@ -3084,6 +5814,40 @@ mod tests {
 
         for path in paths {
             let ruleset = load_ruleset(&path).expect("the W&W ruleset should load");
+            let lightning_fast = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.charms.lightning-fast-wand"
+                })
+                .expect("Charms should define Lightning-Fast Wand");
+            assert!(lightning_fast.effects.contains(
+                &storyforge_core::AtomicEffect::GrantMetamagicOption(
+                    ContentId::new("ww.metamagic.quickened-spell").unwrap()
+                )
+            ));
+            assert!(
+                lightning_fast.effects.contains(
+                    &storyforge_core::AtomicEffect::AllowLeveledActionSpellAfterQuickened
+                )
+            );
+            let accelerated_recovery = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.healing.accelerated-recovery"
+                })
+                .expect("Healing should define Accelerated Recovery");
+            assert_eq!(
+                accelerated_recovery.effects,
+                [storyforge_core::AtomicEffect::BonusSpellHealing {
+                    minimum_spell_level: 1,
+                    base_bonus: 2,
+                    bonus_per_spell_level: 1,
+                }]
+            );
             for (level, category_id, option_count) in expected {
                 let category = ruleset
                     .catalog
@@ -3123,16 +5887,47 @@ mod tests {
                         .iter()
                         .find(|row| row.class_level == level)
                         .expect("each W&W class should have the source level");
+                    let mut expected_grants = vec![LevelUpChoiceGrant {
+                        category: ContentId::new(category_id)
+                            .expect("category IDs should be valid"),
+                        prerequisites: Vec::new(),
+                        required_when: None,
+                        minimum: 1,
+                        maximum: 1,
+                        spell_level: None,
+                    }];
+                    if level == 10 {
+                        let school_prerequisite = RulePredicate::HasOption(
+                            ContentId::new("ww.school.magizoology").unwrap(),
+                        );
+                        let survivalist_requirement = RulePredicate::HasFeature(
+                            ContentId::new("ww.feature.school.magizoology.survivalist").unwrap(),
+                        );
+                        expected_grants.extend([
+                            LevelUpChoiceGrant {
+                                category: ContentId::new(
+                                    "ww.category.survivalist_skill_proficiency",
+                                )
+                                .unwrap(),
+                                prerequisites: vec![school_prerequisite.clone()],
+                                required_when: Some(survivalist_requirement.clone()),
+                                minimum: 1,
+                                maximum: 1,
+                                spell_level: None,
+                            },
+                            LevelUpChoiceGrant {
+                                category: ContentId::new("ww.category.survivalist_skill_expertise")
+                                    .unwrap(),
+                                prerequisites: vec![school_prerequisite],
+                                required_when: Some(survivalist_requirement),
+                                minimum: 1,
+                                maximum: 1,
+                                spell_level: None,
+                            },
+                        ]);
+                    }
                     assert_eq!(
-                        row.feature_choices,
-                        vec![LevelUpChoiceGrant {
-                            category: ContentId::new(category_id)
-                                .expect("category IDs should be valid"),
-                            prerequisites: Vec::new(),
-                            minimum: 1,
-                            maximum: 1,
-                            spell_level: None,
-                        }],
+                        row.feature_choices, expected_grants,
                         "{} level {level}",
                         profile.class_id
                     );
@@ -3198,6 +5993,7 @@ mod tests {
                                 )
                                 .unwrap(),
                                 prerequisites: Vec::new(),
+                                required_when: None,
                                 minimum: 2,
                                 maximum: 2,
                                 spell_level: None,
@@ -3209,6 +6005,7 @@ mod tests {
                                     ContentId::new("ww.feature.school.jinxes.auror-training")
                                         .unwrap(),
                                 )],
+                                required_when: None,
                                 minimum: 2,
                                 maximum: 2,
                                 spell_level: None,
@@ -3220,6 +6017,7 @@ mod tests {
                                     ContentId::new("ww.feature.school.healing.natural-remedies")
                                         .unwrap(),
                                 )],
+                                required_when: None,
                                 minimum: 1,
                                 maximum: 1,
                                 spell_level: None,
@@ -3591,6 +6389,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::new(),
             use_effects: std::collections::BTreeMap::new(),
             inventory: None,
+            weapon_profile: None,
         });
 
         let diagnostics = validate_ruleset(&ruleset);
@@ -3599,6 +6398,59 @@ mod tests {
             diagnostic.code == "ruleset.invalid-item"
                 && diagnostic.message.contains("ww.item.untitled")
         }));
+    }
+
+    #[test]
+    fn validation_should_require_a_valid_profile_for_weapon_slot_items() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        ruleset.catalog.items.push(ItemDefinition {
+            id: ContentId::new("test.item.training-sword").unwrap(),
+            title: "Training sword".to_owned(),
+            kind: ItemKind::Equipment,
+            description: String::new(),
+            tags: BTreeSet::new(),
+            modifiers: std::collections::BTreeMap::new(),
+            use_effects: std::collections::BTreeMap::new(),
+            inventory: Some(InventoryItemRules {
+                slot_cost: 1,
+                stack_limit: None,
+                quest_item: false,
+                equipment_slot: Some(EquipmentSlot::Weapon),
+                equipment_requirements: Vec::new(),
+                requires_attunement: false,
+                attunement_requirements: Vec::new(),
+                incompatible_equipment_tags: BTreeSet::new(),
+            }),
+            weapon_profile: Some(WeaponProfile {
+                attack_ability: Ability::Strength,
+                damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
+                damage_type: ContentId::new("core.damage.slashing").unwrap(),
+                reach_feet: 10,
+                proficiency: ContentId::new("test.weapon.simple").unwrap(),
+            }),
+        });
+
+        assert!(
+            !validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
+        );
+        ruleset
+            .catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap()
+            .damage_dice[0]
+            .count = 0;
+
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
+        );
     }
 
     #[test]
@@ -3850,6 +6702,7 @@ mod tests {
                     predicate_has_option(std::slice::from_ref(child.as_ref()), option_id)
                 }
                 RulePredicate::HasFeature(_)
+                | RulePredicate::HasSkillProficiency(_)
                 | RulePredicate::MinimumAbility { .. }
                 | RulePredicate::MinimumLevel(_) => false,
             })
@@ -4060,6 +6913,7 @@ mod tests {
                 ("ww.spell.engorgio", 2, "Charms"),
                 ("ww.spell.expelliarmus", 2, "Charms"),
                 ("ww.spell.stupefy", 2, "Charms"),
+                ("ww.spell.tarantallegra", 2, "Jinxes"),
                 ("ww.spell.deprimo", 3, "Charms"),
                 ("ww.spell.depulso", 3, "Charms"),
                 ("ww.spell.dissonus-ululatus", 3, "Charms"),
@@ -4313,33 +7167,62 @@ mod tests {
             let stupefy = find_spell("ww.spell.stupefy");
             assert_eq!(
                 stupefy.casting.targets,
-                SpellTargets::OpponentWithin { feet: 60 }
+                SpellTargets::BeingOrBeastWithin {
+                    feet: 60,
+                    beasts_from_slot: 4,
+                }
             );
-            assert!(matches!(
-                stupefy.effects.as_slice(),
-                [SpellEffect::RangedSpellAttack {
+            let [
+                SpellEffect::RangedSpellAttack {
                     on_hit,
                     on_hit_upcast,
                     on_hit_cantrip_scaling,
                     ..
-                }]
-                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition { condition, rounds: 100, .. }]
-                        if condition.as_str() == "ww.condition.unconscious")
-                        && on_hit_upcast.len() == 2
-                        && on_hit_upcast[0].slot_level == 3
-                        && matches!(on_hit_upcast[0].additional_effects.as_slice(),
-                            [SpellEffect::ApplyCondition { rounds: 600, .. }])
-                        && on_hit_upcast[1].slot_level == 4
-                        && matches!(on_hit_upcast[1].additional_effects.as_slice(),
-                            [SpellEffect::ApplyCondition { rounds: 4800, .. }])
-                        && on_hit_cantrip_scaling.is_empty()
+                },
+            ] = stupefy.effects.as_slice()
+            else {
+                panic!("Stupefy should use one ranged spell attack");
+            };
+            assert!(matches!(
+                on_hit.as_slice(),
+                [SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 100,
+                    ..
+                }] if condition.as_str() == "ww.condition.unconscious"
             ));
+            assert_eq!(
+                on_hit_upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                vec![3, 4, 5, 6]
+            );
+            assert!(matches!(
+                on_hit_upcast[0].additional_effects.as_slice(),
+                [SpellEffect::ApplyCondition { rounds: 600, .. }]
+            ));
+            for (step, beast_rounds) in on_hit_upcast[1..].iter().zip([100, 600, 4_800]) {
+                assert!(matches!(
+                    step.additional_effects.as_slice(),
+                    [SpellEffect::ApplyCondition {
+                        rounds: 4_800,
+                        target_duration_overrides,
+                        ..
+                    }] if target_duration_overrides == &[storyforge_core::SpellConditionDurationOverride {
+                        target_kind: storyforge_core::DuelCreatureKind::Beast,
+                        rounds: beast_rounds,
+                    }]
+                ));
+            }
+            assert!(on_hit_cantrip_scaling.is_empty());
+            assert!(stupefy.description.contains("target a beast"));
             assert!(stupefy.upcast.is_empty());
 
             let rennervate = find_spell("ww.spell.rennervate");
             assert_eq!(
                 rennervate.casting.targets,
-                SpellTargets::VisibleLivingWithin { feet: 10 }
+                SpellTargets::VisibleBeingWithin { feet: 10 }
             );
             assert!(matches!(
                 rennervate.effects.as_slice(),
@@ -4355,11 +7238,16 @@ mod tests {
                 reparifors.effects.as_slice(),
                 [
                     SpellEffect::Healing { dice },
-                    SpellEffect::RemoveOneCondition { conditions }
+                    SpellEffect::RemoveOneCondition {
+                        conditions,
+                        must_meet_source_spell_level,
+                    }
                 ] if dice == &[DiceGroup { count: 1, sides: 8 }]
+                    && *must_meet_source_spell_level
                     && conditions.iter().map(ContentId::as_str).collect::<Vec<_>>()
                         == [
                             "ww.condition.conjunctivia",
+                            "ww.condition.melofors",
                             "ww.condition.deafened",
                             "ww.condition.petrificus-paralyzed",
                             "ww.condition.poisoned",
@@ -4380,18 +7268,35 @@ mod tests {
             );
             assert!(matches!(
                 ferula.effects.as_slice(),
-                [SpellEffect::CastingAbilityHealing {
-                    dice,
-                    ability_modifier_multiplier: 2,
-                    target_hp_at_most_percent: Some(50),
-                    ..
-                }] if dice.is_empty()
+                [
+                    SpellEffect::CastingAbilityHealing {
+                        dice,
+                        ability_modifier_multiplier: 2,
+                        target_hp_at_most_percent: Some(50),
+                        ..
+                    },
+                    SpellEffect::ApplyCondition { condition, rounds, .. },
+                ] if dice.is_empty()
+                    && condition.as_str() == "ww.condition.ferula-bandaged"
+                    && *rounds == 100
             ));
-            assert!(
-                ferula.description.contains(
-                    "Bandaging and Medicine stabilization benefits are not supported yet"
-                )
-            );
+            assert!(ferula.description.contains("For 10 minutes"));
+            assert!(ferula.description.contains("Wisdom (Medicine)"));
+            let bandaged = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.ferula-bandaged")
+                .expect("Ferula should define its bandaging condition");
+            assert!(matches!(
+                bandaged.stabilization_check.as_ref(),
+                Some(check)
+                    if check.ability == storyforge_core::Ability::Wisdom
+                        && check.skill.as_str() == "ww.skill.medicine"
+                        && check.dc == 10
+                        && check.mode == storyforge_core::RollMode::Advantage
+                        && check.hit_points_on_success == 1
+            ));
             assert!(ruleset.catalog.conditions.iter().any(|condition| {
                 condition.id.as_str() == "ww.condition.unconscious"
                     && condition.prevents_actions
@@ -4587,6 +7492,8 @@ mod tests {
             assert!(ruleset.catalog.conditions.iter().any(|condition| {
                 condition.id.as_str() == "ww.condition.rictusempra"
                     && condition.prevents_actions
+                    && condition.movement_restriction
+                        == Some(storyforge_core::MovementRestriction::Halved)
                     && condition.attack_rolls_against.is_none()
                     && condition.attack_rolls_by.is_none()
             }));
@@ -4599,6 +7506,957 @@ mod tests {
                 })
             }));
         }
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the source assertions cover both Sectumsempra catalogs and save branches"
+    )]
+    #[test]
+    fn sectumsempra_matches_pdf_page_86_attack_saves_damage_and_upcasting() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.sectumsempra")
+                .expect("W&W pack should include Sectumsempra");
+            assert_eq!(spell.level, 4);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            let [
+                SpellEffect::RangedSpellAttack {
+                    on_hit,
+                    on_hit_upcast,
+                    on_hit_cantrip_scaling,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Sectumsempra should make one ranged spell attack")
+            };
+            assert!(on_hit_upcast.is_empty());
+            assert!(on_hit_cantrip_scaling.is_empty());
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success,
+                    upcast,
+                },
+            ] = on_hit.as_slice()
+            else {
+                panic!("a Sectumsempra hit should require one saving throw")
+            };
+            assert_eq!(ability.as_str(), "core.ability.constitution");
+            assert!(*half_damage_on_success);
+
+            let assert_branch = |branch: &[SpellEffect]| {
+                let [
+                    SpellEffect::Damage {
+                        dice, damage_type, ..
+                    },
+                    SpellEffect::ApplyCondition {
+                        condition,
+                        rounds,
+                        ends_on_save,
+                        damage_at_target_turn_end,
+                        ..
+                    },
+                ] = branch
+                else {
+                    panic!("each save outcome should apply immediate and delayed damage")
+                };
+                assert_eq!(
+                    dice,
+                    &[DiceGroup {
+                        count: 10,
+                        sides: 6
+                    }]
+                );
+                assert_eq!(damage_type.as_str(), "ww.damage.slashing");
+                assert_eq!(condition.as_str(), "ww.condition.sectumsempra");
+                assert_eq!(*rounds, 1);
+                assert!(ends_on_save.is_none());
+                let damage = damage_at_target_turn_end
+                    .as_ref()
+                    .expect("the wound should schedule its next-turn damage");
+                assert_eq!(damage.dice, [DiceGroup { count: 5, sides: 6 }]);
+                assert_eq!(damage.damage_type.as_str(), "ww.damage.slashing");
+            };
+            assert_branch(on_success);
+            assert_branch(on_failure);
+            assert_eq!(
+                upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [5, 6, 7, 8, 9]
+            );
+            assert!(upcast.iter().all(|step| {
+                matches!(
+                    step.additional_effects.as_slice(),
+                    [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[DiceGroup { count: 2, sides: 6 }]
+                            && damage_type.as_str() == "ww.damage.slashing"
+                )
+            }));
+            assert!(
+                ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .any(|condition| { condition.id.as_str() == "ww.condition.sectumsempra" })
+            );
+        }
+    }
+
+    #[test]
+    fn melofors_matches_pdf_save_duration_and_blinded_deafened_rules() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.melofors")
+                .expect("W&W pack should include Melofors");
+            assert_eq!(spell.level, 3);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 60 }
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("extra targets from higher slots are not modeled")
+            );
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success,
+                    upcast,
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Melofors should use one Wisdom saving throw")
+            };
+            assert_eq!(ability.as_str(), "core.ability.wisdom");
+            assert!(on_success.is_empty());
+            assert!(!half_damage_on_success);
+            assert!(upcast.is_empty());
+            assert!(matches!(
+                on_failure.as_slice(),
+                [SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 10,
+                    ends_on_save: Some(ability),
+                    damage_at_target_turn_end: None,
+                    ..
+                }] if condition.as_str() == "ww.condition.melofors"
+                    && ability.as_str() == "core.ability.wisdom"
+            ));
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.melofors"
+                    && condition
+                        .description
+                        .contains("Hearing-dependent checks are not modeled")
+                    && condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::Blinded)
+                    && condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::Deafened)
+                    && condition.attack_rolls_against == Some(storyforge_core::RollMode::Advantage)
+                    && condition.attack_rolls_by == Some(storyforge_core::RollMode::Disadvantage)
+                    && !condition.prevents_actions
+            }));
+        }
+    }
+
+    #[test]
+    fn confringo_matches_pdf_page_69_damage_save_and_upcasting_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.confringo")
+                .expect("W&W pack should include Confringo");
+            assert_eq!(spell.level, 3);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 90 }
+            );
+            assert!(spell.description.contains("10-foot-radius sphere"));
+            assert!(
+                spell
+                    .description
+                    .contains("igniting unattended flammable objects")
+            );
+            let [
+                SpellEffect::Area {
+                    radius_feet,
+                    radius_feet_per_slot_above,
+                    effects,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Confringo should use one duel-centered area effect")
+            };
+            assert_eq!(*radius_feet, 10);
+            assert_eq!(*radius_feet_per_slot_above, 5);
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success,
+                    upcast,
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("Confringo should use one Dexterity saving throw")
+            };
+            assert_eq!(ability.as_str(), "core.ability.dexterity");
+            assert!(*half_damage_on_success);
+            let assert_damage = |effects: &[SpellEffect]| {
+                assert!(matches!(
+                    effects,
+                    [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[DiceGroup { count: 8, sides: 6 }]
+                            && damage_type.as_str() == "ww.damage.fire"
+                ));
+            };
+            assert_damage(on_success);
+            assert_damage(on_failure);
+            assert_eq!(
+                upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [4, 5, 6, 7, 8, 9]
+            );
+            assert!(upcast.iter().all(|step| matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 1, sides: 6 }]
+                        && damage_type.as_str() == "ww.damage.fire"
+            )));
+        }
+    }
+
+    #[test]
+    fn incendio_matches_pdf_page_78_initial_save_and_damage_upcasting_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.incendio")
+                .expect("W&W pack should include Incendio");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 90 }
+            );
+            assert!(spell.description.contains("Concentration"));
+            assert!(spell.description.contains("repeat saves and damage"));
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success,
+                    upcast,
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Incendio should use one Dexterity saving throw")
+            };
+            assert_eq!(ability.as_str(), "core.ability.dexterity");
+            assert!(*half_damage_on_success);
+            let assert_damage = |effects: &[SpellEffect]| {
+                assert!(matches!(
+                    effects,
+                    [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[DiceGroup { count: 3, sides: 6 }]
+                            && damage_type.as_str() == "ww.damage.fire"
+                ));
+            };
+            assert_damage(on_success);
+            assert_damage(on_failure);
+            assert_eq!(
+                upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [3, 4, 5, 6, 7, 8, 9]
+            );
+            assert!(upcast.iter().all(|step| matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 2, sides: 6 }]
+                        && damage_type.as_str() == "ww.damage.fire"
+            )));
+            if root
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy() == "ruleset")
+            {
+                for id in [
+                    "ww.magic.willpower-incendio",
+                    "ww.magic.technique-incendio",
+                    "ww.magic.intellect-incendio",
+                ] {
+                    let choice = ruleset
+                        .catalog
+                        .options
+                        .iter()
+                        .find(|choice| choice.id.as_str() == id)
+                        .expect("Academy should expose Incendio for each Casting Style");
+                    assert!(choice.description.contains("3d6 fire damage"));
+                    assert!(choice.description.contains("one creature's initial save"));
+                    assert!(choice.description.contains("not modeled"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn orbis_matches_pdf_page_82_size_gate_save_condition_and_upcasting_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.orbis")
+                .expect("W&W pack should include Orbis");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Transfiguration");
+            assert!(spell.casting.concentration);
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.orbis"
+                    && condition.disadvantage_on_saves.len() == 1
+                    && condition.disadvantage_on_saves[0].as_str() == "core.ability.dexterity"
+                    && condition.sustained_action.as_ref().is_some_and(|action| {
+                        action.title == "Crush with Orbis"
+                            && action.save_ability.as_str() == "core.ability.strength"
+                            && action.escape_ability.as_str() == "core.ability.strength"
+                            && action.dice == (DiceGroup { count: 3, sides: 6 })
+                            && action.extra_die_per_level == Some(6)
+                            && action.damage_type.as_str() == "ww.damage.bludgeoning"
+                    })
+            }));
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleGroundedOpponentAtMostSizeWithin {
+                    feet: 60,
+                    maximum_size: storyforge_core::CreatureSize::Large,
+                }
+            );
+            for rule in [
+                "space on the ground",
+                "Strength save",
+                "Strength check",
+                "one opponent",
+            ] {
+                assert!(spell.description.contains(rule), "{rule}");
+            }
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success,
+                    upcast,
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Orbis should use one Dexterity saving throw")
+            };
+            assert_eq!(ability.as_str(), "core.ability.dexterity");
+            assert!(on_success.is_empty());
+            assert!(!half_damage_on_success);
+            assert!(matches!(
+                on_failure.as_slice(),
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 10, .. }
+                ] if dice == &[DiceGroup { count: 3, sides: 6 }]
+                    && damage_type.as_str() == "ww.damage.bludgeoning"
+                    && condition.as_str() == "ww.condition.orbis"
+            ));
+            assert_eq!(
+                upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [3, 4, 5, 6, 7, 8, 9]
+            );
+            assert!(upcast.iter().all(|step| matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 1, sides: 6 }]
+                        && damage_type.as_str() == "ww.damage.bludgeoning"
+            )));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.orbis")
+                .expect("Orbis condition should be defined");
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Advantage)
+            );
+            assert_eq!(
+                condition.attack_rolls_by,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+            assert_eq!(
+                condition.movement_restriction,
+                Some(storyforge_core::MovementRestriction::Stopped)
+            );
+        }
+    }
+
+    #[test]
+    fn expulso_matches_pdf_page_73_area_push_and_damage_upcasting_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.expulso")
+                .expect("W&W pack should include Expulso");
+            assert_eq!(spell.level, 3);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 90 }
+            );
+            assert!(spell.description.contains("unattended objects"));
+            assert!(spell.description.contains("audible boom"));
+            let [
+                SpellEffect::Area {
+                    radius_feet: 10,
+                    radius_feet_per_slot_above: 0,
+                    push_non_center_on_failure_feet: Some(10),
+                    effects,
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Expulso should use one 10-foot area with a 10-foot push")
+            };
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: true,
+                    upcast,
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("Expulso should use one Constitution save")
+            };
+            assert_eq!(ability.as_str(), "core.ability.constitution");
+            let check_damage = |branch: &[SpellEffect]| {
+                assert!(matches!(
+                    branch,
+                    [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[DiceGroup { count: 4, sides: 8 }]
+                            && damage_type.as_str() == "ww.damage.thunder"
+                ));
+            };
+            check_damage(on_success);
+            check_damage(on_failure);
+            assert_eq!(
+                upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [4, 5, 6, 7, 8, 9]
+            );
+            assert!(upcast.iter().all(|step| matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 1, sides: 8 }]
+                        && damage_type.as_str() == "ww.damage.thunder"
+            )));
+        }
+    }
+
+    #[test]
+    fn point_me_points_the_casters_wand_north_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.point-me")
+                .expect("W&W pack should include Point Me");
+            assert_eq!(spell.level, 0);
+            assert_eq!(spell.school, "Divination");
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            assert!(spell.description.contains("Advantage"));
+            assert!(spell.description.contains("Wisdom (Survival)"));
+            assert_eq!(spell.effects, [SpellEffect::PointWandNorth]);
+
+            let prior_incantato = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.prior-incantato")
+                .expect("W&W pack should include Prior Incantato");
+            assert_eq!(prior_incantato.level, 0);
+            assert_eq!(prior_incantato.school, "Divination");
+            assert_eq!(prior_incantato.casting.targets, SpellTargets::SelfOnly);
+            assert!(
+                prior_incantato
+                    .description
+                    .contains("three consecutive casts")
+            );
+            assert_eq!(prior_incantato.effects, [SpellEffect::PriorIncantato]);
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn omnifracto_targets_a_creature_and_dispels_defensive_magic_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.omnifracto")
+                .expect("W&W pack should include Omnifracto");
+            assert_eq!(spell.level, 5);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 90 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::DispelSpellsByConditionTag {
+                    tag: storyforge_core::ConditionTag::DefensiveMagic
+                }]
+            ));
+            for condition_id in ["ww.condition.protego", "ww.condition.protego-maxima"] {
+                let condition = ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|condition| condition.id.as_str() == condition_id)
+                    .expect("modeled Protego conditions should be present");
+                assert!(
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::DefensiveMagic)
+                );
+            }
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn finite_incantatem_uses_the_jinxes_unravelling_magic_feature_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.finite-incantatem")
+                .expect("W&W pack should include Finite Incantatem");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Charms");
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::DispelSpell {
+                    automatic_spell_level: 2,
+                    excludes_transfiguration: true,
+                    required_school: None,
+                    automatic_success_feature: Some(feature),
+                }] if feature.as_str() == "ww.feature.school.jinxes.unravelling-magic"
+            ));
+            assert!(ruleset.catalog.features.iter().any(|feature| {
+                feature.id.as_str() == "ww.feature.school.jinxes.unravelling-magic"
+            }));
+            assert!(ruleset.catalog.options.iter().any(|option| {
+                option.id.as_str() == "ww.school_feature.jinxes.unravelling-magic"
+                    && option.features.iter().any(|feature| {
+                        feature.as_str() == "ww.feature.school.jinxes.unravelling-magic"
+                    })
+            }));
+        }
+    }
+
+    #[test]
+    fn reparifarge_ends_only_transfiguration_effects_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.reparifarge")
+                .expect("W&W pack should include Reparifarge");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 90 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::DispelSpell {
+                    automatic_spell_level: 2,
+                    excludes_transfiguration: false,
+                    required_school: Some(school),
+                    automatic_success_feature: None,
+                }] if school == "Transfiguration"
+            ));
+            assert!(
+                spell
+                    .description
+                    .contains("objects and non-condition effects are not modeled")
+            );
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn tarantallegra_matches_pdf_page_87_and_class_spell_grants_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.tarantallegra")
+                .expect("W&W pack should include Tarantallegra");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Jinxes");
+            assert!(spell.casting.concentration);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::RangedSpellAttack { on_hit, .. }]
+                    if matches!(
+                        on_hit.as_slice(),
+                        [
+                            SpellEffect::ApplyCondition {
+                                condition,
+                                rounds: 10,
+                                ends_on_save: Some(ability),
+                                save_timing: storyforge_core::ConditionSaveTiming::SpendAction,
+                                ..
+                            },
+                            SpellEffect::ApplyCondition {
+                                condition: movement_condition,
+                                rounds: 1,
+                                ..
+                            }
+                        ]
+                            if condition.as_str() == "ww.condition.tarantallegra"
+                                && ability.as_str() == "core.ability.wisdom"
+                                && movement_condition.as_str() == "ww.condition.tarantallegra-dance"
+                    )
+            ));
+
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.tarantallegra")
+                .expect("Tarantallegra condition should be defined");
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Advantage)
+            );
+            assert_eq!(
+                condition.attack_rolls_by,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+            assert_eq!(
+                condition.disadvantage_on_saves,
+                [ContentId::new("core.ability.dexterity").unwrap()]
+            );
+            let movement_condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.tarantallegra-dance")
+                .expect("Tarantallegra movement condition should be defined");
+            assert!(
+                movement_condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::DancingInPlace)
+            );
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|spell| spell.as_str() == "ww.spell.tarantallegra")
+                })
+            }));
+            assert!(spell.description.contains("spends its action"));
+            assert!(spell.description.contains("forgoes its attack"));
+            assert!(
+                spell
+                    .description
+                    .contains("spends all its movement dancing in place")
+            );
+            assert!(spell.description.contains("one-turn movement cost"));
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn slugulus_eructo_matches_pdf_page_87_attack_and_upcasting_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.slugulus-eructo")
+                .expect("W&W pack should include Slugulus Eructo");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            let [
+                SpellEffect::RangedSpellAttack {
+                    on_hit,
+                    on_hit_cantrip_scaling,
+                    on_hit_upcast,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Slugulus Eructo should make one ranged spell attack")
+            };
+            assert_eq!(on_hit.len(), 3);
+            assert!(matches!(
+                on_hit.first(),
+                Some(SpellEffect::Damage { dice, damage_type, .. })
+                    if dice == &[DiceGroup { count: 3, sides: 8 }]
+                        && damage_type.as_str() == "ww.damage.psychic"
+            ));
+            assert!(matches!(
+                on_hit.get(1),
+                Some(SpellEffect::AddExhaustion {
+                    levels: 1,
+                    maximum: 5
+                })
+            ));
+            assert!(matches!(
+                on_hit.get(2),
+                Some(SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 1,
+                    ends_on_save: None,
+                    ..
+                }) if condition.as_str() == "ww.condition.slug-vomiting"
+            ));
+            assert!(on_hit_cantrip_scaling.is_empty());
+            assert_eq!(
+                on_hit_upcast
+                    .iter()
+                    .map(|step| step.slot_level)
+                    .collect::<Vec<_>>(),
+                [3, 4, 5, 6, 7, 8, 9]
+            );
+            assert!(on_hit_upcast.iter().all(|step| matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 1, sides: 8 }]
+                        && damage_type.as_str() == "ww.damage.psychic"
+            )));
+            assert!(spell.description.contains("gains one exhaustion level"));
+            assert!(spell.description.contains("maximum of five levels"));
+            assert!(
+                spell
+                    .description
+                    .contains("one-round slug-vomiting condition")
+            );
+            assert!(spell.description.contains("Constitution save"));
+            let slug_vomiting = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.slug-vomiting")
+                .expect("Slugulus Eructo should define its condition");
+            assert!(slug_vomiting.tags.iter().any(|tag| matches!(
+                tag,
+                storyforge_core::ConditionTag::VerbalSpellSave {
+                    ability: storyforge_core::Ability::Constitution
+                }
+            )));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.slugulus-eructo")
+                })
+            }));
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn mimblewimble_matches_pdf_page_80_and_requires_dexterity_to_cast_verbal_spells() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.mimblewimble")
+                .expect("W&W pack should include Mimblewimble");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleBeingWithin { feet: 90 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition { condition, rounds: 1, .. }]
+                    if condition.as_str() == "ww.condition.mimblewimble"
+            ));
+            assert!(spell.description.contains("Dexterity save"));
+            assert!(spell.description.contains("90 feet"));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.mimblewimble")
+                .expect("W&W pack should define the Mimblewimble condition");
+            assert!(condition.tags.iter().any(|tag| matches!(
+                tag,
+                storyforge_core::ConditionTag::VerbalSpellSave {
+                    ability: storyforge_core::Ability::Dexterity
+                }
+            )));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.mimblewimble")
+                })
+            }));
+            assert!(validate_ruleset(&ruleset).is_empty());
+        }
+    }
+
+    #[test]
+    fn spell_dispel_success_features_must_resolve() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "ww.spell.finite-incantatem")
+            .expect("W&W pack should include Finite Incantatem");
+        let [
+            SpellEffect::DispelSpell {
+                automatic_success_feature,
+                ..
+            },
+        ] = spell.effects.as_mut_slice()
+        else {
+            panic!("Finite Incantatem should use a typed dispel effect")
+        };
+        *automatic_success_feature = Some(ContentId::new("ww.feature.missing").unwrap());
+
+        let diagnostics = validate_ruleset(&ruleset);
+
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-spell-effect-feature"
+                && diagnostic.message.contains("ww.feature.missing")
+        }));
     }
 
     #[test]
@@ -5298,7 +9156,7 @@ mod tests {
     }
 
     #[test]
-    fn diffindo_matches_the_creature_save_damage_rule_in_both_wands_packs() {
+    fn diffindo_matches_save_damage_and_slot_based_target_size_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
@@ -5315,7 +9173,20 @@ mod tests {
             assert_eq!(spell.school, "Charms");
             assert_eq!(
                 spell.casting.targets,
-                SpellTargets::VisibleCreatureWithin { feet: 30 }
+                SpellTargets::VisibleCreatureWithinSizeBySlot {
+                    feet: 30,
+                    base_slot_level: 1,
+                    base_maximum_size: storyforge_core::CreatureSize::Medium,
+                    size_increases_per_slot_above: 1,
+                }
+            );
+            assert!(spell.casting.targets.has_valid_size_upcast(spell.level));
+            assert!(spell.description.contains("one category"));
+            assert!(spell.description.contains("multiple creatures"));
+            assert!(
+                spell
+                    .description
+                    .contains("ends the modeled Incarcerous condition")
             );
             let [
                 SpellEffect::SavingThrow {
@@ -5325,12 +9196,14 @@ mod tests {
                     half_damage_on_success,
                     ..
                 },
+                SpellEffect::RemoveCondition { condition },
             ] = spell.effects.as_slice()
             else {
                 panic!("Diffindo should use one Dexterity saving throw")
             };
             assert_eq!(ability.as_str(), "core.ability.dexterity");
             assert!(*half_damage_on_success);
+            assert_eq!(condition.as_str(), "ww.condition.incarcerous");
             for branch in [on_success, on_failure] {
                 assert!(matches!(
                     branch.as_slice(),
@@ -5351,8 +9224,87 @@ mod tests {
     }
 
     #[test]
-    fn flipendo_matches_source_save_damage_knockback_and_discloses_prone_limit_in_both_wands_packs()
-    {
+    fn incarcerous_matches_its_save_condition_and_class_availability_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.incarcerous")
+                .expect("W&W pack should define the Incarcerous condition");
+            assert!(
+                condition
+                    .description
+                    .contains("Anchoring against external movement")
+            );
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Advantage)
+            );
+            assert_eq!(
+                condition.attack_rolls_by,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+            assert_eq!(
+                condition.disadvantage_on_saves,
+                [ContentId::new("core.ability.dexterity").unwrap()]
+            );
+            assert_eq!(
+                condition.movement_restriction,
+                Some(storyforge_core::MovementRestriction::Stopped)
+            );
+
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.incarcerous")
+                .expect("W&W pack should include Incarcerous");
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Transfiguration");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 30 }
+            );
+            assert!(spell.description.contains("24 hours"));
+            assert!(spell.description.contains("Ritual casting"));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: false,
+                    ..
+                }] if ability.as_str() == "core.ability.strength"
+                    && on_success.is_empty()
+                    && matches!(
+                        on_failure.as_slice(),
+                        [SpellEffect::ApplyCondition {
+                            condition,
+                            rounds: 14_400,
+                            ..
+                        }] if condition.as_str() == "ww.condition.incarcerous"
+                    )
+            ));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.incarcerous")
+                })
+            }));
+        }
+    }
+
+    #[test]
+    fn flipendo_matches_source_save_damage_knockback_and_prone_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
@@ -5376,7 +9328,11 @@ mod tests {
                     .description
                     .contains("Failure pushes it 5 feet per spellcasting modifier")
             );
-            assert!(spell.description.contains("Prone is not modeled"));
+            assert!(
+                spell
+                    .description
+                    .contains("A failed save also knocks the target prone")
+            );
             let [
                 SpellEffect::SavingThrow {
                     ability,
@@ -5395,7 +9351,7 @@ mod tests {
                 on_success.as_slice(),
                 [
                     SpellEffect::Damage { dice, damage_type, .. },
-                    SpellEffect::Knockback { base_feet: 5, casting_modifier_multiplier: 0 }
+                    SpellEffect::Knockback { base_feet: 5, casting_modifier_multiplier: 0, feet_per_spell_level_above_base: 0, allow_held_object_target: false, contest_strength_modifier: None }
                 ] if dice == &[DiceGroup { count: 1, sides: 10 }]
                     && damage_type.as_str() == "ww.damage.bludgeoning"
             ));
@@ -5403,9 +9359,11 @@ mod tests {
                 on_failure.as_slice(),
                 [
                     SpellEffect::Damage { dice, damage_type, .. },
-                    SpellEffect::Knockback { base_feet: 0, casting_modifier_multiplier: 5 }
+                    SpellEffect::Knockback { base_feet: 0, casting_modifier_multiplier: 5, feet_per_spell_level_above_base: 0, allow_held_object_target: false, contest_strength_modifier: None },
+                    SpellEffect::ApplyCondition { condition, rounds: 1, .. }
                 ] if dice == &[DiceGroup { count: 1, sides: 10 }]
                     && damage_type.as_str() == "ww.damage.bludgeoning"
+                    && condition.as_str() == "ww.condition.petrificus-prone"
             ));
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
                 profile.spell_grants.iter().any(|grant| {
@@ -5415,6 +9373,1050 @@ mod tests {
                         .any(|id| id.as_str() == "ww.spell.flipendo")
                 })
             }));
+        }
+    }
+
+    #[test]
+    fn depulso_matches_pdf_page_70_creature_push_and_upcast_distance_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.depulso")
+                .expect("W&W pack should include Depulso");
+            assert_eq!(spell.level, 3);
+            assert_eq!(spell.school, "Charms");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 60 }
+            );
+            assert!(spell.description.contains("5 feet plus five times"));
+            assert!(spell.description.contains("Strength check with +8"));
+            assert!(
+                spell
+                    .description
+                    .contains("10 feet per effective spell level above 3rd")
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("creature or an object it wears or carries")
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("worn items and targets outside the duel remain unsupported")
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::Knockback {
+                    base_feet: 5,
+                    casting_modifier_multiplier: 5,
+                    feet_per_spell_level_above_base: 10,
+                    allow_held_object_target: true,
+                    contest_strength_modifier: Some(8),
+                }]
+            ));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.depulso")
+                })
+            }));
+        }
+    }
+
+    #[test]
+    fn depulso_contest_requires_strength_athletics_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            ruleset
+                .catalog
+                .skills
+                .retain(|skill| !skill.title.eq_ignore_ascii_case("Athletics"));
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.knockback-contest-requires-athletics"
+            }));
+        }
+    }
+
+    #[test]
+    fn digitus_wibbly_matches_pdf_page_71_start_turn_save_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.digitus-wibbly")
+                .expect("W&W pack should include Digitus Wibbly");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            assert!(spell.description.contains("start of each turn"));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::RangedSpellAttack { on_hit, .. }]
+                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition {
+                        condition,
+                        rounds: 10,
+                        ends_on_save: Some(ability),
+                        save_timing: storyforge_core::ConditionSaveTiming::StartOfTurn,
+                        ..
+                    }] if condition.as_str() == "ww.condition.digitus-wibbly"
+                        && ability.as_str() == "core.ability.dexterity")
+            ));
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.digitus-wibbly"
+                    && condition.attack_rolls_by == Some(storyforge_core::RollMode::Disadvantage)
+            }));
+            assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
+                profile.spell_grants.iter().any(|grant| {
+                    grant
+                        .spells
+                        .iter()
+                        .any(|id| id.as_str() == "ww.spell.digitus-wibbly")
+                })
+            }));
+        }
+    }
+
+    #[test]
+    fn exhilaro_grants_only_typed_fear_save_advantage_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.exhilaro")
+                .expect("W&W pack should include Exhilaro");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Charms");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 30 }
+            );
+            assert!(spell.description.contains("not modeled"));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 100,
+                    ..
+                }] if condition.as_str() == "ww.condition.exhilaro-ward"
+            ));
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.frightened"
+                    && condition.tags == [storyforge_core::ConditionTag::Frightened]
+            }));
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.exhilaro-ward"
+                    && condition.saving_throw_advantage_against
+                        == [storyforge_core::ConditionTag::Frightened]
+            }));
+            assert!(ruleset.catalog.features.iter().any(|feature| {
+                feature.id.as_str() == "ww.feature.school.healing.unshakable-nerves"
+                    && feature.effects
+                        == [storyforge_core::AtomicEffect::GrantSaveAdvantageAgainst(
+                            storyforge_core::ConditionTag::Frightened,
+                        )]
+            }));
+            assert!(ruleset.catalog.features.iter().any(|feature| {
+                feature.id.as_str() == "ww.feature.gryffindor"
+                    && feature.effects
+                        == [
+                            storyforge_core::AtomicEffect::GrantSaveAdvantageAgainstExcept {
+                                condition_tag: storyforge_core::ConditionTag::Frightened,
+                                excluded_tag: storyforge_core::ConditionTag::DementorFear,
+                            },
+                        ]
+            }));
+        }
+    }
+
+    #[test]
+    fn locomotor_mortis_models_its_supported_save_and_movement_effect_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.locomotor-mortis")
+                .expect("W&W pack should include Locomotor Mortis");
+            assert_eq!(spell.level, 1);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 90 }
+            );
+            assert!(spell.description.contains("Each movement triggers"));
+            assert!(
+                spell
+                    .description
+                    .contains("without this spell's disadvantage")
+            );
+            assert!(spell.description.contains("until the target stands"));
+            assert!(
+                spell
+                    .description
+                    .contains("Attack types, close-range penalties")
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    ..
+                }] if ability.as_str() == "core.ability.wisdom"
+                    && on_success.is_empty()
+                    && matches!(on_failure.as_slice(), [SpellEffect::ApplyCondition {
+                        condition,
+                        rounds: 10,
+                        ..
+                    }] if condition.as_str() == "ww.condition.locomotor-mortis")
+            ));
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.locomotor-mortis")
+                .expect("Locomotor Mortis should configure its active condition");
+            assert_eq!(
+                condition.disadvantage_on_saves,
+                [ContentId::new("core.ability.dexterity").unwrap()]
+            );
+            assert_eq!(
+                condition.movement_restriction,
+                Some(storyforge_core::MovementRestriction::Halved)
+            );
+            let trigger = condition
+                .movement_trigger
+                .as_ref()
+                .expect("movement should trigger a Dexterity save");
+            assert_eq!(trigger.ability.as_str(), "core.ability.dexterity");
+            assert_eq!(
+                trigger.condition_on_failure.as_str(),
+                "ww.condition.petrificus-prone"
+            );
+            assert_eq!(trigger.condition_rounds, 1);
+            assert_eq!(
+                trigger.damage_on_failure.damage_type.as_str(),
+                "ww.damage.bludgeoning"
+            );
+            assert_eq!(
+                trigger.damage_on_failure.dice,
+                [DiceGroup { count: 2, sides: 4 }]
+            );
+        }
+    }
+
+    #[test]
+    fn locomotor_wibbly_models_its_ranged_prone_effect_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.locomotor-wibbly")
+                .expect("W&W pack should include Locomotor Wibbly");
+            assert_eq!(spell.level, 0);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("until it spends half its speed to stand")
+            );
+            let prone = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "ww.condition.petrificus-prone")
+                .expect("W&W pack should define Prone");
+            assert!(prone.tags.contains(&storyforge_core::ConditionTag::Prone));
+            assert!(prone.description.contains("until it stands"));
+            assert!(prone.description.contains("does not model attack types"));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::RangedSpellAttack { on_hit, .. }]
+                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition {
+                        condition,
+                        rounds: 1,
+                        ..
+                    }] if condition.as_str() == "ww.condition.petrificus-prone")
+            ));
+        }
+    }
+
+    #[test]
+    fn genu_recurvatum_models_its_source_attack_and_half_speed_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.genu-recurvatum")
+                .expect("W&W pack should include Genu Recurvatum");
+            assert_eq!(spell.level, 0);
+            assert_eq!(spell.school, "Jinxes");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::OpponentWithin { feet: 60 }
+            );
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::RangedSpellAttack { on_hit, .. }]
+                    if matches!(on_hit.as_slice(), [SpellEffect::ApplyCondition {
+                        condition,
+                        rounds: 10,
+                        ..
+                    }] if condition.as_str() == "ww.condition.genu-recurvatum")
+            ));
+            assert!(ruleset.catalog.conditions.iter().any(|condition| {
+                condition.id.as_str() == "ww.condition.genu-recurvatum"
+                    && condition.movement_restriction
+                        == Some(storyforge_core::MovementRestriction::Halved)
+            }));
+        }
+    }
+
+    #[test]
+    fn sustained_action_validation_rejects_unknown_escape_ability() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        let orbis = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.orbis")
+            .unwrap();
+        orbis.sustained_action.as_mut().unwrap().escape_ability =
+            ContentId::new("test.ability.unknown").unwrap();
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.orbis")
+        }));
+    }
+
+    #[test]
+    fn concentration_spell_requires_constitution_in_the_ruleset() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+        ruleset
+            .catalog
+            .abilities
+            .retain(|ability| ability.id.as_str() != "core.ability.constitution");
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-concentration-ability"
+                && diagnostic.message.contains("ww.spell.orbis")
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-concentration-ability"
+                && diagnostic.message.contains("ww.spell.protego")
+                && diagnostic.message.contains("dedication")
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-concentration-ability"
+                && diagnostic.message.contains("ww.spell.petrificus-totalus")
+                && diagnostic.message.contains("dedication")
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-concentration-ability"
+                && diagnostic.message.contains("ww.spell.protego-maxima")
+                && diagnostic.message.contains("dedication")
+        }));
+    }
+
+    #[test]
+    fn condition_save_disadvantage_requires_unique_known_abilities() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        for abilities in [
+            vec![ContentId::new("test.ability.unknown").unwrap()],
+            vec![ContentId::new("core.ability.dexterity").unwrap(); 2],
+        ] {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let orbis = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.id.as_str() == "ww.condition.orbis")
+                .unwrap();
+            orbis.disadvantage_on_saves = abilities;
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-condition"
+                    && diagnostic.message.contains("ww.condition.orbis")
+            }));
+        }
+    }
+
+    #[test]
+    fn condition_save_damage_adjustment_requires_unique_known_abilities() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        for abilities in [
+            vec![ContentId::new("test.ability.unknown").unwrap()],
+            vec![ContentId::new("core.ability.dexterity").unwrap(); 2],
+            Vec::new(),
+        ] {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let maxima = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.id.as_str() == "ww.condition.protego-maxima")
+                .expect("Protego Maxima defense condition should be defined");
+            maxima.saving_throw_damage_adjustment =
+                Some(storyforge_core::SavingThrowDamageAdjustment {
+                    abilities,
+                    on_success: storyforge_core::SaveDamageOutcome::Prevented,
+                    on_failure: storyforge_core::SaveDamageOutcome::Half,
+                });
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-condition"
+                    && diagnostic.message.contains("ww.condition.protego-maxima")
+            }));
+        }
+    }
+
+    #[test]
+    fn save_advantage_effects_require_a_matching_feature_condition_tag() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        for condition in &mut ruleset.catalog.conditions {
+            condition
+                .tags
+                .retain(|tag| *tag != storyforge_core::ConditionTag::Frightened);
+        }
+        ruleset.catalog.options[0].effects.push(
+            storyforge_core::AtomicEffect::GrantSaveAdvantageAgainst(
+                storyforge_core::ConditionTag::Frightened,
+            ),
+        );
+
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.missing-condition-tag" })
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-passive-feature-effect" })
+        );
+    }
+
+    #[test]
+    fn save_advantage_exclusion_must_differ_from_its_condition_tag() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let gryffindor = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.gryffindor")
+            .expect("Gryffindor feature should be present");
+        gryffindor.effects.push(
+            storyforge_core::AtomicEffect::GrantSaveAdvantageAgainstExcept {
+                condition_tag: storyforge_core::ConditionTag::Frightened,
+                excluded_tag: storyforge_core::ConditionTag::Frightened,
+            },
+        );
+
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-save-advantage-exclusion"
+            })
+        );
+    }
+
+    #[test]
+    fn proficient_check_floor_requires_known_unique_abilities_and_feature_ownership() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let make_effect = |abilities: Vec<ContentId>, minimum| {
+            AtomicEffect::FloorProficientAbilityCheckD20 { abilities, minimum }
+        };
+        let intelligence = ContentId::new("core.ability.intelligence").unwrap();
+        let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+        let cases = [
+            (
+                make_effect(vec![ContentId::new("test.ability.unknown").unwrap()], 6),
+                "ruleset.missing-reference",
+            ),
+            (
+                make_effect(Vec::new(), 6),
+                "ruleset.empty-proficient-check-abilities",
+            ),
+            (
+                make_effect(vec![intelligence.clone(), intelligence.clone()], 6),
+                "ruleset.duplicate-proficient-check-ability",
+            ),
+            (
+                make_effect(vec![intelligence.clone()], 0),
+                "ruleset.invalid-proficient-check-d20-floor",
+            ),
+            (
+                make_effect(vec![wisdom.clone()], 21),
+                "ruleset.invalid-proficient-check-d20-floor",
+            ),
+        ];
+        for (effect, expected_code) in cases {
+            let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+            let ravenclaw = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.ravenclaw")
+                .expect("Ravenclaw feature should be defined");
+            ravenclaw.effects = vec![effect];
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == expected_code)
+            );
+        }
+
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        ruleset.catalog.options[0]
+            .effects
+            .push(make_effect(vec![intelligence, wisdom], 6));
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-passive-feature-effect" })
+        );
+    }
+
+    #[test]
+    fn spell_healing_bonus_is_feature_only_and_range_checked() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let effect = storyforge_core::AtomicEffect::BonusSpellHealing {
+            minimum_spell_level: 0,
+            base_bonus: u16::MAX,
+            bonus_per_spell_level: u16::MAX,
+        };
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.ravenclaw")
+            .expect("Ravenclaw should be present");
+        feature.effects = vec![effect];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-healing-bonus")
+        );
+
+        ruleset.catalog.options[0]
+            .effects
+            .push(storyforge_core::AtomicEffect::BonusSpellHealing {
+                minimum_spell_level: 1,
+                base_bonus: 2,
+                bonus_per_spell_level: 1,
+            });
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-passive-feature-effect" })
+        );
+    }
+
+    #[test]
+    fn spell_damage_bonus_dice_requires_positive_dice_and_feature_ownership() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let invalid_dice = [
+            Vec::new(),
+            vec![storyforge_core::DiceGroup { count: 0, sides: 6 }],
+            vec![storyforge_core::DiceGroup { count: 1, sides: 0 }],
+        ];
+        for dice in invalid_dice {
+            let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.ravenclaw")
+                .expect("Ravenclaw should be present");
+            feature.effects = vec![storyforge_core::AtomicEffect::BonusSpellDamageDice { dice }];
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-damage-bonus-dice")
+            );
+        }
+
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        ruleset.catalog.options[0].effects.push(
+            storyforge_core::AtomicEffect::BonusSpellDamageDice {
+                dice: vec![storyforge_core::DiceGroup { count: 1, sides: 6 }],
+            },
+        );
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+        );
+    }
+
+    #[test]
+    fn target_practice_is_a_typed_atomic_feature_effect_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.charms.target-practice")
+                .expect("both W&W packs should define Target Practice");
+            assert_eq!(
+                feature.effects.as_slice(),
+                [storyforge_core::AtomicEffect::BonusHalfDexterityToSpellAttack]
+            );
+
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::BonusHalfDexterityToSpellAttack);
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
+        }
+    }
+
+    #[test]
+    fn veela_charm_is_a_valid_long_rest_feature_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .all(|diagnostic| diagnostic.severity != Severity::Error),
+                "the bundled Veela charm feature should validate"
+            );
+
+            let feature_index = ruleset
+                .catalog
+                .features
+                .iter()
+                .position(|feature| feature.id.as_str() == "ww.feature.feat.veela-charm")
+                .expect("both packs should define Veela Charm");
+            assert!(
+                ruleset.catalog.features[feature_index]
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(
+                        effect,
+                        storyforge_core::AtomicEffect::CharmHumanoid { .. }
+                    ))
+            );
+
+            let condition_index = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .position(|condition| condition.id.as_str() == "ww.condition.veela-charmed")
+                .expect("both packs should define the charmed condition");
+            ruleset.catalog.conditions[condition_index].ends_when_harmed_by_player = false;
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| { diagnostic.code == "ruleset.invalid-charm-condition" })
+            );
+
+            ruleset.catalog.conditions[condition_index].ends_when_harmed_by_player = true;
+            let feature = &mut ruleset.catalog.features[feature_index];
+            feature.effects.retain(|effect| {
+                !matches!(effect, storyforge_core::AtomicEffect::GrantResource { .. })
+            });
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| { diagnostic.code == "ruleset.invalid-charm-resource" })
+            );
+        }
+    }
+
+    #[test]
+    fn muggle_dueling_is_typed_and_restricted_to_atomic_features() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.charms.muggle-dueling")
+                .expect("both W&W packs should define Muggle Dueling");
+            assert_eq!(
+                feature.effects.as_slice(),
+                [
+                    storyforge_core::AtomicEffect::BonusProficiencyToUnarmedStrikeDamage,
+                    storyforge_core::AtomicEffect::AddProficiencyBonusToAbilityCheck {
+                        ability: storyforge_core::Ability::Strength,
+                        tags: vec![
+                            storyforge_core::AbilityCheckTag::Grapple,
+                            storyforge_core::AbilityCheckTag::Disarm,
+                        ],
+                    },
+                ]
+            );
+
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::BonusProficiencyToUnarmedStrikeDamage);
+            ruleset.catalog.options[0].effects.push(
+                storyforge_core::AtomicEffect::AddProficiencyBonusToAbilityCheck {
+                    ability: storyforge_core::Ability::Strength,
+                    tags: vec![storyforge_core::AbilityCheckTag::Grapple],
+                },
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
+
+            let feature_index = ruleset
+                .catalog
+                .features
+                .iter()
+                .position(|feature| {
+                    feature.id.as_str() == "ww.feature.school.charms.muggle-dueling"
+                })
+                .expect("Muggle Dueling feature remains present");
+            for (tags, expected_code) in [
+                (Vec::new(), "ruleset.empty-proficiency-ability-check-tags"),
+                (
+                    vec![
+                        storyforge_core::AbilityCheckTag::Grapple,
+                        storyforge_core::AbilityCheckTag::Grapple,
+                    ],
+                    "ruleset.duplicate-proficiency-ability-check-tag",
+                ),
+            ] {
+                ruleset.catalog.features[feature_index].effects = vec![
+                    storyforge_core::AtomicEffect::AddProficiencyBonusToAbilityCheck {
+                        ability: storyforge_core::Ability::Strength,
+                        tags,
+                    },
+                ];
+                assert!(
+                    validate_ruleset(&ruleset)
+                        .iter()
+                        .any(|diagnostic| diagnostic.code == expected_code)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn attack_action_count_is_valid_only_on_atomic_features_and_in_range() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        ruleset
+            .catalog
+            .features
+            .first_mut()
+            .expect("Academy ruleset should define an atomic feature")
+            .effects
+            .push(AtomicEffect::AttackActionAttackCount { attacks: 1 });
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-attack-action-count" })
+        );
+
+        ruleset
+            .catalog
+            .features
+            .first_mut()
+            .expect("Academy ruleset should define an atomic feature")
+            .effects
+            .pop();
+        ruleset
+            .catalog
+            .options
+            .first_mut()
+            .expect("Academy ruleset should define a character option")
+            .effects
+            .push(AtomicEffect::AttackActionAttackCount { attacks: 2 });
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-passive-feature-effect" })
+        );
+    }
+
+    #[test]
+    fn phoenix_song_is_typed_and_restricted_to_atomic_features() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature_index = ruleset
+                .catalog
+                .features
+                .iter()
+                .position(|feature| feature.id.as_str() == "ww.feature.school.healing.phoenix-song")
+                .expect("both W&W packs should define Phoenix Song");
+            assert_eq!(
+                ruleset.catalog.features[feature_index].effects,
+                [
+                    storyforge_core::AtomicEffect::GrantProficiency {
+                        domain: storyforge_core::ProficiencyDomain::Skill,
+                        id: storyforge_core::ContentId::new("ww.skill.persuasion")
+                            .expect("valid skill ID"),
+                    },
+                    storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                        ability: storyforge_core::Ability::Charisma,
+                        tags: vec![
+                            storyforge_core::AbilityCheckTag::EasePain,
+                            storyforge_core::AbilityCheckTag::MaintainComposure,
+                        ],
+                    },
+                ]
+            );
+
+            ruleset.catalog.features[feature_index].effects[1] =
+                storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                    ability: storyforge_core::Ability::Charisma,
+                    tags: vec![
+                        storyforge_core::AbilityCheckTag::EasePain,
+                        storyforge_core::AbilityCheckTag::EasePain,
+                    ],
+                };
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.duplicate-ability-check-advantage-tag"
+            }));
+
+            ruleset.catalog.features[feature_index].effects[1] =
+                storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                    ability: storyforge_core::Ability::Charisma,
+                    tags: Vec::new(),
+                };
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.empty-ability-check-advantage-tags"
+            }));
+
+            ruleset.catalog.options[0].effects.push(
+                storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                    ability: storyforge_core::Ability::Charisma,
+                    tags: vec![storyforge_core::AbilityCheckTag::EasePain],
+                },
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
+        }
+    }
+
+    #[test]
+    fn folio_bruti_is_a_typed_proficient_skill_bonus_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let effect = storyforge_core::AtomicEffect::AddAbilityModifierToProficientSkillCheck {
+                skill: storyforge_core::ContentId::new("ww.skill.magical_creatures")
+                    .expect("valid skill ID"),
+                ability: storyforge_core::Ability::Intelligence,
+            };
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.magizoology.folio-bruti")
+                .expect("both W&W packs should define Folio Bruti");
+            assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&effect));
+            feature.effects = vec![
+                storyforge_core::AtomicEffect::AddAbilityModifierToProficientSkillCheck {
+                    skill: storyforge_core::ContentId::new("ww.skill.missing").expect("valid ID"),
+                    ability: storyforge_core::Ability::Intelligence,
+                },
+            ];
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.missing-reference")
+            );
+
+            ruleset.catalog.options[0].effects.push(effect);
+            assert!(
+                validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                    diagnostic.code == "ruleset.invalid-passive-feature-effect"
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn monster_hunting_declares_tagged_tracking_and_recall_advantage_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature_index = ruleset
+                .catalog
+                .features
+                .iter()
+                .position(|feature| {
+                    feature.id.as_str() == "ww.feature.school.magizoology.monster-hunting"
+                })
+                .expect("both W&W packs should define Monster Hunting");
+            assert_eq!(
+                ruleset.catalog.features[feature_index].effects,
+                [
+                    storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                        ability: storyforge_core::Ability::Wisdom,
+                        tags: vec![storyforge_core::AbilityCheckTag::TrackHuntedCreature],
+                    },
+                    storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                        ability: storyforge_core::Ability::Intelligence,
+                        tags: vec![storyforge_core::AbilityCheckTag::RecallHuntedCreature],
+                    },
+                ]
+            );
+
+            ruleset.catalog.options[0].effects.push(
+                storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
+                    ability: storyforge_core::Ability::Wisdom,
+                    tags: vec![storyforge_core::AbilityCheckTag::TrackHuntedCreature],
+                },
+            );
+            assert!(
+                validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                    diagnostic.code == "ruleset.invalid-passive-feature-effect"
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn dark_traces_uses_tagged_skill_advantage_for_all_listed_skills() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature_index = ruleset
+                .catalog
+                .features
+                .iter()
+                .position(|feature| feature.id.as_str() == "ww.feature.school.jinxes.dark-traces")
+                .expect("both W&W packs should define Dark Traces");
+            let effect = storyforge_core::AtomicEffect::GrantSkillCheckAdvantage {
+                skills: vec![
+                    storyforge_core::ContentId::new("ww.skill.investigation")
+                        .expect("valid skill ID"),
+                    storyforge_core::ContentId::new("ww.skill.insight").expect("valid skill ID"),
+                    storyforge_core::ContentId::new("ww.skill.perception").expect("valid skill ID"),
+                ],
+                tags: vec![
+                    storyforge_core::AbilityCheckTag::DetectDarkMagic,
+                    storyforge_core::AbilityCheckTag::DetectDarkWizard,
+                ],
+            };
+            assert_eq!(
+                ruleset.catalog.features[feature_index].effects.as_slice(),
+                std::slice::from_ref(&effect)
+            );
+
+            ruleset.catalog.features[feature_index].effects =
+                vec![storyforge_core::AtomicEffect::GrantSkillCheckAdvantage {
+                    skills: vec![
+                        storyforge_core::ContentId::new("ww.skill.missing").expect("valid ID"),
+                    ],
+                    tags: Vec::new(),
+                }];
+            let diagnostics = validate_ruleset(&ruleset);
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.missing-reference")
+            );
+            assert!(diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.empty-skill-check-advantage-tags"
+            }));
+
+            ruleset.catalog.options[0].effects.push(effect);
+            assert!(
+                validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                    diagnostic.code == "ruleset.invalid-passive-feature-effect"
+                })
+            );
         }
     }
 
@@ -5441,7 +10443,12 @@ mod tests {
             assert!(
                 spell
                     .description
-                    .contains("Ritual casting, prone, and flat-surface collapse are not modeled")
+                    .contains("Ritual casting and flat-surface collapse are not modeled")
+            );
+            assert!(
+                spell
+                    .description
+                    .contains("success deals half damage and avoids Prone")
             );
             let [
                 SpellEffect::SavingThrow {
@@ -5457,14 +10464,22 @@ mod tests {
             };
             assert_eq!(ability.as_str(), "core.ability.strength");
             assert!(*half_damage_on_success);
-            for branch in [on_success, on_failure] {
-                assert!(matches!(
-                    branch.as_slice(),
-                    [SpellEffect::Damage { dice, damage_type, .. }]
-                        if dice == &[DiceGroup { count: 5, sides: 8 }]
-                            && damage_type.as_str() == "ww.damage.bludgeoning"
-                ));
-            }
+            assert!(matches!(
+                on_success.as_slice(),
+                [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[DiceGroup { count: 5, sides: 8 }]
+                        && damage_type.as_str() == "ww.damage.bludgeoning"
+            ));
+            assert!(matches!(
+                on_failure.as_slice(),
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 1, .. },
+                ]
+                    if dice == &[DiceGroup { count: 5, sides: 8 }]
+                        && damage_type.as_str() == "ww.damage.bludgeoning"
+                        && condition.as_str() == "ww.condition.petrificus-prone"
+            ));
             assert_eq!(upcast.len(), 6);
             for (step, slot_level) in upcast.iter().zip(4..=9) {
                 assert_eq!(step.slot_level, slot_level);
@@ -5495,7 +10510,7 @@ mod tests {
             .iter_mut()
             .find(|spell| spell.id.as_str() == "ww.spell.diffindo")
             .expect("Diffindo should be in the W&W catalog");
-        let [SpellEffect::SavingThrow { ability, .. }] = spell.effects.as_mut_slice() else {
+        let Some(SpellEffect::SavingThrow { ability, .. }) = spell.effects.first_mut() else {
             panic!("Diffindo should use a saving throw")
         };
         *ability = ContentId::new("missing.ability.dexterity").unwrap();
@@ -5696,6 +10711,9 @@ mod tests {
                 condition: ContentId::new("missing.condition").unwrap(),
                 rounds: 1,
                 ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
             }],
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
@@ -5714,6 +10732,23 @@ mod tests {
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.missing-spell-condition" })
         );
+    }
+
+    #[test]
+    fn validation_rejects_a_spell_condition_tag_without_a_matching_condition() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        for condition in &mut ruleset.catalog.conditions {
+            condition
+                .tags
+                .retain(|tag| *tag != storyforge_core::ConditionTag::DefensiveMagic);
+        }
+
+        let diagnostics = validate_ruleset(&ruleset);
+
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-spell-condition-tag"
+                && diagnostic.message.contains("ww.spell.omnifracto")
+        }));
     }
 
     #[test]
@@ -5747,7 +10782,10 @@ mod tests {
 mod metamagic_metadata_tests {
     use std::path::Path;
 
-    use storyforge_core::{ContentId, MetamagicPointCost, MetamagicTransformation};
+    use storyforge_core::{
+        AtomicEffect, ContentId, MetamagicPointCost, MetamagicTransformation, RuleFormula,
+        RulePredicate, SpellTargets,
+    };
 
     use super::{load_ruleset, validate_ruleset};
 
@@ -5800,6 +10838,16 @@ mod metamagic_metadata_tests {
                             minimum_rounds: 10,
                             maximum_rounds: 14_400,
                         }]
+                    );
+                } else if id == "ww.metamagic.heightened-spell" {
+                    assert_eq!(
+                        rules.transformations,
+                        [MetamagicTransformation::DisadvantageOnFirstSavingThrow]
+                    );
+                } else if id == "ww.metamagic.quickened-spell" {
+                    assert_eq!(
+                        rules.transformations,
+                        [MetamagicTransformation::QuickenedSpell]
                     );
                 } else {
                     assert!(rules.transformations.is_empty(), "{id}");
@@ -5860,5 +10908,174 @@ mod metamagic_metadata_tests {
                 diagnostic.code == "ruleset.invalid-metamagic-transformation"
             })
         );
+    }
+
+    #[test]
+    fn missing_feature_granted_metamagic_options_fail_validation() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.school.charms.lightning-fast-wand")
+            .expect("Lightning-Fast Wand should exist");
+        feature.effects[0] = storyforge_core::AtomicEffect::GrantMetamagicOption(
+            ContentId::new("ww.metamagic.missing").expect("test ID should be valid"),
+        );
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-reference"
+                && diagnostic.message.contains("feature Metamagic option")
+        }));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the cross-pack fixture checks each casting style and both dependent choices"
+    )]
+    fn survivalist_skill_choices_are_declared_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let proficiency_category =
+            ContentId::new("ww.category.survivalist_skill_proficiency").unwrap();
+        let expertise_category = ContentId::new("ww.category.survivalist_skill_expertise").unwrap();
+        let survivalist_feature =
+            ContentId::new("ww.feature.school.magizoology.survivalist").unwrap();
+        let expected_skills = ["ww.skill.herbology", "ww.skill.survival"];
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            for class in [
+                "ww.casting.willpower",
+                "ww.casting.technique",
+                "ww.casting.intellect",
+            ] {
+                let profile = ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .find(|profile| profile.class_id.as_str() == class)
+                    .expect("each Casting Style should have a progression");
+                let grants = &profile
+                    .progression_at(10)
+                    .expect("level 10 should be configured")
+                    .feature_choices;
+                assert_eq!(grants[1].category, proficiency_category);
+                assert_eq!(grants[2].category, expertise_category);
+                assert_eq!(
+                    grants[1].required_when,
+                    Some(RulePredicate::HasFeature(survivalist_feature.clone()))
+                );
+                assert_eq!(
+                    grants[2].required_when,
+                    Some(RulePredicate::HasFeature(survivalist_feature.clone()))
+                );
+            }
+
+            let proficiency = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id == proficiency_category)
+                .expect("proficiency choice category should exist");
+            let expertise = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id == expertise_category)
+                .expect("expertise choice category should exist");
+            for (category, skills, expected_effect) in [
+                (
+                    proficiency_category.clone(),
+                    expected_skills.as_slice(),
+                    "proficiency",
+                ),
+                (
+                    expertise_category.clone(),
+                    expected_skills.as_slice(),
+                    "expertise",
+                ),
+            ] {
+                let definition = if expected_effect == "proficiency" {
+                    proficiency
+                } else {
+                    expertise
+                };
+                let options = definition
+                    .options
+                    .iter()
+                    .filter_map(|id| {
+                        ruleset
+                            .catalog
+                            .options
+                            .iter()
+                            .find(|option| option.id == *id && option.category == category)
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(options.len(), 2);
+                for (option, skill) in options.iter().zip(skills) {
+                    assert!(
+                        option
+                            .prerequisites
+                            .contains(&RulePredicate::HasFeature(survivalist_feature.clone()))
+                    );
+                    if expected_effect == "proficiency" {
+                        assert!(option.effects.contains(&AtomicEffect::GrantProficiency {
+                            domain: storyforge_core::ProficiencyDomain::Skill,
+                            id: ContentId::new(*skill).unwrap(),
+                        }));
+                    } else {
+                        assert!(option.prerequisites.contains(
+                            &RulePredicate::HasSkillProficiency(ContentId::new(*skill).unwrap(),)
+                        ));
+                        assert!(option.effects.contains(&AtomicEffect::AddModifier {
+                            target: ContentId::new(*skill).unwrap(),
+                            value: RuleFormula::ProficiencyBonus,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn caretaker_targets_beasts_only_for_known_healing_spells_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let caretaker = ContentId::new("ww.feature.school.magizoology.caretaker").unwrap();
+
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == caretaker)
+                .expect("Caretaker feature should exist");
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::AllowHealingSpellsOnBeasts)
+            );
+
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.rennervate")
+                .expect("Rennervate should exist");
+            assert_eq!(spell.school, "Healing");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleBeingWithin { feet: 10 }
+            );
+        }
     }
 }

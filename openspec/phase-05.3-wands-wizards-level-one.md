@@ -1,7 +1,9 @@
 # Phase 5.3: Wands & Wizards level-one creation
 
 Status: level-one creation and numeric class magic progression are implemented
-and verified; the full ruleset adapter remains active.
+and verified. The Veela Charm skill choice now survives its prerequisite check
+and save/resume; remaining feat actions and class/school rules keep this phase
+active.
 
 ## Intent
 
@@ -202,7 +204,7 @@ Still open:
   those actions. The W&W profile uses known spells and has no rest-time
   preparation step.
 
-## Current spell-grant verification
+## Historical spell-grant verification (2026-11-26)
 
 The Academy campaign is `0.1.44`, its embedded W&W ruleset is
 `1.4-storyforge.46`, and the standalone W&W ruleset is `1.4-storyforge.40`.
@@ -230,6 +232,57 @@ completed identity and derived HP/AC, and `p` showed four cantrips plus three
 known leveled spells. After quitting and reopening the copy, the character and
 known spells remained. The broader 36-case creation fixture covers the other
 House, Casting Style, and Student's Pack combinations.
+
+## Current source-backed feat slice (2026-12-04)
+
+The page-54 Parseltongue Innate Feat is available in the House feat choice in
+both W&W packs. Its feature says the character can speak Parseltongue and
+magically comprehend and communicate with snakes and snake-like beasts. A
+typed `Language` proficiency records `ww.language.parseltongue`; the generic
+configured sheet's `Languages` field displays the resolved name, while its
+Features field retains the description. No W&W-specific sheet layout or saved
+field was added. The creation order and spell selection step are unchanged.
+
+Academy `.114` / campaign `0.1.106` upgrades to `.115` / `0.1.107` only with
+the exact predecessor ruleset/campaign fingerprints
+`51b9db01e16458a1fb899d8cd5956d1f6f669ccef8e35ae8ab14fb15aeabbff6` /
+`6a12e397ef303d56c8d9676807bf3300e711e4c927dc61ab4992dbf60692461f`.
+Standalone W&W `.108` to `.109` patch compatibility is tested. Save schema 11
+remains unchanged. The content test applies the feature in both packs; the UI
+test renders the actual Academy configured sheet; migration/resume tests
+preserve the character and combat state. All 722 workspace tests pass, along
+with formatting, locked check, strict Clippy, strict Academy/embedded and
+standalone W&W, D&D 2014/2024 validation, and Academy doctor. Current doctor
+fingerprints are ruleset
+`faf42e1cb7e7fac44f02b4dcb4c3c59e0b0801d908d385be22361befff3b0bed` and
+campaign `40bd4735b758ee3a7d9cda64bddec988beb8a8cd4bff6ea35745ea5590f49dab`.
+
+Manual Veela selection, completed-character sheet display, and save/resume are
+recorded below. The other Innate Feats and source feat effects, plus
+language-aware dialogue, remain open work.
+
+## Veela Charm skill-choice prerequisite repair (2026-12-10)
+
+The page-54 Veela Charm choice grants one untrained Charisma skill. The chosen
+option's `Not(HasSkillProficiency(...))` prerequisite had been re-evaluated
+after applying that same option's `GrantProficiency` effect, which removed the
+choice immediately. Core now checks an option's prerequisites against the
+other selected options, and the TUI uses the same rule to keep a selected
+choice available when revisiting the step. Other selected choices still block
+a duplicate proficiency.
+
+In an isolated 80x24 Academy fixture, selecting Veela Charm showed the skill
+step after Casting Style skills; Deception was hidden because the draft already
+granted it. Selecting Intimidation advanced to Identity. The character then
+completed Review with starting spell picks after Wand and immediately before
+Review. The configured `c` sheet displayed Intimidation at +6. After quitting
+and reopening the copy, the character and its Veela proficiency remained. Core
+regression tests cover selection retention, final draft validation, and
+rejection when another choice already grants the skill. The TUI test covers
+the selected option remaining available on revisiting the picker. No content
+version, fingerprint, or save-schema change was needed. The charm action,
+Wisdom save, hostile-target Advantage, timed Charmed condition, and long-rest
+recharge remain Phase 6 work.
 
 ## Verification requirements
 

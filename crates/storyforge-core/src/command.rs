@@ -132,6 +132,15 @@ pub enum GameCommand {
         action: CombatAction,
     },
 
+    /// Declines the currently pending combat reaction.
+    DeclineCombatReaction,
+
+    /// Uses Spell Deflection against a pending hostile spell.
+    DeflectHostileSpell {
+        /// Other combatant to receive the spell, or `None` to keep it on the caster.
+        redirect_target: Option<crate::CombatTarget>,
+    },
+
     /// Starts a deterministic journey from the current world location.
     StartTravel {
         /// Validated route setup.
@@ -144,8 +153,17 @@ pub enum GameCommand {
     /// Rests for one in-game night at a location that permits rest.
     Rest,
 
+    /// Completes a long rest and applies a prepared caster's new spell list.
+    RestWithPreparation {
+        /// The complete list to prepare at the end of the rest.
+        spells: Vec<ContentId>,
+    },
+
     /// Rests for one hour and recovers resources configured for a short rest.
     ShortRest,
+
+    /// Uses Magical Adrenaline as a bonus action during a duel.
+    UseMagicalAdrenaline,
 
     /// Changes the stack inventory using rules supplied by the loaded pack.
     Item(Box<ItemCommand>),
@@ -235,9 +253,50 @@ pub enum GameCommand {
         metamagic_options: Vec<ContentId>,
         /// Effective spell-level increase granted by Fierce Spell.
         fierce_spell_level_increase: u8,
+        /// Defensive-only level increase granted by Resistant Spell.
+        #[serde(default)]
+        resistant_spell_level_increase: u8,
         /// Optional condition selected for a typed one-condition cure effect.
         #[serde(default)]
         condition_to_remove: Option<ContentId>,
+        /// Opponent-held object selected by a spell effect, when required.
+        #[serde(default, alias = "object_to_drop")]
+        held_object_target: Option<ContentId>,
+        /// Optional direction selected for a drop effect that permits choice.
+        #[serde(default)]
+        object_drop_direction: Option<crate::DuelObjectDirection>,
+    },
+
+    /// Cast a targeted area spell around an empty point between duel combatants.
+    CastSpellAtAreaPoint {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Slot level consumed, or the level of a free cast.
+        slot_level: Option<u8>,
+        /// Free-cast use consumed instead of a slot, when applicable.
+        free_cast_resource: Option<ContentId>,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Combatant used for the spell's target-policy checks.
+        target: crate::CombatTarget,
+        /// Empty point along the player-opponent line in feet from the player.
+        center_feet_from_player: u16,
+        /// Learned Metamagic options applied to the spell.
+        metamagic_options: Vec<ContentId>,
+        /// Effective spell-level increase granted by Fierce Spell.
+        fierce_spell_level_increase: u8,
+        /// Defensive-only level increase granted by Resistant Spell.
+        #[serde(default)]
+        resistant_spell_level_increase: u8,
+        /// Optional condition selected for a typed one-condition cure effect.
+        #[serde(default)]
+        condition_to_remove: Option<ContentId>,
+        /// Opponent-held object selected by a spell effect, when required.
+        #[serde(default, alias = "object_to_drop")]
+        held_object_target: Option<ContentId>,
+        /// Optional direction selected for a drop effect that permits choice.
+        #[serde(default)]
+        object_drop_direction: Option<crate::DuelObjectDirection>,
     },
 
     /// Advances the character by one class level and resolves its spell picks.

@@ -3,9 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassMagicProfile,
+    AtomicEffect, CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassMagicProfile,
     CombatCondition, CombatTarget, ContentId, DiceRoll, FierceSpellProfile, FlexibleCastingAction,
-    MetamagicOptionRules, MetamagicTransformation, RulesetCatalog, SpellDefinition, SpellEffect,
+    MetamagicOptionRules, MetamagicTransformation, ResistantSpellProfile, RulesetCatalog,
+    SpellDefinition, SpellEffect,
 };
 
 /// Whether a character casts from spells known or prepares a subset of known spells.
@@ -40,9 +41,13 @@ pub struct MagicRules {
     #[serde(default)]
     fierce_spell: Option<FierceSpellProfile>,
     #[serde(default)]
+    resistant_spell: Option<ResistantSpellProfile>,
+    #[serde(default)]
     class_level: u8,
     #[serde(default)]
     highest_available_spell_slot_level: u8,
+    #[serde(default)]
+    quickened_spell_allows_leveled_action: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +58,7 @@ struct SpellCastIntent<'a> {
     free_cast_resource: Option<&'a ContentId>,
     metamagic_options: &'a [ContentId],
     fierce_spell_level_increase: u8,
+    resistant_spell_level_increase: u8,
 }
 
 impl MagicRules {
@@ -78,8 +84,10 @@ impl MagicRules {
             known_metamagic: BTreeSet::new(),
             sorcery_point_resource: None,
             fierce_spell: None,
+            resistant_spell: None,
             class_level: 0,
             highest_available_spell_slot_level: maximum_spell_level,
+            quickened_spell_allows_leveled_action: false,
         })
     }
 
@@ -98,6 +106,7 @@ impl MagicRules {
             rules.grant_spells(grant.source.clone(), grant.spells.iter().cloned());
         }
         rules.fierce_spell.clone_from(&profile.fierce_spell);
+        rules.resistant_spell.clone_from(&profile.resistant_spell);
 
         let mut levels = BTreeSet::new();
         if profile.class_progression.is_empty() {
@@ -128,6 +137,31 @@ impl MagicRules {
     #[must_use]
     pub fn sorcery_point_resource(&self) -> Option<&ContentId> {
         self.sorcery_point_resource.as_ref()
+    }
+
+    /// Returns the maximum defensive-only level increase for a selected cast.
+    #[must_use]
+    pub fn maximum_resistant_spell_level_increase(
+        &self,
+        slot_level: Option<u8>,
+        fierce_spell_level_increase: u8,
+    ) -> u8 {
+        if self.resistant_spell.is_none() {
+            return 0;
+        }
+        let current_level = slot_level
+            .unwrap_or(0)
+            .saturating_add(fierce_spell_level_increase);
+        self.highest_available_spell_slot_level
+            .saturating_sub(current_level)
+    }
+
+    /// Returns the configured Resistant Spell cost per increased level.
+    #[must_use]
+    pub fn resistant_spell_sorcery_points_per_level(&self) -> Option<u8> {
+        self.resistant_spell
+            .as_ref()
+            .map(|profile| profile.sorcery_points_per_level)
     }
 
     /// Revalidates and applies a recorded magic command through this profile.
@@ -261,6 +295,7 @@ impl MagicRules {
                     free_cast_resource: None,
                     metamagic_options: &[],
                     fierce_spell_level_increase: 0,
+                    resistant_spell_level_increase: 0,
                 },
                 spells,
             ),
@@ -278,6 +313,7 @@ impl MagicRules {
                     free_cast_resource: None,
                     metamagic_options,
                     fierce_spell_level_increase: 0,
+                    resistant_spell_level_increase: 0,
                 },
                 spells,
             ),
@@ -295,6 +331,7 @@ impl MagicRules {
                     free_cast_resource: Some(resource),
                     metamagic_options: &[],
                     fierce_spell_level_increase: 0,
+                    resistant_spell_level_increase: 0,
                 },
                 spells,
             ),
@@ -313,6 +350,7 @@ impl MagicRules {
                     free_cast_resource: Some(resource),
                     metamagic_options,
                     fierce_spell_level_increase: 0,
+                    resistant_spell_level_increase: 0,
                 },
                 spells,
             ),
@@ -335,6 +373,7 @@ impl MagicRules {
             character_level,
             metamagic_options,
             fierce_spell_level_increase,
+            resistant_spell_level_increase,
         } = command
         else {
             return Err(MagicError::InvalidEventSequence);
@@ -348,6 +387,7 @@ impl MagicRules {
                 free_cast_resource: free_cast_resource.as_ref(),
                 metamagic_options,
                 fierce_spell_level_increase: *fierce_spell_level_increase,
+                resistant_spell_level_increase: *resistant_spell_level_increase,
             },
             spells,
         )
@@ -496,6 +536,7 @@ impl MagicRules {
             free_cast_resource,
             metamagic_options,
             fierce_spell_level_increase,
+            resistant_spell_level_increase,
         } = intent;
         if !state.known_spells.contains(spell_id) {
             return Err(MagicError::SpellNotKnown(spell_id.clone()));
@@ -516,8 +557,14 @@ impl MagicRules {
             self.resolve_metamagic(metamagic_options, spell.level)?;
         let (fierce_spell_cost, fierce_effective_level) =
             self.resolve_fierce_spell_cost(spell.level, slot_level, fierce_spell_level_increase)?;
+        let resistant_spell_cost = self.resolve_resistant_spell_cost(
+            slot_level,
+            fierce_effective_level,
+            resistant_spell_level_increase,
+        )?;
         let sorcery_points_spent = metamagic_cost
             .checked_add(fierce_spell_cost)
+            .and_then(|cost| cost.checked_add(resistant_spell_cost))
             .ok_or(MagicError::MetamagicCostOverflow)?;
         let sorcery_point_resource = if sorcery_points_spent == 0 {
             None
@@ -555,7 +602,11 @@ impl MagicRules {
             }
             apply_slot_upcast(spell, effective_level, &mut effects);
         }
-        self.apply_metamagic_transformations(metamagic_options, &mut effects)?;
+        let (heightened_first_save, quickened_spell) = self.apply_metamagic_transformations(
+            metamagic_options,
+            spell.casting.time,
+            &mut effects,
+        )?;
         events.push(MagicEvent::SpellCastResolved {
             resolution: SpellCastResolution {
                 spell: spell_id.clone(),
@@ -566,6 +617,12 @@ impl MagicRules {
                 sorcery_point_resource,
                 sorcery_points_spent,
                 fierce_spell_level_increase,
+                resistant_spell_level_increase,
+                heightened_first_save,
+                quickened_spell,
+                quickened_spell_action_cantrip_only: !quickened_spell
+                    || !self.quickened_spell_allows_leveled_action,
+                prior_incantato_reveal: None,
                 effects,
             },
         });
@@ -575,26 +632,41 @@ impl MagicRules {
     fn apply_metamagic_transformations(
         &self,
         option_ids: &[ContentId],
+        casting_time: crate::SpellCastingTime,
         effects: &mut [SpellEffect],
-    ) -> Result<(), MagicError> {
+    ) -> Result<(bool, bool), MagicError> {
+        let mut heightened_first_save = false;
+        let mut quickened_spell = false;
         for option_id in option_ids {
             let option = self
                 .metamagic_options
                 .get(option_id)
                 .ok_or_else(|| MagicError::MetamagicOptionUnavailable(option_id.clone()))?;
             for transformation in &option.transformations {
-                if !apply_metamagic_transformation(*transformation, effects) {
+                if !apply_metamagic_transformation(
+                    *transformation,
+                    effects,
+                    &mut heightened_first_save,
+                    &mut quickened_spell,
+                ) {
                     return Err(MagicError::MetamagicOptionInapplicable(option_id.clone()));
+                }
+                if matches!(*transformation, MetamagicTransformation::QuickenedSpell)
+                    && casting_time != crate::SpellCastingTime::Action
+                {
+                    return Err(MagicError::QuickenedSpellRequiresActionCastingTime);
                 }
             }
         }
-        Ok(())
+        Ok((heightened_first_save, quickened_spell))
     }
 }
 
 fn apply_metamagic_transformation(
     transformation: MetamagicTransformation,
     effects: &mut [SpellEffect],
+    heightened_first_save: &mut bool,
+    quickened_spell: &mut bool,
 ) -> bool {
     match transformation {
         MetamagicTransformation::DoubleConditionDuration {
@@ -604,50 +676,108 @@ fn apply_metamagic_transformation(
             let mut applied = false;
             for effect in effects {
                 match effect {
-                    SpellEffect::ApplyCondition { rounds, .. } if *rounds >= minimum_rounds => {
+                    SpellEffect::ApplyCondition {
+                        rounds,
+                        target_duration_overrides,
+                        ..
+                    } if *rounds >= minimum_rounds => {
+                        *rounds = rounds.saturating_mul(2).min(maximum_rounds);
+                        for duration in target_duration_overrides {
+                            duration.rounds = duration.rounds.saturating_mul(2).min(maximum_rounds);
+                        }
+                        applied = true;
+                    }
+                    SpellEffect::ApplyTemporaryExhaustionCondition { rounds, .. }
+                        if *rounds >= minimum_rounds =>
+                    {
                         *rounds = rounds.saturating_mul(2).min(maximum_rounds);
                         applied = true;
                     }
                     SpellEffect::RangedSpellAttack { on_hit, .. } => {
-                        applied |= apply_metamagic_transformation(transformation, on_hit);
+                        applied |= apply_metamagic_transformation(
+                            transformation,
+                            on_hit,
+                            heightened_first_save,
+                            quickened_spell,
+                        );
                     }
                     _ => {}
                 }
             }
             applied
         }
+        MetamagicTransformation::DisadvantageOnFirstSavingThrow => {
+            let applies = spell_effects_contain_saving_throw(effects);
+            *heightened_first_save |= applies;
+            applies
+        }
+        MetamagicTransformation::QuickenedSpell => {
+            *quickened_spell = true;
+            true
+        }
     }
+}
+
+pub(crate) fn spell_effects_contain_saving_throw(effects: &[SpellEffect]) -> bool {
+    effects.iter().any(|effect| match effect {
+        SpellEffect::SavingThrow { .. } => true,
+        SpellEffect::RangedSpellAttack { on_hit, .. } => spell_effects_contain_saving_throw(on_hit),
+        SpellEffect::Area { effects, .. } => spell_effects_contain_saving_throw(effects),
+        _ => false,
+    })
+}
+
+/// Builds the typed spell effects at the selected cast and caster levels.
+///
+/// The caller supplies a spell from a validated catalog. This expands slot
+/// upcasting for leveled spells and character-level scaling for cantrips,
+/// including nested on-hit effects. It checks the selected levels but leaves
+/// content-shape validation to the pack loader. Player casts resolve through
+/// [`MagicRules`].
+///
+/// # Errors
+///
+/// Returns a [`MagicError`] when the slot or caster level is invalid for the
+/// spell.
+pub fn spell_effects_for_cast_level(
+    spell: &SpellDefinition,
+    cast_level: u8,
+    caster_level: u8,
+) -> Result<Vec<SpellEffect>, MagicError> {
+    if spell.level > 9 {
+        return Err(MagicError::InvalidSpellDefinition(spell.id.clone()));
+    }
+    if spell.level == 0 {
+        if cast_level != 0 {
+            return Err(MagicError::CantripDoesNotUseSlots);
+        }
+        if !(1..=20).contains(&caster_level) {
+            return Err(MagicError::InvalidCharacterLevel);
+        }
+        let mut effects = spell.effects.clone();
+        apply_on_hit_cantrip_scaling(&mut effects, caster_level);
+        for scale in &spell.cantrip_scaling {
+            if scale.character_level <= caster_level {
+                effects.extend(scale.additional_effects.iter().cloned());
+            }
+        }
+        return Ok(effects);
+    }
+    if cast_level < spell.level || cast_level > 9 {
+        return Err(MagicError::InvalidSlotLevel {
+            spell_level: spell.level,
+            slot_level: cast_level,
+            maximum: 9,
+        });
+    }
+    let mut effects = spell.effects.clone();
+    apply_slot_upcast(spell, cast_level, &mut effects);
+    Ok(effects)
 }
 
 fn apply_slot_upcast(spell: &SpellDefinition, effective_level: u8, effects: &mut Vec<SpellEffect>) {
     for effect in effects.iter_mut() {
-        if let SpellEffect::RangedSpellAttack {
-            on_hit,
-            on_hit_upcast,
-            ..
-        } = effect
-        {
-            for step in on_hit_upcast.iter() {
-                if step.slot_level <= effective_level {
-                    on_hit.extend(step.additional_effects.iter().cloned());
-                }
-            }
-            on_hit_upcast.clear();
-        } else if let SpellEffect::SavingThrow {
-            on_success,
-            on_failure,
-            upcast,
-            ..
-        } = effect
-        {
-            for step in upcast.iter() {
-                if step.slot_level <= effective_level {
-                    append_save_upcast_effects(on_success, &step.additional_effects);
-                    append_save_upcast_effects(on_failure, &step.additional_effects);
-                }
-            }
-            upcast.clear();
-        }
+        apply_effect_slot_upcast(effect, effective_level, spell.level);
     }
     for step in &spell.upcast {
         if step.slot_level <= effective_level {
@@ -697,6 +827,97 @@ fn apply_slot_upcast(spell: &SpellDefinition, effective_level: u8, effects: &mut
                 });
             }
         }
+    }
+}
+
+fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell_level: u8) {
+    match effect {
+        SpellEffect::RangedSpellAttack {
+            on_hit,
+            on_hit_upcast,
+            ..
+        } => {
+            for step in on_hit_upcast.iter() {
+                if step.slot_level <= effective_level {
+                    on_hit.extend(step.additional_effects.iter().cloned());
+                }
+            }
+            on_hit_upcast.clear();
+            for effect in on_hit {
+                apply_effect_slot_upcast(effect, effective_level, spell_level);
+            }
+        }
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            for step in upcast.iter() {
+                if step.slot_level <= effective_level {
+                    append_save_upcast_effects(on_success, &step.additional_effects);
+                    append_save_upcast_effects(on_failure, &step.additional_effects);
+                }
+            }
+            upcast.clear();
+            for effect in on_success.iter_mut().chain(on_failure) {
+                apply_effect_slot_upcast(effect, effective_level, spell_level);
+            }
+        }
+        SpellEffect::Area {
+            radius_feet,
+            radius_feet_per_slot_above,
+            effects,
+            ..
+        } => {
+            let higher_levels = effective_level.saturating_sub(spell_level);
+            *radius_feet = radius_feet.saturating_add(
+                radius_feet_per_slot_above.saturating_mul(u16::from(higher_levels)),
+            );
+            *radius_feet_per_slot_above = 0;
+            for effect in effects {
+                apply_effect_slot_upcast(effect, effective_level, spell_level);
+            }
+        }
+        SpellEffect::HitPointBudgetAreaCondition {
+            dice,
+            dice_per_slot_above_base,
+            rounds,
+            rounds_per_two_slots_above_base,
+            ..
+        } => {
+            let higher_levels = effective_level.saturating_sub(spell_level);
+            if let Some(extra_dice) = dice_per_slot_above_base.take() {
+                dice.extend(std::iter::repeat_n(extra_dice, usize::from(higher_levels)));
+            }
+            let extra_rounds =
+                u16::from(higher_levels / 2).saturating_mul(*rounds_per_two_slots_above_base);
+            *rounds = rounds.saturating_add(extra_rounds);
+            *rounds_per_two_slots_above_base = 0;
+        }
+        SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            apply_effect_slot_upcast(effect, effective_level, spell_level);
+        }
+        SpellEffect::Damage { .. }
+        | SpellEffect::CastingAbilityDamage { .. }
+        | SpellEffect::Healing { .. }
+        | SpellEffect::CastingAbilityHealing { .. }
+        | SpellEffect::ApplyCondition { .. }
+        | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
+        | SpellEffect::RemoveCondition { .. }
+        | SpellEffect::RemoveOneCondition { .. }
+        | SpellEffect::DispelSpell { .. }
+        | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::Stabilize
+        | SpellEffect::Knockback { .. }
+        | SpellEffect::DropHeldObject { .. }
+        | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+        | SpellEffect::AddExhaustion { .. }
+        | SpellEffect::RestoreResource { .. }
+        | SpellEffect::SceneFlag { .. }
+        | SpellEffect::PointWandNorth
+        | SpellEffect::PriorIncantato
+        | SpellEffect::InterruptHostileSpell { .. } => {}
     }
 }
 
@@ -810,6 +1031,7 @@ impl RulesetCatalog {
                 .flatten()
                 .cloned()
                 .collect();
+            apply_metamagic_feature_effects(self, &character.features, category_id, &mut rules);
             rules.metamagic_options = self
                 .options
                 .iter()
@@ -825,6 +1047,7 @@ impl RulesetCatalog {
         if profile.metamagic_category.is_some()
             || profile.flexible_casting.is_some()
             || profile.fierce_spell.is_some()
+            || profile.resistant_spell.is_some()
         {
             let mut resources = self.resources.iter().filter(|resource| {
                 formula_uses_sorcery_points(&resource.maximum, &profile.class_id)
@@ -841,7 +1064,48 @@ impl RulesetCatalog {
         {
             rules.fierce_spell = None;
         }
+        if profile
+            .resistant_spell
+            .as_ref()
+            .is_some_and(|resistant| class.level < resistant.minimum_class_level)
+        {
+            rules.resistant_spell = None;
+        }
         Ok(Some(rules))
+    }
+}
+
+fn apply_metamagic_feature_effects(
+    catalog: &RulesetCatalog,
+    feature_ids: &BTreeSet<ContentId>,
+    category_id: &ContentId,
+    rules: &mut MagicRules,
+) {
+    for feature_id in feature_ids {
+        let Some(feature) = catalog
+            .features
+            .iter()
+            .find(|feature| &feature.id == feature_id)
+        else {
+            continue;
+        };
+        for effect in &feature.effects {
+            match effect {
+                AtomicEffect::GrantMetamagicOption(option_id) => {
+                    if catalog.options.iter().any(|option| {
+                        option.id == *option_id
+                            && option.category == *category_id
+                            && option.metamagic.is_some()
+                    }) {
+                        rules.known_metamagic.insert(option_id.clone());
+                    }
+                }
+                AtomicEffect::AllowLeveledActionSpellAfterQuickened => {
+                    rules.quickened_spell_allows_leveled_action = true;
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -914,8 +1178,10 @@ impl Default for MagicRules {
             known_metamagic: BTreeSet::new(),
             sorcery_point_resource: None,
             fierce_spell: None,
+            resistant_spell: None,
             class_level: 0,
             highest_available_spell_slot_level: 9,
+            quickened_spell_allows_leveled_action: false,
         }
     }
 }
@@ -961,6 +1227,39 @@ impl MagicRules {
             .checked_mul(profile.sorcery_points_per_level)
             .ok_or(MagicError::MetamagicCostOverflow)?;
         Ok((cost, Some(effective)))
+    }
+
+    fn resolve_resistant_spell_cost(
+        &self,
+        slot_level: Option<u8>,
+        fierce_effective_level: Option<u8>,
+        level_increase: u8,
+    ) -> Result<u8, MagicError> {
+        if level_increase == 0 {
+            return Ok(0);
+        }
+        let profile = self
+            .resistant_spell
+            .as_ref()
+            .filter(|profile| self.class_level >= profile.minimum_class_level)
+            .ok_or(MagicError::ResistantSpellUnavailable)?;
+        let current_level = fierce_effective_level.unwrap_or_else(|| slot_level.unwrap_or(0));
+        let effective = current_level.checked_add(level_increase).ok_or(
+            MagicError::ResistantSpellExceedsAvailableSlot {
+                effective: u8::MAX,
+                maximum: self.highest_available_spell_slot_level,
+            },
+        )?;
+        if effective > self.highest_available_spell_slot_level {
+            return Err(MagicError::ResistantSpellExceedsAvailableSlot {
+                effective,
+                maximum: self.highest_available_spell_slot_level,
+            });
+        }
+        let cost = level_increase
+            .checked_mul(profile.sorcery_points_per_level)
+            .ok_or(MagicError::MetamagicCostOverflow)?;
+        Ok(cost)
     }
 
     fn resolve_metamagic(
@@ -1054,7 +1353,7 @@ fn command_from_magic_events(events: &[MagicEvent]) -> Result<MagicCommand, Magi
 fn cast_command_from_resolution(
     resolution: &SpellCastResolution,
 ) -> Result<MagicCommand, MagicError> {
-    if resolution.fierce_spell_level_increase > 0 {
+    if resolution.fierce_spell_level_increase > 0 || resolution.resistant_spell_level_increase > 0 {
         return Ok(MagicCommand::CastSpellWithAdjustments {
             spell: resolution.spell.clone(),
             slot_level: resolution.slot_level,
@@ -1062,6 +1361,7 @@ fn cast_command_from_resolution(
             character_level: resolution.character_level,
             metamagic_options: resolution.metamagic_options.clone(),
             fierce_spell_level_increase: resolution.fierce_spell_level_increase,
+            resistant_spell_level_increase: resolution.resistant_spell_level_increase,
         });
     }
     if let Some(resource) = &resolution.free_cast_resource {
@@ -1191,6 +1491,9 @@ pub enum MagicCommand {
         metamagic_options: Vec<ContentId>,
         /// Effective spell-level increase granted by Fierce Spell.
         fierce_spell_level_increase: u8,
+        /// Defensive-only level increase granted by Resistant Spell.
+        #[serde(default)]
+        resistant_spell_level_increase: u8,
     },
 }
 
@@ -1287,6 +1590,23 @@ pub struct SpellCastResolution {
     /// Levels added to the selected cast level by Fierce Spell.
     #[serde(default)]
     pub fierce_spell_level_increase: u8,
+    /// Levels added only when another spell checks this spell's resistance.
+    #[serde(default)]
+    pub resistant_spell_level_increase: u8,
+    /// Whether the selected target's first save is made with disadvantage.
+    #[serde(default)]
+    pub heightened_first_save: bool,
+    /// Whether Quickened Spell changed this cast to a bonus action.
+    #[serde(default)]
+    pub quickened_spell: bool,
+    /// Whether this Quickened Spell cast limits the next action spell to a cantrip.
+    #[serde(default = "default_true")]
+    pub quickened_spell_action_cantrip_only: bool,
+    /// Most recent wand spell revealed by a Prior Incantato cast, if any.
+    ///
+    /// This is derived from the saved cast-event log when the command resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior_incantato_reveal: Option<ContentId>,
     /// Base and threshold effects in application order.
     pub effects: Vec<SpellEffect>,
 }
@@ -1299,6 +1619,50 @@ impl SpellCastResolution {
             Some(level) => level.saturating_add(self.fierce_spell_level_increase),
             None => 0,
         }
+    }
+
+    /// Returns the spell level used by defensive and dispelling interactions.
+    #[must_use]
+    pub const fn resistant_spell_level(&self) -> u8 {
+        self.effective_spell_level()
+            .saturating_add(self.resistant_spell_level_increase)
+    }
+
+    /// Returns whether this cast can remove an active named condition.
+    ///
+    /// A cure effect may require its effective cast level to meet the
+    /// condition's recorded source spell level. Conditions without a recorded
+    /// source level remain eligible because their resistance cannot be
+    /// determined from the saved state.
+    #[must_use]
+    pub fn can_cure_condition(
+        &self,
+        target: crate::CombatTarget,
+        condition: &ContentId,
+        active_conditions: &[crate::CombatCondition],
+    ) -> bool {
+        let matching_conditions: Vec<_> = active_conditions
+            .iter()
+            .filter(|active| active.target == target && active.condition == *condition)
+            .collect();
+        if matching_conditions.is_empty() {
+            return false;
+        }
+
+        self.effects.iter().any(|effect| match effect {
+            SpellEffect::RemoveOneCondition {
+                conditions,
+                must_meet_source_spell_level,
+            } if conditions.contains(condition) => {
+                !must_meet_source_spell_level
+                    || matching_conditions.iter().all(|active| {
+                        active
+                            .source_spell_level
+                            .is_none_or(|source_level| source_level <= self.effective_spell_level())
+                    })
+            }
+            _ => false,
+        })
     }
 }
 
@@ -1339,9 +1703,22 @@ pub enum FlexibleCastingSlotSource {
 pub struct TargetedSpellCast {
     /// Target selected for effects that need a combatant.
     pub target: CombatTarget,
+    /// Optional empty point selected between the player and opponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area_center_feet_from_player: Option<u16>,
     /// Condition selected for a one-condition cure effect, if any.
     #[serde(default)]
     pub condition_to_remove: Option<ContentId>,
+    /// Opponent-held object chosen by a spell effect that targets one object.
+    #[serde(
+        default,
+        alias = "object_to_drop",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub held_object_target: Option<ContentId>,
+    /// Chosen drop direction, when the spell slot permits one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_drop_direction: Option<crate::DuelObjectDirection>,
     /// Spellcasting events generated by the active profile.
     pub magic_events: Vec<MagicEvent>,
     /// Applied effects in the same order as the spell's resolved effect plan.
@@ -1359,16 +1736,31 @@ pub enum SpellEffectApplication {
         damage_type: ContentId,
         /// Recorded damage roll.
         roll: DiceRoll,
-        /// Damage multiplier applied for a typed target trait.
+        /// Passive feature dice added to this damage roll, if any.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bonus_dice: Vec<crate::DiceGroup>,
+        /// Damage multiplier applied for a typed target trait or save defense.
         #[serde(default = "default_spell_damage_multiplier")]
         damage_multiplier: u8,
-        /// Whether a successful saving throw halved the rolled damage.
+        /// Whether save resolution halved the rolled damage.
         #[serde(default)]
         half_damage: bool,
+        /// Whether one typed damage resistance halved the rolled damage.
+        #[serde(default)]
+        damage_resisted: bool,
+        /// Whether one active vulnerability doubled this damage type.
+        #[serde(default)]
+        damage_vulnerable: bool,
+        /// Whether a target immunity prevented the rolled damage.
+        #[serde(default)]
+        damage_immune: bool,
         /// Hit points before damage.
         previous_hit_points: i32,
         /// Hit points after damage.
         current_hit_points: i32,
+        /// Save to retain concentration after nonlethal damage to the caster.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concentration_save: Option<Box<crate::ConcentrationSave>>,
     },
     /// Ranged spell attack and effects that followed a successful hit.
     RangedSpellAttack {
@@ -1381,6 +1773,17 @@ pub enum SpellEffectApplication {
         /// Applied effects from the spell's on-hit list.
         on_hit: Vec<SpellEffectApplication>,
     },
+    /// A tagged active ward stopped a hostile ranged spell attack before a roll.
+    SpellAttackWardPrevented {
+        /// Combatant protected by the ward.
+        target: CombatTarget,
+        /// Active condition that supplied the ward.
+        condition: crate::ContentId,
+        /// Effective spell level at the time of the hostile cast.
+        spell_level: u8,
+        /// Proficiency bonus used to determine the ward's level threshold.
+        proficiency_bonus: u8,
+    },
     /// Saving throw and the effects selected by its result.
     SavingThrow {
         /// Recorded target save roll.
@@ -1390,10 +1793,70 @@ pub enum SpellEffectApplication {
         /// Whether a condition caused the target to fail automatically.
         #[serde(default)]
         auto_failed: bool,
+        /// Mode used for the target's saving throw roll.
+        #[serde(default)]
+        roll_mode: crate::RollMode,
+        /// Condition whose one-use penalty is consumed by this save, when any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_condition: Option<crate::ContentId>,
+        /// One-use penalty die rolled from an active condition, when present.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_roll: Option<Box<DiceRoll>>,
         /// Whether the target met or exceeded the DC.
         success: bool,
         /// Applied effects from the selected outcome branch.
         effects: Vec<SpellEffectApplication>,
+    },
+    /// Saving throw automatically succeeded without rolling or consuming a
+    /// saving throw penalty, as with Spell Deflection.
+    SavingThrowAutomaticallySucceeded {
+        /// Caster's save DC at cast time.
+        dc: u8,
+        /// Applied effects from the success outcome branch.
+        effects: Vec<SpellEffectApplication>,
+    },
+    /// The caster attempted to interrupt an encounter-authored hostile spell.
+    HostileSpellInterruption {
+        /// Opponent whose pending spell triggered the reaction.
+        target: CombatTarget,
+        /// Incoming spell facts held by the encounter reaction window.
+        incoming_action: Box<crate::DuelHostileSpellAction>,
+        /// Ability check rolled when the incoming spell exceeded the used slot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check_roll: Option<Box<DiceRoll>>,
+        /// DC for the optional check, equal to the effect base plus spell level.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check_dc: Option<u8>,
+        /// Whether the pending verbal spell was interrupted.
+        interrupted: bool,
+        /// Gag condition application after interruption or a nonverbal spell.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        condition_application: Option<Box<SpellEffectApplication>>,
+    },
+    /// Saving throws and effects resolved for each creature represented in a
+    /// duel-centered area.
+    Area {
+        /// Combatant whose location centers the area.
+        center: CombatTarget,
+        /// Empty point along the player-opponent line, when selected.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        center_feet_from_player: Option<u16>,
+        /// Resolved radius in feet, including slot scaling.
+        radius_feet: u16,
+        /// Effects resolved for each affected combatant in deterministic order.
+        targets: Vec<AreaTargetApplication>,
+    },
+    /// Shared hit-point budget and ordered condition applications from an
+    /// area effect such as Immobulus.
+    HitPointBudgetArea {
+        /// Combatant whose location originates the area.
+        center: CombatTarget,
+        /// Resolved distance limit, including any authored slot scaling.
+        radius_feet: u16,
+        /// Shared hit-point budget roll used for every creature in order.
+        budget_roll: DiceRoll,
+        /// Creatures processed nearest to farthest.
+        targets: Vec<HitPointBudgetTargetApplication>,
     },
     /// Hit points changed after a healing roll.
     Healing {
@@ -1406,16 +1869,61 @@ pub enum SpellEffectApplication {
         /// Hit points after healing.
         current_hit_points: i32,
     },
+    /// A downed combatant became stable without regaining hit points.
+    Stabilized {
+        /// Combatant whose life state changed.
+        target: CombatTarget,
+    },
     /// A named combat condition was added or removed.
     ConditionsChanged {
         /// Combatant whose condition list changed.
         target: CombatTarget,
         /// Condition affected by the spell.
         condition: ContentId,
+        /// Spell that created the condition, when known.
+        #[serde(default)]
+        source_spell: Option<ContentId>,
+        /// Effective spell slot level of the condition source.
+        #[serde(default)]
+        source_spell_level: Option<u8>,
         /// Conditions before the effect.
         previous: Vec<CombatCondition>,
         /// Conditions after the effect.
         current: Vec<CombatCondition>,
+        /// Temporary exhaustion imposed by this condition, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        temporary_exhaustion: Option<crate::TemporaryExhaustionState>,
+    },
+    /// A timed stabilization condition was not tracked because the spell was
+    /// cast outside a duel, where combat-round durations do not advance.
+    ConditionNotTrackedOutsideDuel {
+        /// Combatant the condition would have affected.
+        target: CombatTarget,
+        /// Stabilization condition that could not be timed outside a duel.
+        condition: ContentId,
+    },
+    /// A condition was withheld because a failed save missed its DC by too
+    /// small a margin.
+    ConditionSkippedBySaveMargin {
+        /// Combatant whose condition was not applied.
+        target: CombatTarget,
+        /// Condition gated on the saving throw margin.
+        condition: ContentId,
+        /// Amount by which the save roll missed its DC, clamped to zero.
+        failure_by: i16,
+        /// Required failure margin from the typed effect.
+        minimum_failure_by: u8,
+    },
+    /// Exhaustion levels changed on one combatant.
+    ExhaustionChanged {
+        /// Combatant whose exhaustion changed.
+        target: CombatTarget,
+        /// Exhaustion level before this effect.
+        previous_levels: u8,
+        /// Exhaustion level after applying the effect and its cap.
+        current_levels: u8,
+        /// Cap declared by the effect.
+        maximum: u8,
     },
     /// Optional one-condition cure resolved against the current duel state.
     ConditionCureResolved {
@@ -1428,6 +1936,44 @@ pub enum SpellEffectApplication {
         /// Duel conditions after the effect, or `None` outside a duel.
         current: Option<Vec<CombatCondition>>,
     },
+    /// Finite Incantatem attempted to end one active spell on the target.
+    DispelResolved {
+        /// Combatant whose active spell was inspected.
+        target: CombatTarget,
+        /// Representative active condition selected for the dispelled spell.
+        condition: Option<ContentId>,
+        /// Source spell ended by this result, when one was eligible.
+        source_spell: Option<ContentId>,
+        /// Effective level recorded for the source spell.
+        source_spell_level: Option<u8>,
+        /// Effective level of the Finite Incantatem cast.
+        cast_spell_level: u8,
+        /// Random selection roll when the caster did not name a spell.
+        selection_roll: Option<DiceRoll>,
+        /// Ability check used when the source spell exceeded the cast level.
+        check: Option<DiceRoll>,
+        /// DC used by the optional ability check.
+        dc: Option<u8>,
+        /// Whether the spell effect ended.
+        dispelled: bool,
+        /// Duel conditions before the attempt.
+        previous: Vec<CombatCondition>,
+        /// Duel conditions after the attempt.
+        current: Vec<CombatCondition>,
+    },
+    /// All target conditions carrying a defensive tag and their source spells were removed.
+    TaggedSpellsDispelled {
+        /// Combatant whose defensive magic was dispelled.
+        target: CombatTarget,
+        /// Condition category used to find defensive magic.
+        tag: crate::ConditionTag,
+        /// Source spell IDs ended by this effect, in stable order.
+        removed_spells: Vec<ContentId>,
+        /// Duel conditions before the effect.
+        previous: Vec<CombatCondition>,
+        /// Duel conditions after the effect.
+        current: Vec<CombatCondition>,
+    },
     /// Knockback changed the distance recorded for the duel opponent.
     KnockbackResolved {
         /// Combatant pushed away from the caster.
@@ -1438,6 +1984,85 @@ pub enum SpellEffectApplication {
         previous_distance_feet: u16,
         /// Duel separation after the effect.
         current_distance_feet: u16,
+    },
+    /// A Strength contest decided whether a creature was pushed by Depulso.
+    ContestedKnockbackResolved {
+        /// Combatant targeted by the spell.
+        target: CombatTarget,
+        /// Caster's Strength check with the configured modifier.
+        caster_check: DiceRoll,
+        /// Target creature's Strength (Athletics) check.
+        target_check: DiceRoll,
+        /// Whether the caster strictly beat the target's check.
+        success: bool,
+        /// Distance added by the effect, or zero after a tied/lost contest.
+        pushed_feet: u16,
+        /// Duel separation before the effect.
+        previous_distance_feet: u16,
+        /// Duel separation after the effect.
+        current_distance_feet: u16,
+    },
+    /// Depulso contested the holder's Athletics check and resolved an object target.
+    HeldObjectKnockbackResolved {
+        /// Combatant whose held object was targeted.
+        target: CombatTarget,
+        /// Object that was targeted.
+        object: crate::HeldDuelObject,
+        /// Caster's fixed Strength check with source-defined +8 modifier.
+        caster_check: DiceRoll,
+        /// Holder's authored Strength (Athletics) check.
+        holder_check: DiceRoll,
+        /// Whether the caster strictly beat the holder's check.
+        success: bool,
+        /// Distance the object travels if the caster wins.
+        distance_feet: u16,
+        /// Held objects before the contest.
+        previous_held_objects: Vec<crate::HeldDuelObject>,
+        /// Held objects after the contest.
+        current_held_objects: Vec<crate::HeldDuelObject>,
+        /// Dropped objects before the contest.
+        previous_dropped_objects: Vec<crate::DroppedDuelObject>,
+        /// Dropped objects after the contest.
+        current_dropped_objects: Vec<crate::DroppedDuelObject>,
+    },
+    /// A held object was dropped during a duel.
+    HeldObjectDropped {
+        /// Combatant whose held object changed.
+        target: CombatTarget,
+        /// Object removed from the opponent's hand.
+        object: crate::HeldDuelObject,
+        /// Distance from the opponent where the object landed.
+        distance_feet: u16,
+        /// Direction from the opponent to the object.
+        direction: crate::DuelObjectDirection,
+        /// Held objects before the drop.
+        previous_held_objects: Vec<crate::HeldDuelObject>,
+        /// Held objects after the drop.
+        current_held_objects: Vec<crate::HeldDuelObject>,
+        /// Dropped objects before the effect.
+        previous_dropped_objects: Vec<crate::DroppedDuelObject>,
+        /// Dropped objects after the effect.
+        current_dropped_objects: Vec<crate::DroppedDuelObject>,
+    },
+    /// A held object now grants its holder Advantage against nonmagical Disarm.
+    HeldObjectDisarmProtectionApplied {
+        /// Combatant whose held object changed.
+        target: CombatTarget,
+        /// Selected held object.
+        object_id: ContentId,
+        /// Duration configured by the typed spell effect.
+        rounds: u16,
+        /// Duel round on which the protection expires, exclusively.
+        expires_after_round: u32,
+        /// Held objects before the protection was applied.
+        previous_held_objects: Vec<crate::HeldDuelObject>,
+        /// Held objects after the protection was applied.
+        current_held_objects: Vec<crate::HeldDuelObject>,
+    },
+    /// The target had no modeled object to drop.
+    HeldObjectDropHadNoTargetObject {
+        /// Combatant whose held objects were inspected.
+        target: CombatTarget,
     },
     /// A character resource was restored.
     ResourceRestored {
@@ -1459,8 +2084,52 @@ pub enum SpellEffectApplication {
     },
 }
 
+/// One creature's share of a replayable hit-point budget area.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HitPointBudgetTargetApplication {
+    /// Creature processed at this point in the area order.
+    pub target: CombatTarget,
+    /// Current hit points deducted from the shared budget.
+    pub hit_points: i32,
+    /// Budget available before this creature is processed.
+    pub remaining_budget_before: i32,
+    /// Budget after this creature's current hit points are deducted.
+    pub remaining_budget_after: i32,
+    /// Condition application when the creature fit within the remaining pool.
+    #[serde(default)]
+    pub condition_application: Option<Box<SpellEffectApplication>>,
+}
+
+/// Effects applied to one combatant by an area spell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AreaTargetApplication {
+    /// Combatant inside the resolved area.
+    pub target: CombatTarget,
+    /// Saving throw and resulting effects for this combatant.
+    pub effects: Vec<SpellEffectApplication>,
+    /// Replay-checked push applied after a failed save, if this target is not
+    /// the area center.
+    #[serde(default)]
+    pub push: Option<AreaPushApplication>,
+}
+
+/// Duel separation change caused by an area spell's failed-save push.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AreaPushApplication {
+    /// Distance added between the two modeled combatants.
+    pub pushed_feet: u16,
+    /// Duel separation before the push.
+    pub previous_distance_feet: u16,
+    /// Duel separation after the push.
+    pub current_distance_feet: u16,
+}
+
 const fn default_spell_damage_multiplier() -> u8 {
     1
+}
+
+const fn default_true() -> bool {
+    true
 }
 
 /// Applies already validated magic events in their recorded order.
@@ -1552,7 +2221,7 @@ pub enum MagicError {
     #[error("the active profile casts spells known and does not prepare spells")]
     PreparationNotSupported,
     /// Preparation was attempted outside an allowed context.
-    #[error("spells can only be prepared at an allowed rest or location")]
+    #[error("spells can only be prepared during a permitted long rest")]
     PreparationWindowClosed,
     /// The requested list is larger than the configured preparation limit.
     #[error("prepared list has {requested} spells, capacity is {capacity}")]
@@ -1610,6 +2279,9 @@ pub enum MagicError {
     /// A selected transformation has no eligible typed spell effect.
     #[error("Metamagic option `{0}` cannot apply to this spell's typed effects")]
     MetamagicOptionInapplicable(ContentId),
+    /// Quickened Spell can change only an action spell's casting time.
+    #[error("Quickened Spell applies only to spells with a casting time of one action")]
+    QuickenedSpellRequiresActionCastingTime,
     /// The same Metamagic option was requested more than once.
     #[error("Metamagic option `{0}` was selected more than once")]
     MetamagicOptionRepeated(ContentId),
@@ -1652,6 +2324,19 @@ pub enum MagicError {
         /// Resulting effective spell level.
         effective: u8,
         /// Highest available slot level.
+        maximum: u8,
+    },
+    /// Resistant Spell is not granted or has not reached its class-level unlock.
+    #[error("Resistant Spell is unavailable for the active class or level")]
+    ResistantSpellUnavailable,
+    /// The requested defensive increase exceeds the available spell-slot level.
+    #[error(
+        "Resistant Spell raises the cast to level {effective}, above the highest available slot level {maximum}"
+    )]
+    ResistantSpellExceedsAvailableSlot {
+        /// Resulting defensive spell level.
+        effective: u8,
+        /// Highest spell-slot level available to the caster.
         maximum: u8,
     },
     /// More than one resource is configured as this class's Sorcery Point pool.
@@ -1768,11 +2453,11 @@ mod tests {
         MagicCommand, MagicError, MagicEvent, MagicRules, SpellPreparation, apply_magic_events,
     };
     use crate::{
-        CantripScale, CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassLevel,
-        ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, DiceRoll, DiceRollRequest,
-        FierceSpellProfile, MetamagicOptionRules, MetamagicPointCost, MetamagicTransformation,
-        RollMode, RolledDie, RulesetCatalog, SpellDefinition, SpellEffect, SpellEffectApplication,
-        SpellGrant, SpellUpcastStep,
+        AtomicEffect, CantripScale, CharacterAggregate, CharacterResource, CharacterSpellcasting,
+        ClassLevel, ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, DiceRoll,
+        DiceRollRequest, FierceSpellProfile, MetamagicOptionRules, MetamagicPointCost,
+        MetamagicTransformation, ResistantSpellProfile, RollMode, RolledDie, RulesetCatalog,
+        SpellDefinition, SpellEffect, SpellEffectApplication, SpellGrant, SpellUpcastStep,
     };
 
     fn id(value: &str) -> ContentId {
@@ -1785,7 +2470,114 @@ mod tests {
             ron::from_str("(target: Player, magic_events: [], applications: [])")
                 .expect("old targeted spell cast payload should deserialize");
 
+        assert_eq!(cast.area_center_feet_from_player, None);
         assert_eq!(cast.condition_to_remove, None);
+
+        let area: SpellEffectApplication =
+            ron::from_str("Area(center: Enemy, radius_feet: 5, targets: [])")
+                .expect("old area snapshots should deserialize");
+        assert!(matches!(
+            area,
+            SpellEffectApplication::Area {
+                center_feet_from_player: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn reparifors_requires_a_cure_level_at_least_the_condition_source_level() {
+        let condition = id("condition.stupefied");
+        let effect: SpellEffect =
+            ron::from_str("RemoveOneCondition(conditions: [\"condition.stupefied\"],)")
+                .expect("old cure effect payloads should default to the source-level check");
+        assert!(matches!(
+            effect,
+            SpellEffect::RemoveOneCondition {
+                must_meet_source_spell_level: true,
+                ..
+            }
+        ));
+
+        let mut resolution = super::SpellCastResolution {
+            spell: id("spell.reparifors"),
+            slot_level: Some(1),
+            character_level: 1,
+            free_cast_resource: None,
+            metamagic_options: Vec::new(),
+            sorcery_point_resource: None,
+            sorcery_points_spent: 0,
+            fierce_spell_level_increase: 0,
+            resistant_spell_level_increase: 0,
+            heightened_first_save: false,
+            quickened_spell: false,
+            quickened_spell_action_cantrip_only: true,
+            prior_incantato_reveal: None,
+            effects: vec![effect],
+        };
+        let active = crate::CombatCondition {
+            target: crate::CombatTarget::Enemy,
+            condition: condition.clone(),
+            source_spell: Some(id("spell.stupefy")),
+            source_spell_level: Some(2),
+            rounds_remaining: 2,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+
+        assert!(!resolution.can_cure_condition(
+            crate::CombatTarget::Enemy,
+            &condition,
+            std::slice::from_ref(&active),
+        ));
+        assert!(!resolution.can_cure_condition(
+            crate::CombatTarget::Player,
+            &condition,
+            std::slice::from_ref(&active),
+        ));
+
+        resolution.slot_level = Some(2);
+        assert!(resolution.can_cure_condition(
+            crate::CombatTarget::Enemy,
+            &condition,
+            std::slice::from_ref(&active),
+        ));
+
+        resolution.slot_level = Some(1);
+        let mut legacy_active = active;
+        legacy_active.source_spell_level = None;
+        assert!(resolution.can_cure_condition(
+            crate::CombatTarget::Enemy,
+            &condition,
+            std::slice::from_ref(&legacy_active),
+        ));
+    }
+
+    #[test]
+    fn legacy_spell_cast_resolution_defaults_prior_incantato_reveal_to_none() {
+        let legacy = r#"(
+            spell: "test.spell.legacy",
+            slot_level: None,
+            character_level: 1,
+            free_cast_resource: None,
+            metamagic_options: [],
+            sorcery_point_resource: None,
+            sorcery_points_spent: 0,
+            fierce_spell_level_increase: 0,
+            resistant_spell_level_increase: 0,
+            heightened_first_save: false,
+            quickened_spell: false,
+            quickened_spell_action_cantrip_only: true,
+            effects: [],
+        )"#;
+
+        let resolution: super::SpellCastResolution =
+            ron::from_str(legacy).expect("old cast resolutions remain readable");
+
+        assert_eq!(resolution.prior_incantato_reveal, None);
     }
 
     fn spell(id_value: &str, level: u8) -> SpellDefinition {
@@ -1803,6 +2595,51 @@ mod tests {
     }
 
     #[test]
+    fn hostile_spell_effect_plan_uses_the_authored_cast_level() {
+        let mut incoming = spell("test.spell.level-gated-save", 1);
+        incoming.upcast = vec![crate::SpellUpcastStep {
+            slot_level: 2,
+            additional_effects: vec![SpellEffect::SavingThrow {
+                ability: id("core.ability.wisdom"),
+                on_success: Vec::new(),
+                on_failure: Vec::new(),
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            }],
+        }];
+
+        let first_level = super::spell_effects_for_cast_level(&incoming, 1, 1)
+            .expect("the base slot level is valid");
+        let second_level = super::spell_effects_for_cast_level(&incoming, 2, 1)
+            .expect("the authored upcast level is valid");
+        assert!(!super::spell_effects_contain_saving_throw(&first_level));
+        assert!(super::spell_effects_contain_saving_throw(&second_level));
+
+        assert!(super::spell_effects_for_cast_level(&incoming, 0, 1).is_err());
+
+        let mut cantrip = spell("test.spell.level-gated-cantrip", 0);
+        cantrip.cantrip_scaling = vec![crate::CantripScale {
+            character_level: 5,
+            additional_effects: vec![SpellEffect::SavingThrow {
+                ability: id("core.ability.wisdom"),
+                on_success: Vec::new(),
+                on_failure: Vec::new(),
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            }],
+        }];
+        let unscaled_cantrip = super::spell_effects_for_cast_level(&cantrip, 0, 4)
+            .expect("the caster is below the cantrip threshold");
+        let scaled_cantrip = super::spell_effects_for_cast_level(&cantrip, 0, 5)
+            .expect("the caster meets the cantrip threshold");
+        assert!(!super::spell_effects_contain_saving_throw(
+            &unscaled_cantrip
+        ));
+        assert!(super::spell_effects_contain_saving_throw(&scaled_cantrip));
+        assert!(super::spell_effects_for_cast_level(&cantrip, 0, 0).is_err());
+    }
+
+    #[test]
     fn metamagic_costs_use_fixed_or_base_spell_level_rules() {
         assert_eq!(MetamagicPointCost::Fixed(3).points_for_spell_level(0), 3);
         assert_eq!(
@@ -1813,6 +2650,177 @@ mod tests {
             MetamagicPointCost::SpellLevelMinimumOne.points_for_spell_level(4),
             4
         );
+    }
+
+    #[test]
+    fn heightened_spell_only_resolves_for_a_spell_that_forces_a_saving_throw() {
+        let heightened_id = id("ww.metamagic.heightened-spell");
+        let resource_id = id("ww.resource.sorcery-points");
+        let save_spell_id = id("test.spell.saving-throw");
+        let attack_spell_id = id("test.spell.attack");
+        let damage = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 1, sides: 4 }],
+            damage_type: id("test.damage.force"),
+            double_damage_to_magic_resistance: false,
+        };
+        let mut save_spell = spell("test.spell.saving-throw", 1);
+        save_spell.effects = vec![SpellEffect::SavingThrow {
+            ability: id("core.ability.dexterity"),
+            on_success: vec![damage.clone()],
+            on_failure: vec![damage],
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        }];
+        let attack_spell = spell("test.spell.attack", 1);
+        let spells = [save_spell, attack_spell];
+        let mut magic = rules(SpellPreparation::KnownSpells);
+        magic.known_metamagic.insert(heightened_id.clone());
+        magic.sorcery_point_resource = Some(resource_id);
+        magic.metamagic_options.insert(
+            heightened_id.clone(),
+            MetamagicOptionRules {
+                cost: MetamagicPointCost::Fixed(3),
+                compatible_with: Vec::new(),
+                transformations: vec![MetamagicTransformation::DisadvantageOnFirstSavingThrow],
+            },
+        );
+        let state = CharacterSpellcasting {
+            known_spells: vec![save_spell_id.clone(), attack_spell_id.clone()],
+            slots: BTreeMap::from([(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            )]),
+            ..CharacterSpellcasting::default()
+        };
+
+        let save_events = magic.handle(
+            &state,
+            &MagicCommand::CastSpellWithMetamagic {
+                spell: save_spell_id,
+                slot_level: Some(1),
+                character_level: 1,
+                metamagic_options: vec![heightened_id.clone()],
+            },
+            &spells,
+        );
+        assert!(
+            save_events.iter().any(|event| matches!(
+                event,
+                MagicEvent::SpellCastResolved { resolution }
+                    if resolution.heightened_first_save
+                        && resolution.sorcery_points_spent == 3
+            )),
+            "{save_events:?}"
+        );
+
+        let rejected_events = magic.handle(
+            &state,
+            &MagicCommand::CastSpellWithMetamagic {
+                spell: attack_spell_id,
+                slot_level: Some(1),
+                character_level: 1,
+                metamagic_options: vec![heightened_id],
+            },
+            &spells,
+        );
+        assert!(matches!(
+            rejected_events.as_slice(),
+            [MagicEvent::MagicCommandRejected { reason }]
+                if reason.contains("cannot apply to this spell's typed effects")
+        ));
+        assert_eq!(state.slots[&1].current, 1);
+    }
+
+    #[test]
+    fn quickened_spell_changes_action_casts_and_rejects_other_casting_times() {
+        let quickened_id = id("ww.metamagic.quickened-spell");
+        let resource_id = id("ww.resource.sorcery_points");
+        let action_spell_id = id("test.spell.action");
+        let bonus_spell_id = id("test.spell.bonus-action");
+        let action_spell = spell("test.spell.action", 1);
+        let mut bonus_spell = spell("test.spell.bonus-action", 1);
+        bonus_spell.effects = vec![SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 1, sides: 4 }],
+            damage_type: id("test.damage.force"),
+            double_damage_to_magic_resistance: false,
+        }];
+        bonus_spell.casting.time = crate::SpellCastingTime::BonusAction {
+            action_cantrip_only: true,
+        };
+        let spells = [action_spell, bonus_spell];
+        let mut magic = rules(SpellPreparation::KnownSpells);
+        magic.known_metamagic.insert(quickened_id.clone());
+        magic.sorcery_point_resource = Some(resource_id);
+        magic.metamagic_options.insert(
+            quickened_id.clone(),
+            MetamagicOptionRules {
+                cost: MetamagicPointCost::Fixed(2),
+                compatible_with: Vec::new(),
+                transformations: vec![MetamagicTransformation::QuickenedSpell],
+            },
+        );
+        let state = CharacterSpellcasting {
+            known_spells: vec![action_spell_id.clone(), bonus_spell_id.clone()],
+            slots: BTreeMap::from([(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            )]),
+            ..CharacterSpellcasting::default()
+        };
+        let command = MagicCommand::CastSpellWithMetamagic {
+            spell: action_spell_id,
+            slot_level: Some(1),
+            character_level: 1,
+            metamagic_options: vec![quickened_id],
+        };
+        let events = magic.handle(&state, &command, &spells);
+        let Some(MagicEvent::SpellCastResolved { resolution }) = events.last() else {
+            panic!("Quickened Spell should resolve an action spell: {events:?}");
+        };
+        assert!(resolution.quickened_spell);
+        assert_eq!(resolution.sorcery_points_spent, 2);
+
+        let mut replayed = state.clone();
+        magic
+            .apply_events(&mut replayed, &events, &spells)
+            .expect("Quickened Spell should replay exactly");
+        assert_eq!(replayed.slots[&1].current, 0);
+
+        let mut forged = events.clone();
+        let Some(MagicEvent::SpellCastResolved { resolution }) = forged.last_mut() else {
+            unreachable!("the resolved cast event was found above");
+        };
+        resolution.quickened_spell = false;
+        assert_eq!(
+            magic.apply_events(&mut state.clone(), &forged, &spells),
+            Err(MagicError::InvalidEventSequence)
+        );
+
+        let rejected = magic.handle(
+            &state,
+            &MagicCommand::CastSpellWithMetamagic {
+                spell: bonus_spell_id,
+                slot_level: Some(1),
+                character_level: 1,
+                metamagic_options: vec![id("ww.metamagic.quickened-spell")],
+            },
+            &spells,
+        );
+        assert!(
+            matches!(
+                rejected.as_slice(),
+                [MagicEvent::MagicCommandRejected { reason }]
+                    if reason == &MagicError::QuickenedSpellRequiresActionCastingTime.to_string()
+            ),
+            "{rejected:?}"
+        );
+        assert_eq!(state.slots[&1].current, 1);
     }
 
     #[test]
@@ -1907,6 +2915,9 @@ mod tests {
         stupefy.effects = vec![SpellEffect::RangedSpellAttack {
             on_hit: vec![SpellEffect::ApplyCondition {
                 ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
                 condition: condition_id.clone(),
                 rounds: 100,
             }],
@@ -1916,6 +2927,9 @@ mod tests {
                     slot_level: 3,
                     additional_effects: vec![SpellEffect::ApplyCondition {
                         ends_on_save: None,
+                        save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                        damage_at_target_turn_end: None,
+                        target_duration_overrides: Vec::new(),
                         condition: condition_id.clone(),
                         rounds: 600,
                     }],
@@ -1924,6 +2938,9 @@ mod tests {
                     slot_level: 4,
                     additional_effects: vec![SpellEffect::ApplyCondition {
                         ends_on_save: None,
+                        save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                        damage_at_target_turn_end: None,
+                        target_duration_overrides: Vec::new(),
                         condition: condition_id,
                         rounds: 4_800,
                     }],
@@ -2024,12 +3041,18 @@ mod tests {
         let mut long_spell = spell("test.spell.long-condition", 1);
         long_spell.effects = vec![SpellEffect::ApplyCondition {
             ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
             condition: id("test.condition.long"),
             rounds: 10_000,
         }];
         let mut short_spell = spell("test.spell.short-condition", 1);
         short_spell.effects = vec![SpellEffect::ApplyCondition {
             ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
             condition: id("test.condition.short"),
             rounds: 9,
         }];
@@ -2088,6 +3111,9 @@ mod tests {
                 .effects,
             [SpellEffect::ApplyCondition {
                 ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
                 condition: id("test.condition.long"),
                 rounds: 14_400,
             }]
@@ -2124,6 +3150,7 @@ mod tests {
             metamagic_category: None,
             flexible_casting: None,
             fierce_spell: None,
+            resistant_spell: None,
             spell_grants: vec![SpellGrant {
                 source: class,
                 spells: vec![spell],
@@ -2138,6 +3165,7 @@ mod tests {
                     sorcery_points: 0,
                     metamagic_options: 0,
                     spell_replacements_on_level_up: 0,
+                    feature_grants: Vec::new(),
                     feature_choices: Vec::new(),
                 },
                 ClassMagicProgression {
@@ -2149,11 +3177,94 @@ mod tests {
                     sorcery_points: 2,
                     metamagic_options: 0,
                     spell_replacements_on_level_up: 2,
+                    feature_grants: Vec::new(),
                     feature_choices: Vec::new(),
                 },
             ],
             slot_progression: Vec::new(),
         }
+    }
+
+    #[test]
+    fn feature_granted_quickened_spell_allows_a_leveled_action_spell() {
+        let class = id("ww.casting.intellect");
+        let spell_id = id("test.spell.action");
+        let category = id("ww.category.metamagic");
+        let quickened = id("ww.metamagic.quickened-spell");
+        let feature_id = id("ww.feature.school.charms.lightning-fast-wand");
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fixture".to_owned());
+        character.classes.push(ClassLevel {
+            class_id: class.clone(),
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature_id.clone());
+
+        let mut profile = class_profile_with_progression(class, spell_id.clone());
+        profile.metamagic_category = Some(category.clone());
+        let catalog = RulesetCatalog {
+            magic_profiles: vec![profile],
+            options: vec![crate::CharacterOptionDefinition {
+                id: quickened.clone(),
+                category,
+                title: "Quickened Spell".to_owned(),
+                description: "Cast an action spell as a bonus action.".to_owned(),
+                details: Vec::new(),
+                prerequisites: Vec::new(),
+                effects: Vec::new(),
+                features: Vec::new(),
+                values: BTreeMap::new(),
+                metamagic: Some(MetamagicOptionRules {
+                    cost: MetamagicPointCost::Fixed(2),
+                    compatible_with: Vec::new(),
+                    transformations: vec![MetamagicTransformation::QuickenedSpell],
+                }),
+            }],
+            features: vec![crate::FeatureDefinition {
+                id: feature_id,
+                title: "Lightning-Fast Wand".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![
+                    AtomicEffect::GrantMetamagicOption(quickened.clone()),
+                    AtomicEffect::AllowLeveledActionSpellAfterQuickened,
+                ],
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut rules = catalog
+            .magic_rules_for_character(&character)
+            .expect("the W&W casting profile should resolve")
+            .expect("the character should have a casting profile");
+        assert!(rules.known_metamagic.contains(&quickened));
+        assert!(rules.quickened_spell_allows_leveled_action);
+        rules.sorcery_point_resource = Some(id("ww.resource.sorcery_points"));
+
+        let events = rules.handle(
+            &CharacterSpellcasting {
+                known_spells: vec![spell_id.clone()],
+                slots: BTreeMap::from([(
+                    1,
+                    CharacterResource {
+                        current: 1,
+                        maximum: 1,
+                    },
+                )]),
+                ..CharacterSpellcasting::default()
+            },
+            &MagicCommand::CastSpellWithMetamagic {
+                spell: spell_id,
+                slot_level: Some(1),
+                character_level: 1,
+                metamagic_options: vec![quickened],
+            },
+            &[spell("test.spell.action", 1)],
+        );
+        let Some(MagicEvent::SpellCastResolved { resolution }) = events.last() else {
+            panic!("feature-granted Quickened Spell should resolve: {events:?}");
+        };
+        assert!(resolution.quickened_spell);
+        assert!(!resolution.quickened_spell_action_cantrip_only);
     }
 
     #[test]
@@ -2547,6 +3658,9 @@ mod tests {
                 slot_level: 3,
                 additional_effects: vec![SpellEffect::ApplyCondition {
                     ends_on_save: None,
+                    save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                    damage_at_target_turn_end: None,
+                    target_duration_overrides: Vec::new(),
                     condition: id("condition.stunned"),
                     rounds: 1,
                 }],
@@ -2651,6 +3765,126 @@ mod tests {
             && matches!(on_failure.as_slice(), [SpellEffect::Damage { dice, .. }] if dice == &[DiceGroup { count: 7, sides: 8 }]))));
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks nested upcasting and preserves delayed damage"
+    )]
+    #[test]
+    fn ranged_attack_upcast_reaches_its_nested_save_without_scaling_delayed_damage() {
+        let damage = SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
+            dice: vec![DiceGroup {
+                count: 10,
+                sides: 6,
+            }],
+            damage_type: id("damage.slashing"),
+        };
+        let wound = SpellEffect::ApplyCondition {
+            condition: id("condition.sectumsempra"),
+            rounds: 1,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: Some(crate::SpellDelayedDamage {
+                dice: vec![DiceGroup { count: 5, sides: 6 }],
+                damage_type: id("damage.slashing"),
+            }),
+            target_duration_overrides: Vec::new(),
+        };
+        let mut sectumsempra = spell("spell.sectumsempra", 4);
+        sectumsempra.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::SavingThrow {
+                ability: id("ability.constitution"),
+                on_success: vec![damage.clone(), wound.clone()],
+                on_failure: vec![damage, wound],
+                half_damage_on_success: true,
+                upcast: (5..=9)
+                    .map(|slot_level| SpellUpcastStep {
+                        slot_level,
+                        additional_effects: vec![SpellEffect::Damage {
+                            double_damage_to_magic_resistance: false,
+                            dice: vec![DiceGroup { count: 2, sides: 6 }],
+                            damage_type: id("damage.slashing"),
+                        }],
+                    })
+                    .collect(),
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        }];
+        let state = CharacterSpellcasting {
+            known_spells: vec![sectumsempra.id.clone()],
+            slots: BTreeMap::from([(
+                7,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            )]),
+            ..CharacterSpellcasting::default()
+        };
+        let events = rules(SpellPreparation::KnownSpells).handle(
+            &state,
+            &MagicCommand::CastSpell {
+                spell: sectumsempra.id.clone(),
+                slot_level: Some(7),
+                character_level: 7,
+            },
+            &[sectumsempra],
+        );
+
+        let [
+            MagicEvent::SpellSlotSpent { level: 7, .. },
+            MagicEvent::SpellCastResolved { resolution },
+        ] = events.as_slice()
+        else {
+            panic!("the upcast should spend one slot and record its effects")
+        };
+        let [
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_hit_upcast,
+                ..
+            },
+        ] = resolution.effects.as_slice()
+        else {
+            panic!("Sectumsempra should retain its ranged attack")
+        };
+        assert!(on_hit_upcast.is_empty());
+        let [
+            SpellEffect::SavingThrow {
+                on_success,
+                on_failure,
+                upcast,
+                ..
+            },
+        ] = on_hit.as_slice()
+        else {
+            panic!("the hit should retain its Constitution save")
+        };
+        assert!(upcast.is_empty());
+        for branch in [on_success, on_failure] {
+            let [
+                SpellEffect::Damage { dice, .. },
+                SpellEffect::ApplyCondition {
+                    damage_at_target_turn_end: Some(delayed),
+                    ..
+                },
+            ] = branch.as_slice()
+            else {
+                panic!("each branch should preserve immediate and delayed damage")
+            };
+            assert_eq!(
+                dice,
+                &[DiceGroup {
+                    count: 16,
+                    sides: 6
+                }]
+            );
+            assert_eq!(delayed.dice, [DiceGroup { count: 5, sides: 6 }]);
+        }
+    }
+
     #[test]
     fn fierce_spell_spends_points_and_applies_effects_at_the_increased_level() {
         let mut rules = rules(SpellPreparation::KnownSpells);
@@ -2693,6 +3927,7 @@ mod tests {
                 character_level: 3,
                 metamagic_options: Vec::new(),
                 fierce_spell_level_increase: 1,
+                resistant_spell_level_increase: 0,
             },
             &[spell.clone()],
         );
@@ -2716,6 +3951,7 @@ mod tests {
                 character_level: 3,
                 metamagic_options: Vec::new(),
                 fierce_spell_level_increase: 2,
+                resistant_spell_level_increase: 0,
             },
             &[spell],
         );
@@ -2758,6 +3994,7 @@ mod tests {
                 character_level: 2,
                 metamagic_options: Vec::new(),
                 fierce_spell_level_increase: 1,
+                resistant_spell_level_increase: 0,
             },
             &[spell],
         );
@@ -2770,6 +4007,134 @@ mod tests {
     }
 
     #[test]
+    fn resistant_spell_only_increases_the_recorded_defensive_level() {
+        let mut rules = rules(SpellPreparation::KnownSpells);
+        rules.class_level = 3;
+        rules.highest_available_spell_slot_level = 2;
+        rules.resistant_spell = Some(ResistantSpellProfile {
+            minimum_class_level: 3,
+            sorcery_points_per_level: 1,
+        });
+        rules.sorcery_point_resource = Some(id("resource.sorcery-points"));
+
+        let mut spell = spell("spell.resistant", 1);
+        spell.effects.push(SpellEffect::SceneFlag {
+            key: "base.effect".to_owned(),
+            value: 1,
+            add: false,
+        });
+        spell.upcast.push(SpellUpcastStep {
+            slot_level: 2,
+            additional_effects: vec![SpellEffect::SceneFlag {
+                key: "upcast.effect".to_owned(),
+                value: 1,
+                add: false,
+            }],
+        });
+        let state = CharacterSpellcasting {
+            known_spells: vec![spell.id.clone()],
+            slots: BTreeMap::from([(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            )]),
+            ..CharacterSpellcasting::default()
+        };
+
+        let events = rules.handle(
+            &state,
+            &MagicCommand::CastSpellWithAdjustments {
+                spell: spell.id.clone(),
+                slot_level: Some(1),
+                free_cast_resource: None,
+                character_level: 3,
+                metamagic_options: Vec::new(),
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 1,
+            },
+            &[spell.clone()],
+        );
+
+        assert!(matches!(events.as_slice(), [
+            MagicEvent::SpellSlotSpent { level: 1, previous: 1, current: 0 },
+            MagicEvent::SpellCastResolved { resolution }
+        ] if resolution.effective_spell_level() == 1
+            && resolution.resistant_spell_level() == 2
+            && resolution.resistant_spell_level_increase == 1
+            && resolution.sorcery_points_spent == 1
+            && resolution.sorcery_point_resource.as_ref() == Some(&id("resource.sorcery-points"))
+            && resolution.effects == [SpellEffect::SceneFlag {
+                key: "base.effect".to_owned(),
+                value: 1,
+                add: false,
+            }]));
+
+        let over_limit = rules.handle(
+            &state,
+            &MagicCommand::CastSpellWithAdjustments {
+                spell: spell.id.clone(),
+                slot_level: Some(1),
+                free_cast_resource: None,
+                character_level: 3,
+                metamagic_options: Vec::new(),
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 2,
+            },
+            &[spell],
+        );
+        assert!(matches!(
+            over_limit.as_slice(),
+            [MagicEvent::MagicCommandRejected { reason }]
+                if reason.contains("above the highest available slot level 2")
+        ));
+    }
+
+    #[test]
+    fn resistant_spell_is_unavailable_before_its_profiled_class_level() {
+        let mut rules = rules(SpellPreparation::KnownSpells);
+        rules.class_level = 2;
+        rules.resistant_spell = Some(ResistantSpellProfile {
+            minimum_class_level: 3,
+            sorcery_points_per_level: 1,
+        });
+        rules.sorcery_point_resource = Some(id("resource.sorcery-points"));
+        let spell = spell("spell.resistant", 1);
+        let state = CharacterSpellcasting {
+            known_spells: vec![spell.id.clone()],
+            slots: BTreeMap::from([(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            )]),
+            ..CharacterSpellcasting::default()
+        };
+
+        let events = rules.handle(
+            &state,
+            &MagicCommand::CastSpellWithAdjustments {
+                spell: spell.id.clone(),
+                slot_level: Some(1),
+                free_cast_resource: None,
+                character_level: 2,
+                metamagic_options: Vec::new(),
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 1,
+            },
+            &[spell],
+        );
+
+        assert!(matches!(
+            events.as_slice(),
+            [MagicEvent::MagicCommandRejected { reason }]
+                if reason == &MagicError::ResistantSpellUnavailable.to_string()
+        ));
+    }
+
+    #[test]
     fn old_spell_cast_resolution_defaults_to_no_fierce_spell_increase() {
         let old_resolution = r#"(spell: "spell.protego", slot_level: Some(1), character_level: 3, free_cast_resource: None, metamagic_options: [], sorcery_point_resource: None, sorcery_points_spent: 0, effects: [])"#;
 
@@ -2777,6 +4142,10 @@ mod tests {
             ron::from_str(old_resolution).expect("older cast events should remain readable");
 
         assert_eq!(resolution.fierce_spell_level_increase, 0);
+        assert_eq!(resolution.resistant_spell_level_increase, 0);
+        assert!(!resolution.heightened_first_save);
+        assert!(!resolution.quickened_spell);
+        assert!(resolution.quickened_spell_action_cantrip_only);
         assert_eq!(resolution.effective_spell_level(), 1);
     }
 
@@ -2791,6 +4160,7 @@ mod tests {
             application,
             super::SpellEffectApplication::SavingThrow {
                 auto_failed: false,
+                roll_mode: crate::RollMode::Normal,
                 ..
             }
         ));
@@ -2853,10 +4223,161 @@ mod tests {
     }
 
     #[test]
+    fn area_spell_upcasting_expands_radius_and_shared_damage_expression() {
+        let mut spell = spell("test.spell.confringo", 3);
+        let damage = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 8, sides: 6 }],
+            damage_type: id("test.damage.fire"),
+            double_damage_to_magic_resistance: false,
+        };
+        spell.effects = vec![SpellEffect::Area {
+            radius_feet: 10,
+            radius_feet_per_slot_above: 5,
+            push_non_center_on_failure_feet: None,
+            effects: vec![SpellEffect::SavingThrow {
+                ability: id("core.ability.dexterity"),
+                on_success: vec![damage.clone()],
+                on_failure: vec![damage],
+                half_damage_on_success: true,
+                upcast: vec![SpellUpcastStep {
+                    slot_level: 4,
+                    additional_effects: vec![SpellEffect::Damage {
+                        dice: vec![DiceGroup { count: 1, sides: 6 }],
+                        damage_type: id("test.damage.fire"),
+                        double_damage_to_magic_resistance: false,
+                    }],
+                }],
+            }],
+        }];
+        assert!(spell.has_valid_effects());
+
+        let mut effects = spell.effects.clone();
+        super::apply_slot_upcast(&spell, 4, &mut effects);
+
+        assert!(matches!(
+            effects.as_slice(),
+            [SpellEffect::Area {
+                radius_feet: 15,
+                radius_feet_per_slot_above: 0,
+                effects,
+                ..
+            }] if matches!(effects.as_slice(),
+                [SpellEffect::SavingThrow { on_success, on_failure, .. }]
+                    if matches!(on_success.as_slice(),
+                        [SpellEffect::Damage { dice, .. }]
+                            if dice == &[DiceGroup { count: 9, sides: 6 }])
+                        && matches!(on_failure.as_slice(),
+                            [SpellEffect::Damage { dice: failed_dice, .. }]
+                                if failed_dice == &[DiceGroup { count: 9, sides: 6 }]))
+        ));
+    }
+
+    #[test]
+    fn immobulus_upcasting_expands_its_shared_pool_and_duration() {
+        let mut spell = spell("test.spell.immobulus", 2);
+        spell.effects = vec![SpellEffect::HitPointBudgetAreaCondition {
+            radius_feet: 15,
+            include_caster: false,
+            dice: vec![DiceGroup {
+                count: 7,
+                sides: 10,
+            }],
+            dice_per_slot_above_base: Some(DiceGroup {
+                count: 2,
+                sides: 10,
+            }),
+            condition: id("test.condition.immobulus"),
+            rounds: 1,
+            rounds_per_two_slots_above_base: 1,
+        }];
+        assert!(spell.has_valid_effects());
+
+        for (slot_level, expected_dice, expected_rounds) in
+            [(2, 7, 1), (3, 9, 1), (4, 11, 2), (5, 13, 2)]
+        {
+            let effects = super::spell_effects_for_cast_level(&spell, slot_level, 5)
+                .expect("the configured spell slot is valid");
+            assert!(
+                matches!(effects.as_slice(), [SpellEffect::HitPointBudgetAreaCondition {
+                dice,
+                dice_per_slot_above_base: None,
+                rounds,
+                rounds_per_two_slots_above_base: 0,
+                ..
+            }] if dice.iter().map(|group| group.count).sum::<u8>() == expected_dice
+                && dice.iter().all(|group| group.sides == 10)
+                && *rounds == expected_rounds)
+            );
+        }
+    }
+
+    #[test]
+    fn area_spell_requires_a_positive_radius_and_matching_damage_branches() {
+        let damage = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 8, sides: 6 }],
+            damage_type: id("test.damage.fire"),
+            double_damage_to_magic_resistance: false,
+        };
+        let mut spell = spell("test.spell.confringo", 3);
+        spell.effects = vec![SpellEffect::Area {
+            radius_feet: 0,
+            radius_feet_per_slot_above: 5,
+            push_non_center_on_failure_feet: None,
+            effects: vec![SpellEffect::SavingThrow {
+                ability: id("core.ability.dexterity"),
+                on_success: vec![damage.clone()],
+                on_failure: vec![damage],
+                half_damage_on_success: true,
+                upcast: Vec::new(),
+            }],
+        }];
+        assert!(!spell.has_valid_effects());
+
+        let SpellEffect::Area {
+            radius_feet,
+            effects,
+            ..
+        } = &mut spell.effects[0]
+        else {
+            unreachable!("the test spell should contain an area effect")
+        };
+        *radius_feet = 10;
+        let SpellEffect::SavingThrow { on_failure, .. } = &mut effects[0] else {
+            unreachable!("area spells should save once")
+        };
+        let [SpellEffect::Damage { dice, .. }] = on_failure.as_mut_slice() else {
+            unreachable!("the test failure branch should contain damage")
+        };
+        dice[0].count = 7;
+        assert!(!spell.has_valid_effects());
+    }
+
+    #[test]
+    fn older_area_rules_and_applications_default_the_new_push_fields() {
+        let effect: SpellEffect =
+            ron::from_str("Area(radius_feet: 10, radius_feet_per_slot_above: 5, effects: [])")
+                .expect("older area spell data should deserialize");
+        assert!(matches!(
+            effect,
+            SpellEffect::Area {
+                push_non_center_on_failure_feet: None,
+                ..
+            }
+        ));
+
+        let application: crate::AreaTargetApplication =
+            ron::from_str("(target: Player, effects: [])")
+                .expect("older area target snapshots should deserialize");
+        assert_eq!(application.push, None);
+    }
+
+    #[test]
     fn old_damage_applications_default_to_a_single_damage_multiplier() {
         let current = SpellEffectApplication::Damage {
+            concentration_save: None,
             target: crate::CombatTarget::Enemy,
             damage_type: id("test.damage.necrotic"),
+            bonus_dice: Vec::new(),
             roll: DiceRoll {
                 request: DiceRollRequest {
                     label: "Conjunctivia damage".to_owned(),
@@ -2865,6 +4386,7 @@ mod tests {
                     mode: RollMode::Normal,
                     drop_lowest: 0,
                     drop_highest: 0,
+                    d20_floor: None,
                 },
                 dice: vec![RolledDie {
                     sides: 6,
@@ -2875,11 +4397,18 @@ mod tests {
             },
             damage_multiplier: 2,
             half_damage: false,
+            damage_resisted: false,
+            damage_vulnerable: false,
+            damage_immune: false,
             previous_hit_points: 10,
             current_hit_points: 4,
         };
         let serialized = ron::ser::to_string(&current).expect("application should serialize");
-        let old = serialized.replace("damage_multiplier:2,", "");
+        let old = serialized
+            .replace("damage_multiplier:2,", "")
+            .replace("damage_resisted:false,", "")
+            .replace("damage_vulnerable:false,", "")
+            .replace("damage_immune:false,", "");
 
         let restored: SpellEffectApplication =
             ron::from_str(&old).expect("older damage snapshots omit the multiplier");
@@ -2887,8 +4416,10 @@ mod tests {
             restored,
             SpellEffectApplication::Damage {
                 damage_multiplier: 1,
+                damage_resisted: false,
+                bonus_dice,
                 ..
-            }
+            } if bonus_dice.is_empty()
         ));
     }
 

@@ -53,3 +53,11 @@ after validation succeeds.
   the document.
 - Point two derived definitions at one another and confirm derivation reports a
   cycle instead of recursing indefinitely.
+
+## Manual character creation and spell-order run (2026-12-02)
+
+In an isolated 80x24 copy of Academy, completed a new level-one character through Review and entered the arrival scene. The wizard presented starting cantrips and level-one known spells after the Wand and other required selections, directly before Review. The character had four cantrips, three known level-one spells, and two first-level slots. After quitting and relaunching the same copy, the character resumed at the arrival scene and the spellbook retained those spells under the W&W known-spell policy. Save schema 11 remained in use. This run verifies creation order and resume behavior; it does not complete the separate Stupefy combat checklist because Stupefy is a level-2 spell.
+
+## End-to-end W&W creation and spellbook resume (2026-12-11)
+
+In a fresh isolated copy of Academy 0.1.125 with embedded W&W 1.4-storyforge.137, completed Merlin's level-one creation from House through Review at 80x24. The order kept Wand and every required choice before the final four cantrips and three known spells, with Review last. After quit and relaunch, `c` showed the saved identity, House, Casting Style, Armor Class, hit points, and equipment. `p` retained the four cantrips and three level-one spells and displayed the W&W spells-known policy with no rest-time preparation. Save schema 11 remained current. The production campaign and save were untouched.

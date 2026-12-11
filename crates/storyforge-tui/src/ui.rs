@@ -18,14 +18,17 @@ use tui_checkbox::Checkbox;
 use storyforge_core::{
     Ability, AbilityScores, CharacterAggregate, CharacterSheetDefinition, CombatAction,
     CombatActor, CombatOutcome, CombatTarget, CreationStage, CreationStepKind, DerivedCharacter,
-    GameEvent, GameState, OptionDetailBlock, ProficiencyDomain, RecipeDefinition,
-    SheetFieldDefinition, SheetFieldKind, SpellDefinition, SpellPreparation, WorldClock,
-    derive_character, derive_character_with_equipment,
+    GameEvent, GameState, ObjectiveState, OptionDetailBlock, PlayerCharacter, ProficiencyDomain,
+    QuestState, RecipeDefinition, SheetFieldDefinition, SheetFieldKind, SpellDefinition,
+    SpellEffectApplication, SpellPreparation, WorldClock, derive_character,
+    derive_character_with_equipment,
 };
 
 // file imports using crate
 use crate::{
-    app::{App, Focus, InventoryEntrySource, LevelUpMode, Screen, ShopMode, StartMenuPage},
+    app::{
+        App, Focus, InventoryEntrySource, JournalTab, LevelUpMode, Screen, ShopMode, StartMenuPage,
+    },
     layout::{LayoutMode, mode_for},
     theme::Theme,
 };
@@ -376,6 +379,12 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         render_spellbook_footer_controls(&mut spans, app, theme);
     } else if app.screen == Screen::LevelUp {
         render_level_up_footer_controls(&mut spans, app, theme);
+    } else if app.screen == Screen::Journal {
+        spans.push(Span::raw("←/→ category   ↑/↓ scroll   Esc return"));
+    } else if app.screen == Screen::LongRest {
+        spans.push(Span::raw(
+            "↑/↓ select   Enter toggle spell   r confirm rest   Esc cancel",
+        ));
     } else if app.screen == Screen::Inventory {
         spans.push(Span::styled("↑/↓", Style::default().fg(theme.focus)));
         spans.push(Span::styled(" select  ", Style::default().fg(theme.muted)));
@@ -392,39 +401,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
         spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
     } else {
-        if let Some(character) = &app.character {
-            spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
-            spans.push(Span::styled(
-                format!("{}/{}", character.hp, character.hp),
-                Style::default().fg(theme.success),
-            ));
-            spans.push(Span::styled(" | SLOTS ", Style::default().fg(theme.muted)));
-            for (level, slot) in character.spellcasting.slots.iter().enumerate() {
-                if slot.maximum == 0 {
-                    continue;
-                }
-                spans.push(Span::styled(
-                    format!("{}:{}/{}  ", level + 1, slot.remaining, slot.maximum),
-                    Style::default().fg(if slot.remaining == 0 {
-                        theme.danger
-                    } else {
-                        theme.text
-                    }),
-                ));
-            }
-        } else {
-            spans.push(Span::styled(
-                "HP --/--  |  SLOTS --",
-                Style::default().fg(theme.muted),
-            ));
-        }
-        spans.push(Span::styled(" | ", Style::default().fg(theme.muted)));
-        spans.push(Span::styled("j/k", Style::default().fg(theme.focus)));
-        spans.push(Span::styled(" focus  ", Style::default().fg(theme.muted)));
-        spans.push(Span::styled("w/a/s/d", Style::default().fg(theme.focus)));
-        spans.push(Span::styled(" move  ", Style::default().fg(theme.muted)));
-        spans.push(Span::styled("t", Style::default().fg(theme.focus)));
-        spans.push(Span::styled(" theme", Style::default().fg(theme.muted)));
+        spans.extend(render_character_footer(app, theme));
     }
 
     let block = Block::default()
@@ -436,6 +413,113 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         .block(block);
 
     frame.render_widget(footer, area);
+}
+
+fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
+    let state = app.engine.state();
+    let derived = state
+        .character
+        .as_ref()
+        .zip(app.campaign.as_ref())
+        .and_then(|(character, campaign)| {
+            derive_character_with_equipment(
+                character,
+                &campaign.ruleset.catalog,
+                &state.inventory,
+                &state.equipment,
+            )
+            .ok()
+        });
+    let player_hp = state
+        .player_character
+        .as_ref()
+        .map(|character| character.hp);
+    let mut spans = Vec::new();
+
+    if let Some(derived) = derived.as_ref() {
+        let (current, maximum) = current_hit_points(
+            &derived.resources,
+            derived_value(derived, "core.derived.max_hit_points"),
+            player_hp,
+        );
+        spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled(
+            format!("{current}/{maximum}"),
+            Style::default().fg(theme.success),
+        ));
+    } else if let Some(character) = state.player_character.as_ref() {
+        spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
+        spans.push(Span::styled(
+            character.hp.to_string(),
+            Style::default().fg(theme.success),
+        ));
+    } else {
+        spans.push(Span::styled("HP --/--", Style::default().fg(theme.muted)));
+    }
+
+    spans.push(Span::styled(" | SLOTS ", Style::default().fg(theme.muted)));
+    for (level, current, maximum) in
+        footer_spell_slots(derived.as_ref(), state.player_character.as_ref())
+    {
+        spans.push(Span::styled(
+            format!("{level}:{current}/{maximum}  "),
+            Style::default().fg(if current == 0 {
+                theme.danger
+            } else {
+                theme.text
+            }),
+        ));
+    }
+    if spans
+        .last()
+        .is_some_and(|span| span.content.as_ref() == " | SLOTS ")
+    {
+        spans.push(Span::styled("--", Style::default().fg(theme.muted)));
+    }
+    spans.extend([
+        Span::styled(" | ", Style::default().fg(theme.muted)),
+        Span::styled("j/k", Style::default().fg(theme.focus)),
+        Span::styled(" focus  ", Style::default().fg(theme.muted)),
+        Span::styled("w/a/s/d", Style::default().fg(theme.focus)),
+        Span::styled(" move  ", Style::default().fg(theme.muted)),
+        Span::styled("t", Style::default().fg(theme.focus)),
+        Span::styled(" theme", Style::default().fg(theme.muted)),
+    ]);
+    spans
+}
+
+/// Prefers ruleset-derived slots, falling back to the legacy character shape.
+fn footer_spell_slots(
+    derived: Option<&DerivedCharacter>,
+    legacy: Option<&PlayerCharacter>,
+) -> Vec<(u8, i32, i32)> {
+    let slots = if let Some(derived) = derived {
+        derived
+            .spell_slots
+            .iter()
+            .map(|(level, slot)| (*level, slot.current, slot.maximum))
+            .collect::<Vec<_>>()
+    } else if let Some(legacy) = legacy {
+        legacy
+            .spellcasting
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(index, slot)| {
+                (
+                    u8::try_from(index + 1).unwrap_or(u8::MAX),
+                    i32::from(slot.remaining),
+                    i32::from(slot.maximum),
+                )
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    slots
+        .into_iter()
+        .filter(|(_, _, maximum)| *maximum > 0)
+        .collect()
 }
 
 fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: Theme) {
@@ -454,6 +538,12 @@ fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: The
                 Span::styled(" Fierce Spell  ", Style::default().fg(theme.muted)),
             ]);
         }
+        if app.spellbook_cast_resistant_spell_available() {
+            spans.extend([
+                Span::styled("r", Style::default().fg(theme.focus)),
+                Span::styled(" Resistant Spell  ", Style::default().fg(theme.muted)),
+            ]);
+        }
         spans.extend([
             Span::styled("Tab", Style::default().fg(theme.focus)),
             Span::styled(" target  ", Style::default().fg(theme.muted)),
@@ -466,27 +556,15 @@ fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: The
     }
     spans.push(Span::styled("z", Style::default().fg(theme.focus)));
     spans.push(Span::styled(" cast  ", Style::default().fg(theme.muted)));
-    let prepared_profile = matches!(
+    if matches!(
         app.spellbook_preparation_policy(),
         Ok(Some(SpellPreparation::Prepared { .. }))
-    );
-    let selected_level = app
-        .spellbook_entries()
-        .get(app.spellbook_selected)
-        .map(|spell| spell.level);
-    match (prepared_profile, selected_level) {
-        (true, Some(level)) if level > 0 => {
-            spans.push(Span::styled("Enter", Style::default().fg(theme.focus)));
-            spans.push(Span::styled(
-                " prepare/unprepare  ",
-                Style::default().fg(theme.muted),
-            ));
-        }
-        (true, Some(0)) => spans.push(Span::styled(
-            "Cantrips stay known  ",
+    ) {
+        spans.push(Span::styled("r", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(
+            " long rest  ",
             Style::default().fg(theme.muted),
-        )),
-        _ => {}
+        ));
     }
     spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
     spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
@@ -522,6 +600,14 @@ fn render_level_up_footer_controls(spans: &mut Vec<Span>, app: &App, theme: Them
 /// A small actions preview is rendered between them unless the selected tab
 /// itself is already showing Actions, so the same content never appears twice.
 fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
+    if app.screen == Screen::LongRest {
+        render_long_rest_screen(frame, area, app);
+        return;
+    }
+    if app.screen == Screen::Journal {
+        render_journal_screen(frame, area, app);
+        return;
+    }
     if app.screen == Screen::Shop {
         render_shop_screen(frame, area, app);
         return;
@@ -585,7 +671,11 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Standard body: large story panel on top, four-column detail grid below.
 fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.screen == Screen::Shop {
+    if app.screen == Screen::LongRest {
+        render_long_rest_screen(frame, area, app);
+    } else if app.screen == Screen::Journal {
+        render_journal_screen(frame, area, app);
+    } else if app.screen == Screen::Shop {
         render_shop_screen(frame, area, app);
     } else if app.screen == Screen::Inventory {
         render_inventory_screen(frame, area, app);
@@ -783,6 +873,69 @@ fn render_spellbook_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let Some(draft) = &app.long_rest else {
+        return;
+    };
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
+    let options = app.long_rest_spell_options();
+    let list = if options.is_empty() {
+        "No leveled spells available to prepare.".to_owned()
+    } else {
+        options
+            .iter()
+            .enumerate()
+            .map(|(index, spell)| {
+                let cursor = if index == draft.selected { '>' } else { ' ' };
+                let selected = if draft.spells.contains(&spell.id) {
+                    'x'
+                } else {
+                    ' '
+                };
+                format!("{cursor} [{selected}] {} (Lv {})", spell.title, spell.level)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    render_pane_with_selected_line(
+        frame,
+        list_area,
+        "Prepare Spells",
+        list,
+        PaneRenderOptions {
+            theme: app.theme,
+            focused: true,
+            scroll_offset: 0,
+            selected_line: Some(draft.selected),
+        },
+    );
+    let mut details = Vec::new();
+    if let Ok(Some(SpellPreparation::Prepared { capacity })) = app.spellbook_preparation_policy() {
+        details.push(format!("Prepared spells {}/{capacity}", draft.spells.len()));
+    }
+    details.push("Rest duration 8 hours".to_owned());
+    if let Some(message) = &app.creation_message {
+        details.push(message.clone());
+    }
+    if let Some(spell) = options.get(draft.selected) {
+        details.extend([
+            String::new(),
+            spell.title.clone(),
+            spell.description.clone(),
+        ]);
+    }
+    render_pane(
+        frame,
+        details_area,
+        "Long Rest",
+        details.join("\n"),
+        app.theme,
+        false,
+        0,
+    );
+}
+
 /// Renders staged class progression choices and their review summary.
 fn render_level_up_screen(frame: &mut Frame, area: Rect, app: &App) {
     let [list_area, details_area] =
@@ -948,10 +1101,11 @@ fn level_up_feature_choices_text(app: &App, index: usize) -> String {
         .new_feature_choices
         .get(&grant.category)
         .map_or(0, Vec::len);
+    let minimum = app.level_up_feature_choice_minimum(index);
     if candidates.is_empty() {
         return format!(
             "\nNo eligible options are available. This level requires {} to {} choice(s).",
-            grant.minimum, grant.maximum
+            minimum, grant.maximum
         );
     }
     let mut lines = vec![
@@ -962,7 +1116,7 @@ fn level_up_feature_choices_text(app: &App, index: usize) -> String {
         ),
         format!(
             "Selected: {selected_count}/{} (minimum {})",
-            grant.maximum, grant.minimum
+            grant.maximum, minimum
         ),
         String::new(),
     ];
@@ -1212,7 +1366,7 @@ fn level_up_summary_text(app: &App) -> String {
             level_up_metamagic_title(app, option_id)
         ));
     }
-    for grant in &workflow.feature_choices {
+    for (index, grant) in workflow.feature_choices.iter().enumerate() {
         let selected = workflow
             .selection
             .new_feature_choices
@@ -1236,7 +1390,7 @@ fn level_up_summary_text(app: &App) -> String {
         lines.push(format!(
             "{category_title} choices: {}/{}–{}",
             selected.len(),
-            grant.minimum,
+            app.level_up_feature_choice_minimum(index),
             grant.maximum
         ));
         for option_id in selected {
@@ -1418,10 +1572,7 @@ fn spellbook_entry_details(app: &App) -> String {
             if spell.level == 0 {
                 lines.push("Cantrips are always known and cannot be prepared.".to_owned());
             } else {
-                lines.push(
-                    "Enter toggles this spell in the prepared list; core checks rest safety and capacity."
-                        .to_owned(),
-                );
+                lines.push("Press r to change prepared spells during a long rest.".to_owned());
             }
         }
         Ok(None) => lines.push("No class spellcasting profile is configured.".to_owned()),
@@ -1451,7 +1602,9 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
             |level| format!("Level {level} slot"),
         )
     };
-    let targeting = if app.spellbook_cast_targets_actor() {
+    let targeting = if let Some(feet) = app.spellbook_cast_area_center_feet_from_player {
+        format!("around a point {feet} feet from you")
+    } else if app.spellbook_cast_targets_actor() {
         format!("at {}", app.spellbook_cast_target_name())
     } else {
         "as a story effect".to_owned()
@@ -1469,6 +1622,15 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
     if app.spellbook_can_cycle_cast_target() {
         lines.push("Tab switches target.".to_owned());
     }
+    if app.spellbook_can_cycle_area_center() {
+        lines.push(
+            if let Some(feet) = app.spellbook_cast_area_center_feet_from_player {
+                format!("Area center: {feet} feet from you. Press o to change it.")
+            } else {
+                "Press o to cycle an empty point between you and the opponent.".to_owned()
+            },
+        );
+    }
     if let Some(summary) = app.spellbook_cast_metamagic_summary() {
         lines.push(summary);
     } else {
@@ -1478,6 +1640,11 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
         lines.push(summary);
     } else if app.spellbook_cast_fierce_spell_available() {
         lines.push("Press h to cycle Fierce Spell's level increase.".to_owned());
+    }
+    if let Some(summary) = app.spellbook_cast_resistant_spell_summary() {
+        lines.push(summary);
+    } else if app.spellbook_cast_resistant_spell_available() {
+        lines.push("Press r to add defensive spell levels with Resistant Spell.".to_owned());
     }
     if let Some(summary) = app.spellbook_condition_cure_summary() {
         lines.push(summary);
@@ -1780,6 +1947,7 @@ fn equipment_slot_title(slot: storyforge_core::EquipmentSlot) -> &'static str {
         storyforge_core::EquipmentSlot::AccessoryTwo => "Accessory 2",
         storyforge_core::EquipmentSlot::Utility => "Utility",
         storyforge_core::EquipmentSlot::FamiliarGear => "Familiar gear",
+        storyforge_core::EquipmentSlot::Weapon => "Weapon",
     }
 }
 
@@ -2021,7 +2189,8 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
             },
             |combat| render_combat_battle(app, combat, area.width.saturating_sub(2)),
         ),
-        Screen::Journal => "Journal entries will appear here.".to_owned(),
+        Screen::Journal => journal_text(app),
+        Screen::LongRest => "Choose the spells to prepare during this rest.".to_owned(),
         Screen::Map => render_world_map(app),
         Screen::Crafting => render_crafting_preview(app),
         Screen::Inventory => {
@@ -2045,6 +2214,77 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         _ => "Story",
     };
     render_pane(frame, area, title, text, theme, focused, app.scroll.story);
+}
+
+fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [tabs, body] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
+    let categories = JournalTab::ALL.map(|tab| {
+        if tab == app.journal_tab {
+            Span::styled(
+                format!(" [{}] ", tab.title()),
+                Style::default()
+                    .fg(app.theme.focus)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::raw(format!(" {} ", tab.title()))
+        }
+    });
+    frame.render_widget(
+        Paragraph::new(Line::from(categories.to_vec()))
+            .style(Style::default().fg(app.theme.text).bg(app.theme.background)),
+        tabs,
+    );
+    render_pane(
+        frame,
+        body,
+        "Journal",
+        journal_text(app),
+        app.theme,
+        true,
+        app.scroll.story,
+    );
+}
+
+fn journal_text(app: &App) -> String {
+    let mut entries = Vec::new();
+    for (quest, progress) in app.tracked_quests() {
+        if !app.journal_tab.shows(quest.category, progress.state) {
+            continue;
+        }
+        let state = match progress.state {
+            QuestState::Hidden => continue,
+            QuestState::Active => "Active",
+            QuestState::Completed => "Completed",
+            QuestState::Failed => "Failed",
+            QuestState::Abandoned => "Abandoned",
+        };
+        let mut lines = vec![
+            format!("{} [{}]", quest.title, state),
+            quest.summary.clone(),
+        ];
+        for objective in &quest.objectives {
+            let state = match progress.objectives.get(&objective.id) {
+                None | Some(ObjectiveState::Locked) => continue,
+                Some(ObjectiveState::Active) => "Open",
+                Some(ObjectiveState::Completed) => "Done",
+                Some(ObjectiveState::Failed) => "Failed",
+                Some(ObjectiveState::Abandoned) => "Abandoned",
+            };
+            let optional = if objective.optional {
+                " (optional)"
+            } else {
+                ""
+            };
+            lines.push(format!("- [{state}] {}{optional}", objective.text));
+        }
+        entries.push(lines.join("\n"));
+    }
+    if entries.is_empty() {
+        "No quests in this category.".to_owned()
+    } else {
+        entries.join("\n\n")
+    }
 }
 
 /// Renders the current location, clock, and deterministic journey progress.
@@ -2247,11 +2487,23 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
                 });
                 (character.name.clone(), character.hp, max_hp)
             });
+    let player_life_label =
+        match combat.life_state(storyforge_core::CombatTarget::Player, player_hp) {
+            storyforge_core::CombatLifeState::Conscious => String::new(),
+            storyforge_core::CombatLifeState::Downed => "DOWNED".to_owned(),
+            storyforge_core::CombatLifeState::Stable => "STABLE".to_owned(),
+        };
+    let enemy_life_label = match combat.life_state(storyforge_core::CombatTarget::Enemy, player_hp)
+    {
+        storyforge_core::CombatLifeState::Conscious => String::new(),
+        storyforge_core::CombatLifeState::Downed => "DOWNED".to_owned(),
+        storyforge_core::CombatLifeState::Stable => "STABLE".to_owned(),
+    };
     let player = [
-        "PLAYER // CASTER".to_owned(),
+        combat_player_role_label_for_app(app, state.character.as_ref()),
         player_name,
         hp_bar(player_hp, player_max_hp),
-        String::new(),
+        player_life_label,
         "          /\\".to_owned(),
         "         /  \\".to_owned(),
         "        /_/\\_\\".to_owned(),
@@ -2265,7 +2517,7 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
         "ENEMY 01 / 01 // WRAITH".to_owned(),
         combat.setup.enemy_name.clone(),
         hp_bar(combat.enemy_hp, combat.setup.enemy_hp),
-        String::new(),
+        enemy_life_label,
         "       .-~~~~-.".to_owned(),
         "     .'  .--.  '.".to_owned(),
         "    /   (o  o)   \\".to_owned(),
@@ -2307,6 +2559,38 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
     lines.join("\n")
 }
 
+fn combat_player_role_label_for_app(app: &App, character: Option<&CharacterAggregate>) -> String {
+    let catalog = app
+        .campaign
+        .as_ref()
+        .map(|campaign| &campaign.ruleset.catalog);
+    combat_player_role_label(character, catalog)
+}
+
+fn combat_player_role_label(
+    character: Option<&CharacterAggregate>,
+    catalog: Option<&storyforge_core::RulesetCatalog>,
+) -> String {
+    let Some(character) = character else {
+        return "PLAYER // CASTER".to_owned();
+    };
+    if character.classes.len() > 1 {
+        return "PLAYER // MULTICLASS".to_owned();
+    }
+    let Some(class) = character.classes.first() else {
+        return "PLAYER".to_owned();
+    };
+    let Some(definition) = catalog.and_then(|catalog| {
+        catalog
+            .classes
+            .iter()
+            .find(|definition| definition.id == class.class_id)
+    }) else {
+        return "PLAYER".to_owned();
+    };
+    format!("PLAYER // {}", definition.title.to_uppercase())
+}
+
 /// Places a label at each edge of one fixed-width status line.
 fn opposing_line(left: &str, right: &str, width: usize) -> String {
     let spacing = width.saturating_sub(left.len() + right.len());
@@ -2344,6 +2628,7 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                 target,
                 amount,
                 remaining_hp,
+                ..
             } => Some(format!(
                 "{} takes {} damage. {} HP remains.",
                 match target {
@@ -2368,6 +2653,17 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                 target_ac
             )),
             GameEvent::CombatPlayerHealed { hp } => Some(format!("You recover to {hp} HP.")),
+            GameEvent::MagicalAdrenalineUsed {
+                previous_hp,
+                current_hp,
+                roll,
+                ..
+            } => Some(format!(
+                "Magical Adrenaline restores {} HP ({} HP total; {}).",
+                current_hp.saturating_sub(*previous_hp),
+                current_hp,
+                roll.summary()
+            )),
             GameEvent::CombatEscapeResolved { total, dc, success } => Some(format!(
                 "Escape check: {} vs DC {}. {}.",
                 total,
@@ -2376,6 +2672,22 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                     "You break away"
                 } else {
                     "No escape"
+                }
+            )),
+            event @ (GameEvent::CombatGrappleResolved { .. }
+            | GameEvent::CombatDisarmResolved { .. }
+            | GameEvent::GrappleEscapeContestResolved { .. }) => {
+                grapple_combat_update(event, enemy_name)
+            }
+            GameEvent::CombatConditionEscapeResolved {
+                check, dc, success, ..
+            } => Some(format!(
+                "{enemy_name} tries to break free: {} vs DC {dc}. {}.",
+                check.total,
+                if *success {
+                    "Breaks free"
+                } else {
+                    "Still restrained"
                 }
             )),
             GameEvent::CombatEnded { outcome, .. } => Some(
@@ -2392,6 +2704,48 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
         .collect::<Vec<_>>();
     updates.reverse();
     updates
+}
+
+fn grapple_combat_update(event: &GameEvent, enemy_name: &str) -> Option<String> {
+    match event {
+        GameEvent::CombatGrappleResolved {
+            player_total,
+            opponent_total,
+            success,
+            ..
+        } => Some(format!(
+            "Grapple contest: you {player_total} vs. {enemy_name} {opponent_total}. {}.",
+            if *success { "grappled" } else { "no hold" }
+        )),
+        GameEvent::CombatDisarmResolved {
+            object,
+            player_total,
+            opponent_total,
+            success,
+            ..
+        } => Some(format!(
+            "Disarm contest: you {player_total} vs. {enemy_name} {opponent_total}. {} {}.",
+            if *success { "dropped" } else { "kept" },
+            object.title
+        )),
+        GameEvent::GrappleEscapeContestResolved {
+            opponent_check,
+            player_check,
+            success,
+            ..
+        } => Some(format!(
+            "{} grapple escape: {} vs. your {}. {}.",
+            enemy_name,
+            opponent_check.total,
+            player_check.total,
+            if *success {
+                "broke free"
+            } else {
+                "remains grappled"
+            }
+        )),
+        _ => None,
+    }
 }
 
 /// Renders the current creation step and the player-facing state that will be saved.
@@ -2729,25 +3083,31 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         "\n[c] Character\n[p] Spellbook\n[u] Level Up\n[l] Journal\n[m] Map\n[?] Help\n[Esc] Back/Quit".to_owned()
     };
 
-    render_pane(
+    let selected_line = selected_action_line(app, &text, focused);
+    render_pane_with_selected_line(
         frame,
         area,
         "Actions",
         text,
-        theme,
-        focused,
-        app.scroll.actions,
+        PaneRenderOptions {
+            theme,
+            focused,
+            scroll_offset: app.scroll.actions,
+            selected_line,
+        },
     );
 }
 
-/// Renders the four actions available during a one-versus-one duel.
+fn selected_action_line(app: &App, content: &str, focused: bool) -> Option<usize> {
+    if !matches!(app.screen, Screen::Creation | Screen::Story) || !focused {
+        return None;
+    }
+    content.lines().position(|line| line.starts_with("> "))
+}
+
+/// Renders the actions currently available during a one-versus-one duel.
 fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> String {
-    let actions = [
-        CombatAction::CastCantrip,
-        CombatAction::CastLeveledSpell,
-        CombatAction::UseItem,
-        CombatAction::AttemptEscape,
-    ];
+    let actions = app.combat_actions();
     let selected = app.engine.state().selected_choice % actions.len();
     let mut lines = vec![
         String::new(),
@@ -2758,31 +3118,26 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
         format!("Round {}", combat.round),
         String::new(),
     ];
-    if !combat.conditions.is_empty() {
-        lines.push("Conditions:".to_owned());
-        for condition in &combat.conditions {
-            let target = match condition.target {
-                CombatTarget::Player => "You",
-                CombatTarget::Enemy => &combat.setup.enemy_name,
-            };
-            lines.push(format!(
-                "  {target}: {} ({} rounds)",
-                condition.condition, condition.rounds_remaining
-            ));
-        }
-        lines.push(String::new());
+    append_combat_exhaustion_status(
+        &mut lines,
+        combat,
+        app.engine
+            .state()
+            .character
+            .as_ref()
+            .map_or(0, |character| character.exhaustion_levels),
+    );
+    append_combat_condition_status(&mut lines, app, combat);
+    if let Some(pending) = &combat.pending_enemy_attack {
+        return render_pending_combat_reaction(app, combat, pending, lines);
     }
-    for title in app.engine.state().scene_conditions.values() {
-        lines.push(format!("You: {title} (until the scene changes)"));
+    if let Some(pending) = combat.pending_enemy_spell.as_deref() {
+        return render_pending_hostile_spell_reaction(app, combat, pending, lines);
     }
+    append_combat_separation_status(&mut lines, combat);
     for (index, action) in actions.iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
-        let label = match action {
-            CombatAction::CastCantrip => "Cast cantrip".to_owned(),
-            CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
-            CombatAction::UseItem => format!("Use {}", combat.setup.item_name),
-            CombatAction::AttemptEscape => "Attempt escape".to_owned(),
-        };
+        let label = render_combat_action_label(app, combat, *action);
         let status = match action {
             CombatAction::CastLeveledSpell => {
                 if app
@@ -2801,11 +3156,294 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
         };
         lines.push(format!("{marker} {label}{status}"));
     }
+    if app
+        .engine
+        .state()
+        .character
+        .as_ref()
+        .is_some_and(|character| {
+            character
+                .features
+                .iter()
+                .any(|id| id.as_str() == "ww.feature.school.jinxes.magical-adrenaline")
+        })
+    {
+        lines.push("[M] Use Magical Adrenaline bonus action".to_owned());
+    }
     lines.extend([
         String::new(),
         "[Up/Down] Choose  [Enter] Resolve".to_owned(),
     ]);
     lines.join("\n")
+}
+
+fn render_combat_action_label(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    action: CombatAction,
+) -> String {
+    match action {
+        CombatAction::Grapple => "Grapple (contest)".to_owned(),
+        CombatAction::Disarm { object_index } => app
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.enemy_held_objects.get(usize::from(object_index)))
+            .map_or_else(
+                || "Disarm held object".to_owned(),
+                |object| {
+                    if object
+                        .disarm_advantage_expires_after_round
+                        .is_some_and(|expires_after_round| combat.round < expires_after_round)
+                    {
+                        format!("Disarm {} (opponent Advantage)", object.title)
+                    } else {
+                        format!("Disarm {}", object.title)
+                    }
+                },
+            ),
+        CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
+        CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
+        CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
+        CombatAction::CastCantrip => "Cast cantrip".to_owned(),
+        CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
+        CombatAction::UseItem => format!("Use {}", combat.setup.item_name),
+        CombatAction::AttemptEscape => "Attempt escape".to_owned(),
+        CombatAction::AttemptStabilization => "Medicine check to stabilize".to_owned(),
+        CombatAction::UseSustainedSpell => app
+            .engine
+            .sustained_spell_action_title()
+            .unwrap_or("Use sustained spell")
+            .to_owned(),
+        CombatAction::MaintainDedication => format!(
+            "Maintain {} dedication",
+            app.engine.dedication_upkeep_title().unwrap_or("spell")
+        ),
+        CombatAction::ReleaseConcentration => "Release concentration/dedication".to_owned(),
+        CombatAction::MoveCloser | CombatAction::MoveAway => {
+            let label = if action == CombatAction::MoveCloser {
+                "Move closer"
+            } else {
+                "Move away"
+            };
+            app.engine.duel_movement_destination(action).map_or_else(
+                || label.to_owned(),
+                |feet| format!("{label} (to {feet} ft)"),
+            )
+        }
+        CombatAction::StandUp => app.engine.duel_stand_cost().map_or_else(
+            || "Stand up".to_owned(),
+            |feet| format!("Stand up ({feet} ft)"),
+        ),
+        CombatAction::RemoveActionRemovableCondition { condition_index } => {
+            render_action_removable_condition(app, condition_index)
+        }
+    }
+}
+
+fn attack_action_label(app: &App, title: &str) -> String {
+    let attacks = app.engine.duel_attack_action_attack_count();
+    if attacks > 1 {
+        format!("{title} ({attacks} attacks)")
+    } else {
+        title.to_owned()
+    }
+}
+
+fn render_action_removable_condition(app: &App, condition_index: u16) -> String {
+    let title = app
+        .engine
+        .player_action_removable_conditions()
+        .get(usize::from(condition_index))
+        .and_then(|condition| {
+            app.campaign.as_ref().and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|definition| definition.id == *condition)
+            })
+        })
+        .map_or("condition", |definition| definition.title.as_str());
+    format!("Remove {title}")
+}
+
+fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_core::CombatState) {
+    if combat.setup.movement.is_some()
+        && let Some(opponent) = combat.setup.opponent
+    {
+        lines.push(format!("Separation: {} ft", opponent.distance_feet));
+        if combat.player_movement_spent_feet > 0 {
+            lines.push(format!(
+                "Movement spent this turn: {} ft",
+                combat.player_movement_spent_feet
+            ));
+        } else if combat.player_movement_used {
+            lines.push("Movement used this turn".to_owned());
+        }
+    }
+}
+
+fn render_pending_hostile_spell_reaction(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingEnemySpell,
+    mut lines: Vec<String>,
+) -> String {
+    let options = app.pending_hostile_spell_options();
+    let interruption = app.pending_hostile_spell_interruption_options();
+    let spell_title = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == pending.action.spell)
+        })
+        .map_or_else(
+            || pending.action.spell.to_string(),
+            |spell| spell.title.clone(),
+        );
+    lines.push(String::new());
+    lines.push(format!(
+        "REACTION: {} casts {spell_title}.",
+        combat.setup.enemy_name
+    ));
+    let mut choices = Vec::new();
+    if let Some(options) = options.as_ref() {
+        lines.push(format!(
+            "Spell Deflection costs {} Sorcery Points.",
+            options.cost
+        ));
+        if options.has_saving_throw {
+            lines.push("You automatically succeed on your saving throw.".to_owned());
+        } else {
+            lines.push("Without redirection, the spell has no effect on you.".to_owned());
+        }
+        choices.push("Deflect without redirection".to_owned());
+        choices.extend(options.redirect_targets.iter().map(|target| match target {
+            CombatTarget::Player => "Redirect to you".to_owned(),
+            CombatTarget::Enemy => format!("Redirect to {}", combat.setup.enemy_name),
+        }));
+    }
+    if let Some(options) = interruption.as_ref() {
+        let title = app
+            .campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id == options.spell)
+            })
+            .map_or_else(|| options.spell.to_string(), |spell| spell.title.clone());
+        for slot_level in &options.slot_levels {
+            choices.push(format!("Cast {title} at level {slot_level}"));
+        }
+    }
+    choices.push("Allow the spell to resolve".to_owned());
+    let selected = app.engine.state().selected_choice % choices.len();
+    for (index, choice) in choices.iter().enumerate() {
+        lines.push(format!(
+            "{} {choice}",
+            if index == selected { ">" } else { " " }
+        ));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm  [Esc] Allow spell".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn render_pending_combat_reaction(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingEnemyAttack,
+    mut lines: Vec<String>,
+) -> String {
+    lines.push(String::new());
+    lines.push(format!(
+        "REACTION: {} hit ({} vs AC {}).",
+        combat.setup.enemy_name, pending.roll.total, pending.target_ac
+    ));
+    lines.push("Available reactions:".to_owned());
+    lines.extend(
+        app.spellbook_entries()
+            .into_iter()
+            .map(|spell| format!("  {}", spell.title)),
+    );
+    lines.extend([
+        String::new(),
+        "[p] Choose a reaction spell  [Esc] Take the hit".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn append_combat_condition_status(
+    lines: &mut Vec<String>,
+    app: &App,
+    combat: &storyforge_core::CombatState,
+) {
+    if !combat.conditions.is_empty() {
+        lines.push("Conditions:".to_owned());
+        for condition in &combat.conditions {
+            let target = match condition.target {
+                CombatTarget::Player => "You",
+                CombatTarget::Enemy => &combat.setup.enemy_name,
+            };
+            let duration = if app.engine.condition_is_prone(&condition.condition) {
+                "until standing".to_owned()
+            } else {
+                format!("{} rounds", condition.rounds_remaining)
+            };
+            let condition_title = app
+                .campaign
+                .as_ref()
+                .and_then(|campaign| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .conditions
+                        .iter()
+                        .find(|definition| definition.id == condition.condition)
+                })
+                .map_or(condition.condition.as_str(), |definition| {
+                    definition.title.as_str()
+                });
+            lines.push(format!("  {target}: {condition_title} ({duration})"));
+        }
+        lines.push(String::new());
+    }
+    for title in app.engine.state().scene_conditions.values() {
+        lines.push(format!("You: {title} (until the scene changes)"));
+    }
+}
+
+fn append_combat_exhaustion_status(
+    lines: &mut Vec<String>,
+    combat: &storyforge_core::CombatState,
+    player_exhaustion_levels: u8,
+) {
+    if player_exhaustion_levels > 0 {
+        lines.push(format!(
+            "You: exhaustion {player_exhaustion_levels} level(s)"
+        ));
+    }
+    if combat.enemy_exhaustion_levels > 0 {
+        lines.push(format!(
+            "{} exhaustion: {} level(s)",
+            combat.setup.enemy_name, combat.enemy_exhaustion_levels
+        ));
+        lines.push(String::new());
+    }
 }
 
 /// Renders the selectable rows for the active creation stage.
@@ -3136,10 +3774,17 @@ fn render_character_dashboard(
         .join(" ");
     let hp = derived_value(&derived, "core.derived.max_hit_points");
     let ac = derived_value(&derived, "core.derived.armor_class");
-    let statuses = if character.features.is_empty() {
+    let mut status_items = Vec::new();
+    if character.exhaustion_levels > 0 {
+        status_items.push(format!("Exhaustion {}", character.exhaustion_levels));
+    }
+    if !character.features.is_empty() {
+        status_items.push(format!("{} features", character.features.len()));
+    }
+    let statuses = if status_items.is_empty() {
         "None".to_owned()
     } else {
-        format!("{} features", character.features.len())
+        status_items.join(", ")
     };
     let money = character
         .extensions
@@ -3440,6 +4085,14 @@ fn render_sheet_canvas(
     y = render_identity_subpanel(canvas, y, &context);
     y = render_equipment_subpanel(canvas, y, &context);
     y = render_abilities_subpanel(canvas, y, &context);
+    if sheet.sections.iter().any(|section| {
+        section
+            .fields
+            .iter()
+            .any(|field| field.kind == SheetFieldKind::Languages)
+    }) {
+        y = render_field_subpanel(canvas, y, "Languages", SheetPanel::Languages, &context);
+    }
     y = render_spell_slots_subpanel(canvas, y, &context);
     y = render_field_subpanel(canvas, y, "Traits & Features", SheetPanel::Traits, &context);
     y = render_field_subpanel(canvas, y, "Background", SheetPanel::Background, &context);
@@ -3830,11 +4483,15 @@ fn render_field_subpanel(
 enum SheetPanel {
     Equipment,
     Traits,
+    Languages,
     Background,
     SchoolLife,
 }
 
 fn field_belongs_to_panel(field: &SheetFieldDefinition, panel: SheetPanel) -> bool {
+    if field.kind == SheetFieldKind::Languages {
+        return matches!(panel, SheetPanel::Languages);
+    }
     if matches!(
         field.kind,
         SheetFieldKind::Abilities | SheetFieldKind::SavingThrows | SheetFieldKind::Skills
@@ -3851,6 +4508,7 @@ fn field_belongs_to_panel(field: &SheetFieldDefinition, panel: SheetPanel) -> bo
             matches!(field.kind, SheetFieldKind::Wand | SheetFieldKind::Inventory)
         }
         SheetPanel::Traits => field.kind == SheetFieldKind::Features,
+        SheetPanel::Languages => field.kind == SheetFieldKind::Languages,
         SheetPanel::Background => {
             field.source.ends_with("background") || field.id.as_str().ends_with("background")
         }
@@ -3921,6 +4579,25 @@ fn dynamic_field_lines(
                     if checked { "x" } else { " " },
                     skill.title
                 ));
+            }
+        }
+        SheetFieldKind::Languages => {
+            lines.push(format!("{}:", field.label));
+            let languages = character
+                .proficiencies
+                .get(&ProficiencyDomain::Language)
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            if languages.is_empty() {
+                lines.push("  None recorded.".to_owned());
+            } else {
+                lines.extend(languages.into_iter().map(|language| {
+                    format!(
+                        "  - {}",
+                        proficiency_title(ProficiencyDomain::Language, language, catalog)
+                    )
+                }));
             }
         }
         SheetFieldKind::Resource => {
@@ -4158,6 +4835,31 @@ fn content_title(
         .unwrap_or_else(|| id.to_string())
 }
 
+fn proficiency_title(
+    domain: ProficiencyDomain,
+    id: &storyforge_core::ContentId,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> String {
+    let grants_proficiency = |effects: &[storyforge_core::AtomicEffect]| {
+        effects.iter().any(|effect| {
+            matches!(effect, storyforge_core::AtomicEffect::GrantProficiency { domain: effect_domain, id: effect_id } if *effect_domain == domain && effect_id == id)
+        })
+    };
+    catalog
+        .features
+        .iter()
+        .find(|feature| grants_proficiency(&feature.effects))
+        .map(|feature| feature.title.clone())
+        .or_else(|| {
+            catalog
+                .options
+                .iter()
+                .find(|option| grants_proficiency(&option.effects))
+                .map(|option| option.title.clone())
+        })
+        .unwrap_or_else(|| id.to_string())
+}
+
 fn format_rule_value(value: &storyforge_core::RuleValue) -> String {
     match value {
         storyforge_core::RuleValue::Text(value) => value.clone(),
@@ -4190,7 +4892,16 @@ fn render_quest_panel(frame: &mut Frame, area: Rect, app: &App) {
         );
         lines.join("\n")
     } else {
-        "\n- Attend orientation\n- Meet your mentor\n- Explore the grounds".to_owned()
+        let mut titles = app
+            .tracked_quests()
+            .filter(|(_, progress)| progress.state == QuestState::Active)
+            .map(|(quest, _)| format!("- {}", quest.title))
+            .peekable();
+        if titles.peek().is_none() {
+            "No active quests".to_owned()
+        } else {
+            titles.collect::<Vec<_>>().join("\n")
+        }
     };
     render_pane(
         frame,
@@ -4210,13 +4921,16 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
     let text = if app.screen == Screen::Creation {
         app.creation_log.join("\n")
     } else if app.screen == Screen::Story {
+        let condition_definitions = app.campaign.as_ref().map_or(&[][..], |campaign| {
+            campaign.ruleset.catalog.conditions.as_slice()
+        });
         let lines = app
             .engine
             .state()
             .event_log
             .iter()
             .rev()
-            .map(game_event_line)
+            .map(|event| game_event_line(event, condition_definitions))
             .filter(|line| !line.is_empty())
             .take(8)
             .collect::<Vec<_>>();
@@ -4232,7 +4946,10 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 /// Converts a core event into a short player-facing log entry.
-fn game_event_line(event: &GameEvent) -> String {
+fn game_event_line(
+    event: &GameEvent,
+    condition_definitions: &[storyforge_core::ConditionDefinition],
+) -> String {
     match event {
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::ExperienceAwarded(award) => format!(
@@ -4255,18 +4972,294 @@ fn game_event_line(event: &GameEvent) -> String {
             if *success { "success" } else { "failure" }
         ),
         GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
+        GameEvent::TargetedSpellCast(cast) => {
+            spell_held_object_knockback_event_line(&cast.applications)
+                .or_else(|| spell_condition_event_line(&cast.applications, condition_definitions))
+                .unwrap_or_default()
+        }
+        GameEvent::CombatHostileSpellCast(cast) => cast
+            .applications
+            .iter()
+            .find_map(|application| match application {
+                SpellEffectApplication::SpellAttackWardPrevented {
+                    spell_level,
+                    proficiency_bonus,
+                    ..
+                } => Some((*spell_level, *proficiency_bonus)),
+                _ => None,
+            })
+            .map_or_else(
+                || {
+                    cast.casting_save
+                        .as_ref()
+                        .filter(|save| !save.success)
+                        .map_or_else(
+                            || format!("Opponent cast {}", cast.action.spell),
+                            |save| {
+                                format!(
+                                    "Opponent failed the {} save to cast a verbal spell; spell wasted",
+                                    ability_title(save.ability)
+                                )
+                            },
+                        )
+                },
+                |(spell_level, proficiency_bonus)| {
+                    format!(
+                        "Spell ward stopped opponent's {} (level {}; threshold {})",
+                        cast.action.spell,
+                        spell_level,
+                        proficiency_bonus / 2
+                    )
+                },
+            ),
+        GameEvent::CombatHostileSpellDeflected(deflection) => {
+            format!("Deflected {}", deflection.action.spell)
+        }
+        GameEvent::Item(item) => {
+            if let storyforge_core::ItemEvent::ItemUsed(resolution) = item.as_ref() {
+                let gain = resolution.current_hp - resolution.previous_hp.max(0);
+                format!("Drank {} (+{gain} HP)", resolution.title)
+            } else {
+                String::new()
+            }
+        }
+        _ => combat_event_line(event),
+    }
+}
+
+fn spell_condition_event_line(
+    applications: &[SpellEffectApplication],
+    condition_definitions: &[storyforge_core::ConditionDefinition],
+) -> Option<String> {
+    for application in applications {
+        match application {
+            SpellEffectApplication::ConditionsChanged {
+                target,
+                condition,
+                previous,
+                current,
+                temporary_exhaustion,
+                ..
+            } => {
+                let Some(active) = current
+                    .iter()
+                    .find(|active| active.target == *target && active.condition == *condition)
+                else {
+                    continue;
+                };
+                let previous_rounds = previous
+                    .iter()
+                    .find(|active| active.target == *target && active.condition == *condition)
+                    .map(|active| active.rounds_remaining);
+                if active.rounds_remaining == 0 || previous_rounds == Some(active.rounds_remaining)
+                {
+                    continue;
+                }
+                let title = condition_definitions
+                    .iter()
+                    .find(|definition| definition.id == *condition)
+                    .map_or(condition.as_str(), |definition| definition.title.as_str());
+                let target = match target {
+                    CombatTarget::Player => "You",
+                    CombatTarget::Enemy => "Opponent",
+                };
+                let unit = if active.rounds_remaining == 1 {
+                    "round"
+                } else {
+                    "rounds"
+                };
+                let exhaustion = temporary_exhaustion
+                    .as_ref()
+                    .map_or_else(String::new, |temporary| {
+                        format!("; exhaustion at least {}", temporary.imposed_levels)
+                    });
+                return Some(format!(
+                    "{target} gained {title} ({} {unit}{exhaustion})",
+                    active.rounds_remaining,
+                ));
+            }
+            SpellEffectApplication::RangedSpellAttack { on_hit, .. }
+            | SpellEffectApplication::SavingThrow {
+                effects: on_hit, ..
+            }
+            | SpellEffectApplication::SavingThrowAutomaticallySucceeded {
+                effects: on_hit, ..
+            } => {
+                if let Some(line) = spell_condition_event_line(on_hit, condition_definitions) {
+                    return Some(line);
+                }
+            }
+            SpellEffectApplication::Area { targets, .. } => {
+                for target in targets {
+                    if let Some(line) =
+                        spell_condition_event_line(&target.effects, condition_definitions)
+                    {
+                        return Some(line);
+                    }
+                }
+            }
+            SpellEffectApplication::HitPointBudgetArea { targets, .. } => {
+                for target in targets {
+                    if let Some(application) = target.condition_application.as_deref()
+                        && let Some(line) = spell_condition_event_line(
+                            std::slice::from_ref(application),
+                            condition_definitions,
+                        )
+                    {
+                        return Some(line);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn spell_held_object_knockback_event_line(
+    applications: &[SpellEffectApplication],
+) -> Option<String> {
+    for application in applications {
+        match application {
+            SpellEffectApplication::ContestedKnockbackResolved {
+                caster_check,
+                target_check,
+                success,
+                pushed_feet,
+                ..
+            } => {
+                return Some(if *success {
+                    format!(
+                        "Depulso pushed the opponent {pushed_feet} ft ({} vs. {}).",
+                        caster_check.total, target_check.total
+                    )
+                } else {
+                    format!(
+                        "Depulso failed; the opponent stayed in place ({} vs. {}).",
+                        caster_check.total, target_check.total
+                    )
+                });
+            }
+            SpellEffectApplication::HeldObjectKnockbackResolved {
+                object,
+                caster_check,
+                holder_check,
+                success,
+                distance_feet,
+                ..
+            } => {
+                return Some(if *success {
+                    format!(
+                        "Depulso threw {} {distance_feet} ft away ({} vs. {}).",
+                        object.title, caster_check.total, holder_check.total
+                    )
+                } else {
+                    format!(
+                        "Depulso failed; {} remained held ({} vs. {}).",
+                        object.title, caster_check.total, holder_check.total
+                    )
+                });
+            }
+            SpellEffectApplication::RangedSpellAttack { on_hit, .. }
+            | SpellEffectApplication::SavingThrow {
+                effects: on_hit, ..
+            }
+            | SpellEffectApplication::SavingThrowAutomaticallySucceeded {
+                effects: on_hit, ..
+            } => {
+                if let Some(line) = spell_held_object_knockback_event_line(on_hit) {
+                    return Some(line);
+                }
+            }
+            SpellEffectApplication::Area { targets, .. } => {
+                for target in targets {
+                    if let Some(line) = spell_held_object_knockback_event_line(&target.effects) {
+                        return Some(line);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn combat_action_event_label(action: CombatAction) -> &'static str {
+    match action {
+        CombatAction::Grapple => "Attempted grapple",
+        CombatAction::Disarm { .. } => "Attempted disarm",
+        CombatAction::UnarmedStrike => "Attempted unarmed strike",
+        CombatAction::UseCharmAction => "Used charm feature",
+        CombatAction::WeaponStrike => "Attempted weapon strike",
+        CombatAction::CastCantrip => "Cast cantrip",
+        CombatAction::CastLeveledSpell => "Cast leveled spell",
+        CombatAction::UseItem => "Used healing item",
+        CombatAction::AttemptEscape => "Attempted escape",
+        CombatAction::AttemptStabilization => "Attempted Medicine stabilization",
+        CombatAction::UseSustainedSpell => "Used sustained spell",
+        CombatAction::MaintainDedication => "Maintained dedication",
+        CombatAction::ReleaseConcentration => "Released concentration/dedication",
+        CombatAction::MoveCloser => "Moved closer",
+        CombatAction::MoveAway => "Moved away",
+        CombatAction::StandUp => "Stood up",
+        CombatAction::RemoveActionRemovableCondition { .. } => "Removed a condition",
+    }
+}
+
+fn dedication_event_label(prefix: &str, spells: &[storyforge_core::ContentId]) -> String {
+    let spells = spells
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{prefix}: {spells}")
+}
+
+fn combat_movement_event_line(
+    actor: CombatActor,
+    previous_distance_feet: u16,
+    current_distance_feet: u16,
+    movement_spent_feet: Option<u16>,
+) -> String {
+    if previous_distance_feet == current_distance_feet
+        && let Some(spent) = movement_spent_feet.filter(|spent| *spent > 0)
+    {
+        return format!(
+            "{} spent {spent} ft dancing in place.",
+            if actor == CombatActor::Player {
+                "You"
+            } else {
+                "Opponent"
+            },
+        );
+    }
+    format!(
+        "{} moved. Separation: {previous_distance_feet} → {current_distance_feet} ft.",
+        if actor == CombatActor::Player {
+            "You"
+        } else {
+            "Opponent"
+        },
+    )
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "the combat log keeps all replayable combat events in one readable mapping"
+)]
+fn combat_event_line(event: &GameEvent) -> String {
+    match event {
         GameEvent::CombatStarted { combat } => {
             format!(
                 "Duel started: {} ({} HP)",
                 combat.setup.enemy_name, combat.enemy_hp
             )
         }
-        GameEvent::CombatActionDeclared { action } => match action {
-            CombatAction::CastCantrip => "Cast cantrip".to_owned(),
-            CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
-            CombatAction::UseItem => "Used healing item".to_owned(),
-            CombatAction::AttemptEscape => "Attempted escape".to_owned(),
-        },
+        GameEvent::CombatActionDeclared { action } => combat_action_event_label(*action).to_owned(),
+        GameEvent::DedicationMaintained { spells } => {
+            dedication_event_label("Maintained dedication", spells)
+        }
+        GameEvent::DedicationEnded { spells } => dedication_event_label("Dedication ended", spells),
         GameEvent::CombatAttackResolved {
             attacker,
             total,
@@ -4282,10 +5275,45 @@ fn game_event_line(event: &GameEvent) -> String {
             target_ac,
             if *hit { "hit" } else { "miss" }
         ),
+        GameEvent::CombatReactionOffered { pending } => combat_reaction_event_line(pending),
+        GameEvent::CombatHostileSpellCast(cast) => cast
+            .casting_save
+            .as_ref()
+            .filter(|save| !save.success)
+            .map_or_else(
+                || format!("Opponent cast {}", cast.action.spell),
+                |save| {
+                    format!(
+                        "Opponent failed the {} save to cast a verbal spell; spell wasted",
+                        ability_title(save.ability)
+                    )
+                },
+            ),
+        GameEvent::CombatHostileSpellDeflected(deflection) => format!(
+            "Deflected {}{}",
+            deflection.action.spell,
+            deflection.redirect_target.map_or_else(
+                || " without redirection".to_owned(),
+                |target| format!(" toward {target:?}"),
+            )
+        ),
+        GameEvent::CombatReactionDeclined => "Reaction declined".to_owned(),
+        GameEvent::CombatMoved {
+            actor,
+            previous_distance_feet,
+            current_distance_feet,
+            movement_spent_feet,
+        } => combat_movement_event_line(
+            *actor,
+            *previous_distance_feet,
+            *current_distance_feet,
+            *movement_spent_feet,
+        ),
         GameEvent::CombatDamageApplied {
             target,
             amount,
             remaining_hp,
+            ..
         } => format!(
             "{} took {} damage ({} HP left)",
             match target {
@@ -4298,20 +5326,76 @@ fn game_event_line(event: &GameEvent) -> String {
         GameEvent::CombatItemConsumed => "Healing item consumed".to_owned(),
         GameEvent::CombatSpellSlotSpent { level } => format!("Level {level} slot spent"),
         GameEvent::CombatPlayerHealed { hp } => format!("Player healed to {hp} HP"),
-        GameEvent::Item(item) => {
-            if let storyforge_core::ItemEvent::ItemUsed(resolution) = item.as_ref() {
-                let gain = resolution.current_hp - resolution.previous_hp.max(0);
-                format!("Drank {} (+{gain} HP)", resolution.title)
-            } else {
-                String::new()
-            }
-        }
+        GameEvent::MagicalAdrenalineUsed { .. } => magical_adrenaline_event_line(event),
         GameEvent::CombatEscapeResolved { total, dc, success } => format!(
             "Escape {} vs DC {} ({})",
             total,
             dc,
             if *success { "success" } else { "failure" }
         ),
+        GameEvent::CombatGrappleResolved {
+            player_total,
+            opponent_total,
+            success,
+            ..
+        } => format!(
+            "Grapple contest {player_total} vs {opponent_total} ({})",
+            if *success { "success" } else { "failure" }
+        ),
+        GameEvent::CombatDisarmResolved {
+            object,
+            player_total,
+            opponent_total,
+            success,
+            ..
+        } => format!(
+            "Disarm {} vs {}: {} ({})",
+            player_total,
+            opponent_total,
+            object.title,
+            if *success { "dropped" } else { "kept" }
+        ),
+        GameEvent::GrappleEscapeContestResolved {
+            opponent_check,
+            player_check,
+            success,
+            ..
+        } => format!(
+            "Grapple escape {} vs {} ({})",
+            opponent_check.total,
+            player_check.total,
+            if *success { "success" } else { "failure" }
+        ),
+        GameEvent::SustainedSpellActionResolved {
+            save, dc, success, ..
+        } => format!(
+            "Sustained spell save {} vs DC {dc} ({})",
+            save.total,
+            if *success {
+                "half damage"
+            } else {
+                "full damage"
+            }
+        ),
+        GameEvent::CombatConditionEscapeResolved {
+            check, dc, success, ..
+        } => format!(
+            "Opponent escape check {} vs DC {dc} ({})",
+            check.total,
+            if *success {
+                "broke free"
+            } else {
+                "still restrained"
+            }
+        ),
+        GameEvent::CombatConditionRemovedByAction {
+            target,
+            condition_title,
+            ..
+        } => match target {
+            CombatTarget::Enemy => format!("Opponent spent its action to remove {condition_title}"),
+            CombatTarget::Player => format!("You spent your action to remove {condition_title}"),
+        },
         GameEvent::CombatEnded { outcome, .. } => format!(
             "Duel ended: {}",
             match outcome {
@@ -4322,6 +5406,34 @@ fn game_event_line(event: &GameEvent) -> String {
         ),
         _ => String::new(),
     }
+}
+
+fn combat_reaction_event_line(pending: &storyforge_core::PendingEnemyAttack) -> String {
+    format!(
+        "Incoming hit paused: {} vs AC {}. Reaction available.",
+        pending.roll.total, pending.target_ac
+    )
+}
+
+fn magical_adrenaline_event_line(event: &GameEvent) -> String {
+    let GameEvent::MagicalAdrenalineUsed {
+        previous_hp,
+        current_hp,
+        roll,
+        current_hit_dice,
+        current_uses,
+        ..
+    } = event
+    else {
+        return String::new();
+    };
+    format!(
+        "Magical Adrenaline healed {} HP ({}, {} Hit Dice and {} uses remain)",
+        current_hp.saturating_sub(*previous_hp),
+        roll.summary(),
+        current_hit_dice.current,
+        current_uses.current
+    )
 }
 
 /// Renders one compact tab based on the current selection.
@@ -4349,6 +5461,34 @@ fn render_pane(
     focused: bool,
     scroll_offset: u16,
 ) {
+    render_pane_with_selected_line(
+        frame,
+        area,
+        title,
+        content,
+        PaneRenderOptions {
+            theme,
+            focused,
+            scroll_offset,
+            selected_line: None,
+        },
+    );
+}
+
+/// Renders a pane while keeping a selected logical line inside the viewport.
+fn render_pane_with_selected_line(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    content: impl Into<Text<'static>>,
+    options: PaneRenderOptions,
+) {
+    let PaneRenderOptions {
+        theme,
+        focused,
+        scroll_offset,
+        selected_line,
+    } = options;
     // Use the full palette when this panel is focused. Dim every color when it
     // is not, so the focused panel stands out.
     let theme = if focused { theme } else { theme.dim() };
@@ -4365,7 +5505,11 @@ fn render_pane(
     let inner_height = area.height.saturating_sub(2);
     let content_lines = wrapped_line_count(&text, inner_width);
     let max_scroll = content_lines.saturating_sub(inner_height);
-    let scroll = scroll_offset.min(max_scroll);
+    let mut scroll = scroll_offset.min(max_scroll);
+    if let Some(selected_line) = selected_line {
+        let selected_row = wrapped_line_offset(&text, selected_line, inner_width);
+        scroll = keep_selected_line_visible(scroll, selected_row, inner_height, max_scroll);
+    }
 
     let paragraph = Paragraph::new(text)
         .style(Style::default().fg(theme.text).bg(theme.background))
@@ -4383,13 +5527,21 @@ fn render_pane(
     );
 }
 
+#[derive(Clone, Copy)]
+struct PaneRenderOptions {
+    theme: Theme,
+    focused: bool,
+    scroll_offset: u16,
+    selected_line: Option<usize>,
+}
+
 /// Counts how many lines `text` occupies after wrapping to `width`.
 ///
 /// Styled spans are flattened to their plain text before wrapping so the count
 /// matches the wrapped rendering as closely as possible. Each explicit newline
 /// starts a new line, and long lines are further wrapped using `textwrap`.
 fn wrapped_line_count(text: &Text, width: u16) -> u16 {
-    let width = width as usize;
+    let width = usize::from(width);
     if width == 0 {
         return 0;
     }
@@ -4397,34 +5549,361 @@ fn wrapped_line_count(text: &Text, width: u16) -> u16 {
     let count = text
         .lines
         .iter()
-        .map(|line| {
-            let line_text: String = line
-                .spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect();
-            textwrap::wrap(&line_text, width).len().max(1)
-        })
+        .map(|line| wrapped_line_count_at_width(line, width))
         .sum::<usize>();
 
     u16::try_from(count).unwrap_or(u16::MAX)
+}
+
+/// Counts the wrapped rows in one logical line using the pane's text width.
+fn wrapped_line_count_at_width(line: &Line, width: usize) -> usize {
+    let line_text: String = line
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
+    textwrap::wrap(&line_text, width).len().max(1)
+}
+
+/// Returns the wrapped row at which a logical text line begins.
+fn wrapped_line_offset(text: &Text, line_index: usize, width: u16) -> u16 {
+    let width = usize::from(width);
+    if width == 0 {
+        return 0;
+    }
+    let offset = text
+        .lines
+        .iter()
+        .take(line_index)
+        .map(|line| wrapped_line_count_at_width(line, width))
+        .sum::<usize>();
+    u16::try_from(offset).unwrap_or(u16::MAX)
+}
+
+/// Adjusts the viewport only when its selected row would be clipped.
+fn keep_selected_line_visible(
+    current_scroll: u16,
+    selected_row: u16,
+    viewport_height: u16,
+    max_scroll: u16,
+) -> u16 {
+    if viewport_height == 0 {
+        return current_scroll.min(max_scroll);
+    }
+    let visible_end = current_scroll.saturating_add(viewport_height);
+    let adjusted = if selected_row < current_scroll {
+        selected_row
+    } else if selected_row >= visible_end {
+        selected_row
+            .saturating_add(1)
+            .saturating_sub(viewport_height)
+    } else {
+        current_scroll
+    };
+    adjusted.min(max_scroll)
 }
 
 #[cfg(test)]
 mod tests {
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, layout::Rect};
     use storyforge_core::{
-        CharacterAggregate, CharacterSheetDefinition, ContentId, CreationStage, EquipmentSlot,
-        GameState, Inventory, InventoryItemRules, InventoryRules, ItemDefinition, ItemKind,
-        ItemQuality, RuleFormula, RulesetCatalog,
+        Ability, CharacterAggregate, CharacterSheetDefinition, CombatActor, CombatCondition,
+        CombatTarget, ConditionDefinition, ContentId, CreationStage, DiceGroup, DiceRoll,
+        DiceRollRequest, DuelHostileSpellAction, EquipmentSlot, GameEvent, GameState,
+        HostileSpellCast, HostileSpellcastingSave, Inventory, InventoryItemRules, InventoryRules,
+        ItemDefinition, ItemKind, ItemQuality, RollMode, RolledDie, RuleFormula, RulesetCatalog,
+        SpellEffectApplication,
     };
 
     use super::{
-        SHEET_CANVAS_HEIGHT, armor_class_badge, creation_option_status, inventory_lines,
-        render_crafting_actions, render_crafting_preview, render_sheet_canvas,
+        DerivedCharacter, SHEET_CANVAS_HEIGHT, armor_class_badge, combat_event_line,
+        combat_player_role_label, creation_option_status, footer_spell_slots, game_event_line,
+        inventory_lines, keep_selected_line_visible, render_crafting_actions,
+        render_crafting_preview, render_sheet_canvas, selected_action_line,
+        spell_condition_event_line,
     };
     use crate::app::{App, Screen};
     use crate::theme::Theme;
+
+    #[test]
+    fn selected_action_remains_visible_when_panel_content_overflows() {
+        assert_eq!(keep_selected_line_visible(0, 7, 4, 8), 4);
+        assert_eq!(keep_selected_line_visible(4, 7, 4, 8), 4);
+        assert_eq!(keep_selected_line_visible(4, 1, 4, 8), 1);
+        assert_eq!(keep_selected_line_visible(4, 5, 4, 8), 4);
+    }
+
+    #[test]
+    fn combat_role_label_uses_the_ruleset_class_title() {
+        let fighter_id = ContentId::new("test.class.fighter").unwrap();
+        let mut character = CharacterAggregate::new(
+            ContentId::new("test.ruleset").unwrap(),
+            "test-fingerprint".to_owned(),
+        );
+        character.classes.push(storyforge_core::ClassLevel {
+            class_id: fighter_id.clone(),
+            level: 5,
+            hit_die: 10,
+        });
+        let mut catalog = RulesetCatalog::default();
+        catalog.classes.push(storyforge_core::ClassDefinition {
+            id: fighter_id,
+            title: "Fighter".to_owned(),
+            hit_die: 10,
+            hit_point_ability: None,
+            prerequisites: Vec::new(),
+            multiclass_prerequisites: Vec::new(),
+        });
+
+        assert_eq!(
+            combat_player_role_label(Some(&character), Some(&catalog)),
+            "PLAYER // FIGHTER"
+        );
+        assert_eq!(combat_player_role_label(None, None), "PLAYER // CASTER");
+        character.classes.push(storyforge_core::ClassLevel {
+            class_id: ContentId::new("test.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        assert_eq!(
+            combat_player_role_label(Some(&character), Some(&catalog)),
+            "PLAYER // MULTICLASS"
+        );
+    }
+
+    #[test]
+    fn selected_creation_option_is_kept_visible_when_the_list_overflows() {
+        let app = App {
+            screen: Screen::Creation,
+            ..App::default()
+        };
+        let content = (1..=26)
+            .map(|option| {
+                if option == 26 {
+                    format!("> {option}. Episkey")
+                } else {
+                    format!("  {option}. Spell")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let selected_line = selected_action_line(&app, &content, true).unwrap();
+        assert_eq!(selected_line, 25);
+
+        let viewport_height = 9;
+        let max_scroll = u16::try_from(content.lines().count() - viewport_height).unwrap();
+        let scroll = keep_selected_line_visible(
+            0,
+            u16::try_from(selected_line).unwrap(),
+            u16::try_from(viewport_height).unwrap(),
+            max_scroll,
+        );
+
+        assert_eq!(scroll, 17);
+        assert_eq!(selected_action_line(&app, &content, false), None);
+    }
+
+    #[test]
+    fn spell_condition_log_uses_ruleset_title_and_round_duration() {
+        let condition_id = ContentId::new("ww.condition.slug-vomiting").unwrap();
+        let definitions = [ConditionDefinition {
+            id: condition_id.clone(),
+            title: "Slug-vomiting".to_owned(),
+            description: String::new(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: Vec::new(),
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            action_escape_ability: None,
+            stabilization_check: None,
+        }];
+        let current = vec![CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: condition_id.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            rounds_remaining: 1,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        }];
+        let applications = [SpellEffectApplication::ConditionsChanged {
+            target: CombatTarget::Enemy,
+            condition: condition_id,
+            source_spell: None,
+            source_spell_level: None,
+            previous: Vec::new(),
+            current,
+            temporary_exhaustion: None,
+        }];
+
+        assert_eq!(
+            spell_condition_event_line(&applications, &definitions).as_deref(),
+            Some("Opponent gained Slug-vomiting (1 round)")
+        );
+    }
+
+    #[test]
+    fn combat_log_describes_movement_spent_dancing_in_place() {
+        let line = combat_event_line(&GameEvent::CombatMoved {
+            actor: CombatActor::Enemy,
+            previous_distance_feet: 60,
+            current_distance_feet: 60,
+            movement_spent_feet: Some(30),
+        });
+
+        assert_eq!(line, "Opponent spent 30 ft dancing in place.");
+    }
+
+    #[test]
+    fn combat_log_describes_a_spell_attack_stopped_by_a_ward() {
+        let line = game_event_line(
+            &GameEvent::CombatHostileSpellCast(Box::new(HostileSpellCast {
+                action: DuelHostileSpellAction {
+                    spell: ContentId::new("ww.spell.expelliarmus").unwrap(),
+                    cast_level: 1,
+                    caster_level: 3,
+                    save_dc: 12,
+                    spell_attack_bonus: Some(4),
+                    spellcasting_ability_modifier: Some(2),
+                    directly_targeted: vec![CombatTarget::Player],
+                    area_targets: Vec::new(),
+                },
+                casting_save: None,
+                applications: vec![SpellEffectApplication::SpellAttackWardPrevented {
+                    target: CombatTarget::Player,
+                    condition: ContentId::new("ww.condition.protego").unwrap(),
+                    spell_level: 1,
+                    proficiency_bonus: 2,
+                }],
+            })),
+            &[],
+        );
+
+        assert_eq!(
+            line,
+            "Spell ward stopped opponent's ww.spell.expelliarmus (level 1; threshold 1)"
+        );
+    }
+
+    #[test]
+    fn combat_log_reports_a_cantis_spellcasting_failure() {
+        let line = game_event_line(
+            &GameEvent::CombatHostileSpellCast(Box::new(HostileSpellCast {
+                action: DuelHostileSpellAction {
+                    spell: ContentId::new("ww.spell.expelliarmus").unwrap(),
+                    cast_level: 1,
+                    caster_level: 3,
+                    save_dc: 12,
+                    spell_attack_bonus: Some(4),
+                    spellcasting_ability_modifier: Some(2),
+                    directly_targeted: vec![CombatTarget::Player],
+                    area_targets: Vec::new(),
+                },
+                casting_save: Some(HostileSpellcastingSave {
+                    condition: ContentId::new("ww.condition.cantis").unwrap(),
+                    ability: Ability::Intelligence,
+                    roll: DiceRoll {
+                        request: DiceRollRequest {
+                            label: "Cantis Intelligence save".to_owned(),
+                            dice: vec![DiceGroup {
+                                count: 1,
+                                sides: 20,
+                            }],
+                            modifier: 0,
+                            mode: RollMode::Normal,
+                            drop_lowest: 0,
+                            drop_highest: 0,
+                            d20_floor: None,
+                        },
+                        dice: vec![RolledDie {
+                            sides: 20,
+                            value: 3,
+                            kept: true,
+                        }],
+                        total: 3,
+                    },
+                    dc: 14,
+                    penalty_condition: None,
+                    penalty_roll: None,
+                    success: false,
+                }),
+                applications: Vec::new(),
+            })),
+            &[],
+        );
+
+        assert_eq!(
+            line,
+            "Opponent failed the INT save to cast a verbal spell; spell wasted"
+        );
+    }
+
+    #[test]
+    fn combat_log_describes_action_removing_a_condition() {
+        let line = combat_event_line(&GameEvent::CombatConditionRemovedByAction {
+            target: CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.obscuro").unwrap(),
+            condition_title: "Obscuro Blindfold".to_owned(),
+            previous_conditions: Vec::new(),
+            remaining_conditions: Vec::new(),
+        });
+
+        assert_eq!(
+            line,
+            "Opponent spent its action to remove Obscuro Blindfold"
+        );
+
+        let player_line = combat_event_line(&GameEvent::CombatConditionRemovedByAction {
+            target: CombatTarget::Player,
+            condition: ContentId::new("ww.condition.obscuro").unwrap(),
+            condition_title: "Obscuro Blindfold".to_owned(),
+            previous_conditions: Vec::new(),
+            remaining_conditions: Vec::new(),
+        });
+        assert_eq!(
+            player_line,
+            "You spent your action to remove Obscuro Blindfold"
+        );
+    }
+
+    #[test]
+    fn footer_spell_slots_use_ruleset_derived_remaining_values() {
+        let mut derived = DerivedCharacter::default();
+        derived.spell_slots.insert(
+            1,
+            storyforge_core::CharacterResource {
+                current: 0,
+                maximum: 2,
+            },
+        );
+        derived.spell_slots.insert(
+            2,
+            storyforge_core::CharacterResource {
+                current: 0,
+                maximum: 1,
+            },
+        );
+
+        assert_eq!(
+            footer_spell_slots(Some(&derived), None),
+            vec![(1, 0, 2), (2, 0, 1)]
+        );
+    }
 
     #[test]
     fn selected_trait_exposes_its_selection_order() {
@@ -4587,6 +6066,7 @@ mod tests {
                     modifiers: std::collections::BTreeMap::new(),
                     use_effects: std::collections::BTreeMap::new(),
                     inventory: None,
+                    weapon_profile: None,
                 },
                 ItemDefinition {
                     id: quill.clone(),
@@ -4597,6 +6077,7 @@ mod tests {
                     modifiers: std::collections::BTreeMap::new(),
                     use_effects: std::collections::BTreeMap::new(),
                     inventory: None,
+                    weapon_profile: None,
                 },
             ],
             ..RulesetCatalog::default()
@@ -4633,6 +6114,7 @@ mod tests {
                 modifiers,
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(profile.clone()),
+                weapon_profile: None,
             }],
             ..RulesetCatalog::default()
         };
@@ -4679,5 +6161,42 @@ mod tests {
             .collect::<String>();
 
         assert!(rendered.contains("14"));
+    }
+
+    #[test]
+    fn configured_languages_field_shows_typed_language_proficiencies() {
+        let ruleset_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let ruleset = storyforge_content::load_ruleset(&ruleset_path)
+            .expect("the Academy W&W ruleset should load");
+        let mut character =
+            CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+        let feat = ruleset
+            .catalog
+            .options
+            .iter()
+            .find(|option| option.id.as_str() == "ww.feat.parseltongue")
+            .expect("the House feat choice should define Parseltongue");
+        storyforge_core::apply_option(&mut character, feat, &ruleset.catalog)
+            .expect("the feat should grant its typed proficiency");
+        let state = GameState::new(ContentId::new("test.scene.start").unwrap());
+        let mut canvas = Buffer::empty(Rect::new(0, 0, 80, SHEET_CANVAS_HEIGHT));
+        render_sheet_canvas(
+            &mut canvas,
+            80,
+            &character,
+            &ruleset.sheet,
+            &ruleset.catalog,
+            &state,
+            Theme::default(),
+        );
+        let rendered = canvas
+            .content
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect::<String>();
+
+        assert!(rendered.contains("Languages"));
+        assert!(rendered.contains("Parseltongue"));
     }
 }

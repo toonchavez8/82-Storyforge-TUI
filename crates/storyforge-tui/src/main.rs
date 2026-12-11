@@ -318,7 +318,7 @@ fn run_headless(pack: &Path, route: HeadlessRoute, seed: u64) -> Result<()> {
         HeadlessRoute::Victory | HeadlessRoute::Defeat => CombatAction::CastCantrip,
         HeadlessRoute::Escape => CombatAction::AttemptEscape,
     };
-    let events = engine.dispatch(GameCommand::CombatAction { action });
+    let events = finish_headless_route_action(&mut engine, route, action);
     let outcome = events.iter().find_map(|event| match event {
         GameEvent::CombatEnded { outcome, .. } => Some(*outcome),
         _ => None,
@@ -340,6 +340,30 @@ fn run_headless(pack: &Path, route: HeadlessRoute, seed: u64) -> Result<()> {
         engine.state().rng_counter
     );
     Ok(())
+}
+
+fn finish_headless_route_action(
+    engine: &mut GameEngine,
+    route: HeadlessRoute,
+    action: CombatAction,
+) -> Vec<GameEvent> {
+    let first_events = engine.dispatch(GameCommand::CombatAction { action });
+    if matches!(route, HeadlessRoute::Victory)
+        && !first_events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatEnded { .. }))
+        && engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.enemy_hp == 0)
+    {
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        })
+    } else {
+        first_events
+    }
 }
 
 /// Finds one authored choice for the headless route fixture.

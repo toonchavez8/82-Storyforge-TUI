@@ -102,6 +102,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             dice: vec![RolledDie {
                 sides: 6,

@@ -1,5 +1,11 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
+Current content versions: Academy 0.1.125, embedded W&W 1.4-storyforge.137,
+standalone W&W 1.4-storyforge.131, and D&D 2014/2024 SRD 0.1.4. Save schema
+11 remains current. The later
+version numbers in completed checklist entries are historical milestone values;
+the unchecked feat, class/school, and spell-data work below remains open.
+
 ## Flow platform
 
 - [x] Add ordered ruleset-configured creation steps.
@@ -18,6 +24,12 @@
   Each step also requires its selected Casting Style and an already-selected
   Wand. Level-one spell choices stay in character creation because the W&W
   class tables define starting known-spell counts.
+- [x] Manually complete a W&W level-one character at 80x24 in an isolated
+  Academy copy. The path reached Review only after Wand, required choices, four
+  cantrips, and three known spells. After relaunch, the configured sheet showed
+  the completed identity and equipment, and the spellbook retained all seven
+  spell choices with the profile's spells-known policy. The production pack and
+  save were untouched; schema 11 remains current.
 - [x] Add typed prose, callout, and table detail blocks.
 - [x] Validate detail-table shape and option references.
 - [x] Add class-filtered wizarding skill options.
@@ -30,6 +42,30 @@
 - [x] Review Blood against the supplied Wands & Wizards rulebook. It defines
   no separate Blood mechanic, so Blood remains a descriptive `Heritage` choice
   without invented ability bonuses or features.
+- [x] Add the page-54 Parseltongue Innate Feat to the House feat choice in both
+  W&W packs. Selecting it records `ww.language.parseltongue` through a typed
+  Language proficiency. Both packs configure the generic `Languages` sheet
+  field, which displays the resolved language name; the configured Features
+  field retains the full description. Focused content and renderer tests pass.
+  Academy `.114` to `.115` exact-fingerprint migration and standalone `.108` to
+  `.109` patch compatibility preserve saves; schema 11 remains unchanged.
+- [x] Add the page-54 Veela Charm Innate Feat to both W&W packs and require one
+  untrained Charisma skill when the feat is selected during Academy creation.
+  The choice grants a typed Skill proficiency and disappears for other feats.
+  A 2026-12-10 core fix now evaluates that choice against other selections, so
+  its own proficiency grant no longer invalidates it. Manual 80x24 creation
+  selected Intimidation, completed Review, showed Intimidation at +6 on the
+  configured sheet, and restored the completed character after relaunch. The
+  TUI hides an already-granted skill and keeps a selected Veela skill visible
+  when revisiting the step.
+  Academy `.130` to `.131` exact-fingerprint migration and standalone `.124` to
+  `.125` patch compatibility preserve saves; schema 11 remains unchanged. The
+  once-per-long-rest charm action, Wisdom save, timed Charmed condition, and
+  recharge still need runtime support in Phase 6.
+- [ ] Implement the other Innate Feats and remaining source-defined feat
+  options and effects. Parseltongue and Veela Charm's skill choice are completed
+  slices. Veela Charm's duel action and timed condition are implemented in
+  Phase 6; its manual Academy target check remains open.
 - [x] Add level-one School of Magic feature choices for Willpower and
   Technique, plus the related Auror Training and Natural Remedies skill
   choices. Intellect skips this step and receives both school features at
@@ -42,6 +78,11 @@
   school-feature effects during play. The sheet records feature text; some
   effects still need check, spell, or initiative support. School spell grants
   listed in the source tables are tracked separately below.
+- [x] Implement Magizoology's level-10 Survivalist skill choices from W&W PDF
+  page 25 in both ruleset packs. Choosing Survivalist grants Herbology or
+  Survival proficiency, then requires Expertise in a proficient choice; other
+  level-10 features do not require these dependent picks. The remaining group
+  travel, watch, and Hit Dice benefits still need party/rest-group support.
 - [x] Add typed item definitions and `GrantItem` effects, model all three
   Student's Packs and background gear in the Academy catalog, and show item
   names with grouped quantities in the generic Equipment sheet panel. Advance

@@ -3,9 +3,157 @@
 - Status: Core checkpoints 1–4 pass. Checkpoint 5's current inventory,
   economy, magic, loot, recipe, and ruleset integrations are implemented;
   checkpoint 6 now has craft preview, inventory, shop, and spellbook screens.
+  One-opponent duels also support replay-checked Disarm contests and Capto
+  protection for authored opponent-held objects at five feet or less, plus
+  Depulso's Strength-contested push/drop effect from W&W PDF page 70.
+  Current content versions are Academy 0.1.125, embedded W&W
+  1.4-storyforge.137, standalone W&W 1.4-storyforge.131, and D&D 2014/2024
+  SRD 0.1.4. Save schema 11 remains current. Ruleset-profiled player and
+  opponent exhaustion, Brackium Emendo's exhaustion effect, and food/drink
+  gated long-rest recovery are implemented. The unstarred level-2 Expelliarmus is now included in the
+  spell grants for Willpower, Technique, and Intellect in both W&W catalogs;
+  it had an effect definition but was missing from every Casting Style's
+  selectable spell list. Academy `.116` to `.117` checks exact prior ruleset
+  fingerprint `1b5419d4e5da049facd985a4a70ea9b6ab704c4f462fd5e1546a85b08cca1a3e`
+  and campaign fingerprint
+  `ffd89717111da3e55e685bd718354a920c7ce6c0bf432681e177de85ca1f3698`;
+  standalone `.118` to `.119` patch compatibility is covered. Current Academy
+  doctor fingerprints are ruleset
+  `bb3cca7580764bad3153ba5975ad69f0a3362cfbdec8693bde1d00ca8e8f9427` and
+  campaign `49e46a0606eccb5c53d1c5bc0a5d6caa917f405ced245fc86006c4b1c6631f51`.
+  Protego and Protego Maxima now pause a qualifying incoming
+  hit when a known or prepared reaction spell has an available slot or free
+  cast. The saved attack is reassessed after the spell, before damage; the TUI
+  offers the reaction spellbook or lets the player take the hit. Pending attack
+  state is optional in saves, so older schema-11 combat saves still load.
+  Willpower receives the typed Spell Deflection feature at level 3 in both W&W
+  packs. Duel content now has an optional hostile-spell action payload with
+  spell, cast level/DC, direct targets, and area members; campaign validation
+  checks catalog references, target membership, area facts, and opponent save
+  modifiers using the actual slot/cantrip-scaled effect plan from core. Old
+  encounter payloads default the action to absent. Pending
+  hostile-spell state now has a serde default, replayable offer event, and
+  save/resume coverage; older combat saves still load under schema 11. The
+  authored action now records caster level (legacy default 1, valid range
+  1–20), so the read-only options query can inspect effects after slot
+  upcasting and cantrip scaling. The enemy uses the authored spell once per
+  duel when its effects fit the supported subset. If Spell Deflection is
+  available, the turn pauses and the TUI offers the player a choice to deflect,
+  redirect, or let the spell resolve. Deflection spends twice the spell level
+  in Sorcery Points; the player automatically succeeds on a save, and a spell
+  without a save has no effect unless redirected. Replay checks the pending
+  spell, target, point snapshots, and effect applications. Campaign validation
+  requires the opponent's save modifiers when a legal redirection needs them.
+  Hostile ranged spell attacks and casting-modifier effects now resolve when
+  encounter data provides the required statistics. While Protego is active,
+  its typed condition blocks hostile ranged spell attacks whose effective
+  level is at most half the protected character's proficiency bonus, rounded
+  down. Protego Maxima does not grant that ward. Other unsupported effect
+  families remain open. Manual TUI playtesting is still open.
+  Ravenclaw In-Depth Knowledge now floors a proficient
+  Intelligence or Wisdom check's d20 at 6 from W&W PDF page 5. Scene checks
+  may name their skill; the engine adds proficiency only when the character
+  owns it, applies the typed feature floor to each d20 before mode selection,
+  and stores the floor in replayable dice requests. Old content and roll
+  payloads default the new fields, so save schema 11 remains current. Academy
+  `.75` to `.76` checks exact prior ruleset/campaign fingerprints; standalone
+  W&W `.69` to `.70` patch compatibility is covered.
+  Phoenix Song uses typed `EasePain` and `MaintainComposure` tags on authored
+  scene checks. The passive grants Persuasion proficiency and Advantage only
+  for Charisma checks with either tag. Old checks default to no tags, and the
+  passive is restricted to atomic features.
+  Duel encounters can now author typed damage resistances for the single
+  opponent. Matching spell damage is halved after save damage adjustments;
+  repeated resistance IDs are rejected, and both older encounter saves and
+  damage events default the new fields. Save schema 11 and bundled content
+  versions remain unchanged. Typed spell and movement-trigger damage aimed at
+  the player now uses a matching feature or active-condition resistance. Rules
+  pair a named condition with a damage type; resistance applies while the
+  combat condition has remaining duration. Untyped opponent basic attacks
+  continue through the normal damage path when no type is authored; typed
+  resistance cannot match them.
+  Omnifracto removes tagged defensive effects from a chosen 90-foot target
+  in both W&W packs. Protego and Protego Maxima are modeled; area wards and
+  temporary-hit-point defenses still lack target-condition models. Point Me
+  now uses a typed targetless effect to point the caster's wand north; the
+  optional Survival advantage remains a DM ruling. Prior Incantato reads
+  replay-checked wand cast history, reveals the three most recent non-detection
+  spells over at most three consecutive uses, and rejects a fourth use. Reparifarge
+  ends modeled opponent spell conditions from Transfiguration only, with source-
+  level checks and upcasting. Tarantallegra now applies its ranged hit, attack
+  modifiers, and Dexterity-save disadvantage to one opponent. The opponent
+  spends its action attempting the Wisdom save and gives up its attack; saves
+  do not also occur for free at turn end. With encounter movement configured,
+  it also spends its movement dancing in place; the event log records the cost
+  without changing separation.
+  Both W&W packs now also support Stupefy's level-4 beast target and
+  source durations: 10 minutes at slot 4, one hour at slot 5, and eight
+  hours at slot 6+. Duration overrides refresh the prior upcast condition;
+  beings retain the source's level-3 and level-4 durations. Diffindo's typed
+  slot-based target limit grows from Medium at slot 1 to Gargantuan at slot 4.
+  Multiple creatures and object targets remain unsupported; Diffindo also
+  removes the modeled `ww.condition.incarcerous` marker. The full binding
+  effect remains unmodeled. Incarcerous is now a level-2 Transfiguration spell
+  available to all three Casting Styles at level-up. Its failed Strength save
+  applies the restrained condition for 24 hours; the duel models stopped
+  movement, Advantage on attacks against the target, and Disadvantage on its
+  attacks and Dexterity saves. Diffindo removes that condition. Ritual casting,
+  anchoring against external movement, and noncombat targets remain unsupported.
+  Save schema 11 remains current. The spellbook preview shows Diffindo's slot-specific target
+  size, and its integration test rejects an oversized target without spending
+  a slot before accepting the appropriate upcast. All 803 workspace tests
+  pass (154 content, 325 core, 2 character-math, 5 creation-flow, and 317 TUI).
+  Manual Locomotor Wibbly cast, stand/crawl, range-sensitive attack, and
+  save/resume checks; Locomotor Mortis, Omnifracto, Prior Incantato,
+  Reparifarge, Slugulus Eructo, Tarantallegra, Incarcerous, and Diffindo
+  counterspell TUI/save-resume checks remain pending. Stupefy slot-2 beast rejection,
+  slot-4 cast, and save/resume passed an isolated 80x24 run; being tiers and
+  beast slots 3/5/6 remain open. Point Me's
+  isolated TUI/save-resume check is complete.
   Phase 6 remains active for individual class and school feature mechanics,
-  Resistant Spell and other Metamagic transformations, condition rules,
-  multiclass progression, and broader spell support. Extended Spell now
+  remaining Metamagic transformations, condition rules,
+  multiclass progression, and broader spell support. Resistant Spell now
+  raises condition source levels for Finite Incantatem without changing normal
+  cast effects. Reparifors applies an inferred equal-or-higher source-level cure
+  threshold. Incendio now resolves its initial 90-foot Dexterity save, 3d6 fire
+  damage, half damage on a success, and 2d6 per slot level above 2nd in both
+  W&W catalogs. The one-creature initial save is modeled at a selected location;
+  concentration, free-ground placement, additional creatures, repeat damage,
+  ignition, and continued burning remain open. Depulso now uses its +8 Strength
+  contest against the opponent's authored Strength (Athletics) check, with
+  Advantage against Medium-or-smaller targets. A win pushes the opponent or
+  drops a selected carried object; worn gear and targets outside the one-
+  opponent duel remain unsupported. Orbis now checks that the visible opponent
+  occupies a ground space
+  within 60 feet and is Large or smaller, resolves the initial Dexterity save
+  for 3d6 bludgeoning plus 1d6 per slot above 2nd, and applies restrained
+  attack modifiers and Disadvantage on Dexterity saves for ten rounds.
+  Duel concentration now handles replacement, damage, and incapacitation.
+  The duel also supports the repeat crush, Strength escape check, and
+  voluntary release. The supported one-opponent duel now has authored exact-
+  distance movement and condition-based speed limits; other creatures, terrain,
+  and reactions remain open. Optional size
+  and ground facts default to
+  unknown for older content, so save schema 11 stays current.
+   Spell Deflection now uses the hostile spell target/save pipeline described
+   below; manual TUI verification remains open. Digitus Wibbly now uses a
+   ranged spell attack and a
+  Dexterity save at the start of each target turn; a failed save imposes
+  disadvantage on the duel opponent's attack, while a successful save ends the
+  effect before its attack. Its typed timing defaults to end-of-turn for older
+  content, conditions, and events, keeping save schema 11 current.
+  Exhilaro now grants the supported ten-minute fear-save ward through a typed
+  frightened condition tag; ritual casting and its delayed concentration
+  effect remain open. Unshakable Nerves grants the player Advantage on saves
+  whose failure branch applies a frightened-tagged condition. The current duel
+  does not yet model hostile incoming save effects against the player.
+  Locomotor Mortis resolves its initial 90-foot Wisdom save and, on failure,
+  halves speed and imposes Disadvantage on Dexterity saves for ten duel rounds.
+  After the cursed opponent moves, core resolves its Dexterity save without
+  the curse's own Disadvantage; failure applies Prone and 2d4 bludgeoning
+  damage through typed resistance. Manual TUI/save-resume verification remains
+  open.
+  Extended Spell now
   doubles supported timed condition effects from one minute or longer, up to
   24 hours. Ruleset-configured XP thresholds and named awards
   now work through replay-checked core events; the Academy brass-seal route
@@ -22,11 +170,37 @@
   short/long-rest recovery. Academy demo now loads the Mending Tonic sample
   recipe; W&W still has no invented potion recipe. Typed target-based spell
   effects now apply to effect-bearing spells in exploration and one-opponent
-  duels. Episkey, Stupefy, Rennervate, and Reparifors have source-backed
+  duels. Confringo resolves a duel-local area at a modeled combatant or at a
+  selected empty 5-foot point between the player and the single opponent. Each
+  affected combatant saves against one shared damage roll, and replay checks
+  the selected center. Spellbook `o` cycles between actor-centered casting and
+  empty 5-foot points; legacy cast events default to no point, preserving save
+  schema 11. Further creatures and object ignition remain open.
+  Expulso uses the same area resolver with a shared thunder-damage roll and a
+  replay-checked 10-foot push for a failed-save non-center combatant; the TUI
+  can center it on an empty point between the combatants. More actors,
+  unsecured objects, and the audible boom remain open. Episkey, Stupefy,
+  Rennervate, and Reparifors have source-backed
   effects in both packs. Ferula restores twice the casting ability modifier
   to a visible target within 30 feet when it has at most half its maximum HP.
+  Ferula bandaging adds the typed Medicine stabilization benefit in duels:
+  Wisdom (Medicine) DC 10 with Advantage, restoring 1 HP on success. Outside
+  a duel the heal still resolves, while a replay-checked application records
+  that its duel-round timer cannot be tracked without an active duel. Save
+  schema remains 11. Academy `.118` to `.119`, embedded W&W `.126` to `.127`,
+  and standalone W&W `.120` to `.121` compatibility are covered.
   Technique's level-20 Sorcerous Restoration returns four Sorcery Points on a
   short rest, capped at maximum; long rests still restore the full resource.
+  Heightened Spell now gives the selected target disadvantage on its first save
+  against the spell. For modeled area casts, the selected center is the
+  heightened target and the other area targets keep normal saves.
+  Quickened Spell now changes a one-action spell to a bonus action for 2
+  Sorcery Points. Replay checks the cast and turn state, and a following action
+  spell must be a cantrip unless the active Charms Lightning-Fast Wand feature
+  grants its source-backed exception. That feature also grants Quickened Spell
+  without using a learned Metamagic choice. Both W&W catalogs configure the
+  typed feature effects; Academy is 0.1.47 / embedded W&W .55 and standalone
+  W&W is .49.
   Bombarda now uses one 60-foot ranged spell attack for 1d10 bludgeoning, with
   one additional die at character levels 5, 11, and 17.
   Furnunculus now makes one 60-foot ranged spell attack for 1d4 psychic damage
@@ -53,14 +227,15 @@
   save upgrade backfills the Academy Rain Wraith's Dexterity +2.
   Rictusempra now makes one ranged spell attack against an opponent within
   60 feet; a hit incapacitates it through the duel opponent's next response.
-  The PDF's speed-halving clause remains unsupported because this combat model
-  has no movement-speed actions. Both W&W catalogs disclose this limit. Academy
+  A later authored-movement slice now supports the PDF's half-speed clause
+  during the opponent response. Both W&W catalogs encode the restriction.
+  Academy
   0.1.35 / embedded W&W 1.4-storyforge.37; standalone W&W 1.4-storyforge.32.
   The exact Academy .36-to-.37 upgrade preserves state; schema 10 is unchanged.
   Flipendo now makes a Strength save against the caster's spell DC at 60 feet;
-  failure deals 1d10 bludgeoning and success halves it. Its push and prone
-  clauses remain open pending movement and standing actions. Both W&W catalogs
-  disclose this limit. Academy 0.1.36 / embedded W&W 1.4-storyforge.38;
+  failure deals 1d10 bludgeoning and success halves it. Its push is implemented
+  through duel separation; prone remains open until position and standing
+  actions exist. Both W&W catalogs disclose the remaining limit. Academy 0.1.36 / embedded W&W 1.4-storyforge.38;
   standalone W&W 1.4-storyforge.33. The exact .37-to-.38 migration adds the
   campaign-authored Rain Wraith Strength +1 while preserving Dexterity +2;
   schema 10 is unchanged.
@@ -117,8 +292,10 @@
   unchanged. Prone remains open until standing actions exist. Academy is 0.1.42
   / embedded W&W 1.4-storyforge.44; standalone W&W is 1.4-storyforge.39. Exact
   .43-to-.44 Academy and .38-to-.39 standalone migrations are covered.
-  Bandaging and Medicine stabilization benefits remain open. The
-  Natural Remedies feature also promises the Star Grass Salve recipe. The
+  Ferula bandaging and Medicine stabilization are implemented for the duel
+  timeline; outside-duel timed condition tracking remains unsupported because
+  campaign time does not yet advance timed conditions. The Natural Remedies
+  feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix
   (pages 91–92) does not give ingredients, a check, or a brew time. Keep this
   feature's recipe unlock open until a campaign authors those missing inputs;
@@ -145,8 +322,8 @@
   Root `MagicCommand` calls now use serializable `GameEvent::Magic` batches;
   the engine resolves class-specific magic profiles and spell grants from the
   ruleset, with an explicit `MagicRules` fallback, and regenerates events during
-  replay. Preparation requires a prepared-spell profile and a rest-safe
-  location. Root exploration casts apply typed `SceneFlag` effects and replay
+  replay. Spell preparation is part of a long rest at a rest-safe location.
+  Root exploration casts apply typed `SceneFlag` effects and replay
   them with the spellcasting update. Targeted casts record damage, healing,
   condition changes, resource restoration, and mixed story-flag effects in one
   replay-checked event batch; the supported combat context is the existing
@@ -255,9 +432,8 @@
   handling. The engine resolves class-specific profiles and source spell grants
   from the ruleset, with explicit `MagicRules` as a fallback; replay regenerates
   successful event batches and rejects stale or altered slot/preparation
-  snapshots without mutation. Preparation requires a prepared-spell profile and
-  a rest-safe world location. No persistent gameplay field or save schema
-  change was added; the recalculated-slot event level has a serde default.
+  snapshots without mutation. A prepared profile can change its list by
+  confirming a long rest. The recalculated-slot event level has a serde default.
 - [x] Add typed class magic profiles with validated class, spell, grant-source,
   and slot-progression references. W&W uses known spells, two first-level slots
   at level 1, and only the spell definitions currently present in each pack.
@@ -289,10 +465,10 @@
   rest. Defaulted character, rest-event, and combat fields keep save schema 10
   compatible.
 - [x] Build the ruleset-driven spellbook screen. List catalog-backed known
-  spells with their level, school, and description; allow prepared-profile
-  characters to toggle leveled spells through `GameCommand::Magic`. Keep
-  known-spell profiles such as W&W unprepared; core remains authoritative for
-  cast legality, rest safety, and preparation capacity. `z` stages a cast with
+  spells with their level, school, and description. Prepared casters open the
+  long-rest screen with `r`. Known-spell profiles such as W&W cast from their
+  known lists. Core owns cast legality, rest safety, and preparation capacity.
+  `z` stages a cast with
   a target/mode preview; a ready Signature Spell defaults to its free cast, and
   arrows cycle to an available slot. Enter confirms and Esc cancels.
 - [x] Apply typed target-based spell effects to exploration and combat state.
@@ -307,7 +483,8 @@
   The Unconscious condition has the currently implemented opponent-turn skip
   and attack-Advantage behavior. Diffindo uses a typed single-target saving
   throw with a successful-save half-damage branch. Other save-effect variants,
-  resistances, and area targeting remain unsupported.
+  general resistance, free-space area centers, and more than two represented
+  combatants remain unsupported.
 - [x] Persist currency and shop stock, and wire revision-bound purchases
   through the root item command/event path. Replay rechecks the quote and
   previous money, shop, and inventory snapshots before applying the purchase.
@@ -389,6 +566,27 @@
   upcasting, recurse through ranged-attack on-hit effects, reject casts without
   eligible durations before spending resources, and verify replay rejects an
   altered result. Other timed spell effects are not represented yet.
+- [x] Implement Heightened Spell from W&W PDF page 11 as a typed Metamagic
+  transformation. Only spells with a saving throw accept it; the selected
+  target has Disadvantage on its first save, including the selected center of
+  an area spell. Other area targets and later saves remain normal. Cast
+  snapshots record the roll mode, and deterministic event replay rejects a
+  forged mode. Defaulted cast and roll fields keep save schema 11 readable;
+  Academy W&W advances `.51` to `.52`, and standalone W&W advances `.45` to
+  `.46`.
+- [x] Implement Quickened Spell from W&W PDF page 11 as a typed Metamagic
+  transformation. It costs 2 Sorcery Points and changes a spell with a one-
+  action casting time to a bonus action for that cast. Core rejects spells
+  with another casting time before spending resources; combat records the used
+  bonus action and restricts the next action spell to a cantrip. The Charms
+  Lightning-Fast Wand feature from PDF page 16 now grants Quickened Spell
+  without a learned-option pick and allows a leveled action spell afterward.
+  Both outcomes are typed feature effects, derived from the active feature, and
+  checked during cast resolution and replay. Defaulted cast fields keep save
+  schema 11 current. Academy `.53` to `.54` accepts the exact previous
+  fingerprints `2554b2b82e669bca4bbf05fb932133e42933c8d0985c6639febab5d2c7bc0f05`
+  / `22c27e0911d2f76d8551dc58e233c3135442da93f48c9d0f148de98e745dbc95`;
+  standalone W&W advances `.47` to `.48`.
 - [x] Implement Willpower's W&W PDF page 11 Fierce Spell feature as a separate
   cast adjustment, not a learned Metamagic option. At class level 3, `h` stages
   a one- or two-level increase at 2 Sorcery Points per level. Core applies
@@ -485,9 +683,13 @@
   feet; only a hit applies Unconscious for 10 minutes, increased to 1 hour at
   slot level 3 and 8 hours at level 4. In the supported one-opponent duel,
   Unconscious skips the opponent response and gives attacks against it
-  Advantage. Rennervate removes Unconscious from a visible living target within
-  10 feet. The PDF's optional beast targeting and full condition rules remain
-  open. Save schema 10 is unchanged.
+  Advantage. At slot 4+, Stupefy can target a beast: its Unconscious duration
+  is 10 minutes at slot 4, one hour at slot 5, and eight hours at slot 6 or
+  higher. Typed target-duration overrides replace the earlier upcast duration
+  and are checked again during event replay. Beings retain the slot-3 one-hour
+  and slot-4 eight-hour progression. Rennervate removes Unconscious from a
+  visible living target within 10 feet. Other full condition rules remain
+  outside the current duel model. Save schema 11 is unchanged.
 - [x] On a natural-20 ranged spell attack, double the on-hit damage dice.
   Critical state is derived from the kept d20 in the recorded attack roll;
   replay rebuilds the same damage effect. Healing and condition effects are not
@@ -496,8 +698,9 @@
   catalogs: restore 1d8 hit points, with one additional d8 per slot level above
   first, to a visible target at touch range. Touch maps to five feet because the
   current targeting model uses numeric ranges. Unlike Episkey and Rennervate,
-  this spell's source does not exclude undead or constructs. The disease and
-  condition cures remain open.
+  this spell's source does not exclude undead or constructs. Disease and
+  condition curing were unimplemented at this checkpoint; the later subtask
+  below adds named-condition cures, while disease state remains unsupported.
 - [x] Implement Ferula's supported healing in both W&W catalogs: restore twice
   the casting ability modifier to a visible target within 30 feet only when
   the target has at most half its maximum HP. Older effect payloads default to
@@ -549,7 +752,8 @@
   a 60-foot ranged spell attack. A hit applies an incapacitating condition to
   the opponent; in the supported one-opponent duel it skips the opponent's
   next response and expires after that response. The source's speed reduction
-  is disclosed but unsupported because movement speed is not modeled. The
+  was disclosed as unsupported in that initial patch; the later authored-
+  movement slice below now implements it. The
   Academy .36-to-.37 save upgrade and standalone .31-to-.32 compatibility pass;
   schema 10 remains unchanged.
 - [x] Implement the W&W PDF page 74 Flipendo creature save and damage in both
@@ -594,49 +798,674 @@
   healing. All three Academy class spell-choice summaries describe the cure
   and mark disease cure unsupported. Disease state and complete Deafened/
   Poisoned behavior remain open. The new event field defaults for old saves,
-  so save schema 11 stays current. Academy .44-to-.45 save migration passes;
-  standalone W&W stays at .39 because it has no parallel creation choices.
-- [ ] Add source-backed typed effects for the remaining W&W spells and the
-  broader actor, saving-throw variants, resistance, and area mechanics they
-  require. Conjunctivia's source-specific magical-resistance vulnerability is
-  implemented; general resistance and area effects remain open. Diffindo's
-  object-cutting and upcast multi-target/size clauses also remain unsupported.
+  so save schema 11 stays current. At that change, Academy .44-to-.45 save
+  migration passed; standalone W&W was at .39 because it has no parallel
+  creation choices.
+- [x] Implement Sectumsempra from PDF page 86 in both W&W catalogs. A hit now
+  makes a Constitution save, deals 10d6 slashing damage plus 5d6 at the end of
+  the target's next turn, and halves both rolls on a successful save. Slots
+  above 4th add 2d6 to the initial damage per level; delayed damage stays 5d6.
+  Core records and replays the scheduled damage, and the one-round condition
+  keeps old saves readable through a Serde default. Save schema 11 stays
+  unchanged. The standalone ruleset is version 1.4-storyforge.41; the Academy
+  embedded ruleset is version 1.4-storyforge.47. Compatible save migration
+  accepts the exact preceding published fingerprints. Content, upcast,
+  hit/miss, both save outcomes, and replay checks cover both W&W catalogs.
+- [x] Implement the single-target Melofors rules from PDF page 80 in both
+  W&W catalogs. One visible opponent within 60 feet makes a Wisdom save; on a
+  failure, the target is blinded and deafened for up to 10 rounds and can
+  repeat the Wisdom save at the end of each of its turns. The blinded combat
+  effects grant Advantage against it and Disadvantage on its attacks. The direct
+  save, condition expiry, replay, missing-save rejection, and exact Academy
+  `.47`-to-`.48` compatibility are covered. The PDF's additional targets from
+  higher slots remain unsupported until multi-target casting exists.
+  Reparifors now offers the Melofors condition as a valid cure choice in both
+  W&W catalogs.
+- [x] Implement Confringo's source-backed area save and damage in both W&W
+  catalogs from PDF page 69. A visible creature within 90 feet centers a
+  10-foot-radius sphere. The current duel tests the player and its one opponent
+  when they are inside the radius; each makes a Dexterity save against one
+  shared damage roll. Failure deals 8d6 fire damage and success halves it.
+  Slots above 3rd add 1d6 damage and 5 feet of radius per level. Free-space
+  centers, more creatures, and unattended flammable-object ignition remain
+  unsupported. Academy 0.1.44 / embedded W&W 1.4-storyforge.50; standalone W&W
+  1.4-storyforge.44. Exact Academy .49-to-.50 fingerprint migration and
+  standalone .43-to-.44 patch compatibility are covered. Content tests check
+  both catalogs; the spellbook test checks the 4th-slot 15-foot radius, 9d6
+  shared roll, two saves, event replay, and save/resume. Save schema 11 is
+  unchanged. Full workspace and strict checks are recorded in the current
+  review entry. Manual TUI playtest remains pending.
+- [x] Implement Expulso from PDF page 73 in both W&W catalogs. A visible
+  creature within 90 feet centers a 10-foot-radius sphere. Each represented
+  creature makes a Constitution save against one shared 4d8 thunder roll;
+  success halves damage, while failure applies full damage and pushes the
+  non-center creature 10 feet farther from the center. Slots above 3rd add 1d8
+  damage per level. Free-space centers, displacement of the center, unsecured
+  objects, and the audible boom remain unsupported. Academy 0.1.44 / embedded
+  W&W 1.4-storyforge.51; standalone W&W 1.4-storyforge.45. Exact Academy
+  .50-to-.51 migration and standalone .44-to-.45 compatibility are covered.
+  Content, preview, target-specific push, event replay, save/resume, and legacy
+  Area serialization checks pass. Save schema 11 is unchanged. Manual TUI
+  playtest remains pending.
+- [x] Implement W&W Finite Incantatem from PDF page 74 against active, modeled
+  spell conditions. New conditions retain their source spell and effective
+  level; selection can be explicit or randomly chosen, Transfiguration and
+  legacy effects without source data are ineligible, levels at or below the
+  cast slot end automatically, and higher levels use the spellcasting ability
+  check against DC 10 + source level, except when the caster has the Jinxes
+  level-18 Unravelling Magic feature, which guarantees success. Both packs
+  configure that feature reference on the typed dispel effect and validate it;
+  replay checks the active feature as well. Objects, non-condition magical
+  effects, and effects outside the one-opponent duel remain unsupported.
+  Academy 0.1.48 / embedded W&W 1.4-storyforge.56; standalone W&W
+  1.4-storyforge.50. Exact Academy .55-to-.56 fingerprint migration and
+  standalone .49-to-.50 patch compatibility are covered. Core checks automatic,
+  upcast, high-level success/failure and feature-guaranteed success, random
+  selection, Transfiguration rejection, event replay, and legacy condition and
+  dispel serialization. The spellbook checks selection, replay, and save/resume.
+  Save schema 11 remains unchanged. Manual TUI playtest remains pending.
+- [x] Implement Willpower's PDF page-11 Resistant Spell for the supported
+  Finite Incantatem interaction. At class level 3, `r` stages one defensive
+  level per Sorcery Point, capped so the recorded level cannot exceed the
+  highest available slot. The adjustment is separate from Fierce Spell and
+  learned Metamagic, affects source levels recorded on conditions, and leaves
+  ordinary slot-upcast effects unchanged. Direct, targeted, and replayed cast
+  commands carry the new defaulted field; staging spends nothing, while a
+  successful cast spends the points. Save schema 11 remains current.
+   Spell Deflection now uses the hostile spell-targeting pipeline described
+   below; manual TUI verification remains open. Reparifors now compares its
+  effective cast level with each condition's recorded source level, using an
+  equal-or-higher threshold as an implementation inference because the source
+  names the interaction but does not state the comparison. Academy 0.1.50 /
+  embedded W&W 1.4-storyforge.58; standalone W&W 1.4-storyforge.52. The exact
+  Academy .57-to-.58 migration uses prior fingerprints
+  `3f6d4d6e8fc228678f959e4c6d8d4bb0621ddf0dad3efb3393345b0771a8e17c` /
+  `43e1cfd947c3621176f43fb394d992a507131681bfff9df5ac4041b60c4080c8`;
+  standalone .51-to-.52 compatibility is covered. All 478 workspace tests,
+  strict Academy, embedded and standalone W&W, and 2014/2024 SRD validation,
+  formatting, locked check, strict Clippy, and Academy doctor pass. Current
+  doctor fingerprints are `3b802ecbb7de8a44f9e7d4f1721c2cd16c183d169e8c70192a618128f0249c6a`
+  / `4edd5ec580c73a4dceceb0207b1bd269eb60e67fcb7f6446a1c608d30bac7222`.
+  Manual TUI playtest remains pending.
+- [x] Stage changes to prepared spells in the long-rest screen. Configuration
+  for a prepared caster starts with an empty prepared list. Confirm with
+  `RestWithPreparation` to apply preparation, eight hours of time, schedule
+  hooks, and recovery in one replay-checked batch. Esc discards all staged
+  choices. Travel, duels, unsafe locations, and invalid selections reject the
+  rest. Older standalone preparation events remain readable and replayable.
+  Save schema 11 already stores prepared spells. In an isolated 80×24
+  prepared-profile fixture, an over-capacity draft rejected and cancelled
+  at 00:00. Confirming Diffindo advanced to 08:00, and the spellbook kept it
+  prepared after relaunch. All 611 workspace tests and strict checks passed.
+- [x] Implement Veela Charm from W&W PDF page 54 in both W&W catalogs. The
+  typed action requires an encounter-authored visible, attracted Humanoid
+  within 30 feet; the target saves with Wisdom against 8 + proficiency bonus +
+  Charisma modifier and rolls with Advantage when hostile. A failed save adds
+  a 600-round Charmed condition that skips hostile responses and ends after
+  positive player damage. The one-use resource recovers on a long rest. Social
+  follow-up and the one-hour non-duel timer remain unsupported by the current
+  one-opponent model. Validation requires an atomic feature, its granted
+  long-rest resource, and a condition with the required combat behavior.
+  Serde defaults keep save schema 11. Academy `.131` saves migrate to `.132`
+  only with exact predecessor fingerprints
+  `95d00eadcc6c5d18040d6bb92dee8a17b9cc137223637551819449d14d57a8a9` /
+  `a7918be3bdb1d2245250d4b258822a7cb3df3907da73889cd2457ea07df7c339`;
+  standalone `.125` to `.126` patch compatibility is covered. All 849 workspace
+  tests pass, along with formatting, locked check, strict Clippy, strict
+  Academy and W&W validation, and Academy doctor. Current doctor fingerprints
+  are `6e6a6ff9b643bf841f0a6f7f0258bc37fec5e782d96647d129a78e4ffb7eb6d1` /
+  `47f73028ae6700fdef1cbebf060bc371fbb1ec88d3288b1e9a90e70a3532cab7`.
+  Manual TUI review remains open because Academy has no eligible Humanoid
+  encounter. Phase 6 / Guide 13 remains active.
 
-Manual Episkey check: choose Episkey after the wand during character creation.
-With missing HP, open `p`, highlight Episkey, and press `z`. Confirm the preview
-shows the player, a bonus action, and 2d4 plus the casting ability modifier.
-Press Enter, then check HP on `c` and the healing roll in `v`. In a duel, the
-round stays the same until the player takes an action. Resume the save and
-verify that the slot and the round's bonus action remain spent. With a higher
-slot available, use Right on the cast preview to check that one d4 is added per
-level above first.
+- [ ] Add typed effects for the other remaining W&W spells and the broader
+  actor, saving-throw variants, resistance, and area mechanics they require.
+  Protego targets the caster and applies a typed +5 AC condition for up to 100
+  duel rounds. Protego Maxima is a granted 2nd-level Charm with a typed +3 AC
+  condition. Petrificus Totalus marks its prone and paralyzed conditions as a
+  typed dedication in both W&W catalogs. Dedicated spells use a typed
+  marker and a replay-checked upkeep action. Choosing another main action while
+  upkeep is due ends the dedication before the opponent responds. Casting
+  another spell, a failed Constitution save after damage, or incapacitation
+  also ends supported dedication effects; free movement does not consume the
+  upkeep action. Legacy combat saves default upkeep to due, so save schema 11
+  stays current. Other reaction triggers, shield facing/redirection, and the
+  low-level spell-attack ward is implemented for Protego; shield direction,
+  redirection, and sight-loss tracking remain unsupported. Blinded conditions now gate
+  spells whose target policy explicitly requires a visible opponent; general
+  darkness, cover, and line-of-sight geometry remain open.
+  Protego Maxima's active typed condition now prevents damage on a successful
+  Strength or Dexterity save and halves it on a failure; core resolution and
+  replay both validate immediate and save-attached delayed damage outcomes.
+  Confringo and Expulso's duel-local radii and shared damage rolls now resolve;
+  the spellbook can select an empty 5-foot center between the player and the
+  modeled opponent. Additional creatures remain open. Conjunctivia's
+  source-specific magical-resistance vulnerability is
+  implemented. Typed resistance applies to spell damage targeting either
+  combatant in one-opponent duels and to optional typed opponent basic attacks
+  targeting the player. Active conditions can grant the same typed resistance
+  for supported damage paths. Untyped opponent basic attacks take their full
+  recorded roll when no damage type is authored. Player unarmed strikes now use
+  an explicit bludgeoning type and the opponent's configured resistance.
+  Equipped item-backed weapon strikes now use optional pack-authored profiles
+  in the supported one-opponent duel. No W&W weapon statistics were added.
+  Diffindo now implements its creature-size increase by treating each slot
+  above 1st as one larger size category, capped at Gargantuan. This is an
+  explicit approximation of the source's 5-foot-cube growth. Diffindo's
+  Incarcerous counterspell clause and Infirma Cerebra's typed one-save penalty
+  are implemented in both packs. The umbrella remains open for the remaining
+  spell effects, additional creatures, object targets, area centers outside the
+  single-opponent duel, general line-of-sight geometry beyond visible-target
+  eligibility, and shield direction. Extra Attack is
+  implemented through the bundled D&D 2014/2024 SRD Fighter progressions; W&W
+  remains unchanged because its source does not define that feature.
+  - [x] Preserve Melofors' blindness and deafness as separate typed condition
+    tags in both W&W catalogs. The core `Deafened` tag round-trips through the
+    source definitions and the pack test checks both tags; hearing-dependent
+    checks and extra upcast targets remain unsupported. Academy `.126` to
+    `.127` migrates only from exact predecessor fingerprints
+    `af00eb8cb3f189b6871594ed8a010144fa8fe65a99b65ce6a9c27d40f24f2b52` /
+    `712e22c1a8c8fc9361a2914b4f1744901dc6c090f130935d87887cf4228606d5`;
+    embedded W&W `.138` to `.139` and standalone `.132` to `.133` patch
+    compatibility are covered. Save schema 11 is unchanged.
+  - [x] Hostile spell actions can author the enemy's casting-ability modifier.
+    Validation requires it when an active cast plan uses that value; runtime
+    and replay apply it to `CastingAbilityDamage` and `Knockback`. Coverage
+    checks Sagittario-shaped damage (W&W PDF p. 65) and Depulso-shaped movement
+    (p. 70), and rejects a forged modifier. The optional field defaults absent
+    in older actions, so save schema 11 remains unchanged. Manual playtesting,
+    other effect families, and the broader duel gaps above remain open.
+  - [x] Apply the feature-only `ResistDamageType` passive when typed damage
+    targets the player. Spell and movement-trigger damage halves after any
+    save adjustment; replay recomputes the active feature resistance and
+    rejects a forged resistance marker. The single resisted flag prevents
+    stacking multiple copies. Matching typed opponent basic attacks now use
+    this passive; an attack with no authored type remains untyped and bypasses
+    typed resistance. No save schema or pack version changed.
+  - [x] Let a duel optionally assign `enemy_basic_attack_damage_type` to the
+    opponent's basic attack. A matching player feature or active condition
+    resistance halves the rolled damage, rounding down. The event records
+    damage type, original roll, and resistance; replay validates them against
+    setup and current ruleset/character state, rejecting forged facts. Missing
+    types preserve old untyped behavior. Setup and event fields default absent
+    in old saves, so schema 11 and pack versions remain unchanged. Focused core
+    tests check typed reduction, untyped full damage, replay, and forged-event
+    rejection. All 765 workspace tests, formatting, locked check, strict
+    Clippy, strict Academy/W&W validation, and Academy doctor pass. Pack-authored
+    weapon strikes are now supported in the one-opponent duel; an untyped enemy
+    basic attack carries no typed-resistance adjustment.
+  - [x] Let rulesets grant typed damage resistance from an active condition.
+    The catalog maps a condition and damage type; only an active condition with
+    remaining rounds grants resistance to its combatant in supported typed
+    damage paths. A feature and condition granting the same resistance still
+    halve damage once. Validation rejects missing condition references and
+    duplicate pairs. Core replay rechecks the same condition snapshot and
+    resisted amount. No player-save field or content version changed. Focused
+    core and content tests, all 765 workspace tests, formatting, locked check,
+    strict Clippy, strict Academy/W&W validation, and Academy doctor pass.
+    Manual 80x24 play confirmed save/resume with Incarcerous active and a typed
+    fire hit reduced from 2 to 1; the event records `resisted: true`. The
+    condition expired after that round. A full-damage hit after expiry remains
+    unverified.
+  - [x] Add a baseline unarmed strike to the one-opponent duel. With exact
+    encounter distance at five feet or less, the player uses Strength plus
+    proficiency for the attack and deals `1 + Strength modifier` bludgeoning
+    damage on a hit. Core applies the existing condition-based attack mode and
+    target resistance. The replay path recomputes the d20 from the saved RNG
+    position and validates the Strength damage and resistance snapshot. The
+    TUI offers the action only at an authored in-reach distance. No save fields,
+    content versions, or schema changed. Muggle Dueling's Strength-check
+    bonuses and Extra Attack remain open.
+  - [x] Manually verify the baseline unarmed-strike action in an isolated
+    80x24 Academy copy. At 30 feet the action is absent; after moving to five
+    feet it appears. A strike hit at 21 vs. AC 12 and dealt 1 damage. Quit and
+    resume restored Round 3 at five feet with the same HP and the unarmed-strike
+    event in the combat log. The production Academy save was not touched.
+  - [x] Apply Charms' level-10 Muggle Dueling proficiency bonus to unarmed
+    strike damage as a typed passive in both W&W catalogs. The bonus is added
+    after the baseline damage minimum, and replay recomputes it from the active
+    feature and total level before applying typed resistance. The separate
+    grappling/disarming Strength checks remain unsupported because those
+    actions are not modeled. Academy / embedded W&W / standalone W&W advance
+    to `0.1.113` / `1.4-storyforge.121` / `1.4-storyforge.115`; Academy `.120`
+    saves require exact predecessor fingerprints and standalone `.114` accepts
+    the adjacent patch. Schema 11 remains current. Core, content, and migration
+    tests cover the effect, both catalogs, fingerprint rejection, and patch
+    compatibility. All 768 workspace tests pass with strict checks and pack
+    validation. Extra Attack and broader Phase 6 spell and actor gaps remain
+    open.
+  - [x] Implement Muggle Dueling's W&W PDF page 17 proficiency bonus for
+    authored Strength checks tagged Grapple or Disarm. The typed
+    `AddProficiencyBonusToAbilityCheck` effect applies only when the character
+    has the feature and the check matches both its ability and a situation
+    tag; it does not require named-skill proficiency. Ruleset validation rejects
+    empty or duplicate tag lists and passive placement outside a feature. Core
+    checks cover both tags, unrelated tags and abilities, and characters
+    without the feature. The actual grapple/disarm combat actions remain open.
+    Academy / embedded W&W / standalone W&W advance to `0.1.114` /
+    `1.4-storyforge.122` / `1.4-storyforge.116`; the `.121` Academy predecessor
+    requires exact ruleset/campaign fingerprints and standalone `.115` to `.116`
+    and `.114` to `.116` saves remain compatible. Schema 11 remains current.
+    All 783 workspace tests, formatting, locked check, strict Clippy, strict
+    Academy and standalone W&W validation, and Academy doctor pass. Doctor
+    fingerprints are `01a341bb324510f13e21e186e1c119eefcd4b75e597cc3bd5629c4f0b9d2af58`
+    / `222c21d1d12a182f8da2ffb683e5e4b3ff9b1147346ac568f5108389fa7042e9`.
+    Extra Attack, broader Phase 6 spells/actors, and grapple/disarm combat
+    actions remain open.
+  - [x] Support item-backed weapon strikes through typed, pack-authored
+    profiles. A unique item equipped in the Weapon slot declares its attack
+    ability, damage dice and type, reach, and weapon proficiency ID. The duel
+    adds proficiency only when the character has that proficiency, doubles the
+    weapon dice on a critical hit, applies typed resistance, and exposes the
+    action only while the equipped weapon is in reach. Replay verifies the
+    attack and damage rolls against RNG, proficiency, AC, profile, and current
+    resistance. Content validation requires a valid profile for Weapon-slot
+    items. The new optional equipment field defaults empty in old saves; schema
+    11 remains current. Focused equipment, legacy-save, content, range,
+    critical, resistance, replay, and forged-damage tests pass. All 780
+    workspace tests, formatting, locked check, strict Clippy, strict Academy/
+    W&W validation, and Academy doctor pass. No W&W weapon statistics were
+    invented or added to either catalog. Manual 80x24 testing with a
+    pack-authored weapon is recorded below; Extra Attack remains open.
+  - [x] Manually verify a pack-authored weapon strike at 80x24 in an isolated
+    Academy copy. The temporary Practice Sword used Strength, 1d6 slashing,
+    10-foot reach, and a test-only proficiency ID; it was bought and equipped
+    as a runtime item. Weapon strike was absent at 30 feet and appeared after
+    moving to five feet. A hit of 11 + 2 beat AC 12 and dealt 6 slashing damage
+    (1d6 roll 4, plus Strength 2); the Rain Wraith's response missed. Quit and
+    resume restored Round 5 at five feet, player HP 8/12, opponent HP 10/16,
+    and the available Weapon strike action. The source pack and save were not
+    changed. No W&W weapon statistics were added; Extra Attack remains open.
+  - [x] Add the typed `Blinded` condition tag and gate spell policies that
+    explicitly require a visible opponent. The same query powers spellbook
+    availability, runtime casts, and replay validation. Conjunctivia,
+    Melofors, and Obscuro use the tag in both W&W catalogs. Melofors now uses
+    `VisibleCreatureWithin`, matching PDF page 80's visible-target rule. General
+    darkness, cover, obstacle, and line-of-sight geometry remain outside this
+    one-opponent slice. Save schema 11 is unchanged; Academy `.118` to `.119`
+    requires exact predecessor ruleset/campaign fingerprints
+    `c8efc6987cdd609c5d41a9b71e14eee1e8b3a5225594ee1ba5b6243827c2a8b1` /
+    `9124cdad1b2e55cd4dc8aca9be7c5b8a1858c36c81b005ddaf8407e01ba8d4a1`; standalone W&W
+    `.112` to `.113` accepts adjacent patch saves. Automated cast rejection
+    verifies slots, combat state, and RNG remain unchanged. All 760 workspace
+    tests, formatting, locked check, strict Clippy, strict Academy/embedded/
+    standalone W&W and D&D 2014/2024 validation pass. Academy doctor fingerprints
+    are `5b468ccc494f08597f6ac895c2899ebe68bfcb479c99acacc091fb669287735e` /
+    `54a3063b619085c7f82cd746c064aa7421f9080b7f2b193d9236ca69646d02d5`. Manual
+    80x24 spellbook review remains open: use a level-5-or-higher W&W caster
+    who knows Conjunctivia and Melofors, with Obscuro active on the player.
+    Confirm that Melofors is hidden while Conjunctivia remains available, then
+    spend an action to remove Obscuro and confirm Melofors returns. Save and
+    resume before and after removal.
+  - [x] Let the player spend a duel action to remove one active
+    `ActionRemovable` condition that has no configured ability-check escape.
+    The menu shows the condition title from the active ruleset; core emits a
+    replay-checked `CombatConditionRemovedByAction` event and gives the opponent
+    its response against the updated conditions. Focused core tests cover
+    selection, escape-check exclusion, replay, and forged-index rejection; the
+    TUI test checks Conjunctivia stays available during Obscuro, Melofors stays
+    hidden, and action removal restores Melofors. No persistent field or save
+    schema changed. Manual 80x24 playtesting remains open.
+  Anapneo now has a visible-being target within 30 feet and a replay-checked
+  Stabilize effect. An enemy at 0 HP remains Downed long enough for a later
+  action; Anapneo changes it to Stable and ends the duel as Victory. Optional
+  serde-default life-state fields infer the older save state from HP, so schema
+  11 remains current. The player's 0-HP defeat remains immediate; player death
+   saves and recovery need a later party and encounter-state decision.
+  - [x] Implement Immobulus from W&W PDF pages 76-77 in the standalone and
+    Academy catalogs. Its typed area effect rolls one shared 7d10 HP budget,
+    then checks creatures in the area in front of the caster, nearest-first.
+    The caster is only the area origin. An opponent receives paralysis when
+    its current HP fits the remaining pool; its HP is deducted before the next
+    creature is checked.
+    Upcasting adds 2d10 per slot above 2nd and one duration round per two slot
+    levels above 2nd. Replay validates the roll, target order, HP snapshots,
+    remaining pool, and nested condition applications. The duel approximates
+    the cube with its one-dimensional 15-foot line; extra creatures, objects,
+    and the remaining cube dimensions are not modeled. The W&W pack advances
+    `.131` to `.132`; Academy advances campaign `.125` to `.126` and embedded
+    W&W `.137` to `.138`. Standalone adjacent patch saves remain compatible;
+    Academy `.137` saves migrate only from the exact predecessor ruleset and
+    campaign fingerprints `621df74a…` and `1eee975e…`. No game-state field was
+    added, so save schema 11 remains current. All 894 tests, formatting, locked
+    check, strict Clippy, four strict pack validations, and Academy doctor pass.
+    Doctor fingerprints are ruleset `af00eb8c…` and campaign `712e22c1…`.
+    Manual 80x24 casting and save/resume review remains open.
+
+- [x] Implement W&W Spell Deflection as a typed hostile-spell reaction from
+  PDF page 13; keep it separate from Protego's WhenHitByAttack trigger.
+  - [x] Add backward-compatible `feature_grants` to class progression, apply
+    those grants on level-up, record their class provenance, and verify event
+    replay. Content validation rejects missing or duplicate feature IDs.
+  - [x] Declare Spell Deflection as a typed Willpower feature and grant it at
+    level 3 in both W&W catalogs; the reaction now runs through the pending
+    hostile-spell flow below.
+  - [x] Add a content-authored hostile spell action to the existing one-opponent
+    duel. Reuse the ruleset spell definition/effect DSL, record its cast level,
+    save DC, and original affected combatants, and validate all catalog
+    references. Area membership must distinguish the player from the opponent.
+    - [x] Add an optional serde-defaulted action payload with spell ID, cast
+      level/DC, direct targets, and area members; validate catalog reference,
+      level/DC, unique two-combatant membership, area facts, and required enemy
+      save modifiers. Legacy setups default this action to absent. The enemy
+      uses the action once per duel and pauses for reaction selection when
+      Spell Deflection is available.
+    - [x] Record and validate the hostile caster level used for cantrip effect
+      scaling. The field defaults to level 1 when absent in legacy saves and is
+      constrained to levels 1–20; schema 11 remains current.
+    - [x] Share cast-level effect expansion with campaign validation so area
+      membership and opponent save modifiers are required only for the effects
+      active at the authored slot and caster levels. Regression coverage
+      checks a higher-slot area/save and a level-scaled cantrip save.
+    - [x] Resolve the authored action from the ruleset's typed spell effects in
+      the enemy turn and record the pending cast for reaction selection.
+      - [x] Resolve the supported cast plan once per duel and record the
+        resulting applications in a replayable `CombatHostileSpellCast` event.
+        Runtime and replay share cast-level expansion, encounter-action
+        matching, and target/area geometry validation; replay rejects altered
+        cast facts without mutation. Supported plans include direct damage,
+        conditions, saving throws, and the existing single shared-damage area
+        save shape. Ranged spell attacks and effects needing unmodeled enemy
+        ranged spell attacks resolve with an encounter-authored
+        `spell_attack_bonus`; effects needing other unmodeled enemy casting
+        ability values remain unsupported. When
+        Spell Deflection is available, the cast pauses for the reaction;
+        otherwise it resolves directly. The authored spell is used once per
+        duel, then the enemy returns to its basic action. Schema 11 and content
+        versions are unchanged.
+      - [x] Thread an explicit, validated caster save DC through the existing
+        effect resolver and replay validation; verify the authored DC is used
+        and a forged DC is rejected. Player casts still derive their DC.
+      - [x] Resolve `RangedSpellAttack` effects when the encounter action
+        supplies `spell_attack_bonus`. Content validation requires the bonus
+        only when the active cast plan contains a ranged spell attack. Runtime
+        and replay use the enemy as attacker, apply condition-based roll mode,
+        and verify the attack roll and target AC. Redirected attack spells use
+        the same authored bonus. The optional field defaults absent in older
+        actions; no save or content version change is needed. Effects needing
+        an enemy casting-ability modifier remain unsupported.
+  - [x] Offer the reaction only when the incoming spell is known to the
+    character and the Sorcery Point pool can pay twice its cast level.
+    The pending turn blocks unrelated commands. The TUI lets the player
+    decline, deflect without redirection, or choose an eligible target.
+  - [x] On deflection, replay-check automatic success on the player's save;
+    allow optional redirection to a combatant within 10 feet only when that
+    creature was not already targeted or included in the spell's area. Preserve
+    the source's no-save behavior. Deflection spends the exact Sorcery Point
+    cost, records the target and applications, and rejects forged resource
+    snapshots without mutating state.
+  - [x] Persist optional pending-spell state with a save-compatibility
+    decision. The offer event replays, the pending spell survives save/resume,
+    legacy combat data defaults it to absent, and schema 11 remains current.
+  - [x] Test eligibility, resource spending, automatic save success, no-save
+    spells, area exclusion, redirection, rejected-action immutability, and the
+    TUI choice/save-resume flow. Focused core, content, and TUI coverage plus
+    pending-state save/resume tests pass. Manual 80x24 review remains open.
+  - [x] Version the level-3 feature grant in both W&W packs. Academy `.109` /
+    embedded `.117` upgrades to `.110` / `.118` only with exact predecessor
+    fingerprints `4230b27ae94a232c092e39fd592d05114fd6c7fdcf94ed63ce0c6956258f88bd` /
+    `5b371b5a60499bdebafcf45a859ab271185b3e18956e571281c448b21d2ae3da`;
+    the migration backfills existing level-3-or-higher Willpower saves.
+    Standalone `.111` to `.112` accepts adjacent patch saves. Save schema 11
+    remains current. Hostile-spell state and runtime behavior are implemented
+    for the supported effect subset below.
+  - Keep effects in the typed ruleset DSL and limit this slice to the current
+    two-combatant duel; do not add executable content scripts.
+- Reaction-casting implementation checklist for the remaining Protego source
+  clauses:
+  - [x] Declare the `WhenHitByAttack` trigger in both W&W catalogs and validate
+    Protego and Protego Maxima reaction requirements: each must target the
+    caster and apply a condition. Academy `.115` / `0.1.107` saves upgrade to
+    `.116` / `0.1.108` only with exact predecessor fingerprints
+    `faf42e1cb7e7fac44f02b4dcb4c3c59e0b0801d908d385be22361befff3b0bed` /
+    `40bd4735b758ee3a7d9cda64bddec988beb8a8cd4bff6ea35745ea5590f49dab`;
+    standalone W&W `.109` to `.110` accepts adjacent patch saves. Save schema
+    11 remains current.
+  - [x] Pause a qualifying hit in replayable combat state; allow a typed
+    reaction spell or decline, then reassess the saved attack before rolling
+    damage. Unknown or unresourced spells do not open a window. The optional
+    pending field round-trips and defaults absent in older saves; save schema 11
+    remains current.
+  - [x] Offer and resolve the reaction in the TUI without letting unrelated
+    actions skip the incoming attack. The story pane displays available
+    reactions, `p` opens a filtered spellbook, and `Esc` declines; the prompt is
+    restored from saved combat state.
+  - [x] Cover eligibility, resource spending, attack reassessment, no-mutation
+    rejection, event replay, legacy save loading, and the filtered TUI spellbook.
+  - [x] Complete the 80x24 reaction playthrough. Choosing Protego in an
+    isolated current-pack duel rechecked the saved 20-vs-AC-16 hit against AC
+    21, missed, and caused no HP loss. In a fresh isolated character fixture,
+    the TUI showed Protego as a reaction to Rain Wraith's 21-vs-AC-14 hit. Quit
+    and resume restored the pending attack and reaction prompt; pressing Esc
+    declined it, the hit resolved normally, and 2 damage reduced HP from 12 to
+    10. The spell slot remained 2/2. The earlier Round 4 copy with 0/2 slots
+    could not open a reaction window; this fresh character had Protego known
+    and resources available. Production content was unchanged.
+- [x] Manually check Protego dedication upkeep in an isolated 80x24 current-pack
+  copy. A level-one character cast Protego, failed the first DC 10 Constitution
+  concentration save (total 9) and lost the effect, then recast it successfully.
+  Maintaining it kept the condition active through the opponent response; the
+  event log records the upkeep action and a miss against AC 20. After quit and
+  resume, the condition and upkeep action were present and another maintenance
+  succeeded. Choosing Use Ember tonic instead ended Protego before the enemy
+  response. The separate spell-cast break, Petrificus/Protego Maxima upkeep,
+  and manual Diffindo repeat-save comparison remain pending.
+- [x] Configure Petrificus Totalus's source-backed dedication in both W&W
+  catalogs. Its existing typed ranged attack and prone/paralysis effects use
+  the shared upkeep engine; failed Constitution saves after caster damage,
+  skipped upkeep, spell casting, and incapacitation end the dedication. Target
+  sight-loss remains unsupported. Academy `.71` to `.72` checks the published
+  prior ruleset and campaign fingerprints; standalone W&W `.65` to `.66` is
+  compatible. Save schema 11 remains current. Pack definition, Constitution
+  validation, exact fingerprint migration, workspace verification, and strict
+  content validation pass. Manual maintenance-menu and save/resume playtesting
+  remains pending.
+- [x] Add Protego Maxima from PDF page 84 as a 2nd-level Charm granted to all
+  three Casting Styles. Its self-only action cast grants +3 AC for 100 duel
+  rounds through the shared dedication upkeep engine. Reaction casting,
+  triggering-attack timing, and shield direction/redirection remain open.
+  Academy `.72` to `.73` checks prior fingerprints
+  `45e561dbdeb07754c9d2bdac4b02d5ed8f88424f82d3e68f63402a4be7979e58` /
+  `10e8d0761f860187b5a06d852b41cf64e8a0be09196ddf53b5cd7c3976d5dd7b`;
+  standalone `.66` to `.67` is compatible. Save schema 11 remains current.
+  Pack/profile tests and strict validation pass; full manual upkeep-menu and
+  save/resume playtesting remains pending.
+- [x] Model Protego Maxima's Strength/Dexterity save damage clause in its
+  condition metadata: prevent damage on a success and halve damage on a
+  failure, including save-attached delayed damage. Core resolves and
+  replay-checks the result; content validation
+  requires unique known abilities. Academy `.73` to `.74` checks the prior
+  ruleset fingerprint `b881f19f85a84f32619c53f0d949bc9a9259b839a42c4f335dec3f407c3f435a`
+  and campaign fingerprint `b7bc31f39b3f873973a9702a2e06d4c5fd797c19d72c226f3ab91bca0a041af8`;
+  standalone `.67` to `.68` is compatible. Reuses existing damage events, so
+  save schema 11 stays current. Manual TUI playtesting remains pending.
+- [x] Complete the Resistant Spell interaction with Reparifors by comparing
+  the cure's effective cast level with each matching condition instance's
+  recorded source level. Require an equal-or-higher level as an implementation
+  inference because the source names Reparifors but does not define a threshold.
+  Source-less legacy conditions remain curable. The spellbook omits ineligible
+  conditions while allowing the healing cast to proceed without a cure choice.
+  Core rejects an overlevel targeted cure before resource or RNG mutation, and
+  replay rebuilds the decision. A serde default preserves older effect data;
+  save schema 11 remains current. Academy 0.1.50 / embedded W&W
+  1.4-storyforge.58; standalone W&W 1.4-storyforge.52. All 478 workspace
+  tests pass, including cure-level, replay, and save-resume coverage. Manual TUI
+  playtest remains pending.
+- [x] Implement Depulso's supported creature push from W&W PDF page 70 in both
+  W&W catalogs. A visible duel opponent within 60 feet is pushed 5 feet plus
+  five times the casting ability modifier, with another 10 feet per spell
+  level above 3rd. Core computes the distance and opponent separation, and
+  replay recomputes the same snapshot. The new upcast field defaults to zero
+  for older knockback definitions; save schema 11 remains current. Object
+  targets, the worn/carried Strength contest, other creatures, and movement
+  outside the duel remain unsupported. Academy 0.1.51 / embedded W&W
+  1.4-storyforge.59; standalone W&W 1.4-storyforge.53. The exact Academy
+  .58-to-.59 migration checks prior fingerprints
+  `3b802ecbb7de8a44f9e7d4f1721c2cd16c183d169e8c70192a618128f0249c6a` /
+  `4edd5ec580c73a4dceceb0207b1bd269eb60e67fcb7f6446a1c608d30bac7222`;
+  standalone .52-to-.53 compatibility is covered. All 475 workspace tests
+  pass. Formatting, locked check, strict Clippy, strict Academy/embedded and
+  standalone W&W, D&D 2014/2024 validation, and Academy doctor pass. Doctor
+  fingerprints: `89958f1ae9f4e20785266d9d2d476e4b60a6377705746bc38b83150c371f82b5`
+  / `00da0ff77eb4202e6c6f104b7f1799d06890c1e75714ccbedff5961bb97faef7`.
+  Manual TUI playtest remains pending.
+
+- [x] Implement Digitus Wibbly from W&W PDF page 71 in both W&W catalogs. On
+  a ranged spell attack hit against a being within 60 feet, the condition
+  imposes disadvantage on attack rolls for up to 10 duel rounds and permits a
+  Dexterity save at the start of each target turn. Core records the save
+  timing, rolls it before the modeled opponent's response, removes the
+  condition on success, and uses its disadvantage on a failed save. Replay
+  validates the timing and outcome. New fields default old effects, conditions,
+  and events to end-of-turn; save schema 11 stays current. The one-opponent
+  duel remains the supported target model. Academy 0.1.52 / embedded W&W
+  1.4-storyforge.60; standalone W&W 1.4-storyforge.54. The exact Academy
+  .59-to-.60 migration checks prior fingerprints
+  `89958f1ae9f4e20785266d9d2d476e4b60a6377705746bc38b83150c371f82b5` /
+  `00da0ff77eb4202e6c6f104b7f1799d06890c1e75714ccbedff5961bb97faef7`;
+  standalone .53-to-.54 compatibility is covered. All 486 workspace tests
+  pass. Formatting, locked check, strict Clippy, strict Academy/embedded and
+  standalone W&W, D&D 2014/2024 validation, and Academy doctor pass. Current
+  doctor fingerprints: `9f456986b82e65c4ee1d0161437ce12309a8eb3fd06e187a7c6a2b8924cf6fa4`
+  / `9b82a196f3b1e0f9c10f658f52c394604d88265c2abec7b8b75fb36fc90f833b`.
+  Manual TUI playtest remains pending.
+
+- [x] Implement Exhilaro's supported fear-protection clause from W&W PDF
+  page 72 in both W&W packs. A visible creature within 30 feet receives
+  Advantage on a saving throw only when its failure branch applies a condition
+  tagged `frightened`; unrelated saves are unchanged and Advantage cancels
+  Disadvantage. The 100-round ward maps ten minutes to 100 six-second duel
+  rounds. Typed condition tags and save-advantage metadata default for older
+  content; save schema 11 remains current. Ritual casting and the
+  concentration-based laughter, incapacitation, repeat-save, and low-Intelligence
+  rules remain unsupported. Academy 0.1.53 / embedded W&W 1.4-storyforge.61;
+  standalone W&W 1.4-storyforge.55. Academy .60-to-.61 migration checks prior
+  fingerprints `9f456986b82e65c4ee1d0161437ce12309a8eb3fd06e187a7c6a2b8924cf6fa4`
+  / `9b82a196f3b1e0f9c10f658f52c394604d88265c2abec7b8b75fb36fc90f833b`;
+  standalone .54-to-.55 compatibility passes. All 490 workspace tests pass.
+  Formatting, locked check, strict Clippy, strict Academy/embedded/standalone
+  W&W and D&D 2014/2024 validation, and Academy doctor pass. Doctor
+  fingerprints: `7eeae96194bb5c8c9b238d21d2322b98900f34a492f0318d1a67745806426ead`
+  / `63465227a7666f441cb4b819087160a8d39da20e714fc91d2f9b14955bc2adbb`.
+  Manual TUI playtest remains pending.
+
+- [x] Implement W&W's Unshakable Nerves feature (PDF page 22) as the typed
+  `GrantSaveAdvantageAgainst(frightened)` feature effect in both W&W catalogs.
+  Active feature IDs grant Advantage only when the player is the save target
+  and a failure branch applies a condition tagged `frightened`; unrelated saves
+  and opponent saves remain unchanged. Content validation requires a matching
+  condition tag and limits this passive effect to atomic features. No save
+  fields changed, so schema 11 remains current. Academy 0.1.54 / embedded W&W
+  1.4-storyforge.62; standalone W&W 1.4-storyforge.56. Exact Academy
+  .61-to-.62 migration requires prior ruleset fingerprint
+  `7eeae96194bb5c8c9b238d21d2322b98900f34a492f0318d1a67745806426ead` /
+  campaign fingerprint
+  `63465227a7666f441cb4b819087160a8d39da20e714fc91d2f9b14955bc2adbb`;
+  standalone .55-to-.56 compatibility passes. All 492 workspace tests pass.
+  Formatting, locked check, strict Clippy, strict Academy/embedded/standalone
+  W&W and D&D 2014/2024 validation, and Academy doctor pass. Current doctor
+  fingerprints are `025677c7c9e21ac406523a4da17cd9162567f90a18afd025f22b480ed824cdbf`
+  / `0fe9fbe4af77ac2172216ee98df2a0376f6f7513616c78282271ae5537e833b5`.
+  Manual feature-selection and save/resume playtests remain pending; direct UI
+  testing of an incoming frightened save awaits that combat action.
+
+The manual Depulso creature and carried-object checks are complete; see the
+checked entries near the end of this tasklist for their exact rolls and
+save/resume results. Worn gear and targets outside the one-opponent duel remain
+unsupported.
+- [x] Manually verify Digitus Wibbly in an isolated 80x24 Academy TUI fixture.
+  The spellbook detail showed a 60-foot ranged spell attack, attack-roll
+  Disadvantage for up to one minute, and a Dexterity save at the start of each
+  target turn (ten duel rounds). A level-1 character was created through the
+  UI; Digitus replaced one known spell only in the disposable save. The fixture
+  set opponent AC to 1, Dexterity save modifier to 0, and movement to 0. With
+  seed 42, Digitus hit and the target saved 6 against DC 13; the condition
+  remained at 9 rounds in Round 2 and the Rain Wraith attack used Disadvantage.
+  Quit/relaunch restored that condition, timing, and the level-1 slot at 1/2.
+  A second run from the precombat save with seed 5 rolled 15 against DC 13;
+  the condition ended before the attack, which used a normal roll (8 + 2 = 10
+  against AC 12). Round 2 loaded with no condition and the level-1 slot at
+  1/2. Only the disposable save's known spell and RNG seed plus encounter
+  modifiers were changed; production campaign and save were untouched.
+
+### Creation picker scrolling (2026-12-10)
+
+The creation Actions panel now scrolls its selected option into view, matching
+the Story choice panel. The regression test
+`selected_creation_option_is_kept_visible_when_the_list_overflows` selects an
+option beyond the nine visible rows and confirms that the selected line is
+returned for scrolling.
+In an isolated 80×24 creation draft, moving to option 26 (Episkey) scrolled the
+Actions pane and kept the highlighted row visible. The run exited without
+confirming the spell choice; the fixture's saved draft and production data were
+left untouched.
+
+### Manual Episkey check (partial, 2026-12-10)
+
+In an isolated Academy fixture, character creation placed the wand before the
+cantrip and known-spell pickers. The known-spell choice was Episkey, and the
+character review completed after those choices. The spellbook retained Episkey
+after relaunch. At 5/12 HP, the spellbook preview targeted the player with a
+1st-level slot; the spell detail showed a bonus-action heal for 2d4 plus the
+casting modifier. Casting restored HP to 12/12 and spent one of two 1st-level
+slots. The save restored the 12/12 HP and 1/2 slot state after relaunch.
+
+This was a partial check: the opponent was already defeated before the cast, so
+live-duel bonus-action timing and round advancement were not manually exercised.
+The automated TUI test `academy_spellbook_casts_episkey_and_resumes_the_bonus_action`
+checks the 2d4 first-level preview, the 4d4 third-level preview and dice request,
+slot-3 spending, round 1, and the bonus-action flag in the saved combat snapshot.
+It rebuilds the engine from the saved game snapshot and confirms round 1, the
+spent slot, and the bonus-action flag. Manual active-combat TUI relaunch and
+higher-slot checks remain open. No production campaign or save was changed.
 
 Manual Reparifors check: use an Academy spellbook fixture with Reparifors known
 and a visible target within five feet. With the target missing HP, cast at slot
 level 1 and verify the roll contains 1d8 healing. Repeat at slot level 2 and
 verify it contains 2d8. Save and resume, then confirm the healed HP and spent
-slot remain. The current build does not remove diseases or conditions.
+slot remain. Disease curing remains unsupported. The equal-or-higher condition
+cure threshold is an implementation inference because the supplied spell text
+does not define a numeric comparison. For the threshold check, include two
+active conditions from different source spell levels and one legacy condition
+without source-level metadata. At a slot below a source level, verify the
+condition is omitted from the cure chooser while the legacy condition remains
+eligible. At an equal or higher slot, select and cure the condition; confirm
+healing still applies and save/resume preserves the result. A forged targeted
+cure for an overlevel condition must reject without spending a slot or advancing
+RNG.
 
 Manual Ferula check: use an Academy spellbook fixture with Ferula known, a
 visible target within 30 feet, and the target at half HP or less. Confirm the
 preview states twice the casting ability modifier and the half-HP limit. Cast
 and verify the modifier-only healing roll in the dice tray and updated HP on
 the character sheet. Repeat with the target above half HP and confirm the cast
-is rejected without spending a slot or changing HP. Save and resume after a
-successful cast and confirm the result and slot use persist. Bandages and
-Medicine stabilization benefits are not available yet.
+is rejected without spending a slot or changing HP. In a duel, cast Ferula on
+a downed living target and confirm the bandaging condition makes the Medicine
+action available, rolls Wisdom (Medicine) DC 10 with Advantage, and restores
+1 HP on success; a failed check should leave the target down. Save and resume
+the duel and verify the condition timer and action availability persist.
+Outside a duel, confirm healing still resolves and the event records that the
+timed condition is not tracked without a duel clock. In a disposable 80x24
+Academy fixture, the successful duel branch is verified: a downed 0/1 living
+Rain Wraith at five feet was bandaged by Ferula, then Medicine rolled 18 with
+Advantage (6 discarded) against DC 10 and restored 1 HP. Quit/relaunch restored
+Round 3, HP 1/8, the 1st-level slot at 1/2, and Ferula Bandaging at 98 rounds.
+Manual failure, above-half rejection, and outside-duel TUI checks remain open;
+automated core/TUI coverage exercises those branches, including the untracked
+outside-duel condition event.
 
 Manual Stupefy/Rennervate check: use a W&W duel fixture with Stupefy and
-Rennervate known. Cast Stupefy against an opponent 60 feet away and confirm the
-preview locks to that opponent. Force a hit, then check that the opponent skips
-its response and that an attack against it has Advantage. Inspect the displayed
-condition duration and verify it loses one round on each turn; upcast in
-separate fixtures at slot levels 3 and 4 to confirm the configured one-hour and
-eight-hour durations. Force a miss and verify no condition is applied and the
-opponent responds normally. Try a target beyond 60 feet and confirm rejection
-leaves spell slots and RNG unchanged. Cast Rennervate on a visible opponent
-within 10 feet and verify Unconscious is removed and the opponent acts again.
-The beast-target option described by the PDF is not supported yet.
+Rennervate known. Cast Stupefy against a being within 60 feet. Force a hit,
+verify the opponent skips its response and attacks against it have Advantage,
+and check the durations at slots 2, 3, and 4. In separate beast fixtures,
+verify slots 2 and 3 reject without spending resources or advancing RNG, while
+slots 4, 5, and 6 apply 10-minute, one-hour, and eight-hour durations. Confirm
+the spellbook preview names the beast duration. Force a miss and verify no
+condition is applied and the opponent responds normally. Try a target beyond
+60 feet and confirm rejection leaves spell slots and RNG unchanged. Cast
+Rennervate on a visible opponent within 10 feet and verify Unconscious is
+removed and the opponent acts again. Save and resume after each successful
+cast. Other full condition rules remain outside the duel model.
 
 Manual Furnunculus check: use a W&W duel fixture with the spell known and an
 opponent within 60 feet. Open `p`, stage the spell, and confirm the preview
@@ -701,11 +1530,35 @@ Willpower character, press `h` to cycle Fierce Spell's valid level increases;
 check the added upcast effects and Sorcery Point cost, confirm that staging
 spends nothing, and verify confirmation spends points while using the originally
 selected slot or free cast. Check that increases above the character's highest
-available slot level and cantrip increases are rejected. Extended Spell should
+available slot level and cantrip increases are rejected. With a level-5
+Willpower character and a 3rd-level slot available, stage a level-1 spell with
+a level-2 slot and press `r`. Confirm the preview adds one defensive level and
+one Sorcery Point while the slot and points remain untouched. Cast a target
+spell that applies a condition
+and check its recorded source level includes the Resistant Spell increase;
+ordinary slot-upcast effects must still follow the selected slot. Use
+Finite Incantatem at a lower level and verify the higher recorded source level
+sets the check DC. Save and resume to check the event and condition snapshot.
+For Spell Deflection, use a level-3 Willpower character who knows the enemy's
+spell and has twice its cast level in Sorcery Points. Confirm the reaction
+appears when the spell targets the character or includes them in an area.
+Deflect without redirection and check the automatic save success and exact point
+cost. Then load a save with the prompt pending and redirect to an eligible
+opponent within 10 feet; targets already affected by the original spell must
+not appear. Also test a no-save spell with and without redirection, then decline
+and confirm the ordinary spell outcome.
+Reparifors source-level checks are now
+implemented under the documented equal-or-higher inference. With Heightened Spell
+learned, stage a save-bearing spell and verify the preview shows its 3-point
+cost without spending. On an area spell, the selected center's first save
+should roll two dice and keep the lower; other targets and a later save against
+the center should roll normally. Confirm the cast spends three points, replay
+the event, then alter the recorded roll mode and verify replay rejects the
+forgery without spending points. Extended Spell should
 double Stupefy's on-hit Unconscious duration after upcasting, up to 24 hours;
 spells without an eligible typed condition duration should reject without
-spending the slot or Sorcery Points. Other spell transformations and Resistant
-Spell remain unimplemented. Conditions should appear in the duel
+  spending the slot or Sorcery Points. The typed level-3 feature grant and
+  hostile-spell reaction now work in the supported duel. Conditions should appear in the duel
 panel and their round count should drop after each round. In the W&W duel
 fixture, Stupefy should apply Unconscious only on a hit; the opponent should
 skip its response and attacks against it should gain Advantage. A missed cast
@@ -739,13 +1592,13 @@ opponent's speed reduction is not active in this build.
 
 Manual Flipendo check: use an Academy duel fixture with Flipendo known and a
 visible opponent within 60 feet. Open `p`, stage Flipendo, and verify the entry
-describes the failure push, the fixed five-foot success push, and unsupported
-prone. Confirm the preview shows a Strength save and the two damage and push
-branches. With a +3 spellcasting modifier, force a failed save and verify a
-15-foot push; force a successful save and verify a five-foot push. Check the
-recorded rolls, result, HP, opponent distance, and spent slots. Save and resume
-to confirm distance and slot counts persist. Prone remains inactive because
-the duel has no standing action.
+describes the failure push and Prone, plus half damage and the fixed five-foot
+success push without Prone. Confirm the preview shows a Strength save and both
+damage, push, and condition branches. With a +3 spellcasting modifier, force a
+failed save and verify a 15-foot push and Prone; force a successful save and
+verify a five-foot push without Prone. Check the recorded rolls, result, HP,
+opponent distance, and spent slots. Stand up and confirm Prone ends. Save and
+resume to confirm distance, condition, and slot counts persist.
 
 Manual Deprimo check: use an Academy duel fixture with Deprimo known, a visible
 opponent within 120 feet, and a configured Strength save modifier. Confirm the
@@ -766,6 +1619,16 @@ successful save and confirm the blindness ends. Cast with a 4th-level slot and
 confirm one d8 is added. Remove the opponent's Constitution modifier and confirm
 the cast rejects without spending a slot or advancing RNG. Save and resume after
 a failed save to verify the active condition and save DC persist.
+
+Manual Sectumsempra check: use an Academy duel fixture with Sectumsempra known,
+a visible opponent within 60 feet, and a configured Constitution save modifier.
+Confirm the preview shows one ranged attack, a Constitution save, 10d6 slashing
+on failure, and half damage on success. A 5th-level slot should add 2d6 to the
+initial roll while leaving the delayed roll at 5d6. Test both save outcomes and
+a miss; a hit should deal the delayed damage at the end of the opponent's next
+turn, with both damage rolls halved on a successful save. Check the slot, HP,
+event replay, and save/resume state. The one-round wound should expire after
+that turn.
 
 Manual Sagittario check: use an Academy duel fixture with Sagittario known and
 a visible opponent exactly 150 feet away. Confirm the preview describes a
@@ -806,3 +1669,1428 @@ mechanics remain open. Use a
 temporary progression fixture to confirm a manual class or
 school choice stays staged until Review, applies its configured option effects,
 and replays from the saved event.
+
+Manual Melofors check: use an Academy duel fixture with Melofors known and a
+visible opponent within 60 feet with a Wisdom save modifier. Confirm the
+spellbook preview names the Wisdom save and the blinded/deafened result. Force
+a failed save and verify the condition gives Advantage to attacks against the
+opponent and Disadvantage to its attack. At the end of its turn, check the
+repeat Wisdom save; success should remove the condition, while failure should
+leave it active with one fewer round. Force an initial successful save and
+confirm no condition appears. Remove the Wisdom modifier and move the target
+beyond 60 feet in separate attempts; each cast should reject without spending
+the slot or advancing RNG. Save and resume while the condition is active and
+verify its duration and save DC. The PDF's extra targets from higher-level
+slots are unsupported; the current duel can target only its single opponent.
+
+Manual Confringo check: use an Academy duel fixture with Confringo known and a
+visible opponent within 90 feet. Open p, highlight Confringo, and confirm its
+description explains that an empty 5-foot point between the caster and opponent
+is supported, while additional creatures and unattended flammable-object
+ignition are not. Stage the spell and verify the preview shows a Dexterity save,
+8d6 fire damage, and half damage on success. At slot 3, force both save
+outcomes and verify full damage on failure and half on success. Repeat at slot
+4, confirm the 15-foot radius and extra d6 are applied before save halving, and
+check the slot, HP, event log, replay, and save/resume state.
+
+Manual Expulso check: use an Academy duel fixture with Expulso known and a
+visible opponent within 90 feet. Confirm the spell description reports supported
+empty 5-foot points and the current limits. Stage a cast and force a successful
+Constitution save (half damage, no push) and a failed save (full shared damage
+and a 10-foot push for a non-center target). Confirm the center creature does
+not push itself. Repeat at slot 4 to verify the extra d8, then check the slot,
+HP, combat positions, event log, replay, and save/resume state.
+
+Partial manual area-center review (2026-12-08): in a disposable Academy copy,
+the Confringo spellbook selected an empty point 5 feet from the player while
+the opponent was 10 feet away. The saved event recorded
+area_center_feet_from_player: Some(5), used one shared 8d6 roll (28 total),
+and resolved Dexterity saves for both represented combatants. The 3rd-level
+slot was spent; the resulting HP and slot state returned after quit/relaunch.
+This confirms point selection, the shared roll, saves, and save/resume for that
+cast. Full and half-damage branches, slot-4 radius/upcast, and Expulso push and
+no-push cases remain for manual review. The run changed only a disposable
+fixture and save.
+
+Follow-up Expulso branch review (2026-12-08): two isolated 80x24 Academy
+fixtures cast at the empty point 5 feet from the player with the opponent 10
+feet away. On a failed Constitution save, the opponent took the shared 4d8
+roll (18 damage) and the event recorded its push from 10 to 20 feet. On a
+successful save, the same shared roll totaled 18, the opponent took 9 damage,
+and its push field was None. Both fixtures spent the 3rd-level slot; quit and
+relaunch restored HP and slot use. This verifies both save branches and
+non-center push behavior for one opponent. Confringo full/half outcomes,
+slot-4 scaling for both spells, and behavior when the center creature itself
+fails a save remain open. Only disposable fixture saves were changed.
+
+Follow-up area-branch and upcast review (2026-12-09): at 3rd level, Confringo
+used an empty center 5 feet from the player, with the opponent 10 feet away.
+Both fixture casts shared an 8d6 roll totaling 24. A failed opponent Dexterity
+save took full damage; a successful opponent save took 12. At 4th level, a
+disposable level-five character used a synthetic temporary slot: the same
+center produced a 15-foot radius and a shared 9d6 roll totaling 27. The
+temporary slot was spent and the HP/slot state returned after relaunch.
+
+At 4th level, Expulso was also cast with the opponent as the center at 20 feet
+from the player, leaving the player outside the 10-foot radius. The opponent
+failed its Constitution save, took the shared 5d8 roll totaling 28, and the
+event recorded no push. The 4th-level temporary slot was spent; relaunch
+restored the 20-foot separation and saved HP/slot state. The level-five test
+fixtures used synthetic temporary 4th-level slots solely to exercise upcast
+effects. All area-center save, push, and upcast cases in this manual check are
+now verified; the production pack and save were untouched.
+Manual Quickened Spell check: use an Academy duel fixture with Quickened Spell
+learned, Expulso and Stupefy known, a 3rd-level slot, and at least 2 Sorcery
+Points. Open `p`, stage Expulso with Quickened Spell, and confirm the preview
+shows a bonus action and 2 points without spending either resource. Confirm the
+cast, then check that the slot and points are spent once, the turn remains in
+the same round, and the bonus action is marked used. Try Quickened Spell on a
+bonus-action spell and confirm it rejects without changing resources or RNG.
+Then try to cast a leveled action spell in the same round; it should reject,
+while an action cantrip remains allowed. Save and resume to check the combat
+state. Repeat with a level-18 Charms character that has selected Lightning-Fast
+Wand: Quickened Spell should appear as feature-granted without consuming a
+Metamagic choice, and a leveled action spell should be accepted after the
+Quickened cast. Save and resume to check the feature, cast, and turn state.
+
+Manual Finite Incantatem check: use an Academy duel fixture with Finite
+Incantatem known and two active spell conditions on the opponent, including a
+cantrip and a Transfiguration effect. Open `p` and confirm the bracket chooser
+offers the cantrip and other eligible source-backed spells while excluding
+Transfiguration and legacy conditions. Choose a source spell no higher than
+the cast slot and verify all of its conditions on the target end together.
+Repeat without choosing an effect and verify the seeded random selection is
+shown in the dice tray and reproduced after save resume. Use a higher-level
+source spell and check the spellcasting ability roll against DC 10 + source
+level; force both success and failure. Confirm rejected choices preserve the
+slot, conditions, and random stream. Effects without modeled conditions,
+unattended objects, and targets outside the single-opponent duel remain
+unsupported. Repeat with a level-18 Jinxes character who has selected
+Unravelling Magic and a higher-level source spell; confirm Finite Incantatem
+ends it without a spellcasting check, and that save/resume preserves the feature
+and event replay.
+
+Manual Exhilaro check: use an Academy duel with Exhilaro known, a visible
+opponent within 30 feet, and a temporary fear spell whose failed save applies a
+condition tagged `frightened`. Stage Exhilaro in `p` on the player and cast it;
+confirm the ward lasts 100 rounds. Cast the fear fixture and confirm the save
+uses Advantage; repeat with an unrelated save and confirm it remains normal.
+With Heightened Spell active, confirm Advantage and Disadvantage cancel. Save
+and resume with the ward active and verify it persists. Ritual casting and the
+delayed laughter/incapacitation clause remain unavailable.
+
+Manual Unshakable Nerves check: create an Academy character with Healing as
+its School of Magic and select Unshakable Nerves, then finish creation and
+save/resume. Confirm the active feature is retained. A supported incoming
+frightened-save encounter is not yet available in the duel UI; the core test
+checks Advantage for the player, normal rolls for unrelated effects, and no
+Advantage for opponent saves.
+
+## One-opponent duel movement
+
+- [x] Add optional, content-authored `DuelMovement` ranges to `DuelSetup`.
+  Validate required ranges and the initial opponent separation; leave movement
+  opt-in for legacy encounters.
+- [x] Add one `MoveCloser` or `MoveAway` action per player turn using derived
+  speed, without spending the player's action, spell resources, or RNG. Record
+  the exact prior/current distance and movement-use flag in replay-checked
+  events; reset the flag only when the duel round advances.
+- [x] Let a living opponent approach within authored speed before its response,
+  and skip its basic attack when it remains outside authored range. Check basic
+  spell ranges against exact duel separation.
+- [x] Add typed `Halved` and `Stopped` movement restrictions to conditions.
+  Configure Rictusempra for half speed and Orbis, Petrificus Totalus, and
+  Unconscious for stopped movement in both W&W catalogs. Preserve the
+  distinction between movement and an incapacitated creature's action.
+- [x] Validate invalid authored movement and reject fabricated/stale move
+  snapshots during event replay. Save/resume the player's used-move state and
+  separation. Academy `.67` to `.68` uses the published prior fingerprints
+  `9475594ec4ef7069ef49eacea41d8d6500a357ccf83cf97c025bf07f8808fe9c` /
+  `50137964d0a8bd3bdee7a019221c5b48e131bde58199a7495e90d234f9d26358`;
+  standalone W&W `.61` to `.62` is accepted. Save schema 11 remains current.
+- [x] Cover player move limits, repeated movement rejection, movement reset,
+  enemy approach, condition speed limits, range rejection, replay, menu input,
+  and save/resume with focused tests.
+- [x] Complete a manual TUI playtest in an isolated 80x24 Academy copy. Finished
+  character creation, entered the authored Rain Wraith duel, moved 30 to 5 feet,
+  saved and resumed with separation and the used-movement flag intact, advanced
+  a round, then moved 5 to 35 feet. The selected movement action stays visible
+  in the small Actions pane. Maps, terrain, pathfinding, opportunity
+  attacks/reactions, and additional combatants remain open.
+
+## Orbis (W&W PDF page 82)
+
+- [x] Add an optional `CreatureSize` to duel opponent facts and default it when
+  older content or saves omit the field; save schema 11 remains current.
+- [x] Add the typed visible-grounded-opponent-and-maximum-size target rule and
+  reject unknown ground status, airborne, unknown-size, or larger targets
+  before slot or RNG mutation.
+- [x] Implement the initial Dexterity save, 3d6 bludgeoning damage on failure,
+  ten-round restrained attack modifiers, and +1d6 per slot level above 2nd in
+  both W&W catalogs.
+- [x] Cover pack definitions, target boundaries, save outcomes, upcasting,
+  replay, and old-save defaults with focused tests. Academy `.63` to `.64`
+  migration checks the published prior fingerprints, backfills the demo Rain
+  Wraith's authored Medium/ground facts, and preserves resume;
+  standalone `.57` to `.58` is accepted.
+- [x] Add `ConditionDefinition.disadvantage_on_saves` and configure Orbis for
+  Dexterity in both W&W catalogs. Validate unique ability IDs. Apply the mode
+  to subsequent spell saves and repeat saves while the condition is active.
+  Replay validates the same roll modes, and applicable Advantage cancels
+  Disadvantage. Academy `.64` to `.65` preserves active restraint through
+  migration and resume. Standalone `.58` to `.59` is compatible.
+- [x] Mark Orbis as a concentration spell in both packs. The duel keeps the
+  caster's sustained conditions by source spell. Another concentration cast
+  removes them before resolving its effects. Damage uses a Constitution save
+  at DC max(10, damage / 2 rounded down). On failure, incapacitation, or duel
+  end, the effects expire. Replaying a cast verifies the recorded save, and
+  ordinary combat damage verifies its concentration roll against the saved
+  random stream. The Academy `.65` to `.66` upgrade retains active Orbis
+  conditions in schema 11 and reads earlier damage events without a save.
+- [x] Add Orbis's sustained damage action, the opponent's Strength ability
+  check to escape, and voluntary concentration release. The crush spends an
+  action without a slot, uses the captured cast DC, and deals 3d6 bludgeoning
+  plus 1d6 per effective level above 2nd. A successful Strength save halves
+  the roll. The opponent spends its action on the escape check when its
+  encounter defines the modifier. Replay verifies the action batch. The
+  .66-to-.67 Academy upgrade backfills the Rain Wraith's Strength check and
+  preserves active conditions. New casts persist DC and level. Older active
+  conditions recover them from the recorded cast when available and fall back
+  to base damage and the current caster DC when no matching record remains.
+- [x] Complete a manual Orbis TUI playtest in isolated copies. Verified a
+  successful base-slot Dexterity save leaves the target untouched, a forced
+  failed save applies damage and restraint, the active condition survives
+  save/resume, Crush with Orbis resolves, and voluntary release removes the
+  condition without advancing the round or spending another slot. The fixture
+  added Orbis and a level-2 slot and controlled Rain Wraith save/check modifiers
+  and HP only inside ignored `target/`; no source fixture was changed. A manual
+  repeat-Dexterity-save roll-mode comparison and manual upcast check remain
+  pending. Guide 13 and Phase 6 stay active for other spell work and
+  source-backed unsupported clauses.
+
+The current duel applies and sustains the initial effect on one opponent and
+supports repeat crushing, escape, and release. Orbis prevents that opponent's
+voluntary movement in an authored movement encounter. Combat with additional
+opponents, terrain, and reactions remains open.
+
+- [x] Implement Gryffindor's Bravehearted feature from W&W PDF page 4. Its
+  typed save-advantage effect applies to conditions tagged Frightened, except
+  when that same condition is also tagged DementorFear. Both W&W catalogs
+  configure the feature; the generic effect supports nested spell-effect
+  branches. Core tests cover ordinary fear, Dementor fear, unrelated saves,
+  and the existing broader fear ward. Academy `.74` to `.75` checks the
+  published prior ruleset and campaign fingerprints; standalone W&W `.68` to
+  `.69` patch compatibility is covered. Save schema 11 remains current.
+  Academy is 0.1.67 / embedded W&W 1.4-storyforge.75; standalone W&W is
+  1.4-storyforge.69. Source-tagged Dementor content and a manual hostile-save
+  TUI path remain unavailable. All 546 workspace tests, formatting, locked
+  check, strict Clippy, strict Academy/embedded/standalone W&W and D&D
+  2014/2024 validation, and Academy doctor pass. Doctor fingerprints are
+  ruleset `7cf574a0231ce3f7d7fed6291b936e9caa4eb9bb6a7b27e6aa737ad7db67684f`
+  and campaign `f67dad3a2d678a592adb4ffe7b2bc70609ff249941d103cfa97fc71ad585554d`.
+
+- [x] Implement Ravenclaw's In-Depth Knowledge from W&W PDF page 5. Named
+  Academy skill checks now add the character's derived skill bonus only when
+  proficient. Ravenclaw treats d20 results of 5 or less as 6 for proficient
+  Intelligence or Wisdom checks. The floor is applied to each d20 before
+  Advantage/Disadvantage selects a face, and the dice tray reports the floor.
+  Old scene definitions and dice requests default the new optional fields;
+  save schema 11 stays unchanged. Academy `.75` to `.76` checks the exact
+  prior ruleset and campaign fingerprints; standalone W&W `.69` to `.70`
+  compatibility passes. All 556 workspace tests pass, including content
+  validation and deterministic proficiency/floor cases. Formatting, locked
+  check, strict Clippy, strict Academy/embedded/standalone W&W and D&D
+  2014/2024 validation, and Academy doctor pass. Doctor fingerprints are
+  ruleset `ae36188bdbb9db13133a188f586ccfb4c5560588521030c24be62ff29566f929`
+  and campaign `c2f8ed1e059981e215e1fd6b2e7a8b96fd824f6a840f5f49da6c00cde40e8889`.
+- [x] Manually play the Ravenclaw low-d20 route in isolated Academy copies.
+  Investigation proficiency produced `1d20 advantage (d20 floor 6): 18 + 6x +
+  4 = 22`; quitting and resuming retained the same floor and roll in the dice
+  tray. A separate Ravenclaw without Perception proficiency took the
+  bell-following Wisdom check: the visible result was WIS 8 vs DC 12, with a
+  Wisdom modifier of +2, `d20_floor: None`, and no Perception proficiency in
+  the saved character. The saved Disadvantage roll kept 6 and discarded 18.
+  Both runs used isolated campaign copies; the original campaign save was not
+  read or changed.
+
+- [x] Apply content-authored typed damage resistance to enemy-targeted spell
+  damage in one-opponent duels. `DuelSetup.enemy_damage_resistances` is an
+  optional, serde-defaulted list of damage-type IDs; duplicate entries fail
+  campaign validation. Damage events record whether resistance halved the
+  typed spell damage, and replay checks the same target defense. Save-based
+  damage reduction is applied before resistance. Conjunctivia's one magical-
+  resistance damage doubling and one matching typed resistance cancel to
+  normal damage. Old setup and event payloads default cleanly, so schema 11 and
+  current bundled content versions remain unchanged. Focused tests cover
+  resistance, the Conjunctivia interaction, replay, and duplicate content.
+  At this earlier checkpoint, player damage and basic-attack resolution were
+  still open. Current support is summarized above: typed spell damage can
+  target either combatant; opponent basic attacks resolve with full rolled
+  damage when untyped and apply typed resistance when a type is authored.
+  At this earlier checkpoint, general immunity and a general vulnerability
+  list were unsupported. Typed immunity is now implemented in the completion
+   entry below; general typed vulnerability is now implemented in the
+   completion entry at the end of this tasklist. All
+  557 workspace tests, formatting,
+  locked check, strict Clippy, strict pack/profile validation, and doctor pass.
+  Doctor fingerprints are ruleset
+  `ae36188bdbb9db13133a188f586ccfb4c5560588521030c24be62ff29566f929` and
+  campaign `c2f8ed1e059981e215e1fd6b2e7a8b96fd824f6a840f5f49da6c00cde40e8889`.
+- [x] Manually compare resisted and control Diffindo casts in isolated 80x24
+  copies made from the same pre-duel Ravenclaw save. The Rain Wraith failed the
+  same Dexterity save in all three runs, and each 4d4 roll totaled 8. The
+  unresisted and fire-resistant copies each lost 8 HP; the slashing-resistant
+  copy lost 4 HP. After quit/resume, the TUI showed 92/100, 92/100, and 96/100
+  HP; events retained false, false, and true resistance flags. The original
+  campaign save was untouched. The spellbook success message now reports when
+  target resistance halved spell damage.
+
+- [x] Implement Locomotor Mortis's supported initial curse from W&W PDF page
+  79 in both W&W packs. A visible creature within 90 feet makes a Wisdom save;
+  on failure, the 10-round typed condition halves its speed and imposes
+  Disadvantage on Dexterity saves. The source's movement-triggered Dexterity
+  save and its prone/2d4 bludgeoning rider remain unsupported because duel
+  movement does not yet resolve effects triggered by the target's movement.
+  The condition uses existing defaulted save and movement fields, so schema 11
+  stays current. Academy 0.1.69 / embedded W&W 1.4-storyforge.77; standalone
+  W&W 1.4-storyforge.71. Academy .76-to-.77 checks prior fingerprints
+  `ae36188bdbb9db13133a188f586ccfb4c5560588521030c24be62ff29566f929` /
+  `c2f8ed1e059981e215e1fd6b2e7a8b96fd824f6a840f5f49da6c00cde40e8889`;
+  standalone .70-to-.71 patch compatibility is covered. All 560 workspace
+  tests pass. Formatting, locked check, strict Clippy, strict Academy and
+  embedded/standalone W&W and D&D 2014/2024 validation, and doctor pass.
+  Current doctor fingerprints are ruleset
+  `9efd18c97c0963982c09730cf42bbb3272d9ed925b89ef7d56120bac757c8162` and
+  campaign `7b62f2666e8444720582ec06c894ef6dc173424f3cdfdb0d40ee7712816d98c7`.
+  Manual TUI playtesting remains pending.
+
+- [x] Complete Locomotor Mortis's movement-triggered effect from W&W PDF page
+  79 in both catalogs. When the cursed opponent moves, core emits a
+  replay-checked Dexterity-save result using the spell's stored save DC; the
+  triggering curse's own Dexterity-save Disadvantage is excluded. Failure
+  applies the configured one-round Prone condition and rolls 2d4 bludgeoning
+  damage through the existing typed resistance path. Older active conditions
+  without a stored DC fall back to the current spell save DC. The new event is
+  serializable and replay-checked; save schema 11 remains current. Academy
+  0.1.71 / embedded W&W 1.4-storyforge.79; standalone W&W 1.4-storyforge.73.
+  Academy .78-to-.79 checks the exact prior fingerprints
+  `7ee3b4610a82dffc8c16881cac0474ac3bd43d3160d2a0a0064fd71e5763344b` /
+  `14f999c3293c4c1846c9ee766486fb1584d468c5c54056c99609f232c248f5ec`;
+  standalone .72-to-.73 patch compatibility is covered. Focused engine,
+  content, and compatibility tests pass. Current doctor fingerprints are
+  ruleset `4c35476c42965e2b8f379a3127b2fc9e3d63094a3ae4d60d66e68ad1228a8b51`
+  and campaign `d4cb3de32f0d15a18e6ee8cd629d914f2df3546a17a7620ff4f23dc91e002d51`.
+  Manual TUI/save-resume verification of both movement save outcomes remains
+  pending.
+
+Manual Locomotor Mortis check: create an isolated W&W duel with Locomotor
+Mortis known and a visible opponent within 90 feet. Cast it and verify the
+preview targets the opponent and requests a Wisdom save. Force failure and
+confirm the condition shows ten rounds, halves movement, and imposes
+Disadvantage on Dexterity saves; force success and confirm no condition is
+applied. Save/resume with the curse active and confirm it persists. After a
+failed initial save, let the opponent move and verify a Dexterity save is
+rolled without this curse imposing Disadvantage. Force failure and confirm
+Prone plus 2d4 bludgeoning damage, including a matching-resistance comparison;
+force success and confirm no prone or rider damage. Resume after each result
+and confirm the event history and HP match. The manual TUI/save-resume check
+remains pending.
+
+- [x] Implement Genu Recurvatum from W&W PDF page 79 in both W&W packs. A hit
+  from its 60-foot ranged spell attack applies the typed ten-round condition
+  that halves the target's movement. The existing condition and attack models
+  carry this effect without a save-schema change. The content test checks both
+  pack records; the Academy spellbook playthrough verifies a hit, persisted
+  condition, half-speed enemy approach from 60 to 45 feet, and save state.
+  Academy 0.1.70 / embedded W&W 1.4-storyforge.78; standalone W&W
+  1.4-storyforge.72. The exact Academy .77-to-.78 upgrade checks prior
+  fingerprints `9efd18c97c0963982c09730cf42bbb3272d9ed925b89ef7d56120bac757c8162`
+  / `7b62f2666e8444720582ec06c894ef6dc173424f3cdfdb0d40ee7712816d98c7`;
+  standalone .71-to-.72 patch compatibility is covered. All 564 workspace
+  tests pass. Formatting, locked check, strict Clippy, strict Academy,
+  embedded/standalone W&W and D&D 2014/2024 validation, and doctor pass.
+  Current doctor fingerprints are ruleset
+  `7ee3b4610a82dffc8c16881cac0474ac3bd43d3160d2a0a0064fd71e5763344b` and
+  campaign `14f999c3293c4c1846c9ee766486fb1584d468c5c54056c99609f232c248f5ec`.
+
+- [x] Implement Locomotor Wibbly from W&W PDF page 79 in both W&W packs. Its
+  60-foot ranged spell attack applies the existing typed Prone condition on a
+  hit. The content test checks both pack records, and the Academy spellbook
+  integration verifies the recorded hit and on-hit condition application.
+  The current one-opponent model applies its one-round Prone attack modifiers;
+  standing movement and full range-specific attack modifiers remain
+  unsupported. No save schema change was needed. Academy 0.1.72 / embedded
+  W&W 1.4-storyforge.80; standalone W&W 1.4-storyforge.74. Academy .79-to-.80
+  compatibility checks exact prior fingerprints
+  `4c35476c42965e2b8f379a3127b2fc9e3d63094a3ae4d60d66e68ad1228a8b51` /
+  `d4cb3de32f0d15a18e6ee8cd629d914f2df3546a17a7620ff4f23dc91e002d51`;
+  standalone .73-to-.74 patch compatibility is covered. All 572 workspace
+  tests pass. Formatting, locked check, strict Clippy, strict Academy and
+  embedded/standalone W&W and D&D 2014/2024 validation, and doctor pass.
+  Current doctor fingerprints are ruleset
+  `e45bd92b1ae25d25687f5fffd66aacac66798343a0d964fd4785457d27f1f283` and
+  campaign `6564ed3b6856486719ccf29f5b1ae015b8ef5fd8b87e90559a500f31977362f`.
+  Manual TUI playtesting remains pending.
+
+- [x] Implement Omnifracto from W&W PDF page 82 in both W&W packs. The
+  90-foot spell removes every active effect on its target whose condition has
+  the `defensive_magic` tag, then records the ordered source spell IDs and
+  before/after condition snapshot for replay validation. Protego and Protego
+  Maxima use the tag. Protego Totalum, Repello Inimicum, and temporary-HP
+  shields are not yet modeled as target conditions. Academy 0.1.73 / embedded
+  W&W 1.4-storyforge.81; standalone W&W 1.4-storyforge.75. Academy .80-to-.81
+  checks exact prior fingerprints `e45bd92b1ae25d25687f5fffd66aacac66798343a0d964fd4785457d27f1f283`
+  / `6564ed3b6856486719ccf29f5b1ae015b8ef5fd8b87e90559a500f31977362f`;
+  standalone .74-to-.75 patch compatibility is covered. Save schema 11 stays
+  current. All 577 workspace tests pass; formatting, locked check, strict
+  Clippy, strict Academy, embedded/standalone W&W and D&D 2014/2024 validation,
+  and doctor pass. Current doctor fingerprints are ruleset
+  `7e3adfda55f41a64478539f566d5048c307ec50ce78b39fc9019ebd6643f677e` and
+  campaign `6425a0c0c84c6fef968f107184f41287d956044adb3fe313c7f6ae2d51bb8b99`.
+  Manual TUI playtesting remains pending.
+
+- [x] Implement Point Me from W&W PDF page 83 in both W&W packs. The
+  self-only Divination cantrip uses typed targetless `PointWandNorth`; its cast
+  records the effect and confirms the wand points north without changing scene
+  flags. The source says the spell often grants Advantage on Wisdom (Survival)
+  checks to avoid getting lost, so that situational benefit remains a DM ruling.
+  Academy 0.1.74 / embedded W&W 1.4-storyforge.82; standalone W&W
+  1.4-storyforge.76. Academy .81-to-.82 checks exact prior fingerprints
+  `7e3adfda55f41a64478539f566d5048c307ec50ce78b39fc9019ebd6643f677e` /
+  `6425a0c0c84c6fef968f107184f41287d956044adb3fe313c7f6ae2d51bb8b99`;
+  standalone .75-to-.76 patch compatibility is covered. Save schema 11 stays
+  current. All 582 workspace tests, formatting, locked check, strict Clippy,
+  strict Academy/embedded/standalone W&W and D&D 2014/2024 validation, and
+  Academy doctor pass. Doctor fingerprints are ruleset
+  `aaed7f8b5707cbc6599601483df2b1e911fab4e923255d12d316b2a751e0623f` and
+  campaign `c28cd7797cd727f69b2943f45a5e0b9c2cb5ac4d9473582f777247373a251bab`.
+  Manual TUI/save-resume check (2026-12-01): an isolated 80x24 run created
+  Northfinder, selected Point Me after Wand and the other required choices,
+  cast it from the spellbook, and displayed "Your wand points north." After
+  quit/resume, Point Me remained known and the schema-11 save contained a
+  SpellCastResolved event with PointWandNorth. The terminal restored on exit.
+
+- [x] Implement Prior Incantato from W&W PDF page 84 in both W&W packs. The
+  self-only Divination cantrip uses the typed targetless `PriorIncantato`
+  effect. Core reads prior spell resolutions from the saved event log, ignores
+  prior Prior Incantato casts while selecting the three recent spells, records
+  the revealed spell ID in the replay-checked resolution, and rejects a fourth
+  consecutive cast without spending resources. The spellbook shows the catalog
+  title or explains when the wand has no prior spell to reveal. The new optional
+  event field defaults for older schema-11 saves; no mutable field or schema
+  migration was needed. The runtime assumes one tracked wand per character.
+  Academy 0.1.75 / embedded W&W 1.4-storyforge.83; standalone W&W
+  1.4-storyforge.77. Academy .82-to-.83 checks exact prior fingerprints
+  `aaed7f8b5707cbc6599601483df2b1e911fab4e923255d12d316b2a751e0623f` /
+  `c28cd7797cd727f69b2943f45a5e0b9c2cb5ac4d9473582f777247373a251bab`;
+  standalone .76-to-.77 patch compatibility is covered. Save schema 11 stays
+  current. All 588 workspace tests pass; formatting, locked check, strict
+  Clippy, strict Academy, embedded/standalone W&W, D&D 2014/2024 validation,
+  and Academy doctor pass. Current doctor fingerprints are ruleset
+  `a6cf164db8b88aa5716bd14396e10c2dfa2bcec908db818f004f04534beee47d` and
+  campaign `3fc0108b8bb7177c22f1d1f179e5ceb066fa20affc34cc3bf76f2c47a30f6f8e`.
+  Manual TUI checks for Prior Incantato and Reparifarge remain to be played.
+
+- [x] Implement Reparifarge from W&W PDF page 85 in both W&W packs. The typed
+  dispel effect now supports an optional required school, defaults it for old
+  event payloads, and rejects empty or contradictory filters. Reparifarge ends
+  active Transfiguration spell conditions on the duel opponent within 90 feet;
+  source-level checks and slot upcasting reuse the replay-checked dispel flow.
+  Object targets and non-condition magical effects remain outside the
+  one-opponent duel model. No gameplay save field or schema migration was added.
+  Academy 0.1.76 / embedded W&W 1.4-storyforge.84; standalone W&W
+  1.4-storyforge.78. Academy .83-to-.84 checks the exact prior ruleset and
+  campaign fingerprints; standalone .77-to-.78 patch compatibility is covered.
+  All 595 workspace tests, formatting, locked check, strict Clippy, strict
+  Academy/embedded/standalone W&W and D&D 2014/2024 validation, and Academy
+  doctor pass. Manual spellbook targeting and save/resume remain to be played.
+
+- [x] Implement the supported Tarantallegra duel behavior from W&W PDF page 87
+  in both W&W packs. Its 60-foot ranged attack applies a ten-round condition
+  while concentrating. The condition grants Advantage to attacks against the
+  target and imposes Disadvantage on its attacks and Dexterity saves. A target
+  spends its action on a Wisdom save against the captured spell DC; this duel's
+  opponent always takes that option and forfeits its attack. A successful save
+  ends the condition; no free end-of-turn save is rolled. Forced dance movement
+  remains unmodeled. All three Casting Styles can learn the spell. Save schema
+  11 remains current; older condition payloads default the new action timing.
+  Academy 0.1.78 / embedded W&W 1.4-storyforge.86; standalone W&W
+  1.4-storyforge.80. Academy .85-to-.86 uses exact predecessor fingerprints;
+  standalone .79-to-.80 patch compatibility passes. All 601 workspace tests,
+  formatting, locked check, strict Clippy, strict Academy/embedded/standalone
+  W&W and D&D 2014/2024 validation, and Academy doctor pass. Doctor fingerprints
+  are ruleset `367b708b89673ff652b626b389cee6d6f40e5fc4239daffc3985824a727d5159`
+  and campaign `6d006d76935af06980f55b257a059058e1709fc6c934c090e30c9ac3a3307d5c`.
+  Manual spellbook cast, condition, and save/resume check remains pending.
+
+- [x] Implement Slugulus Eructo's supported 60-foot ranged spell attack, 3d8
+  psychic hit, and +1d8-per-slot upcasting from W&W PDF page 87 in both W&W
+  packs. All three Casting Styles grant the spell. The exhaustion follow-up
+  below adds the opponent's one-level-on-hit effect and five-level cap; the
+  one-round slug-vomiting status and verbal-casting interruption save remain
+  unsupported. Save schema 11 remains current.
+  Academy 0.1.79 / embedded W&W 1.4-storyforge.87; standalone W&W
+  1.4-storyforge.81. Academy .86-to-.87 exact migration and standalone
+  .80-to-.81 patch compatibility pass. All 604 workspace tests, formatting,
+  locked check, strict Clippy, strict Academy/embedded/standalone W&W and
+  D&D 2014/2024 validation, and Academy doctor pass. Doctor fingerprints are
+  ruleset `dcb576f7ccd6e27c499059fb9c83434bb14db0138c4635c00fb3824c8c106671`
+  and campaign `cfe250a73eb3704adb59ce5cbe5e7344ff61cbabe9a088eeb4bcab9f14f288eb`.
+  Manual spellbook attack, upcast, and save/resume check remains pending.
+
+- [x] Extend Slugulus Eructo's supported effects with a replay-checked
+  opponent exhaustion count. A successful hit adds one level up to five, and
+  the duel panel displays the count. The counter is opponent-only and scoped
+  to the duel; exhaustion penalties and carryover, slug-vomiting status, and
+  the verbal-casting interruption save remain open. New combat state defaults
+  to zero for older saves; schema 11 remains current. Academy .90-to-.91
+  migration checks prior ruleset/campaign fingerprints
+  `c3df4493474ae1ca2c32e5a2112161d41f32ec40c3db7403b78909c93f99e326` /
+  `628746ad46dc81327bcc297206beeae3aefd3d9b56f28acbbbe8aa75e6879be2`;
+  standalone W&W .84-to-.85 compatibility passes. Hit, miss, cap, forged
+  replay, legacy combat payload, pack, and save migration checks pass. Current
+  Academy is 0.1.83 / embedded W&W 1.4-storyforge.91 and standalone W&W is
+  1.4-storyforge.85. All 628 workspace tests and strict verification pass;
+  doctor fingerprints are ruleset
+  `09a59fd043619b8f4db0e91f53f5d4a5c57abbecf75fcb678a1948e0366bf732` and
+  campaign `974c46a2d7bd33326b3433619b1b1c5cb93735e42ef74f634993e31eaa2e207c`.
+  Manual attack, exhaustion display, upcast, and save/resume checks remain
+  pending.
+
+- [x] Apply Slugulus Eructo's one-round slug-vomiting condition on a successful
+  hit in both W&W packs. The condition is recorded in the typed hit batch and
+  the duel log names it; the one-opponent duel consumes its round during the
+  opponent response. The Constitution interruption save remains unsupported
+  until duel opponents can cast spells. Academy .91-to-.92 migration checks
+  exact predecessor ruleset/campaign fingerprints
+  `09a59fd043619b8f4db0e91f53f5d4a5c57abbecf75fcb678a1948e0366bf732` /
+  `974c46a2d7bd33326b3433619b1b1c5cb93735e42ef74f634993e31eaa2e207c`;
+  standalone W&W .85-to-.86 compatibility passes. Save schema 11 remains
+  current. Slugulus content, hit/miss condition, condition log, and exact save
+  migration tests pass. Academy 0.1.84 / embedded W&W 1.4-storyforge.92;
+  standalone W&W 1.4-storyforge.86. Doctor fingerprints are ruleset
+  `c37dc738b39f91ba158c2314e036b94e0b42c0a5c32a65bf3105345900a3b09f` and
+  campaign `bce99954a1533ed8b94d6f2553ad89bfed62f426e27ef1405551b27654dfca22`.
+  Manual spell cast, hit/miss, one-round status log, upcast, and save/resume
+  checks remain pending.
+
+- [x] Implement Stupefy's optional beast target from W&W PDF page 87 in both
+  W&W catalogs. A beast becomes a valid target at slot 4; its Unconscious
+  duration is 100 rounds at slot 4, 600 rounds at slot 5, and 4,800 rounds at
+  slot 6+. Beings retain their original 100/600/4,800-round progression at
+  slots 2/3/4+. Typed target-specific condition durations replace earlier
+  upcast durations for the matching creature and are revalidated during event
+  replay. The spellbook preview exposes the beast duration. Old condition
+  effects default to an empty override list; save schema 11 remains current.
+  Academy 0.1.80 / embedded W&W 1.4-storyforge.88; standalone W&W
+  1.4-storyforge.82. Academy .87-to-.88 checks the exact preceding ruleset and
+  campaign fingerprints; standalone .81-to-.82 patch compatibility passes.
+  All 607 workspace tests, formatting, locked check, strict Clippy, strict
+  Academy/embedded/standalone W&W and D&D 2014/2024 validation, and Academy
+  doctor pass. Doctor fingerprints are ruleset
+  `af9336e514d14a76da0d631ecf25977174996df343b2b55f661190f506ee1b33` and
+  campaign `d239ca298e80c4dac2c2e739003d0e57eae7e6bed1d88ef7604f445c6bb4060a`.
+  Manual isolated 80x24 follow-up (2026-12-02): a slot-2 attempt against a Beast produced no cast event and preserved its slot; a slot-4 Stupefy cast applied the 100-round Unconscious condition. After the opponent response, 99 rounds remained; quit/relaunch restored the condition and slot use. Remaining checks: beings at slots 2/3/4, beast slots 3/5/6, and selected-target duration preview.
+
+Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
+`1.23.1`; do not start npm/npx packaging.
+
+- [x] Complete the typed Prone movement slice used by Locomotor Wibbly,
+  Locomotor Mortis, and Deprimo in the W&W packs. Prone persists until standing;
+  its tagged attack rules grant Advantage against it within 5 feet and
+  Disadvantage farther away, while its own attacks have Disadvantage. Crawling
+  costs double movement, standing spends half the creature's speed rounded up,
+  and remaining movement can be split across moves. Exact movement costs and
+  the new stand-up event replay; older move events retain their full-budget
+  behavior. Defaulted save/event fields keep schema 11. Academy .80-to-.81
+  checks prior ruleset fingerprint `d239ca298e80c4dac2c2e739003d0e57eae7e6bed1d88ef7604f445c6bb4060a`
+  and campaign fingerprint `af9336e514d14a76da0d631ecf25977174996df343b2b55f661190f506ee1b33`;
+  standalone W&W .82-to-.83 patch compatibility passes. All 620 workspace
+  tests, formatting, locked check, strict Clippy, strict Academy/embedded/
+  standalone W&W and D&D 2014/2024 validation, and Academy doctor pass.
+  Doctor fingerprints are ruleset
+  `708b959798ed2221645f4e764fce5db474c545b352ee1e3eebda66c631fcffc9` and
+  campaign `9313bf1515733e1d10be2c523f9df05774ea05e8c10fbfa1a17bdc8e5b5eebe6`.
+  Manual TUI/save-resume checks remain pending.
+
+- [x] Reconcile both W&W pack descriptions with the implemented Prone rules.
+  Locomotor Mortis no longer describes Prone as one-round or says stand-up and
+  distance modifiers are absent. The Prone condition now names its supported
+  one-opponent rules and discloses missing attack-type, close-range, terrain,
+  and multi-combatant behavior; Deprimo's success text explicitly avoids Prone.
+  Academy .81-to-.82 checks exact prior ruleset/campaign fingerprints
+  `708b959798ed2221645f4e764fce5db474c545b352ee1e3eebda66c631fcffc9` /
+  `9313bf1515733e1d10be2c523f9df05774ea05e8c10fbfa1a17bdc8e5b5eebe6`;
+  standalone W&W .83-to-.84 compatibility passes. Save schema 11 is unchanged.
+  All 623 workspace tests and strict validation pass. Current doctor fingerprints
+  are ruleset `c3df4493474ae1ca2c32e5a2112161d41f32ec40c3db7403b78909c93f99e326`
+  and campaign `628746ad46dc81327bcc297206beeae3aefd3d9b56f28acbbbe8aa75e6879be2`.
+  Manual spell and movement playtesting remains pending.
+
+- [x] Implement Diffindo's creature-target size growth from W&W PDF page 70 in
+  both W&W catalogs. The typed target policy begins at Medium for a 1st-level
+  slot, increases the maximum creature size by one category per slot level
+  above 1st, and caps at Gargantuan. It requires a visible opponent with known
+  size within 30 feet; a missing or oversized target is rejected before slot
+  or RNG changes. The spellbook preview follows the selected slot's maximum
+  size; its integration test covers rejection followed by a successful 2nd-
+  level cast. Slot-upcast validation is replayed from the spell catalog.
+  Treating cube growth as size-category steps is an explicit implementation
+  convention. Multiple targets, objects, and ending Incarcerous remain outside
+  the current duel. No save schema change was required. Academy .92-to-.93
+  checks exact prior ruleset/campaign fingerprints
+  `c37dc738b39f91ba158c2314e036b94e0b42c0a5c32a65bf3105345900a3b09f` /
+  `bce99954a1533ed8b94d6f2553ad89bfed62f426e27ef1405551b27654dfca22`;
+  standalone W&W .86-to-.87 compatibility is covered. All 635 workspace tests,
+  formatting, locked check, strict Clippy, strict Academy/embedded/standalone
+  W&W, D&D 2014/2024 validation, and Academy doctor pass. Current doctor
+  fingerprints are ruleset
+  `17ff4684fc9500ecf19d3725831e0a5415d96f9cc31b01c8195ad029fd2682d0` and
+  campaign `79649f49dd89bebaddcff03799676ecbcd2a3adb55a2fc62723ed4ecc70f8874`.
+  Manual TUI slot-size and save/resume playtesting remains pending.
+
+- [x] Implement Diffindo's Incarcerous counterspell clause from W&W PDF page
+  70 in both W&W catalogs. Diffindo removes the modeled
+  `ww.condition.incarcerous` marker after resolving its Dexterity save and
+  damage. Event replay checks the prior and current condition snapshots; a
+  TUI spellbook test confirms the marker disappears during a successful cast.
+  The source's Incarcerous spell entry and full binding behavior are not
+  modeled, so this only clears the marker. Save schema 11 remains current.
+  Academy .93-to-.94 requires exact predecessor fingerprints
+  `17ff4684fc9500ecf19d3725831e0a5415d96f9cc31b01c8195ad029fd2682d0` /
+  `79649f49dd89bebaddcff03799676ecbcd2a3adb55a2fc62723ed4ecc70f8874`;
+  standalone W&W .87-to-.88 patch compatibility passes. All 637 workspace
+  tests, formatting, locked check, strict Clippy, strict Academy/embedded/
+  standalone W&W and D&D 2014/2024 validation, and Academy doctor pass.
+  Current doctor fingerprints are ruleset
+  `b241d607b5796c3559cc060609693754df3f2a0666ea78847e8bfdbe05c6e807` and
+  campaign `357ae5ee839033ac2f69ef1239ed43347e33b0079c37d01f85f0df52ee5820da`.
+  Manual TUI counterspell and save/resume checks remain pending.
+
+- [x] Implement Incarcerous from W&W PDF page 78 in both W&W catalogs. All
+  three Casting Styles can select this 2nd-level Transfiguration spell when
+  their progression allows it. A visible creature within 30 feet makes a
+  Strength save; failure applies the existing `ww.condition.incarcerous` for
+  14,400 duel rounds (24 hours). The condition stops movement, grants Advantage
+  to attacks against the target, and gives its attacks and Dexterity saves
+  Disadvantage. Diffindo ends it. Ritual casting, anchoring against external
+  movement, and targets outside the one-opponent duel remain unsupported.
+  No save fields changed; schema 11 remains current. Academy .94-to-.95 checks
+  exact prior fingerprints
+  `b241d607b5796c3559cc060609693754df3f2a0666ea78847e8bfdbe05c6e807` /
+  `357ae5ee839033ac2f69ef1239ed43347e33b0079c37d01f85f0df52ee5820da`;
+  standalone W&W .88-to-.89 patch compatibility passes. All 641 workspace
+  tests, formatting, locked check, strict Clippy, strict Academy and embedded/
+  standalone W&W validation, strict D&D 2014/2024 validation, and Academy
+  doctor pass. Current doctor fingerprints are ruleset
+  `6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94` and
+  campaign `7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd`.
+  The TUI integration test covers the failed save, restrained response, and
+  save/resume; manual TUI playtesting remains pending.
+
+- [x] Implement Tarantallegra's source-described movement cost in the supported
+  one-opponent duel. The typed `dancing_in_place` condition tag makes the
+  opponent spend its configured movement once through the end of the caster's
+  next turn without changing separation; a separate one-round condition and
+  replay-checked `CombatMoved` event record the cost, and the TUI log says the
+  opponent danced in place. Encounters without authored movement still omit
+  movement events. No saved field changed, so schema 11 remains current.
+  Academy 0.1.88 / embedded W&W 1.4-storyforge.96 checks the exact .95
+  predecessor ruleset/campaign fingerprints
+  `d3f1880dac36be0f3633b089eb5acf06a24a830e20222943c1a195ba3aa923ff` /
+  `bbda273cad60dc1e855accac894310a3e0d0ca15d4ca3d9c6a65b6cb50496985`;
+  standalone W&W 1.4-storyforge.90 accepts the adjacent .89 patch. All 645
+  workspace tests, fmt, locked check, strict Clippy, strict Academy/embedded/
+  standalone W&W and D&D 2014/2024 validation, and Academy doctor pass.
+  Doctor fingerprints are ruleset
+  `6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94` and
+  campaign `7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd`.
+  Manual TUI movement, action-save, and save/resume playtesting remains pending.
+
+- [x] Implement Impedimenta from W&W PDF page 77 in both W&W catalogs. A
+  failed Wisdom save applies the condition for up to 1 minute: half speed,
+  -2 AC, and -2 Dexterity saves, with another Wisdom save at the end of each
+  target turn. Typed conditions support signed AC and ability-save modifiers;
+  validation rejects unknown save ability IDs. Reactions and the source's
+  delayed one-action spell roll remain unsupported by the duel runtime. The
+  condition uses existing active-condition save state, so save schema 11 stays
+  current. Academy 0.1.89 / embedded W&W 1.4-storyforge.97 checks exact .96
+  predecessor fingerprints
+  `6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94` /
+  `7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd`;
+  standalone W&W 1.4-storyforge.91 accepts the adjacent .90 patch. All 649
+  workspace tests, formatting, locked check, strict Clippy, Academy, W&W, D&D
+  2014/2024 validation, and Academy doctor pass. Doctor fingerprints are
+  `a73119ba0802691eab3ad876894298adfd28850c6d6d74a5ec5ed809eb1d6c28` /
+  `cfd10b95841ad34724c580fe521c8a1d07d21a3b54c0f0a0b78a0166f3c95193`.
+  Manual TUI cast, save-end behavior, and save-resume checks remain pending.
+
+- [x] Implement Infirma Cerebra from W&W PDF page 78 in both W&W catalogs.
+  The curse cantrip uses a ranged spell attack, 1d6 psychic damage with
+  character-level scaling at 5/11/17, and a typed d4 penalty on the target's
+  first modeled saving throw before the caster's next turn ends. The penalty
+  condition is consumed by the first applicable save, is recorded in spell
+  applications and condition-save events, and is validated during replay.
+  The two-round condition duration represents that window in the current
+  player-action/opponent-response duel model. No persistent save field changed;
+  schema 11 remains current. Academy 0.1.90 / embedded W&W 1.4-storyforge.98
+  accepts exact .97 saves with predecessor fingerprints
+  `a73119ba0802691eab3ad876894298adfd28850c6d6d74a5ec5ed809eb1d6c28` /
+  `cfd10b95841ad34724c580fe521c8a1d07d21a3b54c0f0a0b78a0166f3c95193`;
+  standalone W&W 1.4-storyforge.92 accepts adjacent .91 saves. All 653
+  workspace tests, formatting, locked check, strict Clippy, strict Academy,
+  W&W, D&D 2014/2024 validation, and Academy doctor pass. Current doctor
+  fingerprints are ruleset
+  `6092361b331fa0857bffb36b44f411b6c5a20198643eefdea364efd5e807650d` and
+  campaign
+  `c694e2321ed573c888801741f415993fbe624fa467b417d54d5f86081994df4f`.
+  Manual TUI casting and save/resume checks remain pending.
+
+- [x] Implement Obscuro from W&W PDF page 82 in both W&W catalogs. A visible
+  creature within 60 feet makes a Dexterity save; failure blinds it until
+  dispelled. The typed condition grants Advantage to attacks against the
+  target and Disadvantage to its attacks. Its next opponent response spends
+  the action to remove the blindfold and skips the attack. The replay-checked
+  removal event verifies the exact condition snapshots and title; the
+  `until_dispelled` preserves the condition across round countdown; its
+  separate `action_removable` tag allows the opponent to spend an action to
+  remove it. Finite action-removable conditions still count down. Ritual
+  casting and targets outside the one-opponent duel remain unsupported. No
+  persistent save field changed; schema 11 remains current. Academy 0.1.91 /
+  embedded W&W 1.4-storyforge.99 accepts exact .98 saves with predecessor
+  fingerprints
+  `6092361b331fa0857bffb36b44f411b6c5a20198643eefdea364efd5e807650d` /
+  `c694e2321ed573c888801741f415993fbe624fa467b417d54d5f86081994df4f`;
+  standalone W&W 1.4-storyforge.93 accepts adjacent .92 saves. All 658
+  workspace tests, formatting, locked check, strict Clippy, strict Academy,
+  W&W, D&D 2014/2024 validation, and Academy doctor pass. Current doctor
+  fingerprints are ruleset
+  `93930bf8db09cd73a75a6aa4d90eb2ed0b610ba55c70b180ebf51fe074391e8b` and
+  campaign
+  `d44dc6eab7d51bddf6281c34d6409be183fb0e83f37d57de7fe584253bfe6d9a`.
+  Focused content, core replay, TUI log, and both save-migration tests pass.
+  Manual casting and opponent-response checks remain pending.
+
+- [x] Implement Colloshoo from W&W PDF page 68 in both W&W catalogs. A visible
+  creature wearing shoes within 90 feet makes a Dexterity save; failure applies
+  Restrained for up to 1 minute, and failure by 5 or more also applies Prone.
+  The opponent may make a configured Strength check against the original caster
+  save DC to remove its shoes, or spend its action taking them off when no
+  modifier is authored. Shoe status is explicit: unknown or unshod opponents
+  cannot be targeted. The one-opponent duel does not target the player or
+  noncombat creatures. Finite action-removable effects count down; the new
+  `until_dispelled` tag separately preserves Obscuro. The optional opponent
+  shoe field defaults to unknown in old saves, so schema 11 remains current.
+  Academy 0.1.92 / embedded W&W 1.4-storyforge.100 accepts exact .99 saves with
+  predecessor fingerprints
+  `56f58aa6b1e9c62ad213b515254c39daf4901d70dfa80479bf75a77374f57301` /
+  `4b1a64cc3eed6d82d4acdc552242eebcb0cd5e1ae8c8edbd69ccf53de7dd9ea7`;
+  standalone W&W 1.4-storyforge.94 accepts adjacent .93 saves. Current doctor
+  fingerprints are ruleset
+  `e5cec6d5c416683c43f3534b8985ee68cee0835ac81e946494b467569ee88339` and
+  campaign
+  `f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040`.
+  All 665 workspace tests, formatting, locked check, strict Clippy, strict
+  Academy and standalone W&W validation, D&D 2014/2024 validation, and Academy
+  doctor pass. Manual TUI playtesting remains open.
+
+- [x] Implement Healing School's Accelerated Recovery feature from W&W PDF
+  page 22 in both W&W catalogs. The typed `BonusSpellHealing` feature effect
+  adds `2 + effective spell level` to healing from 1st-level-or-higher spells.
+  Core applies the feature to ordinary and ability-based healing and recomputes
+  the modifier during event replay. Content validation restricts the passive
+  to atomic features and bounds its spell level and maximum bonus. Save schema
+  11 remains current. Academy `.100` to `.101` requires the exact previous
+  ruleset/campaign fingerprints `e5cec6d5c416683c43f3534b8985ee68cee0835ac81e946494b467569ee88339` /
+  `f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040`;
+  standalone W&W `.94` to `.95` accepts adjacent patch saves. All 670 workspace
+  tests, formatting, locked check, strict Clippy, Academy and standalone W&W
+  validation, D&D 2014/2024 validation, and Academy doctor pass. Current doctor
+  fingerprints are ruleset `851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19`
+  and campaign `d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a`.
+  Manual TUI playtesting remains open.
+
+- [x] Implement Monster Hunting's passive tracking and recall advantages from
+  W&W PDF page 25 in both W&W catalogs. Typed `TrackHuntedCreature` and
+  `RecallHuntedCreature` scene-check tags grant Advantage to Wisdom tracking
+  checks and Intelligence recall checks for a Hunted creature. Core applies
+  the corresponding feature effect only to the matching ability and tag.
+  Track study, automatic identification, persistent Hunted state, and direction
+  and distance sensing remain open until world-creature facts are modeled. No
+  persistent save field changed; schema 11 remains current. Academy `.104` to
+  `.105` accepts exact prior ruleset/campaign fingerprints
+  `088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc` /
+  `f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44`;
+  standalone W&W `.98` to `.99` accepts adjacent patch saves. All 683 workspace
+  tests, formatting, locked check, strict Clippy, strict Academy/W&W, D&D
+  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
+  are ruleset `9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a`
+  and campaign `352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44`.
+  Manual TUI check remains pending.
+
+- [x] Implement Charms' level-6 Target Practice from W&W PDF page 17 in both
+  W&W catalogs. The typed `BonusHalfDexterityToSpellAttack` effect adds half
+  the caster's Dexterity modifier, rounded up, to spell attack rolls. Core
+  recomputes the bonus during replay; spell save DCs and weapon attacks remain
+  on their existing formulas. Content validation restricts the passive to
+  atomic features. No persistent field changed; save schema 11 remains
+  current. Academy `.101` to `.102` requires exact predecessor fingerprints
+  `851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19` /
+  `d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a`;
+  standalone W&W `.95` to `.96` accepts adjacent patch saves. The Academy
+  migration/resume test preserves character state. All 674 workspace tests,
+  formatting, locked check, strict Clippy, strict Academy and W&W, D&D
+  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
+  are ruleset `99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9`
+  and campaign `5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2`.
+  Manual TUI playtesting remains open.
+
+- [x] Implement Healing School's level-10 Phoenix Song from W&W PDF page 22
+  in both W&W catalogs. It grants Persuasion proficiency and Advantage on
+  Charisma checks tagged `EasePain` or `MaintainComposure`. Scene check tags
+  are typed and default empty when loading older content. The engine combines
+  this Advantage with existing check mode, including cancellation by
+  Disadvantage. Content validation rejects empty or duplicate effect tags and
+  restricts the passive to atomic features. No persistent save field changed;
+  schema 11 remains current. Academy `.102` to `.103` requires exact prior
+  fingerprints `99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9`
+  / `5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2`;
+  standalone W&W `.96` to `.97` accepts adjacent patch saves. The migration
+  test preserves and resumes the character, and rejects mismatched fingerprints.
+  All 677 workspace tests, formatting, locked check, strict Clippy, strict
+  Academy, standalone W&W, D&D 2014 and 2024 validation, and Academy doctor
+  pass. Current doctor fingerprints are ruleset
+  `c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df` and
+  campaign `dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda`.
+  Manual TUI playtesting remains open; continue Phase 6 / Guide 13 toward
+  Guide 23 / Phase 23 / version `1.23.1`. npm/npx remains out of scope.
+
+- [x] Implement Magizoology's Folio Bruti in both W&W catalogs. The typed
+  `AddAbilityModifierToProficientSkillCheck` passive adds Intelligence to an
+  ability check only when it names Magical Creatures and the character is
+  proficient. The check retains its normal ability modifier and proficiency
+  bonus. Content validation checks skill references and keeps the effect on
+  atomic features. No persistent save field changed; schema 11 remains current.
+  Academy `.103` to `.104` accepts only the exact previous ruleset/campaign
+  fingerprints `c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df`
+  / `dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda`;
+  standalone W&W `.97` to `.98` accepts adjacent patch saves. Focused core,
+  content, and migration tests pass. All 680 workspace tests, formatting,
+  locked check, strict Clippy, strict Academy and W&W validation, strict D&D
+  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
+  are ruleset `088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc`
+  and campaign `f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44`.
+  Manual TUI playtesting remains open.
+
+
+- [x] Implement Jinxes' Dark Traces from W&W PDF page 18 in both W&W packs.
+  The typed `GrantSkillCheckAdvantage` passive covers Investigation, Insight,
+  and Perception checks with the `DetectDarkMagic` or `DetectDarkWizard` tag.
+  Core requires both a listed skill and a matching situation tag. Content
+  validation checks skill references, rejects empty or duplicate skills/tags,
+  and restricts the passive to atomic features. The tags rely on authored
+  content to identify the situation. No persistent field changed; save schema
+  11 remains current. Academy `.105` to `.106` accepts exact previous
+  ruleset/campaign fingerprints
+  `9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a` /
+  `352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44`;
+  standalone W&W `.99` to `.100` accepts adjacent patch saves. All 686 workspace
+  tests, formatting, locked check, strict Clippy, strict Academy/W&W, D&D
+  2014/2024 validation, and Academy doctor pass. Current fingerprints are
+  `8d054c5d6eca0a71a5c7def15a8c7c9a80dd0f352801a411c2dcacd86765b6c9` /
+  `da7ac2821bf1ebb02cc33217a9e62dc05a7009f75377ef53c0f8ead1d9401896`.
+  Manual TUI playtesting remains pending.
+
+- [x] Add Magizoology's level-10 Survivalist choices from W&W PDF page 25 to both packs. The level-up flow conditionally requires a Herbology-or-Survival proficiency pick and then Expertise in a skill the character is proficient in. Group travel, resting watch, and Hit Dice benefits remain open because party and rest-group state are not modeled. Academy .106 to .107 checks exact prior fingerprints; standalone W&W .100 to .101 accepts adjacent patch saves. Save schema 11 is unchanged.
+
+- [x] Add `VisibleBeingWithin` and the typed Caretaker effect to both W&W packs. Rennervate now targets a visible being within 10 feet; Caretaker permits a known Healing spell with that target policy to target a Beast within range. The core owns the check and the spellbook asks the core before offering an opponent target. Academy `.107` saves require their exact published fingerprints; standalone W&W `.101` accepts the adjacent `.102` patch. No save field changed; schema 11 remains current. All 695 workspace tests, formatting, locked check, strict Clippy, strict Academy/W&W validation, and Academy doctor pass. Doctor fingerprints are ruleset `5ca13e94cb8ca095b90c6e0b2757dca4784e4607c39a8aab8752aa43a5f43b97` / campaign `bb2bcd96aa7549116aff0e650f9d404ec3c1d669120380fac8bc09bcbf3d1041`. Manual TUI playtesting remains open.
+
+- [x] Implement Anapneo's 30-foot stabilization for a downed living duel opponent in both W&W packs. A typed `Stabilize` application is replay-checked; new enemy damage to 0 HP leaves the encounter open, and a later Anapneo cast marks the opponent Stable before ending the duel as Victory. The spellbook offers it only for a downed living target within range and does not allow cycling to the caster. Optional serde-default life-state fields read old saves from HP; save schema 11 remains current. Academy `.112` to `.113` checks exact prior fingerprints `6722c088c3ef33fff0338737712353dbc4d5bdd4549040fab504aa682500a5cb` / `57ccd0c6128140bcfaabbd23a64eb2410c259cbe51732a589fc6d278bf153c11`; standalone `.106` to `.107` accepts adjacent patch saves. All 716 workspace tests, fmt, locked check, strict Clippy, strict Academy/W&W/2014/2024 validation, and Academy doctor pass. Current fingerprints are `ffa847a223c87c2577eda7dbac56f4808b58303ef97b4fe60ab72548d6d8c1ba` / `3aee006aa8ed55e599bf91b7db24774598f30697857de778dfded35cd121b8c2`. Manual TUI playtesting remains pending; player death saves are unsupported.
+
+- [x] Implement Jinxes' Forceful Magic from W&W PDF page 18 in both W&W catalogs. The typed `BonusSpellDamageDice` passive adds the configured die to the first resolved damage roll in a cast; a shared area roll carries that bonus to all affected targets, while later multi-attacks do not receive a second bonus. Replay validates the bonus marker and recorded dice. Older damage snapshots default the new marker to empty, so save schema 11 remains current. Academy `.108` to `.109` checks exact prior fingerprints `5ca13e94cb8ca095b90c6e0b2757dca4784e4607c39a8aab8752aa43a5f43b97` / `bb2bcd96aa7549116aff0e650f9d404ec3c1d669120380fac8bc09bcbf3d1041`; standalone W&W `.102` to `.103` accepts only the adjacent patch. All 701 workspace tests, formatting, locked check, strict Clippy, strict Academy/W&W validation, and Academy doctor pass. Current doctor fingerprints are ruleset `3f53f4b0cd0e3aa64bae77bcb2a90c450a6dd6d56279043ddcbd7a88ff4fe31c` / campaign `c4bb13169234097b6d3430a0d42bdc48eb936525f22a134c774b590165acc25b`. Manual TUI playtesting remains open.
+
+- [x] Implement Charms' Protective Enchantments from W&W PDF page 17 as typed `DoubleCharmAreaSize` in both W&W catalogs. A Charm sphere doubles its configured radius only when the character has the feature; unsupported area shapes and non-Charm spells are unchanged. Replay recomputes the radius and rejects forged geometry. No persistent field changed; save schema 11 remains current. Academy `.109` to `.110` accepts only exact predecessor fingerprints `3f53f4b0cd0e3aa64bae77bcb2a90c450a6dd6d56279043ddcbd7a88ff4fe31c` / `c4bb13169234097b6d3430a0d42bdc48eb936525f22a134c774b590165acc25b`; standalone W&W `.103` to `.104` accepts adjacent patch saves. All 704 workspace tests, formatting, locked check, strict Clippy, strict Academy/W&W validation, and Academy doctor pass. Current doctor fingerprints are ruleset `f1a81191d2ced9b080d0569815b383c57a3ed31965e14145a7ed8507c61417d9` / campaign `82557a49a1bbc686bee37e6d4f5645afca547b0a076f6a6d44e5320e6de27e8d`. Manual TUI playtesting remains open.
+
+- [x] Implement Jinxes' Magical Adrenaline from readable W&W PDF page 18 in both W&W packs. Its typed feature effect grants uses equal to proficiency bonus. The duel bonus action rolls the character's class Hit Die plus Constitution modifier, spends one Hit Die and one feature use, caps healing at maximum HP, and validates every recorded snapshot on replay. The W&W Hit Dice pool has a maximum equal to total level and recovers half its maximum (minimum one) on a long rest; feature uses fully recover. The existing resource map stores spent values, so schema 11 remains compatible and old saves derive the new pools full. Both ruleset-configured character sheets expose Hit Dice. Academy `.110` to `.111` requires exact prior fingerprints `f1a81191d2ced9b080d0569815b383c57a3ed31965e14145a7ed8507c61417d9` / `82557a49a1bbc686bee37e6d4f5645afca547b0a076f6a6d44e5320e6de27e8d`; standalone W&W `.104` to `.105` accepts adjacent patch saves. Automated verification passes; manual TUI playtesting remains open.
+
+- [x] Finish the W&W PDF page 74 Flipendo Prone rider in both W&W catalogs.
+  A failed Strength save now applies `ww.condition.petrificus-prone` alongside
+  the existing damage and modifier-scaled knockback; a successful save keeps
+  its half-damage and five-foot push without Prone. The condition uses the
+  existing stand-up action behavior in the duel. Academy `.111` to `.112`
+  migration requires exact prior ruleset/campaign fingerprints
+  `5c4b5b9b806f1a1240044dfc75ce79618052976ae8f3fc95e7606b66e6a29ce3` /
+  `9dc19a419ebdc7f863c702603ccda7227de4c95cac57f997988dc77ddf584`;
+  standalone `.105` to `.106` patch compatibility passes. Save schema 11 is
+  unchanged. All 711 workspace tests pass; formatting, locked check, strict
+  Clippy, strict Academy/W&W validation, and Academy doctor pass. Doctor
+  fingerprints are ruleset `6722c088c3ef33fff0338737712353dbc4d5bdd4549040fab504aa682500a5cb`
+  and campaign `57ccd0c6128140bcfaabbd23a64eb2410c259cbe51732a589fc6d278bf153c11`.
+  Manual TUI cast, stand-up, and save/resume checks remain pending.
+
+
+- [x] Refresh the Protego and Protego Maxima spell descriptions in both W&W
+  packs so they match the implemented reaction window. Academy `.108` / embedded
+  `.116` upgrades to `.109` / `.117` only with exact prior fingerprints
+  `d9f84469354ee94b185acfaa54a7669f1b499aed016a9974dc8299515141a793` /
+  `b78875aa0dbfc1d3aefbccd5266cc8d6310d35ed963aa74c67695a2a15c63066`;
+  standalone `.110` to `.111` accepts the adjacent patch. Save schema 11 stays
+  current. The full workspace test suite, formatting, locked check, strict
+  Clippy, strict Academy/W&W validation, and doctor pass. Doctor fingerprints:
+  ruleset `4230b27ae94a232c092e39fd592d05114fd6c7fdcf94ed63ce0c6956258f88bd` /
+  campaign `5b371b5a60499bdebafcf45a859ab271185b3e18956e571281c448b21d2ae3da`.
+  Manual selection/reassessment passed; decline and pending-save resume remain
+  open.
+
+- [x] Define and validate the content contract for an opponent hostile spell.
+  The optional `DuelHostileSpellAction` records its ruleset spell, cast level,
+  save DC, directly targeted combatants, and area members. Campaign validation
+  checks the spell reference, level, unique two-combatant target membership,
+  area facts, and enemy save modifiers required by the effect DSL. Older duel
+  payloads load with no action; save schema 11 remains current. Core tests
+  (289) and content tests (145) passed at the contract checkpoint. Pending-
+  spell persistence and the read-only Spell Deflection eligibility query are
+  now implemented, including cast-level slot/cantrip scaling. Enemy turns now
+  resolve the supported authored spell plan once per duel and offer Spell
+  Deflection when eligible. The TUI supports declining, deflecting without a
+  redirect, and choosing a legal redirect target. Phase 6 remains active for
+  unsupported hostile spell attack/caster-stat models and manual TUI review.
+  Guide 13 remains active toward Phase 23 / Guide 23 / version `1.23.1`;
+  npm/npx stays out of scope.
+
+- [x] Add replayable automatic save success for Spell Deflection as an
+  explicit no-roll application. Resolution selects the success branch without
+  rolling a saving throw or consuming a one-use save penalty. Replay verifies
+  the explicit caster DC and the internal designated target, and rejects a
+  forged DC or unauthorized application without mutation. RON round-trip and
+  RNG/penalty-preservation tests pass. The pending hostile spell flow now uses
+  this result when the player deflects a save-based spell without redirecting.
+  Spell Deflection spends the configured cost and replay checks the resource
+  snapshots and applications. No persistent field or save schema changed;
+  schema 11 remains current.
+
+- [x] Expose a core Spell Deflection options query for pending hostile spells.
+  It requires the active typed feature, a spell known to the character, player
+  target/area membership, and enough configured Sorcery Points. It reports the
+  cost, maximum range, legal redirect choices, and whether the spell has a
+  saving throw by inspecting effects at the authored cast level, including
+  slot upcasting and caster-level cantrip scaling. A no-save spell remains
+  deflectable and has no effect on the player; automatic save success applies
+  only when a save exists. Redirect choices exclude the opponent when already
+  targeted/in the area or beyond range. The query is read-only: it does not
+  spend points or resolve the spell. Focused coverage includes upcast and
+  scaled-cantrip saves, invalid levels, and legacy caster-level defaulting.
+  Save schema and content versions are unchanged.
+
+- [x] Validate hostile spell target facts from the exact authored cast plan.
+  Core exposes the documented `spell_effects_for_cast_level` API; content
+  validation uses it to check area membership and opponent save modifiers
+  after slot upcasting or cantrip scaling. A focused regression confirms an
+  upcast-only area/save is not required at the base slot but is required when
+  unlocked, and a cantrip save is required only at the configured caster
+  level. No campaign content or version changed.
+
+- [x] Resolve an authored hostile spell during the enemy turn and validate the
+  replay event. Direct damage, conditions, saving throws, and the supported
+  shared-damage area-save shape are applied once per duel. Runtime and replay
+  use the same cast-level plan and target geometry checks; forged cast facts
+  leave state unchanged. Ranged spell attacks and casting-modifier effects are
+  supported when the encounter authors the required enemy statistics;
+  cast-plan validation requires those values only when an active effect uses
+  them.
+
+- [x] Connect Spell Deflection to the pending hostile spell. The TUI can accept
+  an automatic save success without spending save RNG, redirect the effect to
+  an eligible creature within ten feet, suppress a no-save spell, or redirect
+  that no-save spell. It spends twice the spell's cast level in Sorcery Points.
+  Declining resolves the spell normally. Replay checks eligibility, target,
+  effect applications, and exact resource snapshots; forged snapshots do not
+  mutate state. Pending spell state blocks unrelated gameplay commands.
+
+- [x] Validate saving throws for a creature that can receive a legal
+  redirection. Campaign validation uses the active cast-level effect plan and
+  requires opponent modifiers only when the opponent is in range and was not
+  already in the spell's target set.
+
+- [x] Implement Protego's low-level spell-attack ward from W&W PDF page 84.
+  Protego's typed `LowLevelSpellAttackWard` condition tag blocks a hostile
+  ranged spell attack when its effective cast level is no greater than half
+  the protected character's proficiency bonus, rounded down. The ward is
+  checked before attack or on-hit rolls; Protego Maxima does not carry the tag.
+  A replayable application records the condition, spell level, and proficiency
+  bonus; replay validates those values against the active condition and
+  character. Redirected spells use their new target and are not blocked on the
+  player. The combat log reports the ward result. Both W&W catalogs declare the
+  typed tag, and Academy / embedded W&W / standalone W&W advance to
+  `0.1.112` / `1.4-storyforge.120` / `1.4-storyforge.114`. Exact Academy
+  `.119` fingerprints and adjacent standalone W&W patches remain save-compatible;
+  schema 11 remains current. Focused core and TUI tests cover threshold edges,
+  expired wards, redirected attacks, Protego Maxima exclusion, replay, forged
+  snapshots, and the log line. Broader
+  Phase 6 combat coverage and manual TUI review remain open.
+
+- Automated TUI regression coverage renders the hostile spell reaction at
+  80x24 and verifies that moving the selection to the decline choice scrolls
+  that choice into view. This does not replace the manual reaction and
+  save/resume review.
+
+- [x] Cover an authored hostile spell plan that uses enemy casting statistics
+  before expanding the supported effects. Sagittario-shaped on-hit damage and
+  Depulso-shaped knockback use the encounter-authored casting modifier in
+  resolution and replay; validation reports a missing modifier when required.
+- [x] Manually play the hostile spell reaction at 80x24: confirm deflection,
+  decline, redirection, Sorcery Point cost, and save/resume while the reaction
+  prompt is open. In an isolated temporary campaign fixture, Incendio triggered
+  automatic save success and half damage (9 rolled, 4 applied); deflecting
+  Rictusempra without a redirect recorded no effect applications, while redirecting
+  it at 10 feet recorded the enemy target. Both deflections spent 2 Sorcery Points.
+  Declining at 30 feet resolved normally (attack roll 9 vs. AC 15; miss) and spent
+  no points. Quitting and resuming with the reaction pending restored the prompt.
+  The fixture temporarily made the level-3 feature available at level 1; shipped
+  progression and production campaign data were unchanged.
+
+- [x] Implement the W&W 2014 Grapple contest in the supported one-opponent
+  duel. At five feet or less, a living opponent with known size no larger than
+  Large can be grappled when the pack's Grappled condition opts into the
+  `GrappleContest` tag. The player rolls Strength (Athletics), with proficiency
+  and the typed Muggle Dueling Grapple bonus when applicable. The opponent
+  contests using its authored Strength or Dexterity check. A successful
+  contest applies the replay-checked, until-dispelled Grappled condition and
+  stops opponent movement. On its turn, the opponent spends its action on a
+  fresh escape contest against a fresh player Strength (Athletics) check; a
+  tie keeps the grapple. Content validation requires Grappled,
+  ActionRemovable, UntilDispelled, an escape ability, and stopped movement on
+  the opt-in condition. Academy `.122` saves are accepted only with exact
+  predecessor ruleset/campaign fingerprints; standalone `.116` and `.114`
+  saves can upgrade to `.117`. No player-save field changed; schema 11 remains
+  current. All 791 workspace tests, formatting, locked check, strict Clippy,
+  strict Academy/W&W validation, doctor, and diff check pass.
+  Player size is assumed Medium and free-hand availability is not modeled;
+  disarm actions and broader duel geometry remain open.
+
+- [x] Finish the manual Grapple edge checks in isolated 80x24 Academy copies.
+  The initial-loss run forced the player to lose 7 vs. 139; it applied no
+  Grappled condition, and the Rain Wraith's following attack missed (10 vs. AC
+  12). The tied-escape run used disposable fixture seed 53, RNG counter 0, and
+  opponent Strength modifier -4 at five feet: the player won 22 vs. 10, then
+  the escape checks tied 10 vs. 10. The tie did not free the opponent; Grappled
+  remained active in round 5 and still appeared after quit/relaunch. These
+  fixture values only forced the deterministic outcomes. The earlier manual
+  run also confirmed the action was hidden at 30 feet and appeared at five;
+  the player won 20 vs. 7, the opponent lost its fresh escape check 6 vs. 21,
+  and quit/relaunch restored the condition. After the player moved to 35 feet,
+  the opponent spent its next turn escaping instead of closing the distance;
+  that escape succeeded, leaving the distance at 35 feet. All runs used
+  disposable Academy copies and left the source campaign and save untouched.
+
+- [x] Cover initial Grapple loss and tied escape outcomes with deterministic
+  core regressions. An initial loss leaves the target ungrappled; an escape tie
+  keeps Grappled active. Both outcomes replay with the same combat state and
+  RNG counter. All 799 workspace tests, formatting, locked check, strict
+  Clippy, strict Academy/W&W validation, and Academy doctor pass. The tests
+  change no gameplay behavior, content version, fingerprint, or save schema.
+
+- [x] Implement the W&W Expelliarmus disarm effect from PDF page 73 in both
+  W&W catalogs. A successful ranged spell attack can drop one authored held
+  object 10 feet away in a recorded random direction; slots 3+ add 10 feet per
+  slot above 2nd and permit a chosen direction. The spellbook selects among
+  multiple authored objects and cycles the direction; a single object is
+  selected automatically. The preview reports the selected object, chosen or
+  random direction, and slot-specific drop distance. An opponent with no held
+  objects receives no drop application. The typed effect is replay-checked,
+  including the object,
+  actual slot level, direction roll, held-object snapshot, and dropped-object
+  snapshot. New optional setup and combat fields default empty for existing
+  saves, so schema 11 remains current. Academy `.115` upgrades only with exact
+  prior fingerprints; standalone `.117` and compatible `.114` saves upgrade
+  to `.118`. Academy `.116` to `.117` adds the shared spell grant with exact
+  predecessor fingerprints.
+  All 803 workspace tests pass (154 content, 325 core, 2 character-math,
+  5 creation-flow, and 317 TUI), with formatting, locked check, strict Clippy,
+  strict Academy/W&W validation, and Academy doctor. Current doctor
+  fingerprints are ruleset
+  `adb819aa40038754809c5d390d5594f383e7228f60c477b73e166e5d607c7a52` /
+  campaign `c498ef3632f0873f828d8d500ee401624e465258540a71e0fd39b4bcf81e80ac`.
+- [x] Manually playtest Expelliarmus at 80x24 in an isolated Academy copy
+  with two held objects. At slot 2, the caster selected Practice Wand; the hit
+  dropped it 10 feet South. Quit/relaunch restored round 2, the spent slot, the
+  dropped wand, and the remaining Field Guide. At slot 3, the caster selected
+  North; the hit dropped the Field Guide 20 feet North. A further slot-2 hit
+  while the opponent held nothing resolved and recorded
+  `HeldObjectDropHadNoTargetObject`, with no new dropped object. The source
+  campaign and save remained untouched.
+
+- [x] Implement Ferula bandaging and Medicine stabilization from W&W PDF page
+  74 in both W&W packs. A target at or below half HP receives twice the
+  casting ability modifier in healing and, during a duel, a 100-round
+  bandaging condition. While bandaged, Wisdom (Medicine) DC 10 stabilization
+  checks have Advantage and a success restores 1 HP. Replay validates the
+  typed check and healing result; outside a duel, the heal still resolves and
+  an explicit application records that the combat-round condition cannot be
+  tracked by the current campaign clock. Academy `.118` to `.119`, embedded
+  W&W `.126` to `.127`, and standalone W&W `.120` to `.121` compatibility are
+  covered; save schema 11 remains current. Core tests cover success, failure,
+  Advantage, proficiency, replay, and forged snapshots; content tests cover
+  both packs and invalid skill references; the Academy spellbook regression
+  covers out-of-duel healing and save state. All 809 workspace tests pass,
+  along with formatting, locked check, strict Clippy, strict Academy/W&W
+  validation, Academy doctor, and `git diff --check`. Manual 80x24 duel and
+  save/resume verification remains pending.
+
+- [x] Implement Disarm for authored opponent-held objects in the one-opponent
+  duel. At five feet or less, the player contests Strength (Athletics), with
+  typed feature bonuses such as Muggle Dueling; the opponent uses its higher
+  authored Strength or Dexterity modifier. Only a strict win succeeds. The
+  selected object leaves the opponent's held list and is recorded at its feet;
+  ties and losses leave both object lists unchanged. The action menu names each
+  eligible object and offers no Disarm action outside melee range or when the
+  opponent holds nothing. Replay regenerates and validates the whole command
+  batch, and the reducer checks the selected object and held/dropped snapshots.
+  Core regressions cover a win, loss, invalid attempts without RNG use, exact
+  event regeneration, valid replay, and a forged dropped-object location;
+  TUI coverage checks both held-object choices at five feet and their absence
+  at ten feet. No content version or save field changed: Academy remains
+  `.119`, embedded W&W `.127`, standalone W&W `.121`, and schema 11. All 811
+  workspace tests, formatting, locked check, strict Clippy, strict Academy/W&W
+  validation, Academy doctor, and `git diff --check` pass. Doctor fingerprints:
+  ruleset `925f06ba41f047db6d27214baf5066086b92e73045e7898cee55d64047229c2a`;
+  campaign `c415bb60c9ef1875a07ee13da99f1dd70f11141dcbbf31ec90f6d408bd0a94c3`.
+  An isolated 80x24 TUI run selected Disarm Practice Wand at five feet. The
+  player's Strength (Athletics) 21 beat the opponent's 7; Practice Wand was
+  dropped at the opponent's feet and Field Guide remained held. Quit/relaunch
+  restored Round 2, both object states, and the Disarm Field Guide action.
+  Manual tie/loss and ten-foot cases remain open. In an isolated 80x24 duel
+  copy with no authored held objects, the player at five feet saw Unarmed
+  strike, Grapple, and Move away, with no Disarm action. The source pack/save
+  were untouched. The current encounter model does not represent grip or
+  two-handed use.
+
+- [x] Implement Capto from W&W PDF page 68 in both W&W catalogs. Within five
+  feet in the one-opponent duel, the spellbook selects one authored object held
+  by the opponent; the object grants its holder Advantage against nonmagical
+  Disarm attempts for 100 duel rounds. The duration is stored on the held
+  object, omitted from old save serialization when absent, and defaults to no
+  protection when old schema-11 saves load. Disarm events record their roll
+  mode, and replay validates Advantage against the object and current round.
+  Arbitrary object selections on unrelated spells are rejected. Core tests
+  cover selected-object application, ambiguous selections, forged expiry,
+  Advantage/expiry, replay, state serialization, and legacy object decoding;
+  content tests verify both catalogs and TUI coverage selects the chosen
+  object. Save schema remains 11. Academy 0.1.119 / embedded W&W
+  1.4-storyforge.127 upgrades only from ruleset fingerprint
+  `925f06ba41f047db6d27214baf5066086b92e73045e7898cee55d64047229c2a` and
+  campaign fingerprint `c415bb60c9ef1875a07ee13da99f1dd70f11141dcbbf31ec90f6d408bd0a94c3`;
+  standalone W&W `.121` to `.122` patch compatibility is covered. Current
+  doctor fingerprints are ruleset
+  `1dcf39c34544e0c4079387ec5d71e6aa547b78db89345eeeadcc8e971ba64024` and
+  campaign `dd8d25dae2b3c746e8f00bdcba47129a6044c8bfbd437797f951630a5254f368`.
+  All 821 workspace tests pass; formatting, locked check, strict Clippy,
+  strict Academy/W&W validation, doctor, and diff check pass. In an isolated
+  80x24 pack with two authored held objects, the player selected Capto after
+  Wand during creation, moved from 30 to 5 feet, and selected Practice Wand.
+  The saved cast targeted `academy.object.practice-wand` and set expiry to
+  round 101. Quit/relaunch restored Round 2 at five feet and displayed
+  Disarm Practice Wand with opponent Advantage. The subsequent Disarm rolled
+  the opponent with Advantage (19 and 13, keeping 19); its total 20 beat the
+  player's 8, so the wand stayed held. The source campaign/save was untouched.
+  Capto casting and save/resume are manually verified. Disarm tie/loss and
+  ten-foot checks remain open; the empty-handed action list was also checked
+  and offered no Disarm action. Encounter grip and two-handed use remain
+  unsupported. The broader Phase 6 checklist remains active toward Phase 23.
+
+- [x] Implement Depulso from W&W PDF page 70 in both W&W catalogs. In the
+  supported one-opponent duel, its +8 Strength check contests the target's
+  authored Strength (Athletics) check; targets of Medium size or smaller grant
+  Advantage. A strict win pushes a creature by the computed shove distance or throws a selected carried object the same distance; a tie or loss changes no position or held-object state. Typed events record the check rolls, contest, outcome, and
+  snapshots; replay regenerates and validates the application. The spellbook
+  previews the contest and Advantage and continues to default to creature
+  targeting, with an explicit carried-object selection where supported.
+  Worn gear and targets outside the single-opponent duel are not modeled.
+  Academy `.120` to `.121` migration requires prior ruleset fingerprint
+  `1dcf39c34544e0c4079387ec5d71e6aa547b78db89345eeeadcc8e971ba64024` and
+  campaign fingerprint
+  `dd8d25dae2b3c746e8f00bdcba47129a6044c8bfbd437797f951630a5254f368`;
+  standalone W&W `.122` to `.123` patch compatibility is covered. Embedded
+  W&W was `.129` at that release; save schema 11 was current. Academy doctor
+  fingerprints for that release were ruleset
+  `b8bcf68b78557b2e9f5822d4391254cc37e78bac1f1aacca3ea0a262c03e4ace`
+  and campaign `bd2f796a1a99478e3031309b333e0fea4fdcd86368fa6278f3946dc159641bee`.
+  All 830 workspace tests passed at that release (158 content, 339 core, 2 character-math,
+  5 creation-flow, 326 TUI); formatting, locked check, strict Clippy, strict
+  Academy/W&W validation, and doctor pass. Creature-target, held-object, and
+  slot-5 upcast TUI cast/save-resume reviews are recorded below. Phase 6 /
+  Guide 13 remains active for the other unchecked work.
+
+- [x] Manually verify Depulso's creature target in an isolated 80x24 TUI copy.
+  The spellbook showed Level 3 Depulso at 30 feet and the cast targeted the
+  opponent. The +8 Strength check rolled 18 with Advantage (6 discarded), for
+  26 against the opponent's Strength (Athletics) 5 - 20 = -15. The strict win
+  pushed the Medium target from 30 to 35 feet; it then spent 5 feet moving back
+  to 30 before Round 2. Quit/relaunch restored Round 2, 30 feet, and the 3rd-
+  level slot at 1/2. Only the disposable save's level-5 spell access/slot and
+  encounter modifiers were seeded; production content/save were untouched.
+  Manual held-object targeting is verified in the following checkbox; worn gear and
+  broader geometry remain open.
+- [x] Manually verify Depulso's carried-object target in an isolated 80x24 TUI
+  fixture. A synthetic level-5 save exposed Level 3 Depulso and two held
+  objects, Practice Wand and Field Guide; the holder's Strength check modifier
+  was set to -20 only in the fixture. From Round 2 at 30 feet, the spellbook
+  cycled from the creature default to Field Guide. The caster rolled 11 + 8
+  with Advantage (9 discarded) for 19; the holder rolled 2 - 20 = -18. The test
+  caster's -1 modifier computed a 0-foot throw. Field Guide dropped at the
+  opponent's feet while Practice Wand stayed held.
+  The 3rd-level slot changed from 2/2 to 1/2. Quit/relaunch restored Round 3,
+  HP, slot use, and held/dropped snapshots. Production campaign and save were
+  untouched. Worn gear and broader encounter geometry remain unsupported.
+
+- [x] Manually verify Depulso's 5th-level creature upcast in an isolated 80x24
+  TUI fixture. A synthetic level-5 character with Charisma 17 (+3) cast
+  3rd-level Depulso using its only available 5th-level slot at a Medium target
+  30 feet away. The caster's +8 Strength check rolled 18 with Advantage (6
+  discarded) for 26; the target rolled 5 - 20 = -15. The win pushed the target
+  40 feet (5 + 5×3 + 10×2), from 30 to 70 feet. The fixture set enemy movement
+  to 0 to isolate the push. The level-5 slot changed from 1/1 to 0/1. Quit and
+  relaunch restored Round 2 at 70 feet with the spent slot. Character access,
+  slot, and encounter modifiers were seeded only in the disposable fixture; the
+  production campaign and save were untouched.
+
+- [x] Implement Intus Sunt from W&W PDF page 78 in both W&W catalogs. A failed
+  initial Constitution save sets exhaustion to the spell's level for up to 10
+  duel rounds; a successful end-of-turn save, concentration ending, dispel, or
+  combat expiry restores the prior level while retaining exhaustion gained
+  during the spell. Slot levels 6, 7, and 8+ set the temporary level to 3, 4,
+  and 5. Save schema 11 remains compatible through serde-defaulted temporary
+  exhaustion state and exact Academy `.129` predecessor fingerprints. Ritual
+  casting, ingested poison removal, and general exhaustion penalties remain
+  unsupported. Standalone W&W `.123` to `.124` patch compatibility is covered.
+  All 835 workspace tests pass (158 content, 342 core, 2 character math,
+  5 creation flow, 328 TUI); formatting, locked check, strict Clippy, strict
+  Academy and standalone W&W validation, and Academy doctor pass. Phase 6 /
+  Guide 13 stays active toward Phase 23 / Guide 23 / version `1.23.1`.
+
+- [x] Manually verify Intus Sunt in an isolated 80x24 TUI copy. A synthetic
+  level-5 character with a seeded 3rd-level slot cast it from 30 feet at a
+  temporary Living opponent. The initial Constitution save was 13 - 20 = -7
+  against DC 11 and failed, applying two exhaustion levels. The opponent's
+  end-of-turn save was 11 - 20 = -9 against DC 11 and also failed. Quit/relaunch
+  restored Round 5 with the condition active, 9 rounds remaining, and exhaustion
+  at 2. Only the disposable save's character access, slot, and opponent type/
+  modifiers were seeded; production content and saves were untouched. Ritual
+  casting, ingested-poison removal, and general exhaustion penalties remain
+  unsupported, so Phase 6 / Guide 13 remains active.
+
+- [x] Implement the Fighter Extra Attack progression in the bundled D&D 2014
+  and 2024 SRD packs. Both versions grant two attacks at Fighter 5, three at
+  11, and four at 20 through typed atomic features. The duel derives the
+  greatest granted count, repeats the selected weapon or unarmed strike
+  against the single opponent, stops after defeat, and makes one opponent
+  response after the sequence. W&W has no Extra Attack source rule and was not
+  changed. SRD pack versions are 0.1.3. Exact-fingerprint save upgrades accept
+  prior 0.1.0, 0.1.1, and 0.1.2 packs only when campaign files match; save
+  schema 11 remains current. Class hit points now use each class's hit die and
+  configured ability: a Fighter with Constitution 16 has 13/49/103/184 maximum
+  HP at levels 1/5/11/20 in both SRD profiles. The combat header uses the active
+  ruleset's class title instead of labeling every character a caster. Automated
+  coverage checks thresholds, both strike types, replay, rejection of a
+  truncated event batch, content validation, and class hit-point progression.
+  All 853 workspace tests (163 content, 348 core, 2 character math, 5 creation
+  flow, and 335 TUI), formatting, locked check, strict Clippy, strict
+  Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor pass.
+- [x] Manually verify 80x24 Fighter 5/11/20 attack counts and opponent response
+  counts in disposable fixtures. Fighter 5 showed two strikes and one response;
+  quit/relaunch restored Round 2, five-foot separation, HP 49/49, and the
+  490/500 dummy. Fighter 11 showed three strikes and one response (485/500
+  dummy, HP 99/103); Fighter 20 showed four strikes and one response (480/500
+  dummy). The level-11 combat header displayed `PLAYER // FIGHTER`; the level-5
+  `.1.2` save migrated to `.1.3` with unchanged campaign files. A
+  class-progression regression test verifies Fighter maximum HP at levels
+  1/5/11/20. These synthetic combat
+  fixtures and saves were disposable; production campaign data was untouched.
+  Do not add Fighter features to W&W.
+  Phase 6 / Guide 13 remains active toward Phase 23 / Guide 23 / version
+  `1.23.1`; npm/npx remains out of scope.
+- [x] Implement Cantis from W&W PDF page 66 in both W&W catalogs. The ranged
+  spell attack applies a one-round singing condition on a hit. A typed condition
+  tag requires an Intelligence save against the captured caster DC when the
+  encounter-authored opponent attempts a verbal spell; failure records the
+  attempted cast with no effects, and success proceeds to effects or a reaction
+  window. The save carries through the pending reaction save/resume state, and
+  replay rejects a forged success result. Old spell-casting and pending-spell
+  saves default the added fields, so schema 11 remains current. Academy `.132`
+  to `.133` requires exact predecessor fingerprints
+  `6e6a6ff9b643bf841f0a6f7f0258bc37fec5e782d96647d129a78e4ffb7eb6d1` /
+  `47f73028ae6700fdef1cbebf060bc371fbb1ec88d3288b1e9a90e70a3532cab7`;
+  standalone `.126` to `.127` patch compatibility is covered. Player-driven
+  nonverbal casting choices and multi-opponent casting remain outside the duel
+  model. All 860 workspace tests pass (163 content, 352 core, 2 character
+  math, 5 creation flow, and 338 TUI); formatting, locked workspace check,
+  strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024 validation, and Academy
+  doctor pass. Doctor fingerprints are ruleset
+  `02cbe7a0e5de111e6e9526d05089af6fca00103f999717971adb8428bd571756` and
+  campaign `583664b77d0b3f8029087ee8a0a9c2ada9075fca73a421a0f5f1963d2ab1c413`.
+  The TUI combat log reports the failed verbal-spell save. Manual Cantis
+  cast/save-resume review remains open.
+- [x] Complete Slugulus Eructo's verbal-spell interruption rule from W&W PDF
+  page 87. Both W&W catalogs now tag Slug-vomiting with a typed Constitution
+  save against the spell DC captured on hit; before the end of the target's
+  next turn, a failed save wastes its verbal spell without resolving effects.
+  Nonverbal spells bypass the check. The existing 60-foot attack, 3d8 psychic
+  damage, one-level exhaustion gain (maximum five), one-round condition, and
+  per-slot upcast dice remain intact. The core consumes the selected ability
+  from the condition tag and uses the same replay-checked save path as Cantis.
+  Save schema 11 remains current. Academy `.133` to `.134` accepts only exact
+  predecessor fingerprints
+  `02cbe7a0e5de111e6e9526d05089af6fca00103f999717971adb8428bd571756` /
+  `583664b77d0b3f8029087ee8a0a9c2ada9075fca73a421a0f5f1963d2ab1c413`;
+  standalone `.127` to `.128` patch compatibility is covered. All 863 tests
+  pass (163 content, 353 core, 2 character math, 5 creation flow, and 340
+  TUI), along with formatting, locked check, strict Clippy, strict Academy,
+  W&W, D&D 2014/2024 validation, and Academy doctor. Doctor fingerprints are
+  ruleset `b626a188e256c75f130bd909bb06dca53627a8c24ae5eb152d3ed740ab598514`
+  and campaign `ac9b75210ca628249465b63ed7d83fe87545666409f6f2cdfad36b909e43a682`.
+  Manual 80x24 Slugulus cast/save-resume review remains open; the encounter
+  still models one opponent and has no player-facing verbal-component toggle.
+- [x] Complete Mimblewimble's verbal-spell interruption rule from W&W PDF
+  page 80 in both W&W catalogs. The 1st-level Jinx targets a visible being
+  within 90 feet and applies a one-round condition tagged for a typed
+  Dexterity save against the captured spell DC before the target's next turn
+  ends. A failed save wastes the attempted verbal spell; nonverbal spells
+  bypass the check. Core reuses the replay-checked spell interruption path.
+  Academy `.134` to `.135` requires exact prior fingerprints
+  `b626a188e256c75f130bd909bb06dca53627a8c24ae5eb152d3ed740ab598514` /
+  `ac9b75210ca628249465b63ed7d83fe87545666409f6f2cdfad36b909e43a682`;
+  standalone `.128` to `.129` patch compatibility is covered. Save schema 11
+  remains current. All 867 workspace tests, formatting, locked check, strict
+  Clippy, strict Academy/W&W/D&D 2014/D&D 2024 validation, Academy doctor, and
+  `git diff --check` pass. Current doctor fingerprints are ruleset
+  `77128f381d7ebf95473c0e45e509bc3963ee9501946104845f36bc3150eb64d5` and
+  campaign `dc1defa7e0bff2feabca2c1b73ffb91a96b76ca2a532cda2dc118343ca125818`.
+  Manual 80x24 cast/save-resume review remains open.
+- [x] Implement Langlock's source-backed hostile spell reaction from W&W PDF
+  page 78.
+  - [x] Add its typed reaction/condition contract to both W&W catalogs and
+    validate the source-level thresholds.
+  - [x] Resolve slot use, interruption checks, condition timing, and replay in
+    core without adding persistent state.
+  - [x] Present available Langlock reactions in the TUI and cover save/replay.
+  - [x] Update Guide 13, Guide 23's five-pass review, and verification records.
+  - [x] Manually interrupt a verbal third-level spell with a third-level
+    Langlock reaction in an isolated 80x24 Academy copy. The one-round
+    condition survived save and relaunch. When the opponent retried a verbal
+    spell, the character made the Langlock Intelligence save; the recorded
+    total 14 beat DC 10, the condition ended, and the spell resolved.
+  - [ ] Manually verify the fourth-level verbal spellcasting check against
+    DC 14, including success and failure outcomes.
+  - [ ] Manually verify that an incoming nonverbal spell resolves before
+    Langlock applies, then test a failed later Intelligence save and natural
+    end-of-turn condition expiry.
+
+- [x] Implement typed damage immunity for supported damage paths in the
+  one-opponent duel model. `DuelSetup.enemy_damage_immunities` is an optional,
+  serde-defaulted list; player character features can grant the typed
+  `ImmuneToDamageType` passive. Immunity prevents damage after a matching type
+  is resolved and takes precedence over resistance and magical-resistance
+  vulnerability. Supported paths include spell damage, movement-trigger spell
+  damage, weapon and unarmed strikes, and typed opponent basic attacks. Damage
+  applications record the immunity outcome and replay recomputes it. Duplicate
+  encounter entries are rejected. The 13 standard damage types match across
+  ruleset namespaces, so W&W `ww.damage.bludgeoning` immunity applies to an
+  unarmed strike recorded as `core.damage.bludgeoning`; custom damage IDs still
+  require exact matches. New fields default for older schema-11 saves; content
+  versions remain unchanged. All 875 workspace tests pass (165
+  content, 359 core, 2 character-math, 5 creation-flow, 344 TUI). Formatting,
+  locked check, strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024 validation,
+  and Academy doctor pass. Current doctor fingerprints are ruleset
+  `bb3cca7580764bad3153ba5975ad69f0a3362cfbdec8693bde1d00ca8e8f9427` and
+  campaign `49e46a0606eccb5c53d1c5bc0a5d6caa917f405ced245fc86006c4b1c6631f51`.
+  - [x] Manually verify typed spell immunity in an isolated 80x24 Academy
+    copy. Diffindo's saved damage application recorded `damage_immune: true`
+    and unchanged Rain Wraith HP (16 to 16). After quit/relaunch, the duel
+    restored at round 2 with the same HP and one level-1 slot spent; a second
+    Diffindo cast was also blocked. The spellbook displayed its immunity result.
+  - [x] Manually verify player-feature immunity against a typed incoming attack
+    in an isolated 80x24 fixture. A synthetic feature granted slashing
+    vulnerability, resistance, and immunity; the 2-point Rain Wraith attack
+    dealt 0 damage, left player HP at 11, and recorded immunity as the winning
+    adjustment. Round 2 and 11/11 HP survived relaunch.
+  - [x] Match standard damage types across namespaced content identifiers while
+    keeping custom damage IDs exact. This lets the core unarmed-strike type
+    match the W&W pack's standard bludgeoning type.
+  - [x] Manually verify unarmed player damage against a W&W-immune opponent in
+    an isolated 80x24 Academy fixture. With `ww.damage.bludgeoning` immunity,
+    the strike event recorded `core.damage.bludgeoning`, a 3-point roll,
+    `damage_immune: true`, and zero damage. Rain Wraith HP stayed at 16; the
+    synthetic fixture's later typed response left player HP at 1/11. Quit and
+    relaunch restored round 3, enemy HP 16, and player HP 1/11. Strict pack
+    validation and doctor passed. The corrected workspace passes 890 tests
+    (168 content, 370 core, 2 character-math, 5 creation-flow, and 345 TUI),
+    formatting, locked check, strict Clippy, strict Academy/W&W/D&D 2014/D&D
+    2024 validation, and Academy doctor. Save schema 11 and content versions
+    remain unchanged.
+
+- [x] Implement general typed damage vulnerability in the one-opponent duel
+  model. Encounters can assign `DuelSetup.enemy_damage_vulnerabilities`;
+  atomic character features can grant `VulnerableToDamageType`; and active
+  conditions can grant a typed vulnerability through ruleset metadata. A
+  matching vulnerability doubles its damage type once, and a matching
+  resistance halves it once, after any save-based adjustment. The two combine
+  to normal post-save damage; duplicate vulnerability sources do not stack.
+  Immunity still reduces matching damage to zero. Supported spell,
+  movement-trigger, weapon, unarmed, and typed enemy basic-attack events record
+  the result and replay recomputes it. Serde defaults preserve schema-11 saves;
+  the 13 standard damage types match across profile namespaces, while custom
+  damage IDs still require exact matches. No content version changed. All 879
+  workspace tests pass (167 content, 361
+  core, 2 character-math, 5 creation-flow, 344 TUI). Formatting, locked check,
+  strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024 validation, and Academy
+  doctor pass. Doctor fingerprints remain ruleset
+  `bb3cca7580764bad3153ba5975ad69f0a3362cfbdec8693bde1d00ca8e8f9427` and
+  campaign `49e46a0606eccb5c53d1c5bc0a5d6caa917f405ced245fc86006c4b1c6631f51`.
+  - [x] Manually verify encounter and player-feature vulnerability in isolated
+    80x24 Academy copies. An encounter vulnerability doubled a 6-point Diffindo
+    roll to 12, taking Rain Wraith HP from 16 to 4; round 2 and 4/16 HP survived
+    relaunch. With matching resistance added, the saved application marked both
+    vulnerability and resistance, and HP fell by the base 6 points (16 to 10).
+    With matching immunity added too, immunity took precedence, HP stayed 16,
+    and round 2 survived relaunch. A temporary atomic feature on the selected
+    feat made the incoming typed Rain Wraith attack vulnerable: its 2-point
+    roll dealt 4 damage, dropping player HP from 11 to 7. Round 2 and 7/11 HP
+    survived relaunch. Each fixture passed strict validation and doctor.
+  - [x] Manually verify player-feature vulnerability with matching resistance
+    and immunity in isolated 80x24 fixtures. With vulnerability and resistance,
+    a 2-point typed attack dealt 2 damage and both flags were recorded; HP 9/11
+    survived relaunch. Adding immunity recorded only the immunity outcome and
+    dealt no damage; HP 11/11 survived relaunch.
+
+- [x] Replace opponent-only exhaustion tracking with profile-defined character
+  exhaustion, then apply Brackium Emendo's W&W PDF page 67 exhaustion effect.
+  D&D 2014/W&W and D&D 2024 must get their own declarative exhaustion profiles;
+  the TUI must not infer edition rules. Store a character's exhaustion level
+  with a zero serde default so schema-11 saves remain readable. Apply the
+  selected profile's check, attack, saving-throw, speed, hit-point, death, and
+  long-rest rules, including the 2014 food/drink requirement. Reaching level six
+  is death in both SRD profiles. Brackium must add one level to whichever
+  supported creature it heals, and replay must recompute that result.
+  References: [D&D 5.1 SRD, exhaustion](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=358),
+  [D&D 5.2.1 SRD, exhaustion](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=181),
+  and [W&W source, PDF page 67](../../World/Wizarding%20World/Wands%20%26%20Wizards%20-%20Harry%20Potter%205e%20-%20readable.md#pdf-page-67).
+  - [x] Add serde-defaulted persistent character exhaustion and ruleset-authored
+    2014/2024 penalty, death, and long-rest recovery data; prove schema-11 saves
+    load at level zero.
+  - [x] Apply exhaustion penalties and death consistently to player checks,
+    attacks, saves, movement, hit points, and duel opponent resolution; cover
+    replay, rejection, and save/resume.
+  - [x] Apply Brackium Emendo's one-level effect to player and opponent targets,
+    preserving its healing and higher-slot scaling. Test both targets, existing
+    exhaustion, the level-six death boundary, and replay-forged snapshots.
+  - [x] In an isolated 80x24 Academy copy, verify that the configured sheet
+    displays exhaustion and that it survives save/relaunch. With exhaustion
+    level 1 seeded in the disposable character and game-state snapshots, the
+    authored-Advantage `search_route` choice serialized one d20 in Normal mode
+    (18 + 3 = 21 vs. DC 12), confirming that W&W exhaustion disadvantage
+    cancels the choice's advantage. This was a seeded UI fixture, not
+    gameplay-generated exhaustion.
+  - [ ] Complete the remaining live sequence: Brackium Emendo on player and
+    opponent, direct checks of each profile's remaining penalties, level-six
+    death, profile-specific long-rest recovery (including 2014 food and drink),
+    and save/relaunch for those outcomes.

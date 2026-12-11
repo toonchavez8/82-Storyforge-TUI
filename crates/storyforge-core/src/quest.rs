@@ -193,15 +193,19 @@ pub struct QuestEvaluation {
 }
 
 /// Error returned when quest definitions or saved progress are inconsistent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QuestError {
     /// The authored definition is malformed.
+    #[error("invalid quest definition: {0}")]
     InvalidDefinition(String),
     /// Saved progress refers to data that the definition does not contain.
+    #[error("invalid quest progress: {0}")]
     InvalidProgress(String),
     /// Two definitions use the same quest ID.
+    #[error("quest ID `{0}` appears more than once")]
     DuplicateQuest(ContentId),
     /// Objective evaluation exceeded its strict convergence bound.
+    #[error("quest objectives did not converge")]
     EvaluationDidNotConverge,
 }
 
@@ -271,6 +275,20 @@ pub enum QuestSchoolEvent {
 }
 
 impl QuestDefinition {
+    /// Iterates all conditions in the quest and its objectives in authored order.
+    pub fn conditions(&self) -> impl Iterator<Item = &QuestCondition> {
+        self.start_when
+            .iter()
+            .chain(&self.fail_when)
+            .chain(self.objectives.iter().flat_map(|objective| {
+                objective
+                    .activate_when
+                    .iter()
+                    .chain(&objective.complete_when)
+                    .chain(&objective.fail_when)
+            }))
+    }
+
     /// Validates stable objective IDs, condition references, and reward keys.
     ///
     /// # Errors
@@ -314,18 +332,7 @@ impl QuestDefinition {
             }
         }
 
-        for condition in
-            self.start_when
-                .iter()
-                .chain(&self.fail_when)
-                .chain(self.objectives.iter().flat_map(|objective| {
-                    objective
-                        .activate_when
-                        .iter()
-                        .chain(&objective.complete_when)
-                        .chain(&objective.fail_when)
-                }))
-        {
+        for condition in self.conditions() {
             validate_condition(condition, &objective_ids)?;
         }
 

@@ -53,6 +53,9 @@ pub enum UiAction {
     /// Cycle the staged spell cast's Fierce Spell level increase.
     CycleFierceSpellIncrease,
 
+    /// Cycle the staged area spell's empty center point.
+    CycleAreaCenter,
+
     /// Choose the previous condition for a one-condition cure effect.
     CycleConditionCurePrevious,
 
@@ -88,6 +91,8 @@ pub enum UiAction {
     Rest,
     /// Take a one-hour short rest at the current location.
     ShortRest,
+    /// Use Magical Adrenaline as a duel bonus action.
+    UseMagicalAdrenaline,
     OpenHelp,
     Quit,
     None,
@@ -130,6 +135,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('f') => Self::FlexibleCasting,
             KeyCode::Char('g') => Self::OpenMetamagicSelection,
             KeyCode::Char('h') => Self::CycleFierceSpellIncrease,
+            KeyCode::Char('o') => Self::CycleAreaCenter,
             KeyCode::Char('[') => Self::CycleConditionCurePrevious,
             KeyCode::Char(']') => Self::CycleConditionCureNext,
             KeyCode::Char('u') => Self::OpenLevelUp,
@@ -153,6 +159,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('n') => Self::AdvanceJourney,
             KeyCode::Char('r') => Self::Rest,
             KeyCode::Char('R') => Self::ShortRest,
+            KeyCode::Char('M') => Self::UseMagicalAdrenaline,
             KeyCode::Char('?') => Self::OpenHelp,
             KeyCode::Char('q') => Self::Quit,
             _ => Self::None,
@@ -197,6 +204,13 @@ mod tests {
         let short_rest = KeyEvent::new(KeyCode::Char('R'), KeyModifiers::SHIFT);
 
         assert_eq!(UiAction::from(short_rest), UiAction::ShortRest);
+    }
+
+    #[test]
+    fn uppercase_m_should_map_to_magical_adrenaline() {
+        let key = KeyEvent::new(KeyCode::Char('M'), KeyModifiers::SHIFT);
+
+        assert_eq!(UiAction::from(key), UiAction::UseMagicalAdrenaline);
     }
 
     #[test]
@@ -248,6 +262,13 @@ mod tests {
         let key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
 
         assert_eq!(UiAction::from(key), UiAction::CastSpell);
+    }
+
+    #[test]
+    fn o_should_cycle_an_area_spell_center() {
+        let key = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::CycleAreaCenter);
     }
 
     #[test]

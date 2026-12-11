@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CharacterAggregate, ContentId, DiceGroup, RollMode, SpellPreparation};
+use crate::{
+    Ability, AbilityCheckTag, CharacterAggregate, ContentId, DiceGroup, RollMode, SpellPreparation,
+};
 
 /// Supported families of d20 rules represented by a ruleset pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +32,123 @@ pub struct RulesetCapabilities {
     /// define attunement.
     #[serde(default)]
     pub attunement_limit: Option<u8>,
+}
+
+/// A profile-defined effect applied at or above one exhaustion level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExhaustionPenalty {
+    /// First level at which the penalty applies.
+    pub minimum_level: u8,
+    /// Typed penalty understood by the shared engine.
+    pub effect: ExhaustionPenaltyEffect,
+}
+
+/// Supported declarative exhaustion penalties.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExhaustionPenaltyEffect {
+    /// Disadvantage on ability checks.
+    DisadvantageOnAbilityChecks,
+    /// Halve the creature's movement speed.
+    HalveSpeed,
+    /// Disadvantage on attack rolls and saving throws.
+    DisadvantageOnAttacksAndSaves,
+    /// Halve the creature's maximum hit points.
+    HalveMaximumHitPoints,
+    /// The creature's movement speed becomes zero.
+    SpeedZero,
+    /// Subtract a fixed amount per exhaustion level from every d20 test.
+    D20TestPenaltyPerLevel {
+        /// Points subtracted per level.
+        points: u8,
+    },
+    /// Reduce speed by a fixed distance per exhaustion level.
+    SpeedReductionPerLevel {
+        /// Feet subtracted per level.
+        feet: u8,
+    },
+}
+
+/// Edition-specific exhaustion rules supplied by a ruleset pack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExhaustionRules {
+    /// Highest exhaustion level represented by the ruleset.
+    pub maximum_level: u8,
+    /// Level at which the creature dies.
+    pub death_level: u8,
+    /// Levels removed when a qualifying long rest finishes.
+    pub long_rest_recovery_levels: u8,
+    /// Whether long-rest recovery requires food and drink during the rest.
+    #[serde(default)]
+    pub long_rest_requires_food_and_drink: bool,
+    /// Cumulative penalties; every entry applies once `minimum_level` is met.
+    #[serde(default)]
+    pub penalties: Vec<ExhaustionPenalty>,
+}
+
+/// Exhaustion consequences resolved for one current level.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "ruleset penalties are independent and may apply at the same level"
+)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExhaustionEffects {
+    /// Ability checks roll with disadvantage.
+    pub ability_check_disadvantage: bool,
+    /// Attack rolls and saving throws roll with disadvantage.
+    pub attack_and_save_disadvantage: bool,
+    /// Speed is halved before flat reductions are applied.
+    pub speed_halved: bool,
+    /// Speed is reduced to zero.
+    pub speed_zero: bool,
+    /// Maximum hit points are halved.
+    pub maximum_hit_points_halved: bool,
+    /// Fixed penalty subtracted from each d20 test.
+    pub d20_test_penalty: u16,
+    /// Fixed speed reduction in feet.
+    pub speed_reduction_feet: u16,
+    /// The current level has reached the profile's death threshold.
+    pub dead: bool,
+}
+
+impl ExhaustionRules {
+    /// Resolves the cumulative exhaustion effects for a creature's level.
+    #[must_use]
+    pub fn effects_at_level(&self, level: u8) -> ExhaustionEffects {
+        let active_level = level.min(self.maximum_level);
+        let mut effects = ExhaustionEffects {
+            dead: level >= self.death_level,
+            ..ExhaustionEffects::default()
+        };
+        for penalty in &self.penalties {
+            if active_level < penalty.minimum_level {
+                continue;
+            }
+            match &penalty.effect {
+                ExhaustionPenaltyEffect::DisadvantageOnAbilityChecks => {
+                    effects.ability_check_disadvantage = true;
+                }
+                ExhaustionPenaltyEffect::HalveSpeed => effects.speed_halved = true,
+                ExhaustionPenaltyEffect::DisadvantageOnAttacksAndSaves => {
+                    effects.attack_and_save_disadvantage = true;
+                }
+                ExhaustionPenaltyEffect::HalveMaximumHitPoints => {
+                    effects.maximum_hit_points_halved = true;
+                }
+                ExhaustionPenaltyEffect::SpeedZero => effects.speed_zero = true,
+                ExhaustionPenaltyEffect::D20TestPenaltyPerLevel { points } => {
+                    effects.d20_test_penalty = effects
+                        .d20_test_penalty
+                        .saturating_add(u16::from(*points).saturating_mul(u16::from(active_level)));
+                }
+                ExhaustionPenaltyEffect::SpeedReductionPerLevel { feet } => {
+                    effects.speed_reduction_feet = effects
+                        .speed_reduction_feet
+                        .saturating_add(u16::from(*feet).saturating_mul(u16::from(active_level)));
+                }
+            }
+        }
+        effects
+    }
 }
 
 /// One configurable ability score.
@@ -222,6 +341,8 @@ pub enum RulePredicate {
     HasOption(ContentId),
     /// Character has a specific feature.
     HasFeature(ContentId),
+    /// Character has proficiency in a named skill.
+    HasSkillProficiency(ContentId),
     /// Ability score meets a threshold.
     MinimumAbility {
         /// Ability being tested.
@@ -300,6 +421,24 @@ pub struct ItemDefinition {
     /// Effects of drinking a single unique dose, keyed by its actual quality.
     #[serde(default)]
     pub use_effects: BTreeMap<crate::ItemQuality, ItemUseEffect>,
+    /// Optional combat profile for an equipped weapon item.
+    #[serde(default)]
+    pub weapon_profile: Option<WeaponProfile>,
+}
+
+/// Pack-authored attack and damage rules for one equipped weapon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WeaponProfile {
+    /// Ability used for the attack roll and damage modifier.
+    pub attack_ability: Ability,
+    /// Dice rolled when the weapon hits.
+    pub damage_dice: Vec<DiceGroup>,
+    /// Typed damage category used by resistances.
+    pub damage_type: ContentId,
+    /// Maximum authored duel distance in feet.
+    pub reach_feet: u16,
+    /// Weapon proficiency identifier that grants proficiency bonus when known.
+    pub proficiency: ContentId,
 }
 
 impl ItemDefinition {
@@ -383,14 +522,199 @@ pub enum AtomicEffect {
         /// Skill, ability, language, tool, armor, weapon, or spell-list ID.
         id: ContentId,
     },
+    /// Grant Advantage on saves against effects that apply a condition with this tag.
+    ///
+    /// This passive effect is resolved from an active feature definition when
+    /// its character is the target of a supported saving throw.
+    GrantSaveAdvantageAgainst(ConditionTag),
+    /// Grant save Advantage against a condition tag unless that same condition
+    /// also carries the excluded source tag.
+    ///
+    /// This supports rules such as Bravehearted, whose fear protection does
+    /// not apply to fear caused by Dementors.
+    GrantSaveAdvantageAgainstExcept {
+        /// Condition tag that grants Advantage.
+        condition_tag: ConditionTag,
+        /// Source tag that suppresses the Advantage for this condition.
+        excluded_tag: ConditionTag,
+    },
+    /// Treat a proficient ability check's d20 result below a minimum as that
+    /// minimum for checks using one of the listed abilities.
+    ///
+    /// This is a passive feature effect. The check must name a skill and the
+    /// character must have proficiency in that skill.
+    FloorProficientAbilityCheckD20 {
+        /// Abilities whose proficient checks receive the floor.
+        abilities: Vec<ContentId>,
+        /// Minimum d20 face, from one through twenty.
+        minimum: u8,
+    },
+    /// Grant Advantage on ability checks matching an ability and situation tag.
+    ///
+    /// This is a passive feature effect resolved from an active feature when
+    /// an authored scene check names one of the listed tags.
+    GrantAbilityCheckAdvantage {
+        /// Ability used by the qualifying checks.
+        ability: Ability,
+        /// Narrative situations that qualify for Advantage.
+        tags: Vec<AbilityCheckTag>,
+    },
+    /// Add the character's proficiency bonus to matching ability checks.
+    ///
+    /// This passive does not require proficiency in a named skill. It applies
+    /// only when an authored check matches both the ability and one of the
+    /// situation tags.
+    AddProficiencyBonusToAbilityCheck {
+        /// Ability used by the qualifying checks.
+        ability: Ability,
+        /// Narrative situations that qualify for the bonus.
+        tags: Vec<AbilityCheckTag>,
+    },
+    /// Grant Advantage on checks using one of the listed skills in tagged situations.
+    ///
+    /// This is a passive feature effect resolved from an active feature when
+    /// an authored scene check names a listed skill and situation tag.
+    GrantSkillCheckAdvantage {
+        /// Skills that qualify for Advantage.
+        skills: Vec<ContentId>,
+        /// Narrative situations that qualify for Advantage.
+        tags: Vec<AbilityCheckTag>,
+    },
+    /// Add one ability modifier to a check when it uses a named proficient skill.
+    ///
+    /// This is a passive feature effect. Proficiency must already apply to the
+    /// check; the configured ability modifier is added separately from the
+    /// check's normal ability modifier and proficiency bonus.
+    AddAbilityModifierToProficientSkillCheck {
+        /// Skill whose proficiency qualifies the check.
+        skill: ContentId,
+        /// Ability modifier added when the check qualifies.
+        ability: Ability,
+    },
+    /// Add a pack-defined bonus to healing from leveled spells.
+    ///
+    /// The bonus is `base_bonus + bonus_per_spell_level * effective_spell_level`
+    /// when the effective spell level meets `minimum_spell_level`.
+    BonusSpellHealing {
+        /// Minimum effective spell level that receives the bonus.
+        minimum_spell_level: u8,
+        /// Flat bonus applied to qualifying healing.
+        base_bonus: u16,
+        /// Additional bonus for each effective spell level.
+        bonus_per_spell_level: u16,
+    },
+    /// Add configured dice to the first damage roll of a damaging spell cast.
+    ///
+    /// The damage resolver consumes this passive once per cast. Area spells
+    /// share the bonus as part of their single shared damage roll.
+    BonusSpellDamageDice {
+        /// Dice groups added to one resolved damage roll.
+        dice: Vec<DiceGroup>,
+    },
+    /// Halve typed spell and hazard damage received by this character.
+    ///
+    /// This passive is read from the target's active features and applies
+    /// after saving-throw damage adjustments in combat paths that carry a
+    /// damage type. Rulesets can separately attach the same typed resistance
+    /// to timed conditions through [`ConditionDamageResistance`].
+    ResistDamageType {
+        /// Damage type that this character resists.
+        damage_type: ContentId,
+    },
+    /// Double damage of one type dealt to this character.
+    ///
+    /// The passive is read from active character features and combines with
+    /// resistance of the same type to produce normal damage. Rulesets can
+    /// attach the same typed vulnerability to timed conditions through
+    /// [`ConditionDamageVulnerability`].
+    VulnerableToDamageType {
+        /// Damage type that deals double damage to this character.
+        damage_type: ContentId,
+    },
+    /// Prevent typed damage of one kind to this character.
+    ///
+    /// This passive is read from active character features and takes
+    /// precedence over damage resistance and vulnerability in supported duel
+    /// damage paths.
+    ImmuneToDamageType {
+        /// Damage type that cannot harm this character.
+        damage_type: ContentId,
+    },
+    /// Double the radius of modeled area Charms cast by the character.
+    ///
+    /// The current duel area model represents spheres by radius. Other area
+    /// shapes need their own geometry before this passive can apply to them.
+    DoubleCharmAreaSize,
+    /// Add half the character's Dexterity modifier, rounded up, to spell attacks.
+    ///
+    /// This passive applies to the spell attack modifier only. Spell save DCs,
+    /// weapon attacks, and other attack rolls keep their normal formulas.
+    BonusHalfDexterityToSpellAttack,
+    /// Add the character's proficiency bonus to unarmed strike damage.
+    ///
+    /// The bonus applies to the damage roll after the baseline unarmed strike
+    /// minimum is calculated. Other attack damage and ability checks are not
+    /// affected.
+    BonusProficiencyToUnarmedStrikeDamage,
+    /// Set the minimum number of attacks made by a supported Attack action.
+    ///
+    /// When several active features provide a count, the greatest count wins;
+    /// Extra Attack features from different classes therefore do not stack.
+    AttackActionAttackCount {
+        /// Total attacks made when taking the Attack action, from two to twenty.
+        attacks: u8,
+    },
+    /// Allow Healing spells with being-only targets to target beasts.
+    ///
+    /// This passive is resolved when a known Healing spell targets a visible
+    /// beast within the spell's configured range.
+    AllowHealingSpellsOnBeasts,
+    /// Deflect a hostile spell that targets this character or includes them
+    /// in its area, then optionally redirect it to an eligible creature.
+    ///
+    /// The character must know the incoming spell and spend the configured
+    /// Sorcery Point cost per cast level. Deflection automatically succeeds on
+    /// the character's saving throw against that spell.
+    DeflectIncomingSpell {
+        /// Sorcery Points spent for each level of the incoming spell.
+        sorcery_points_per_spell_level: u8,
+        /// Maximum distance in feet for an optional redirected target.
+        redirection_range_feet: u16,
+    },
     /// Grant another atomic feature.
     GrantFeature(ContentId),
+    /// Grant a Metamagic option through an active feature without adding a
+    /// level-up option selection.
+    GrantMetamagicOption(ContentId),
+    /// Let any spell be cast with the action after Quickened Spell.
+    AllowLeveledActionSpellAfterQuickened,
     /// Grant a tracked resource with a formula-defined maximum.
     GrantResource {
         /// Resource definition.
         resource: ContentId,
         /// Maximum uses or points.
         maximum: RuleFormula,
+    },
+    /// Let the character charm one attracted humanoid as a combat action.
+    ///
+    /// All target, save, duration, and recharge mechanics are supplied by the
+    /// active ruleset. The duel model requires the encounter to author the
+    /// target as humanoid, visible, and attracted to the character.
+    CharmHumanoid {
+        /// Long-rest resource consumed by the action.
+        resource: ContentId,
+        /// Maximum target distance in feet.
+        range_feet: u16,
+        /// Ability used for the target's saving throw.
+        save_ability: ContentId,
+        /// Formula for the saving throw DC.
+        save_dc: RuleFormula,
+        /// Condition applied when the target fails its save.
+        condition: ContentId,
+        /// Duration of the condition in duel rounds.
+        duration_rounds: u16,
+        /// Whether a hostile target has Advantage on its save.
+        advantage_if_hostile: bool,
     },
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
@@ -528,6 +852,26 @@ impl SpellDefinition {
     pub fn has_valid_effects(&self) -> bool {
         if self.casting != SpellCasting::default()
             && !self.effects.iter().any(SpellEffect::requires_target)
+            && self.casting.targets != SpellTargets::SelfOnly
+        {
+            return false;
+        }
+        let hostile_spell_interruption_count = self
+            .effects
+            .iter()
+            .filter(|effect| matches!(effect, SpellEffect::InterruptHostileSpell { .. }))
+            .count();
+        if hostile_spell_interruption_count > 0
+            && (hostile_spell_interruption_count != 1
+                || self.level == 0
+                || self.casting.time != SpellCastingTime::Action
+                || self.casting.reaction_trigger
+                    != Some(SpellReactionTrigger::WhenOpponentCastsSpell))
+        {
+            return false;
+        }
+        if (self.casting.reaction_trigger == Some(SpellReactionTrigger::WhenOpponentCastsSpell))
+            != (hostile_spell_interruption_count == 1)
         {
             return false;
         }
@@ -543,6 +887,10 @@ impl SpellDefinition {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the exhaustive declarative spell validator stays in one auditable match"
+)]
 fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
     match effect {
         SpellEffect::CastingAbilityDamage {
@@ -562,62 +910,327 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
                 && extra_die_per_slot.is_none_or(|sides| spell_level > 0 && sides > 0)
                 && target_hp_at_most_percent.is_none_or(|percent| (1..=100).contains(&percent))
         }
+        SpellEffect::HitPointBudgetAreaCondition {
+            radius_feet,
+            dice,
+            dice_per_slot_above_base,
+            rounds,
+            rounds_per_two_slots_above_base,
+            ..
+        } => {
+            let maximum_higher_levels = 9_u8.saturating_sub(spell_level);
+            let maximum_extra_rounds =
+                u16::from(maximum_higher_levels / 2).checked_mul(*rounds_per_two_slots_above_base);
+            *radius_feet > 0
+                && valid_spell_dice(dice)
+                && dice_per_slot_above_base
+                    .is_none_or(|extra| spell_level > 0 && extra.count > 0 && extra.sides > 0)
+                && *rounds > 0
+                && *rounds < u16::MAX
+                && (spell_level > 0 || *rounds_per_two_slots_above_base == 0)
+                && maximum_extra_rounds
+                    .and_then(|extra| (*rounds).checked_add(extra))
+                    .is_some()
+        }
         SpellEffect::RangedSpellAttack {
             on_hit,
             on_hit_cantrip_scaling,
             on_hit_upcast,
             additional_attacks_upcast,
-        } => {
-            !on_hit.is_empty()
-                && on_hit.iter().all(|effect| {
-                    !matches!(
-                        effect,
-                        SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. }
-                    ) && valid_spell_effect(effect, spell_level)
-                })
-                && valid_on_hit_cantrip_scaling(on_hit_cantrip_scaling, spell_level)
-                && valid_upcast_steps(on_hit_upcast, spell_level, true)
-                && valid_attack_upcast_steps(additional_attacks_upcast, spell_level)
-        }
+        } => valid_ranged_spell_effect(
+            on_hit,
+            on_hit_cantrip_scaling,
+            on_hit_upcast,
+            additional_attacks_upcast,
+            spell_level,
+        ),
         SpellEffect::SavingThrow {
             on_success,
             on_failure,
             half_damage_on_success,
             upcast,
             ..
+        } => valid_saving_throw_spell_effect(
+            on_success,
+            on_failure,
+            *half_damage_on_success,
+            upcast,
+            spell_level,
+        ),
+        SpellEffect::InterruptHostileSpell {
+            ability_check_dc_base,
+            condition,
+            rounds,
         } => {
-            (!on_success.is_empty() || !on_failure.is_empty())
-                && (!half_damage_on_success
-                    || on_success.iter().any(|effect| {
-                        matches!(
-                            effect,
-                            SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. }
-                        )
-                    }))
-                && on_success.iter().chain(on_failure).all(|effect| {
-                    !matches!(
-                        effect,
-                        SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. }
-                    ) && valid_spell_effect(effect, spell_level)
-                })
-                && valid_save_upcast_steps(upcast, spell_level)
+            spell_level > 0
+                && *ability_check_dc_base > 0
+                && *rounds > 0
+                && *rounds < u16::MAX
+                && !condition.as_str().trim().is_empty()
         }
-        SpellEffect::ApplyCondition { rounds, .. } => *rounds > 0,
+        SpellEffect::Area {
+            radius_feet,
+            radius_feet_per_slot_above,
+            push_non_center_on_failure_feet,
+            effects,
+        } => valid_area_spell_effect(
+            *radius_feet,
+            *radius_feet_per_slot_above,
+            *push_non_center_on_failure_feet,
+            effects,
+            spell_level,
+        ),
+        SpellEffect::ApplyCondition {
+            rounds,
+            damage_at_target_turn_end,
+            target_duration_overrides,
+            ..
+        } => valid_condition_effect(
+            *rounds,
+            damage_at_target_turn_end.as_ref(),
+            target_duration_overrides,
+        ),
+        SpellEffect::ApplyTemporaryExhaustionCondition {
+            rounds,
+            levels,
+            upcast,
+            ..
+        } => {
+            valid_condition_effect(*rounds, None, &[])
+                && *levels > 0
+                && *levels <= 5
+                && valid_temporary_exhaustion_upcast(upcast, spell_level, *levels)
+        }
+        SpellEffect::ApplyConditionOnSaveFailureBy { .. } => false,
+        SpellEffect::AddExhaustion { .. } => valid_exhaustion_effect(effect),
         SpellEffect::Knockback {
             base_feet,
             casting_modifier_multiplier,
-        } => *base_feet > 0 || *casting_modifier_multiplier > 0,
+            feet_per_spell_level_above_base,
+            allow_held_object_target,
+            contest_strength_modifier,
+            ..
+        } => {
+            (*base_feet > 0
+                || *casting_modifier_multiplier > 0
+                || *feet_per_spell_level_above_base > 0)
+                && (!*allow_held_object_target || contest_strength_modifier.is_some())
+        }
+        SpellEffect::DropHeldObject {
+            base_distance_feet, ..
+        } => spell_level > 0 && *base_distance_feet > 0,
+        SpellEffect::ProtectHeldObjectAgainstDisarm { rounds } => *rounds > 0,
         SpellEffect::RestoreResource { amount, .. } => *amount > 0,
         SpellEffect::SceneFlag { key, .. } => !key.trim().is_empty(),
-        SpellEffect::RemoveCondition { .. } => true,
-        SpellEffect::RemoveOneCondition { conditions } => {
+        SpellEffect::RemoveCondition { .. }
+        | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::Stabilize
+        | SpellEffect::PointWandNorth
+        | SpellEffect::PriorIncantato => true,
+        SpellEffect::RemoveOneCondition { conditions, .. } => {
             !conditions.is_empty()
                 && conditions
                     .iter()
                     .enumerate()
                     .all(|(index, condition)| !conditions[..index].contains(condition))
         }
+        SpellEffect::DispelSpell {
+            automatic_spell_level,
+            excludes_transfiguration,
+            required_school,
+            ..
+        } => valid_dispel_spell_effect(
+            *automatic_spell_level,
+            *excludes_transfiguration,
+            required_school.as_deref(),
+        ),
     }
+}
+
+fn valid_exhaustion_effect(effect: &SpellEffect) -> bool {
+    let SpellEffect::AddExhaustion { levels, maximum } = effect else {
+        return false;
+    };
+    *levels > 0 && *maximum > 0 && *maximum >= *levels
+}
+
+fn valid_temporary_exhaustion_upcast(
+    upcast: &[TemporaryExhaustionUpcast],
+    spell_level: u8,
+    base_levels: u8,
+) -> bool {
+    let mut previous_slot_level = spell_level;
+    let mut previous_levels = base_levels;
+    for step in upcast {
+        if step.slot_level <= previous_slot_level
+            || step.slot_level > 9
+            || step.levels < previous_levels
+            || step.levels > 5
+        {
+            return false;
+        }
+        previous_slot_level = step.slot_level;
+        previous_levels = step.levels;
+    }
+    true
+}
+
+fn valid_condition_effect(
+    rounds: u16,
+    damage_at_target_turn_end: Option<&SpellDelayedDamage>,
+    target_duration_overrides: &[SpellConditionDurationOverride],
+) -> bool {
+    rounds > 0
+        && target_duration_overrides
+            .iter()
+            .all(|duration| duration.rounds > 0)
+        && target_duration_overrides
+            .iter()
+            .enumerate()
+            .all(|(index, duration)| {
+                !target_duration_overrides[..index]
+                    .iter()
+                    .any(|previous| previous.target_kind == duration.target_kind)
+            })
+        && damage_at_target_turn_end
+            .is_none_or(|damage| rounds == 1 && valid_spell_dice(&damage.dice))
+}
+
+fn valid_dispel_spell_effect(
+    automatic_spell_level: u8,
+    excludes_transfiguration: bool,
+    required_school: Option<&str>,
+) -> bool {
+    (1..=9).contains(&automatic_spell_level)
+        && required_school.is_none_or(|school| !school.trim().is_empty())
+        && !(excludes_transfiguration
+            && required_school.is_some_and(|school| school.eq_ignore_ascii_case("transfiguration")))
+}
+
+fn valid_ranged_spell_effect(
+    on_hit: &[SpellEffect],
+    on_hit_cantrip_scaling: &[CantripScale],
+    on_hit_upcast: &[SpellUpcastStep],
+    additional_attacks_upcast: &[SpellAttackUpcastStep],
+    spell_level: u8,
+) -> bool {
+    !on_hit.is_empty()
+        && on_hit.iter().all(|effect| {
+            !matches!(
+                effect,
+                SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+            ) && valid_spell_effect(effect, spell_level)
+        })
+        && valid_on_hit_cantrip_scaling(on_hit_cantrip_scaling, spell_level)
+        && valid_upcast_steps(on_hit_upcast, spell_level, true)
+        && valid_attack_upcast_steps(additional_attacks_upcast, spell_level)
+}
+
+fn valid_saving_throw_spell_effect(
+    on_success: &[SpellEffect],
+    on_failure: &[SpellEffect],
+    half_damage_on_success: bool,
+    upcast: &[SpellUpcastStep],
+    spell_level: u8,
+) -> bool {
+    (!on_success.is_empty() || !on_failure.is_empty())
+        && (!half_damage_on_success
+            || on_success.iter().any(|effect| {
+                matches!(
+                    effect,
+                    SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. }
+                )
+            }))
+        && on_success.iter().all(|effect| {
+            !matches!(
+                effect,
+                SpellEffect::RangedSpellAttack { .. }
+                    | SpellEffect::SavingThrow { .. }
+                    | SpellEffect::Area { .. }
+                    | SpellEffect::ApplyConditionOnSaveFailureBy { .. }
+            ) && valid_spell_effect(effect, spell_level)
+        })
+        && on_failure.iter().all(|effect| {
+            if let SpellEffect::ApplyConditionOnSaveFailureBy {
+                minimum_failure_by,
+                effect,
+            } = effect
+            {
+                *minimum_failure_by > 0
+                    && matches!(effect.as_ref(), SpellEffect::ApplyCondition { .. })
+                    && valid_spell_effect(effect, spell_level)
+            } else {
+                !matches!(
+                    effect,
+                    SpellEffect::RangedSpellAttack { .. }
+                        | SpellEffect::SavingThrow { .. }
+                        | SpellEffect::Area { .. }
+                ) && valid_spell_effect(effect, spell_level)
+            }
+        })
+        && valid_save_upcast_steps(upcast, spell_level)
+}
+
+fn valid_area_spell_effect(
+    radius_feet: u16,
+    radius_feet_per_slot_above: u16,
+    push_non_center_on_failure_feet: Option<u16>,
+    effects: &[SpellEffect],
+    spell_level: u8,
+) -> bool {
+    if radius_feet == 0
+        || push_non_center_on_failure_feet.is_some_and(|feet| feet == 0)
+        || radius_feet
+            .checked_add(
+                radius_feet_per_slot_above
+                    .saturating_mul(u16::from(9_u8.saturating_sub(spell_level))),
+            )
+            .is_none()
+    {
+        return false;
+    }
+    let [
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            half_damage_on_success,
+            upcast,
+            ..
+        },
+    ] = effects
+    else {
+        return false;
+    };
+    let (
+        [
+            SpellEffect::Damage {
+                dice: success_dice,
+                damage_type: success_type,
+                double_damage_to_magic_resistance: success_resistance,
+            },
+        ],
+        [
+            SpellEffect::Damage {
+                dice: failure_dice,
+                damage_type: failure_type,
+                double_damage_to_magic_resistance: failure_resistance,
+            },
+        ],
+    ) = (on_success.as_slice(), on_failure.as_slice())
+    else {
+        return false;
+    };
+    *half_damage_on_success
+        && success_dice == failure_dice
+        && success_type == failure_type
+        && success_resistance == failure_resistance
+        && valid_spell_effect(&effects[0], spell_level)
+        && upcast.iter().all(|step| {
+            matches!(
+                step.additional_effects.as_slice(),
+                [SpellEffect::Damage { .. }]
+            )
+        })
 }
 
 fn valid_save_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8) -> bool {
@@ -629,7 +1242,9 @@ fn valid_save_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8) -> bool {
             || !step.additional_effects.iter().all(|effect| {
                 !matches!(
                     effect,
-                    SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. }
+                    SpellEffect::RangedSpellAttack { .. }
+                        | SpellEffect::SavingThrow { .. }
+                        | SpellEffect::Area { .. }
                 ) && valid_spell_effect(effect, spell_level)
             })
         {
@@ -654,8 +1269,10 @@ fn valid_on_hit_cantrip_scaling(scales: &[CantripScale], spell_level: u8) -> boo
             || scale.character_level > 20
             || scale.additional_effects.is_empty()
             || !scale.additional_effects.iter().all(|effect| {
-                !matches!(effect, SpellEffect::RangedSpellAttack { .. })
-                    && valid_spell_effect(effect, spell_level)
+                !matches!(
+                    effect,
+                    SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+                ) && valid_spell_effect(effect, spell_level)
             })
         {
             return false;
@@ -672,7 +1289,11 @@ fn valid_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8, on_hit: bool) 
             || step.slot_level > 9
             || step.additional_effects.is_empty()
             || !step.additional_effects.iter().all(|effect| {
-                (!on_hit || !matches!(effect, SpellEffect::RangedSpellAttack { .. }))
+                (!on_hit
+                    || !matches!(
+                        effect,
+                        SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+                    ))
                     && valid_spell_effect(effect, spell_level)
             })
         {
@@ -713,8 +1334,12 @@ const fn default_ability_modifier_multiplier() -> u8 {
     1
 }
 
+const fn default_verbal_component() -> bool {
+    true
+}
+
 /// Cast timing and targeting policy for a spell.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpellCasting {
     /// Action cost during a duel.
     #[serde(default)]
@@ -722,6 +1347,42 @@ pub struct SpellCasting {
     /// Additional restrictions for an actor target.
     #[serde(default)]
     pub targets: SpellTargets,
+    /// Whether this cast ends the player's prior concentration and its
+    /// ongoing conditions persist only while the player concentrates.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub concentration: bool,
+    /// Whether the spell requires an action at the start of each turn to keep
+    /// its ongoing effects active.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dedication: bool,
+    /// Combat trigger that permits this spell to be cast as a reaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction_trigger: Option<SpellReactionTrigger>,
+    /// Whether the spell uses a verbal component.
+    #[serde(default = "default_verbal_component")]
+    pub verbal_component: bool,
+}
+
+impl Default for SpellCasting {
+    fn default() -> Self {
+        Self {
+            time: SpellCastingTime::default(),
+            targets: SpellTargets::default(),
+            concentration: false,
+            dedication: false,
+            reaction_trigger: None,
+            verbal_component: true,
+        }
+    }
+}
+
+/// Event that allows a spell to be cast using the caster's reaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpellReactionTrigger {
+    /// The caster is hit by an attack.
+    WhenHitByAttack,
+    /// The caster sees an opponent attempt a spell within range.
+    WhenOpponentCastsSpell,
 }
 
 /// Action required to cast a spell in combat.
@@ -743,8 +1404,16 @@ pub enum SpellTargets {
     /// Use the actors normally available to targeted spells.
     #[default]
     AnyActor,
+    /// Require the caster as the target.
+    SelfOnly,
     /// Require a visible creature in range, excluding undead and constructs.
     VisibleLivingWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
+    /// Require a visible wizarding being in range; beasts are excluded unless
+    /// a character feature explicitly permits that Healing spell target.
+    VisibleBeingWithin {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
@@ -753,10 +1422,36 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a visible, shoe-wearing creature in range.
+    VisibleCreatureWearingShoesWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
+    /// Require a visible creature in range whose size fits an upcastable space.
+    ///
+    /// Each slot level above `base_slot_level` raises the maximum creature size
+    /// by `size_increases_per_slot_above` categories, up to Gargantuan.
+    VisibleCreatureWithinSizeBySlot {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+        /// Spell slot level at which the base space applies.
+        base_slot_level: u8,
+        /// Largest creature size that fits the base space.
+        base_maximum_size: crate::CreatureSize,
+        /// Size categories added for each slot level above the base.
+        size_increases_per_slot_above: u8,
+    },
     /// Require the selected target to be the duel opponent within range.
     OpponentWithin {
         /// Maximum distance from the caster in feet.
         feet: u16,
+    },
+    /// Require a visible, grounded duel opponent in range at or below a maximum size.
+    VisibleGroundedOpponentAtMostSizeWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+        /// Largest creature size that can be targeted.
+        maximum_size: crate::CreatureSize,
     },
     /// Require a being in range; beasts become valid targets at this spell
     /// slot level and above.
@@ -769,6 +1464,20 @@ pub enum SpellTargets {
 }
 
 impl SpellTargets {
+    /// Whether this target policy requires the caster to see the opponent.
+    #[must_use]
+    pub const fn requires_visible_opponent(self) -> bool {
+        matches!(
+            self,
+            Self::VisibleLivingWithin { .. }
+                | Self::VisibleBeingWithin { .. }
+                | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleCreatureWearingShoesWithin { .. }
+                | Self::VisibleCreatureWithinSizeBySlot { .. }
+                | Self::VisibleGroundedOpponentAtMostSizeWithin { .. }
+        )
+    }
+
     /// Whether an active duel opponent meets the spell's target requirements.
     #[must_use]
     pub fn allows_opponent(self, opponent: Option<crate::DuelOpponent>) -> bool {
@@ -785,6 +1494,7 @@ impl SpellTargets {
     ) -> bool {
         match self {
             Self::AnyActor => true,
+            Self::SelfOnly => false,
             Self::VisibleLivingWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
                     && opponent.distance_feet <= feet
@@ -793,19 +1503,46 @@ impl SpellTargets {
                         crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Beast
                     )
             }),
+            Self::VisibleBeingWithin { feet } => opponent.is_some_and(|opponent| {
+                opponent.visible
+                    && opponent.distance_feet <= feet
+                    && opponent.kind == crate::DuelCreatureKind::Living
+            }),
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
+            }
+            Self::VisibleCreatureWearingShoesWithin { feet } => opponent.is_some_and(|opponent| {
+                opponent.visible
+                    && opponent.distance_feet <= feet
+                    && opponent.wearing_shoes == Some(true)
+            }),
+            Self::VisibleCreatureWithinSizeBySlot { feet, .. } => {
+                opponent.is_some_and(|opponent| {
+                    opponent.visible
+                        && opponent.distance_feet <= feet
+                        && opponent.size.is_some_and(|size| {
+                            self.maximum_size_at_level(effective_spell_level)
+                                .is_some_and(|maximum_size| size <= maximum_size)
+                        })
+                })
             }
             Self::OpponentWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.distance_feet <= feet)
             }
+            Self::VisibleGroundedOpponentAtMostSizeWithin { feet, maximum_size } => opponent
+                .is_some_and(|opponent| {
+                    opponent.visible
+                        && opponent.on_ground == Some(true)
+                        && opponent.distance_feet <= feet
+                        && opponent.size.is_some_and(|size| size <= maximum_size)
+                }),
             Self::BeingOrBeastWithin {
                 feet,
                 beasts_from_slot,
             } => opponent.is_some_and(|opponent| {
                 opponent.distance_feet <= feet
                     && match opponent.kind {
-                        crate::DuelCreatureKind::Living => true,
+                        crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Humanoid => true,
                         crate::DuelCreatureKind::Beast => effective_spell_level >= beasts_from_slot,
                         crate::DuelCreatureKind::Undead | crate::DuelCreatureKind::Construct => {
                             false
@@ -820,9 +1557,87 @@ impl SpellTargets {
     pub const fn allows_player(self) -> bool {
         !matches!(
             self,
-            Self::OpponentWithin { .. } | Self::BeingOrBeastWithin { .. }
+            Self::OpponentWithin { .. }
+                | Self::VisibleCreatureWearingShoesWithin { .. }
+                | Self::VisibleCreatureWithinSizeBySlot { .. }
+                | Self::VisibleGroundedOpponentAtMostSizeWithin { .. }
+                | Self::BeingOrBeastWithin { .. }
         )
     }
+
+    /// Maximum creature size allowed by the spell slot, when size-limited.
+    #[must_use]
+    pub const fn maximum_size_at_level(
+        self,
+        effective_spell_level: u8,
+    ) -> Option<crate::CreatureSize> {
+        match self {
+            Self::VisibleCreatureWithinSizeBySlot {
+                base_slot_level,
+                base_maximum_size,
+                size_increases_per_slot_above,
+                ..
+            } => Some(size_at_slot_level(
+                base_maximum_size,
+                effective_spell_level.saturating_sub(base_slot_level),
+                size_increases_per_slot_above,
+            )),
+            Self::VisibleGroundedOpponentAtMostSizeWithin { maximum_size, .. } => {
+                Some(maximum_size)
+            }
+            Self::AnyActor
+            | Self::SelfOnly
+            | Self::VisibleLivingWithin { .. }
+            | Self::VisibleBeingWithin { .. }
+            | Self::VisibleCreatureWithin { .. }
+            | Self::VisibleCreatureWearingShoesWithin { .. }
+            | Self::OpponentWithin { .. }
+            | Self::BeingOrBeastWithin { .. } => None,
+        }
+    }
+
+    /// Whether this target's slot-based size policy matches the spell level.
+    #[must_use]
+    pub const fn has_valid_size_upcast(self, spell_level: u8) -> bool {
+        match self {
+            Self::VisibleCreatureWithinSizeBySlot {
+                base_slot_level,
+                size_increases_per_slot_above,
+                ..
+            } => {
+                base_slot_level == spell_level
+                    && base_slot_level >= 1
+                    && base_slot_level <= 9
+                    && size_increases_per_slot_above > 0
+            }
+            _ => true,
+        }
+    }
+}
+
+const fn size_at_slot_level(
+    base_size: crate::CreatureSize,
+    slot_levels_above_base: u8,
+    size_increases_per_slot_above: u8,
+) -> crate::CreatureSize {
+    let mut size = base_size;
+    let mut increases = slot_levels_above_base.saturating_mul(size_increases_per_slot_above);
+    while increases > 0 {
+        size = match size {
+            crate::CreatureSize::Tiny => crate::CreatureSize::Small,
+            crate::CreatureSize::Small => crate::CreatureSize::Medium,
+            crate::CreatureSize::Medium => crate::CreatureSize::Large,
+            crate::CreatureSize::Large => crate::CreatureSize::Huge,
+            crate::CreatureSize::Huge | crate::CreatureSize::Gargantuan => {
+                crate::CreatureSize::Gargantuan
+            }
+        };
+        increases -= 1;
+        if matches!(size, crate::CreatureSize::Gargantuan) {
+            break;
+        }
+    }
+    size
 }
 
 /// One cantrip improvement available at a character-level threshold.
@@ -850,6 +1665,37 @@ pub struct SpellAttackUpcastStep {
     pub slot_level: u8,
     /// Additional ranged spell attacks added at this level and above.
     pub additional_attacks: u8,
+}
+
+/// Damage scheduled for the affected creature's next turn end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellDelayedDamage {
+    /// Dice rolled when the damage trigger resolves.
+    pub dice: Vec<DiceGroup>,
+    /// Damage type supplied by the active ruleset.
+    pub damage_type: ContentId,
+}
+
+/// When a saving throw can end an active combat condition.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionSaveTiming {
+    /// At the end of the affected creature's turn.
+    #[default]
+    EndOfTurn,
+    /// At the start of the affected creature's turn.
+    StartOfTurn,
+    /// By spending the affected creature's action during its turn.
+    SpendAction,
+}
+
+/// Override a condition's duration when it is applied to a creature kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellConditionDurationOverride {
+    /// Creature kind that uses this duration instead of the base duration.
+    pub target_kind: crate::DuelCreatureKind,
+    /// Duration in combat rounds for the matching creature kind.
+    pub rounds: u16,
 }
 
 /// A typed effect that can be resolved by an exploration or combat action.
@@ -896,7 +1742,8 @@ pub enum SpellEffect {
     ///
     /// The selected branch is applied atomically. When configured, damage
     /// effects in the success branch deal half their rolled total, rounded
-    /// down. Save effects cannot be nested inside attacks or other saves.
+    /// down. One save may follow a successful ranged spell attack, but saves do
+    /// not nest inside save outcomes.
     SavingThrow {
         /// Ability ID used by the target's saving throw.
         ability: ContentId,
@@ -914,11 +1761,71 @@ pub enum SpellEffect {
         #[serde(default)]
         upcast: Vec<SpellUpcastStep>,
     },
+    /// Attempt to interrupt a pending opponent spell.
+    ///
+    /// A verbal spell at or below the chosen slot level is interrupted
+    /// automatically. A higher-level verbal spell requires the caster's
+    /// spellcasting ability check against the configured base plus the
+    /// incoming spell level. The condition is applied after interruption, or
+    /// after a nonverbal spell resolves, for the configured number of rounds.
+    InterruptHostileSpell {
+        /// Base added to the incoming spell's level for a counter check DC.
+        ability_check_dc_base: u8,
+        /// Condition imposed on the spellcaster after a successful response.
+        condition: ContentId,
+        /// Full-round duration of the condition after the interrupted action.
+        rounds: u16,
+    },
+    /// Apply one shared damage roll and a separate saving throw to each
+    /// combatant inside a duel-centered sphere.
+    ///
+    /// Current duel geometry only represents the player and one opponent.
+    /// This effect requires an active duel and accepts a combatant as the
+    /// sphere center; it cannot target an empty point or additional creatures.
+    Area {
+        /// Base radius of the sphere in feet.
+        radius_feet: u16,
+        /// Radius added per spell-slot level above the base spell level.
+        #[serde(default)]
+        radius_feet_per_slot_above: u16,
+        /// Feet a non-center creature is pushed away after failing its save.
+        #[serde(default)]
+        push_non_center_on_failure_feet: Option<u16>,
+        /// The single saving throw and matching damage effect applied in area.
+        effects: Vec<SpellEffect>,
+    },
+    /// Roll one shared hit-point budget through a caster-originating duel area
+    /// and paralyze creatures from nearest to farthest while the budget permits.
+    ///
+    /// The current duel model reduces the area to its player-opponent line.
+    /// It cannot represent objects, extra creatures, or the cube's other
+    /// spatial dimensions.
+    HitPointBudgetAreaCondition {
+        /// Maximum duel distance from the caster included in the area.
+        radius_feet: u16,
+        /// Whether the caster is also a creature in the affected area.
+        #[serde(default)]
+        include_caster: bool,
+        /// Base hit-point budget dice.
+        dice: Vec<DiceGroup>,
+        /// Additional dice rolled for each slot above the spell's base level.
+        #[serde(default)]
+        dice_per_slot_above_base: Option<DiceGroup>,
+        /// Condition applied to each creature covered by the remaining budget.
+        condition: ContentId,
+        /// Base duration in combat rounds.
+        rounds: u16,
+        /// Additional rounds added for each two slot levels above base.
+        #[serde(default)]
+        rounds_per_two_slots_above_base: u16,
+    },
     /// Restore hit points to the selected target.
     Healing {
         /// Dice rolled for the healing.
         dice: Vec<DiceGroup>,
     },
+    /// Stabilize a living combatant who has 0 hit points.
+    Stabilize,
     /// Restore hit points from base dice and a scaled spellcasting modifier.
     CastingAbilityHealing {
         /// Base dice or, in a cast resolution, the complete dice expression.
@@ -939,9 +1846,59 @@ pub enum SpellEffect {
         condition: ContentId,
         /// Duration in rounds.
         rounds: u16,
-        /// Ability save made at the target's turn end to end this condition.
+        /// Ability save that can end this condition.
         #[serde(default)]
         ends_on_save: Option<ContentId>,
+        /// When the save that can end this condition is made.
+        #[serde(default)]
+        save_timing: ConditionSaveTiming,
+        /// Optional damage applied at the end of the target's next turn.
+        ///
+        /// This trigger requires a one-round duration so it resolves only
+        /// once, at the end of the target's next duel turn.
+        #[serde(default)]
+        damage_at_target_turn_end: Option<SpellDelayedDamage>,
+        /// Optional condition durations selected by the target's creature kind.
+        #[serde(default)]
+        target_duration_overrides: Vec<SpellConditionDurationOverride>,
+    },
+    /// Apply a save-ended condition that temporarily imposes exhaustion.
+    ///
+    /// The target's prior level is retained so the temporary effect can end
+    /// without removing exhaustion gained while the condition was active.
+    ApplyTemporaryExhaustionCondition {
+        /// Condition supplied by the active ruleset.
+        condition: ContentId,
+        /// Duration in combat rounds.
+        rounds: u16,
+        /// Ability save that can end this condition.
+        ends_on_save: ContentId,
+        /// When the save that can end this condition is made.
+        #[serde(default)]
+        save_timing: ConditionSaveTiming,
+        /// Exhaustion level imposed at the spell's base slot level.
+        levels: u8,
+        /// Exhaustion levels imposed at selected higher slot levels.
+        #[serde(default)]
+        upcast: Vec<TemporaryExhaustionUpcast>,
+    },
+    /// Apply a condition only when a failed saving throw misses its DC by at
+    /// least the configured margin.
+    ApplyConditionOnSaveFailureBy {
+        /// Minimum amount by which the failed save must miss its DC.
+        minimum_failure_by: u8,
+        /// Condition effect to apply when the save misses by that margin.
+        effect: Box<SpellEffect>,
+    },
+    /// Add exhaustion levels to the duel opponent, up to a ruleset cap.
+    ///
+    /// Character exhaustion requires persistent character-state support and is
+    /// not represented by this duel-scoped effect.
+    AddExhaustion {
+        /// Number of levels added by the effect.
+        levels: u8,
+        /// Maximum exhaustion level this effect can reach.
+        maximum: u8,
     },
     /// Remove a named condition from the selected target.
     RemoveCondition {
@@ -952,6 +1909,31 @@ pub enum SpellEffect {
     RemoveOneCondition {
         /// Conditions the caster may select for removal, in display order.
         conditions: Vec<ContentId>,
+        /// Require the cure spell's effective level to meet the active
+        /// condition's recorded source spell level when that level exists.
+        ///
+        /// The default preserves Resistant Spell semantics in older cast
+        /// snapshots that predate this field.
+        #[serde(default = "default_source_level_cure_gate")]
+        must_meet_source_spell_level: bool,
+    },
+    /// End one active spell effect on the target, using its recorded source level.
+    DispelSpell {
+        /// A cast at this slot level or higher automatically ends an eligible spell.
+        automatic_spell_level: u8,
+        /// Transfiguration spells cannot be ended by this dispel effect.
+        excludes_transfiguration: bool,
+        /// When set, only active spells from this school can be ended.
+        #[serde(default)]
+        required_school: Option<String>,
+        /// Active character feature that guarantees success on a higher-level spell.
+        #[serde(default)]
+        automatic_success_feature: Option<ContentId>,
+    },
+    /// Remove every active spell effect whose target condition carries this tag.
+    DispelSpellsByConditionTag {
+        /// Typed condition tag identifying the defensive effects to end.
+        tag: ConditionTag,
     },
     /// Increase the separation between the characters in a one-opponent duel.
     Knockback {
@@ -959,6 +1941,32 @@ pub enum SpellEffect {
         base_feet: u16,
         /// Additional feet per point of the caster's spellcasting modifier.
         casting_modifier_multiplier: u8,
+        /// Additional feet for each effective spell level above the base spell level.
+        #[serde(default)]
+        feet_per_spell_level_above_base: u16,
+        /// Permit the caster to select an opponent-held object instead of the creature.
+        ///
+        /// Older content keeps the original creature-only target behavior.
+        #[serde(default)]
+        allow_held_object_target: bool,
+        /// Require a Strength contest using this caster modifier for a creature
+        /// or carried-object target.
+        #[serde(default)]
+        contest_strength_modifier: Option<i8>,
+    },
+    /// Drop one object held by the duel opponent.
+    DropHeldObject {
+        /// Distance the object lands from its holder at the spell's base level.
+        base_distance_feet: u16,
+        /// Additional drop distance per slot level above the spell's base level.
+        #[serde(default)]
+        distance_feet_per_slot_above_base: u16,
+    },
+    /// Make one selected opponent-held object grant its holder Advantage
+    /// against nonmagical Disarm attempts for a duel-local duration.
+    ProtectHeldObjectAgainstDisarm {
+        /// Duration in duel rounds.
+        rounds: u16,
     },
     /// Restore a named character resource by an exact amount.
     RestoreResource {
@@ -976,13 +1984,33 @@ pub enum SpellEffect {
         /// Whether `value` is added to the existing flag.
         add: bool,
     },
+    /// Show that a direction-finding spell points the caster's wand north.
+    PointWandNorth,
+    /// Reveal the recent non-Prior-Incantato spell history of the caster's wand.
+    PriorIncantato,
+}
+
+/// Exhaustion level imposed by a temporary-exhaustion spell at one slot level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporaryExhaustionUpcast {
+    /// Minimum effective spell slot level for this value.
+    pub slot_level: u8,
+    /// Exhaustion level imposed at this slot level.
+    pub levels: u8,
+}
+
+const fn default_source_level_cure_gate() -> bool {
+    true
 }
 
 impl SpellEffect {
     /// Whether resolving this effect needs a selected actor.
     #[must_use]
     pub const fn requires_target(&self) -> bool {
-        !matches!(self, Self::SceneFlag { .. })
+        !matches!(
+            self,
+            Self::SceneFlag { .. } | Self::PointWandNorth | Self::PriorIncantato
+        )
     }
 }
 
@@ -998,6 +2026,15 @@ pub struct ConditionDefinition {
     /// Whether the affected opponent skips its combat response.
     #[serde(default)]
     pub prevents_actions: bool,
+    /// Whether a hostile target skips its combat response while affected.
+    ///
+    /// This is useful for a charmed duel opponent: the current one-opponent
+    /// model has no alternate targets or social actions to resolve.
+    #[serde(default)]
+    pub prevents_hostile_actions: bool,
+    /// Whether damage from the player ends this condition in a duel.
+    #[serde(default)]
+    pub ends_when_harmed_by_player: bool,
     /// Roll mode granted to attacks made against the affected combatant.
     #[serde(default)]
     pub attack_rolls_against: Option<RollMode>,
@@ -1008,6 +2045,186 @@ pub struct ConditionDefinition {
     /// condition is active.
     #[serde(default)]
     pub auto_fail_saves: Vec<ContentId>,
+    /// Ability saves the affected combatant rolls with Disadvantage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disadvantage_on_saves: Vec<ContentId>,
+    /// Damage outcome used when the affected combatant succeeds or fails one
+    /// of the configured saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saving_throw_damage_adjustment: Option<SavingThrowDamageAdjustment>,
+    /// Typed categories represented by this condition.
+    #[serde(default)]
+    pub tags: Vec<ConditionTag>,
+    /// Saving-throw categories against which this condition grants Advantage.
+    #[serde(default)]
+    pub saving_throw_advantage_against: Vec<ConditionTag>,
+    /// Caster action and opponent escape rule while this spell condition lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustained_action: Option<SustainedAction>,
+    /// Ability check the affected creature may spend its action to make to end
+    /// this condition against the original caster's spell save DC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_escape_ability: Option<ContentId>,
+    /// Voluntary movement restriction imposed by this condition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement_restriction: Option<MovementRestriction>,
+    /// Signed armor class modifier from this active condition. Distinct
+    /// conditions stack; a repeated condition on one target refreshes its
+    /// existing instance. The alias keeps older content packs readable.
+    #[serde(
+        default,
+        alias = "armor_class_bonus",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub armor_class_modifier: Option<i8>,
+    /// Signed saving throw modifiers keyed by ability ID.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub saving_throw_modifiers: std::collections::BTreeMap<ContentId, i8>,
+    /// Saving throw and effects triggered whenever this creature moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement_trigger: Option<ConditionMovementTrigger>,
+    /// Player action available to stabilize a downed combatant while this
+    /// condition remains active on that target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stabilization_check: Option<StabilizationCheck>,
+}
+
+/// A typed skill check that can stabilize a target bearing a combat condition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StabilizationCheck {
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Skill used for proficiency and skill-specific modifiers.
+    pub skill: ContentId,
+    /// Difficulty class for the check.
+    pub dc: u8,
+    /// Roll mode granted by the target's active condition.
+    #[serde(default)]
+    pub mode: RollMode,
+    /// Hit points restored to the target when the check succeeds.
+    pub hit_points_on_success: u8,
+}
+
+/// A damage type resisted while a named combat condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionDamageResistance {
+    /// Condition that grants the resistance while active on a combatant.
+    pub condition: ContentId,
+    /// Damage type reduced by this condition.
+    pub damage_type: ContentId,
+}
+
+/// A damage type that is doubled while a named combat condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionDamageVulnerability {
+    /// Condition that grants the vulnerability while active on a combatant.
+    pub condition: ContentId,
+    /// Damage type doubled by this condition.
+    pub damage_type: ContentId,
+}
+
+/// Typed save and failure effects for movement under an active condition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionMovementTrigger {
+    /// Ability used for the save triggered by movement.
+    pub ability: ContentId,
+    /// Condition applied when the movement save fails.
+    pub condition_on_failure: ContentId,
+    /// Duration of the failure condition in duel rounds.
+    pub condition_rounds: u16,
+    /// Damage dealt when the movement save fails.
+    pub damage_on_failure: SpellDelayedDamage,
+}
+
+/// A condition's damage outcome override for selected saving throw abilities.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingThrowDamageAdjustment {
+    /// Ability saves that use these outcome overrides.
+    pub abilities: Vec<ContentId>,
+    /// Damage outcome when the target succeeds on one of the configured saves.
+    pub on_success: SaveDamageOutcome,
+    /// Damage outcome when the target fails one of the configured saves.
+    pub on_failure: SaveDamageOutcome,
+}
+
+/// Damage taken after a saving throw resolves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SaveDamageOutcome {
+    /// Apply the spell's ordinary damage for this save result.
+    Full,
+    /// Apply half of the rolled damage, rounding down.
+    Half,
+    /// Apply none of the rolled damage.
+    Prevented,
+}
+
+/// How an active condition changes the creature's voluntary movement speed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MovementRestriction {
+    /// Halve speed, rounding down.
+    Halved,
+    /// Reduce speed to zero, including bonuses.
+    Stopped,
+}
+
+/// A damage action granted by a sustained spell condition in a duel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SustainedAction {
+    /// Player-facing action label.
+    pub title: String,
+    /// Save against damage. Success halves the result.
+    pub save_ability: ContentId,
+    /// Dice at the spell's base level.
+    pub dice: crate::DiceGroup,
+    /// Extra dice of this size for each effective level above the base.
+    #[serde(default)]
+    pub extra_die_per_level: Option<u8>,
+    /// Type of the resulting damage.
+    pub damage_type: ContentId,
+    /// Ability check the affected opponent can spend its action to make.
+    pub escape_ability: ContentId,
+}
+
+/// A ruleset-independent category used to connect condition-specific effects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionTag {
+    /// The affected creature cannot see visible targets.
+    Blinded,
+    /// The affected creature cannot hear sounds.
+    Deafened,
+    /// The condition represents becoming frightened.
+    Frightened,
+    /// The frightened condition was caused by a Dementor.
+    DementorFear,
+    /// An active spell condition that represents defensive magic.
+    DefensiveMagic,
+    /// An active condition that stops low-level ranged spell attacks.
+    LowLevelSpellAttackWard,
+    /// Physical posture that persists until the creature stands up.
+    Prone,
+    /// The condition represents a creature held in a grapple.
+    Grappled,
+    /// Grappling uses the 2014 opposed ability-check procedure in a duel.
+    GrappleContest,
+    /// The condition persists until removed and is not shortened by round advancement.
+    UntilDispelled,
+    /// The creature spends its movement dancing in place without changing position.
+    DancingInPlace,
+    /// The affected creature can end this condition by spending its action.
+    ///
+    /// Action-removable conditions can be ended by spending an action.
+    ActionRemovable,
+    /// On the creature's next saving throw, subtract a roll of this die once.
+    SavingThrowPenaltyDie {
+        /// Number of sides on the die subtracted from the next saving throw.
+        sides: u8,
+    },
+    /// The creature must save with this ability to cast a verbal spell.
+    VerbalSpellSave {
+        /// Ability used for the save against verbal spellcasting.
+        ability: crate::Ability,
+    },
 }
 
 /// A class progression entry used by generic characters.
@@ -1058,6 +2275,9 @@ pub struct ClassMagicProfile {
     /// Sorcery Points without consuming a higher-level slot.
     #[serde(default)]
     pub fierce_spell: Option<FierceSpellProfile>,
+    /// A class feature that raises a spell's level only for defensive checks.
+    #[serde(default)]
+    pub resistant_spell: Option<ResistantSpellProfile>,
     /// Spells granted by a class, feature, or selectable option.
     #[serde(default)]
     pub spell_grants: Vec<SpellGrant>,
@@ -1096,6 +2316,15 @@ pub struct FierceSpellProfile {
     /// Maximum number of levels by which a cast may be raised.
     pub maximum_level_increase: u8,
     /// Sorcery Point cost for each level of increase.
+    pub sorcery_points_per_level: u8,
+}
+
+/// Class-profile rules for raising a spell's level when another spell acts on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResistantSpellProfile {
+    /// Minimum level in this class required to use the feature.
+    pub minimum_class_level: u8,
+    /// Sorcery Point cost for each level of defensive resistance.
     pub sorcery_points_per_level: u8,
 }
 
@@ -1148,6 +2377,9 @@ pub struct ClassMagicProgression {
     pub metamagic_options: u8,
     /// Shared limit on exchanges of known spells when gaining this level.
     pub spell_replacements_on_level_up: u8,
+    /// Features granted automatically when this class level is reached.
+    #[serde(default)]
+    pub feature_grants: Vec<ContentId>,
     /// Choice groups offered when this class level is gained.
     #[serde(default)]
     pub feature_choices: Vec<LevelUpChoiceGrant>,
@@ -1163,6 +2395,10 @@ pub struct LevelUpChoiceGrant {
     /// been applied for this choice group to be available.
     #[serde(default)]
     pub prerequisites: Vec<RulePredicate>,
+    /// When set, this grant's minimum is required only when the predicate is
+    /// satisfied after earlier choices in the same level-up have been applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_when: Option<RulePredicate>,
     /// Minimum number of options the player must choose.
     pub minimum: u8,
     /// Maximum number of options the player may choose.
@@ -1265,6 +2501,10 @@ pub enum MetamagicTransformation {
         /// Maximum resulting duration, in combat rounds.
         maximum_rounds: u16,
     },
+    /// Give the selected target disadvantage on its first saving throw against the spell.
+    DisadvantageOnFirstSavingThrow,
+    /// Change an action spell's casting time to a bonus action for this cast.
+    QuickenedSpell,
 }
 
 /// Cost, pairing, and transformation rules for one selectable Metamagic option.
@@ -1391,6 +2631,12 @@ pub struct RulesetCatalog {
     /// Conditions with mechanics supported by the current combat engine.
     #[serde(default)]
     pub conditions: Vec<ConditionDefinition>,
+    /// Damage type resistances granted by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_damage_resistances: Vec<ConditionDamageResistance>,
+    /// Damage type vulnerabilities granted by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_damage_vulnerabilities: Vec<ConditionDamageVulnerability>,
     /// Named values used by formulas and generic character sheets.
     #[serde(default)]
     pub derived: Vec<DerivedDefinition>,
@@ -1403,6 +2649,9 @@ pub struct RulesetCatalog {
     /// Optional XP requirements and rewards available to campaign choices.
     #[serde(default)]
     pub experience: ExperienceRules,
+    /// Optional edition-specific exhaustion behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exhaustion: Option<ExhaustionRules>,
 }
 
 /// Advancement thresholds and named experience rewards supplied by a pack.
@@ -1526,6 +2775,8 @@ pub enum SheetFieldKind {
     SavingThrows,
     /// Skill proficiency list.
     Skills,
+    /// Language proficiencies recorded on the character.
+    Languages,
     /// Tracked resource.
     Resource,
     /// Selected options or granted features.
@@ -1577,13 +2828,35 @@ pub struct CharacterSheetDefinition {
 
 #[cfg(test)]
 mod tests {
-    use crate::{DuelCreatureKind, DuelOpponent};
+    use crate::{ContentId, CreatureSize, DuelCreatureKind, DuelOpponent};
 
-    use super::{ConditionDefinition, SpellEffect, SpellTargets};
+    use super::{
+        ConditionDefinition, ExhaustionPenalty, ExhaustionPenaltyEffect, ExhaustionRules,
+        SpellCasting, SpellEffect, SpellTargets,
+    };
+
+    #[test]
+    fn older_spell_casting_payload_defaults_dedication_to_false() {
+        let casting: SpellCasting = ron::from_str("(concentration: true)")
+            .expect("older spell casting payloads omit dedication");
+
+        assert!(casting.concentration);
+        assert!(!casting.dedication);
+        assert!(casting.verbal_component);
+    }
+
+    #[test]
+    fn spell_casting_can_explicitly_omit_its_verbal_component() {
+        let casting: SpellCasting = ron::from_str("(verbal_component: false)")
+            .expect("spell casting can declare a nonverbal spell");
+
+        assert!(!casting.verbal_component);
+    }
 
     #[test]
     fn visible_creature_target_checks_visibility_and_range_without_kind_filter() {
         let targets = SpellTargets::VisibleCreatureWithin { feet: 5 };
+        assert!(targets.requires_visible_opponent());
 
         for kind in [
             DuelCreatureKind::Living,
@@ -1595,22 +2868,57 @@ mod tests {
                 kind,
                 distance_feet: 5,
                 visible: true,
+                hostile: true,
+                attracted_to_character: false,
                 magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
             })));
         }
 
         assert!(!targets.allows_opponent(None));
         assert!(!targets.allows_opponent(Some(DuelOpponent {
             magical_resistance: false,
+            size: None,
+            on_ground: None,
             kind: DuelCreatureKind::Living,
             distance_feet: 5,
             visible: false,
+            hostile: true,
+            attracted_to_character: false,
+            wearing_shoes: None,
         })));
         assert!(!targets.allows_opponent(Some(DuelOpponent {
             magical_resistance: false,
+            size: None,
+            on_ground: None,
             kind: DuelCreatureKind::Living,
             distance_feet: 6,
             visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            wearing_shoes: None,
+        })));
+        assert!(!SpellTargets::OpponentWithin { feet: 5 }.requires_visible_opponent());
+    }
+
+    #[test]
+    fn self_only_spell_targets_the_caster_and_never_a_duel_opponent() {
+        let targets = SpellTargets::SelfOnly;
+
+        assert!(targets.allows_player());
+        assert!(!targets.allows_opponent(None));
+        assert!(!targets.allows_opponent(Some(DuelOpponent {
+            kind: DuelCreatureKind::Living,
+            distance_feet: 5,
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         })));
     }
 
@@ -1625,7 +2933,12 @@ mod tests {
                 kind,
                 distance_feet,
                 visible: true,
+                hostile: true,
+                attracted_to_character: false,
                 magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
             })
         };
 
@@ -1638,13 +2951,174 @@ mod tests {
     }
 
     #[test]
+    fn size_restricted_target_requires_known_grounded_visible_in_range_opponent() {
+        let targets = SpellTargets::VisibleGroundedOpponentAtMostSizeWithin {
+            feet: 60,
+            maximum_size: CreatureSize::Large,
+        };
+        let opponent = |size, on_ground, visible, distance_feet| {
+            Some(DuelOpponent {
+                kind: DuelCreatureKind::Living,
+                distance_feet,
+                visible,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size,
+                on_ground,
+                wearing_shoes: None,
+            })
+        };
+
+        for size in [
+            CreatureSize::Tiny,
+            CreatureSize::Small,
+            CreatureSize::Medium,
+            CreatureSize::Large,
+        ] {
+            assert!(targets.allows_opponent(opponent(Some(size), Some(true), true, 60)));
+        }
+        assert!(!targets.allows_opponent(opponent(Some(CreatureSize::Huge), Some(true), true, 60)));
+        assert!(!targets.allows_opponent(opponent(None, Some(true), true, 60)));
+        assert!(!targets.allows_opponent(opponent(Some(CreatureSize::Medium), None, true, 60)));
+        assert!(!targets.allows_opponent(opponent(
+            Some(CreatureSize::Medium),
+            Some(false),
+            true,
+            60
+        )));
+        assert!(!targets.allows_opponent(opponent(
+            Some(CreatureSize::Medium),
+            Some(true),
+            false,
+            60
+        )));
+        assert!(!targets.allows_opponent(opponent(
+            Some(CreatureSize::Medium),
+            Some(true),
+            true,
+            61
+        )));
+    }
+
+    #[test]
+    fn slot_based_size_target_expands_one_category_per_slot_and_caps_at_gargantuan() {
+        let targets = SpellTargets::VisibleCreatureWithinSizeBySlot {
+            feet: 30,
+            base_slot_level: 1,
+            base_maximum_size: CreatureSize::Medium,
+            size_increases_per_slot_above: 1,
+        };
+        let opponent = |size| {
+            Some(DuelOpponent {
+                kind: DuelCreatureKind::Living,
+                distance_feet: 30,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size,
+                on_ground: None,
+                wearing_shoes: None,
+            })
+        };
+
+        for (slot_level, maximum_size) in [
+            (1, CreatureSize::Medium),
+            (2, CreatureSize::Large),
+            (3, CreatureSize::Huge),
+            (4, CreatureSize::Gargantuan),
+            (9, CreatureSize::Gargantuan),
+        ] {
+            assert_eq!(
+                targets.maximum_size_at_level(slot_level),
+                Some(maximum_size)
+            );
+            assert!(targets.allows_opponent_at_level(opponent(Some(maximum_size)), slot_level));
+        }
+        assert!(!targets.allows_opponent_at_level(opponent(Some(CreatureSize::Large)), 1));
+        assert!(!targets.allows_opponent_at_level(opponent(None), 9));
+        assert!(targets.has_valid_size_upcast(1));
+        assert!(!targets.has_valid_size_upcast(2));
+    }
+
+    #[test]
+    fn shoe_targeting_requires_visible_in_range_authored_shoe_status() {
+        let targets = SpellTargets::VisibleCreatureWearingShoesWithin { feet: 90 };
+        let opponent = |visible, distance_feet, wearing_shoes| {
+            Some(DuelOpponent {
+                kind: DuelCreatureKind::Living,
+                distance_feet,
+                visible,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes,
+            })
+        };
+
+        assert!(targets.allows_opponent(opponent(true, 90, Some(true))));
+        assert!(!targets.allows_opponent(opponent(true, 90, None)));
+        assert!(!targets.allows_opponent(opponent(true, 90, Some(false))));
+        assert!(!targets.allows_opponent(opponent(false, 90, Some(true))));
+        assert!(!targets.allows_opponent(opponent(true, 91, Some(true))));
+        assert!(!targets.allows_player());
+    }
+
+    #[test]
+    fn save_margin_condition_is_valid_only_in_a_failed_save_branch() {
+        let condition = |rounds| SpellEffect::ApplyCondition {
+            condition: ContentId::new("test.condition.prone").unwrap(),
+            rounds,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        };
+        let margin_effect = |minimum_failure_by| SpellEffect::ApplyConditionOnSaveFailureBy {
+            minimum_failure_by,
+            effect: Box::new(condition(10)),
+        };
+        let spell = |on_success, on_failure| crate::SpellDefinition {
+            id: ContentId::new("test.spell.margin").unwrap(),
+            title: "Margin test".to_owned(),
+            level: 1,
+            school: "Jinxes".to_owned(),
+            description: "test".to_owned(),
+            casting: SpellCasting::default(),
+            effects: vec![SpellEffect::SavingThrow {
+                ability: ContentId::new("core.ability.dexterity").unwrap(),
+                on_success,
+                on_failure,
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            }],
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        };
+
+        assert!(spell(Vec::new(), vec![margin_effect(5)]).has_valid_effects());
+        assert!(!spell(vec![margin_effect(5)], Vec::new()).has_valid_effects());
+        assert!(!spell(Vec::new(), vec![margin_effect(0)]).has_valid_effects());
+    }
+
+    #[test]
     fn old_condition_payload_defaults_to_no_automatic_save_failures() {
         let condition: ConditionDefinition = ron::from_str(
-            r#"(id: "test.condition.old", title: "Old", description: "Previously supported.", prevents_actions: true, attack_rolls_against: Some(Advantage), attack_rolls_by: None)"#,
+            r#"(id: "test.condition.old", title: "Old", description: "Previously supported.", prevents_actions: true, attack_rolls_against: Some(Advantage), attack_rolls_by: None, armor_class_bonus: Some(5))"#,
         )
         .expect("older condition definitions should remain readable");
 
+        assert!(!condition.prevents_hostile_actions);
+        assert!(!condition.ends_when_harmed_by_player);
         assert!(condition.auto_fail_saves.is_empty());
+        assert!(condition.disadvantage_on_saves.is_empty());
+        assert!(condition.tags.is_empty());
+        assert!(condition.saving_throw_advantage_against.is_empty());
+        assert_eq!(condition.armor_class_modifier, Some(5));
+        assert!(condition.saving_throw_modifiers.is_empty());
     }
 
     #[test]
@@ -1662,6 +3136,24 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 target_hp_at_most_percent: None,
             } if dice == [crate::DiceGroup { count: 2, sides: 4 }]
+        ));
+    }
+
+    #[test]
+    fn old_knockback_payload_defaults_to_no_upcast_distance() {
+        let effect: SpellEffect =
+            ron::from_str("Knockback(base_feet: 5, casting_modifier_multiplier: 5)")
+                .expect("older knockback effects omit the upcast distance field");
+
+        assert!(matches!(
+            effect,
+            SpellEffect::Knockback {
+                base_feet: 5,
+                casting_modifier_multiplier: 5,
+                feet_per_spell_level_above_base: 0,
+                allow_held_object_target: false,
+                contest_strength_modifier: None,
+            }
         ));
     }
 
@@ -1686,9 +3178,53 @@ mod tests {
             condition,
             SpellEffect::ApplyCondition {
                 ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                target_duration_overrides,
                 ..
             }
+            if target_duration_overrides.is_empty()
         ));
+    }
+
+    #[test]
+    fn condition_duration_overrides_must_be_positive_and_unique_per_creature_kind() {
+        let mut effect = SpellEffect::ApplyCondition {
+            condition: ContentId::new("test.condition.unconscious").unwrap(),
+            rounds: 4_800,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: vec![crate::SpellConditionDurationOverride {
+                target_kind: DuelCreatureKind::Beast,
+                rounds: 100,
+            }],
+        };
+
+        assert!(super::valid_spell_effect(&effect, 2));
+        let SpellEffect::ApplyCondition {
+            target_duration_overrides,
+            ..
+        } = &mut effect
+        else {
+            unreachable!("the test builds a condition effect");
+        };
+        target_duration_overrides.push(crate::SpellConditionDurationOverride {
+            target_kind: DuelCreatureKind::Beast,
+            rounds: 600,
+        });
+        let _ = target_duration_overrides;
+        assert!(!super::valid_spell_effect(&effect, 2));
+        let SpellEffect::ApplyCondition {
+            target_duration_overrides,
+            ..
+        } = &mut effect
+        else {
+            unreachable!("the test builds a condition effect");
+        };
+        target_duration_overrides.pop();
+        target_duration_overrides[0].rounds = 0;
+        let _ = target_duration_overrides;
+        assert!(!super::valid_spell_effect(&effect, 2));
     }
 
     #[test]
@@ -1706,5 +3242,100 @@ mod tests {
                 ..
             } if upcast.is_empty()
         ));
+    }
+
+    #[test]
+    fn old_dispel_spell_payload_defaults_optional_school_and_success_feature() {
+        let effect: SpellEffect =
+            ron::from_str("DispelSpell(automatic_spell_level: 2, excludes_transfiguration: true)")
+                .expect("older dispel effects omit the optional feature reference");
+
+        assert!(matches!(
+            effect,
+            SpellEffect::DispelSpell {
+                automatic_spell_level: 2,
+                excludes_transfiguration: true,
+                required_school: None,
+                automatic_success_feature: None,
+            }
+        ));
+    }
+
+    #[test]
+    fn capto_protection_requires_a_positive_duel_duration() {
+        assert!(super::valid_spell_effect(
+            &SpellEffect::ProtectHeldObjectAgainstDisarm { rounds: 100 },
+            0
+        ));
+        assert!(!super::valid_spell_effect(
+            &SpellEffect::ProtectHeldObjectAgainstDisarm { rounds: 0 },
+            0
+        ));
+    }
+
+    #[test]
+    fn classic_exhaustion_penalties_accumulate_at_their_thresholds() {
+        let rules = ExhaustionRules {
+            maximum_level: 6,
+            death_level: 6,
+            long_rest_recovery_levels: 1,
+            long_rest_requires_food_and_drink: true,
+            penalties: vec![
+                ExhaustionPenalty {
+                    minimum_level: 1,
+                    effect: ExhaustionPenaltyEffect::DisadvantageOnAbilityChecks,
+                },
+                ExhaustionPenalty {
+                    minimum_level: 2,
+                    effect: ExhaustionPenaltyEffect::HalveSpeed,
+                },
+                ExhaustionPenalty {
+                    minimum_level: 3,
+                    effect: ExhaustionPenaltyEffect::DisadvantageOnAttacksAndSaves,
+                },
+                ExhaustionPenalty {
+                    minimum_level: 4,
+                    effect: ExhaustionPenaltyEffect::HalveMaximumHitPoints,
+                },
+                ExhaustionPenalty {
+                    minimum_level: 5,
+                    effect: ExhaustionPenaltyEffect::SpeedZero,
+                },
+            ],
+        };
+
+        let level_three = rules.effects_at_level(3);
+        assert!(level_three.ability_check_disadvantage);
+        assert!(level_three.speed_halved);
+        assert!(level_three.attack_and_save_disadvantage);
+        assert!(!level_three.maximum_hit_points_halved);
+        assert!(!level_three.dead);
+        assert!(rules.effects_at_level(5).speed_zero);
+        assert!(rules.effects_at_level(6).dead);
+    }
+
+    #[test]
+    fn revised_exhaustion_penalties_scale_with_each_level() {
+        let rules = ExhaustionRules {
+            maximum_level: 6,
+            death_level: 6,
+            long_rest_recovery_levels: 1,
+            long_rest_requires_food_and_drink: false,
+            penalties: vec![
+                ExhaustionPenalty {
+                    minimum_level: 1,
+                    effect: ExhaustionPenaltyEffect::D20TestPenaltyPerLevel { points: 2 },
+                },
+                ExhaustionPenalty {
+                    minimum_level: 1,
+                    effect: ExhaustionPenaltyEffect::SpeedReductionPerLevel { feet: 5 },
+                },
+            ],
+        };
+
+        let level_three = rules.effects_at_level(3);
+        assert_eq!(level_three.d20_test_penalty, 6);
+        assert_eq!(level_three.speed_reduction_feet, 15);
+        assert!(rules.effects_at_level(6).dead);
     }
 }

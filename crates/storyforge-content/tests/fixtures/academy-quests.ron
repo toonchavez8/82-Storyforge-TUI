@@ -1,0 +1,49 @@
+(
+    quests: [
+        (
+            id: "academy.quest.practice-ring",
+            category: Main,
+            title: "Find the practice ring",
+            summary: "Take the service stair and report to the ring.",
+            arc: "academy.arc.reconstruction",
+            start_when: [SceneVisited(scene: "academy.scene.arrival")],
+            objectives: [
+                (
+                    id: "find-stair",
+                    text: "Reach the grounds by the service stair.",
+                    complete_when: [SceneVisited(scene: "academy.scene.route-found")],
+                ),
+                (
+                    id: "enter-ring",
+                    text: "Step into the practice ring.",
+                    activate_when: [ObjectiveState(objective: "find-stair", state: Completed)],
+                    complete_when: [SceneVisited(scene: "academy.scene.duel")],
+                ),
+            ],
+            rewards: [AddFlag(key: "reported_to_practice", amount: 1)],
+        ),
+        (
+            id: "academy.quest.field-notes",
+            category: Side,
+            title: "Field notes",
+            summary: "Record your arrival at the practice ring.",
+            arc: "academy.arc.reconstruction",
+            start_when: [SceneVisited(scene: "academy.scene.route-found")],
+            objectives: [
+                (
+                    id: "record-arrival",
+                    text: "Record the route after reporting to the ring.",
+                    complete_when: [FlagEquals(key: "reported_to_practice", value: 1)],
+                ),
+                (
+                    id: "ask-about-gate",
+                    text: "Include Iren's account of the Rain Gate.",
+                    optional: true,
+                    activate_when: [FlagEquals(key: "asked_about_gate", value: 1)],
+                    complete_when: [FlagEquals(key: "asked_about_gate", value: 1)],
+                ),
+            ],
+            rewards: [LearnRecipe(recipe: "academy.recipe.mending-tonic")],
+        ),
+    ],
+)

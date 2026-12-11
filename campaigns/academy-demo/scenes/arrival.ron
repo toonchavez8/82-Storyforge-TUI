@@ -23,6 +23,7 @@
             check: Some(
                 (
                     ability: Intelligence,
+                    skill: Some("ww.skill.investigation"),
                     dc: 12,
                     mode: Advantage,
                     success_target: Some("academy.scene.route-found"),
@@ -37,6 +38,7 @@
             check: Some(
                 (
                     ability: Wisdom,
+                    skill: Some("ww.skill.perception"),
                     dc: 12,
                     mode: Disadvantage,
                     success_target: Some("academy.scene.route-found"),

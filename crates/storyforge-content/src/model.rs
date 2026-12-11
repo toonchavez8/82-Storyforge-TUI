@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use storyforge_core::{
     AbilityCheckDefinition, ContentId, CraftingError, CraftingRules, DuelSetup, EconomyError,
-    LootContainer, LootTable, Money, OptionDetailBlock, PriceModifiers, RecipeDefinition,
-    SceneCondition, SceneEffect, ScheduleHookSetup, Shop, TravelEventSetup,
+    LootContainer, LootTable, Money, OptionDetailBlock, PriceModifiers, QuestDefinition,
+    RecipeDefinition, SceneCondition, SceneEffect, ScheduleHookSetup, Shop, TravelEventSetup,
 };
 
 /// Campaign-authored runtime shops and their purchasable products.
@@ -77,6 +77,14 @@ pub struct RecipeCatalog {
     /// Recipes that can be learned or used by campaign systems.
     #[serde(default)]
     pub recipes: Vec<RecipeDefinition>,
+}
+
+/// Optional campaign quest definitions stored in `quests.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestCatalog {
+    /// Quests evaluated by the core engine and shown in the journal.
+    #[serde(default)]
+    pub quests: Vec<QuestDefinition>,
 }
 
 /// Builds the validated core recipe table from loaded campaign records.

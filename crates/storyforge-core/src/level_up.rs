@@ -25,6 +25,7 @@ struct ValidatedLevelUp<'a> {
     previous_level: u8,
     current_level: u8,
     maximum_spell_level: u8,
+    feature_grants: &'a [ContentId],
     feature_choices: &'a [LevelUpChoiceGrant],
 }
 
@@ -96,6 +97,10 @@ pub(crate) fn apply_level_up_event(
     true
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "level-up validation checks progression rows and choices against one consistent before-and-after state"
+)]
 fn validate_level_up_context<'a>(
     state: &'a GameState,
     ruleset: &'a RulesetCatalog,
@@ -205,6 +210,7 @@ fn validate_level_up_context<'a>(
         previous_level,
         current_level,
         maximum_spell_level,
+        feature_grants: &current_row.feature_grants,
         feature_choices: &current_row.feature_choices,
     })
 }
@@ -338,6 +344,14 @@ fn plan_level_up(
     let mut character = context.character.clone();
     character.classes[0].level = context.current_level;
     character.spellcasting = spellcasting;
+    for feature in context.feature_grants {
+        character.features.insert(feature.clone());
+        character
+            .provenance
+            .entry(feature.as_str().to_owned())
+            .or_default()
+            .push(selection.class_id.clone());
+    }
     if !selection.new_metamagic.is_empty()
         && let Some(category) = &context.profile.metamagic_category
     {
@@ -411,6 +425,7 @@ fn roll_level_up_hit_die(
             mode: crate::RollMode::Normal,
             drop_lowest: 0,
             drop_highest: 0,
+            d20_floor: None,
         },
     )
     .ok_or_else(|| "the level-up hit die could not be rolled".to_owned())
@@ -528,6 +543,11 @@ fn validate_and_apply_feature_choice_grant(
             grant.category
         ));
     }
+    let minimum = grant
+        .required_when
+        .as_ref()
+        .filter(|required_when| !simulated.satisfies(required_when))
+        .map_or(grant.minimum, |_| 0);
     let category = ruleset
         .creation_categories
         .iter()
@@ -561,10 +581,10 @@ fn validate_and_apply_feature_choice_grant(
         }
     }
 
-    if selected.len() < usize::from(grant.minimum) || selected.len() > usize::from(grant.maximum) {
+    if selected.len() < usize::from(minimum) || selected.len() > usize::from(grant.maximum) {
         return Err(format!(
             "level-up requires {} to {} choice(s) from `{}`",
-            grant.minimum, grant.maximum, grant.category
+            minimum, grant.maximum, grant.category
         ));
     }
     let mut unique_selected = BTreeSet::new();

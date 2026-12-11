@@ -49,6 +49,8 @@ pub enum EquipmentSlot {
     Utility,
     /// Gear worn or carried by a familiar.
     FamiliarGear,
+    /// A weapon held by the character.
+    Weapon,
 }
 
 /// Inventory limits and equipment slot supplied by validated content.
@@ -625,6 +627,8 @@ pub struct Equipment {
     utility: Option<ItemInstanceId>,
     familiar_gear: Option<ItemInstanceId>,
     #[serde(default)]
+    weapon: Option<ItemInstanceId>,
+    #[serde(default)]
     attuned_items: BTreeSet<ItemInstanceId>,
 }
 
@@ -747,6 +751,7 @@ impl Equipment {
             EquipmentSlot::AccessoryTwo,
             EquipmentSlot::Utility,
             EquipmentSlot::FamiliarGear,
+            EquipmentSlot::Weapon,
         ] {
             let slot_ref = self.slot_mut(slot);
             if *slot_ref == Some(instance_id) {
@@ -767,6 +772,7 @@ impl Equipment {
             EquipmentSlot::AccessoryTwo => self.accessories[1],
             EquipmentSlot::Utility => self.utility,
             EquipmentSlot::FamiliarGear => self.familiar_gear,
+            EquipmentSlot::Weapon => self.weapon,
         }
     }
 
@@ -778,6 +784,7 @@ impl Equipment {
             self.accessories[1],
             self.utility,
             self.familiar_gear,
+            self.weapon,
         ]
         .contains(&Some(instance_id))
     }
@@ -797,6 +804,7 @@ impl Equipment {
             self.accessories[1],
             self.utility,
             self.familiar_gear,
+            self.weapon,
         ]
         .into_iter()
         .flatten()
@@ -886,6 +894,7 @@ impl Equipment {
             EquipmentSlot::AccessoryTwo => &mut self.accessories[1],
             EquipmentSlot::Utility => &mut self.utility,
             EquipmentSlot::FamiliarGear => &mut self.familiar_gear,
+            EquipmentSlot::Weapon => &mut self.weapon,
         }
     }
 }
@@ -1204,6 +1213,41 @@ mod tests {
         assert_eq!(equipment.equipped_in(EquipmentSlot::Wand), Some(second));
         assert_eq!(equipment.unequip(second).unwrap(), EquipmentSlot::Wand);
         assert_eq!(equipment.equipped_in(EquipmentSlot::Wand), None);
+    }
+
+    #[test]
+    fn weapon_equipment_uses_its_own_slot_and_unequips_cleanly() {
+        let weapon = content_id("item.training-sword");
+        let mut rules = InventoryRules::new();
+        rules
+            .insert(weapon.clone(), unique_rules(EquipmentSlot::Weapon, 1))
+            .unwrap();
+        let mut inventory = Inventory::new(1);
+        let instance = inventory
+            .add_unique_item(weapon, None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        let mut equipment = Equipment::default();
+
+        equipment.equip(&inventory, instance, &rules).unwrap();
+
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Weapon), Some(instance));
+        assert!(
+            equipment
+                .equipped_instances()
+                .any(|equipped| equipped == instance)
+        );
+        assert_eq!(equipment.unequip(instance), Ok(EquipmentSlot::Weapon));
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Weapon), None);
+    }
+
+    #[test]
+    fn legacy_equipment_save_defaults_to_no_weapon() {
+        let legacy = r"(wand:None,robe:None,accessories:(None,None),utility:None,familiar_gear:None,attuned_items:[])";
+        let equipment: Equipment =
+            ron::from_str(legacy).expect("legacy equipment payload should deserialize");
+
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Weapon), None);
+        assert!(equipment.equipped_instances().next().is_none());
     }
 
     #[test]

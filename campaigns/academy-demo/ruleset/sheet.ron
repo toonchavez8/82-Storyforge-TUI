@@ -14,9 +14,11 @@
             (id: "ww.field.abilities", label: "Ability Scores", kind: Abilities, source: "abilities"),
             (id: "ww.field.saves", label: "Saving Throws", kind: SavingThrows, source: "proficiencies.saving_throws"),
             (id: "ww.field.skills", label: "Wizarding Skills", kind: Skills, source: "proficiencies.skills"),
+            (id: "ww.field.languages", label: "Languages", kind: Languages, source: "proficiencies.languages"),
         ]),
         (id: "ww.sheet.combat", title: "Combat", fields: [
             (id: "ww.field.hp", label: "Health", kind: Resource, source: "resources.hit_points"),
+            (id: "ww.field.hit_dice", label: "Hit Dice", kind: Resource, source: "resources.ww.resource.hit-dice"),
             (id: "ww.field.equipment", label: "Equipment", kind: Inventory, source: "inventory"),
             (id: "ww.field.features", label: "Traits & Features", kind: Features, source: "features"),
         ]),

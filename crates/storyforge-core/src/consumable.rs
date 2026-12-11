@@ -82,6 +82,7 @@ pub(crate) fn consume(
         mode: RollMode::Normal,
         drop_lowest: 0,
         drop_highest: 0,
+        d20_floor: None,
     };
     let item = state
         .inventory

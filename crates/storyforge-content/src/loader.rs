@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     CampaignManifest, ContentError, CreationCatalog, CreationMarketDefinition, LoadedRuleset,
-    LootCatalog, RecipeCatalog, RuntimeShopError, SceneDefinition, ShopCatalog, WorldDefinition,
-    build_crafting_rules, build_shop_states, load_ruleset,
+    LootCatalog, QuestCatalog, RecipeCatalog, RuntimeShopError, SceneDefinition, ShopCatalog,
+    WorldDefinition, build_crafting_rules, build_shop_states, load_ruleset,
 };
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -46,6 +46,9 @@ pub struct LoadedCampaign {
 
     /// Optional recipes used by the crafting runtime.
     pub recipes: RecipeCatalog,
+
+    /// Optional campaign quests and their authored objectives.
+    pub quests: QuestCatalog,
 
     /// Versioned character and rules configuration selected by the campaign.
     pub ruleset: LoadedRuleset,
@@ -101,6 +104,15 @@ impl LoadedCampaign {
     ) -> Result<storyforge_core::CraftingRules, storyforge_core::CraftingError> {
         build_crafting_rules(&self.recipes)
     }
+
+    /// Builds the core quest table from the campaign catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns a quest error for invalid definitions or duplicate quest IDs.
+    pub fn quest_rules(&self) -> Result<storyforge_core::QuestRules, storyforge_core::QuestError> {
+        storyforge_core::QuestRules::new(self.quests.quests.clone())
+    }
 }
 
 /// Loads an entire campaign from disk.
@@ -111,7 +123,7 @@ impl LoadedCampaign {
 /// 3. Sort the files to guarantee deterministic loading.
 /// 4. Parse each scene into memory.
 /// 5. Parse optional location files as creation markets.
-/// 6. Parse optional loot, shop, and recipe catalogs.
+/// 6. Parse optional loot, shop, recipe, and quest catalogs.
 ///
 /// Sorting the file list avoids subtle differences between
 /// operating systems where directory iteration order is not guaranteed.
@@ -187,6 +199,8 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     };
 
     let (loot, shops, recipes, catalog_paths) = load_optional_runtime_catalogs(root)?;
+    let quest_path = root.join("quests.ron");
+    let quests = load_quests(&quest_path)?;
 
     let locations_dir = root.join("locations");
     let market_paths = if locations_dir.is_dir() {
@@ -207,6 +221,9 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         source_paths.push(world_path);
     }
     source_paths.extend(catalog_paths);
+    if quests.is_some() {
+        source_paths.push(quest_path);
+    }
     source_paths.extend(paths);
     source_paths.extend(market_paths);
     source_paths.sort();
@@ -223,10 +240,30 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         loot,
         shops,
         recipes,
+        quests: quests.unwrap_or_default(),
         ruleset,
         fingerprint,
         source_fingerprint: campaign_fingerprint,
     })
+}
+
+fn load_quests(path: &Path) -> Result<Option<QuestCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::QuestData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
 }
 
 fn load_optional_runtime_catalogs(
@@ -479,6 +516,37 @@ mod tests {
         let manifest = include_str!("../../../campaigns/academy-demo/campaign.toml");
         let invalid = manifest.replace("starting-money = 12", "starting-money = -1");
         assert!(toml::from_str::<crate::CampaignManifest>(&invalid).is_err());
+    }
+
+    #[test]
+    fn optional_quest_file_loads_and_contributes_to_the_fingerprint() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let original = load_campaign(&source).unwrap();
+        assert_eq!(original.quest_rules().unwrap().iter().count(), 0);
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let destination = std::env::temp_dir().join(format!(
+            "storyforge-quest-loader-{}-{timestamp}",
+            std::process::id()
+        ));
+        copy_tree(&source, &destination);
+        let path = destination.join("quests.ron");
+        fs::write(&path, include_str!("../tests/fixtures/academy-quests.ron")).unwrap();
+
+        let loaded = load_campaign(&destination).unwrap();
+        assert_ne!(loaded.fingerprint, original.fingerprint);
+        assert_eq!(loaded.ruleset.fingerprint, original.ruleset.fingerprint);
+        assert_eq!(loaded.quest_rules().unwrap().iter().count(), 2);
+        assert!(crate::validate_campaign(&loaded).is_empty());
+
+        fs::write(&path, "(quests: [").unwrap();
+        assert!(matches!(
+            load_campaign(&destination),
+            Err(crate::ContentError::QuestData { path: diagnostic_path, .. }) if diagnostic_path == path
+        ));
+        fs::remove_dir_all(destination).unwrap();
     }
 
     #[test]

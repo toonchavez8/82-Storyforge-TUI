@@ -88,6 +88,11 @@ pub struct CharacterAggregate {
     pub identity: CharacterIdentity,
     /// Total experience points.
     pub experience: u32,
+    /// Persistent exhaustion levels defined by the active ruleset.
+    ///
+    /// Older saves omit this field and therefore load without exhaustion.
+    #[serde(default)]
+    pub exhaustion_levels: u8,
     /// Ability scores by ruleset-defined ID.
     pub abilities: BTreeMap<ContentId, i16>,
     /// Ruleset-defined selections grouped by category ID.
@@ -171,6 +176,7 @@ impl CharacterAggregate {
                 pronouns: String::new(),
             },
             experience: 0,
+            exhaustion_levels: 0,
             abilities: BTreeMap::new(),
             selections: BTreeMap::new(),
             classes: Vec::new(),
@@ -350,6 +356,10 @@ impl CharacterAggregate {
         match predicate {
             RulePredicate::HasOption(option) => self.has_option(option),
             RulePredicate::HasFeature(feature) => self.has_feature(feature),
+            RulePredicate::HasSkillProficiency(skill) => self
+                .proficiencies
+                .get(&ProficiencyDomain::Skill)
+                .is_some_and(|skills| skills.contains(skill)),
             RulePredicate::MinimumAbility { ability, score } => self
                 .abilities
                 .get(ability)
@@ -890,6 +900,10 @@ fn apply_feature(
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the exhaustive typed-effect match keeps character mutations auditable"
+)]
 fn apply_effects(
     character: &mut CharacterAggregate,
     source: &ContentId,
@@ -922,6 +936,29 @@ fn apply_effects(
             AtomicEffect::GrantFeature(feature) => {
                 apply_feature(character, feature, catalog, active_features)?;
             }
+            AtomicEffect::GrantMetamagicOption(_)
+            | AtomicEffect::AllowLeveledActionSpellAfterQuickened
+            | AtomicEffect::CharmHumanoid { .. }
+            | AtomicEffect::GrantSaveAdvantageAgainst(_)
+            | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
+            | AtomicEffect::FloorProficientAbilityCheckD20 { .. }
+            | AtomicEffect::GrantAbilityCheckAdvantage { .. }
+            | AtomicEffect::AddProficiencyBonusToAbilityCheck { .. }
+            | AtomicEffect::GrantSkillCheckAdvantage { .. }
+            | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }
+            | AtomicEffect::BonusSpellHealing { .. }
+            | AtomicEffect::BonusSpellDamageDice { .. }
+            | AtomicEffect::ResistDamageType { .. }
+            | AtomicEffect::VulnerableToDamageType { .. }
+            | AtomicEffect::ImmuneToDamageType { .. }
+            | AtomicEffect::DoubleCharmAreaSize
+            | AtomicEffect::BonusHalfDexterityToSpellAttack
+            | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
+            | AtomicEffect::AttackActionAttackCount { .. }
+            | AtomicEffect::AllowHealingSpellsOnBeasts
+            // Combat reads this passive directly from the active feature.
+            | AtomicEffect::DeflectIncomingSpell { .. }
+            | AtomicEffect::GrantAbilityChoice { .. } => {}
             AtomicEffect::GrantResource { resource, maximum } => {
                 let value = evaluate_formula(maximum, character, catalog)?;
                 character.resources.insert(
@@ -946,7 +983,6 @@ fn apply_effects(
                     },
                 );
             }
-            AtomicEffect::GrantAbilityChoice { .. } => {}
             AtomicEffect::SetHitDie { sides } => {
                 character.extensions.insert(
                     "core.hit_die".to_owned(),
@@ -1233,6 +1269,14 @@ fn evaluate_formula(
     )
 }
 
+pub(crate) fn evaluate_rule_formula(
+    formula: &RuleFormula,
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+) -> Result<i32, CharacterError> {
+    evaluate_formula(formula, character, catalog)
+}
+
 fn evaluate_formula_inner(
     formula: &RuleFormula,
     character: &CharacterAggregate,
@@ -1478,6 +1522,22 @@ mod tests {
     }
 
     #[test]
+    fn legacy_character_payload_defaults_exhaustion_to_zero() {
+        let character = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+        let payload = ron::to_string(&character).expect("character should serialize");
+        let legacy_payload = payload.replace("exhaustion_levels:0,", "");
+        assert_ne!(
+            legacy_payload, payload,
+            "serialized field should be present"
+        );
+
+        let loaded: CharacterAggregate = ron::from_str(&legacy_payload)
+            .expect("legacy character payload should load without the new field");
+
+        assert_eq!(loaded.exhaustion_levels, 0);
+    }
+
+    #[test]
     fn feature_bonus_spell_grant_does_not_require_a_matching_slot() {
         let source = id("ww.feature.school.charms.secret-keeper");
         let spell = id("ww.spell.fidelius-mysteria-celare");
@@ -1709,6 +1769,7 @@ mod tests {
                 modifiers: BTreeMap::new(),
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: None,
+                weapon_profile: None,
             }],
             ..RulesetCatalog::default()
         };
@@ -1765,6 +1826,7 @@ mod tests {
                 modifiers,
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile.clone()),
+                weapon_profile: None,
             }],
             ..RulesetCatalog::default()
         };

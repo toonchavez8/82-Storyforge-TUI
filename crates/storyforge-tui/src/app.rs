@@ -19,20 +19,21 @@ use storyforge_content::{
 use crate::dice_tray::DiceTray;
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
-    AbilityAdjustmentGrant, AbilityGenerationMethod, AbilityScores, CastingStyle,
+    AbilityAdjustmentGrant, AbilityGenerationMethod, AbilityScores, AtomicEffect, CastingStyle,
     CharacterAggregate, CharacterChoiceKind, CharacterCreationState, CharacterOptionDefinition,
     CharacterResource, ClassMagicProfile, ClassMagicProgression, CombatAction, CombatTarget,
     ContentId, CraftingRules, CreationCatalog as CoreCreationCatalog, CreationCommand,
     CreationEvent, CreationStage, CreationStepDefinition, CreationStepKind, DiceGroup, DiceRoll,
     EquipmentSlot, FlexibleCastingAction, FlexibleCastingProfile, GameCommand, GameEngine,
-    GameEvent, GameState, InventoryRules, ItemCommand, ItemEvent, ItemInstance, ItemInstanceId,
-    ItemQuality, ItemUseEffect, LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement,
-    LootRules, MagicCommand, MagicEvent, MagicRules, Money, PlayerCharacter, PriceModifiers,
-    RulesetCatalog, SceneChoiceSelection, SpellCastResolution, SpellDefinition, SpellEffect,
-    SpellPreparation, ability_adjustment_grants, apply_creation_events, apply_option,
-    complete_character, complete_configured_character, creation_predicate_matches,
-    creation_step_is_available, eligible_bonus_spells, handle_creation_command_with_catalog,
-    scene_condition_matches,
+    GameEvent, GameState, HostileSpellInterruptionOptions, InventoryRules, ItemCommand, ItemEvent,
+    ItemInstance, ItemInstanceId, ItemQuality, ItemUseEffect, LevelUpChoiceGrant, LevelUpSelection,
+    LevelUpSpellReplacement, LootRules, MagicCommand, MagicEvent, MagicRules, Money,
+    PlayerCharacter, PriceModifiers, RulesetCatalog, SceneChoiceSelection, SpellCastResolution,
+    SpellDefinition, SpellDeflectionOptions, SpellEffect, SpellEffectApplication, SpellPreparation,
+    ability_adjustment_grants, apply_creation_events, apply_option, complete_character,
+    complete_configured_character, creation_option_prerequisites_match, creation_step_is_available,
+    eligible_bonus_spells, handle_creation_command_with_catalog,
+    hostile_spell_interruption_options, scene_condition_matches, spell_deflection_options,
 };
 
 /// Current on-disk save schema.
@@ -163,8 +164,17 @@ pub struct App {
     /// Target selected for a staged spell cast.
     pub(crate) spellbook_cast_target: CombatTarget,
 
+    /// Selected empty point for a duel area spell, measured from the player.
+    pub(crate) spellbook_cast_area_center_feet_from_player: Option<u16>,
+
     /// Condition selected for a typed one-condition cure effect.
     pub(crate) spellbook_cast_condition: Option<ContentId>,
+
+    /// Opponent-held object selected for a spell that drops one object.
+    pub(crate) spellbook_cast_held_object: Option<ContentId>,
+
+    /// Direction selected for a drop effect when the cast slot allows it.
+    pub(crate) spellbook_cast_drop_direction: Option<storyforge_core::DuelObjectDirection>,
 
     /// Slot selected for a staged leveled spell.
     pub(crate) spellbook_cast_slot: Option<u8>,
@@ -177,6 +187,9 @@ pub struct App {
 
     /// Fierce Spell level increase staged for the pending cast.
     pub(crate) spellbook_cast_fierce_spell_level_increase: u8,
+
+    /// Resistant Spell defensive level increase staged for the pending cast.
+    pub(crate) spellbook_cast_resistant_spell_level_increase: u8,
 
     /// Whether the spellbook is listing Metamagic options for the staged cast.
     pub(crate) spellbook_metamagic_selection_open: bool,
@@ -246,6 +259,12 @@ pub struct App {
 
     /// Transient route cursor used by the map screen.
     pub(crate) world_route_selected: usize,
+
+    /// Active journal category.
+    pub(crate) journal_tab: JournalTab,
+
+    /// Pending prepared spell list for a long rest.
+    pub(crate) long_rest: Option<LongRestDraft>,
 }
 
 /// One campaign available from the start menu.
@@ -341,8 +360,15 @@ struct SaveCompatibility<'a> {
     ruleset_id: &'a str,
     ruleset_version: &'a str,
     ruleset_fingerprint: &'a str,
-    previous_srd_fingerprints: Option<(&'a str, &'a str)>,
+    previous_srd_fingerprints: Option<&'a [PreviousSrdFingerprint]>,
     ruleset_catalog: Option<&'a RulesetCatalog>,
+}
+
+#[derive(Debug)]
+struct PreviousSrdFingerprint {
+    ruleset_version: &'static str,
+    ruleset_fingerprint: &'static str,
+    campaign_fingerprint: String,
 }
 
 /// Owned ID lists used to construct the borrowed core catalog at dispatch time.
@@ -414,7 +440,8 @@ fn campaign_engine(state: GameState, campaign: &LoadedCampaign) -> Result<GameEn
         storyforge_core::MagicRules::default(),
         crafting_rules,
     )
-    .with_shop_locations(shop_locations))
+    .with_shop_locations(shop_locations)
+    .with_quest_rules(campaign.quest_rules()?))
 }
 
 pub(crate) fn initial_game_state(campaign: &LoadedCampaign) -> Result<GameState> {
@@ -430,6 +457,10 @@ pub(crate) fn initial_game_state(campaign: &LoadedCampaign) -> Result<GameState>
     Ok(state)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the supported legacy ruleset versions stay auditable together"
+)]
 fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign) -> Result<()> {
     if campaign.manifest.id != "academy-demo"
         || !matches!(
@@ -459,6 +490,99 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.44"
                 | "1.4-storyforge.45"
                 | "1.4-storyforge.46"
+                | "1.4-storyforge.47"
+                | "1.4-storyforge.48"
+                | "1.4-storyforge.49"
+                | "1.4-storyforge.50"
+                | "1.4-storyforge.51"
+                | "1.4-storyforge.52"
+                | "1.4-storyforge.53"
+                | "1.4-storyforge.54"
+                | "1.4-storyforge.55"
+                | "1.4-storyforge.56"
+                | "1.4-storyforge.57"
+                | "1.4-storyforge.58"
+                | "1.4-storyforge.59"
+                | "1.4-storyforge.60"
+                | "1.4-storyforge.61"
+                | "1.4-storyforge.62"
+                | "1.4-storyforge.63"
+                | "1.4-storyforge.64"
+                | "1.4-storyforge.65"
+                | "1.4-storyforge.66"
+                | "1.4-storyforge.67"
+                | "1.4-storyforge.68"
+                | "1.4-storyforge.69"
+                | "1.4-storyforge.70"
+                | "1.4-storyforge.71"
+                | "1.4-storyforge.72"
+                | "1.4-storyforge.73"
+                | "1.4-storyforge.74"
+                | "1.4-storyforge.75"
+                | "1.4-storyforge.76"
+                | "1.4-storyforge.77"
+                | "1.4-storyforge.78"
+                | "1.4-storyforge.79"
+                | "1.4-storyforge.80"
+                | "1.4-storyforge.81"
+                | "1.4-storyforge.82"
+                | "1.4-storyforge.83"
+                | "1.4-storyforge.84"
+                | "1.4-storyforge.85"
+                | "1.4-storyforge.86"
+                | "1.4-storyforge.87"
+                | "1.4-storyforge.88"
+                | "1.4-storyforge.89"
+                | "1.4-storyforge.90"
+                | "1.4-storyforge.91"
+                | "1.4-storyforge.92"
+                | "1.4-storyforge.93"
+                | "1.4-storyforge.94"
+                | "1.4-storyforge.95"
+                | "1.4-storyforge.96"
+                | "1.4-storyforge.97"
+                | "1.4-storyforge.98"
+                | "1.4-storyforge.99"
+                | "1.4-storyforge.100"
+                | "1.4-storyforge.101"
+                | "1.4-storyforge.102"
+                | "1.4-storyforge.103"
+                | "1.4-storyforge.104"
+                | "1.4-storyforge.105"
+                | "1.4-storyforge.106"
+                | "1.4-storyforge.107"
+                | "1.4-storyforge.108"
+                | "1.4-storyforge.109"
+                | "1.4-storyforge.110"
+                | "1.4-storyforge.111"
+                | "1.4-storyforge.112"
+                | "1.4-storyforge.113"
+                | "1.4-storyforge.114"
+                | "1.4-storyforge.115"
+                | "1.4-storyforge.116"
+                | "1.4-storyforge.117"
+                | "1.4-storyforge.118"
+                | "1.4-storyforge.119"
+                | "1.4-storyforge.120"
+                | "1.4-storyforge.121"
+                | "1.4-storyforge.122"
+                | "1.4-storyforge.123"
+                | "1.4-storyforge.124"
+                | "1.4-storyforge.125"
+                | "1.4-storyforge.126"
+                | "1.4-storyforge.127"
+                | "1.4-storyforge.128"
+                | "1.4-storyforge.129"
+                | "1.4-storyforge.130"
+                | "1.4-storyforge.131"
+                | "1.4-storyforge.132"
+                | "1.4-storyforge.133"
+                | "1.4-storyforge.134"
+                | "1.4-storyforge.135"
+                | "1.4-storyforge.136"
+                | "1.4-storyforge.137"
+                | "1.4-storyforge.138"
+                | "1.4-storyforge.139"
         )
     {
         return Ok(());
@@ -488,10 +612,56 @@ fn apply_academy_experience_upgrade(
     campaign: &LoadedCampaign,
 ) -> Result<()> {
     if campaign.manifest.id != "academy-demo"
-        || !matches!(
+        || (campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.112"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.113"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.114"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.115"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.116"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.117"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.118"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.119"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.120"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.121"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.122"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.123"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.124"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.125"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.126"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.127"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.128"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.129"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.130"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.131"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.132"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.133"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.134"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.135"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.136"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.137"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.138"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.139"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.111"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.110"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.109"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.108"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.107"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.106"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.105"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.104"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.103"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.102"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.101"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.100"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.99"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.98"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.97"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.96"
+            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.95"
+            && !matches!(
             campaign.ruleset.manifest.version.as_str(),
             "1.4-storyforge.27" | "1.4-storyforge.28" | "1.4-storyforge.29" | "1.4-storyforge.30"
-                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45" | "1.4-storyforge.46"
+                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45" | "1.4-storyforge.46" | "1.4-storyforge.47" | "1.4-storyforge.48" | "1.4-storyforge.49" | "1.4-storyforge.50" | "1.4-storyforge.51" | "1.4-storyforge.52" | "1.4-storyforge.53" | "1.4-storyforge.54" | "1.4-storyforge.55" | "1.4-storyforge.56" | "1.4-storyforge.57" | "1.4-storyforge.58" | "1.4-storyforge.59" | "1.4-storyforge.60" | "1.4-storyforge.61" | "1.4-storyforge.62" | "1.4-storyforge.63" | "1.4-storyforge.64" | "1.4-storyforge.65" | "1.4-storyforge.66" | "1.4-storyforge.67" | "1.4-storyforge.68" | "1.4-storyforge.69" | "1.4-storyforge.70" | "1.4-storyforge.71" | "1.4-storyforge.72" | "1.4-storyforge.73" | "1.4-storyforge.74" | "1.4-storyforge.75" | "1.4-storyforge.76" | "1.4-storyforge.77" | "1.4-storyforge.78" | "1.4-storyforge.79" | "1.4-storyforge.80" | "1.4-storyforge.81" | "1.4-storyforge.82" | "1.4-storyforge.83" | "1.4-storyforge.84" | "1.4-storyforge.85" | "1.4-storyforge.86" | "1.4-storyforge.87" | "1.4-storyforge.88" | "1.4-storyforge.89" | "1.4-storyforge.90" | "1.4-storyforge.91" | "1.4-storyforge.92" | "1.4-storyforge.93" | "1.4-storyforge.94"
+            )
         )
         || !state.scene_history.iter().any(|scene| scene.as_str() == "academy.scene.duel-victory")
         || !state.event_log.iter().any(|event| matches!(
@@ -532,6 +702,10 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(".storyforge-save.ron.tmp")
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the ordered ruleset patch pairs stay together for save-compatibility review"
+)]
 fn is_compatible_wands_wizards_patch(
     campaign_id: &str,
     ruleset_id: &str,
@@ -565,52 +739,184 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.36", "1.4-storyforge.37")
                 | ("1.4-storyforge.37", "1.4-storyforge.38")
                 | ("1.4-storyforge.38", "1.4-storyforge.39")
-        ) || (campaign_id == "academy-demo"
+                | ("1.4-storyforge.39", "1.4-storyforge.40")
+                | ("1.4-storyforge.40", "1.4-storyforge.41")
+                | ("1.4-storyforge.41", "1.4-storyforge.42")
+                | ("1.4-storyforge.42", "1.4-storyforge.43")
+                | ("1.4-storyforge.43", "1.4-storyforge.44")
+                | ("1.4-storyforge.44", "1.4-storyforge.45")
+                | ("1.4-storyforge.45", "1.4-storyforge.46")
+                | ("1.4-storyforge.46", "1.4-storyforge.47")
+                | ("1.4-storyforge.47", "1.4-storyforge.48")
+                | ("1.4-storyforge.48", "1.4-storyforge.49")
+                | ("1.4-storyforge.49", "1.4-storyforge.50")
+                | ("1.4-storyforge.50", "1.4-storyforge.51")
+                | ("1.4-storyforge.51", "1.4-storyforge.52")
+                | ("1.4-storyforge.52", "1.4-storyforge.53")
+                | ("1.4-storyforge.53", "1.4-storyforge.54")
+                | ("1.4-storyforge.54", "1.4-storyforge.55")
+                | ("1.4-storyforge.55", "1.4-storyforge.56")
+                | ("1.4-storyforge.56", "1.4-storyforge.57")
+                | ("1.4-storyforge.57", "1.4-storyforge.58")
+                | ("1.4-storyforge.58", "1.4-storyforge.59")
+                | ("1.4-storyforge.59", "1.4-storyforge.60")
+                | ("1.4-storyforge.60", "1.4-storyforge.61")
+                | ("1.4-storyforge.61", "1.4-storyforge.62")
+                | ("1.4-storyforge.62", "1.4-storyforge.63")
+                | ("1.4-storyforge.63", "1.4-storyforge.64")
+                | ("1.4-storyforge.64", "1.4-storyforge.65")
+                | ("1.4-storyforge.65", "1.4-storyforge.66")
+                | ("1.4-storyforge.66", "1.4-storyforge.67")
+                | ("1.4-storyforge.67", "1.4-storyforge.68")
+        ) || (campaign_id != "academy-demo"
             && matches!(
                 (previous_version, current_version),
-                ("1.4-storyforge.16", "1.4-storyforge.17")
-                    | (
-                        "1.4-storyforge.18" | "1.4-storyforge.19",
-                        "1.4-storyforge.20"
-                    )
-                    | (
-                        "1.4-storyforge.19" | "1.4-storyforge.20",
-                        "1.4-storyforge.21"
-                            | "1.4-storyforge.22"
-                            | "1.4-storyforge.23"
-                            | "1.4-storyforge.24"
-                            | "1.4-storyforge.25"
-                            | "1.4-storyforge.26"
-                            | "1.4-storyforge.27"
-                            | "1.4-storyforge.28"
-                            | "1.4-storyforge.29"
-                            | "1.4-storyforge.30"
-                            | "1.4-storyforge.31"
-                            | "1.4-storyforge.32"
-                            | "1.4-storyforge.33"
-                            | "1.4-storyforge.34"
-                            | "1.4-storyforge.35"
-                            | "1.4-storyforge.36"
-                            | "1.4-storyforge.37"
-                            | "1.4-storyforge.38"
-                            | "1.4-storyforge.39"
-                            | "1.4-storyforge.40"
-                            | "1.4-storyforge.41"
-                            | "1.4-storyforge.42"
-                            | "1.4-storyforge.43"
-                    )
-                    | (
-                        "1.4-storyforge.39",
-                        "1.4-storyforge.40"
-                            | "1.4-storyforge.41"
-                            | "1.4-storyforge.42"
-                            | "1.4-storyforge.43"
-                    )
-                    | (
-                        "1.4-storyforge.40",
-                        "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43"
-                    )
-            )))
+                ("1.4-storyforge.68", "1.4-storyforge.69")
+                    | ("1.4-storyforge.69", "1.4-storyforge.70")
+                    | ("1.4-storyforge.70", "1.4-storyforge.71")
+                    | ("1.4-storyforge.71", "1.4-storyforge.72")
+                    | ("1.4-storyforge.72", "1.4-storyforge.73")
+                    | ("1.4-storyforge.73", "1.4-storyforge.74")
+                    | ("1.4-storyforge.74", "1.4-storyforge.75")
+                    | ("1.4-storyforge.75", "1.4-storyforge.76")
+                    | ("1.4-storyforge.76", "1.4-storyforge.77")
+                    | ("1.4-storyforge.77", "1.4-storyforge.78")
+                    | ("1.4-storyforge.78", "1.4-storyforge.79")
+                    | ("1.4-storyforge.79", "1.4-storyforge.80")
+                    | ("1.4-storyforge.80", "1.4-storyforge.81")
+                    | ("1.4-storyforge.81", "1.4-storyforge.82")
+                    | ("1.4-storyforge.82", "1.4-storyforge.83")
+                    | ("1.4-storyforge.83", "1.4-storyforge.84")
+                    | ("1.4-storyforge.84", "1.4-storyforge.85")
+                    | ("1.4-storyforge.85", "1.4-storyforge.86")
+                    | ("1.4-storyforge.86", "1.4-storyforge.87")
+                    | ("1.4-storyforge.87", "1.4-storyforge.88")
+                    | ("1.4-storyforge.88", "1.4-storyforge.89")
+                    | ("1.4-storyforge.89", "1.4-storyforge.90")
+                    | ("1.4-storyforge.90", "1.4-storyforge.91")
+                    | ("1.4-storyforge.91", "1.4-storyforge.92")
+                    | ("1.4-storyforge.92", "1.4-storyforge.93")
+                    | ("1.4-storyforge.93", "1.4-storyforge.94")
+                    | ("1.4-storyforge.94", "1.4-storyforge.95")
+                    | ("1.4-storyforge.95", "1.4-storyforge.96")
+                    | ("1.4-storyforge.96", "1.4-storyforge.97")
+                    | ("1.4-storyforge.100", "1.4-storyforge.101")
+                    | ("1.4-storyforge.101", "1.4-storyforge.102")
+                    | ("1.4-storyforge.102", "1.4-storyforge.103")
+                    | ("1.4-storyforge.103", "1.4-storyforge.104")
+                    | ("1.4-storyforge.104", "1.4-storyforge.105")
+                    | ("1.4-storyforge.105", "1.4-storyforge.106")
+                    | ("1.4-storyforge.106", "1.4-storyforge.107")
+                    | ("1.4-storyforge.107", "1.4-storyforge.108")
+                    | ("1.4-storyforge.108", "1.4-storyforge.109")
+                    | ("1.4-storyforge.109", "1.4-storyforge.110")
+                    | ("1.4-storyforge.110", "1.4-storyforge.111")
+                    | ("1.4-storyforge.111", "1.4-storyforge.112")
+                    | ("1.4-storyforge.112", "1.4-storyforge.113")
+                    | ("1.4-storyforge.113", "1.4-storyforge.114")
+                    | ("1.4-storyforge.114", "1.4-storyforge.115")
+                    | ("1.4-storyforge.115", "1.4-storyforge.116")
+                    | ("1.4-storyforge.116", "1.4-storyforge.117")
+                    | ("1.4-storyforge.117", "1.4-storyforge.118")
+                    | ("1.4-storyforge.118", "1.4-storyforge.119")
+                    | ("1.4-storyforge.119", "1.4-storyforge.120")
+                    | ("1.4-storyforge.120", "1.4-storyforge.121")
+                    | ("1.4-storyforge.121", "1.4-storyforge.122")
+                | ("1.4-storyforge.122", "1.4-storyforge.123")
+                    | ("1.4-storyforge.123", "1.4-storyforge.124")
+                    | ("1.4-storyforge.124", "1.4-storyforge.125")
+                    | ("1.4-storyforge.125", "1.4-storyforge.126")
+                    | ("1.4-storyforge.126", "1.4-storyforge.127")
+                    | ("1.4-storyforge.127", "1.4-storyforge.128")
+                    | ("1.4-storyforge.128", "1.4-storyforge.129")
+                    | ("1.4-storyforge.129", "1.4-storyforge.130")
+                    | ("1.4-storyforge.130", "1.4-storyforge.131")
+                    | ("1.4-storyforge.131", "1.4-storyforge.132")
+                    | ("1.4-storyforge.132", "1.4-storyforge.133")
+                    | ("1.4-storyforge.133", "1.4-storyforge.134")
+                    | ("1.4-storyforge.134", "1.4-storyforge.135")
+                    | ("1.4-storyforge.135", "1.4-storyforge.136")
+                    | ("1.4-storyforge.136", "1.4-storyforge.137")
+                    | ("1.4-storyforge.137", "1.4-storyforge.138")
+                    | ("1.4-storyforge.138", "1.4-storyforge.139")
+            ))
+            // Keep saves that skipped the prior app patch readable when both
+            // adjacent transitions are known to be save-compatible.
+            || (campaign_id != "academy-demo"
+                && previous_version == "1.4-storyforge.114"
+                && matches!(
+                    current_version,
+                    "1.4-storyforge.116"
+                        | "1.4-storyforge.117"
+                        | "1.4-storyforge.118"
+                        | "1.4-storyforge.119"
+                        | "1.4-storyforge.120"
+                        | "1.4-storyforge.121"
+                        | "1.4-storyforge.122"
+                        | "1.4-storyforge.123"
+                        | "1.4-storyforge.124"
+                        | "1.4-storyforge.125"
+                        | "1.4-storyforge.126"
+                        | "1.4-storyforge.127"
+                        | "1.4-storyforge.128"
+                        | "1.4-storyforge.129"
+                        | "1.4-storyforge.130"
+                        | "1.4-storyforge.131"
+                        | "1.4-storyforge.132"
+                        | "1.4-storyforge.133"
+                        | "1.4-storyforge.134"
+                        | "1.4-storyforge.135"
+                        | "1.4-storyforge.136"
+                        | "1.4-storyforge.137"
+                        | "1.4-storyforge.138"
+                        | "1.4-storyforge.139"
+                ))
+            || (campaign_id == "academy-demo"
+                && matches!(
+                    (previous_version, current_version),
+                    ("1.4-storyforge.16", "1.4-storyforge.17")
+                        | (
+                            "1.4-storyforge.18" | "1.4-storyforge.19",
+                            "1.4-storyforge.20"
+                        )
+                        | (
+                            "1.4-storyforge.19" | "1.4-storyforge.20",
+                            "1.4-storyforge.21"
+                                | "1.4-storyforge.22"
+                                | "1.4-storyforge.23"
+                                | "1.4-storyforge.24"
+                                | "1.4-storyforge.25"
+                                | "1.4-storyforge.26"
+                                | "1.4-storyforge.27"
+                                | "1.4-storyforge.28"
+                                | "1.4-storyforge.29"
+                                | "1.4-storyforge.30"
+                                | "1.4-storyforge.31"
+                                | "1.4-storyforge.32"
+                                | "1.4-storyforge.33"
+                                | "1.4-storyforge.34"
+                                | "1.4-storyforge.35"
+                                | "1.4-storyforge.36"
+                                | "1.4-storyforge.37"
+                                | "1.4-storyforge.38"
+                                | "1.4-storyforge.39"
+                                | "1.4-storyforge.40"
+                                | "1.4-storyforge.41"
+                                | "1.4-storyforge.42"
+                                | "1.4-storyforge.43"
+                        )
+                        | (
+                            "1.4-storyforge.39",
+                            "1.4-storyforge.40"
+                                | "1.4-storyforge.41"
+                                | "1.4-storyforge.42"
+                                | "1.4-storyforge.43"
+                        )
+                        | (
+                            "1.4-storyforge.40",
+                            "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43"
+                        )
+                )))
 }
 
 fn backfill_signature_spell_resources(game: &mut GameState) -> bool {
@@ -646,7 +952,7 @@ fn backfill_signature_spell_resources(game: &mut GameState) -> bool {
     changed
 }
 
-fn backfill_academy_rain_wraith_saving_throws(game: &mut GameState) -> bool {
+fn backfill_academy_rain_wraith_setup(game: &mut GameState) -> bool {
     let Some(combat) = game
         .combat
         .as_mut()
@@ -660,13 +966,38 @@ fn backfill_academy_rain_wraith_saving_throws(game: &mut GameState) -> bool {
     ) else {
         return false;
     };
-    let modifiers = &mut combat.setup.enemy_saving_throw_modifiers;
     let mut changed = false;
+    if let Some(opponent) = combat.setup.opponent.as_mut() {
+        if opponent.size.is_none() {
+            opponent.size = Some(storyforge_core::CreatureSize::Medium);
+            changed = true;
+        }
+        if opponent.on_ground.is_none() {
+            opponent.on_ground = Some(true);
+            changed = true;
+        }
+    }
+    if combat.setup.opponent.is_some() && combat.setup.movement.is_none() {
+        combat.setup.movement = Some(storyforge_core::DuelMovement {
+            retreat_limit_feet: 120,
+            enemy_speed_feet: 30,
+            enemy_attack_range_feet: 30,
+            player_basic_range_feet: 60,
+        });
+        changed = true;
+    }
+    let modifiers = &mut combat.setup.enemy_saving_throw_modifiers;
     if let std::collections::btree_map::Entry::Vacant(entry) = modifiers.entry(dexterity) {
         entry.insert(2);
         changed = true;
     }
-    if let std::collections::btree_map::Entry::Vacant(entry) = modifiers.entry(strength) {
+    if let std::collections::btree_map::Entry::Vacant(entry) = modifiers.entry(strength.clone()) {
+        entry.insert(1);
+        changed = true;
+    }
+    if let std::collections::btree_map::Entry::Vacant(entry) =
+        combat.setup.enemy_ability_check_modifiers.entry(strength)
+    {
         entry.insert(1);
         changed = true;
     }
@@ -873,10 +1204,12 @@ fn migrate_published_save_if_needed(
             previous_ruleset_version,
             ruleset_version,
         );
-    let srd_upgrade = previous_srd_fingerprints.is_some_and(|(ruleset, campaign)| {
-        previous_ruleset_version == "0.1.0"
-            && envelope.ruleset_fingerprint == ruleset
-            && envelope.content_fingerprint == campaign
+    let srd_upgrade = previous_srd_fingerprints.is_some_and(|predecessors| {
+        predecessors.iter().any(|previous| {
+            previous_ruleset_version == previous.ruleset_version
+                && envelope.ruleset_fingerprint == previous.ruleset_fingerprint
+                && envelope.content_fingerprint == previous.campaign_fingerprint
+        })
     });
     if !wands_upgrade && !srd_upgrade {
         return false;
@@ -885,10 +1218,11 @@ fn migrate_published_save_if_needed(
         backfill_signature_spell_resources(&mut envelope.payload.game);
         if let Some(catalog) = ruleset_catalog {
             backfill_school_bonus_spells(&mut envelope.payload.game, catalog);
+            backfill_class_feature_grants(&mut envelope.payload.game, catalog);
         }
     }
     if academy_upgrade {
-        backfill_academy_rain_wraith_saving_throws(&mut envelope.payload.game);
+        backfill_academy_rain_wraith_setup(&mut envelope.payload.game);
     }
     update_save_ruleset_origin(
         envelope,
@@ -898,6 +1232,38 @@ fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+fn backfill_class_feature_grants(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
+    let Some(character) = game.character.as_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    for class in &character.classes {
+        let Some(profile) = catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id == class.class_id)
+        else {
+            continue;
+        };
+        for feature in profile
+            .class_progression
+            .iter()
+            .filter(|row| row.class_level <= class.level)
+            .flat_map(|row| &row.feature_grants)
+        {
+            if character.features.insert(feature.clone()) {
+                character
+                    .provenance
+                    .entry(feature.as_str().to_owned())
+                    .or_default()
+                    .push(class.class_id.clone());
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 fn backfill_school_bonus_spells(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
@@ -932,6 +1298,853 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.139" {
+        if previous_version == "1.4-storyforge.138" {
+            return envelope.ruleset_fingerprint
+                == "af00eb8cb3f189b6871594ed8a010144fa8fe65a99b65ce6a9c27d40f24f2b52"
+                && envelope.content_fingerprint
+                    == "712e22c1a8c8fc9361a2914b4f1744901dc6c090f130935d87887cf4228606d5";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.138");
+    }
+    if current_version == "1.4-storyforge.138" {
+        if previous_version == "1.4-storyforge.137" {
+            return envelope.ruleset_fingerprint
+                == "621df74abf2c5e455b179b2ce9e450eb01c8d7e994f08de71a9117564e9be118"
+                && envelope.content_fingerprint
+                    == "1eee975ea6847fb4ae932a2affda18f4752adc7b4223997fa8167b273798224d";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.137");
+    }
+    if current_version == "1.4-storyforge.137" {
+        if previous_version == "1.4-storyforge.136" {
+            return envelope.ruleset_fingerprint
+                == "8a8b47b9d75171ce6141a54777b26eb4d52fb26d7b264912ee92331618349562"
+                && envelope.content_fingerprint
+                    == "0f4d0ada6b49e5d607c6879a19c602999178cc452068fa8247c90b37d862bb4c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.136");
+    }
+    if current_version == "1.4-storyforge.125" {
+        if previous_version == "1.4-storyforge.124" {
+            return envelope.ruleset_fingerprint
+                == "1b5419d4e5da049facd985a4a70ea9b6ab704c4f462fd5e1546a85b08cca1a3e"
+                && envelope.content_fingerprint
+                    == "ffd89717111da3e55e685bd718354a920c7ce6c0bf432681e177de85ca1f3698";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.124");
+    }
+    if current_version == "1.4-storyforge.136" {
+        if previous_version == "1.4-storyforge.135" {
+            return envelope.ruleset_fingerprint
+                == "fa52bc21d2250da17912a9167af27f84dd1490cb64bb29697fb723a1d322c7e4"
+                && envelope.content_fingerprint
+                    == "ad52409f40a3c8209d061e7c4aaad4908163facdd3230b4d558caedb2cc62080";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.135");
+    }
+    if current_version == "1.4-storyforge.135" {
+        if previous_version == "1.4-storyforge.134" {
+            return envelope.ruleset_fingerprint
+                == "b626a188e256c75f130bd909bb06dca53627a8c24ae5eb152d3ed740ab598514"
+                && envelope.content_fingerprint
+                    == "ac9b75210ca628249465b63ed7d83fe87545666409f6f2cdfad36b909e43a682";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.134");
+    }
+    if current_version == "1.4-storyforge.134" {
+        if previous_version == "1.4-storyforge.133" {
+            return envelope.ruleset_fingerprint
+                == "02cbe7a0e5de111e6e9526d05089af6fca00103f999717971adb8428bd571756"
+                && envelope.content_fingerprint
+                    == "583664b77d0b3f8029087ee8a0a9c2ada9075fca73a421a0f5f1963d2ab1c413";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.133");
+    }
+    if current_version == "1.4-storyforge.133" {
+        if previous_version == "1.4-storyforge.132" {
+            return envelope.ruleset_fingerprint
+                == "6e6a6ff9b643bf841f0a6f7f0258bc37fec5e782d96647d129a78e4ffb7eb6d1"
+                && envelope.content_fingerprint
+                    == "47f73028ae6700fdef1cbebf060bc371fbb1ec88d3288b1e9a90e70a3532cab7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.132");
+    }
+    if current_version == "1.4-storyforge.132" {
+        if previous_version == "1.4-storyforge.131" {
+            return envelope.ruleset_fingerprint
+                == "95d00eadcc6c5d18040d6bb92dee8a17b9cc137223637551819449d14d57a8a9"
+                && envelope.content_fingerprint
+                    == "a7918be3bdb1d2245250d4b258822a7cb3df3907da73889cd2457ea07df7c339";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.131");
+    }
+    if current_version == "1.4-storyforge.131" {
+        if previous_version == "1.4-storyforge.130" {
+            return envelope.ruleset_fingerprint
+                == "46b8dc826ac8fb8964abfc8547b772abffe42043bc07c9151a89e1654b0c8361"
+                && envelope.content_fingerprint
+                    == "89e73cf5f7b4324a4a55463eb62e909144fb7e941fac8113998d4281befe739a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.130");
+    }
+    if current_version == "1.4-storyforge.130" {
+        if previous_version == "1.4-storyforge.129" {
+            return envelope.ruleset_fingerprint
+                == "b8bcf68b78557b2e9f5822d4391254cc37e78bac1f1aacca3ea0a262c03e4ace"
+                && envelope.content_fingerprint
+                    == "bd2f796a1a99478e3031309b333e0fea4fdcd86368fa6278f3946dc159641bee";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.129");
+    }
+    if current_version == "1.4-storyforge.129" {
+        if previous_version == "1.4-storyforge.128" {
+            return envelope.ruleset_fingerprint
+                == "1dcf39c34544e0c4079387ec5d71e6aa547b78db89345eeeadcc8e971ba64024"
+                && envelope.content_fingerprint
+                    == "dd8d25dae2b3c746e8f00bdcba47129a6044c8bfbd437797f951630a5254f368";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.128");
+    }
+    if current_version == "1.4-storyforge.128" {
+        if previous_version == "1.4-storyforge.127" {
+            return envelope.ruleset_fingerprint
+                == "925f06ba41f047db6d27214baf5066086b92e73045e7898cee55d64047229c2a"
+                && envelope.content_fingerprint
+                    == "c415bb60c9ef1875a07ee13da99f1dd70f11141dcbbf31ec90f6d408bd0a94c3";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.127");
+    }
+    if current_version == "1.4-storyforge.127" {
+        if previous_version == "1.4-storyforge.126" {
+            return envelope.ruleset_fingerprint
+                == "6e21e4f6505c0881fe1315e1f61a42e5d6cb8a4a278d470e446de87bba137e89"
+                && envelope.content_fingerprint
+                    == "3032a643da425404f7a0411780ae082a516b0f65bf30b3df34f0c016fef38039";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.126");
+    }
+    if current_version == "1.4-storyforge.126" {
+        if previous_version == "1.4-storyforge.125" {
+            return envelope.ruleset_fingerprint
+                == "adb819aa40038754809c5d390d5594f383e7228f60c477b73e166e5d607c7a52"
+                && envelope.content_fingerprint
+                    == "c498ef3632f0873f828d8d500ee401624e465258540a71e0fd39b4bcf81e80ac";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.125");
+    }
+    if current_version == "1.4-storyforge.125" {
+        if previous_version == "1.4-storyforge.124" {
+            return envelope.ruleset_fingerprint
+                == "1b5419d4e5da049facd985a4a70ea9b6ab704c4f462fd5e1546a85b08cca1a3e"
+                && envelope.content_fingerprint
+                    == "ffd89717111da3e55e685bd718354a920c7ce6c0bf432681e177de85ca1f3698";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.124");
+    }
+    if current_version == "1.4-storyforge.124" {
+        if previous_version == "1.4-storyforge.123" {
+            return envelope.ruleset_fingerprint
+                == "1f877ddd92863788530ee3c1e91d84c5070434995c09d73bb6f12552b4fb7e13"
+                && envelope.content_fingerprint
+                    == "26ce814342a7ea906ab031c72bb317b3b6dd205d60fda0248a6d2dcd4371c297";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.123");
+    }
+    if current_version == "1.4-storyforge.123" {
+        if previous_version == "1.4-storyforge.122" {
+            return envelope.ruleset_fingerprint
+                == "9eee639b77f8133f0ca4a6f7ee89e2363a50c59b333949635e3911f9efce7f56"
+                && envelope.content_fingerprint
+                    == "34f020aba091e00e52eecdcdaaf03be8c0e9b9b2ad3d5d7dc2be0fb1cf9ed96c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.122");
+    }
+    if current_version == "1.4-storyforge.122" {
+        if previous_version == "1.4-storyforge.121" {
+            return envelope.ruleset_fingerprint
+                == "9eee639b77f8133f0ca4a6f7ee89e2363a50c59b333949635e3911f9efce7f56"
+                && envelope.content_fingerprint
+                    == "34f020aba091e00e52eecdcdaaf03be8c0e9b9b2ad3d5d7dc2be0fb1cf9ed96c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.121");
+    }
+    if current_version == "1.4-storyforge.121" {
+        if previous_version == "1.4-storyforge.120" {
+            return envelope.ruleset_fingerprint
+                == "f1001d7afca80a4d1359791e539d495487f9c499ff9780ddefa975629d788255"
+                && envelope.content_fingerprint
+                    == "afe03869f0edfedaeb0b2d4b1de94174d936955d56e6d5b5e867e6af77f44200";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.120");
+    }
+    if current_version == "1.4-storyforge.120" {
+        if previous_version == "1.4-storyforge.119" {
+            return envelope.ruleset_fingerprint
+                == "5b468ccc494f08597f6ac895c2899ebe68bfcb479c99acacc091fb669287735e"
+                && envelope.content_fingerprint
+                    == "54a3063b619085c7f82cd746c064aa7421f9080b7f2b193d9236ca69646d02d5";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.119");
+    }
+    if current_version == "1.4-storyforge.119" {
+        if previous_version == "1.4-storyforge.118" {
+            return envelope.ruleset_fingerprint
+                == "c8efc6987cdd609c5d41a9b71e14eee1e8b3a5225594ee1ba5b6243827c2a8b1"
+                && envelope.content_fingerprint
+                    == "9124cdad1b2e55cd4dc8aca9be7c5b8a1858c36c81b005ddaf8407e01ba8d4a1";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.118");
+    }
+    if current_version == "1.4-storyforge.118" {
+        if previous_version == "1.4-storyforge.117" {
+            return envelope.ruleset_fingerprint
+                == "4230b27ae94a232c092e39fd592d05114fd6c7fdcf94ed63ce0c6956258f88bd"
+                && envelope.content_fingerprint
+                    == "5b371b5a60499bdebafcf45a859ab271185b3e18956e571281c448b21d2ae3da";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.117");
+    }
+    if current_version == "1.4-storyforge.117" {
+        if previous_version == "1.4-storyforge.116" {
+            return envelope.ruleset_fingerprint
+                == "d9f84469354ee94b185acfaa54a7669f1b499aed016a9974dc8299515141a793"
+                && envelope.content_fingerprint
+                    == "b78875aa0dbfc1d3aefbccd5266cc8d6310d35ed963aa74c67695a2a15c63066";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.116");
+    }
+    if current_version == "1.4-storyforge.116" {
+        if previous_version == "1.4-storyforge.115" {
+            return envelope.ruleset_fingerprint
+                == "faf42e1cb7e7fac44f02b4dcb4c3c59e0b0801d908d385be22361befff3b0bed"
+                && envelope.content_fingerprint
+                    == "40bd4735b758ee3a7d9cda64bddec988beb8a8cd4bff6ea35745ea5590f49dab";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.115");
+    }
+    if current_version == "1.4-storyforge.115" {
+        if previous_version == "1.4-storyforge.114" {
+            return envelope.ruleset_fingerprint
+                == "51b9db01e16458a1fb899d8cd5956d1f6f669ccef8e35ae8ab14fb15aeabbff6"
+                && envelope.content_fingerprint
+                    == "6a12e397ef303d56c8d9676807bf3300e711e4c927dc61ab4992dbf60692461f";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.114");
+    }
+    if current_version == "1.4-storyforge.114" {
+        if previous_version == "1.4-storyforge.113" {
+            return envelope.ruleset_fingerprint
+                == "ffa847a223c87c2577eda7dbac56f4808b58303ef97b4fe60ab72548d6d8c1ba"
+                && envelope.content_fingerprint
+                    == "3aee006aa8ed55e599bf91b7db24774598f30697857de778dfded35cd121b8c2";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.113");
+    }
+    if current_version == "1.4-storyforge.113" {
+        if previous_version == "1.4-storyforge.112" {
+            return envelope.ruleset_fingerprint
+                == "6722c088c3ef33fff0338737712353dbc4d5bdd4549040fab504aa682500a5cb"
+                && envelope.content_fingerprint
+                    == "57ccd0c6128140bcfaabbd23a64eb2410c259cbe51732a589fc6d278bf153c11";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.112");
+    }
+    if current_version == "1.4-storyforge.112" {
+        if previous_version == "1.4-storyforge.111" {
+            return envelope.ruleset_fingerprint
+                == "5c4b5b9b806f1a1240044dfc75ce79618052976ae8f3fc95e7606b66e6a29ce3"
+                && envelope.content_fingerprint
+                    == "9dc19a419ebdc7f863c702603ccda7227de4c95cac57f997737988dc77ddf584";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.111");
+    }
+    if current_version == "1.4-storyforge.111" {
+        if previous_version == "1.4-storyforge.110" {
+            return envelope.ruleset_fingerprint
+                == "f1a81191d2ced9b080d0569815b383c57a3ed31965e14145a7ed8507c61417d9"
+                && envelope.content_fingerprint
+                    == "82557a49a1bbc686bee37e6d4f5645afca547b0a076f6a6d44e5320e6de27e8d";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.110");
+    }
+    if current_version == "1.4-storyforge.110" {
+        if previous_version == "1.4-storyforge.109" {
+            return envelope.ruleset_fingerprint
+                == "3f53f4b0cd0e3aa64bae77bcb2a90c450a6dd6d56279043ddcbd7a88ff4fe31c"
+                && envelope.content_fingerprint
+                    == "c4bb13169234097b6d3430a0d42bdc48eb936525f22a134c774b590165acc25b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.109");
+    }
+    if current_version == "1.4-storyforge.109" {
+        if previous_version == "1.4-storyforge.108" {
+            return envelope.ruleset_fingerprint
+                == "5ca13e94cb8ca095b90c6e0b2757dca4784e4607c39a8aab8752aa43a5f43b97"
+                && envelope.content_fingerprint
+                    == "bb2bcd96aa7549116aff0e650f9d404ec3c1d669120380fac8bc09bcbf3d1041";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.108");
+    }
+    if current_version == "1.4-storyforge.108" {
+        if previous_version == "1.4-storyforge.107" {
+            return envelope.ruleset_fingerprint
+                == "d33183a2f0f29573ec15c6867260b97d057b39e938c141fde87bc5751224926d"
+                && envelope.content_fingerprint
+                    == "5ac36ea272190f06c484ea376473c1efe11b9b699690a11bf44cabb8b695db5b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.107");
+    }
+    if current_version == "1.4-storyforge.107" {
+        if previous_version == "1.4-storyforge.106" {
+            return envelope.ruleset_fingerprint
+                == "8d054c5d6eca0a71a5c7def15a8c7c9a80dd0f352801a411c2dcacd86765b6c9"
+                && envelope.content_fingerprint
+                    == "da7ac2821bf1ebb02cc33217a9e62dc05a7009f75377ef53c0f8ead1d9401896";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.106");
+    }
+    if current_version == "1.4-storyforge.106" {
+        if previous_version == "1.4-storyforge.105" {
+            return envelope.ruleset_fingerprint
+                == "9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a"
+                && envelope.content_fingerprint
+                    == "352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.105");
+    }
+    if current_version == "1.4-storyforge.105" {
+        if previous_version == "1.4-storyforge.104" {
+            return envelope.ruleset_fingerprint
+                == "088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc"
+                && envelope.content_fingerprint
+                    == "f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.104");
+    }
+    if current_version == "1.4-storyforge.104" {
+        if previous_version == "1.4-storyforge.103" {
+            return envelope.ruleset_fingerprint
+                == "c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df"
+                && envelope.content_fingerprint
+                    == "dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.103");
+    }
+    if current_version == "1.4-storyforge.103" {
+        if previous_version == "1.4-storyforge.102" {
+            return envelope.ruleset_fingerprint
+                == "99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9"
+                && envelope.content_fingerprint
+                    == "5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.102");
+    }
+    if current_version == "1.4-storyforge.102" {
+        if previous_version == "1.4-storyforge.101" {
+            return envelope.ruleset_fingerprint
+                == "851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19"
+                && envelope.content_fingerprint
+                    == "d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.101");
+    }
+    if current_version == "1.4-storyforge.101" {
+        if previous_version == "1.4-storyforge.100" {
+            return envelope.ruleset_fingerprint
+                == "e5cec6d5c416683c43f3534b8985ee68cee0835ac81e946494b467569ee88339"
+                && envelope.content_fingerprint
+                    == "f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.100");
+    }
+    if current_version == "1.4-storyforge.100" {
+        if previous_version == "1.4-storyforge.99" {
+            return envelope.ruleset_fingerprint
+                == "56f58aa6b1e9c62ad213b515254c39daf4901d70dfa80479bf75a77374f57301"
+                && envelope.content_fingerprint
+                    == "4b1a64cc3eed6d82d4acdc552242eebcb0cd5e1ae8c8edbd69ccf53de7dd9ea7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.99");
+    }
+    if current_version == "1.4-storyforge.99" {
+        if previous_version == "1.4-storyforge.98" {
+            return envelope.ruleset_fingerprint
+                == "6092361b331fa0857bffb36b44f411b6c5a20198643eefdea364efd5e807650d"
+                && envelope.content_fingerprint
+                    == "c694e2321ed573c888801741f415993fbe624fa467b417d54d5f86081994df4f";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.98");
+    }
+    if current_version == "1.4-storyforge.98" {
+        if previous_version == "1.4-storyforge.97" {
+            return envelope.ruleset_fingerprint
+                == "a73119ba0802691eab3ad876894298adfd28850c6d6d74a5ec5ed809eb1d6c28"
+                && envelope.content_fingerprint
+                    == "cfd10b95841ad34724c580fe521c8a1d07d21a3b54c0f0a0b78a0166f3c95193";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.97");
+    }
+    if current_version == "1.4-storyforge.97" {
+        if previous_version == "1.4-storyforge.96" {
+            return envelope.ruleset_fingerprint
+                == "6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94"
+                && envelope.content_fingerprint
+                    == "7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.96");
+    }
+    if current_version == "1.4-storyforge.96" {
+        if previous_version == "1.4-storyforge.95" {
+            return envelope.ruleset_fingerprint
+                == "d3f1880dac36be0f3633b089eb5acf06a24a830e20222943c1a195ba3aa923ff"
+                && envelope.content_fingerprint
+                    == "bbda273cad60dc1e855accac894310a3e0d0ca15d4ca3d9c6a65b6cb50496985";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.95");
+    }
+    if current_version == "1.4-storyforge.95" {
+        if previous_version == "1.4-storyforge.94" {
+            return envelope.ruleset_fingerprint
+                == "b241d607b5796c3559cc060609693754df3f2a0666ea78847e8bfdbe05c6e807"
+                && envelope.content_fingerprint
+                    == "357ae5ee839033ac2f69ef1239ed43347e33b0079c37d01f85f0df52ee5820da";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.94");
+    }
+    if current_version == "1.4-storyforge.94" {
+        if previous_version == "1.4-storyforge.93" {
+            return envelope.ruleset_fingerprint
+                == "17ff4684fc9500ecf19d3725831e0a5415d96f9cc31b01c8195ad029fd2682d0"
+                && envelope.content_fingerprint
+                    == "79649f49dd89bebaddcff03799676ecbcd2a3adb55a2fc62723ed4ecc70f8874";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.93");
+    }
+    if current_version == "1.4-storyforge.93" {
+        if previous_version == "1.4-storyforge.92" {
+            return envelope.ruleset_fingerprint
+                == "c37dc738b39f91ba158c2314e036b94e0b42c0a5c32a65bf3105345900a3b09f"
+                && envelope.content_fingerprint
+                    == "bce99954a1533ed8b94d6f2553ad89bfed62f426e27ef1405551b27654dfca22";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.92");
+    }
+    if current_version == "1.4-storyforge.92" {
+        if previous_version == "1.4-storyforge.91" {
+            return envelope.ruleset_fingerprint
+                == "09a59fd043619b8f4db0e91f53f5d4a5c57abbecf75fcb678a1948e0366bf732"
+                && envelope.content_fingerprint
+                    == "974c46a2d7bd33326b3433619b1b1c5cb93735e42ef74f634993e31eaa2e207c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.91");
+    }
+    if current_version == "1.4-storyforge.91" {
+        if previous_version == "1.4-storyforge.90" {
+            return envelope.ruleset_fingerprint
+                == "c3df4493474ae1ca2c32e5a2112161d41f32ec40c3db7403b78909c93f99e326"
+                && envelope.content_fingerprint
+                    == "628746ad46dc81327bcc297206beeae3aefd3d9b56f28acbbbe8aa75e6879be2";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.90");
+    }
+    if current_version == "1.4-storyforge.90" {
+        if previous_version == "1.4-storyforge.89" {
+            return envelope.ruleset_fingerprint
+                == "708b959798ed2221645f4e764fce5db474c545b352ee1e3eebda66c631fcffc9"
+                && envelope.content_fingerprint
+                    == "9313bf1515733e1d10be2c523f9df05774ea05e8c10fbfa1a17bdc8e5b5eebe6";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.89");
+    }
+    if current_version == "1.4-storyforge.88" {
+        if previous_version == "1.4-storyforge.87" {
+            return envelope.ruleset_fingerprint
+                == "dcb576f7ccd6e27c499059fb9c83434bb14db0138c4635c00fb3824c8c106671"
+                && envelope.content_fingerprint
+                    == "cfe250a73eb3704adb59ce5be5e7344ff61cbabe9a088eeb4bcab9f14f288eb8";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.87");
+    }
+    if current_version == "1.4-storyforge.89" {
+        if previous_version == "1.4-storyforge.88" {
+            return envelope.ruleset_fingerprint
+                == "d239ca298e80c4dac2c2e739003d0e57eae7e6bed1d88ef7604f445c6bb4060a"
+                && envelope.content_fingerprint
+                    == "af9336e514d14a76da0d631ecf25977174996df343b2b55f661190f506ee1b33";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.88");
+    }
+    if current_version == "1.4-storyforge.85" {
+        if previous_version == "1.4-storyforge.84" {
+            return envelope.ruleset_fingerprint
+                == "da3760e734f25807a6dad2bc2a56c1849786ee8e65d7dfa3d61dc320fa9eaa32"
+                && envelope.content_fingerprint
+                    == "12ff286b6ac265d2c4ad4f2ef584de472b40d4b00c540dcb0df39004e34ce978";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.84");
+    }
+    if current_version == "1.4-storyforge.87" {
+        if previous_version == "1.4-storyforge.86" {
+            return envelope.ruleset_fingerprint
+                == "367b708b89673ff652b626b389cee6d6f40e5fc4239daffc3985824a727d5159"
+                && envelope.content_fingerprint
+                    == "6d006d76935af06980f55b257a059058e1709fc6c934c090e30c9ac3a3307d5c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.86");
+    }
+    if current_version == "1.4-storyforge.86" {
+        if previous_version == "1.4-storyforge.85" {
+            return envelope.ruleset_fingerprint
+                == "40a7630fbbd1d17e729b410c1a413ba396932b950e7e0f9c803809266be112"
+                && envelope.content_fingerprint
+                    == "d1c27815cac515efd200e4974d797e48d8fa9f407067f536ca043abde8ae0c93";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.85");
+    }
+    if current_version == "1.4-storyforge.84" {
+        if previous_version == "1.4-storyforge.83" {
+            return envelope.ruleset_fingerprint
+                == "a6cf164db8b88aa5716bd14396e10c2dfa2bcec908db818f004f04534beee47d"
+                && envelope.content_fingerprint
+                    == "3fc0108b8bb7177c22f1d1f179e5ceb066fa20affc34cc3bf76f2c47a30f6f8e";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.83");
+    }
+    if current_version == "1.4-storyforge.83" {
+        if previous_version == "1.4-storyforge.82" {
+            return envelope.ruleset_fingerprint
+                == "aaed7f8b5707cbc6599601483df2b1e911fab4e923255d12d316b2a751e0623f"
+                && envelope.content_fingerprint
+                    == "c28cd7797cd727f69b2943f45a5e0b9c2cb5ac4d9473582f777247373a251bab";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.82");
+    }
+    if current_version == "1.4-storyforge.82" {
+        if previous_version == "1.4-storyforge.81" {
+            return envelope.ruleset_fingerprint
+                == "7e3adfda55f41a64478539f566d5048c307ec50ce78b39fc9019ebd6643f677e"
+                && envelope.content_fingerprint
+                    == "6425a0c0c84c6fef968f107184f41287d956044adb3fe313c7f6ae2d51bb8b99";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.81");
+    }
+    if current_version == "1.4-storyforge.81" {
+        if previous_version == "1.4-storyforge.80" {
+            return envelope.ruleset_fingerprint
+                == "e45bd92b1ae25d25687f5fffd66aacac66798343a0d964fd4785457d27f1f283"
+                && envelope.content_fingerprint
+                    == "6564ed3b6856486719ccf29f5b1ae015b8ef5fd8b87e90559a500f31977362f";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.80");
+    }
+    if current_version == "1.4-storyforge.80" {
+        if previous_version == "1.4-storyforge.79" {
+            return envelope.ruleset_fingerprint
+                == "4c35476c42965e2b8f379a3127b2fc9e3d63094a3ae4d60d66e68ad1228a8b51"
+                && envelope.content_fingerprint
+                    == "d4cb3de32f0d15a18e6ee8cd629d914f2df3546a17a7620ff4f23dc91e002d51";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.79");
+    }
+    if current_version == "1.4-storyforge.79" {
+        if previous_version == "1.4-storyforge.78" {
+            return envelope.ruleset_fingerprint
+                == "7ee3b4610a82dffc8c16881cac0474ac3bd43d3160d2a0a0064fd71e5763344b"
+                && envelope.content_fingerprint
+                    == "14f999c3293c4c1846c9ee766486fb1584d468c5c54056c99609f232c248f5ec";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.78");
+    }
+    if current_version == "1.4-storyforge.78" {
+        if previous_version == "1.4-storyforge.77" {
+            return envelope.ruleset_fingerprint
+                == "9efd18c97c0963982c09730cf42bbb3272d9ed925b89ef7d56120bac757c8162"
+                && envelope.content_fingerprint
+                    == "7b62f2666e8444720582ec06c894ef6dc173424f3cdfdb0d40ee7712816d98c7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.77");
+    }
+    if current_version == "1.4-storyforge.77" {
+        if previous_version == "1.4-storyforge.76" {
+            return envelope.ruleset_fingerprint
+                == "ae36188bdbb9db13133a188f586ccfb4c5560588521030c24be62ff29566f929"
+                && envelope.content_fingerprint
+                    == "c2f8ed1e059981e215e1fd6b2e7a8b96fd824f6a840f5f49da6c00cde40e8889";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.76");
+    }
+    if current_version == "1.4-storyforge.76" {
+        if previous_version == "1.4-storyforge.75" {
+            return envelope.ruleset_fingerprint
+                == "f61bd429865ef3191c98b045a8ff6b58d4316e30b8434c6857d7eba3b30c77c6"
+                && envelope.content_fingerprint
+                    == "f0a0e808e302bb55ca5afc88627aa225adbe1952da7c53411bf1656a3d5e1932";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.75");
+    }
+    if current_version == "1.4-storyforge.75" {
+        if previous_version == "1.4-storyforge.74" {
+            let ruleset_matches = envelope.ruleset_fingerprint
+                == "4f1d330cfc9dba535b6ef8ebd460ce87ec8c556d7b00b953aa667e2aafa1e36a";
+            let content_matches = envelope.content_fingerprint
+                == "6855257b765c58e8bc808d984dd3db91c0fecfdd281e21f950cb2eac747f14fe";
+            return ruleset_matches && content_matches;
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.74");
+    }
+    if current_version == "1.4-storyforge.74" {
+        if previous_version == "1.4-storyforge.73" {
+            return envelope.ruleset_fingerprint
+                == "b881f19f85a84f32619c53f0d949bc9a9259b839a42c4f335dec3f407c3f435a"
+                && envelope.content_fingerprint
+                    == "b7bc31f39b3f873973a9702a2e06d4c5fd797c19d72c226f3ab91bca0a041af8";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.73");
+    }
+    if current_version == "1.4-storyforge.73" {
+        if previous_version == "1.4-storyforge.72" {
+            return envelope.ruleset_fingerprint
+                == "45e561dbdeb07754c9d2bdac4b02d5ed8f88424f82d3e68f63402a4be7979e58"
+                && envelope.content_fingerprint
+                    == "10e8d0761f860187b5a06d852b41cf64e8a0be09196ddf53b5cd7c3976d5dd7b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.72");
+    }
+    if current_version == "1.4-storyforge.72" {
+        if previous_version == "1.4-storyforge.71" {
+            return envelope.ruleset_fingerprint
+                == "c5efbdfeb356f3b8c6d6403d0ca3919ecb2fcf369107cd5ad4aee72b480157a0"
+                && envelope.content_fingerprint
+                    == "5bae3abbffb739b27558a7c84c37eb9feb37ceb2ffeb3751b89af6370f3ba42a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.71");
+    }
+    if current_version == "1.4-storyforge.71" {
+        if previous_version == "1.4-storyforge.70" {
+            return envelope.ruleset_fingerprint
+                == "deb37293a43ace3831f9af4dd1d73b96bf1d46d7452732bb3651806498c7a7f9"
+                && envelope.content_fingerprint
+                    == "88e6deb70d8cf7031e0bb7e99ec342013588defd547857d414b4d4aef9194a2d";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.70");
+    }
+    if current_version == "1.4-storyforge.70" {
+        if previous_version == "1.4-storyforge.69" {
+            return envelope.ruleset_fingerprint
+                == "f9c104039d9b80b78797a518f4aef62674c1c7d27a1ef09284e845a6f5118d83"
+                && envelope.content_fingerprint
+                    == "8af6e130ce74f92f9f75289ab7113804044af118e445691b1e176c7ff14ca5b0";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.69");
+    }
+    if current_version == "1.4-storyforge.69" {
+        if previous_version == "1.4-storyforge.68" {
+            return envelope.ruleset_fingerprint
+                == "7b8b4c627e773b1d372a9773f9fa1feded9c250b1e1562cbeb190a74bc8740fe"
+                && envelope.content_fingerprint
+                    == "6c1c3abcf7c09094abaa197eaf6f17d26f0264d471ce4ca0f359217e34cee17a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.68");
+    }
+    if current_version == "1.4-storyforge.68" {
+        if previous_version == "1.4-storyforge.67" {
+            return envelope.ruleset_fingerprint
+                == "9475594ec4ef7069ef49eacea41d8d6500a357ccf83cf97c025bf07f8808fe9c"
+                && envelope.content_fingerprint
+                    == "50137964d0a8bd3bdee7a019221c5b48e131bde58199a7495e90d234f9d26358";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.67");
+    }
+    if current_version == "1.4-storyforge.67" {
+        if previous_version == "1.4-storyforge.66" {
+            return envelope.ruleset_fingerprint
+                == "ba24e888f582d09e01708e36bfe9f23221927eafb7f4291b54b456658b2fc011"
+                && envelope.content_fingerprint
+                    == "79f3d61b8e4efb9da7141fab9ff925cffc101486d57ea37b260c533d301e9d72";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.66");
+    }
+    if current_version == "1.4-storyforge.66" {
+        if previous_version == "1.4-storyforge.65" {
+            return envelope.ruleset_fingerprint
+                == "efa71f52c07ba3f13de4be417f07099b7b1ac42345ce446cbffbabcdf8f929ec"
+                && envelope.content_fingerprint
+                    == "8c068a0d67f6bdb64fa0e0b2726470e99c7cc7b3d41de2691c16da9bfb3eb36a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.65");
+    }
+    if current_version == "1.4-storyforge.65" {
+        if previous_version == "1.4-storyforge.64" {
+            return envelope.ruleset_fingerprint
+                == "6819f2ed3ac4e6de7d71d0a4fd43d9441486014b81c93bb7c80a4353e0515949"
+                && envelope.content_fingerprint
+                    == "b1bf281ebf5e4fe3cb9123613da94424cdcd68dcee82e6877628d8272a7d9da2";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.64");
+    }
+    if current_version == "1.4-storyforge.64" {
+        if previous_version == "1.4-storyforge.63" {
+            return envelope.ruleset_fingerprint
+                == "aa57b041f3f1c37929e9f37c649b3df5214f3ac9fcd506ac3ae366df869da38b"
+                && envelope.content_fingerprint
+                    == "22750a644b59e45391125dc01123748d652f5807c2a2a44d92556df536f81cf1";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.63");
+    }
+    if current_version == "1.4-storyforge.63" {
+        if previous_version == "1.4-storyforge.62" {
+            return envelope.ruleset_fingerprint
+                == "025677c7c9e21ac406523a4da17cd9162567f90a18afd025f22b480ed824cdbf"
+                && envelope.content_fingerprint
+                    == "0fe9fbe4af77ac2172216ee98df2a0376f6f7513616c78282271ae5537e833b5";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.62");
+    }
+    if current_version == "1.4-storyforge.62" {
+        if previous_version == "1.4-storyforge.61" {
+            return envelope.ruleset_fingerprint
+                == "7eeae96194bb5c8c9b238d21d2322b98900f34a492f0318d1a67745806426ead"
+                && envelope.content_fingerprint
+                    == "63465227a7666f441cb4b819087160a8d39da20e714fc91d2f9b14955bc2adbb";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.61");
+    }
+    if current_version == "1.4-storyforge.61" {
+        if previous_version == "1.4-storyforge.60" {
+            return envelope.ruleset_fingerprint
+                == "9f456986b82e65c4ee1d0161437ce12309a8eb3fd06e187a7c6a2b8924cf6fa4"
+                && envelope.content_fingerprint
+                    == "9b82a196f3b1e0f9c10f658f52c394604d88265c2abec7b8b75fb36fc90f833b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.60");
+    }
+    if current_version == "1.4-storyforge.60" {
+        if previous_version == "1.4-storyforge.59" {
+            return envelope.ruleset_fingerprint
+                == "89958f1ae9f4e20785266d9d2d476e4b60a6377705746bc38b83150c371f82b5"
+                && envelope.content_fingerprint
+                    == "00da0ff77eb4202e6c6f104b7f1799d06890c1e75714ccbedff5961bb97faef7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.59");
+    }
+    if current_version == "1.4-storyforge.59" {
+        if previous_version == "1.4-storyforge.58" {
+            return envelope.ruleset_fingerprint
+                == "3b802ecbb7de8a44f9e7d4f1721c2cd16c183d169e8c70192a618128f0249c6a"
+                && envelope.content_fingerprint
+                    == "4edd5ec580c73a4dceceb0207b1bd269eb60e67fcb7f6446a1c608d30bac7222";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.58");
+    }
+    if current_version == "1.4-storyforge.58" {
+        if previous_version == "1.4-storyforge.57" {
+            return envelope.ruleset_fingerprint
+                == "cbb9185d64ad561f4fbdbb94d29fd4e43abecdceb3de0cd8e105899761001bab"
+                && envelope.content_fingerprint
+                    == "b12ef6c6a82cad8e68fbcc6c5c63c784217bdb55f0f1c65f3d93320e93582076";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.57");
+    }
+    if current_version == "1.4-storyforge.57" {
+        if previous_version == "1.4-storyforge.56" {
+            return envelope.ruleset_fingerprint
+                == "3f6d4d6e8fc228678f959e4c6d8d4bb0621ddf0dad3efb3393345b0771a8e17c"
+                && envelope.content_fingerprint
+                    == "43e1cfd947c3621176f43fb394d992a507131681bfff9df5ac4041b60c4080c8";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.56");
+    }
+    if current_version == "1.4-storyforge.56" {
+        if previous_version == "1.4-storyforge.55" {
+            return envelope.ruleset_fingerprint
+                == "ddb15bb050aa79d38ff2476304365ecf080a1b4aa2e326d4817a78cd4c0369f2"
+                && envelope.content_fingerprint
+                    == "4ec676f73d5b08d05316518a2b554ec7341504fd0bc4c7a3088d13b630394be9";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.55");
+    }
+    if current_version == "1.4-storyforge.55" {
+        if previous_version == "1.4-storyforge.54" {
+            return envelope.ruleset_fingerprint
+                == "f19665e1e4dd8248bdcd271d0458a9aa8d73a13e28c4ea9dba9fdf7dd3394e66"
+                && envelope.content_fingerprint
+                    == "f99521d15163875b915f2f07b326610e98ba3a52373879a2b915864adc31b0c9";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.54");
+    }
+    if current_version == "1.4-storyforge.54" {
+        if previous_version == "1.4-storyforge.53" {
+            return envelope.ruleset_fingerprint
+                == "2554b2b82e669bca4bbf05fb932133e42933c8d0985c6639febab5d2c7bc0f05"
+                && envelope.content_fingerprint
+                    == "22c27e0911d2f76d8551dc58e233c3135442da93f48c9d0f148de98e745dbc95";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.53");
+    }
+    if current_version == "1.4-storyforge.53" {
+        if previous_version == "1.4-storyforge.52" {
+            return envelope.ruleset_fingerprint
+                == "e57c5470087b8bb341812ef94efea97abf295a96d7ab6aad1971d4475fb2ae4c"
+                && envelope.content_fingerprint
+                    == "1506bf6a95f68e262a14f4e7e72e5f4291b84b09f6153511a3bafe07f4e66e75";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.52");
+    }
+    if current_version == "1.4-storyforge.52" {
+        if previous_version == "1.4-storyforge.51" {
+            return envelope.ruleset_fingerprint
+                == "8bab1e27b73d02262c68dd1f3444b06becdd56352670df52da9c2918e40a7b6a"
+                && envelope.content_fingerprint
+                    == "d1c5178b90e7d1f59f2e302a221f888d21c1d0ab3216304608d2e76a2ddf4f5a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.51");
+    }
+    if current_version == "1.4-storyforge.51" {
+        if previous_version == "1.4-storyforge.50" {
+            return envelope.ruleset_fingerprint
+                == "632faae48fe45b854998c70349b4656696f64c315233f78502877e87705f682e"
+                && envelope.content_fingerprint
+                    == "4e91b2463667ffab2f37b64d1671c98611044aa2354d9115fed36029463fa94f";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.50");
+    }
+    if current_version == "1.4-storyforge.50" {
+        if previous_version == "1.4-storyforge.49" {
+            return envelope.ruleset_fingerprint
+                == "21a0fb4ae9acbc8a2e323c88f52a48da90dcaeb1daefc1a18ee016347ecefa44"
+                && envelope.content_fingerprint
+                    == "cbcceef130dc65268dfa559bc90486d784272e40b2b678b7b2c107a276658e80";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.49");
+    }
+    if current_version == "1.4-storyforge.49" {
+        if previous_version == "1.4-storyforge.48" {
+            return envelope.ruleset_fingerprint
+                == "c0f90d6728d60225d7ba3b7f411cdf566b401554587e52616a94c30c83e3929e"
+                && envelope.content_fingerprint
+                    == "7c862f80082d68f1595079332b9bd8f75225b5f52251e9c062d83e491bbaa78c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.48");
+    }
+    if current_version == "1.4-storyforge.48" {
+        if previous_version == "1.4-storyforge.47" {
+            return envelope.ruleset_fingerprint
+                == "5807fc671ab51ffb7b027b5e0714b8081bff718393e92dada936b4c17e56d8cf"
+                && envelope.content_fingerprint
+                    == "9a4e178668596efa39cf40ea95564a1e4f6d51fd616b8f3ec8c036f66bbce6d4";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.47");
+    }
+    if current_version == "1.4-storyforge.47" {
+        if previous_version == "1.4-storyforge.46" {
+            return envelope.ruleset_fingerprint
+                == "0ed9bea0443da8026662ed543d60cd56f9312be4d9f82056ee7f0a109b5b64fc"
+                && envelope.content_fingerprint
+                    == "cd4937ea27fb38fb0ea85a83eb9edc286193803f23adf77a211aa40fc933613a";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.46");
+    }
     if current_version == "1.4-storyforge.46" {
         if previous_version == "1.4-storyforge.45" {
             return envelope.ruleset_fingerprint
@@ -1250,22 +2463,95 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     Ok(save)
 }
 
-fn previous_srd_fingerprint(
+fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
-) -> Option<&'static str> {
-    if ruleset.manifest.version != "0.1.1" {
-        return None;
-    }
-    match (id, ruleset.fingerprint.as_str()) {
+) -> Option<&'static [(&'static str, &'static str)]> {
+    match (
+        id,
+        ruleset.manifest.version.as_str(),
+        ruleset.fingerprint.as_str(),
+    ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
-        ) => Some("ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d"),
+            "0.1.4",
+            "9bd71871bfd166aaeb7fff960c3ee72e4fbc3917f5ba8fb2f4b0090c9162f9d1",
+        ) => Some(&[
+            (
+                "0.1.0",
+                "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
+            ),
+            (
+                "0.1.1",
+                "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
+            ),
+            (
+                "0.1.2",
+                "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
+            ),
+            (
+                "0.1.3",
+                "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
+            ),
+        ]),
+        (
+            "storyforge.dnd5e-2014-srd",
+            "0.1.3",
+            "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
+        ) => Some(&[
+            (
+                "0.1.0",
+                "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
+            ),
+            (
+                "0.1.1",
+                "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
+            ),
+            (
+                "0.1.2",
+                "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
+            ),
+        ]),
         (
             "storyforge.dnd5e-2024-srd",
-            "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
-        ) => Some("c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d"),
+            "0.1.4",
+            "1bba93f42b0e602910c05f4b2aa0313e7991afb6733848063d79afb3add82f74",
+        ) => Some(&[
+            (
+                "0.1.0",
+                "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
+            ),
+            (
+                "0.1.1",
+                "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
+            ),
+            (
+                "0.1.2",
+                "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
+            ),
+            (
+                "0.1.3",
+                "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
+            ),
+        ]),
+        (
+            "storyforge.dnd5e-2024-srd",
+            "0.1.3",
+            "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
+        ) => Some(&[
+            (
+                "0.1.0",
+                "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
+            ),
+            (
+                "0.1.1",
+                "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
+            ),
+            (
+                "0.1.2",
+                "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
+            ),
+        ]),
         _ => None,
     }
 }
@@ -1274,15 +2560,24 @@ fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     let path = save_path(campaign);
     let backup = backup_path(&path);
     let ruleset_id = campaign.ruleset.manifest.id.to_string();
-    let previous_srd = previous_srd_fingerprint(&ruleset_id, &campaign.ruleset);
-    let previous_campaign = previous_srd.map(|ruleset| campaign.fingerprint_with_ruleset(ruleset));
+    let previous_srd = previous_srd_fingerprints(&ruleset_id, &campaign.ruleset)
+        .unwrap_or_default()
+        .iter()
+        .map(
+            |(ruleset_version, ruleset_fingerprint)| PreviousSrdFingerprint {
+                ruleset_version,
+                ruleset_fingerprint,
+                campaign_fingerprint: campaign.fingerprint_with_ruleset(ruleset_fingerprint),
+            },
+        )
+        .collect::<Vec<_>>();
     let compatibility = SaveCompatibility {
         campaign_id: &campaign.manifest.id,
         content_fingerprint: &campaign.fingerprint,
         ruleset_id: &ruleset_id,
         ruleset_version: &campaign.ruleset.manifest.version,
         ruleset_fingerprint: &campaign.ruleset.fingerprint,
-        previous_srd_fingerprints: previous_srd.zip(previous_campaign.as_deref()),
+        previous_srd_fingerprints: (!previous_srd.is_empty()).then_some(&previous_srd),
         ruleset_catalog: Some(&campaign.ruleset.catalog),
     };
 
@@ -1536,6 +2831,70 @@ pub enum Screen {
 
     /// Ruleset-driven class spell progression choices.
     LevelUp,
+
+    /// Spell selection for a prepared caster's long rest.
+    LongRest,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LongRestDraft {
+    return_to: Screen,
+    pub(crate) selected: usize,
+    pub(crate) spells: Vec<ContentId>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JournalTab {
+    #[default]
+    Main,
+    Side,
+    Companion,
+    Faction,
+    Class,
+    Completed,
+}
+
+impl JournalTab {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Main,
+        Self::Side,
+        Self::Companion,
+        Self::Faction,
+        Self::Class,
+        Self::Completed,
+    ];
+
+    pub(crate) const fn title(self) -> &'static str {
+        match self {
+            Self::Main => "Main",
+            Self::Side => "Side",
+            Self::Companion => "Companion",
+            Self::Faction => "Faction",
+            Self::Class => "Class",
+            Self::Completed => "Completed",
+        }
+    }
+
+    pub(crate) fn shows(
+        self,
+        category: storyforge_core::QuestCategory,
+        state: storyforge_core::QuestState,
+    ) -> bool {
+        use storyforge_core::{QuestCategory, QuestState};
+
+        let tab = match state {
+            QuestState::Hidden => return false,
+            QuestState::Completed => Self::Completed,
+            _ => match category {
+                QuestCategory::Main => Self::Main,
+                QuestCategory::Side => Self::Side,
+                QuestCategory::Companion => Self::Companion,
+                QuestCategory::Faction => Self::Faction,
+                QuestCategory::Class => Self::Class,
+            },
+        };
+        self == tab
+    }
 }
 
 /// The active level-up section shown in the selection screen.
@@ -1754,11 +3113,15 @@ impl Default for App {
             spellbook_selected: 0,
             spellbook_cast_pending: false,
             spellbook_cast_target: CombatTarget::Player,
+            spellbook_cast_area_center_feet_from_player: None,
             spellbook_cast_condition: None,
+            spellbook_cast_held_object: None,
+            spellbook_cast_drop_direction: None,
             spellbook_cast_slot: None,
             spellbook_cast_free_resource: None,
             spellbook_cast_metamagic_options: Vec::new(),
             spellbook_cast_fierce_spell_level_increase: 0,
+            spellbook_cast_resistant_spell_level_increase: 0,
             spellbook_metamagic_selection_open: false,
             spellbook_metamagic_cursor: 0,
             flexible_casting_draft: None,
@@ -1786,6 +3149,8 @@ impl Default for App {
             ability_pool_selected: 0,
             dice_tray: DiceTray::default(),
             world_route_selected: 0,
+            journal_tab: JournalTab::default(),
+            long_rest: None,
         }
     }
 }
@@ -2042,6 +3407,24 @@ impl App {
             .and_then(|campaign| campaign.scene(&self.engine.state().active_scene))
     }
 
+    /// Pairs authored journal text with progress from the current run.
+    pub(crate) fn tracked_quests(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            &storyforge_core::QuestDefinition,
+            &storyforge_core::QuestProgress,
+        ),
+    > {
+        self.campaign
+            .iter()
+            .flat_map(|campaign| &campaign.quests.quests)
+            .filter_map(|quest| {
+                let progress = self.engine.state().quests.get(&quest.id)?;
+                (progress.state != storyforge_core::QuestState::Hidden).then_some((quest, progress))
+            })
+    }
+
     /// Returns routes leaving the authoritative current location.
     pub(crate) fn available_routes(&self) -> Vec<&storyforge_content::RouteDefinition> {
         let Some(campaign) = &self.campaign else {
@@ -2095,6 +3478,32 @@ impl App {
         let Some(campaign) = self.campaign.as_ref() else {
             return Vec::new();
         };
+        if let Some(pending) = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.pending_enemy_attack.as_ref())
+        {
+            return pending
+                .available_spells
+                .iter()
+                .filter_map(|spell_id| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .spells
+                        .iter()
+                        .find(|spell| &spell.id == spell_id)
+                })
+                .collect();
+        }
+        let pending_spell_reaction = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_some());
         character
             .spellcasting
             .known_spells
@@ -2106,6 +3515,14 @@ impl App {
                     .spells
                     .iter()
                     .find(|spell| &spell.id == spell_id)
+            })
+            .filter(|spell| {
+                !pending_spell_reaction
+                    || (spell.casting.reaction_trigger
+                        == Some(storyforge_core::SpellReactionTrigger::WhenOpponentCastsSpell)
+                        && spell.effects.iter().any(|effect| {
+                            matches!(effect, SpellEffect::InterruptHostileSpell { .. })
+                        }))
             })
             .collect()
     }
@@ -2524,11 +3941,15 @@ impl App {
     fn move_spellbook_selection(&mut self, direction: isize) {
         self.flexible_casting_draft = None;
         self.spellbook_cast_pending = false;
+        self.spellbook_cast_area_center_feet_from_player = None;
         self.spellbook_cast_condition = None;
+        self.spellbook_cast_held_object = None;
+        self.spellbook_cast_drop_direction = None;
         self.spellbook_cast_free_resource = None;
         self.spellbook_cast_slot = None;
         self.spellbook_cast_metamagic_options.clear();
         self.spellbook_cast_fierce_spell_level_increase = 0;
+        self.spellbook_cast_resistant_spell_level_increase = 0;
         let count = self.spellbook_entries().len();
         if count == 0 {
             self.spellbook_selected = 0;
@@ -2540,58 +3961,107 @@ impl App {
             .min(count - 1);
     }
 
-    /// Toggles a selected leveled spell through the root preparation command.
-    fn toggle_spell_preparation(&mut self) {
-        match self.spellbook_preparation_policy() {
-            Ok(Some(SpellPreparation::Prepared { .. })) => {}
-            Ok(Some(SpellPreparation::KnownSpells)) => {
-                self.creation_message = Some(
-                    "This profile uses spells known; it does not prepare spells at rest."
-                        .to_owned(),
-                );
-                return;
+    fn explain_spell_preparation(&mut self) {
+        self.creation_message = match self.spellbook_preparation_policy() {
+            Ok(Some(SpellPreparation::Prepared { .. })) => {
+                Some("Press r to prepare spells during a long rest.".to_owned())
             }
-            Ok(None) => {
-                self.creation_message = Some(
-                    "No spell preparation profile is configured for this character.".to_owned(),
-                );
-                return;
-            }
-            Err(reason) => {
-                self.creation_message = Some(format!("Spell preparation is unavailable: {reason}"));
-                return;
-            }
-        }
-
-        let Some(spell_id) = self
-            .spellbook_entries()
-            .get(self.spellbook_selected)
-            .map(|spell| spell.id.clone())
-        else {
-            return;
+            Ok(Some(SpellPreparation::KnownSpells)) => Some(
+                "This profile uses spells known; it does not prepare spells at rest.".to_owned(),
+            ),
+            Ok(None) => None,
+            Err(reason) => Some(format!("Spell preparation is unavailable: {reason}")),
         };
-        if self
-            .spellbook_entries()
-            .get(self.spellbook_selected)
-            .is_some_and(|spell| spell.level == 0)
-        {
-            self.creation_message =
-                Some("Cantrips are always known and cannot be prepared.".to_owned());
+    }
+
+    pub(crate) fn long_rest_spell_options(&self) -> Vec<&SpellDefinition> {
+        self.spellbook_entries()
+            .into_iter()
+            .filter(|spell| spell.level > 0)
+            .collect()
+    }
+
+    fn begin_long_rest(&mut self) {
+        if !matches!(
+            self.spellbook_preparation_policy(),
+            Ok(Some(SpellPreparation::Prepared { .. }))
+        ) {
+            self.dispatch_world_command(GameCommand::Rest);
             return;
         }
         let Some(character) = self.engine.state().character.as_ref() else {
             return;
         };
-        let mut prepared = character.spellcasting.prepared_spells.clone();
-        if prepared.contains(&spell_id) {
-            prepared.retain(|spell| spell != &spell_id);
-        } else {
-            prepared.push(spell_id);
+        let spells = character.spellcasting.prepared_spells.clone();
+        self.creation_message = self.engine.preview_long_rest_preparation(&spells).err();
+        self.long_rest = Some(LongRestDraft {
+            return_to: self.screen,
+            selected: 0,
+            spells,
+        });
+        self.screen = Screen::LongRest;
+    }
+
+    fn update_long_rest(&mut self, action: UiAction) {
+        let option_count = self.long_rest_spell_options().len();
+        let Some(draft) = self.long_rest.as_mut() else {
+            return;
+        };
+        match action {
+            UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
+            UiAction::MoveDown => {
+                draft.selected = (draft.selected + 1).min(option_count.saturating_sub(1));
+            }
+            UiAction::Confirm => self.toggle_long_rest_spell(),
+            UiAction::Rest => self.finish_long_rest(),
+            UiAction::Back => {
+                self.screen = draft.return_to;
+                self.long_rest = None;
+                self.creation_message = None;
+            }
+            UiAction::Quit => self.should_quit = true,
+            _ => {}
         }
-        self.dispatch_magic_command(
-            MagicCommand::PrepareSpells { spells: prepared },
-            "Prepared spells updated.",
-        );
+    }
+
+    fn toggle_long_rest_spell(&mut self) {
+        let Some(draft) = self.long_rest.as_ref() else {
+            return;
+        };
+        let Some(spell) = self
+            .long_rest_spell_options()
+            .get(draft.selected)
+            .map(|spell| spell.id.clone())
+        else {
+            return;
+        };
+        let mut spells = draft.spells.clone();
+        if spells.contains(&spell) {
+            spells.retain(|id| id != &spell);
+        } else {
+            spells.push(spell);
+        }
+        self.creation_message = self.engine.preview_long_rest_preparation(&spells).err();
+        if let Some(draft) = self.long_rest.as_mut() {
+            draft.spells = spells;
+        }
+    }
+
+    fn finish_long_rest(&mut self) {
+        let Some(draft) = self.long_rest.as_ref() else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::RestWithPreparation {
+            spells: draft.spells.clone(),
+        });
+        if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.screen = draft.return_to;
+        self.long_rest = None;
+        self.sync_character_from_engine();
+        self.creation_message = self.persist_save().err().map(|error| error.to_string());
     }
 
     fn spellbook_cast_slot_options(&self) -> Vec<u8> {
@@ -2740,6 +4210,7 @@ impl App {
             return;
         };
         self.spellbook_cast_pending = false;
+        self.spellbook_cast_area_center_feet_from_player = None;
         self.spellbook_cast_condition = None;
         self.spellbook_cast_free_resource = None;
         self.spellbook_cast_slot = None;
@@ -2878,18 +4349,25 @@ impl App {
             return vec![(None, None)];
         }
         let mut modes = Vec::new();
-        if let Some((resource, cast_level)) =
-            self.engine
-                .state()
-                .character
-                .as_ref()
-                .and_then(|character| {
-                    self.campaign
-                        .as_ref()?
-                        .ruleset
-                        .catalog
-                        .available_free_spell_cast(character, &spell.id)
-                })
+        let pending_spell_reaction = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_some());
+        if !pending_spell_reaction
+            && let Some((resource, cast_level)) =
+                self.engine
+                    .state()
+                    .character
+                    .as_ref()
+                    .and_then(|character| {
+                        self.campaign
+                            .as_ref()?
+                            .ruleset
+                            .catalog
+                            .available_free_spell_cast(character, &spell.id)
+                    })
         {
             modes.push((Some(resource), Some(cast_level)));
         }
@@ -2944,7 +4422,31 @@ impl App {
         else {
             return Vec::new();
         };
-        let learned = character.selections.get(category);
+        let mut learned = character
+            .selections
+            .get(category)
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>();
+        for feature_id in &character.features {
+            let Some(feature) = campaign
+                .ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| &feature.id == feature_id)
+            else {
+                continue;
+            };
+            for effect in &feature.effects {
+                if let AtomicEffect::GrantMetamagicOption(option_id) = effect
+                    && !learned.contains(option_id)
+                {
+                    learned.push(option_id.clone());
+                }
+            }
+        }
         campaign
             .ruleset
             .catalog
@@ -2953,7 +4455,7 @@ impl App {
             .filter(|option| {
                 &option.category == category
                     && option.metamagic.is_some()
-                    && learned.is_some_and(|selected| selected.contains(&option.id))
+                    && learned.contains(&option.id)
             })
             .map(|option| {
                 (
@@ -3070,6 +4572,86 @@ impl App {
         ))
     }
 
+    fn cycle_spellbook_resistant_spell_increase(&mut self) {
+        if !self.spellbook_cast_pending || self.spellbook_metamagic_selection_open {
+            return;
+        }
+        let maximum = self.spellbook_resistant_spell_maximum_increase();
+        let choices = (0..=maximum)
+            .filter(|increase| {
+                self.spellbook_cast_preview_with_resistant(*increase)
+                    .is_ok()
+            })
+            .collect::<Vec<_>>();
+        if choices.len() < 2 {
+            self.creation_message =
+                Some("Resistant Spell is unavailable for this character or cast level.".to_owned());
+            return;
+        }
+        let current = choices
+            .iter()
+            .position(|increase| *increase == self.spellbook_cast_resistant_spell_level_increase)
+            .unwrap_or_default();
+        self.spellbook_cast_resistant_spell_level_increase = choices[(current + 1) % choices.len()];
+        self.creation_message = if self.spellbook_cast_resistant_spell_level_increase == 0 {
+            Some("Resistant Spell cleared from this cast.".to_owned())
+        } else {
+            self.spellbook_cast_resistant_spell_summary()
+        };
+    }
+
+    fn spellbook_resistant_spell_maximum_increase(&self) -> u8 {
+        let (Some(campaign), Some(character)) = (
+            self.campaign.as_ref(),
+            self.engine.state().character.as_ref(),
+        ) else {
+            return 0;
+        };
+        campaign
+            .ruleset
+            .catalog
+            .magic_rules_for_character(character)
+            .ok()
+            .flatten()
+            .map_or(0, |rules| {
+                rules.maximum_resistant_spell_level_increase(
+                    self.spellbook_cast_slot,
+                    self.spellbook_cast_fierce_spell_level_increase,
+                )
+            })
+    }
+
+    pub(crate) fn spellbook_cast_resistant_spell_available(&self) -> bool {
+        self.spellbook_cast_pending
+            && self.spellbook_resistant_spell_maximum_increase() > 0
+            && self.spellbook_cast_preview_with_resistant(1).is_ok()
+    }
+
+    pub(crate) fn spellbook_cast_resistant_spell_summary(&self) -> Option<String> {
+        let increase = self.spellbook_cast_resistant_spell_level_increase;
+        if increase == 0 {
+            return None;
+        }
+        let (campaign, character) = (
+            self.campaign.as_ref()?,
+            self.engine.state().character.as_ref()?,
+        );
+        let rules = campaign
+            .ruleset
+            .catalog
+            .magic_rules_for_character(character)
+            .ok()??;
+        let cost = increase.checked_mul(rules.resistant_spell_sorcery_points_per_level()?)?;
+        let unit = if cost == 1 {
+            "Sorcery Point"
+        } else {
+            "Sorcery Points"
+        };
+        Some(format!(
+            "Resistant Spell: +{increase} defensive spell level ({cost} {unit})"
+        ))
+    }
+
     pub(crate) fn spellbook_cast_sorcery_point_cost(&self) -> Option<u8> {
         self.spellbook_cast_preview()
             .ok()
@@ -3165,7 +4747,7 @@ impl App {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        let fierce_cost = self
+        let (fierce_cost, resistant_cost) = self
             .engine
             .state()
             .character
@@ -3174,22 +4756,29 @@ impl App {
                 let [class] = character.classes.as_slice() else {
                     return None;
                 };
-                self.campaign
+                let profile = self
+                    .campaign
                     .as_ref()?
                     .ruleset
                     .catalog
                     .magic_profiles
                     .iter()
-                    .find(|profile| profile.class_id == class.class_id)?
-                    .fierce_spell
-                    .as_ref()
-                    .map(|feature| {
-                        self.spellbook_cast_fierce_spell_level_increase
-                            .saturating_mul(feature.sorcery_points_per_level)
-                    })
+                    .find(|profile| profile.class_id == class.class_id)?;
+                let fierce_cost = profile.fierce_spell.as_ref().map_or(0, |feature| {
+                    self.spellbook_cast_fierce_spell_level_increase
+                        .saturating_mul(feature.sorcery_points_per_level)
+                });
+                let resistant_cost = profile.resistant_spell.as_ref().map_or(0, |feature| {
+                    self.spellbook_cast_resistant_spell_level_increase
+                        .saturating_mul(feature.sorcery_points_per_level)
+                });
+                Some((fierce_cost, resistant_cost))
             })
             .unwrap_or_default();
-        let cost = resolution.sorcery_points_spent.saturating_sub(fierce_cost);
+        let cost = resolution
+            .sorcery_points_spent
+            .saturating_sub(fierce_cost)
+            .saturating_sub(resistant_cost);
         let unit = if cost == 1 {
             "Sorcery Point"
         } else {
@@ -3199,12 +4788,36 @@ impl App {
     }
 
     fn spellbook_cast_preview(&self) -> Result<SpellCastResolution, String> {
-        self.spellbook_cast_preview_with_fierce(self.spellbook_cast_fierce_spell_level_increase)
+        self.spellbook_cast_preview_with_adjustments(
+            self.spellbook_cast_fierce_spell_level_increase,
+            self.spellbook_cast_resistant_spell_level_increase,
+        )
     }
 
     fn spellbook_cast_preview_with_fierce(
         &self,
         fierce_spell_level_increase: u8,
+    ) -> Result<SpellCastResolution, String> {
+        self.spellbook_cast_preview_with_adjustments(
+            fierce_spell_level_increase,
+            self.spellbook_cast_resistant_spell_level_increase,
+        )
+    }
+
+    fn spellbook_cast_preview_with_resistant(
+        &self,
+        resistant_spell_level_increase: u8,
+    ) -> Result<SpellCastResolution, String> {
+        self.spellbook_cast_preview_with_adjustments(
+            self.spellbook_cast_fierce_spell_level_increase,
+            resistant_spell_level_increase,
+        )
+    }
+
+    fn spellbook_cast_preview_with_adjustments(
+        &self,
+        fierce_spell_level_increase: u8,
+        resistant_spell_level_increase: u8,
     ) -> Result<SpellCastResolution, String> {
         let campaign = self
             .campaign
@@ -3226,7 +4839,7 @@ impl App {
                 MagicRules::new(9, SpellPreparation::KnownSpells)
                     .expect("the built-in magic fallback is valid")
             });
-        let command = if fierce_spell_level_increase > 0 {
+        let command = if fierce_spell_level_increase > 0 || resistant_spell_level_increase > 0 {
             MagicCommand::CastSpellWithAdjustments {
                 spell: spell.id.clone(),
                 slot_level: self.spellbook_cast_slot,
@@ -3234,6 +4847,7 @@ impl App {
                 character_level: self.spellbook_character_level(),
                 metamagic_options: self.spellbook_cast_metamagic_options.clone(),
                 fierce_spell_level_increase,
+                resistant_spell_level_increase,
             }
         } else {
             match (
@@ -3294,21 +4908,46 @@ impl App {
                 Some("Finish or cancel the staged spell cast first.".to_owned());
             return;
         }
-        let Some((spell_level, targets)) = self
+        let Some((spell_id, spell_level, targets, requires_stabilization)) = self
             .spellbook_entries()
             .get(self.spellbook_selected)
-            .map(|spell| (spell.level, spell.casting.targets))
+            .map(|spell| {
+                (
+                    spell.id.clone(),
+                    spell.level,
+                    spell.casting.targets,
+                    spell
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::Stabilize)),
+                )
+            })
         else {
             self.creation_message = Some("Select a known spell first.".to_owned());
             return;
         };
-        if !targets.allows_player() && !self.spellbook_can_target_opponent_at_level(targets, 9) {
+        if requires_stabilization
+            && !self.spellbook_can_target_opponent_at_level(&spell_id, spell_level)
+        {
+            self.creation_message =
+                Some("Anapneo requires a downed living opponent within range.".to_owned());
+            return;
+        }
+        if !targets.allows_player() && !self.spellbook_can_target_opponent_at_level(&spell_id, 9) {
             let range = match targets {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
+                | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
+                | storyforge_core::SpellTargets::VisibleCreatureWearingShoesWithin { feet }
+                | storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. }
                 | storyforge_core::SpellTargets::OpponentWithin { feet }
+                | storyforge_core::SpellTargets::VisibleGroundedOpponentAtMostSizeWithin {
+                    feet,
+                    ..
+                }
                 | storyforge_core::SpellTargets::BeingOrBeastWithin { feet, .. } => feet,
-                storyforge_core::SpellTargets::AnyActor => 0,
+                storyforge_core::SpellTargets::AnyActor
+                | storyforge_core::SpellTargets::SelfOnly => 0,
             };
             self.creation_message = Some(format!(
                 "This spell requires a compatible duel opponent within {range} feet."
@@ -3326,21 +4965,49 @@ impl App {
             self.spellbook_cast_slot = None;
         }
         self.spellbook_cast_target =
-            if !targets.allows_player() || self.spellbook_can_target_opponent(targets) {
+            if !targets.allows_player() || self.spellbook_can_target_opponent(&spell_id) {
                 CombatTarget::Enemy
             } else {
                 CombatTarget::Player
             };
+        self.spellbook_cast_area_center_feet_from_player = None;
         self.spellbook_cast_pending = true;
         self.spellbook_cast_condition = None;
+        self.spellbook_cast_held_object = None;
+        self.spellbook_cast_drop_direction = None;
         self.spellbook_cast_metamagic_options.clear();
         self.spellbook_cast_fierce_spell_level_increase = 0;
+        self.spellbook_cast_resistant_spell_level_increase = 0;
         self.spellbook_metamagic_selection_open = false;
         self.spellbook_metamagic_cursor = 0;
         self.creation_message = None;
+        self.finish_spellbook_cast_setup();
+    }
+
+    fn finish_spellbook_cast_setup(&mut self) {
+        if self.spellbook_has_held_object_target() {
+            let object_target_is_optional = self.spellbook_cast_preview().is_ok_and(|resolution| {
+                resolution
+                    .effects
+                    .iter()
+                    .any(spell_effect_allows_optional_held_object_target)
+            });
+            self.spellbook_cast_held_object = if object_target_is_optional {
+                None
+            } else {
+                self.engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .filter(|combat| combat.enemy_held_objects.len() == 1)
+                    .and_then(|combat| combat.enemy_held_objects.first())
+                    .map(|object| object.id.clone())
+            };
+        }
         match self.spellbook_cast_preview() {
             Ok(resolution) if resolution.effects.is_empty() => {
                 self.spellbook_cast_pending = false;
+                self.spellbook_cast_area_center_feet_from_player = None;
                 self.creation_message =
                     Some("This spell has no implemented effect to resolve yet.".to_owned());
             }
@@ -3349,18 +5016,24 @@ impl App {
                     && self.engine.state().combat.is_some() =>
             {
                 self.spellbook_cast_pending = false;
+                self.spellbook_cast_area_center_feet_from_player = None;
                 self.creation_message =
-                    Some("Story-flag spells are unavailable during a duel.".to_owned());
+                    Some("Targetless exploration spells are unavailable during a duel.".to_owned());
             }
             Ok(_) => {}
             Err(reason) => {
                 self.spellbook_cast_pending = false;
+                self.spellbook_cast_area_center_feet_from_player = None;
                 self.creation_message = Some(reason);
             }
         }
     }
 
     fn cycle_spellbook_cast_target(&mut self) {
+        if self.spellbook_has_held_object_drop() {
+            self.cycle_spellbook_drop_direction();
+            return;
+        }
         if !self.spellbook_can_cycle_cast_target() {
             return;
         }
@@ -3371,15 +5044,62 @@ impl App {
         self.spellbook_cast_condition = None;
     }
 
+    fn cycle_spellbook_area_center(&mut self) {
+        if !self.spellbook_can_cycle_area_center() {
+            return;
+        }
+        let Some(distance_feet) = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.setup.opponent.as_ref())
+            .map(|opponent| opponent.distance_feet)
+        else {
+            return;
+        };
+        let options = (5..distance_feet).step_by(5).collect::<Vec<_>>();
+        if options.is_empty() {
+            self.creation_message =
+                Some("There is no empty 5-foot point between the combatants.".to_owned());
+            return;
+        }
+        self.spellbook_cast_area_center_feet_from_player =
+            match self.spellbook_cast_area_center_feet_from_player {
+                None => Some(options[0]),
+                Some(current) => options
+                    .iter()
+                    .position(|option| *option == current)
+                    .and_then(|index| options.get(index + 1).copied()),
+            };
+        self.creation_message = None;
+    }
+
     fn cycle_spellbook_condition_cure(&mut self, direction: isize) {
         if !self.spellbook_cast_pending || self.spellbook_metamagic_selection_open {
+            return;
+        }
+        if self.spellbook_has_held_object_target() {
+            self.cycle_spellbook_drop_object(direction);
             return;
         }
         let choices = self.spellbook_curable_conditions();
         let choice_count = choices.len() + 1;
         if choice_count <= 1 {
-            self.creation_message =
-                Some("No eligible condition is active on this target.".to_owned());
+            let is_spell_dispel = self
+                .spellbook_cast_preview()
+                .ok()
+                .is_some_and(|resolution| {
+                    resolution
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::DispelSpell { .. }))
+                });
+            self.creation_message = Some(if is_spell_dispel {
+                "No eligible spell effect is active on this target.".to_owned()
+            } else {
+                "No condition can be cured at this spell level.".to_owned()
+            });
             return;
         }
         let current = self
@@ -3398,6 +5118,98 @@ impl App {
         self.creation_message = None;
     }
 
+    fn spellbook_has_held_object_drop(&self) -> bool {
+        self.spellbook_cast_pending
+            && self.spellbook_cast_preview().is_ok_and(|resolution| {
+                resolution
+                    .effects
+                    .iter()
+                    .any(spell_effect_contains_held_object_drop)
+            })
+    }
+
+    fn spellbook_has_held_object_target(&self) -> bool {
+        self.spellbook_cast_pending
+            && self.spellbook_cast_preview().is_ok_and(|resolution| {
+                resolution
+                    .effects
+                    .iter()
+                    .any(spell_effect_requires_held_object_target)
+            })
+    }
+
+    fn cycle_spellbook_drop_object(&mut self, direction: isize) {
+        let objects = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .map_or(&[][..], |combat| combat.enemy_held_objects.as_slice());
+        if objects.is_empty() {
+            self.creation_message = Some(
+                if self.spellbook_cast_preview().is_ok_and(|resolution| {
+                    resolution
+                        .effects
+                        .iter()
+                        .any(spell_effect_allows_optional_held_object_target)
+                }) {
+                    "The opponent holds no object to target; Depulso can still target the creature."
+                        .to_owned()
+                } else {
+                    "The opponent is not holding an object to drop.".to_owned()
+                },
+            );
+            return;
+        }
+        let mut choices = vec![None];
+        choices.extend(objects.iter().map(|object| Some(object.id.clone())));
+        let current = self
+            .spellbook_cast_held_object
+            .as_ref()
+            .and_then(|selected| {
+                choices
+                    .iter()
+                    .position(|choice| choice.as_ref() == Some(selected))
+            })
+            .unwrap_or_default();
+        let next = if direction < 0 {
+            current.checked_sub(1).unwrap_or(choices.len() - 1)
+        } else {
+            (current + 1) % choices.len()
+        };
+        self.spellbook_cast_held_object = choices[next].clone();
+        self.creation_message = None;
+    }
+
+    fn cycle_spellbook_drop_direction(&mut self) {
+        use storyforge_core::DuelObjectDirection as Direction;
+        const DIRECTIONS: [Option<Direction>; 9] = [
+            None,
+            Some(Direction::North),
+            Some(Direction::NorthEast),
+            Some(Direction::East),
+            Some(Direction::SouthEast),
+            Some(Direction::South),
+            Some(Direction::SouthWest),
+            Some(Direction::West),
+            Some(Direction::NorthWest),
+        ];
+
+        if self.spellbook_cast_slot.is_none_or(|level| level <= 2) {
+            self.creation_message = Some(
+                "A chosen direction is available when casting Expelliarmus at 3rd level or higher."
+                    .to_owned(),
+            );
+            return;
+        }
+        let current = DIRECTIONS
+            .iter()
+            .position(|direction| *direction == self.spellbook_cast_drop_direction)
+            .unwrap_or_default();
+        self.spellbook_cast_drop_direction = DIRECTIONS[(current + 1) % DIRECTIONS.len()];
+        self.creation_message = None;
+    }
+
     fn spellbook_curable_conditions(&self) -> Vec<ContentId> {
         let Ok(resolution) = self.spellbook_cast_preview() else {
             return Vec::new();
@@ -3405,22 +5217,52 @@ impl App {
         let Some(combat) = self.engine.state().combat.as_ref() else {
             return Vec::new();
         };
-        let allowed = resolution.effects.iter().find_map(|effect| match effect {
-            SpellEffect::RemoveOneCondition { conditions } => Some(conditions),
+        let excludes_transfiguration = resolution.effects.iter().find_map(|effect| match effect {
+            SpellEffect::DispelSpell {
+                excludes_transfiguration,
+                ..
+            } => Some(*excludes_transfiguration),
             _ => None,
         });
-        let Some(allowed) = allowed else {
-            return Vec::new();
-        };
-        allowed
+        let catalog = self
+            .campaign
+            .as_ref()
+            .map(|campaign| &campaign.ruleset.catalog);
+        let mut choices = Vec::new();
+        for active in combat
+            .conditions
             .iter()
-            .filter(|condition| {
-                combat.conditions.iter().any(|active| {
-                    active.target == self.spellbook_cast_target && active.condition == **condition
-                })
-            })
-            .cloned()
-            .collect()
+            .filter(|active| active.target == self.spellbook_cast_target)
+        {
+            let condition_cure_available = resolution.can_cure_condition(
+                self.spellbook_cast_target,
+                &active.condition,
+                &combat.conditions,
+            );
+            let dispel_available = excludes_transfiguration.is_some_and(|exclude| {
+                active
+                    .source_spell_level
+                    .is_some_and(|level| (0..=9).contains(&level))
+                    && active.source_spell.as_ref().is_some_and(|source_spell| {
+                        catalog
+                            .and_then(|catalog| {
+                                catalog
+                                    .spells
+                                    .iter()
+                                    .find(|spell| spell.id == *source_spell)
+                            })
+                            .is_some_and(|spell| {
+                                !exclude || !spell.school.eq_ignore_ascii_case("transfiguration")
+                            })
+                    })
+            });
+            if (condition_cure_available || dispel_available)
+                && !choices.contains(&active.condition)
+            {
+                choices.push(active.condition.clone());
+            }
+        }
+        choices
     }
 
     pub(crate) fn spellbook_condition_cure_summary(&self) -> Option<String> {
@@ -3428,18 +5270,38 @@ impl App {
             return None;
         }
         let resolution = self.spellbook_cast_preview().ok()?;
-        if !resolution
+        if resolution
             .effects
             .iter()
-            .any(|effect| matches!(effect, SpellEffect::RemoveOneCondition { .. }))
+            .any(spell_effect_requires_held_object_target)
         {
+            return Some(self.spellbook_held_object_target_summary(&resolution));
+        }
+        let has_condition_cure = resolution
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, SpellEffect::RemoveOneCondition { .. }));
+        let has_spell_dispel = resolution
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, SpellEffect::DispelSpell { .. }));
+        if !has_condition_cure && !has_spell_dispel {
             return None;
         }
         if self.spellbook_curable_conditions().is_empty() {
-            return Some("No eligible condition is active on this target.".to_owned());
+            return Some(if has_spell_dispel {
+                "No eligible spell effect is active on this target.".to_owned()
+            } else {
+                "No condition can be cured at this spell level.".to_owned()
+            });
         }
         let Some(condition) = self.spellbook_cast_condition.as_ref() else {
-            return Some("No condition selected to cure. Use [ or ] to choose one.".to_owned());
+            return Some(if has_spell_dispel {
+                "No spell effect selected. Use [ or ] to choose one, or let Finite Incantatem choose randomly."
+                    .to_owned()
+            } else {
+                "No condition selected to cure. Use [ or ] to choose one.".to_owned()
+            });
         };
         let title = self
             .campaign
@@ -3453,22 +5315,91 @@ impl App {
                 || condition.to_string(),
                 |definition| definition.title.clone(),
             );
-        Some(format!("Cure selected: {title}. Use [ or ] to change."))
+        Some(if has_spell_dispel {
+            format!("End selected spell effect: {title}. Use [ or ] to change.")
+        } else {
+            format!("Cure selected: {title}. Use [ or ] to change.")
+        })
     }
 
-    fn spellbook_can_target_opponent(&self, targets: storyforge_core::SpellTargets) -> bool {
-        self.spellbook_can_target_opponent_at_level(targets, self.spellbook_cast_slot.unwrap_or(0))
+    fn spellbook_held_object_target_summary(&self, resolution: &SpellCastResolution) -> String {
+        let objects = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .map_or(&[][..], |combat| combat.enemy_held_objects.as_slice());
+        let is_drop = resolution
+            .effects
+            .iter()
+            .any(spell_effect_contains_held_object_drop);
+        let is_optional_knockback = resolution
+            .effects
+            .iter()
+            .any(spell_effect_allows_optional_held_object_target);
+        if objects.is_empty() {
+            return if is_drop {
+                "The opponent is not holding an object to drop.".to_owned()
+            } else if is_optional_knockback {
+                "Depulso target: creature (no held object is available).".to_owned()
+            } else {
+                "The opponent is not holding an object to protect.".to_owned()
+            };
+        }
+        let selected = self
+            .spellbook_cast_held_object
+            .as_ref()
+            .and_then(|id| objects.iter().find(|object| object.id == *id));
+        let object_text = selected.map_or_else(
+            || {
+                if is_optional_knockback {
+                    "creature (default); use [ / ] to choose an object".to_owned()
+                } else if objects.len() == 1 {
+                    objects[0].title.clone()
+                } else {
+                    "Choose a held object with [ or ]".to_owned()
+                }
+            },
+            |object| object.title.clone(),
+        );
+        if !is_drop {
+            if is_optional_knockback {
+                return if selected.is_some() {
+                    format!(
+                        "Depulso target: {object_text}; Strength +8 vs. holder Strength (Athletics), with Advantage if Medium or smaller. Use [ / ] to choose creature or held object."
+                    )
+                } else {
+                    format!("Depulso target: {object_text}.")
+                };
+            }
+            return format!(
+                "Protect: {object_text}; Advantage against nonmagical Disarm for 100 duel rounds. Use [ / ] to choose the object."
+            );
+        }
+        let direction_text = self.spellbook_cast_drop_direction.map_or_else(
+            || "random direction (d8)".to_owned(),
+            |direction| format!("{direction:?}"),
+        );
+        if self.spellbook_cast_slot.is_some_and(|level| level >= 3) {
+            format!(
+                "Drop: {object_text}; {direction_text}. Use [ / ] to choose the object and Tab to change direction."
+            )
+        } else {
+            format!("Drop: {object_text}; {direction_text}.")
+        }
+    }
+
+    fn spellbook_can_target_opponent(&self, spell_id: &ContentId) -> bool {
+        self.spellbook_can_target_opponent_at_level(spell_id, self.spellbook_cast_slot.unwrap_or(0))
     }
 
     fn spellbook_can_target_opponent_at_level(
         &self,
-        targets: storyforge_core::SpellTargets,
+        spell_id: &ContentId,
         effective_spell_level: u8,
     ) -> bool {
-        self.engine.state().combat.as_ref().is_some_and(|combat| {
-            combat.outcome.is_none()
-                && targets.allows_opponent_at_level(combat.setup.opponent, effective_spell_level)
-        })
+        self.engine
+            .spell_target_allows_opponent_at_level(spell_id, effective_spell_level)
     }
 
     pub(crate) fn spellbook_can_cycle_cast_target(&self) -> bool {
@@ -3478,7 +5409,31 @@ impl App {
                 .get(self.spellbook_selected)
                 .is_some_and(|spell| {
                     spell.casting.targets.allows_player()
-                        && self.spellbook_can_target_opponent(spell.casting.targets)
+                        && !spell
+                            .effects
+                            .iter()
+                            .any(|effect| matches!(effect, SpellEffect::Stabilize))
+                        && self.spellbook_can_target_opponent(&spell.id)
+                })
+    }
+
+    pub(crate) fn spellbook_can_cycle_area_center(&self) -> bool {
+        self.spellbook_cast_pending
+            && self.engine.state().combat.as_ref().is_some_and(|combat| {
+                combat
+                    .setup
+                    .opponent
+                    .as_ref()
+                    .is_some_and(|opponent| opponent.distance_feet > 5)
+            })
+            && self
+                .spellbook_cast_preview()
+                .ok()
+                .is_some_and(|resolution| {
+                    resolution
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::Area { .. }))
                 })
     }
 
@@ -3502,6 +5457,10 @@ impl App {
         if let Some((resource, slot)) = modes.get(next) {
             self.spellbook_cast_free_resource.clone_from(resource);
             self.spellbook_cast_slot = *slot;
+            self.spellbook_cast_resistant_spell_level_increase = 0;
+            if slot.is_none_or(|level| level <= 2) {
+                self.spellbook_cast_drop_direction = None;
+            }
         }
     }
 
@@ -3509,12 +5468,16 @@ impl App {
         if !self.spellbook_cast_pending {
             return;
         }
+        let resolving_reaction = self.engine.state().combat.as_ref().is_some_and(|combat| {
+            combat.pending_enemy_attack.is_some() || combat.pending_enemy_spell.is_some()
+        });
         let Some(spell) = self
             .spellbook_entries()
             .get(self.spellbook_selected)
             .map(|spell| spell.id.clone())
         else {
             self.spellbook_cast_pending = false;
+            self.spellbook_cast_area_center_feet_from_player = None;
             return;
         };
         let resolution = match self.spellbook_cast_preview() {
@@ -3558,18 +5521,172 @@ impl App {
             return;
         }
         self.spellbook_cast_pending = false;
+        self.spellbook_cast_area_center_feet_from_player = None;
         self.spellbook_cast_condition = None;
+        self.spellbook_cast_held_object = None;
+        self.spellbook_cast_drop_direction = None;
         self.spellbook_metamagic_selection_open = false;
         self.spellbook_cast_metamagic_options.clear();
         self.spellbook_cast_fierce_spell_level_increase = 0;
+        self.spellbook_cast_resistant_spell_level_increase = 0;
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
+        if resolving_reaction
+            && self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .is_none_or(|combat| combat.pending_enemy_attack.is_none())
+        {
+            self.screen = Screen::Story;
+            self.select_focus(Focus::Actions);
+        }
         self.creation_message = match self.persist_save() {
-            Ok(()) => Some("Spell cast resolved.".to_owned()),
+            Ok(()) => Some(
+                if let Some(message) = self.spell_cast_prior_incantato_message(&events) {
+                    message
+                } else if Self::spell_cast_points_north(&events) {
+                    "Your wand points north.".to_owned()
+                } else if Self::spell_cast_has_immune_damage(&events) {
+                    "Spell cast resolved; the target's immunity prevented damage.".to_owned()
+                } else if Self::spell_cast_has_resisted_damage(&events) {
+                    "Spell cast resolved; the target's resistance halved damage.".to_owned()
+                } else if resolving_reaction {
+                    "Reaction spell resolved.".to_owned()
+                } else {
+                    "Spell cast resolved.".to_owned()
+                },
+            ),
             Err(error) => Some(format!("Spell cast succeeded, but save failed: {error}")),
         };
     }
 
+    fn spell_cast_points_north(events: &[GameEvent]) -> bool {
+        events.iter().any(|event| match event {
+            GameEvent::Magic(magic_events) => magic_events.iter().any(|event| {
+                matches!(
+                    event,
+                    MagicEvent::SpellCastResolved { resolution }
+                        if resolution.effects.contains(&SpellEffect::PointWandNorth)
+                )
+            }),
+            _ => false,
+        })
+    }
+
+    fn spell_cast_prior_incantato_message(&self, events: &[GameEvent]) -> Option<String> {
+        let reveal = events.iter().find_map(|event| match event {
+            GameEvent::Magic(magic_events) => magic_events.iter().find_map(|event| match event {
+                MagicEvent::SpellCastResolved { resolution }
+                    if resolution.effects.contains(&SpellEffect::PriorIncantato) =>
+                {
+                    Some(resolution.prior_incantato_reveal.clone())
+                }
+                _ => None,
+            }),
+            GameEvent::TargetedSpellCast(cast) => {
+                cast.magic_events.iter().find_map(|event| match event {
+                    MagicEvent::SpellCastResolved { resolution }
+                        if resolution.effects.contains(&SpellEffect::PriorIncantato) =>
+                    {
+                        Some(resolution.prior_incantato_reveal.clone())
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        })?;
+
+        Some(match reveal {
+            Some(spell_id) => {
+                let title = self
+                    .campaign
+                    .as_ref()
+                    .and_then(|campaign| {
+                        campaign
+                            .ruleset
+                            .catalog
+                            .spells
+                            .iter()
+                            .find(|spell| spell.id == spell_id)
+                    })
+                    .map_or_else(|| spell_id.to_string(), |spell| spell.title.clone());
+                format!("A ghostly echo reveals {title}.")
+            }
+            None => "The wand has no prior spell to reveal.".to_owned(),
+        })
+    }
+
+    fn spell_cast_has_resisted_damage(events: &[GameEvent]) -> bool {
+        fn applications_have_resisted_damage(applications: &[SpellEffectApplication]) -> bool {
+            applications.iter().any(|application| match application {
+                SpellEffectApplication::Damage {
+                    damage_resisted, ..
+                } => *damage_resisted,
+                SpellEffectApplication::RangedSpellAttack { on_hit, .. }
+                | SpellEffectApplication::SavingThrow {
+                    effects: on_hit, ..
+                }
+                | SpellEffectApplication::SavingThrowAutomaticallySucceeded {
+                    effects: on_hit,
+                    ..
+                } => applications_have_resisted_damage(on_hit),
+                SpellEffectApplication::Area { targets, .. } => targets
+                    .iter()
+                    .any(|target| applications_have_resisted_damage(&target.effects)),
+                _ => false,
+            })
+        }
+
+        events.iter().any(|event| match event {
+            GameEvent::TargetedSpellCast(cast) => {
+                applications_have_resisted_damage(&cast.applications)
+            }
+            GameEvent::CombatHostileSpellCast(cast) => {
+                applications_have_resisted_damage(&cast.applications)
+            }
+            GameEvent::CombatHostileSpellDeflected(deflection) => {
+                applications_have_resisted_damage(&deflection.applications)
+            }
+            _ => false,
+        })
+    }
+
+    fn spell_cast_has_immune_damage(events: &[GameEvent]) -> bool {
+        fn applications_have_immune_damage(applications: &[SpellEffectApplication]) -> bool {
+            applications.iter().any(|application| match application {
+                SpellEffectApplication::Damage { damage_immune, .. } => *damage_immune,
+                SpellEffectApplication::RangedSpellAttack { on_hit, .. }
+                | SpellEffectApplication::SavingThrow {
+                    effects: on_hit, ..
+                }
+                | SpellEffectApplication::SavingThrowAutomaticallySucceeded {
+                    effects: on_hit,
+                    ..
+                } => applications_have_immune_damage(on_hit),
+                SpellEffectApplication::Area { targets, .. } => targets
+                    .iter()
+                    .any(|target| applications_have_immune_damage(&target.effects)),
+                _ => false,
+            })
+        }
+
+        events.iter().any(|event| match event {
+            GameEvent::TargetedSpellCast(cast) => {
+                applications_have_immune_damage(&cast.applications)
+            }
+            GameEvent::CombatHostileSpellCast(cast) => {
+                applications_have_immune_damage(&cast.applications)
+            }
+            _ => false,
+        })
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the command routes keep free casts, targets, Metamagic, and both level adjustments consistent"
+    )]
     fn spellbook_cast_command(
         &self,
         spell: ContentId,
@@ -3578,12 +5695,40 @@ impl App {
         let metamagic_options = self.spellbook_cast_metamagic_options.clone();
         let has_metamagic = !metamagic_options.is_empty();
         let fierce_spell_level_increase = resolution.fierce_spell_level_increase;
-        let has_condition_cure = resolution
+        let resistant_spell_level_increase = resolution.resistant_spell_level_increase;
+        let has_condition_selection = resolution.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                SpellEffect::RemoveOneCondition { .. } | SpellEffect::DispelSpell { .. }
+            )
+        });
+        let has_held_object_target = resolution
             .effects
             .iter()
-            .any(|effect| matches!(effect, SpellEffect::RemoveOneCondition { .. }));
+            .any(spell_effect_requires_held_object_target);
         if resolution.effects.iter().any(SpellEffect::requires_target) {
-            if fierce_spell_level_increase > 0 || has_condition_cure {
+            if let Some(center_feet_from_player) = self.spellbook_cast_area_center_feet_from_player
+            {
+                return GameCommand::CastSpellAtAreaPoint {
+                    spell,
+                    slot_level: self.spellbook_cast_slot,
+                    free_cast_resource: self.spellbook_cast_free_resource.clone(),
+                    character_level: self.spellbook_character_level(),
+                    target: self.spellbook_cast_target,
+                    center_feet_from_player,
+                    metamagic_options,
+                    fierce_spell_level_increase,
+                    resistant_spell_level_increase,
+                    condition_to_remove: self.spellbook_cast_condition.clone(),
+                    held_object_target: self.spellbook_cast_held_object.clone(),
+                    object_drop_direction: self.spellbook_cast_drop_direction,
+                };
+            }
+            if fierce_spell_level_increase > 0
+                || resistant_spell_level_increase > 0
+                || has_condition_selection
+                || has_held_object_target
+            {
                 return GameCommand::CastSpellAtTargetWithAdjustments {
                     spell,
                     slot_level: self.spellbook_cast_slot,
@@ -3592,7 +5737,10 @@ impl App {
                     target: self.spellbook_cast_target,
                     metamagic_options,
                     fierce_spell_level_increase,
+                    resistant_spell_level_increase,
                     condition_to_remove: self.spellbook_cast_condition.clone(),
+                    held_object_target: self.spellbook_cast_held_object.clone(),
+                    object_drop_direction: self.spellbook_cast_drop_direction,
                 };
             }
             match (self.spellbook_cast_free_resource.as_ref(), has_metamagic) {
@@ -3625,7 +5773,7 @@ impl App {
                     target: self.spellbook_cast_target,
                 },
             }
-        } else if fierce_spell_level_increase > 0 {
+        } else if fierce_spell_level_increase > 0 || resistant_spell_level_increase > 0 {
             GameCommand::Magic(Box::new(MagicCommand::CastSpellWithAdjustments {
                 spell,
                 slot_level: self.spellbook_cast_slot,
@@ -3633,6 +5781,7 @@ impl App {
                 character_level: self.spellbook_character_level(),
                 metamagic_options,
                 fierce_spell_level_increase,
+                resistant_spell_level_increase,
             }))
         } else if let Some(resource) = self.spellbook_cast_free_resource.clone() {
             let command = if has_metamagic {
@@ -3705,14 +5854,74 @@ impl App {
             Ok(resolution) => resolution,
             Err(reason) => return Some(reason),
         };
-        Some(
-            resolution
-                .effects
-                .iter()
-                .map(spell_effect_preview)
-                .collect::<Vec<_>>()
-                .join("\n"),
+        let mut preview = Vec::new();
+        if resolution.quickened_spell {
+            if resolution.quickened_spell_action_cantrip_only {
+                preview.push("Casting time: 1 Bonus Action (Quickened Spell).".to_owned());
+            } else {
+                preview.push(
+                    "Casting time: 1 Bonus Action (Quickened Spell; any action spell may follow)."
+                        .to_owned(),
+                );
+            }
+        }
+        if let Some(target_summary) = self.spellbook_target_size_preview() {
+            preview.push(target_summary);
+        }
+        let ruleset_catalog = self
+            .campaign
+            .as_ref()
+            .map(|campaign| &campaign.ruleset.catalog);
+        preview.extend(resolution.effects.iter().map(|effect| {
+            ruleset_catalog.map_or_else(
+                || spell_effect_preview(effect),
+                |catalog| spell_effect_preview_with_catalog(effect, catalog),
+            )
+        }));
+        if let Some(distance_feet) = self.spellbook_drop_distance_preview(&resolution) {
+            preview.push(format!("Drop distance at this slot: {distance_feet} feet."));
+        }
+        Some(preview.join("\n"))
+    }
+
+    fn spellbook_drop_distance_preview(
+        &self,
+        resolution: &storyforge_core::SpellCastResolution,
+    ) -> Option<u16> {
+        let spell_level = self
+            .spellbook_entries()
+            .iter()
+            .find(|spell| spell.id == resolution.spell)?
+            .level;
+        let slot_level = resolution.slot_level?;
+        let (base_distance_feet, distance_feet_per_slot_above_base) = resolution
+            .effects
+            .iter()
+            .find_map(spell_effect_drop_distance)?;
+        let levels_above_base = slot_level.saturating_sub(spell_level);
+        base_distance_feet.checked_add(
+            distance_feet_per_slot_above_base.checked_mul(u16::from(levels_above_base))?,
         )
+    }
+
+    fn spellbook_target_size_preview(&self) -> Option<String> {
+        if self.spellbook_cast_target != CombatTarget::Enemy {
+            return None;
+        }
+        let entries = self.spellbook_entries();
+        let spell = entries.get(self.spellbook_selected)?;
+        let storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. } =
+            spell.casting.targets
+        else {
+            return None;
+        };
+        let maximum_size = spell
+            .casting
+            .targets
+            .maximum_size_at_level(self.spellbook_cast_slot.unwrap_or_default())?;
+        Some(format!(
+            "Target: visible creature with known size up to {maximum_size:?} within {feet} feet."
+        ))
     }
 
     /// Opens a level-up draft after checking the active class progression.
@@ -4323,6 +6532,48 @@ impl App {
             .collect()
     }
 
+    /// Returns the minimum picks required for one grant after prior staged
+    /// feature choices have been applied.
+    #[must_use]
+    pub(crate) fn level_up_feature_choice_minimum(&self, index: usize) -> u8 {
+        let (Some(workflow), Some(character), Some(campaign)) = (
+            self.level_up.as_ref(),
+            self.engine.state().character.as_ref(),
+            self.campaign.as_ref(),
+        ) else {
+            return 0;
+        };
+        let Some(grant) = workflow.feature_choices.get(index) else {
+            return 0;
+        };
+        let mut next_level_character = character.clone();
+        if let Some(class) = next_level_character.classes.first_mut() {
+            class.level = workflow.next_level;
+        }
+        for previous_grant in workflow.feature_choices.iter().take(index) {
+            let Some(selected) = workflow
+                .selection
+                .new_feature_choices
+                .get(&previous_grant.category)
+            else {
+                continue;
+            };
+            for option_id in selected {
+                if let Some(option) = campaign.ruleset.catalog.options.iter().find(|option| {
+                    option.id == *option_id && option.category == previous_grant.category
+                }) {
+                    let _ =
+                        apply_option(&mut next_level_character, option, &campaign.ruleset.catalog);
+                }
+            }
+        }
+        grant
+            .required_when
+            .as_ref()
+            .filter(|predicate| !next_level_character.satisfies(predicate))
+            .map_or(grant.minimum, |_| 0)
+    }
+
     /// Returns whether a spell has already been staged in the active section.
     pub(crate) fn level_up_candidate_selected(&self, spell_id: &ContentId) -> bool {
         let Some(workflow) = self.level_up.as_ref() else {
@@ -4651,16 +6902,9 @@ impl App {
             }
             return;
         }
-        let incomplete_feature_choice = workflow.feature_choices.iter().find_map(|grant| {
-            let count = workflow
-                .selection
-                .new_feature_choices
-                .get(&grant.category)
-                .map_or(0, Vec::len);
-            (count < usize::from(grant.minimum) || count > usize::from(grant.maximum))
-                .then(|| (grant.category.clone(), grant.minimum, grant.maximum, count))
-        });
-        if let Some((category, minimum, maximum, count)) = incomplete_feature_choice {
+        if let Some((category, minimum, maximum, count)) =
+            self.first_incomplete_level_up_feature_choice()
+        {
             if let Some(workflow) = self.level_up.as_mut() {
                 workflow.message = Some(format!(
                     "Choose {minimum} to {maximum} option(s) from `{category}` before Review."
@@ -4713,28 +6957,22 @@ impl App {
         };
     }
 
-    /// Applies a spellbook action through authoritative core events and saves success.
-    fn dispatch_magic_command(&mut self, command: MagicCommand, success: &str) {
-        let events = self.engine.dispatch(GameCommand::Magic(Box::new(command)));
-        let rejection = events.iter().find_map(|event| match event {
-            GameEvent::CommandRejected { reason } => Some(reason.clone()),
-            GameEvent::Magic(magic_events) => magic_events.iter().find_map(|magic_event| {
-                if let MagicEvent::MagicCommandRejected { reason } = magic_event {
-                    Some(reason.clone())
-                } else {
-                    None
-                }
-            }),
-            _ => None,
-        });
-        if let Some(reason) = rejection {
-            self.creation_message = Some(reason);
-            return;
-        }
-        self.creation_message = match self.persist_save() {
-            Ok(()) => Some(success.to_owned()),
-            Err(error) => Some(error.to_string()),
-        };
+    fn first_incomplete_level_up_feature_choice(&self) -> Option<(ContentId, u8, u8, usize)> {
+        let workflow = self.level_up.as_ref()?;
+        workflow
+            .feature_choices
+            .iter()
+            .enumerate()
+            .find_map(|(index, grant)| {
+                let minimum = self.level_up_feature_choice_minimum(index);
+                let count = workflow
+                    .selection
+                    .new_feature_choices
+                    .get(&grant.category)
+                    .map_or(0, Vec::len);
+                (count < usize::from(minimum) || count > usize::from(grant.maximum))
+                    .then(|| (grant.category.clone(), minimum, grant.maximum, count))
+            })
     }
 
     /// Moves the map route cursor and keeps it within the available routes.
@@ -4840,6 +7078,37 @@ impl App {
             .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
         {
             let _ = self.persist_save();
+        }
+    }
+
+    fn dispatch_magical_adrenaline(&mut self) {
+        let events = self.engine.dispatch(GameCommand::UseMagicalAdrenaline);
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = events.iter().find_map(|event| match event {
+            GameEvent::MagicalAdrenalineUsed {
+                previous_hp,
+                current_hp,
+                current_hit_dice,
+                current_uses,
+                ..
+            } => Some(format!(
+                "Magical Adrenaline restored {} HP; {} Hit Dice and {} uses remain.",
+                current_hp.saturating_sub(*previous_hp),
+                current_hit_dice.current,
+                current_uses.current
+            )),
+            _ => None,
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(error.to_string());
         }
     }
 
@@ -5027,6 +7296,10 @@ impl App {
         reason = "centralized UI action routing keeps the keyboard contract auditable"
     )]
     fn update(&mut self, action: UiAction) {
+        if self.screen == Screen::LongRest {
+            self.update_long_rest(action);
+            return;
+        }
         match action {
             UiAction::MoveUp
                 if self.screen == Screen::StartMenu
@@ -5102,7 +7375,7 @@ impl App {
                 self.dice_tray.scroll_down();
             }
 
-            UiAction::OpenCharacter if self.screen == Screen::Creation => {}
+            UiAction::OpenCharacter | UiAction::OpenJournal if self.screen == Screen::Creation => {}
             UiAction::OpenCharacter => {
                 self.character_open = !self.character_open;
                 if self.character_open {
@@ -5114,10 +7387,11 @@ impl App {
                 }
             }
 
-            UiAction::OpenJournal if self.screen == Screen::Creation => {
-                self.screen = Screen::Creation;
+            UiAction::OpenJournal => {
+                self.screen = Screen::Journal;
+                self.select_focus(Focus::Story);
+                self.scroll.story = 0;
             }
-            UiAction::OpenJournal => self.screen = Screen::Journal,
 
             UiAction::OpenMap => {
                 self.screen = Screen::Map;
@@ -5151,11 +7425,15 @@ impl App {
                 self.inventory_open = false;
                 self.spellbook_selected = 0;
                 self.spellbook_cast_pending = false;
+                self.spellbook_cast_area_center_feet_from_player = None;
                 self.spellbook_cast_condition = None;
+                self.spellbook_cast_held_object = None;
+                self.spellbook_cast_drop_direction = None;
                 self.spellbook_cast_free_resource = None;
                 self.spellbook_cast_slot = None;
                 self.spellbook_cast_metamagic_options.clear();
                 self.spellbook_cast_fierce_spell_level_increase = 0;
+                self.spellbook_cast_resistant_spell_level_increase = 0;
                 self.spellbook_metamagic_selection_open = false;
                 self.spellbook_metamagic_cursor = 0;
                 self.flexible_casting_draft = None;
@@ -5173,6 +7451,10 @@ impl App {
 
             UiAction::CycleFierceSpellIncrease if self.screen == Screen::Spellbook => {
                 self.cycle_spellbook_fierce_spell_increase();
+            }
+
+            UiAction::CycleAreaCenter if self.screen == Screen::Spellbook => {
+                self.cycle_spellbook_area_center();
             }
 
             UiAction::CycleConditionCurePrevious if self.screen == Screen::Spellbook => {
@@ -5237,9 +7519,15 @@ impl App {
 
             UiAction::AdvanceJourney => self.dispatch_world_command(GameCommand::AdvanceJourney),
 
-            UiAction::Rest => self.dispatch_world_command(GameCommand::Rest),
+            UiAction::Rest if self.screen == Screen::Spellbook && self.spellbook_cast_pending => {
+                self.cycle_spellbook_resistant_spell_increase();
+            }
+
+            UiAction::Rest => self.begin_long_rest(),
 
             UiAction::ShortRest => self.dispatch_world_command(GameCommand::ShortRest),
+
+            UiAction::UseMagicalAdrenaline => self.dispatch_magical_adrenaline(),
 
             UiAction::OpenHelp => self.screen = Screen::Help,
 
@@ -5289,13 +7577,46 @@ impl App {
 
             UiAction::Back if self.screen == Screen::Spellbook && self.spellbook_cast_pending => {
                 self.spellbook_cast_pending = false;
+                self.spellbook_cast_area_center_feet_from_player = None;
                 self.spellbook_cast_condition = None;
                 self.spellbook_cast_free_resource = None;
                 self.spellbook_cast_slot = None;
                 self.spellbook_cast_metamagic_options.clear();
                 self.spellbook_cast_fierce_spell_level_increase = 0;
+                self.spellbook_cast_resistant_spell_level_increase = 0;
                 self.spellbook_metamagic_selection_open = false;
                 self.creation_message = None;
+            }
+
+            UiAction::Back
+                if self.screen == Screen::Story
+                    && self.engine.state().combat.as_ref().is_some_and(|combat| {
+                        combat.pending_enemy_attack.is_some()
+                            || combat.pending_enemy_spell.is_some()
+                    }) =>
+            {
+                let pending_spell = self
+                    .engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.pending_enemy_spell.is_some());
+                let events = self.engine.dispatch(GameCommand::DeclineCombatReaction);
+                if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                    self.creation_message = Some("The reaction could not be declined.".to_owned());
+                    return;
+                }
+                self.record_game_rolls(&events);
+                self.sync_character_from_engine();
+                self.creation_message = Some(if pending_spell {
+                    "The opponent's spell resolves.".to_owned()
+                } else {
+                    "You take the hit.".to_owned()
+                });
+                if let Err(error) = self.persist_save() {
+                    self.creation_message =
+                        Some(format!("The attack resolved, but the save failed: {error}"));
+                }
             }
 
             UiAction::Back if self.screen != Screen::Story => {
@@ -5323,6 +7644,23 @@ impl App {
 
             UiAction::MoveUp if self.screen == Screen::Map => self.move_world_route(-1),
             UiAction::MoveDown if self.screen == Screen::Map => self.move_world_route(1),
+
+            UiAction::MoveLeft | UiAction::MoveRight if self.screen == Screen::Journal => {
+                let tabs = JournalTab::ALL;
+                let step = if action == UiAction::MoveRight {
+                    1
+                } else {
+                    tabs.len() - 1
+                };
+                self.journal_tab = tabs[(self.journal_tab as usize + step) % tabs.len()];
+                self.scroll.story = 0;
+            }
+            UiAction::MoveUp if self.screen == Screen::Journal => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Journal => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
 
             UiAction::MoveUp if self.screen == Screen::Inventory => self.move_inventory_up(),
             UiAction::MoveDown if self.screen == Screen::Inventory => self.move_inventory_down(),
@@ -5417,7 +7755,7 @@ impl App {
             UiAction::MoveUp if self.focus == Focus::Actions && self.screen == Screen::Story => {
                 if self.engine.state().combat.is_some() {
                     self.engine.dispatch(GameCommand::SelectPreviousChoice {
-                        choice_count: Self::combat_action_count(),
+                        choice_count: self.combat_action_choice_count(),
                     });
                 } else {
                     self.engine.dispatch(GameCommand::SelectPreviousChoice {
@@ -5428,7 +7766,7 @@ impl App {
             UiAction::MoveDown if self.focus == Focus::Actions && self.screen == Screen::Story => {
                 if self.engine.state().combat.is_some() {
                     self.engine.dispatch(GameCommand::SelectNextChoice {
-                        choice_count: Self::combat_action_count(),
+                        choice_count: self.combat_action_choice_count(),
                     });
                 } else {
                     self.engine.dispatch(GameCommand::SelectNextChoice {
@@ -5462,7 +7800,7 @@ impl App {
                 } else if self.spellbook_cast_pending {
                     self.confirm_spellbook_cast();
                 } else {
-                    self.toggle_spell_preparation();
+                    self.explain_spell_preparation();
                 }
             }
             UiAction::Confirm if self.screen == Screen::LevelUp => {
@@ -5519,6 +7857,7 @@ impl App {
             | UiAction::FlexibleCasting
             | UiAction::OpenMetamagicSelection
             | UiAction::CycleFierceSpellIncrease
+            | UiAction::CycleAreaCenter
             | UiAction::CycleConditionCurePrevious
             | UiAction::CycleConditionCureNext
             | UiAction::OpenLevelUp
@@ -5580,13 +7919,11 @@ impl App {
                         .iter()
                         .find(|option| &option.id == id)
                         .filter(|option| {
-                            option.prerequisites.iter().all(|predicate| {
-                                creation_predicate_matches(
-                                    &self.creation,
-                                    predicate,
-                                    &campaign.ruleset.catalog.options,
-                                )
-                            })
+                            creation_option_prerequisites_match(
+                                &self.creation,
+                                option,
+                                &campaign.ruleset.catalog.options,
+                            )
                         })
                         .map(|option| CreationOptionDefinition {
                             id: option.id.clone(),
@@ -6466,7 +8803,27 @@ impl App {
     /// Resolves the currently highlighted visible story choice through the core engine.
     fn confirm_story_choice(&mut self) {
         if self.engine.state().combat.is_some() {
-            let action = Self::combat_action(self.engine.state().selected_choice);
+            if self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .is_some_and(|combat| combat.pending_enemy_spell.is_some())
+            {
+                self.confirm_hostile_spell_reaction();
+                return;
+            }
+            if self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .is_some_and(|combat| combat.pending_enemy_attack.is_some())
+            {
+                return;
+            }
+            let actions = self.combat_actions();
+            let action = actions[self.engine.state().selected_choice % actions.len()];
             let events = self.engine.dispatch(GameCommand::CombatAction { action });
             self.record_game_rolls(&events);
             self.sync_character_from_engine();
@@ -6498,6 +8855,61 @@ impl App {
             return;
         }
         let _ = self.persist_save();
+    }
+
+    fn confirm_hostile_spell_reaction(&mut self) {
+        let options = self.pending_hostile_spell_options();
+        let interruption = self.pending_hostile_spell_interruption_options();
+        let selected = self.engine.state().selected_choice;
+        let deflection_choices = options.as_ref().map_or(0, |options| {
+            options.redirect_targets.len().saturating_add(1)
+        });
+        let interruption_start = deflection_choices;
+        let interruption_end = interruption_start
+            + interruption
+                .as_ref()
+                .map_or(0, |options| options.slot_levels.len());
+        let choice_count = interruption_end + 1;
+        let choice = selected % choice_count;
+        let command = if choice < deflection_choices {
+            let redirect_target = choice
+                .checked_sub(1)
+                .and_then(|index| options.as_ref()?.redirect_targets.get(index).copied());
+            GameCommand::DeflectHostileSpell { redirect_target }
+        } else if choice < interruption_end {
+            let options = interruption
+                .as_ref()
+                .expect("the choice index is within interruption options");
+            GameCommand::CastSpellAtTarget {
+                spell: options.spell.clone(),
+                slot_level: Some(options.slot_levels[choice - interruption_start]),
+                character_level: self.spellbook_character_level(),
+                target: CombatTarget::Enemy,
+            }
+        } else {
+            GameCommand::DeclineCombatReaction
+        };
+        let was_deflection = matches!(&command, GameCommand::DeflectHostileSpell { .. });
+        let was_interruption = matches!(&command, GameCommand::CastSpellAtTarget { .. });
+        let events = self.engine.dispatch(command);
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        self.creation_message = Some(if was_deflection {
+            "Spell Deflection resolved.".to_owned()
+        } else if was_interruption {
+            "Langlock reaction resolved.".to_owned()
+        } else {
+            "The opponent's spell resolves.".to_owned()
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "The spell reaction resolved, but the save failed: {error}"
+            ));
+        }
     }
 
     /// Mirrors authoritative combat HP into the app-level character cache.
@@ -6701,20 +9113,108 @@ impl App {
         self.visible_choices().len()
     }
 
-    /// Returns the number of actions in the minimal duel action bar.
-    const fn combat_action_count() -> usize {
-        4
+    /// Actions shown by the duel and accepted by the selection cursor.
+    pub(crate) fn combat_actions(&self) -> Vec<CombatAction> {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.enemy_hp == 0)
+            && self.engine.duel_stabilization_available()
+        {
+            return vec![CombatAction::AttemptStabilization];
+        }
+        let mut actions = vec![
+            CombatAction::CastCantrip,
+            CombatAction::CastLeveledSpell,
+            CombatAction::UseItem,
+            CombatAction::AttemptEscape,
+        ];
+        if self.engine.duel_unarmed_strike_available() {
+            actions.push(CombatAction::UnarmedStrike);
+        }
+        if self.engine.duel_charm_action_available() {
+            actions.push(CombatAction::UseCharmAction);
+        }
+        if self.engine.duel_grapple_available() {
+            actions.push(CombatAction::Grapple);
+        }
+        if let Some(combat) = self.engine.state().combat.as_ref() {
+            for object_index in 0..combat.enemy_held_objects.len() {
+                if let Ok(object_index) = u16::try_from(object_index)
+                    && self.engine.duel_disarm_available(object_index)
+                {
+                    actions.push(CombatAction::Disarm { object_index });
+                }
+            }
+        }
+        if self.engine.duel_weapon_strike_available() {
+            actions.push(CombatAction::WeaponStrike);
+        }
+        if self.engine.sustained_spell_action_title().is_some() {
+            actions.push(CombatAction::UseSustainedSpell);
+        }
+        if self.engine.dedication_upkeep_title().is_some() {
+            actions.push(CombatAction::MaintainDedication);
+        }
+        if self.engine.can_release_concentration() {
+            actions.push(CombatAction::ReleaseConcentration);
+        }
+        for action in [CombatAction::MoveCloser, CombatAction::MoveAway] {
+            if self.engine.duel_movement_destination(action).is_some() {
+                actions.push(action);
+            }
+        }
+        if self.engine.duel_stand_cost().is_some() {
+            actions.push(CombatAction::StandUp);
+        }
+        for (condition_index, _) in self
+            .engine
+            .player_action_removable_conditions()
+            .iter()
+            .enumerate()
+        {
+            if let Ok(condition_index) = u16::try_from(condition_index) {
+                actions.push(CombatAction::RemoveActionRemovableCondition { condition_index });
+            }
+        }
+        actions
     }
 
-    /// Maps the shared selection cursor to a deterministic combat action.
-    pub(crate) fn combat_action(selected: usize) -> CombatAction {
-        match selected % Self::combat_action_count() {
-            0 => CombatAction::CastCantrip,
-            1 => CombatAction::CastLeveledSpell,
-            2 => CombatAction::UseItem,
-            3 => CombatAction::AttemptEscape,
-            _ => unreachable!("combat action count is four"),
+    pub(crate) fn pending_hostile_spell_options(&self) -> Option<SpellDeflectionOptions> {
+        let campaign = self.campaign.as_ref()?;
+        spell_deflection_options(self.engine.state(), &campaign.ruleset.catalog)
+    }
+
+    pub(crate) fn pending_hostile_spell_interruption_options(
+        &self,
+    ) -> Option<HostileSpellInterruptionOptions> {
+        let campaign = self.campaign.as_ref()?;
+        hostile_spell_interruption_options(self.engine.state(), &campaign.ruleset.catalog)
+    }
+
+    pub(crate) fn combat_action_choice_count(&self) -> usize {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_some())
+        {
+            return self
+                .pending_hostile_spell_options()
+                .as_ref()
+                .map_or(0, |options| {
+                    options.redirect_targets.len().saturating_add(1)
+                })
+                + self
+                    .pending_hostile_spell_interruption_options()
+                    .as_ref()
+                    .map_or(0, |options| options.slot_levels.len())
+                + 1;
         }
+        self.combat_actions().len()
     }
 
     /// Returns choices whose visibility conditions are satisfied by game state.
@@ -6862,6 +9362,10 @@ fn sell_shop_entries(
 }
 
 /// Summarizes one declarative spell effect for the cast confirmation screen.
+#[expect(
+    clippy::too_many_lines,
+    reason = "spellbook preview keeps typed effect labels together"
+)]
 fn spell_effect_preview(effect: &SpellEffect) -> String {
     match effect {
         SpellEffect::Damage {
@@ -6869,6 +9373,9 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
             damage_type,
             double_damage_to_magic_resistance,
         } => damage_spell_effect_preview(dice, damage_type, *double_damage_to_magic_resistance),
+        SpellEffect::AddExhaustion { levels, maximum } => {
+            format!("Add {levels} exhaustion level(s), maximum {maximum}")
+        }
         SpellEffect::CastingAbilityDamage {
             dice,
             damage_type,
@@ -6893,37 +9400,56 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
             on_failure,
             half_damage_on_success,
             ..
+        } => saving_throw_spell_effect_preview(
+            ability,
+            on_success,
+            on_failure,
+            *half_damage_on_success,
+        ),
+        SpellEffect::Area {
+            radius_feet,
+            push_non_center_on_failure_feet,
+            effects,
+            ..
+        } => area_spell_effect_preview(*radius_feet, *push_non_center_on_failure_feet, effects),
+        SpellEffect::HitPointBudgetAreaCondition {
+            radius_feet,
+            include_caster,
+            dice,
+            dice_per_slot_above_base,
+            condition,
+            rounds,
+            rounds_per_two_slots_above_base,
         } => {
-            let ability = ability
-                .as_str()
-                .rsplit('.')
-                .next()
-                .unwrap_or(ability.as_str());
-            let success = on_success
-                .iter()
-                .map(|effect| saving_throw_success_effect_preview(effect, *half_damage_on_success))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let failure = on_failure
-                .iter()
-                .map(spell_effect_preview)
-                .collect::<Vec<_>>()
-                .join(", ");
-            let success = if success.is_empty() {
-                "no effect".to_owned()
+            let dice = dice_per_slot_above_base.map_or_else(
+                || dice_expression(dice),
+                |extra| {
+                    format!(
+                        "{} + {}d{} per slot above base",
+                        dice_expression(dice),
+                        extra.count,
+                        extra.sides
+                    )
+                },
+            );
+            let rounds = if *rounds_per_two_slots_above_base == 0 {
+                format!("{rounds} round(s)")
             } else {
-                success
+                format!(
+                    "{rounds} round(s), +{rounds_per_two_slots_above_base} per two slot levels above base"
+                )
             };
-            let failure = if failure.is_empty() {
-                "no effect".to_owned()
+            let caster_scope = if *include_caster {
+                "including the caster"
             } else {
-                failure
+                "in front of the caster"
             };
             format!(
-                "Target makes a {ability} save against spell save DC; on failure: {failure}; on success: {success}"
+                "Roll {dice} as a shared hit-point budget in a {radius_feet}-ft area {caster_scope}, nearest first; apply {condition} for {rounds} when current HP fits. Extra creatures and objects are not modeled"
             )
         }
         SpellEffect::Healing { dice } => format!("Restore {} hit points", dice_expression(dice)),
+        SpellEffect::Stabilize => "Stabilize the living target at 0 hit points".to_owned(),
         SpellEffect::CastingAbilityHealing {
             dice,
             ability_modifier_multiplier,
@@ -6938,16 +9464,111 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
             condition,
             rounds,
             ends_on_save,
-        } => condition_spell_effect_preview(condition, *rounds, ends_on_save.as_ref()),
+            save_timing,
+            damage_at_target_turn_end,
+            target_duration_overrides,
+        } => condition_spell_effect_preview(
+            condition,
+            *rounds,
+            ends_on_save.as_ref(),
+            *save_timing,
+            damage_at_target_turn_end.as_ref(),
+            target_duration_overrides,
+            false,
+        ),
+        SpellEffect::ApplyTemporaryExhaustionCondition {
+            condition,
+            rounds,
+            ends_on_save,
+            save_timing,
+            levels,
+            upcast,
+        } => {
+            let upcast = upcast
+                .iter()
+                .map(|step| format!("slot {}+: {} level(s)", step.slot_level, step.levels))
+                .collect::<Vec<_>>();
+            let upcast = if upcast.is_empty() {
+                String::new()
+            } else {
+                format!("; higher slots: {}", upcast.join(", "))
+            };
+            format!(
+                "{}; temporarily impose at least {levels} exhaustion level(s){upcast}; the ending save ignores exhaustion's disadvantage, and exhaustion gained during the curse remains after it ends",
+                condition_spell_effect_preview(
+                    condition,
+                    *rounds,
+                    Some(ends_on_save),
+                    *save_timing,
+                    None,
+                    &[],
+                    false,
+                )
+            )
+        }
+        SpellEffect::ApplyConditionOnSaveFailureBy {
+            minimum_failure_by,
+            effect,
+        } => format!(
+            "If the target fails its save by {minimum_failure_by} or more: {}",
+            spell_effect_preview(effect)
+        ),
         SpellEffect::RemoveCondition { condition } => format!("Remove {condition}"),
         SpellEffect::RemoveOneCondition { .. } => {
             "Optionally remove one eligible condition from the target".to_owned()
         }
+        SpellEffect::DispelSpell {
+            automatic_spell_level,
+            excludes_transfiguration,
+            required_school,
+            automatic_success_feature,
+        } => dispel_spell_effect_preview(
+            *automatic_spell_level,
+            *excludes_transfiguration,
+            required_school.as_deref(),
+            automatic_success_feature.is_some(),
+        ),
+        SpellEffect::DispelSpellsByConditionTag { tag } => {
+            format!("Dispel all active spells tagged {tag:?}")
+        }
         SpellEffect::Knockback {
             base_feet,
             casting_modifier_multiplier,
+            feet_per_spell_level_above_base,
+            allow_held_object_target,
+            contest_strength_modifier,
+        } => {
+            let preview = knockback_spell_effect_preview(
+                *base_feet,
+                *casting_modifier_multiplier,
+                *feet_per_spell_level_above_base,
+            );
+            let preview = contest_strength_modifier.map_or(preview.clone(), |modifier| {
+                format!(
+                    "{preview}; Strength {modifier:+} contested by the opponent's Strength (Athletics); Advantage if the target is Medium or smaller; a win pushes it, a tie or loss leaves it in place"
+                )
+            });
+            if *allow_held_object_target {
+                format!("{preview}; can target a selected opponent-held object")
+            } else {
+                preview
+            }
+        }
+        SpellEffect::DropHeldObject {
+            base_distance_feet,
+            distance_feet_per_slot_above_base,
         } => format!(
-            "Push the duel opponent {base_feet} ft + {casting_modifier_multiplier} ft × spellcasting modifier"
+            "Drop one held object {base_distance_feet} ft away in a random direction; add {distance_feet_per_slot_above_base} ft per slot above the spell's base level"
+        ),
+        SpellEffect::ProtectHeldObjectAgainstDisarm { rounds } => format!(
+            "Protect one held object: its holder has Advantage against nonmagical Disarm for {rounds} duel rounds"
+        ),
+        SpellEffect::InterruptHostileSpell {
+            ability_check_dc_base,
+            condition,
+            rounds,
+        } => format!(
+            "Interrupt a verbal spell at or below the slot level; above that, check against DC {ability_check_dc_base} + spell level; apply {condition} for {rounds} round(s) when the source permits"
         ),
         SpellEffect::RestoreResource { resource, amount } => {
             format!("Restore {amount} of {resource}")
@@ -6959,7 +9580,220 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
                 format!("Set story flag `{key}` to {value}")
             }
         }
+        SpellEffect::PointWandNorth => "Point the wand north".to_owned(),
+        SpellEffect::PriorIncantato => {
+            "Reveal the recent spells cast by the currently used wand".to_owned()
+        }
     }
+}
+
+fn spell_effect_contains_held_object_drop(effect: &SpellEffect) -> bool {
+    match effect {
+        SpellEffect::DropHeldObject { .. } => true,
+        SpellEffect::RangedSpellAttack { on_hit, .. } => {
+            on_hit.iter().any(spell_effect_contains_held_object_drop)
+        }
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            on_success
+                .iter()
+                .chain(on_failure)
+                .any(spell_effect_contains_held_object_drop)
+                || upcast.iter().any(|step| {
+                    step.additional_effects
+                        .iter()
+                        .any(spell_effect_contains_held_object_drop)
+                })
+        }
+        SpellEffect::Area { effects, .. } => {
+            effects.iter().any(spell_effect_contains_held_object_drop)
+        }
+        SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            spell_effect_contains_held_object_drop(effect)
+        }
+        _ => false,
+    }
+}
+
+fn spell_effect_requires_held_object_target(effect: &SpellEffect) -> bool {
+    match effect {
+        SpellEffect::DropHeldObject { .. }
+        | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
+        | SpellEffect::Knockback {
+            allow_held_object_target: true,
+            ..
+        } => true,
+        SpellEffect::RangedSpellAttack { on_hit, .. } => {
+            on_hit.iter().any(spell_effect_requires_held_object_target)
+        }
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            on_success
+                .iter()
+                .chain(on_failure)
+                .any(spell_effect_requires_held_object_target)
+                || upcast.iter().any(|step| {
+                    step.additional_effects
+                        .iter()
+                        .any(spell_effect_requires_held_object_target)
+                })
+        }
+        SpellEffect::Area { effects, .. } => {
+            effects.iter().any(spell_effect_requires_held_object_target)
+        }
+        SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            spell_effect_requires_held_object_target(effect)
+        }
+        _ => false,
+    }
+}
+
+fn spell_effect_allows_optional_held_object_target(effect: &SpellEffect) -> bool {
+    match effect {
+        SpellEffect::Knockback {
+            allow_held_object_target: true,
+            ..
+        } => true,
+        SpellEffect::RangedSpellAttack { on_hit, .. } => on_hit
+            .iter()
+            .any(spell_effect_allows_optional_held_object_target),
+        SpellEffect::SavingThrow {
+            on_success,
+            on_failure,
+            upcast,
+            ..
+        } => {
+            on_success
+                .iter()
+                .chain(on_failure)
+                .any(spell_effect_allows_optional_held_object_target)
+                || upcast.iter().any(|step| {
+                    step.additional_effects
+                        .iter()
+                        .any(spell_effect_allows_optional_held_object_target)
+                })
+        }
+        SpellEffect::Area { effects, .. } => effects
+            .iter()
+            .any(spell_effect_allows_optional_held_object_target),
+        SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
+            spell_effect_allows_optional_held_object_target(effect)
+        }
+        _ => false,
+    }
+}
+
+fn spell_effect_drop_distance(effect: &SpellEffect) -> Option<(u16, u16)> {
+    match effect {
+        SpellEffect::DropHeldObject {
+            base_distance_feet,
+            distance_feet_per_slot_above_base,
+        } => Some((*base_distance_feet, *distance_feet_per_slot_above_base)),
+        SpellEffect::RangedSpellAttack { on_hit, .. } => {
+            on_hit.iter().find_map(spell_effect_drop_distance)
+        }
+        _ => None,
+    }
+}
+
+fn knockback_spell_effect_preview(
+    base_feet: u16,
+    casting_modifier_multiplier: u8,
+    feet_per_spell_level_above_base: u16,
+) -> String {
+    let base = format!(
+        "Push the duel opponent {base_feet} ft + {casting_modifier_multiplier} ft × spellcasting modifier"
+    );
+    if feet_per_spell_level_above_base == 0 {
+        base
+    } else {
+        format!("{base}; add {feet_per_spell_level_above_base} ft per spell level above base")
+    }
+}
+
+fn area_spell_effect_preview(
+    radius_feet: u16,
+    push_non_center_on_failure_feet: Option<u16>,
+    effects: &[SpellEffect],
+) -> String {
+    format!(
+        "Choose a combatant as the center of a {radius_feet}-ft radius; each modeled creature in the area saves separately against one shared damage roll{}: {}",
+        push_non_center_on_failure_feet.map_or_else(String::new, |feet| format!(
+            "; a failed save pushes non-center creatures {feet} ft away"
+        )),
+        effects
+            .iter()
+            .map(spell_effect_preview)
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+fn dispel_spell_effect_preview(
+    automatic_spell_level: u8,
+    excludes_transfiguration: bool,
+    required_school: Option<&str>,
+    may_guarantee_success: bool,
+) -> String {
+    format!(
+        "End one active spell of level {automatic_spell_level} or lower automatically; higher spells require a spellcasting check{}{}",
+        if let Some(school) = required_school {
+            format!(" (only {school})")
+        } else if excludes_transfiguration {
+            " (Transfiguration excluded)".to_owned()
+        } else {
+            String::new()
+        },
+        if may_guarantee_success {
+            "; a configured character feature may guarantee success".to_owned()
+        } else {
+            String::new()
+        }
+    )
+}
+
+fn saving_throw_spell_effect_preview(
+    ability: &ContentId,
+    on_success: &[SpellEffect],
+    on_failure: &[SpellEffect],
+    half_damage_on_success: bool,
+) -> String {
+    let ability = ability
+        .as_str()
+        .rsplit('.')
+        .next()
+        .unwrap_or(ability.as_str());
+    let success = on_success
+        .iter()
+        .map(|effect| saving_throw_success_effect_preview(effect, half_damage_on_success))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let failure = on_failure
+        .iter()
+        .map(spell_effect_preview)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let success = if success.is_empty() {
+        "no effect".to_owned()
+    } else {
+        success
+    };
+    let failure = if failure.is_empty() {
+        "no effect".to_owned()
+    } else {
+        failure
+    };
+    format!(
+        "Target makes a {ability} save against spell save DC; on failure: {failure}; on success: {success}"
+    )
 }
 
 fn saving_throw_success_effect_preview(effect: &SpellEffect, half_damage: bool) -> String {
@@ -6977,6 +9811,22 @@ fn saving_throw_success_effect_preview(effect: &SpellEffect, half_damage: bool) 
                 damage.strip_prefix("Deal ").unwrap_or(&damage)
             )
         }
+        SpellEffect::ApplyCondition {
+            condition,
+            rounds,
+            ends_on_save,
+            save_timing,
+            damage_at_target_turn_end,
+            target_duration_overrides,
+        } => condition_spell_effect_preview(
+            condition,
+            *rounds,
+            ends_on_save.as_ref(),
+            *save_timing,
+            damage_at_target_turn_end.as_ref(),
+            target_duration_overrides,
+            true,
+        ),
         _ => spell_effect_preview(effect),
     }
 }
@@ -6997,18 +9847,83 @@ fn damage_spell_effect_preview(
     )
 }
 
+fn spell_effect_preview_with_catalog(
+    effect: &SpellEffect,
+    ruleset_catalog: &storyforge_core::RulesetCatalog,
+) -> String {
+    let preview = spell_effect_preview(effect);
+    let SpellEffect::ApplyCondition { condition, .. } = effect else {
+        return preview;
+    };
+    let Some(title) = ruleset_catalog
+        .conditions
+        .iter()
+        .find(|definition| &definition.id == condition)
+        .map(|definition| definition.title.as_str())
+    else {
+        return preview;
+    };
+    preview.replace(condition.as_str(), title)
+}
+
 fn condition_spell_effect_preview(
     condition: &ContentId,
     rounds: u16,
     ends_on_save: Option<&ContentId>,
+    save_timing: storyforge_core::ConditionSaveTiming,
+    damage_at_target_turn_end: Option<&storyforge_core::SpellDelayedDamage>,
+    target_duration_overrides: &[storyforge_core::SpellConditionDurationOverride],
+    half_delayed_damage: bool,
 ) -> String {
+    use std::fmt::Write as _;
+
     let ending = ends_on_save.map_or_else(String::new, |ability| {
         let ability = ability.as_str().rsplit('.').next().unwrap_or(ability.as_str());
-        format!(
-            "; the target can end it with a {ability} save against spell save DC at the end of its turn"
-        )
+        let turn_phase = match save_timing {
+            storyforge_core::ConditionSaveTiming::StartOfTurn => "start",
+            storyforge_core::ConditionSaveTiming::EndOfTurn => "end",
+            storyforge_core::ConditionSaveTiming::SpendAction => "by spending an action",
+        };
+        if save_timing == storyforge_core::ConditionSaveTiming::SpendAction {
+            format!("; the target can end it with a {ability} save against spell save DC {turn_phase}")
+        } else {
+            format!(
+                "; the target can end it with a {ability} save against spell save DC at the {turn_phase} of its turn"
+            )
+        }
     });
-    format!("Apply {condition} for {rounds} rounds{ending}")
+    let delayed_damage = damage_at_target_turn_end.map_or_else(String::new, |damage| {
+        let damage_type = damage
+            .damage_type
+            .as_str()
+            .rsplit('.')
+            .next()
+            .unwrap_or(damage.damage_type.as_str());
+        let amount = dice_expression(&damage.dice);
+        let amount = if half_delayed_damage {
+            format!("half of {amount}")
+        } else {
+            amount
+        };
+        format!("; deal {amount} {damage_type} damage at the end of the target's next turn")
+    });
+    let mut target_durations = String::new();
+    for duration in target_duration_overrides {
+        let target = match duration.target_kind {
+            storyforge_core::DuelCreatureKind::Living => "beings",
+            storyforge_core::DuelCreatureKind::Humanoid => "humanoids",
+            storyforge_core::DuelCreatureKind::Beast => "beasts",
+            storyforge_core::DuelCreatureKind::Undead => "undead targets",
+            storyforge_core::DuelCreatureKind::Construct => "constructs",
+        };
+        write!(
+            target_durations,
+            "; against {target}: {} rounds",
+            duration.rounds
+        )
+        .expect("writing to a String cannot fail");
+    }
+    format!("Apply {condition} for {rounds} rounds{ending}{delayed_damage}{target_durations}")
 }
 
 fn casting_ability_healing_preview(
@@ -7086,11 +10001,11 @@ mod tests {
     use storyforge_core::{
         CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, CharacterResource,
         CharacterSpellcasting, ClassLevel, CombatState, CombatTarget, ContentId,
-        CreationCategoryDefinition, DiceGroup, DiceRollRequest, DuelSetup, Equipment,
-        EquipmentSlot, GameCommand, GameEngine, GameEvent, GameState, Inventory,
+        CreationCategoryDefinition, CreationStage, DiceGroup, DiceRollRequest, DuelSetup,
+        Equipment, EquipmentSlot, GameCommand, GameEngine, GameEvent, GameState, Inventory,
         InventoryItemRules, InventoryRules, ItemDefinition, ItemKind, ItemQuality,
         LevelUpChoiceGrant, LevelUpSelection, MagicEvent, Money, PriceModifiers, RollMode, Shop,
-        SpellEffect, SpellPreparation, SpellUpcastStep, WorldState,
+        SpellEffect, SpellPreparation, SpellUpcastStep, WorldState, apply_option, derive_character,
     };
 
     use super::{
@@ -7120,7 +10035,143 @@ mod tests {
     }
 
     #[test]
+    fn pending_reaction_spellbook_only_lists_available_reactions() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&pack).expect("demo campaign should load");
+        let protego = ContentId::new("ww.spell.protego").expect("valid spell ID");
+        let mut state =
+            GameState::new(ContentId::new("academy.scene.arrival").expect("valid scene ID"));
+        state.character = Some(CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            "test-fingerprint".to_owned(),
+        ));
+        let mut combat = CombatState::from_setup(DuelSetup {
+            encounter_id: ContentId::new("test.encounter.reaction").expect("valid encounter ID"),
+            enemy_name: "Training Shade".to_owned(),
+            enemy_hp: 20,
+            enemy_ac: 12,
+            enemy_attack_bonus: 2,
+            enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
+            enemy_damage: DiceRollRequest {
+                label: "shade damage".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            opponent: None,
+            escape_dc: 12,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            item_heal: 4,
+        });
+        combat.pending_enemy_attack = Some(storyforge_core::PendingEnemyAttack {
+            roll: storyforge_core::DiceRoll {
+                request: DiceRollRequest {
+                    label: "shade attack".to_owned(),
+                    dice: vec![DiceGroup {
+                        count: 1,
+                        sides: 20,
+                    }],
+                    modifier: 2,
+                    mode: RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![storyforge_core::RolledDie {
+                    sides: 20,
+                    value: 12,
+                    kept: true,
+                }],
+                total: 14,
+            },
+            target_ac: 12,
+            available_spells: vec![protego.clone()],
+        });
+        state.combat = Some(combat);
+        let engine = campaign_engine(state, &campaign).expect("campaign engine should build");
+        let mut app = App {
+            engine,
+            campaign: Some(campaign),
+            screen: Screen::Story,
+            ..App::default()
+        };
+
+        app.update(crate::action::UiAction::OpenSpellbook);
+
+        let entries = app.spellbook_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, protego);
+        assert_eq!(app.screen, Screen::Spellbook);
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks the ordered W&W patch compatibility chain"
+    )]
+    #[test]
     fn standalone_wands_wizards_spell_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.129",
+            "1.4-storyforge.130",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.129",
+            "1.4-storyforge.130",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.131",
+            "1.4-storyforge.132",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.131",
+            "1.4-storyforge.132",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.103",
+            "1.4-storyforge.104",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.104",
+            "1.4-storyforge.105",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.103",
+            "1.4-storyforge.105",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.102",
+            "1.4-storyforge.104",
+        ));
         assert!(super::is_compatible_wands_wizards_patch(
             "custom-campaign",
             "storyforge.wands-wizards",
@@ -7175,6 +10226,162 @@ mod tests {
             "1.4-storyforge.38",
             "1.4-storyforge.39",
         ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.39",
+            "1.4-storyforge.40",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.40",
+            "1.4-storyforge.41",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.42",
+            "1.4-storyforge.43",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.43",
+            "1.4-storyforge.44",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.44",
+            "1.4-storyforge.45",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.45",
+            "1.4-storyforge.46",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.46",
+            "1.4-storyforge.47",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.47",
+            "1.4-storyforge.48",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.48",
+            "1.4-storyforge.49",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.49",
+            "1.4-storyforge.50",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.50",
+            "1.4-storyforge.51",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.51",
+            "1.4-storyforge.52",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.52",
+            "1.4-storyforge.53",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.53",
+            "1.4-storyforge.54",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.54",
+            "1.4-storyforge.55",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.55",
+            "1.4-storyforge.56",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.56",
+            "1.4-storyforge.57",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.57",
+            "1.4-storyforge.58",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.58",
+            "1.4-storyforge.59",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.59",
+            "1.4-storyforge.60",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.60",
+            "1.4-storyforge.61",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.61",
+            "1.4-storyforge.62",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.63",
+            "1.4-storyforge.64",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.64",
+            "1.4-storyforge.65",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.65",
+            "1.4-storyforge.66",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.66",
+            "1.4-storyforge.67",
+        ));
         assert!(!super::is_compatible_wands_wizards_patch(
             "custom-campaign",
             "storyforge.wands-wizards",
@@ -7198,6 +10405,12 @@ mod tests {
             "some-other-ruleset",
             "1.4-storyforge.25",
             "1.4-storyforge.26",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.81",
+            "1.4-storyforge.82",
         ));
     }
 
@@ -7230,6 +10443,47 @@ mod tests {
             options
                 .iter()
                 .all(|option| option.id.as_str().starts_with("ww.wand."))
+        );
+    }
+
+    #[test]
+    fn selected_veela_skill_remains_available_when_revisiting_its_creation_step() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/academy-demo");
+        let mut app = App::load_pack(&pack).expect("demo campaign should load");
+        app.creation.stage = CreationStage::Configured;
+        app.creation.configured_step = app
+            .campaign
+            .as_ref()
+            .expect("demo campaign should be loaded")
+            .ruleset
+            .catalog
+            .creation_steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.veela-charm-skill")
+            .expect("Veela skill step should exist");
+        app.creation.draft.selections.insert(
+            ContentId::new("ww.category.feat").expect("valid category ID"),
+            vec![ContentId::new("ww.feat.veela-charm").expect("valid feat ID")],
+        );
+        let skill_id =
+            ContentId::new("ww.veela-charm-skill.intimidation").expect("valid skill choice ID");
+        app.creation.draft.selections.insert(
+            ContentId::new("ww.category.veela-charm-skill").expect("valid category ID"),
+            vec![skill_id.clone()],
+        );
+        app.creation.draft.selections.insert(
+            ContentId::new("ww.category.skills").expect("valid category ID"),
+            vec![ContentId::new("ww.training.deception").expect("valid skill choice ID")],
+        );
+
+        let options = app.creation_options();
+
+        assert!(options.iter().any(|option| option.id == skill_id));
+        assert!(
+            !options
+                .iter()
+                .any(|option| { option.id.as_str() == "ww.veela-charm-skill.deception" })
         );
     }
 
@@ -7396,14 +10650,18 @@ mod tests {
             .expect("the campaign should define a leveled spell")
             .id
             .clone();
-        campaign
+        let spell_definition = campaign
             .ruleset
             .catalog
             .spells
             .iter_mut()
             .find(|spell| spell.id == spell_id)
-            .expect("selected spell should exist")
-            .effects = vec![effect];
+            .expect("selected spell should exist");
+        if matches!(&effect, SpellEffect::PriorIncantato) {
+            spell_definition.level = 0;
+            spell_definition.casting.targets = storyforge_core::SpellTargets::SelfOnly;
+        }
+        spell_definition.effects = vec![effect];
         let mut character = CharacterAggregate::new(
             campaign.ruleset.manifest.id.clone(),
             campaign.ruleset.fingerprint.clone(),
@@ -7440,6 +10698,110 @@ mod tests {
         app.campaign = Some(campaign);
         app.screen = Screen::Story;
         (app, spell_id, save_dir)
+    }
+
+    fn spellbook_expelliarmus_fixture() -> (App, ContentId, Vec<ContentId>, PathBuf) {
+        let effect = SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::DropHeldObject {
+                base_distance_feet: 10,
+                distance_feet_per_slot_above_base: 10,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        };
+        let (mut app, spell_id, save_dir) =
+            spellbook_fixture(SpellPreparation::KnownSpells, true, effect);
+        let mut campaign = app.campaign.take().expect("campaign should be loaded");
+        let spell = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .expect("fixture spell should exist");
+        spell.title = "Expelliarmus".to_owned();
+        spell.level = 2;
+        spell.casting.targets = storyforge_core::SpellTargets::OpponentWithin { feet: 60 };
+
+        let held_objects = vec![
+            storyforge_core::HeldDuelObject {
+                id: ContentId::new("test.object.opponent-wand").unwrap(),
+                title: "Opponent's wand".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+            storyforge_core::HeldDuelObject {
+                id: ContentId::new("test.object.opponent-book").unwrap(),
+                title: "Spellbook".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+        ];
+        let object_ids = held_objects
+            .iter()
+            .map(|object| object.id.clone())
+            .collect();
+        let mut state = app.engine.state().clone();
+        let character = state
+            .character
+            .as_mut()
+            .expect("spellbook fixture should have a character");
+        for level in [2, 3] {
+            character.spellcasting.slots.insert(
+                level,
+                storyforge_core::CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+        }
+        state.combat = Some(storyforge_core::CombatState::from_setup(
+            storyforge_core::DuelSetup {
+                encounter_id: ContentId::new("test.encounter.expelliarmus-ui").unwrap(),
+                enemy_name: "Training Dummy".to_owned(),
+                enemy_hp: 20,
+                enemy_ac: 12,
+                enemy_attack_bonus: -20,
+                enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+                enemy_damage_resistances: Vec::new(),
+                enemy_damage_immunities: Vec::new(),
+                enemy_damage_vulnerabilities: Vec::new(),
+                enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+                enemy_damage: storyforge_core::DiceRollRequest {
+                    label: "Training Dummy damage".to_owned(),
+                    dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+                    modifier: 0,
+                    mode: storyforge_core::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                enemy_basic_attack_damage_type: None,
+                opponent: Some(storyforge_core::DuelOpponent {
+                    kind: storyforge_core::DuelCreatureKind::Living,
+                    distance_feet: 30,
+                    visible: true,
+                    hostile: true,
+                    attracted_to_character: false,
+                    magical_resistance: false,
+                    size: Some(storyforge_core::CreatureSize::Medium),
+                    on_ground: Some(true),
+                    wearing_shoes: None,
+                }),
+                enemy_held_objects: held_objects,
+                movement: None,
+                enemy_spell_action: None,
+                escape_dc: 13,
+                victory_target: None,
+                escape_target: None,
+                defeat_target: None,
+                item_name: "Ember tonic".to_owned(),
+                item_heal: 0,
+            },
+        ));
+        app.engine = campaign_engine(state, &campaign).expect("fixture campaign should build");
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        (app, spell_id, object_ids, save_dir)
     }
 
     fn level_up_fixture(level: u8) -> (App, PathBuf) {
@@ -7544,6 +10906,292 @@ mod tests {
         app.campaign = Some(campaign);
         app.screen = Screen::Story;
         (app, save_dir)
+    }
+
+    fn assert_spell_deflection_redirected_and_spent(app: &App) {
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatHostileSpellDeflected(deflection)
+                if deflection.redirect_target == Some(CombatTarget::Enemy)
+        )));
+        assert!(app
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_none() && combat.enemy_hp < 100));
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources
+                [&ContentId::new("ww.resource.sorcery_points").unwrap()]
+                .current,
+            0
+        );
+    }
+
+    fn assert_hostile_spell_prompt_at_80x24(app: &App, expected_lines: &[&str]) {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let rendered = (0..buffer.area.height)
+            .map(|row| {
+                (0..buffer.area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        for expected in expected_lines {
+            assert!(
+                rendered.contains(expected),
+                "missing {expected:?}: {rendered}"
+            );
+        }
+    }
+
+    fn assert_hostile_spell_decline_scrolls_into_view(app: &mut App) {
+        let choice_count = app.combat_action_choice_count();
+        app.engine
+            .dispatch(GameCommand::SelectNextChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 2);
+        assert_hostile_spell_prompt_at_80x24(app, &["Cast Langlock at level 3"]);
+        app.engine
+            .dispatch(GameCommand::SelectNextChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 3);
+        assert_hostile_spell_prompt_at_80x24(app, &["Allow the spell to resolve"]);
+        app.engine
+            .dispatch(GameCommand::SelectPreviousChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 2);
+    }
+
+    fn select_spell_deflection_redirect(app: &mut App) {
+        app.engine.dispatch(GameCommand::SelectPreviousChoice {
+            choice_count: app.combat_action_choice_count(),
+        });
+        assert_eq!(app.engine.state().selected_choice, 1);
+    }
+
+    fn assert_hostile_spell_reaction_choices_at_80x24(app: &App) {
+        assert_hostile_spell_prompt_at_80x24(
+            app,
+            &[
+                "REACTION:",
+                "Spell Deflection costs 2 Sorcery Points.",
+                "Deflect without redirection",
+                "Redirect to Test Opponent",
+            ],
+        );
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the integration test verifies hostile spell redirection through save and resume"
+    )]
+    #[test]
+    fn story_actions_can_redirect_a_pending_hostile_spell_and_persist_the_reaction() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let mut campaign = app.campaign.take().expect("campaign should be loaded");
+        let mut state = app.engine.state().clone();
+        let spell_id = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter()
+            .find(|spell| spell.level == 1)
+            .expect("the ruleset should define a first-level spell")
+            .id
+            .clone();
+        let spell = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .expect("the selected spell should exist");
+        spell.effects = vec![SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 1, sides: 4 }],
+            damage_type: ContentId::new("core.damage.force").unwrap(),
+            double_damage_to_magic_resistance: false,
+        }];
+        let character = state.character.as_mut().unwrap();
+        character.spellcasting.casting_ability =
+            Some(ContentId::new("core.ability.intelligence").unwrap());
+        character
+            .features
+            .insert(ContentId::new("ww.feature.willpower.spell-deflection").unwrap());
+        character.spellcasting.known_spells.push(spell_id.clone());
+        let langlock = ContentId::new("ww.spell.langlock").unwrap();
+        character.spellcasting.known_spells.push(langlock.clone());
+        character
+            .spellcasting
+            .prepared_spells
+            .push(langlock.clone());
+        character.spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.resources.insert(
+            ContentId::new("ww.resource.sorcery_points").unwrap(),
+            CharacterResource {
+                current: 2,
+                maximum: 2,
+            },
+        );
+        let action = storyforge_core::DuelHostileSpellAction {
+            spell: spell_id,
+            cast_level: 1,
+            caster_level: 3,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        let setup = storyforge_core::DuelSetup {
+            encounter_id: ContentId::new("test.encounter.spell-deflection").unwrap(),
+            enemy_name: "Test Opponent".to_owned(),
+            enemy_hp: 100,
+            enemy_ac: 12,
+            enemy_attack_bonus: -20,
+            enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage: storyforge_core::DiceRollRequest {
+                label: "opponent damage".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                modifier: 0,
+                mode: storyforge_core::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            opponent: Some(storyforge_core::DuelOpponent {
+                visible: true,
+
+                hostile: true,
+
+                attracted_to_character: false,
+                kind: storyforge_core::DuelCreatureKind::Living,
+                distance_feet: 10,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            }),
+            movement: None,
+            enemy_spell_action: Some(Box::new(action.clone())),
+            escape_dc: 30,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            item_heal: 4,
+        };
+        let mut combat = storyforge_core::CombatState::from_setup(setup);
+        combat.pending_enemy_spell = Some(Box::new(storyforge_core::PendingEnemySpell {
+            action,
+            casting_save: None,
+        }));
+        state.combat = Some(combat);
+        state.selected_choice = 1;
+        let langlock_reaction_state = state.clone();
+        campaign.root = save_dir.clone();
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should load");
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+        assert!(
+            app.pending_hostile_spell_options().is_some(),
+            "the level-three Willpower character should have deflection choices"
+        );
+        assert!(
+            app.pending_hostile_spell_interruption_options().is_some(),
+            "Langlock eligibility failed; known spells: {:?}, spell: {:?}, profile: {:?}",
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .known_spells,
+            app.campaign
+                .as_ref()
+                .unwrap()
+                .ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.langlock"),
+            app.engine.state().character.as_ref().unwrap().classes
+        );
+        assert_hostile_spell_reaction_choices_at_80x24(&app);
+        assert_hostile_spell_decline_scrolls_into_view(&mut app);
+
+        select_spell_deflection_redirect(&mut app);
+        app.confirm_story_choice();
+        assert_spell_deflection_redirected_and_spent(&app);
+
+        app.engine = campaign_engine(
+            langlock_reaction_state,
+            app.campaign
+                .as_ref()
+                .expect("campaign should remain loaded"),
+        )
+        .expect("Langlock reaction engine should build");
+        app.engine
+            .dispatch(GameCommand::SelectNextChoice { choice_count: 4 });
+        assert_eq!(app.engine.state().selected_choice, 2);
+        app.confirm_hostile_spell_reaction();
+        assert!(
+            app.engine.state().event_log.iter().any(|event| matches!(
+                event,
+                GameEvent::TargetedSpellCast(cast)
+                    if cast.magic_events.iter().any(|event| matches!(
+                        event,
+                        MagicEvent::SpellCastResolved { resolution }
+                            if resolution.spell == langlock
+                    ))
+            )),
+            "Langlock did not dispatch: {:?}",
+            app.creation_message
+        );
+        assert!(
+            !app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_)))
+        );
+        assert!(app.engine.state().combat.as_ref().is_some_and(|combat| {
+            combat.pending_enemy_spell.is_none()
+                && combat.enemy_hp == 100
+                && combat.conditions.iter().any(|condition| {
+                    condition.condition == ContentId::new("ww.condition.langlock").unwrap()
+                        && condition.rounds_remaining == 1
+                })
+        }));
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&3]
+                .current,
+            0
+        );
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removable");
     }
 
     #[test]
@@ -7961,6 +11609,7 @@ mod tests {
             .push(LevelUpChoiceGrant {
                 category: category_id.clone(),
                 prerequisites: Vec::new(),
+                required_when: None,
                 minimum: 1,
                 maximum: 1,
                 spell_level: None,
@@ -8035,6 +11684,126 @@ mod tests {
         fs::remove_dir_all(save_dir).expect("temporary save directory should be removable");
     }
 
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the level-up test covers gated choices, candidate filtering, and derived skill values"
+    )]
+    fn survivalist_level_up_requires_and_applies_its_skill_choices() {
+        let (mut app, save_dir) =
+            level_up_fixture_for_class(9, "ww.casting.willpower", Some("ww.school.magizoology"));
+        let campaign = app.campaign.take().unwrap();
+        let profile = campaign
+            .ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id == ContentId::new("ww.casting.willpower").unwrap())
+            .unwrap();
+        let metamagic_category = profile.metamagic_category.as_ref().unwrap().clone();
+        let metamagic = campaign
+            .ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id == metamagic_category)
+            .unwrap()
+            .options
+            .iter()
+            .take(usize::from(
+                profile.progression_at(9).unwrap().metamagic_options,
+            ))
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .selections
+            .insert(metamagic_category, metamagic);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        let school_category = ContentId::new("ww.category.school_feature_level_10").unwrap();
+        let proficiency_category =
+            ContentId::new("ww.category.survivalist_skill_proficiency").unwrap();
+        let expertise_category = ContentId::new("ww.category.survivalist_skill_expertise").unwrap();
+        let survivalist = ContentId::new("ww.school_feature.magizoology.survivalist").unwrap();
+        let herbology_proficiency = ContentId::new("ww.survivalist.proficiency.herbology").unwrap();
+        let herbology_expertise = ContentId::new("ww.survivalist.expertise.herbology").unwrap();
+
+        app.open_level_up();
+        assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
+        assert_eq!(app.level_up_feature_choice_minimum(1), 0);
+        app.level_up
+            .as_mut()
+            .unwrap()
+            .selection
+            .new_feature_choices
+            .insert(school_category, vec![survivalist.clone()]);
+        assert_eq!(app.level_up_feature_choice_minimum(1), 1);
+
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::FeatureChoices(1);
+        let proficiency_candidates = app.level_up_feature_choice_candidates();
+        assert_eq!(proficiency_candidates.len(), 2);
+        assert!(
+            proficiency_candidates
+                .iter()
+                .any(|option| option.id == herbology_proficiency)
+        );
+        app.level_up
+            .as_mut()
+            .unwrap()
+            .selection
+            .new_feature_choices
+            .insert(
+                proficiency_category.clone(),
+                vec![herbology_proficiency.clone()],
+            );
+        assert_eq!(app.level_up_feature_choice_minimum(2), 1);
+
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::FeatureChoices(2);
+        let expertise_candidates = app.level_up_feature_choice_candidates();
+        assert_eq!(expertise_candidates.len(), 1);
+        assert_eq!(expertise_candidates[0].id, herbology_expertise);
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut character = app.engine.state().character.clone().unwrap();
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.intelligence").unwrap(), 12);
+        for (category, option_id) in [
+            (
+                ContentId::new("ww.category.school_feature_level_10").unwrap(),
+                survivalist,
+            ),
+            (proficiency_category, herbology_proficiency),
+            (expertise_category, herbology_expertise),
+        ] {
+            let option = campaign
+                .ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id == option_id && option.category == category)
+                .expect("the selected Survivalist option should exist");
+            apply_option(&mut character, option, &campaign.ruleset.catalog)
+                .expect("the sequential Survivalist choice should apply");
+        }
+        let derived = derive_character(&character, &campaign.ruleset.catalog)
+            .expect("Survivalist skill modifiers should derive");
+        assert_eq!(
+            derived.skill_modifiers[&ContentId::new("ww.skill.herbology").unwrap()],
+            9
+        );
+        assert_eq!(
+            derived.skill_modifiers[&ContentId::new("ww.skill.survival").unwrap()],
+            0
+        );
+
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removable");
+    }
+
     fn shop_screen_fixture() -> (App, ContentId, ContentId, PathBuf) {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let pack = manifest_dir.join("../../campaigns/academy-demo");
@@ -8067,6 +11836,7 @@ mod tests {
                     attunement_requirements: Vec::new(),
                     incompatible_equipment_tags: std::collections::BTreeSet::new(),
                 }),
+                weapon_profile: None,
             });
             campaign.shops = ShopCatalog {
                 shops: vec![
@@ -8400,7 +12170,9 @@ mod tests {
     }
 
     #[test]
-    fn spellbook_preparation_uses_root_rules_and_persists_the_selection() {
+    fn prepared_spell_draft_cancels_cleanly_and_commits_with_one_long_rest() {
+        use crate::action::UiAction;
+
         let (mut app, spell_id, save_dir) = spellbook_fixture(
             SpellPreparation::Prepared { capacity: 1 },
             true,
@@ -8409,8 +12181,53 @@ mod tests {
                 amount: 1,
             },
         );
-        app.update(crate::action::UiAction::OpenSpellbook);
-        app.update(crate::action::UiAction::Confirm);
+        app.update(UiAction::OpenSpellbook);
+        app.update(UiAction::Confirm);
+        assert!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .prepared_spells
+                .is_empty()
+        );
+        app.update(UiAction::Rest);
+        assert_eq!(app.screen, Screen::LongRest);
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.long_rest.as_ref().unwrap().spells,
+            vec![spell_id.clone()]
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .world
+                .as_ref()
+                .unwrap()
+                .clock
+                .total_minutes,
+            0
+        );
+        app.update(UiAction::Back);
+        assert_eq!(app.screen, Screen::Spellbook);
+        assert!(app.long_rest.is_none());
+        assert!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .prepared_spells
+                .is_empty()
+        );
+
+        app.update(UiAction::Rest);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Rest);
+        assert_eq!(app.screen, Screen::Spellbook);
 
         assert_eq!(
             app.engine
@@ -8420,11 +12237,72 @@ mod tests {
                 .unwrap()
                 .spellcasting
                 .prepared_spells,
+            vec![spell_id.clone()]
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.schema_version, SAVE_SCHEMA_VERSION);
+        assert_eq!(
+            saved
+                .payload
+                .game
+                .world
+                .as_ref()
+                .unwrap()
+                .clock
+                .total_minutes,
+            480
+        );
+        assert_eq!(
+            saved
+                .payload
+                .game
+                .character
+                .unwrap()
+                .spellcasting
+                .prepared_spells,
             vec![spell_id]
         );
-        let save_path = save_dir.join(".storyforge-save.ron");
-        assert!(save_path.exists(), "prepared spells should be saved");
         fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
+    }
+
+    #[test]
+    fn academy_spellbook_targets_protego_at_the_caster_only() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().expect("campaign should be loaded");
+        let protego = ContentId::new("ww.spell.protego").expect("valid spell ID");
+        let mut state = app.engine.state().clone();
+        let spellcasting = &mut state
+            .character
+            .as_mut()
+            .expect("character should be installed")
+            .spellcasting;
+        spellcasting.known_spells.push(protego.clone());
+        spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == protego)
+            .expect("Protego should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Player);
+        assert!(!app.spellbook_can_cycle_cast_target());
+        fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
     }
 
     #[test]
@@ -8484,6 +12362,109 @@ mod tests {
     }
 
     #[test]
+    fn expelliarmus_spellbook_cycles_held_object_direction_and_previews_distance() {
+        let (mut app, spell_id, object_ids, save_dir) = spellbook_expelliarmus_fixture();
+        app.update(crate::action::UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == spell_id)
+            .expect("Expelliarmus should appear in the spellbook");
+        app.update(crate::action::UiAction::CastSpell);
+
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_held_object, None);
+        app.update(crate::action::UiAction::CycleConditionCureNext);
+        app.update(crate::action::UiAction::CycleConditionCureNext);
+        assert_eq!(
+            app.spellbook_cast_held_object.as_ref(),
+            Some(&object_ids[1])
+        );
+
+        app.cycle_spellbook_cast_slot(1);
+        assert_eq!(app.spellbook_cast_slot, Some(3));
+        app.update(crate::action::UiAction::CycleSelectionMode);
+        assert_eq!(
+            app.spellbook_cast_drop_direction,
+            Some(storyforge_core::DuelObjectDirection::North)
+        );
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .is_some_and(|summary| summary.contains("Drop: Spellbook; North"))
+        );
+        assert!(
+            app.spellbook_cast_preview_text()
+                .is_some_and(|preview| preview.contains("Drop distance at this slot: 20 feet."))
+        );
+
+        fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
+    }
+
+    #[test]
+    fn capto_spellbook_selects_and_targets_the_chosen_opponent_object() {
+        let (mut app, spell_id, object_ids, save_dir) = spellbook_expelliarmus_fixture();
+        let mut campaign = app.campaign.take().expect("campaign should be loaded");
+        let spell = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .expect("fixture spell should exist");
+        spell.title = "Capto".to_owned();
+        spell.level = 0;
+        spell.casting.targets = storyforge_core::SpellTargets::OpponentWithin { feet: 5 };
+        spell.effects = vec![SpellEffect::ProtectHeldObjectAgainstDisarm { rounds: 100 }];
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(30));
+        state
+            .combat
+            .as_mut()
+            .and_then(|combat| combat.setup.opponent.as_mut())
+            .expect("duel opponent should be configured")
+            .distance_feet = 5;
+        app.engine = campaign_engine(state, &campaign).expect("Capto fixture should build");
+        app.campaign = Some(campaign);
+
+        app.update(crate::action::UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == spell_id)
+            .expect("Capto should appear in the spellbook");
+        app.update(crate::action::UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_held_object, None);
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .is_some_and(|summary| summary.contains("Choose a held object"))
+        );
+
+        app.update(crate::action::UiAction::CycleConditionCureNext);
+        app.update(crate::action::UiAction::CycleConditionCureNext);
+        assert_eq!(
+            app.spellbook_cast_held_object.as_ref(),
+            Some(&object_ids[1])
+        );
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .is_some_and(|summary| summary.contains("Protect: Spellbook")
+                    && summary.contains("Advantage against nonmagical Disarm"))
+        );
+        let resolution = app
+            .spellbook_cast_preview()
+            .expect("Capto preview should resolve");
+        assert!(matches!(
+            app.spellbook_cast_command(spell_id, &resolution),
+            GameCommand::CastSpellAtTargetWithAdjustments {
+                held_object_target: Some(object_id),
+                ..
+            } if object_id == object_ids[1]
+        ));
+        fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
+    }
+
+    #[test]
     fn conjunctivia_spell_preview_explains_vulnerability_and_ending_save() {
         let effect = SpellEffect::RangedSpellAttack {
             on_hit: vec![
@@ -8496,6 +12477,9 @@ mod tests {
                     condition: ContentId::new("ww.condition.conjunctivia").unwrap(),
                     rounds: 10,
                     ends_on_save: Some(ContentId::new("core.ability.constitution").unwrap()),
+                    save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                    damage_at_target_turn_end: None,
+                    target_duration_overrides: Vec::new(),
                 },
             ],
             on_hit_cantrip_scaling: Vec::new(),
@@ -8509,6 +12493,79 @@ mod tests {
         assert!(preview.contains("double this damage against opponents with magical resistance"));
         assert!(preview.contains("ww.condition.conjunctivia for 10 rounds"));
         assert!(preview.contains("constitution save against spell save DC at the end of its turn"));
+    }
+
+    #[test]
+    fn immobulus_spell_preview_explains_scope_pool_and_upcasting() {
+        let effect = SpellEffect::HitPointBudgetAreaCondition {
+            radius_feet: 15,
+            include_caster: false,
+            dice: vec![storyforge_core::DiceGroup {
+                count: 7,
+                sides: 10,
+            }],
+            dice_per_slot_above_base: Some(storyforge_core::DiceGroup {
+                count: 2,
+                sides: 10,
+            }),
+            condition: ContentId::new("ww.condition.immobulus").unwrap(),
+            rounds: 1,
+            rounds_per_two_slots_above_base: 1,
+        };
+
+        let preview = super::spell_effect_preview(&effect);
+
+        assert!(preview.contains("7d10 + 2d10 per slot above base"));
+        assert!(preview.contains("15-ft area in front of the caster, nearest first"));
+        assert!(preview.contains("+1 per two slot levels above base"));
+        assert!(preview.contains("Extra creatures and objects are not modeled"));
+    }
+
+    #[test]
+    fn dispel_spell_preview_shows_required_school() {
+        let effect = SpellEffect::DispelSpell {
+            automatic_spell_level: 2,
+            excludes_transfiguration: false,
+            required_school: Some("Transfiguration".to_owned()),
+            automatic_success_feature: None,
+        };
+
+        let preview = super::spell_effect_preview(&effect);
+
+        assert!(preview.contains("only Transfiguration"));
+    }
+
+    #[test]
+    fn condition_spell_preview_uses_configured_start_of_turn_save_timing() {
+        let effect = SpellEffect::ApplyCondition {
+            condition: ContentId::new("ww.condition.digitus-wibbly").unwrap(),
+            rounds: 10,
+            ends_on_save: Some(ContentId::new("core.ability.dexterity").unwrap()),
+            save_timing: storyforge_core::ConditionSaveTiming::StartOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        };
+
+        let preview = super::spell_effect_preview(&effect);
+
+        assert!(preview.contains("ww.condition.digitus-wibbly for 10 rounds"));
+        assert!(preview.contains("dexterity save against spell save DC at the start of its turn"));
+    }
+
+    #[test]
+    fn condition_spell_preview_explains_action_cost_for_ending_save() {
+        let effect = SpellEffect::ApplyCondition {
+            condition: ContentId::new("ww.condition.tarantallegra").unwrap(),
+            rounds: 10,
+            ends_on_save: Some(ContentId::new("core.ability.wisdom").unwrap()),
+            save_timing: storyforge_core::ConditionSaveTiming::SpendAction,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        };
+
+        let preview = super::spell_effect_preview(&effect);
+
+        assert!(preview.contains("wisdom save against spell save DC by spending an action"));
     }
 
     #[test]
@@ -8538,6 +12595,50 @@ mod tests {
     }
 
     #[test]
+    fn delayed_damage_preview_tracks_the_save_outcome() {
+        let damage = SpellEffect::Damage {
+            dice: vec![storyforge_core::DiceGroup {
+                count: 10,
+                sides: 6,
+            }],
+            damage_type: ContentId::new("ww.damage.slashing").unwrap(),
+            double_damage_to_magic_resistance: false,
+        };
+        let wound = SpellEffect::ApplyCondition {
+            condition: ContentId::new("ww.condition.sectumsempra").unwrap(),
+            rounds: 1,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: Some(storyforge_core::SpellDelayedDamage {
+                dice: vec![storyforge_core::DiceGroup { count: 5, sides: 6 }],
+                damage_type: ContentId::new("ww.damage.slashing").unwrap(),
+            }),
+            target_duration_overrides: Vec::new(),
+        };
+        let effect = SpellEffect::SavingThrow {
+            ability: ContentId::new("core.ability.constitution").unwrap(),
+            on_success: vec![damage.clone(), wound.clone()],
+            on_failure: vec![damage, wound],
+            half_damage_on_success: true,
+            upcast: Vec::new(),
+        };
+
+        let preview = super::spell_effect_preview(&effect);
+
+        assert!(preview.contains("on failure: Deal 10d6 ww.damage.slashing damage"));
+        assert!(preview.contains("deal 5d6 slashing damage at the end of the target's next turn"));
+        assert!(preview.contains("on success: Half of 10d6 ww.damage.slashing damage"));
+        assert!(
+            preview
+                .contains("deal half of 5d6 slashing damage at the end of the target's next turn")
+        );
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test covers spellbook upcasting, per-arrow damage, save, and resume"
+    )]
+    #[test]
     fn academy_spellbook_casts_upcast_sagittario_with_separate_arrows_and_resumes() {
         use crate::action::UiAction;
 
@@ -8556,12 +12657,19 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 150,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
-        state.player_character = Some(crate::headless_character(3));
+        state.player_character = Some(crate::headless_character(1));
         state
             .player_character
             .as_mut()
@@ -8823,6 +12931,280 @@ mod tests {
         fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test covers staged cost, unchanged upcast effects, confirmation, and save reload"
+    )]
+    #[test]
+    fn spellbook_stages_resistant_spell_without_upcasting_effects_and_saves_the_cast() {
+        let (mut app, spell_id, save_dir) = spellbook_fixture(
+            SpellPreparation::KnownSpells,
+            true,
+            SpellEffect::RestoreResource {
+                resource: ContentId::new("test.resource.focus").unwrap(),
+                amount: 1,
+            },
+        );
+        let sorcery_points = ContentId::new("ww.resource.sorcery_points").unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 3;
+        character.spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.resources.insert(
+            sorcery_points.clone(),
+            CharacterResource {
+                current: 3,
+                maximum: 3,
+            },
+        );
+        let mut campaign = app.campaign.take().unwrap();
+        campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .unwrap()
+            .upcast
+            .push(SpellUpcastStep {
+                slot_level: 2,
+                additional_effects: vec![SpellEffect::RestoreResource {
+                    resource: ContentId::new("test.resource.focus").unwrap(),
+                    amount: 1,
+                }],
+            });
+        app.engine =
+            campaign_engine(state, &campaign).expect("Resistant Spell test engine should build");
+        app.campaign = Some(campaign);
+        app.update(crate::action::UiAction::OpenSpellbook);
+        app.update(crate::action::UiAction::CastSpell);
+
+        assert!(app.spellbook_cast_resistant_spell_available());
+        app.update(crate::action::UiAction::Rest);
+
+        assert_eq!(app.spellbook_cast_resistant_spell_level_increase, 1);
+        assert!(
+            app.spellbook_cast_resistant_spell_summary()
+                .as_deref()
+                .is_some_and(
+                    |summary| summary.contains("+1 defensive spell level (1 Sorcery Point)")
+                )
+        );
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&sorcery_points].current,
+            3
+        );
+        assert_eq!(app.spellbook_cast_sorcery_point_cost(), Some(1));
+
+        app.update(crate::action::UiAction::Confirm);
+
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(character.resources[&sorcery_points].current, 2);
+        assert_eq!(
+            character.resources[&ContentId::new("test.resource.focus").unwrap()].current,
+            1,
+            "Resistant Spell must not apply slot-2 upcast effects to a slot-1 cast"
+        );
+        let resolution = app
+            .engine
+            .state()
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => cast.magic_events.iter().find_map(|event| {
+                    if let MagicEvent::SpellCastResolved { resolution } = event {
+                        Some(resolution)
+                    } else {
+                        None
+                    }
+                }),
+                _ => None,
+            })
+            .expect("cast should record its Resistant Spell resolution");
+        assert_eq!(resolution.effective_spell_level(), 1);
+        assert_eq!(resolution.resistant_spell_level(), 2);
+        assert_eq!(resolution.resistant_spell_level_increase, 1);
+        assert_eq!(resolution.sorcery_points_spent, 1);
+
+        let loaded = super::load_save(app.campaign.as_ref().unwrap())
+            .expect("the confirmed cast should remain readable from the save");
+        assert!(!loaded.needs_rewrite);
+        let saved = loaded.envelope.unwrap();
+        assert!(saved.payload.game.event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::TargetedSpellCast(cast)
+                if cast.magic_events.iter().any(|magic_event| matches!(
+                    magic_event,
+                    MagicEvent::SpellCastResolved { resolution }
+                        if resolution.resistant_spell_level_increase == 1
+                ))
+        )));
+        fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks defensive condition metadata, deterministic replay, and save reload"
+    )]
+    #[test]
+    fn spellbook_resistant_spell_records_its_defensive_level_on_conditions() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(5, "ww.casting.willpower", None);
+        let campaign = app.campaign.take().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_ac = 0;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 60,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(5));
+        let rictusempra = ContentId::new("ww.spell.rictusempra").unwrap();
+        let character = state.character.as_mut().unwrap();
+        if !character.spellcasting.known_spells.contains(&rictusempra) {
+            character
+                .spellcasting
+                .known_spells
+                .push(rictusempra.clone());
+        }
+        character.spellcasting.slots.clear();
+        character.spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let sorcery_points = ContentId::new("ww.resource.sorcery_points").unwrap();
+        character.resources.insert(
+            sorcery_points.clone(),
+            CharacterResource {
+                current: 5,
+                maximum: 5,
+            },
+        );
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+        let replay_before = app.engine.state().clone();
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == rictusempra)
+            .expect("Rictusempra should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert_eq!(app.spellbook_cast_slot, Some(2));
+        assert!(app.spellbook_cast_resistant_spell_available());
+        app.update(UiAction::Rest);
+        assert_eq!(app.spellbook_cast_resistant_spell_level_increase, 1);
+
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        assert_eq!(
+            state.character.as_ref().unwrap().resources[&sorcery_points].current,
+            4
+        );
+        let resolution = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => cast.magic_events.iter().find_map(|event| {
+                    if let MagicEvent::SpellCastResolved { resolution } = event {
+                        Some(resolution)
+                    } else {
+                        None
+                    }
+                }),
+                _ => None,
+            })
+            .expect("cast should record its defensive level for replay");
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the targeted cast should be recorded");
+        assert!(matches!(
+            cast.applications.as_slice(),
+            [storyforge_core::SpellEffectApplication::RangedSpellAttack {
+                hit: true,
+                on_hit,
+                ..
+            }] if on_hit.iter().any(|application| matches!(
+                application,
+                storyforge_core::SpellEffectApplication::ConditionsChanged {
+                    target: CombatTarget::Enemy,
+                    condition,
+                    source_spell: Some(source_spell),
+                    source_spell_level: Some(3),
+                    ..
+                } if condition.as_str() == "ww.condition.rictusempra"
+                    && source_spell == &rictusempra
+            ))
+        ));
+        assert_eq!(resolution.effective_spell_level(), 2);
+        assert_eq!(resolution.resistant_spell_level(), 3);
+
+        let new_events = &state.event_log[replay_before.event_log.len()..];
+        let mut replayed = replay_before;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            new_events,
+            &InventoryRules::default(),
+            &storyforge_core::LootRules::default(),
+            &app.campaign.as_ref().unwrap().ruleset.catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+        assert_eq!(replayed.rng_counter, state.rng_counter);
+
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        assert!(saved.payload.game.event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::TargetedSpellCast(cast)
+                if cast.magic_events.iter().any(|magic_event| matches!(
+                    magic_event,
+                    MagicEvent::SpellCastResolved { resolution }
+                        if resolution.resistant_spell_level() == 3
+                ))
+        )));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
     #[test]
     fn spellbook_routes_story_flag_spells_through_the_magic_command() {
         let (mut app, _spell_id, save_dir) = spellbook_fixture(
@@ -8856,6 +13238,93 @@ mod tests {
                 .slots[&1]
                 .current,
             0
+        );
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
+    }
+
+    #[test]
+    fn spellbook_shows_the_north_direction_after_point_me_casts() {
+        let (mut app, _spell_id, save_dir) = spellbook_fixture(
+            SpellPreparation::KnownSpells,
+            true,
+            SpellEffect::PointWandNorth,
+        );
+        app.update(crate::action::UiAction::OpenSpellbook);
+        app.update(crate::action::UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert!(!app.spellbook_cast_targets_actor());
+        assert!(
+            app.spellbook_cast_preview_text()
+                .is_some_and(|preview| preview.contains("Point the wand north"))
+        );
+
+        app.update(crate::action::UiAction::Confirm);
+
+        assert!(!app.spellbook_casting());
+        assert_eq!(
+            app.creation_message.as_deref(),
+            Some("Your wand points north.")
+        );
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
+    }
+
+    #[test]
+    fn spellbook_explains_prior_incantato_when_the_wand_has_no_history() {
+        let (mut app, _spell_id, save_dir) = spellbook_fixture(
+            SpellPreparation::KnownSpells,
+            true,
+            SpellEffect::PriorIncantato,
+        );
+        app.update(crate::action::UiAction::OpenSpellbook);
+        app.update(crate::action::UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert!(!app.spellbook_cast_targets_actor());
+        assert!(app.spellbook_cast_preview_text().is_some_and(|preview| {
+            preview.contains("Reveal the recent spells cast by the currently used wand")
+        }));
+
+        app.update(crate::action::UiAction::Confirm);
+
+        assert!(!app.spellbook_casting());
+        assert_eq!(
+            app.creation_message.as_deref(),
+            Some("The wand has no prior spell to reveal.")
+        );
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
+    }
+
+    #[test]
+    fn prior_incantato_feedback_uses_the_revealed_spell_title() {
+        let (app, spell_id, save_dir) = spellbook_fixture(
+            SpellPreparation::KnownSpells,
+            true,
+            SpellEffect::PriorIncantato,
+        );
+        let previous_spell = ContentId::new("ww.spell.point-me").expect("valid spell ID");
+        let events = [GameEvent::Magic(Box::new(vec![
+            MagicEvent::SpellCastResolved {
+                resolution: storyforge_core::SpellCastResolution {
+                    spell: spell_id,
+                    slot_level: None,
+                    character_level: 1,
+                    free_cast_resource: None,
+                    metamagic_options: Vec::new(),
+                    sorcery_point_resource: None,
+                    sorcery_points_spent: 0,
+                    fierce_spell_level_increase: 0,
+                    resistant_spell_level_increase: 0,
+                    heightened_first_save: false,
+                    quickened_spell: false,
+                    quickened_spell_action_cantrip_only: true,
+                    prior_incantato_reveal: Some(previous_spell),
+                    effects: vec![SpellEffect::PriorIncantato],
+                },
+            },
+        ]))];
+
+        assert_eq!(
+            app.spell_cast_prior_incantato_message(&events).as_deref(),
+            Some("A ghostly echo reveals Point Me.")
         );
         fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
     }
@@ -9070,6 +13539,13 @@ mod tests {
                 maximum: 2,
             },
         );
+        spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
         app.engine = campaign_engine(state, campaign).unwrap();
 
         app.update(UiAction::OpenSpellbook);
@@ -9086,12 +13562,23 @@ mod tests {
                 .unwrap()
                 .contains("2d4 + casting ability modifier")
         );
+        app.update(UiAction::MoveRight);
+        assert_eq!(app.spellbook_cast_slot, Some(3));
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("4d4 + casting ability modifier")
+        );
 
         app.update(UiAction::Confirm);
         let state = app.engine.state();
         assert!(state.player_character.as_ref().unwrap().hp > 1);
         assert_eq!(
             state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            1
+        );
+        assert_eq!(
+            state.character.as_ref().unwrap().spellcasting.slots[&3].current,
             0
         );
         assert_eq!(state.combat.as_ref().unwrap().round, 1);
@@ -9103,8 +13590,384 @@ mod tests {
         assert_eq!(saved.payload.dice_log.len(), 1);
         assert_eq!(
             saved.payload.dice_log[0].request.dice,
-            [DiceGroup { count: 2, sides: 4 }]
+            [DiceGroup { count: 4, sides: 4 }]
         );
+        let resumed_engine = campaign_engine(saved.payload.game, campaign).unwrap();
+        let resumed_state = resumed_engine.state();
+        assert_eq!(resumed_state.combat.as_ref().unwrap().round, 1);
+        assert!(
+            resumed_state
+                .combat
+                .as_ref()
+                .unwrap()
+                .bonus_spell_limits_action
+        );
+        assert_eq!(
+            resumed_state.character.as_ref().unwrap().spellcasting.slots[&3].current,
+            0
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the playthrough checks Quickened Spell preview, action economy, replay, and save state"
+    )]
+    #[test]
+    fn academy_spellbook_quickens_an_action_spell_and_keeps_the_turn_open() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(3, "ww.casting.intellect", None);
+        let ruleset_catalog = app.campaign.as_ref().unwrap().ruleset.catalog.clone();
+        let mut state = app.engine.state().clone();
+        let mut setup = app
+            .campaign
+            .as_ref()
+            .unwrap()
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should define a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.constitution").unwrap(), 0);
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(30));
+
+        let expulso = ContentId::new("ww.spell.expulso").unwrap();
+        let stupefy = ContentId::new("ww.spell.stupefy").unwrap();
+        let quickened = ContentId::new("ww.metamagic.quickened-spell").unwrap();
+        let category = ContentId::new("ww.category.metamagic").unwrap();
+        let sorcery_points = ContentId::new("ww.resource.sorcery_points").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character
+            .spellcasting
+            .known_spells
+            .extend([expulso.clone(), stupefy.clone()]);
+        character
+            .selections
+            .insert(category, vec![quickened.clone()]);
+        character.resources.insert(
+            sorcery_points.clone(),
+            CharacterResource {
+                current: 2,
+                maximum: 3,
+            },
+        );
+        character.spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 2,
+            },
+        );
+        let replay_base = state.clone();
+        let replay_event_count = state.event_log.len();
+        app.engine = campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == expulso)
+            .expect("Expulso should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        app.spellbook_cast_metamagic_options.push(quickened);
+        assert!(
+            app.spellbook_cast_metamagic_summary()
+                .is_some_and(|summary| summary.contains("Quickened Spell (2 Sorcery Points)"))
+        );
+        assert!(
+            app.spellbook_cast_preview_text()
+                .is_some_and(|preview| preview.contains("1 Bonus Action (Quickened Spell)"))
+        );
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state().clone();
+        let combat = state.combat.as_ref().unwrap();
+        assert_eq!(combat.round, 1);
+        assert!(
+            combat.bonus_action_used,
+            "last event: {:?}; message: {:?}",
+            state.event_log.last(),
+            app.creation_message
+        );
+        assert!(combat.bonus_spell_limits_action);
+        assert_eq!(
+            state.character.as_ref().unwrap().resources[&sorcery_points].current,
+            0
+        );
+        assert_eq!(
+            state.character.as_ref().unwrap().spellcasting.slots[&3].current,
+            0
+        );
+
+        let replay_events = state.event_log[replay_event_count..].to_vec();
+        let mut replayed = replay_base;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            &replay_events,
+            &InventoryRules::default(),
+            &storyforge_core::LootRules::default(),
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+
+        let rejected = app.engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: stupefy,
+            slot_level: Some(2),
+            character_level: 3,
+            target: CombatTarget::Enemy,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { reason }]
+                if reason.contains("only a cantrip can be cast with an action")
+        ));
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&2]
+                .current,
+            1
+        );
+
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    fn lightning_fast_wand_fixture() -> (
+        App,
+        PathBuf,
+        storyforge_core::RulesetCatalog,
+        ContentId,
+        ContentId,
+        ContentId,
+        GameState,
+        usize,
+    ) {
+        let (mut app, save_dir) =
+            level_up_fixture_for_class(18, "ww.casting.intellect", Some("ww.school.charms"));
+        let campaign = app.campaign.as_ref().unwrap();
+        let ruleset_catalog = campaign.ruleset.catalog.clone();
+        let lightning_fast_id =
+            ContentId::new("ww.school_feature.charms.lightning-fast-wand").unwrap();
+        let lightning_fast = ruleset_catalog
+            .options
+            .iter()
+            .find(|option| option.id == lightning_fast_id)
+            .expect("Charms should offer Lightning-Fast Wand")
+            .clone();
+        let mut state = app.engine.state().clone();
+        super::apply_option(
+            state.character.as_mut().unwrap(),
+            &lightning_fast,
+            &ruleset_catalog,
+        )
+        .expect("the Charms feature should apply to this level-18 character");
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should define a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.constitution").unwrap(), 0);
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(18));
+
+        let expulso = ContentId::new("ww.spell.expulso").unwrap();
+        let stupefy = ContentId::new("ww.spell.stupefy").unwrap();
+        let quickened = ContentId::new("ww.metamagic.quickened-spell").unwrap();
+        let sorcery_points = ContentId::new("ww.resource.sorcery_points").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character
+            .spellcasting
+            .known_spells
+            .extend([expulso.clone(), stupefy.clone()]);
+        character.resources.insert(
+            sorcery_points,
+            CharacterResource {
+                current: 2,
+                maximum: 3,
+            },
+        );
+        character.spellcasting.slots.insert(
+            3,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let replay_base = state.clone();
+        let replay_event_count = state.event_log.len();
+        app.engine = campaign_engine(state, campaign).unwrap();
+
+        (
+            app,
+            save_dir,
+            ruleset_catalog,
+            expulso,
+            stupefy,
+            quickened,
+            replay_base,
+            replay_event_count,
+        )
+    }
+
+    #[test]
+    fn academy_lightning_fast_wand_grants_quickened_spell_and_removes_action_limit() {
+        use crate::action::UiAction;
+
+        let (
+            mut app,
+            save_dir,
+            ruleset_catalog,
+            expulso,
+            stupefy,
+            quickened,
+            replay_base,
+            replay_event_count,
+        ) = lightning_fast_wand_fixture();
+
+        assert!(
+            app.learned_spellbook_metamagic()
+                .iter()
+                .any(|(option, _, _)| option == &quickened)
+        );
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == expulso)
+            .expect("Expulso should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        app.spellbook_cast_metamagic_options.push(quickened);
+        assert!(
+            app.spellbook_cast_preview_text()
+                .is_some_and(|preview| preview.contains("any action spell may follow"))
+        );
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state().clone();
+        let combat = state.combat.as_ref().unwrap();
+        assert!(
+            combat.bonus_action_used,
+            "last event: {:?}; message: {:?}",
+            state.event_log.last(),
+            app.creation_message
+        );
+        assert!(!combat.bonus_spell_limits_action);
+        let resolution = state.event_log.iter().find_map(|event| match event {
+            GameEvent::TargetedSpellCast(cast) => {
+                cast.magic_events.iter().find_map(|event| match event {
+                    MagicEvent::SpellCastResolved { resolution } if resolution.quickened_spell => {
+                        Some(resolution)
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        });
+        assert!(
+            resolution
+                .is_some_and(|resolution| { !resolution.quickened_spell_action_cantrip_only })
+        );
+
+        let replay_events = state.event_log[replay_event_count..].to_vec();
+        let mut replayed = replay_base;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            &replay_events,
+            &InventoryRules::default(),
+            &storyforge_core::LootRules::default(),
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+
+        let follow_up = app.engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: stupefy,
+            slot_level: Some(2),
+            character_level: 18,
+            target: CombatTarget::Enemy,
+        });
+        assert!(!matches!(
+            follow_up.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        assert!(saved.payload.game.event_log.iter().any(|event| {
+            let GameEvent::TargetedSpellCast(cast) = event else {
+                return false;
+            };
+            cast.magic_events.iter().any(|event| {
+                matches!(event, MagicEvent::SpellCastResolved { resolution }
+                    if resolution.quickened_spell && !resolution.quickened_spell_action_cantrip_only)
+            })
+        }));
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -9218,12 +14081,19 @@ mod tests {
         let (mut app, save_dir) = level_up_fixture_for_class(3, "ww.casting.intellect", None);
         let campaign = app.campaign.as_ref().unwrap();
         let mut state = app.engine.state().clone();
-        state.player_character = Some(crate::headless_character(3));
+        state.player_character = Some(crate::headless_character(1));
         let reparifors = ContentId::new("ww.spell.reparifors").unwrap();
         let spellcasting = &mut state.character.as_mut().unwrap().spellcasting;
         spellcasting.known_spells.push(reparifors.clone());
         spellcasting.slots.insert(
             1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        spellcasting.slots.insert(
+            3,
             CharacterResource {
                 current: 1,
                 maximum: 1,
@@ -9236,6 +14106,14 @@ mod tests {
             enemy_ac: 25,
             enemy_attack_bonus: -20,
             enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
             enemy_damage: DiceRollRequest {
                 label: "shade damage".to_owned(),
                 dice: vec![DiceGroup { count: 1, sides: 4 }],
@@ -9243,6 +14121,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             escape_dc: 12,
             victory_target: None,
@@ -9255,17 +14134,27 @@ mod tests {
         combat.conditions = vec![
             storyforge_core::CombatCondition {
                 target: CombatTarget::Player,
-                condition: ContentId::new("ww.condition.conjunctivia").unwrap(),
+                condition: ContentId::new("ww.condition.melofors").unwrap(),
+                source_spell: Some(ContentId::new("ww.spell.melofors").unwrap()),
+                source_spell_level: Some(3),
                 rounds_remaining: 5,
-                ends_on_save: Some(ContentId::new("core.ability.constitution").unwrap()),
+                ends_on_save: Some(ContentId::new("core.ability.wisdom").unwrap()),
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
                 save_dc: Some(13),
+                pending_damage: None,
+                sustained_cast: None,
             },
             storyforge_core::CombatCondition {
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.petrificus-paralyzed").unwrap(),
+                source_spell: None,
+                source_spell_level: None,
                 rounds_remaining: 5,
                 ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
                 save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
             },
         ];
         state.combat = Some(combat);
@@ -9281,8 +14170,11 @@ mod tests {
                 free_cast_resource: None,
                 character_level: 3,
                 target: CombatTarget::Player,
+                held_object_target: None,
+                object_drop_direction: None,
                 metamagic_options: Vec::new(),
                 fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
                 condition_to_remove: Some(ContentId::new("ww.condition.unconscious").unwrap()),
             });
         assert!(matches!(
@@ -9293,6 +14185,56 @@ mod tests {
         assert_eq!(app.engine.state().character, before.character);
         assert_eq!(app.engine.state().combat, before.combat);
         assert_eq!(app.engine.state().rng_counter, before.rng_counter);
+
+        let overlevel = app
+            .engine
+            .dispatch(GameCommand::CastSpellAtTargetWithAdjustments {
+                spell: reparifors.clone(),
+                slot_level: Some(1),
+                free_cast_resource: None,
+                character_level: 3,
+                target: CombatTarget::Player,
+                held_object_target: None,
+                object_drop_direction: None,
+                metamagic_options: Vec::new(),
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+                condition_to_remove: Some(ContentId::new("ww.condition.melofors").unwrap()),
+            });
+        assert!(matches!(
+            overlevel.as_slice(),
+            [GameEvent::CommandRejected { reason }]
+                if reason.contains("source spell level exceeds this cure's level")
+        ));
+        assert_eq!(app.engine.state().character, before.character);
+        assert_eq!(app.engine.state().combat, before.combat);
+        assert_eq!(app.engine.state().rng_counter, before.rng_counter);
+
+        let healing_without_cure = app.engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: reparifors.clone(),
+            slot_level: Some(1),
+            character_level: 3,
+            target: CombatTarget::Player,
+        });
+        assert!(healing_without_cure.iter().any(|event| matches!(
+            event,
+            GameEvent::TargetedSpellCast(cast)
+                if cast.condition_to_remove.is_none()
+                    && cast.applications.iter().any(|application| matches!(
+                        application,
+                        storyforge_core::SpellEffectApplication::Healing { .. }
+                    ))
+        )));
+        assert!(
+            app.engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.condition.as_str() == "ww.condition.melofors")
+        );
 
         app.update(UiAction::OpenSpellbook);
         app.spellbook_selected = app
@@ -9311,7 +14253,7 @@ mod tests {
         assert!(
             app.spellbook_condition_cure_summary()
                 .unwrap()
-                .contains("Blinded (Conjunctivia)")
+                .contains("Pumpkin Head (Melofors)")
         );
         let replay_base = app.engine.state().clone();
         app.update(UiAction::Confirm);
@@ -9324,10 +14266,191 @@ mod tests {
         }));
         assert!(!conditions.iter().any(|active| {
             active.target == CombatTarget::Player
-                && active.condition.as_str() == "ww.condition.conjunctivia"
+                && active.condition.as_str() == "ww.condition.melofors"
         }));
         assert_eq!(
-            state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            state.character.as_ref().unwrap().spellcasting.slots[&3].current,
+            0
+        );
+        let cast = state
+            .event_log
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .next_back()
+            .unwrap();
+        assert_eq!(
+            cast.condition_to_remove.as_ref().unwrap().as_str(),
+            "ww.condition.melofors"
+        );
+        assert!(cast.applications.iter().any(|application| matches!(
+            application,
+            storyforge_core::SpellEffectApplication::ConditionCureResolved {
+                condition: Some(condition),
+                ..
+            } if condition.as_str() == "ww.condition.melofors"
+        )));
+        let new_events = state.event_log[replay_base.event_log.len()..].to_vec();
+        let mut replayed = replay_base;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            &new_events,
+            &InventoryRules::default(),
+            &storyforge_core::LootRules::default(),
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+        assert_eq!(replayed.rng_counter, state.rng_counter);
+
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        assert_eq!(saved.payload.game.character, state.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the spellbook test covers dispel choices, ruleset exclusions, replay, and save/resume"
+    )]
+    fn academy_spellbook_selects_a_finite_incantatem_effect() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(3, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(3));
+        let finite = ContentId::new("ww.spell.finite-incantatem").unwrap();
+        let spellcasting = &mut state.character.as_mut().unwrap().spellcasting;
+        spellcasting.known_spells.push(finite.clone());
+        spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut combat = CombatState::from_setup(DuelSetup {
+            encounter_id: ContentId::new("test.encounter.finite-incantatem").unwrap(),
+            enemy_name: "Training Shade".to_owned(),
+            enemy_hp: 20,
+            enemy_ac: 25,
+            enemy_attack_bonus: -20,
+            enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
+            enemy_damage: DiceRollRequest {
+                label: "shade damage".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            escape_dc: 12,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            opponent: None,
+            item_heal: 4,
+        });
+        combat.conditions = vec![
+            storyforge_core::CombatCondition {
+                target: CombatTarget::Player,
+                condition: ContentId::new("ww.condition.furnunculus").unwrap(),
+                source_spell: Some(ContentId::new("ww.spell.furnunculus").unwrap()),
+                source_spell_level: Some(0),
+                rounds_remaining: 5,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            },
+            storyforge_core::CombatCondition {
+                target: CombatTarget::Player,
+                condition: ContentId::new("ww.condition.melofors").unwrap(),
+                source_spell: Some(ContentId::new("ww.spell.melofors").unwrap()),
+                source_spell_level: Some(3),
+                rounds_remaining: 5,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            },
+            storyforge_core::CombatCondition {
+                target: CombatTarget::Player,
+                condition: ContentId::new("ww.condition.rictusempra").unwrap(),
+                source_spell: Some(ContentId::new("ww.spell.rictusempra").unwrap()),
+                source_spell_level: Some(1),
+                rounds_remaining: 5,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            },
+        ];
+        state.combat = Some(combat);
+        let ruleset_catalog = campaign.ruleset.catalog.clone();
+        app.engine = campaign_engine(state, campaign).unwrap();
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == finite)
+            .unwrap();
+        app.update(UiAction::CastSpell);
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .unwrap()
+                .contains("No spell effect selected")
+        );
+        app.update(UiAction::CycleConditionCureNext);
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .unwrap()
+                .contains("Furnunculus")
+        );
+        let replay_base = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let conditions = &state.combat.as_ref().unwrap().conditions;
+        assert!(
+            !conditions
+                .iter()
+                .any(|active| { active.condition.as_str() == "ww.condition.furnunculus" })
+        );
+        assert!(
+            conditions
+                .iter()
+                .any(|active| { active.condition.as_str() == "ww.condition.melofors" })
+        );
+        assert!(
+            conditions
+                .iter()
+                .any(|active| { active.condition.as_str() == "ww.condition.rictusempra" })
+        );
+        assert_eq!(
+            state.character.as_ref().unwrap().spellcasting.slots[&2].current,
             0
         );
         let cast = state
@@ -9340,14 +14463,16 @@ mod tests {
             .unwrap();
         assert_eq!(
             cast.condition_to_remove.as_ref().unwrap().as_str(),
-            "ww.condition.conjunctivia"
+            "ww.condition.furnunculus"
         );
         assert!(cast.applications.iter().any(|application| matches!(
             application,
-            storyforge_core::SpellEffectApplication::ConditionCureResolved {
-                condition: Some(condition),
+            storyforge_core::SpellEffectApplication::DispelResolved {
+                source_spell: Some(source_spell),
+                source_spell_level: Some(0),
+                dispelled: true,
                 ..
-            } if condition.as_str() == "ww.condition.conjunctivia"
+            } if source_spell.as_str() == "ww.spell.furnunculus"
         )));
         let new_events = state.event_log[replay_base.event_log.len()..].to_vec();
         let mut replayed = replay_base;
@@ -9453,6 +14578,10 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies Ferula preview, healing, outside-duel application, and save state"
+    )]
     #[test]
     fn academy_spellbook_casts_ferula_only_below_half_hp_and_resumes() {
         use crate::action::UiAction;
@@ -9490,7 +14619,7 @@ mod tests {
         assert_eq!(
             app.spellbook_cast_preview_text().as_deref(),
             Some(
-                "Restore twice the casting ability modifier hit points; target must have at most 50% of max HP"
+                "Restore twice the casting ability modifier hit points; target must have at most 50% of max HP\nApply Ferula Bandaging for 100 rounds"
             )
         );
         app.update(UiAction::Confirm);
@@ -9506,6 +14635,20 @@ mod tests {
             state.character.as_ref().unwrap().spellcasting.slots[&1].current,
             0
         );
+        let ferula_applications = state.event_log.iter().find_map(|event| match event {
+            GameEvent::TargetedSpellCast(cast) => Some(&cast.applications),
+            _ => None,
+        });
+        assert!(matches!(
+            ferula_applications.map(Vec::as_slice),
+            Some([
+                storyforge_core::SpellEffectApplication::Healing { .. },
+                storyforge_core::SpellEffectApplication::ConditionNotTrackedOutsideDuel {
+                    target: CombatTarget::Player,
+                    condition,
+                }
+            ]) if condition.as_str() == "ww.condition.ferula-bandaged"
+        ));
         let roll = state
             .event_log
             .iter()
@@ -9607,11 +14750,20 @@ mod tests {
             .flat_map(|scene| &scene.choices)
             .find_map(|choice| choice.combat.clone())
             .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 61,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         let mut state = app.engine.state().clone();
         state.combat = Some(CombatState::from_setup(setup.clone()));
@@ -9641,6 +14793,188 @@ mod tests {
             app.spellbook_cast_preview_text()
                 .unwrap()
                 .contains("ranged spell attack")
+        );
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn spellbook_allows_stupefy_against_a_beast_from_slot_four() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(2, "ww.casting.intellect", None);
+        let campaign = app.campaign.take().unwrap();
+        let stupefy = ContentId::new("ww.spell.stupefy").unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.spellcasting.known_spells.push(stupefy.clone());
+        for slot_level in [2, 4] {
+            character.spellcasting.slots.insert(
+                slot_level,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+        }
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_ac = 0;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Beast,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == stupefy)
+            .expect("Stupefy should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_slot, Some(2));
+        app.update(UiAction::Confirm);
+        assert!(app.spellbook_casting());
+        assert!(
+            app.creation_message
+                .as_deref()
+                .unwrap()
+                .contains("slot level 4 or higher")
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&2]
+                .current,
+            1
+        );
+
+        app.update(UiAction::MoveRight);
+        assert_eq!(app.spellbook_cast_slot, Some(4));
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("against beasts: 100 rounds")
+        );
+        app.update(UiAction::Confirm);
+        assert!(!app.spellbook_casting());
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&4]
+                .current,
+            0
+        );
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn spellbook_offers_beast_targeting_for_a_caretaker_healing_spell() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) =
+            level_up_fixture_for_class(1, "ww.casting.willpower", Some("ww.school.magizoology"));
+        let campaign = app.campaign.take().unwrap();
+        let caretaker = ContentId::new("ww.feature.school.magizoology.caretaker").unwrap();
+        let rennervate = ContentId::new("ww.spell.rennervate").unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.features.insert(caretaker);
+        character.spellcasting.known_spells.push(rennervate.clone());
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Beast,
+            distance_feet: 10,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.unconscious").unwrap(),
+            source_spell: None,
+            source_spell_level: None,
+            rounds_remaining: 5,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        state.player_character = Some(crate::headless_character(1_000));
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == rennervate)
+            .expect("Rennervate should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        assert!(app.spellbook_can_cycle_cast_target());
+        app.update(UiAction::CycleSelectionMode);
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Player);
+        app.update(UiAction::CycleSelectionMode);
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        app.update(UiAction::Confirm);
+        assert!(!app.spellbook_casting());
+        assert!(
+            !app.engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|condition| condition.condition.as_str() == "ww.condition.unconscious")
         );
 
         fs::remove_dir_all(save_dir).unwrap();
@@ -9695,9 +15029,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Beast,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
@@ -9788,9 +15129,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
@@ -9856,6 +15204,10 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies the spellbook cast, damage adjustment, and counterspell removal"
+    )]
     #[test]
     fn academy_spellbook_previews_and_casts_diffindo_with_save_for_half() {
         use crate::action::UiAction;
@@ -9872,16 +15224,43 @@ mod tests {
         setup.enemy_hp = 1_000;
         setup.enemy_attack_bonus = -20;
         setup.victory_target = None;
+        setup
+            .enemy_damage_resistances
+            .push(ContentId::new("ww.damage.slashing").unwrap());
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 30,
             magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Medium),
+            on_ground: None,
+            wearing_shoes: None,
         });
         setup
             .enemy_saving_throw_modifiers
             .insert(ContentId::new("core.ability.dexterity").unwrap(), 127);
         state.combat = Some(CombatState::from_setup(setup));
+        state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(storyforge_core::CombatCondition {
+                target: CombatTarget::Enemy,
+                condition: ContentId::new("ww.condition.incarcerous").unwrap(),
+                source_spell: None,
+                source_spell_level: None,
+                rounds_remaining: 10,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
         state.player_character = Some(crate::headless_character(1));
         let diffindo = ContentId::new("ww.spell.diffindo").unwrap();
         state
@@ -9927,13 +15306,32 @@ mod tests {
         assert_eq!(cast.target, CombatTarget::Enemy);
         assert!(matches!(
             cast.applications.as_slice(),
-            [storyforge_core::SpellEffectApplication::SavingThrow {
-                success: true,
-                effects,
-                ..
-            }] if matches!(effects.as_slice(),
-                [storyforge_core::SpellEffectApplication::Damage { half_damage: true, .. }])
+            [
+                storyforge_core::SpellEffectApplication::SavingThrow {
+                    success: true,
+                    effects,
+                    ..
+                },
+                storyforge_core::SpellEffectApplication::ConditionsChanged {
+                    condition,
+                    previous,
+                    current,
+                    ..
+                },
+            ] if matches!(effects.as_slice(),
+                [storyforge_core::SpellEffectApplication::Damage {
+                    half_damage: true,
+                    damage_resisted: true,
+                    ..
+                }])
+                && condition.as_str() == "ww.condition.incarcerous"
+                && previous.iter().any(|active| active.condition == *condition)
+                && current.iter().all(|active| active.condition != *condition)
         ));
+        assert_eq!(
+            app.creation_message.as_deref(),
+            Some("Spell cast resolved; the target's resistance halved damage.")
+        );
         let saved = super::load_save(app.campaign.as_ref().unwrap())
             .unwrap()
             .envelope
@@ -9945,6 +15343,383 @@ mod tests {
                 .dice_log
                 .iter()
                 .any(|entry| { entry.request.label == "Diffindo: Dexterity save" })
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_casts_incarcerous_and_resumes_restrained_target() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(3, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should define a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.strength").unwrap(), -20);
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Medium),
+            on_ground: Some(true),
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(3));
+        let incarcerous = ContentId::new("ww.spell.incarcerous").unwrap();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .known_spells
+            .push(incarcerous.clone());
+        state.character.as_mut().unwrap().spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == incarcerous)
+            .expect("Incarcerous should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        let preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(preview.contains("strength save against spell save DC"));
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let active = state
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .find(|active| active.condition.as_str() == "ww.condition.incarcerous")
+            .expect("a failed Strength save should restrain the target");
+        assert_eq!(active.target, CombatTarget::Enemy);
+        assert_eq!(active.source_spell, Some(incarcerous));
+        assert_eq!(active.source_spell_level, Some(2));
+        assert_eq!(active.rounds_remaining, 14_399);
+        assert!(state.event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::DiceRolled { roll }
+                if roll.request.label == "Rain Wraith attack"
+                    && roll.request.mode == storyforge_core::RollMode::Disadvantage
+        )));
+
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies slot-specific preview, safe rejection, and a successful saved cast"
+    )]
+    #[test]
+    fn academy_spellbook_previews_diffindo_size_by_slot_and_rejects_early() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Large),
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.dexterity").unwrap(), 127);
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        let diffindo = ContentId::new("ww.spell.diffindo").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character.spellcasting.known_spells.push(diffindo.clone());
+        for level in [1, 2] {
+            character.spellcasting.slots.insert(
+                level,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+        }
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == diffindo)
+            .expect("Diffindo should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        let first_level_preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(first_level_preview.contains("up to Medium within 30 feet"));
+        app.update(UiAction::Confirm);
+        assert!(app.spellbook_casting());
+        assert!(
+            app.creation_message
+                .as_deref()
+                .is_some_and(|message| message.contains("maximum target size (Medium)"))
+        );
+        let rejected_state = app.engine.state();
+        assert_eq!(rejected_state.rng_counter, 0);
+        assert_eq!(
+            rejected_state
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            1
+        );
+        assert_eq!(
+            rejected_state
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&2]
+                .current,
+            1
+        );
+
+        app.update(UiAction::MoveRight);
+        assert_eq!(app.spellbook_cast_slot, Some(2));
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("up to Large within 30 feet")
+        );
+        app.update(UiAction::Confirm);
+        assert!(!app.spellbook_casting());
+        assert!(
+            app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            1
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&2]
+                .current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, app.engine.state().combat);
+        assert_eq!(saved.payload.game.character, app.engine.state().character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_offers_anapneo_only_for_a_downed_opponent() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.take().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Medium),
+            on_ground: Some(true),
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        let anapneo = ContentId::new("ww.spell.anapneo").unwrap();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .known_spells
+            .push(anapneo.clone());
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == anapneo)
+            .expect("Anapneo should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(!app.spellbook_casting());
+        assert!(
+            app.creation_message
+                .as_deref()
+                .is_some_and(|message| { message.contains("downed living opponent within range") })
+        );
+
+        let mut downed_state = app.engine.state().clone();
+        let combat = downed_state.combat.as_mut().unwrap();
+        combat.enemy_hp = 0;
+        combat.set_life_state(
+            CombatTarget::Enemy,
+            storyforge_core::CombatLifeState::Downed,
+        );
+        let campaign = app.campaign.take().unwrap();
+        app.engine = campaign_engine(downed_state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        assert!(!app.spellbook_can_cycle_cast_target());
+        app.update(UiAction::Confirm);
+
+        assert!(!app.spellbook_casting());
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::TargetedSpellCast(cast)
+                if matches!(cast.applications.as_slice(), [storyforge_core::SpellEffectApplication::Stabilized {
+                    target: CombatTarget::Enemy
+                }])
+        )));
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: storyforge_core::CombatOutcome::Victory,
+                ..
+            }
+        )));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_menu_offers_medicine_for_a_ferula_bandaged_downed_opponent() {
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.take().unwrap();
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(1));
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Medium),
+            on_ground: Some(true),
+            wearing_shoes: None,
+        });
+        let mut combat = CombatState::from_setup(setup);
+        combat.enemy_hp = 0;
+        combat.set_life_state(
+            CombatTarget::Enemy,
+            storyforge_core::CombatLifeState::Downed,
+        );
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.ferula-bandaged").unwrap(),
+            source_spell: Some(ContentId::new("ww.spell.ferula").unwrap()),
+            source_spell_level: Some(0),
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+
+        assert_eq!(
+            app.combat_actions(),
+            vec![storyforge_core::CombatAction::AttemptStabilization]
         );
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -9971,9 +15746,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         setup
             .enemy_saving_throw_modifiers
@@ -10015,7 +15797,11 @@ mod tests {
             .find(|spell| spell.id == flipendo)
             .expect("Flipendo should appear in the spellbook");
         assert!(spell_entry.description.contains("success pushes it 5 feet"));
-        assert!(spell_entry.description.contains("Prone is not modeled"));
+        assert!(
+            spell_entry
+                .description
+                .contains("A failed save also knocks the target prone")
+        );
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());
         assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
@@ -10058,6 +15844,7 @@ mod tests {
             "unexpected Flipendo effects: {:#?}",
             cast.applications
         );
+        assert!(!app.engine.duel_combatant_is_prone(CombatTarget::Enemy));
         assert!(state.combat.as_ref().unwrap().enemy_hp < 1_000);
         assert_eq!(
             state
@@ -10069,7 +15856,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .distance_feet,
-            65
+            35
         );
         assert_eq!(
             state
@@ -10098,6 +15885,10 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the duel regression checks Flipendo damage, knockback, Prone, and saved state together"
+    )]
     #[test]
     fn academy_spellbook_flipendo_failure_pushes_by_spellcasting_modifier() {
         use crate::action::UiAction;
@@ -10116,9 +15907,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 0,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         setup
             .enemy_saving_throw_modifiers
@@ -10181,12 +15979,17 @@ mod tests {
                             previous_distance_feet: 0,
                             current_distance_feet: 15,
                             ..
+                        },
+                        storyforge_core::SpellEffectApplication::ConditionsChanged {
+                            condition,
+                            ..
                         }
-                    ])
+                    ] if condition.as_str() == "ww.condition.petrificus-prone")
             ),
             "unexpected Flipendo failure effects: {:#?}",
             cast.applications
         );
+        assert!(app.engine.duel_combatant_is_prone(CombatTarget::Enemy));
         assert_eq!(
             state
                 .combat
@@ -10202,7 +16005,239 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test covers Depulso preview, push distance, upcasting, and resume"
+    )]
     #[test]
+    fn academy_spellbook_casts_depulso_with_modifier_and_slot_upcast_distance() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: Some(storyforge_core::CreatureSize::Medium),
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        setup
+            .enemy_ability_check_modifiers
+            .insert(ContentId::new("core.ability.strength").unwrap(), -128);
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(30));
+        let depulso = ContentId::new("ww.spell.depulso").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 9;
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.intelligence").unwrap(), 16);
+        character.spellcasting.known_spells.push(depulso.clone());
+        character.spellcasting.slots.insert(
+            5,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == depulso)
+            .expect("Depulso should appear in the spellbook");
+        let spell_entry = app
+            .spellbook_entries()
+            .into_iter()
+            .find(|spell| spell.id == depulso)
+            .expect("Depulso should appear in the spellbook");
+        assert!(
+            spell_entry
+                .description
+                .contains("object it wears or carries")
+        );
+        app.update(UiAction::CastSpell);
+        let preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(preview.contains("add 10 ft per spell level above base"));
+        assert!(preview.contains("Strength +8 contested"));
+        assert!(preview.contains("Advantage if the target is Medium or smaller"));
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        let [
+            storyforge_core::SpellEffectApplication::ContestedKnockbackResolved {
+                caster_check,
+                target_check,
+                success: true,
+                pushed_feet: 40,
+                previous_distance_feet: 30,
+                current_distance_feet: 70,
+                ..
+            },
+        ] = cast.applications.as_slice()
+        else {
+            panic!("Depulso should resolve the creature Strength contest");
+        };
+        assert_eq!(
+            caster_check.request.mode,
+            storyforge_core::RollMode::Advantage
+        );
+        assert_eq!(caster_check.request.modifier, 8);
+        assert_eq!(target_check.request.modifier, -128);
+        assert_eq!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .opponent
+                .as_ref()
+                .unwrap()
+                .distance_feet,
+            40
+        );
+        assert_eq!(
+            state
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots
+                .get(&5)
+                .unwrap()
+                .current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn depulso_spellbook_defaults_to_creature_and_can_select_a_carried_object() {
+        use crate::action::UiAction;
+
+        let (mut app, spell_id, object_ids, save_dir) = spellbook_expelliarmus_fixture();
+        let mut campaign = app.campaign.take().expect("campaign should be loaded");
+        let spell = campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .expect("fixture spell should exist");
+        spell.title = "Depulso".to_owned();
+        spell.level = 3;
+        spell.casting.targets = storyforge_core::SpellTargets::VisibleCreatureWithin { feet: 60 };
+        spell.effects = vec![SpellEffect::Knockback {
+            base_feet: 5,
+            casting_modifier_multiplier: 5,
+            feet_per_spell_level_above_base: 10,
+            allow_held_object_target: true,
+            contest_strength_modifier: Some(8),
+        }];
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(30));
+        state
+            .combat
+            .as_mut()
+            .expect("fixture duel should be active")
+            .setup
+            .enemy_ability_check_modifiers
+            .insert(
+                ContentId::new("core.ability.strength").expect("ability ID is valid"),
+                -128,
+            );
+        app.engine = campaign_engine(state, &campaign).expect("campaign rules should build");
+        app.campaign = Some(campaign);
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == spell_id)
+            .expect("Depulso should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_held_object, None);
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .is_some_and(|summary| summary.contains("creature (default)"))
+        );
+        app.update(UiAction::CycleConditionCureNext);
+        assert_eq!(
+            app.spellbook_cast_held_object.as_ref(),
+            Some(&object_ids[0])
+        );
+        assert!(
+            app.spellbook_condition_cure_summary()
+                .is_some_and(|summary| summary.contains("Opponent's wand"))
+        );
+        app.update(UiAction::Confirm);
+
+        assert!(
+            !app.spellbook_casting(),
+            "Depulso cast was rejected: {:?}",
+            app.creation_message
+        );
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the Depulso cast");
+        assert!(matches!(
+            cast.applications.as_slice(),
+            [storyforge_core::SpellEffectApplication::HeldObjectKnockbackResolved {
+                object,
+                success: true,
+                ..
+            }] if object.id == object_ids[0]
+        ));
+        assert_eq!(state.combat.as_ref().unwrap().enemy_held_objects.len(), 1);
+        assert_eq!(state.combat.as_ref().unwrap().dropped_objects.len(), 1);
+        fs::remove_dir_all(save_dir).expect("temporary save directory should be removable");
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the spellbook integration test checks preview, command result, replay, and saved cast state as one flow"
+    )]
     fn academy_spellbook_previews_and_casts_deprimo_with_combined_upcast_damage() {
         use crate::action::UiAction;
 
@@ -10220,9 +16255,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 120,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         setup
             .enemy_saving_throw_modifiers
@@ -10256,7 +16298,7 @@ mod tests {
         assert!(
             spell_entry
                 .description
-                .contains("Ritual casting, prone, and flat-surface collapse are not modeled")
+                .contains("Ritual casting and flat-surface collapse are not modeled")
         );
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());
@@ -10307,6 +16349,526 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the integration test checks area previews, two-target resolution, replay, and save/resume"
+    )]
+    #[test]
+    fn academy_spellbook_previews_and_casts_confringo_with_upcast_half_damage() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let ruleset_catalog = campaign.ruleset.catalog.clone();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 10,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.dexterity").unwrap(), 127);
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(30));
+        let confringo = ContentId::new("ww.spell.confringo").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 7;
+        character.spellcasting.known_spells.push(confringo.clone());
+        character.spellcasting.slots.insert(
+            4,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let replay_base = state.clone();
+        let replay_event_count = state.event_log.len();
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        let invalid_center_before = app.engine.state().clone();
+        let invalid_center = app.engine.dispatch(GameCommand::CastSpellAtAreaPoint {
+            spell: confringo.clone(),
+            slot_level: Some(4),
+            free_cast_resource: None,
+            character_level: 7,
+            target: CombatTarget::Enemy,
+            center_feet_from_player: 0,
+            metamagic_options: Vec::new(),
+            fierce_spell_level_increase: 0,
+            resistant_spell_level_increase: 0,
+            condition_to_remove: None,
+            held_object_target: None,
+            object_drop_direction: None,
+        });
+        assert!(matches!(
+            invalid_center.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(
+            app.engine.state().character,
+            invalid_center_before.character
+        );
+        assert_eq!(app.engine.state().combat, invalid_center_before.combat);
+        assert_eq!(
+            app.engine.state().rng_counter,
+            invalid_center_before.rng_counter
+        );
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == confringo)
+            .expect("Confringo should appear in the spellbook");
+        let spell_entry = app
+            .spellbook_entries()
+            .into_iter()
+            .find(|spell| spell.id == confringo)
+            .expect("Confringo should appear in the spellbook");
+        assert!(spell_entry.description.contains("10-foot-radius sphere"));
+        assert!(spell_entry.description.contains("other creatures"));
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        assert!(app.spellbook_can_cycle_area_center());
+        app.update(UiAction::CycleAreaCenter);
+        assert_eq!(app.spellbook_cast_area_center_feet_from_player, Some(5));
+        let preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(preview.contains("15-ft radius"));
+        assert!(preview.contains("one shared damage roll"));
+        assert!(preview.contains("dexterity save against spell save DC"));
+        assert!(preview.contains("9d6 ww.damage.fire"));
+        assert!(preview.contains("Half of 9d6 ww.damage.fire damage"));
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        assert_eq!(cast.target, CombatTarget::Enemy);
+        assert_eq!(cast.area_center_feet_from_player, Some(5));
+        assert!(matches!(
+            cast.applications.as_slice(),
+            [storyforge_core::SpellEffectApplication::Area {
+                radius_feet: 15,
+                center_feet_from_player: Some(5),
+                targets,
+                ..
+            }] if targets.len() == 2
+                && targets.iter().any(|target| target.target == CombatTarget::Enemy)
+                && targets.iter().any(|target| target.target == CombatTarget::Player)
+                && targets.iter().all(|target| matches!(target.effects.as_slice(),
+                    [storyforge_core::SpellEffectApplication::SavingThrow {
+                        effects,
+                        ..
+                    }] if matches!(effects.as_slice(),
+                        [storyforge_core::SpellEffectApplication::Damage { .. }])))
+        ));
+        let storyforge_core::SpellEffectApplication::Area { targets, .. } = &cast.applications[0]
+        else {
+            unreachable!("the area spell should produce an area application")
+        };
+        let damage_rolls = targets
+            .iter()
+            .map(|target| {
+                let [storyforge_core::SpellEffectApplication::SavingThrow { effects, .. }] =
+                    target.effects.as_slice()
+                else {
+                    unreachable!("each area target should make one save")
+                };
+                let [storyforge_core::SpellEffectApplication::Damage { roll, .. }] =
+                    effects.as_slice()
+                else {
+                    unreachable!("each area save should resolve one damage effect")
+                };
+                roll
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(damage_rolls[0], damage_rolls[1]);
+        assert_eq!(
+            damage_rolls[0].request.dice,
+            [storyforge_core::DiceGroup { count: 9, sides: 6 }]
+        );
+        let replay_events = state.event_log[replay_event_count..].to_vec();
+        let mut replayed = replay_base;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            &replay_events,
+            &InventoryRules::default(),
+            &storyforge_core::LootRules::default(),
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::new(9, SpellPreparation::KnownSpells)
+                .expect("W&W magic rules should build"),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+        assert_eq!(replayed.rng_counter, state.rng_counter);
+        assert!(state.combat.as_ref().unwrap().enemy_hp < 1_000);
+        assert_eq!(
+            state
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots
+                .get(&4)
+                .unwrap()
+                .current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks Expulso preview, target-specific push, upcasting, replay, and save/resume"
+    )]
+    #[test]
+    fn academy_spellbook_heightens_the_area_center_save_and_pushes_failed_non_center_target() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut ruleset_catalog = campaign.ruleset.catalog.clone();
+        let constitution = ContentId::new("core.ability.constitution").unwrap();
+        let forced_failure = ContentId::new("test.condition.auto-fail-constitution").unwrap();
+        ruleset_catalog
+            .conditions
+            .push(storyforge_core::ConditionDefinition {
+                id: forced_failure.clone(),
+                title: "Test Constitution failure".to_owned(),
+                description: "Forces the target's Constitution save to fail.".to_owned(),
+                prevents_actions: false,
+                prevents_hostile_actions: false,
+                ends_when_harmed_by_player: false,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: vec![constitution.clone()],
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: Vec::new(),
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                movement_restriction: None,
+                armor_class_modifier: None,
+                saving_throw_modifiers: std::collections::BTreeMap::new(),
+                movement_trigger: None,
+                action_escape_ability: None,
+                stabilization_check: None,
+            });
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(constitution.clone(), 127);
+        state.combat = Some(CombatState::from_setup(setup));
+        state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(storyforge_core::CombatCondition {
+                target: CombatTarget::Player,
+                condition: forced_failure,
+                source_spell: None,
+                source_spell_level: None,
+                rounds_remaining: 1,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+        state.player_character = Some(crate::headless_character(30));
+        let expulso = ContentId::new("ww.spell.expulso").unwrap();
+        let heightened = ContentId::new("ww.metamagic.heightened-spell").unwrap();
+        let sorcery_points = ContentId::new("ww.resource.sorcery_points").unwrap();
+        ruleset_catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == expulso)
+            .expect("Expulso should exist in the Academy ruleset")
+            .effects
+            .push(storyforge_core::SpellEffect::SavingThrow {
+                ability: constitution,
+                on_success: vec![storyforge_core::SpellEffect::Damage {
+                    dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+                    damage_type: ContentId::new("ww.damage.fire").unwrap(),
+                    double_damage_to_magic_resistance: false,
+                }],
+                on_failure: vec![storyforge_core::SpellEffect::Damage {
+                    dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+                    damage_type: ContentId::new("ww.damage.fire").unwrap(),
+                    double_damage_to_magic_resistance: false,
+                }],
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            });
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 7;
+        character.spellcasting.known_spells.push(expulso.clone());
+        character.selections.insert(
+            ContentId::new("ww.category.metamagic").unwrap(),
+            vec![heightened.clone()],
+        );
+        character.resources.insert(
+            sorcery_points.clone(),
+            CharacterResource {
+                current: 3,
+                maximum: 3,
+            },
+        );
+        character.spellcasting.slots.insert(
+            4,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let replay_base = state.clone();
+        let replay_event_count = state.event_log.len();
+        let (inventory_rules, _, loot_rules, crafting_rules) =
+            super::campaign_runtime_rules(campaign).expect("campaign runtime rules should load");
+        app.engine = GameEngine::new_with_crafting_rules(
+            state,
+            42,
+            inventory_rules.clone(),
+            ruleset_catalog.clone(),
+            loot_rules.clone(),
+            storyforge_core::MagicRules::default(),
+            crafting_rules,
+        );
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == expulso)
+            .expect("Expulso should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        app.spellbook_cast_metamagic_options.push(heightened);
+        assert!(
+            app.spellbook_cast_metamagic_summary()
+                .is_some_and(|summary| summary.contains("Heightened Spell (3 Sorcery Points)"))
+        );
+        let preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(preview.contains("10-ft radius"));
+        assert!(preview.contains("constitution save against spell save DC"));
+        assert!(preview.contains("5d8 ww.damage.thunder"));
+        assert!(preview.contains("pushes non-center creatures 10 ft away"));
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        assert_eq!(
+            state.character.as_ref().unwrap().resources[&sorcery_points].current,
+            0
+        );
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        assert_eq!(cast.applications.len(), 2);
+        let storyforge_core::SpellEffectApplication::Area {
+            center, targets, ..
+        } = &cast.applications[0]
+        else {
+            panic!("Expulso should record an area application")
+        };
+        assert_eq!(*center, CombatTarget::Enemy);
+        assert_eq!(targets.len(), 2);
+        let center_target = targets
+            .iter()
+            .find(|target| target.target == CombatTarget::Enemy)
+            .unwrap();
+        assert!(center_target.push.is_none());
+        let [
+            storyforge_core::SpellEffectApplication::SavingThrow {
+                roll: center_roll,
+                roll_mode: center_mode,
+                success: true,
+                ..
+            },
+        ] = center_target.effects.as_slice()
+        else {
+            panic!("the selected area center should resolve its saving throw")
+        };
+        assert_eq!(*center_mode, storyforge_core::RollMode::Disadvantage);
+        assert_eq!(
+            center_roll.request.mode,
+            storyforge_core::RollMode::Disadvantage
+        );
+        assert_eq!(center_roll.dice.len(), 2);
+        assert_eq!(center_roll.dice.iter().filter(|die| die.kept).count(), 1);
+        assert!(
+            matches!(
+                cast.applications.get(1),
+                Some(storyforge_core::SpellEffectApplication::SavingThrow {
+                    roll_mode: storyforge_core::RollMode::Normal,
+                    roll,
+                    ..
+                }) if roll.request.mode == storyforge_core::RollMode::Normal
+            ),
+            "only the selected target's first save should have disadvantage"
+        );
+        let pushed_target = targets
+            .iter()
+            .find(|target| target.target == CombatTarget::Player)
+            .unwrap();
+        assert!(matches!(
+            pushed_target.effects.as_slice(),
+            [storyforge_core::SpellEffectApplication::SavingThrow {
+                roll: player_roll,
+                roll_mode: player_mode,
+                success: false,
+                effects,
+                ..
+            }]
+                if matches!(effects.as_slice(),
+                    [storyforge_core::SpellEffectApplication::Damage { half_damage: false, .. }])
+                    && *player_mode == storyforge_core::RollMode::Normal
+                    && player_roll.request.mode == storyforge_core::RollMode::Normal
+                    && player_roll.dice.len() == 1
+        ));
+        assert!(matches!(
+            pushed_target.push,
+            Some(storyforge_core::AreaPushApplication {
+                pushed_feet: 10,
+                previous_distance_feet: 5,
+                current_distance_feet: 15,
+            })
+        ));
+        assert_eq!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .opponent
+                .unwrap()
+                .distance_feet,
+            15
+        );
+
+        let replay_events = state.event_log[replay_event_count..].to_vec();
+        let mut replayed = replay_base.clone();
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replayed,
+            &replay_events,
+            &inventory_rules,
+            &loot_rules,
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, state.combat);
+        assert_eq!(replayed.character, state.character);
+        assert_eq!(replayed.rng_counter, state.rng_counter);
+
+        let mut forged = replay_events;
+        let GameEvent::TargetedSpellCast(cast) = &mut forged[0] else {
+            panic!("the cast should be the first replay event")
+        };
+        let storyforge_core::SpellEffectApplication::Area { targets, .. } =
+            &mut cast.applications[0]
+        else {
+            panic!("Expulso should replay an area application")
+        };
+        let center = targets
+            .iter_mut()
+            .find(|target| target.target == CombatTarget::Enemy)
+            .unwrap();
+        let [storyforge_core::SpellEffectApplication::SavingThrow { roll_mode, .. }] =
+            center.effects.as_mut_slice()
+        else {
+            panic!("the center target should retain its saving throw")
+        };
+        *roll_mode = storyforge_core::RollMode::Normal;
+        let mut rejected = replay_base;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &inventory_rules,
+            &loot_rules,
+            &ruleset_catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(
+            rejected.character.as_ref().unwrap().resources[&sorcery_points].current,
+            3
+        );
+        assert_eq!(
+            rejected
+                .combat
+                .unwrap()
+                .setup
+                .opponent
+                .unwrap()
+                .distance_feet,
+            5
+        );
+        assert_eq!(rejected.rng_counter, 0);
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
     #[test]
     fn academy_spellbook_casts_devicto_as_a_targeted_cantrip() {
         use crate::action::UiAction;
@@ -10326,9 +16888,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
@@ -10398,6 +16967,10 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the playthrough checks the restraining spell, half-speed approach, and skipped attack together"
+    )]
     #[test]
     fn academy_spellbook_casts_rictusempra_and_skips_the_opponent_response() {
         use crate::action::UiAction;
@@ -10417,9 +16990,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
@@ -10447,7 +17027,7 @@ mod tests {
         assert!(
             app.spellbook_entries()[app.spellbook_selected]
                 .description
-                .contains("speed halving is not modeled")
+                .contains("half speed")
         );
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());
@@ -10485,6 +17065,199 @@ mod tests {
             state.character.as_ref().unwrap().spellcasting.slots[&1].current,
             0
         );
+        assert_eq!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .opponent
+                .as_ref()
+                .unwrap()
+                .distance_feet,
+            45
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_casts_locomotor_wibbly_and_applies_prone_on_hit() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_ac = 0;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 60,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        let locomotor_wibbly = ContentId::new("ww.spell.locomotor-wibbly").unwrap();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .known_spells
+            .push(locomotor_wibbly.clone());
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == locomotor_wibbly)
+            .expect("Locomotor Wibbly should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("ranged spell attack")
+        );
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        assert!(matches!(
+            cast.applications.as_slice(),
+            [storyforge_core::SpellEffectApplication::RangedSpellAttack {
+                hit: true,
+                on_hit,
+                ..
+            }] if matches!(on_hit.as_slice(),
+                [storyforge_core::SpellEffectApplication::ConditionsChanged { condition, .. }]
+                    if condition.as_str() == "ww.condition.petrificus-prone")
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_casts_genu_recurvatum_and_halves_opponent_movement() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should have a duel setup");
+        setup.enemy_hp = 1_000;
+        setup.enemy_ac = 0;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(storyforge_core::DuelOpponent {
+            visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
+            kind: storyforge_core::DuelCreatureKind::Living,
+            distance_feet: 60,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(1));
+        let genu_recurvatum = ContentId::new("ww.spell.genu-recurvatum").unwrap();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .known_spells
+            .push(genu_recurvatum.clone());
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == genu_recurvatum)
+            .expect("Genu Recurvatum should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        let preview = app.spellbook_cast_preview_text().unwrap();
+        assert!(preview.contains("ranged spell attack"));
+        assert!(preview.contains("ww.condition.genu-recurvatum"));
+        app.update(UiAction::Confirm);
+
+        let state = app.engine.state();
+        let cast = state
+            .event_log
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the spellbook should record the cast");
+        assert!(matches!(
+            cast.applications.as_slice(),
+            [storyforge_core::SpellEffectApplication::RangedSpellAttack {
+                hit: true,
+                on_hit,
+                ..
+            }] if matches!(on_hit.as_slice(),
+                [storyforge_core::SpellEffectApplication::ConditionsChanged { condition, .. }]
+                    if condition.as_str() == "ww.condition.genu-recurvatum")
+        ));
+        let combat = state.combat.as_ref().unwrap();
+        assert!(combat.conditions.iter().any(|condition| {
+            condition.target == CombatTarget::Enemy
+                && condition.condition.as_str() == "ww.condition.genu-recurvatum"
+                && condition.rounds_remaining == 9
+        }));
+        assert_eq!(
+            combat.setup.opponent.unwrap().distance_feet,
+            45,
+            "the opponent should approach by half its authored 30-foot speed"
+        );
+        assert!(state.event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatMoved {
+                actor: storyforge_core::CombatActor::Enemy,
+                previous_distance_feet: 60,
+                current_distance_feet: 45,
+                ..
+            }
+        )));
         let saved = super::load_save(app.campaign.as_ref().unwrap())
             .unwrap()
             .envelope
@@ -10516,9 +17289,16 @@ mod tests {
         setup.victory_target = None;
         setup.opponent = Some(storyforge_core::DuelOpponent {
             visible: true,
+
+            hostile: true,
+
+            attracted_to_character: false,
             kind: storyforge_core::DuelCreatureKind::Living,
             distance_feet: 60,
             magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
         });
         state.combat = Some(CombatState::from_setup(setup));
         state.player_character = Some(crate::headless_character(1));
@@ -10730,6 +17510,4573 @@ mod tests {
     }
 
     #[test]
+    fn academy_version_52_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "1506bf6a95f68e262a14f4e7e72e5f4291b84b09f6153511a3bafe07f4e66e75",
+        );
+        previous.ruleset_version = "1.4-storyforge.52".to_owned();
+        previous.ruleset_fingerprint =
+            "e57c5470087b8bb341812ef94efea97abf295a96d7ab6aad1971d4475fb2ae4c".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.52",
+            "1.4-storyforge.53",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.52",
+            "1.4-storyforge.53",
+        ));
+    }
+
+    #[test]
+    fn academy_version_53_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "22c27e0911d2f76d8551dc58e233c3135442da93f48c9d0f148de98e745dbc95",
+        );
+        previous.ruleset_version = "1.4-storyforge.53".to_owned();
+        previous.ruleset_fingerprint =
+            "2554b2b82e669bca4bbf05fb932133e42933c8d0985c6639febab5d2c7bc0f05".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.53",
+            "1.4-storyforge.54",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.53",
+            "1.4-storyforge.54",
+        ));
+    }
+
+    #[test]
+    fn academy_version_54_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "f99521d15163875b915f2f07b326610e98ba3a52373879a2b915864adc31b0c9",
+        );
+        previous.ruleset_version = "1.4-storyforge.54".to_owned();
+        previous.ruleset_fingerprint =
+            "f19665e1e4dd8248bdcd271d0458a9aa8d73a13e28c4ea9dba9fdf7dd3394e66".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.54",
+            "1.4-storyforge.55",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.54",
+            "1.4-storyforge.55",
+        ));
+    }
+
+    #[test]
+    fn academy_version_55_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "4ec676f73d5b08d05316518a2b554ec7341504fd0bc4c7a3088d13b630394be9",
+        );
+        previous.ruleset_version = "1.4-storyforge.55".to_owned();
+        previous.ruleset_fingerprint =
+            "ddb15bb050aa79d38ff2476304365ecf080a1b4aa2e326d4817a78cd4c0369f2".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.55",
+            "1.4-storyforge.56",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.55",
+            "1.4-storyforge.56",
+        ));
+    }
+
+    #[test]
+    fn academy_version_56_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "43e1cfd947c3621176f43fb394d992a507131681bfff9df5ac4041b60c4080c8",
+        );
+        previous.ruleset_version = "1.4-storyforge.56".to_owned();
+        previous.ruleset_fingerprint =
+            "3f6d4d6e8fc228678f959e4c6d8d4bb0621ddf0dad3efb3393345b0771a8e17c".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.56",
+            "1.4-storyforge.57",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.56",
+            "1.4-storyforge.57",
+        ));
+    }
+
+    #[test]
+    fn academy_version_57_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "b12ef6c6a82cad8e68fbcc6c5c63c784217bdb55f0f1c65f3d93320e93582076",
+        );
+        previous.ruleset_version = "1.4-storyforge.57".to_owned();
+        previous.ruleset_fingerprint =
+            "cbb9185d64ad561f4fbdbb94d29fd4e43abecdceb3de0cd8e105899761001bab".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.57",
+            "1.4-storyforge.58",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.57",
+            "1.4-storyforge.58",
+        ));
+    }
+
+    #[test]
+    fn academy_version_58_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "4edd5ec580c73a4dceceb0207b1bd269eb60e67fcb7f6446a1c608d30bac7222",
+        );
+        previous.ruleset_version = "1.4-storyforge.58".to_owned();
+        previous.ruleset_fingerprint =
+            "3b802ecbb7de8a44f9e7d4f1721c2cd16c183d169e8c70192a618128f0249c6a".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.58",
+            "1.4-storyforge.59",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.58",
+            "1.4-storyforge.59",
+        ));
+    }
+
+    #[test]
+    fn academy_version_59_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "00da0ff77eb4202e6c6f104b7f1799d06890c1e75714ccbedff5961bb97faef7",
+        );
+        previous.ruleset_version = "1.4-storyforge.59".to_owned();
+        previous.ruleset_fingerprint =
+            "89958f1ae9f4e20785266d9d2d476e4b60a6377705746bc38b83150c371f82b5".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.59",
+            "1.4-storyforge.60",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.59",
+            "1.4-storyforge.60",
+        ));
+    }
+
+    #[test]
+    fn academy_version_60_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "9b82a196f3b1e0f9c10f658f52c394604d88265c2abec7b8b75fb36fc90f833b",
+        );
+        previous.ruleset_version = "1.4-storyforge.60".to_owned();
+        previous.ruleset_fingerprint =
+            "9f456986b82e65c4ee1d0161437ce12309a8eb3fd06e187a7c6a2b8924cf6fa4".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.60",
+            "1.4-storyforge.61",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.60",
+            "1.4-storyforge.61",
+        ));
+    }
+
+    #[test]
+    fn academy_version_61_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "63465227a7666f441cb4b819087160a8d39da20e714fc91d2f9b14955bc2adbb",
+        );
+        previous.ruleset_version = "1.4-storyforge.61".to_owned();
+        previous.ruleset_fingerprint =
+            "7eeae96194bb5c8c9b238d21d2322b98900f34a492f0318d1a67745806426ead".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.61",
+            "1.4-storyforge.62",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.61",
+            "1.4-storyforge.62",
+        ));
+    }
+
+    #[test]
+    fn academy_version_62_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "0fe9fbe4af77ac2172216ee98df2a0376f6f7513616c78282271ae5537e833b5",
+        );
+        previous.ruleset_version = "1.4-storyforge.62".to_owned();
+        previous.ruleset_fingerprint =
+            "025677c7c9e21ac406523a4da17cd9162567f90a18afd025f22b480ed824cdbf".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.62",
+            "1.4-storyforge.63",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.62",
+            "1.4-storyforge.63",
+        ));
+    }
+
+    #[test]
+    fn academy_version_63_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "22750a644b59e45391125dc01123748d652f5807c2a2a44d92556df536f81cf1",
+        );
+        previous.ruleset_version = "1.4-storyforge.63".to_owned();
+        previous.ruleset_fingerprint =
+            "aa57b041f3f1c37929e9f37c649b3df5214f3ac9fcd506ac3ae366df869da38b".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.63",
+            "1.4-storyforge.64",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.63",
+            "1.4-storyforge.64",
+        ));
+    }
+
+    #[test]
+    fn academy_version_68_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "6c1c3abcf7c09094abaa197eaf6f17d26f0264d471ce4ca0f359217e34cee17a",
+        );
+        previous.ruleset_version = "1.4-storyforge.68".to_owned();
+        previous.ruleset_fingerprint =
+            "7b8b4c627e773b1d372a9773f9fa1feded9c250b1e1562cbeb190a74bc8740fe".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.68",
+            "1.4-storyforge.69",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.68",
+            "1.4-storyforge.69",
+        ));
+    }
+
+    #[test]
+    fn academy_version_69_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "8af6e130ce74f92f9f75289ab7113804044af118e445691b1e176c7ff14ca5b0",
+        );
+        previous.ruleset_version = "1.4-storyforge.69".to_owned();
+        previous.ruleset_fingerprint =
+            "f9c104039d9b80b78797a518f4aef62674c1c7d27a1ef09284e845a6f5118d83".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.69",
+            "1.4-storyforge.70",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.69",
+            "1.4-storyforge.70",
+        ));
+    }
+
+    #[test]
+    fn academy_version_70_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "88e6deb70d8cf7031e0bb7e99ec342013588defd547857d414b4d4aef9194a2d",
+        );
+        previous.ruleset_version = "1.4-storyforge.70".to_owned();
+        previous.ruleset_fingerprint =
+            "deb37293a43ace3831f9af4dd1d73b96bf1d46d7452732bb3651806498c7a7f9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.70",
+            "1.4-storyforge.71",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.70",
+            "1.4-storyforge.71",
+        ));
+    }
+
+    #[test]
+    fn academy_version_71_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "5bae3abbffb739b27558a7c84c37eb9feb37ceb2ffeb3751b89af6370f3ba42a",
+        );
+        previous.ruleset_version = "1.4-storyforge.71".to_owned();
+        previous.ruleset_fingerprint =
+            "c5efbdfeb356f3b8c6d6403d0ca3919ecb2fcf369107cd5ad4aee72b480157a0".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.71",
+            "1.4-storyforge.72",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.71",
+            "1.4-storyforge.72",
+        ));
+    }
+
+    #[test]
+    fn academy_version_72_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "10e8d0761f860187b5a06d852b41cf64e8a0be09196ddf53b5cd7c3976d5dd7b",
+        );
+        previous.ruleset_version = "1.4-storyforge.72".to_owned();
+        previous.ruleset_fingerprint =
+            "45e561dbdeb07754c9d2bdac4b02d5ed8f88424f82d3e68f63402a4be7979e58".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.72",
+            "1.4-storyforge.73",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.72",
+            "1.4-storyforge.73",
+        ));
+    }
+
+    #[test]
+    fn academy_version_73_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "b7bc31f39b3f873973a9702a2e06d4c5fd797c19d72c226f3ab91bca0a041af8",
+        );
+        previous.ruleset_version = "1.4-storyforge.73".to_owned();
+        previous.ruleset_fingerprint =
+            "b881f19f85a84f32619c53f0d949bc9a9259b839a42c4f335dec3f407c3f435a".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.73",
+            "1.4-storyforge.74",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.73",
+            "1.4-storyforge.74",
+        ));
+    }
+
+    #[test]
+    fn academy_version_74_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "6855257b765c58e8bc808d984dd3db91c0fecfdd281e21f950cb2eac747f14fe",
+        );
+        previous.ruleset_version = "1.4-storyforge.74".to_owned();
+        previous.ruleset_fingerprint =
+            "4f1d330cfc9dba535b6ef8ebd460ce87ec8c556d7b00b953aa667e2aafa1e36a".to_owned();
+        assert_eq!(
+            previous.ruleset_fingerprint,
+            "4f1d330cfc9dba535b6ef8ebd460ce87ec8c556d7b00b953aa667e2aafa1e36a"
+        );
+        assert_eq!(
+            previous.content_fingerprint,
+            "6855257b765c58e8bc808d984dd3db91c0fecfdd281e21f950cb2eac747f14fe"
+        );
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.74",
+            "1.4-storyforge.75",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.74",
+            "1.4-storyforge.75",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.74",
+            "1.4-storyforge.75",
+        ));
+    }
+
+    #[test]
+    fn academy_version_75_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "f0a0e808e302bb55ca5afc88627aa225adbe1952da7c53411bf1656a3d5e1932",
+        );
+        previous.ruleset_version = "1.4-storyforge.75".to_owned();
+        previous.ruleset_fingerprint =
+            "f61bd429865ef3191c98b045a8ff6b58d4316e30b8434c6857d7eba3b30c77c6".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.75",
+            "1.4-storyforge.76",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.75",
+            "1.4-storyforge.76",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.75",
+            "1.4-storyforge.76",
+        ));
+    }
+
+    #[test]
+    fn academy_version_76_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "c2f8ed1e059981e215e1fd6b2e7a8b96fd824f6a840f5f49da6c00cde40e8889",
+        );
+        previous.ruleset_version = "1.4-storyforge.76".to_owned();
+        previous.ruleset_fingerprint =
+            "ae36188bdbb9db13133a188f586ccfb4c5560588521030c24be62ff29566f929".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+    }
+
+    #[test]
+    fn academy_version_77_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "7b62f2666e8444720582ec06c894ef6dc173424f3cdfdb0d40ee7712816d98c7",
+        );
+        previous.ruleset_version = "1.4-storyforge.77".to_owned();
+        previous.ruleset_fingerprint =
+            "9efd18c97c0963982c09730cf42bbb3272d9ed925b89ef7d56120bac757c8162".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+    }
+
+    #[test]
+    fn academy_version_78_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "14f999c3293c4c1846c9ee766486fb1584d468c5c54056c99609f232c248f5ec",
+        );
+        previous.ruleset_version = "1.4-storyforge.78".to_owned();
+        previous.ruleset_fingerprint =
+            "7ee3b4610a82dffc8c16881cac0474ac3bd43d3160d2a0a0064fd71e5763344b".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.78",
+            "1.4-storyforge.79",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.78",
+            "1.4-storyforge.79",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.78",
+            "1.4-storyforge.79",
+        ));
+    }
+
+    #[test]
+    fn academy_version_79_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "d4cb3de32f0d15a18e6ee8cd629d914f2df3546a17a7620ff4f23dc91e002d51",
+        );
+        previous.ruleset_version = "1.4-storyforge.79".to_owned();
+        previous.ruleset_fingerprint =
+            "4c35476c42965e2b8f379a3127b2fc9e3d63094a3ae4d60d66e68ad1228a8b51".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.79",
+            "1.4-storyforge.80",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.79",
+            "1.4-storyforge.80",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.79",
+            "1.4-storyforge.80",
+        ));
+    }
+
+    #[test]
+    fn academy_version_80_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "6564ed3b6856486719ccf29f5b1ae015b8ef5fd8b87e90559a500f31977362f",
+        );
+        previous.ruleset_version = "1.4-storyforge.80".to_owned();
+        previous.ruleset_fingerprint =
+            "e45bd92b1ae25d25687f5fffd66aacac66798343a0d964fd4785457d27f1f283".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.80",
+            "1.4-storyforge.81",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.80",
+            "1.4-storyforge.81",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.80",
+            "1.4-storyforge.81",
+        ));
+    }
+
+    #[test]
+    fn academy_version_81_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "6425a0c0c84c6fef968f107184f41287d956044adb3fe313c7f6ae2d51bb8b99",
+        );
+        previous.ruleset_version = "1.4-storyforge.81".to_owned();
+        previous.ruleset_fingerprint =
+            "7e3adfda55f41a64478539f566d5048c307ec50ce78b39fc9019ebd6643f677e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.81",
+            "1.4-storyforge.82",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.81",
+            "1.4-storyforge.82",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.81",
+            "1.4-storyforge.82",
+        ));
+    }
+
+    #[test]
+    fn academy_version_83_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "3fc0108b8bb7177c22f1d1f179e5ceb066fa20affc34cc3bf76f2c47a30f6f8e",
+        );
+        previous.ruleset_version = "1.4-storyforge.83".to_owned();
+        previous.ruleset_fingerprint =
+            "a6cf164db8b88aa5716bd14396e10c2dfa2bcec908db818f004f04534beee47d".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.83",
+            "1.4-storyforge.84",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.83",
+            "1.4-storyforge.84",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.83",
+            "1.4-storyforge.84",
+        ));
+    }
+
+    #[test]
+    fn academy_version_85_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "d1c27815cac515efd200e4974d797e48d8fa9f407067f536ca043abde8ae0c93",
+        );
+        previous.ruleset_version = "1.4-storyforge.85".to_owned();
+        previous.ruleset_fingerprint =
+            "40a7630fbbd1d17e729b410c1a413ba396932b950e7e0f9c803809266be112".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.85",
+            "1.4-storyforge.86",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.85",
+            "1.4-storyforge.86",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.85",
+            "1.4-storyforge.86",
+        ));
+    }
+
+    #[test]
+    fn academy_version_87_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "cfe250a73eb3704adb59ce5be5e7344ff61cbabe9a088eeb4bcab9f14f288eb8",
+        );
+        previous.ruleset_version = "1.4-storyforge.87".to_owned();
+        previous.ruleset_fingerprint =
+            "dcb576f7ccd6e27c499059fb9c83434bb14db0138c4635c00fb3824c8c106671".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.87",
+            "1.4-storyforge.88",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.87",
+            "1.4-storyforge.88",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.87",
+            "1.4-storyforge.88",
+        ));
+    }
+
+    #[test]
+    fn academy_version_88_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "af9336e514d14a76da0d631ecf25977174996df343b2b55f661190f506ee1b33",
+        );
+        previous.ruleset_version = "1.4-storyforge.88".to_owned();
+        previous.ruleset_fingerprint =
+            "d239ca298e80c4dac2c2e739003d0e57eae7e6bed1d88ef7604f445c6bb4060a".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.88",
+            "1.4-storyforge.89",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.88",
+            "1.4-storyforge.89",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.88",
+            "1.4-storyforge.89",
+        ));
+    }
+
+    #[test]
+    fn academy_version_90_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "628746ad46dc81327bcc297206beeae3aefd3d9b56f28acbbbe8aa75e6879be2",
+        );
+        previous.ruleset_version = "1.4-storyforge.90".to_owned();
+        previous.ruleset_fingerprint =
+            "c3df4493474ae1ca2c32e5a2112161d41f32ec40c3db7403b78909c93f99e326".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.90",
+            "1.4-storyforge.91",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.90",
+            "1.4-storyforge.91",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.90",
+            "1.4-storyforge.91",
+        ));
+    }
+
+    #[test]
+    fn academy_version_89_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "9313bf1515733e1d10be2c523f9df05774ea05e8c10fbfa1a17bdc8e5b5eebe6",
+        );
+        previous.ruleset_version = "1.4-storyforge.89".to_owned();
+        previous.ruleset_fingerprint =
+            "708b959798ed2221645f4e764fce5db474c545b352ee1e3eebda66c631fcffc9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.89",
+            "1.4-storyforge.90",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.89",
+            "1.4-storyforge.90",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.89",
+            "1.4-storyforge.90",
+        ));
+    }
+
+    #[test]
+    fn academy_version_86_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "6d006d76935af06980f55b257a059058e1709fc6c934c090e30c9ac3a3307d5c",
+        );
+        previous.ruleset_version = "1.4-storyforge.86".to_owned();
+        previous.ruleset_fingerprint =
+            "367b708b89673ff652b626b389cee6d6f40e5fc4239daffc3985824a727d5159".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.86",
+            "1.4-storyforge.87",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.86",
+            "1.4-storyforge.87",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.86",
+            "1.4-storyforge.87",
+        ));
+    }
+
+    #[test]
+    fn academy_version_84_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "12ff286b6ac265d2c4ad4f2ef584de472b40d4b00c540dcb0df39004e34ce978",
+        );
+        previous.ruleset_version = "1.4-storyforge.84".to_owned();
+        previous.ruleset_fingerprint =
+            "da3760e734f25807a6dad2bc2a56c1849786ee8e65d7dfa3d61dc320fa9eaa32".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.84",
+            "1.4-storyforge.85",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.84",
+            "1.4-storyforge.85",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.84",
+            "1.4-storyforge.85",
+        ));
+    }
+
+    #[test]
+    fn academy_version_82_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "c28cd7797cd727f69b2943f45a5e0b9c2cb5ac4d9473582f777247373a251bab",
+        );
+        previous.ruleset_version = "1.4-storyforge.82".to_owned();
+        previous.ruleset_fingerprint =
+            "aaed7f8b5707cbc6599601483df2b1e911fab4e923255d12d316b2a751e0623f".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.82",
+            "1.4-storyforge.83",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.82",
+            "1.4-storyforge.83",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.82",
+            "1.4-storyforge.83",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_79_to_80_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.79",
+            "1.4-storyforge.80",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.78",
+            "1.4-storyforge.80",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.79",
+            "1.4-storyforge.80",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_80_to_81_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.80",
+            "1.4-storyforge.81",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.79",
+            "1.4-storyforge.81",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.80",
+            "1.4-storyforge.81",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_82_to_83_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.82",
+            "1.4-storyforge.83",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.81",
+            "1.4-storyforge.83",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.82",
+            "1.4-storyforge.83",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_83_to_84_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.83",
+            "1.4-storyforge.84",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.82",
+            "1.4-storyforge.84",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.83",
+            "1.4-storyforge.84",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_77_to_78_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.76",
+            "1.4-storyforge.78",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_76_to_77_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.75",
+            "1.4-storyforge.77",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_69_to_70_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.69",
+            "1.4-storyforge.70",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.68",
+            "1.4-storyforge.70",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.75",
+            "1.4-storyforge.76",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_72_to_73_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.72",
+            "1.4-storyforge.73",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_73_to_74_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.73",
+            "1.4-storyforge.74",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.72",
+            "1.4-storyforge.74",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_74_to_75_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.74",
+            "1.4-storyforge.75",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.73",
+            "1.4-storyforge.75",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_75_to_76_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.75",
+            "1.4-storyforge.76",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.74",
+            "1.4-storyforge.76",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_70_to_71_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.70",
+            "1.4-storyforge.71",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.69",
+            "1.4-storyforge.71",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.76",
+            "1.4-storyforge.77",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_71_to_72_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.71",
+            "1.4-storyforge.72",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.70",
+            "1.4-storyforge.72",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.77",
+            "1.4-storyforge.78",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_66_to_67_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.66",
+            "1.4-storyforge.67",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.65",
+            "1.4-storyforge.67",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_67_to_68_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.67",
+            "1.4-storyforge.68",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.66",
+            "1.4-storyforge.68",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_68_to_69_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.68",
+            "1.4-storyforge.69",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.67",
+            "1.4-storyforge.69",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.74",
+            "1.4-storyforge.75",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_84_to_85_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.84",
+            "1.4-storyforge.85",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.83",
+            "1.4-storyforge.85",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_85_to_86_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.85",
+            "1.4-storyforge.86",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.84",
+            "1.4-storyforge.86",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_86_to_87_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.86",
+            "1.4-storyforge.87",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.85",
+            "1.4-storyforge.87",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_87_to_88_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.87",
+            "1.4-storyforge.88",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.86",
+            "1.4-storyforge.88",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_88_to_89_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.88",
+            "1.4-storyforge.89",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.87",
+            "1.4-storyforge.89",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.88",
+            "1.4-storyforge.89",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_89_to_90_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.89",
+            "1.4-storyforge.90",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.88",
+            "1.4-storyforge.90",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.89",
+            "1.4-storyforge.90",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_90_to_91_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.90",
+            "1.4-storyforge.91",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.89",
+            "1.4-storyforge.91",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.90",
+            "1.4-storyforge.91",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_91_to_92_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.91",
+            "1.4-storyforge.92",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.90",
+            "1.4-storyforge.92",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.91",
+            "1.4-storyforge.92",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_92_to_93_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.92",
+            "1.4-storyforge.93",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.91",
+            "1.4-storyforge.93",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.92",
+            "1.4-storyforge.93",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_93_to_94_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.93",
+            "1.4-storyforge.94",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.92",
+            "1.4-storyforge.94",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.93",
+            "1.4-storyforge.94",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_94_to_95_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.94",
+            "1.4-storyforge.95",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.93",
+            "1.4-storyforge.95",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.94",
+            "1.4-storyforge.95",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_95_to_96_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.95",
+            "1.4-storyforge.96",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.94",
+            "1.4-storyforge.96",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.95",
+            "1.4-storyforge.96",
+        ));
+    }
+
+    #[test]
+    fn academy_version_100_upgrade_requires_its_published_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040",
+        );
+        previous.ruleset_version = "1.4-storyforge.100".to_owned();
+        previous.ruleset_fingerprint =
+            "e5cec6d5c416683c43f3534b8985ee68cee0835ac81e946494b467569ee88339".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.100",
+            "1.4-storyforge.101",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.100",
+            "1.4-storyforge.101",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.100",
+            "1.4-storyforge.101",
+        ));
+    }
+
+    #[test]
+    fn academy_100_save_upgrades_and_resumes_with_accelerated_recovery_pack() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040",
+        );
+        previous.ruleset_version = "1.4-storyforge.100".to_owned();
+        previous.ruleset_fingerprint =
+            "e5cec6d5c416683c43f3534b8985ee68cee0835ac81e946494b467569ee88339".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(
+            upgraded.payload.game.player_character,
+            before.player_character
+        );
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(
+            resumed.payload.game.player_character,
+            before.player_character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_108_forceful_magic_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "bb2bcd96aa7549116aff0e650f9d404ec3c1d669120380fac8bc09bcbf3d1041",
+        );
+        previous.ruleset_version = "1.4-storyforge.108".to_owned();
+        previous.ruleset_fingerprint =
+            "5ca13e94cb8ca095b90c6e0b2757dca4784e4607c39a8aab8752aa43a5f43b97".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.108",
+            "1.4-storyforge.109",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.108",
+            "1.4-storyforge.109",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.108",
+            "1.4-storyforge.109",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(
+            upgraded.payload.game.player_character,
+            before.player_character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_109_protective_enchantments_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "c4bb13169234097b6d3430a0d42bdc48eb936525f22a134c774b590165acc25b",
+        );
+        previous.ruleset_version = "1.4-storyforge.109".to_owned();
+        previous.ruleset_fingerprint =
+            "3f53f4b0cd0e3aa64bae77bcb2a90c450a6dd6d56279043ddcbd7a88ff4fe31c".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.109",
+            "1.4-storyforge.110",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.109",
+            "1.4-storyforge.110",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.109",
+            "1.4-storyforge.110",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(
+            upgraded.payload.game.player_character,
+            before.player_character
+        );
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(
+            resumed.payload.game.player_character,
+            before.player_character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_110_magical_adrenaline_upgrade_defaults_new_resources_and_resumes() {
+        let (app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let mut before = app.engine.state().clone();
+        let feature_id = ContentId::new("ww.feature.school.jinxes.magical-adrenaline").unwrap();
+        let hit_dice_id = ContentId::new("ww.resource.hit-dice").unwrap();
+        let uses_id = ContentId::new("ww.resource.magical-adrenaline-uses").unwrap();
+        let character = before.character.as_mut().expect("fixture has a character");
+        character.features.insert(feature_id);
+        character.resources.remove(&hit_dice_id);
+        character.resources.remove(&uses_id);
+        let mut previous = save_envelope(
+            before.clone(),
+            "82557a49a1bbc686bee37e6d4f5645afca547b0a076f6a6d44e5320e6de27e8d",
+        );
+        previous.ruleset_version = "1.4-storyforge.110".to_owned();
+        previous.ruleset_fingerprint =
+            "f1a81191d2ced9b080d0569815b383c57a3ed31965e14145a7ed8507c61417d9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.110",
+            "1.4-storyforge.111",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.110",
+            "1.4-storyforge.111",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.110",
+            "1.4-storyforge.111",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        let mut expected_character = before.character.clone().expect("fixture has a character");
+        let spell_deflection = ContentId::new("ww.feature.willpower.spell-deflection").unwrap();
+        expected_character.features.insert(spell_deflection.clone());
+        expected_character
+            .provenance
+            .entry(spell_deflection.as_str().to_owned())
+            .or_default()
+            .push(ContentId::new("ww.casting.willpower").unwrap());
+        assert_eq!(
+            upgraded.payload.game.character,
+            Some(expected_character.clone())
+        );
+        let character = upgraded
+            .payload
+            .game
+            .character
+            .as_ref()
+            .expect("upgraded save keeps its character");
+        let derived = derive_character(character, &campaign.ruleset.catalog)
+            .expect("the upgraded character still derives");
+        for resource_id in [&hit_dice_id, &uses_id] {
+            let resource = derived.resources[resource_id];
+            assert_eq!(resource.current, resource.maximum);
+        }
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            Some(expected_character)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_111_flipendo_upgrade_requires_exact_fingerprints_and_resumes() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "9dc19a419ebdc7f863c702603ccda7227de4c95cac57f997737988dc77ddf584",
+        );
+        previous.ruleset_version = "1.4-storyforge.111".to_owned();
+        previous.ruleset_fingerprint =
+            "5c4b5b9b806f1a1240044dfc75ce79618052976ae8f3fc95e7606b66e6a29ce3".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.111",
+            "1.4-storyforge.112",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.111",
+            "1.4-storyforge.112",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.111",
+            "1.4-storyforge.112",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_112_anapneo_upgrade_requires_its_exact_fingerprints() {
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "57ccd0c6128140bcfaabbd23a64eb2410c259cbe51732a589fc6d278bf153c11",
+        );
+        previous.ruleset_version = "1.4-storyforge.112".to_owned();
+        previous.ruleset_fingerprint =
+            "6722c088c3ef33fff0338737712353dbc4d5bdd4549040fab504aa682500a5cb".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.112",
+            "1.4-storyforge.113",
+        ));
+
+        previous.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.112",
+            "1.4-storyforge.113",
+        ));
+        previous.content_fingerprint.pop();
+        previous.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.112",
+            "1.4-storyforge.113",
+        ));
+    }
+
+    #[test]
+    fn academy_112_save_upgrades_and_resumes_with_anapneo_pack() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "57ccd0c6128140bcfaabbd23a64eb2410c259cbe51732a589fc6d278bf153c11",
+        );
+        previous.ruleset_version = "1.4-storyforge.112".to_owned();
+        previous.ruleset_fingerprint =
+            "6722c088c3ef33fff0338737712353dbc4d5bdd4549040fab504aa682500a5cb".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.combat, before.combat);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(resumed.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_113_parseltongue_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "3aee006aa8ed55e599bf91b7db24774598f30697857de778dfded35cd121b8c2",
+        );
+        previous.ruleset_version = "1.4-storyforge.113".to_owned();
+        previous.ruleset_fingerprint =
+            "ffa847a223c87c2577eda7dbac56f4808b58303ef97b4fe60ab72548d6d8c1ba".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.113",
+            "1.4-storyforge.114",
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.113",
+            "1.4-storyforge.114",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.113",
+            "1.4-storyforge.114",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.combat, before.combat);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(resumed.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_114_language_sheet_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let mut before = app.engine.state().clone();
+        let character = before
+            .character
+            .as_mut()
+            .expect("fixture character is installed");
+        character
+            .selections
+            .entry(ContentId::new("ww.category.feat").unwrap())
+            .or_default()
+            .push(ContentId::new("ww.feat.parseltongue").unwrap());
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.parseltongue").unwrap());
+        character
+            .proficiencies
+            .entry(storyforge_core::ProficiencyDomain::Language)
+            .or_default()
+            .insert(ContentId::new("ww.language.parseltongue").unwrap());
+
+        let mut previous = save_envelope(
+            before.clone(),
+            "6a12e397ef303d56c8d9676807bf3300e711e4c927dc61ab4992dbf60692461f",
+        );
+        previous.ruleset_version = "1.4-storyforge.114".to_owned();
+        previous.ruleset_fingerprint =
+            "51b9db01e16458a1fb899d8cd5956d1f6f669ccef8e35ae8ab14fb15aeabbff6".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.114",
+            "1.4-storyforge.115",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.114",
+            "1.4-storyforge.115",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.114",
+            "1.4-storyforge.115",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.combat, before.combat);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        let resumed_character = resumed
+            .payload
+            .game
+            .character
+            .as_ref()
+            .expect("Parseltongue character survives resume");
+        assert!(
+            resumed_character
+                .proficiencies
+                .get(&storyforge_core::ProficiencyDomain::Language)
+                .is_some_and(|languages| {
+                    languages.contains(&ContentId::new("ww.language.parseltongue").unwrap())
+                })
+        );
+        assert_eq!(resumed.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_116_protego_runtime_description_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "b78875aa0dbfc1d3aefbccd5266cc8d6310d35ed963aa74c67695a2a15c63066",
+        );
+        previous.ruleset_version = "1.4-storyforge.116".to_owned();
+        previous.ruleset_fingerprint =
+            "d9f84469354ee94b185acfaa54a7669f1b499aed016a9974dc8299515141a793".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.116",
+            "1.4-storyforge.117",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.116",
+            "1.4-storyforge.117",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.116",
+            "1.4-storyforge.117",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.combat, before.combat);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(resumed.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_115_protego_trigger_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "40bd4735b758ee3a7d9cda64bddec988beb8a8cd4bff6ea35745ea5590f49dab",
+        );
+        previous.ruleset_version = "1.4-storyforge.115".to_owned();
+        previous.ruleset_fingerprint =
+            "faf42e1cb7e7fac44f02b4dcb4c3c59e0b0801d908d385be22361befff3b0bed".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.115",
+            "1.4-storyforge.116",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.115",
+            "1.4-storyforge.116",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.115",
+            "1.4-storyforge.116",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.combat, before.combat);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(resumed.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_101_target_practice_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a",
+        );
+        previous.ruleset_version = "1.4-storyforge.101".to_owned();
+        previous.ruleset_fingerprint =
+            "851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.101",
+            "1.4-storyforge.102",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.101",
+            "1.4-storyforge.102",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.101",
+            "1.4-storyforge.102",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(
+            upgraded.payload.game.player_character,
+            before.player_character
+        );
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        let resumed = resumed.envelope.expect("rewritten save is resumable");
+        assert_eq!(resumed.payload.game.character, before.character);
+        assert_eq!(
+            resumed.payload.game.player_character,
+            before.player_character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_102_phoenix_song_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2",
+        );
+        previous.ruleset_version = "1.4-storyforge.102".to_owned();
+        previous.ruleset_fingerprint =
+            "99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.102",
+            "1.4-storyforge.103",
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.102",
+            "1.4-storyforge.103",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.102",
+            "1.4-storyforge.103",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_103_folio_bruti_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda",
+        );
+        previous.ruleset_version = "1.4-storyforge.103".to_owned();
+        previous.ruleset_fingerprint =
+            "c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.103",
+            "1.4-storyforge.104",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.103",
+            "1.4-storyforge.104",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.103",
+            "1.4-storyforge.104",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_104_monster_hunting_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44",
+        );
+        previous.ruleset_version = "1.4-storyforge.104".to_owned();
+        previous.ruleset_fingerprint =
+            "088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.104",
+            "1.4-storyforge.105",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.104",
+            "1.4-storyforge.105",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.104",
+            "1.4-storyforge.105",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_100_to_101_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.100",
+            "1.4-storyforge.101",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.99",
+            "1.4-storyforge.101",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_101_to_102_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.101",
+            "1.4-storyforge.102",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.100",
+            "1.4-storyforge.102",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_102_to_103_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.102",
+            "1.4-storyforge.103",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.101",
+            "1.4-storyforge.103",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_105_to_106_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.105",
+            "1.4-storyforge.106",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.104",
+            "1.4-storyforge.106",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_106_to_107_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.106",
+            "1.4-storyforge.107",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.105",
+            "1.4-storyforge.107",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_107_to_108_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.107",
+            "1.4-storyforge.108",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.106",
+            "1.4-storyforge.108",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_108_to_109_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.108",
+            "1.4-storyforge.109",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.107",
+            "1.4-storyforge.109",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_109_to_110_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.109",
+            "1.4-storyforge.110",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.108",
+            "1.4-storyforge.110",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_110_to_111_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.110",
+            "1.4-storyforge.111",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.109",
+            "1.4-storyforge.111",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_111_to_112_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.111",
+            "1.4-storyforge.112",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "standalone-wands-wizards",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.110",
+            "1.4-storyforge.112",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_112_to_113_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.112",
+            "1.4-storyforge.113",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.111",
+            "1.4-storyforge.113",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.112",
+            "1.4-storyforge.113",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_113_to_114_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.113",
+            "1.4-storyforge.114",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.112",
+            "1.4-storyforge.114",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.113",
+            "1.4-storyforge.114",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_114_to_115_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.114",
+            "1.4-storyforge.115",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.113",
+            "1.4-storyforge.115",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.114",
+            "1.4-storyforge.115",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_115_to_116_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.115",
+            "1.4-storyforge.116",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.114",
+            "1.4-storyforge.116",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.115",
+            "1.4-storyforge.116",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_116_to_117_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.116",
+            "1.4-storyforge.117",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.114",
+            "1.4-storyforge.117",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.116",
+            "1.4-storyforge.117",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_117_to_118_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.117",
+            "1.4-storyforge.118",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.117",
+            "1.4-storyforge.118",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_119_to_120_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.119",
+            "1.4-storyforge.120",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.119",
+            "1.4-storyforge.120",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_122_to_123_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.122",
+            "1.4-storyforge.123",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.122",
+            "1.4-storyforge.123",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_123_to_124_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.123",
+            "1.4-storyforge.124",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.123",
+            "1.4-storyforge.124",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_124_to_125_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.124",
+            "1.4-storyforge.125",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.124",
+            "1.4-storyforge.125",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_125_to_126_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.125",
+            "1.4-storyforge.126",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.124",
+            "1.4-storyforge.126",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.125",
+            "1.4-storyforge.126",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_126_to_127_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.126",
+            "1.4-storyforge.127",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.125",
+            "1.4-storyforge.127",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.126",
+            "1.4-storyforge.127",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_127_to_128_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.127",
+            "1.4-storyforge.128",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.126",
+            "1.4-storyforge.128",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.127",
+            "1.4-storyforge.128",
+        ));
+    }
+
+    #[test]
+    fn standalone_wands_wizards_version_128_to_129_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.128",
+            "1.4-storyforge.129",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.127",
+            "1.4-storyforge.129",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.128",
+            "1.4-storyforge.129",
+        ));
+    }
+
+    #[test]
+    fn academy_120_muggle_dueling_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(10);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "afe03869f0edfedaeb0b2d4b1de94174d936955d56e6d5b5e867e6af77f44200",
+        );
+        previous.ruleset_version = "1.4-storyforge.120".to_owned();
+        previous.ruleset_fingerprint =
+            "f1001d7afca80a4d1359791e539d495487f9c499ff9780ddefa975629d788255".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.120",
+            "1.4-storyforge.121",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.120",
+            "1.4-storyforge.121",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.120",
+            "1.4-storyforge.121",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(
+            previous.payload.game.character.as_ref().unwrap().classes,
+            before.character.as_ref().unwrap().classes
+        );
+        assert_eq!(
+            previous.payload.game.character.as_ref().unwrap().selections,
+            before.character.as_ref().unwrap().selections
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_129_depulso_contest_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "dd8d25dae2b3c746e8f00bdcba47129a6044c8bfbd437797f951630a5254f368",
+        );
+        previous.ruleset_version = "1.4-storyforge.128".to_owned();
+        previous.ruleset_fingerprint =
+            "1dcf39c34544e0c4079387ec5d71e6aa547b78db89345eeeadcc8e971ba64024".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.128",
+            "1.4-storyforge.129",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.128",
+            "1.4-storyforge.129",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.128",
+            "1.4-storyforge.129",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_130_intus_sunt_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "bd2f796a1a99478e3031309b333e0fea4fdcd86368fa6278f3946dc159641bee",
+        );
+        previous.ruleset_version = "1.4-storyforge.129".to_owned();
+        previous.ruleset_fingerprint =
+            "b8bcf68b78557b2e9f5822d4391254cc37e78bac1f1aacca3ea0a262c03e4ace".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.129",
+            "1.4-storyforge.130",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.129",
+            "1.4-storyforge.130",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.129",
+            "1.4-storyforge.130",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_131_veela_choice_release_accepts_only_the_exact_130_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "89e73cf5f7b4324a4a55463eb62e909144fb7e941fac8113998d4281befe739a",
+        );
+        previous.ruleset_version = "1.4-storyforge.130".to_owned();
+        previous.ruleset_fingerprint =
+            "46b8dc826ac8fb8964abfc8547b772abffe42043bc07c9151a89e1654b0c8361".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.130",
+            "1.4-storyforge.131",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.130",
+            "1.4-storyforge.131",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.130",
+            "1.4-storyforge.131",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_134_slugulus_release_accepts_only_the_exact_133_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "583664b77d0b3f8029087ee8a0a9c2ada9075fca73a421a0f5f1963d2ab1c413",
+        );
+        previous.ruleset_version = "1.4-storyforge.133".to_owned();
+        previous.ruleset_fingerprint =
+            "02cbe7a0e5de111e6e9526d05089af6fca00103f999717971adb8428bd571756".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.133",
+            "1.4-storyforge.134",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.133",
+            "1.4-storyforge.134",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.133",
+            "1.4-storyforge.134",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_133_cantis_release_accepts_only_the_exact_132_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "47f73028ae6700fdef1cbebf060bc371fbb1ec88d3288b1e9a90e70a3532cab7",
+        );
+        previous.ruleset_version = "1.4-storyforge.132".to_owned();
+        previous.ruleset_fingerprint =
+            "6e6a6ff9b643bf841f0a6f7f0258bc37fec5e782d96647d129a78e4ffb7eb6d1".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.132",
+            "1.4-storyforge.133",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.132",
+            "1.4-storyforge.133",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.132",
+            "1.4-storyforge.133",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_132_veela_charm_release_accepts_only_the_exact_131_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "a7918be3bdb1d2245250d4b258822a7cb3df3907da73889cd2457ea07df7c339",
+        );
+        previous.ruleset_version = "1.4-storyforge.131".to_owned();
+        previous.ruleset_fingerprint =
+            "95d00eadcc6c5d18040d6bb92dee8a17b9cc137223637551819449d14d57a8a9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.131",
+            "1.4-storyforge.132",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.131",
+            "1.4-storyforge.132",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.131",
+            "1.4-storyforge.132",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_121_muggle_dueling_check_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(10);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "34f020aba091e00e52eecdcdaaf03be8c0e9b9b2ad3d5d7dc2be0fb1cf9ed96c",
+        );
+        previous.ruleset_version = "1.4-storyforge.121".to_owned();
+        previous.ruleset_fingerprint =
+            "9eee639b77f8133f0ca4a6f7ee89e2363a50c59b333949635e3911f9efce7f56".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.121",
+            "1.4-storyforge.122",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.121",
+            "1.4-storyforge.122",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.121",
+            "1.4-storyforge.122",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(
+            previous.payload.game.character.as_ref().unwrap().classes,
+            before.character.as_ref().unwrap().classes
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_122_grapple_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "34f020aba091e00e52eecdcdaaf03be8c0e9b9b2ad3d5d7dc2be0fb1cf9ed96c",
+        );
+        previous.ruleset_version = "1.4-storyforge.122".to_owned();
+        previous.ruleset_fingerprint =
+            "9eee639b77f8133f0ca4a6f7ee89e2363a50c59b333949635e3911f9efce7f56".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.122",
+            "1.4-storyforge.124",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.122",
+            "1.4-storyforge.124",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.122",
+            "1.4-storyforge.124",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(
+            previous.payload.game.character.as_ref().unwrap().classes,
+            before.character.as_ref().unwrap().classes
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_123_expelliarmus_release_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "26ce814342a7ea906ab031c72bb317b3b6dd205d60fda0248a6d2dcd4371c297",
+        );
+        previous.ruleset_version = "1.4-storyforge.123".to_owned();
+        previous.ruleset_fingerprint =
+            "1f877ddd92863788530ee3c1e91d84c5070434995c09d73bb6f12552b4fb7e13".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.123",
+            "1.4-storyforge.124",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.123",
+            "1.4-storyforge.124",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.123",
+            "1.4-storyforge.124",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_127_capto_release_migrates_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "c415bb60c9ef1875a07ee13da99f1dd70f11141dcbbf31ec90f6d408bd0a94c3",
+        );
+        previous.ruleset_version = "1.4-storyforge.127".to_owned();
+        previous.ruleset_fingerprint =
+            "925f06ba41f047db6d27214baf5066086b92e73045e7898cee55d64047229c2a".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.127",
+            "1.4-storyforge.128",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.127",
+            "1.4-storyforge.128",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.127",
+            "1.4-storyforge.128",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.combat, before.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_136_exhaustion_pack_upgrade_migrates_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "0f4d0ada6b49e5d607c6879a19c602999178cc452068fa8247c90b37d862bb4c",
+        );
+        previous.ruleset_version = "1.4-storyforge.136".to_owned();
+        previous.ruleset_fingerprint =
+            "8a8b47b9d75171ce6141a54777b26eb4d52fb26d7b264912ee92331618349562".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.136",
+            "1.4-storyforge.137",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.136",
+            "1.4-storyforge.137",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.136",
+            "1.4-storyforge.137",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_138_immobulus_release_migrates_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "1eee975ea6847fb4ae932a2affda18f4752adc7b4223997fa8167b273798224d",
+        );
+        previous.ruleset_version = "1.4-storyforge.137".to_owned();
+        previous.ruleset_fingerprint =
+            "621df74abf2c5e455b179b2ce9e450eb01c8d7e994f08de71a9117564e9be118".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.137",
+            "1.4-storyforge.138",
+        ));
+
+        let mut immediate_previous = previous.clone();
+        immediate_previous.ruleset_version = "1.4-storyforge.138".to_owned();
+        immediate_previous.ruleset_fingerprint =
+            "af00eb8cb3f189b6871594ed8a010144fa8fe65a99b65ce6a9c27d40f24f2b52".to_owned();
+        immediate_previous.content_fingerprint =
+            "712e22c1a8c8fc9361a2914b4f1744901dc6c090f130935d87887cf4228606d5".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &immediate_previous,
+            "1.4-storyforge.138",
+            "1.4-storyforge.139",
+        ));
+        let mut mismatched_immediate = immediate_previous;
+        mismatched_immediate.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched_immediate,
+            "1.4-storyforge.138",
+            "1.4-storyforge.139",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.137",
+            "1.4-storyforge.138",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.137",
+            "1.4-storyforge.138",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_135_langlock_patch_migrates_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "ad52409f40a3c8209d061e7c4aaad4908163facdd3230b4d558caedb2cc62080",
+        );
+        previous.ruleset_version = "1.4-storyforge.135".to_owned();
+        previous.ruleset_fingerprint =
+            "fa52bc21d2250da17912a9167af27f84dd1490cb64bb29697fb723a1d322c7e4".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.135",
+            "1.4-storyforge.136",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.135",
+            "1.4-storyforge.136",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.135",
+            "1.4-storyforge.136",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_134_mimblewimble_release_accepts_only_exact_prior_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "ac9b75210ca628249465b63ed7d83fe87545666409f6f2cdfad36b909e43a682",
+        );
+        previous.ruleset_version = "1.4-storyforge.134".to_owned();
+        previous.ruleset_fingerprint =
+            "b626a188e256c75f130bd909bb06dca53627a8c24ae5eb152d3ed740ab598514".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.134",
+            "1.4-storyforge.135",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.134",
+            "1.4-storyforge.135",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.134",
+            "1.4-storyforge.135",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.character, before.character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn standalone_wands_wizards_121_to_122_patch_is_save_compatible() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.121",
+            "1.4-storyforge.122",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "academy-demo",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.121",
+            "1.4-storyforge.122",
+        ));
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.132",
+            "1.4-storyforge.133",
+        ));
+        assert!(!super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.132",
+            "1.4-storyforge.134",
+        ));
+    }
+
+    #[test]
+    fn academy_125_spell_description_patch_migrates_with_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "c498ef3632f0873f828d8d500ee401624e465258540a71e0fd39b4bcf81e80ac",
+        );
+        previous.ruleset_version = "1.4-storyforge.125".to_owned();
+        previous.ruleset_fingerprint =
+            "adb819aa40038754809c5d390d5594f383e7228f60c477b73e166e5d607c7a52".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.125",
+            "1.4-storyforge.126",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push(char::from(48));
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.125",
+            "1.4-storyforge.126",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push(char::from(48));
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.125",
+            "1.4-storyforge.126",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_124_shared_spell_grant_patch_migrates_without_state_changes() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "ffd89717111da3e55e685bd718354a920c7ce6c0bf432681e177de85ca1f3698",
+        );
+        previous.ruleset_version = "1.4-storyforge.124".to_owned();
+        previous.ruleset_fingerprint =
+            "1b5419d4e5da049facd985a4a70ea9b6ab704c4f462fd5e1546a85b08cca1a3e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.124",
+            "1.4-storyforge.125",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.124",
+            "1.4-storyforge.125",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.124",
+            "1.4-storyforge.125",
+        ));
+
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+        assert_eq!(previous.payload.game.combat, before.combat);
+        assert_eq!(
+            previous.payload.game.character.as_ref().unwrap().classes,
+            before.character.as_ref().unwrap().classes
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_119_protego_ward_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "54a3063b619085c7f82cd746c064aa7421f9080b7f2b193d9236ca69646d02d5",
+        );
+        previous.ruleset_version = "1.4-storyforge.119".to_owned();
+        previous.ruleset_fingerprint =
+            "5b468ccc494f08597f6ac895c2899ebe68bfcb479c99acacc091fb669287735e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.119",
+            "1.4-storyforge.120",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.119",
+            "1.4-storyforge.120",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.119",
+            "1.4-storyforge.120",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_118_blindness_visibility_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "9124cdad1b2e55cd4dc8aca9be7c5b8a1858c36c81b005ddaf8407e01ba8d4a1",
+        );
+        previous.ruleset_version = "1.4-storyforge.118".to_owned();
+        previous.ruleset_fingerprint =
+            "c8efc6987cdd609c5d41a9b71e14eee1e8b3a5225594ee1ba5b6243827c2a8b1".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.118",
+            "1.4-storyforge.119",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.118",
+            "1.4-storyforge.119",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.118",
+            "1.4-storyforge.119",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn standalone_spell_deflection_patch_backfills_level_three_willpower_saves() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        let ruleset = storyforge_content::load_ruleset(&root).unwrap();
+        let class_id = ContentId::new("ww.casting.willpower").unwrap();
+        let mut character = CharacterAggregate::new(
+            ruleset.manifest.id.clone(),
+            "previous-ruleset-fingerprint".to_owned(),
+        );
+        character.classes.push(storyforge_core::ClassLevel {
+            class_id,
+            level: 3,
+            hit_die: 10,
+        });
+        let mut game = GameState::new(ContentId::new("test.scene.start").unwrap());
+        game.character = Some(character);
+        let mut previous = save_envelope(game, "previous-content-fingerprint");
+        previous.campaign_id = "standalone-wands-wizards".to_owned();
+        previous.ruleset_version = "1.4-storyforge.114".to_owned();
+        previous.ruleset_fingerprint = "previous-ruleset-fingerprint".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: "standalone-wands-wizards",
+            content_fingerprint: "current-content-fingerprint",
+            ruleset_id: ruleset.manifest.id.as_str(),
+            ruleset_version: &ruleset.manifest.version,
+            ruleset_fingerprint: &ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+
+        let character = previous.payload.game.character.unwrap();
+        let feature = ContentId::new("ww.feature.willpower.spell-deflection").unwrap();
+        assert!(character.features.contains(&feature));
+        assert_eq!(previous.ruleset_version, ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_105_dark_traces_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44",
+        );
+        previous.ruleset_version = "1.4-storyforge.105".to_owned();
+        previous.ruleset_fingerprint =
+            "9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.105",
+            "1.4-storyforge.106",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.105",
+            "1.4-storyforge.106",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.105",
+            "1.4-storyforge.106",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_106_survivalist_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "da7ac2821bf1ebb02cc33217a9e62dc05a7009f75377ef53c0f8ead1d9401896",
+        );
+        previous.ruleset_version = "1.4-storyforge.106".to_owned();
+        previous.ruleset_fingerprint =
+            "8d054c5d6eca0a71a5c7def15a8c7c9a80dd0f352801a411c2dcacd86765b6c9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.106",
+            "1.4-storyforge.107",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.106",
+            "1.4-storyforge.107",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.106",
+            "1.4-storyforge.107",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_107_caretaker_upgrade_preserves_and_resumes_character() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "5ac36ea272190f06c484ea376473c1efe11b9b699690a11bf44cabb8b695db5b",
+        );
+        previous.ruleset_version = "1.4-storyforge.107".to_owned();
+        previous.ruleset_fingerprint =
+            "d33183a2f0f29573ec15c6867260b97d057b39e938c141fde87bc5751224926d".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.107",
+            "1.4-storyforge.108",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.107",
+            "1.4-storyforge.108",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.107",
+            "1.4-storyforge.108",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_keyboard_releases_orbis_and_hides_sustained_actions() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().unwrap();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        let mut state = app.engine.state().clone();
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: storyforge_core::CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.orbis").unwrap(),
+            source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
+            source_spell_level: Some(2),
+            rounds_remaining: 5,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: Some(storyforge_core::SustainedCast { level: 2, dc: 13 }),
+        });
+        state.combat = Some(combat);
+        state.selected_choice = 3;
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+
+        assert_eq!(
+            app.engine.sustained_spell_action_title(),
+            Some("Crush with Orbis")
+        );
+        app.update(crate::action::UiAction::MoveDown);
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            storyforge_core::CombatAction::UseSustainedSpell
+        );
+        app.update(crate::action::UiAction::MoveDown);
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            storyforge_core::CombatAction::ReleaseConcentration
+        );
+        app.update(crate::action::UiAction::Confirm);
+        assert!(
+            !app.combat_actions()
+                .contains(&storyforge_core::CombatAction::UseSustainedSpell)
+        );
+        assert!(
+            !app.combat_actions()
+                .contains(&storyforge_core::CombatAction::ReleaseConcentration)
+        );
+        assert_eq!(app.engine.state().combat.as_ref().unwrap().round, 1);
+        assert!(
+            app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::ConcentrationReleased))
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_menu_offers_grapple_for_a_nearby_supported_opponent() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_hp = 100;
+        setup
+            .enemy_ability_check_modifiers
+            .insert(ContentId::new("core.ability.strength").unwrap(), 1);
+        setup
+            .enemy_ability_check_modifiers
+            .insert(ContentId::new("core.ability.dexterity").unwrap(), 2);
+        setup.enemy_held_objects = vec![
+            storyforge_core::HeldDuelObject {
+                id: ContentId::new("test.object.practice-wand").unwrap(),
+                title: "Practice Wand".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+            storyforge_core::HeldDuelObject {
+                id: ContentId::new("test.object.field-guide").unwrap(),
+                title: "Field Guide".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+        ];
+        let opponent = setup.opponent.as_mut().unwrap();
+        opponent.distance_feet = 5;
+        opponent.size = Some(storyforge_core::CreatureSize::Large);
+        let mut state = app.engine.state().clone();
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(3));
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::Grapple)
+        );
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::Disarm { object_index: 0 })
+        );
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::Disarm { object_index: 1 })
+        );
+
+        let mut state = app.engine.state().clone();
+        state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .distance_feet = 10;
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        assert!(
+            !app.combat_actions()
+                .contains(&storyforge_core::CombatAction::Grapple)
+        );
+        assert!(
+            !app.combat_actions()
+                .contains(&storyforge_core::CombatAction::Disarm { object_index: 0 })
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_menu_offers_due_protego_dedication_maintenance() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().unwrap();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        let mut state = app.engine.state().clone();
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: storyforge_core::CombatTarget::Player,
+            condition: ContentId::new("ww.condition.protego").unwrap(),
+            source_spell: Some(ContentId::new("ww.spell.protego").unwrap()),
+            source_spell_level: Some(1),
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        combat.dedication_upkeep_due = true;
+        state.combat = Some(combat);
+        state.player_character = Some(crate::headless_character(3));
+        state.selected_choice = 4;
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+
+        assert_eq!(app.engine.dedication_upkeep_title(), Some("Protego"));
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            storyforge_core::CombatAction::MaintainDedication
+        );
+        app.update(crate::action::UiAction::Confirm);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::DedicationMaintained { spells }
+                if spells == &[ContentId::new("ww.spell.protego").unwrap()]
+        )));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_menu_removes_player_obscuro_with_an_action() {
+        let (mut app, save_dir) = level_up_fixture(5);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_hp = 100;
+        setup.enemy_attack_bonus = -5;
+        setup.enemy_damage.dice = vec![storyforge_core::DiceGroup { count: 1, sides: 1 }];
+        setup.enemy_damage.modifier = 0;
+        let condition_id = ContentId::new("ww.condition.obscuro").unwrap();
+        let conjunctivia_id = ContentId::new("ww.spell.conjunctivia").unwrap();
+        let melofors_id = ContentId::new("ww.spell.melofors").unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .expect("level-up fixture has a character")
+            .spellcasting
+            .known_spells = vec![conjunctivia_id.clone(), melofors_id.clone()];
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: storyforge_core::CombatTarget::Player,
+            condition: condition_id.clone(),
+            source_spell: Some(ContentId::new("ww.spell.obscuro").unwrap()),
+            source_spell_level: Some(1),
+            rounds_remaining: 10,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        state.player_character = Some(crate::headless_character(5));
+        state.selected_choice = 0;
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+
+        assert!(
+            app.spellbook_entries()
+                .iter()
+                .any(|spell| spell.id == conjunctivia_id)
+        );
+        assert!(
+            app.spellbook_entries()
+                .iter()
+                .any(|spell| spell.id == melofors_id)
+        );
+        assert!(app.spellbook_can_target_opponent_at_level(&conjunctivia_id, 3));
+        assert!(!app.spellbook_can_target_opponent_at_level(&melofors_id, 3));
+
+        let removal =
+            storyforge_core::CombatAction::RemoveActionRemovableCondition { condition_index: 0 };
+        let action_index = app
+            .combat_actions()
+            .iter()
+            .position(|action| *action == removal)
+            .expect("eligible player condition appears in the duel menu");
+        assert_eq!(
+            app.engine.player_action_removable_conditions(),
+            vec![condition_id.clone()]
+        );
+        for _ in 0..action_index {
+            app.update(crate::action::UiAction::MoveDown);
+        }
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            removal
+        );
+        app.update(crate::action::UiAction::Confirm);
+
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatConditionRemovedByAction {
+                target: storyforge_core::CombatTarget::Player,
+                condition,
+                ..
+            } if condition == &condition_id
+        )));
+        assert!(app.engine.state().combat.as_ref().is_none_or(|combat| {
+            combat
+                .conditions
+                .iter()
+                .all(|active| active.condition != condition_id)
+        }));
+        assert!(app.spellbook_can_target_opponent_at_level(&melofors_id, 3));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_keyboard_movement_persists_split_movement_and_separation() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().unwrap();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        let mut state = app.engine.state().clone();
+        state.combat = Some(CombatState::from_setup(setup));
+        state.selected_choice = 3;
+        state.player_character = Some(crate::headless_character(3));
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+        assert!(
+            !app.combat_actions()
+                .contains(&storyforge_core::CombatAction::UnarmedStrike)
+        );
+        app.update(crate::action::UiAction::MoveDown);
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            storyforge_core::CombatAction::MoveCloser
+        );
+        app.update(crate::action::UiAction::Confirm);
+        let combat = app.engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.round, 1);
+        assert_eq!(combat.setup.opponent.unwrap().distance_feet, 5);
+        assert!(combat.player_movement_spent_feet > 0);
+        assert!(!combat.player_movement_used);
+        assert!(app.engine.duel_unarmed_strike_available());
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::UnarmedStrike)
+        );
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::MoveAway)
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat.as_ref(), Some(combat));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn duel_menu_offers_stand_up_and_saves_its_movement_cost() {
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().unwrap();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        let mut state = app.engine.state().clone();
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: storyforge_core::CombatTarget::Player,
+            condition: ContentId::new("ww.condition.petrificus-prone").unwrap(),
+            source_spell: None,
+            source_spell_level: None,
+            rounds_remaining: 1,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        state.selected_choice = 3;
+        state.player_character = Some(crate::headless_character(3));
+        app.engine = super::campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+
+        assert_eq!(app.engine.duel_stand_cost(), Some(15));
+        assert!(
+            app.combat_actions()
+                .contains(&storyforge_core::CombatAction::StandUp)
+        );
+        for _ in 0..3 {
+            app.update(crate::action::UiAction::MoveDown);
+        }
+        assert_eq!(
+            app.combat_actions()[app.engine.state().selected_choice],
+            storyforge_core::CombatAction::StandUp
+        );
+        app.update(crate::action::UiAction::Confirm);
+
+        let combat = app.engine.state().combat.as_ref().unwrap();
+        assert!(
+            combat
+                .conditions
+                .iter()
+                .all(|condition| condition.condition.as_str() != "ww.condition.petrificus-prone")
+        );
+        assert_eq!(combat.player_movement_spent_feet, 15);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatStoodUp {
+                actor: storyforge_core::CombatActor::Player,
+                movement_spent_feet: 15
+            }
+        )));
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat.as_ref(), Some(combat));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_saved_orbis_keeps_restraint_on_upgrade_and_resume() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should define a duel setup");
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            condition: ContentId::new("ww.condition.orbis").unwrap(),
+            target: storyforge_core::CombatTarget::Enemy,
+            source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
+            source_spell_level: Some(2),
+            rounds_remaining: 5,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat.clone());
+        let path = super::save_path(campaign);
+        let current = &campaign.ruleset.manifest.version;
+        for (version, rules_fingerprint, pack_fingerprint) in [
+            (
+                "1.4-storyforge.64",
+                "6819f2ed3ac4e6de7d71d0a4fd43d9441486014b81c93bb7c80a4353e0515949",
+                "b1bf281ebf5e4fe3cb9123613da94424cdcd68dcee82e6877628d8272a7d9da2",
+            ),
+            (
+                "1.4-storyforge.65",
+                "efa71f52c07ba3f13de4be417f07099b7b1ac42345ce446cbffbabcdf8f929ec",
+                "8c068a0d67f6bdb64fa0e0b2726470e99c7cc7b3d41de2691c16da9bfb3eb36a",
+            ),
+            (
+                "1.4-storyforge.66",
+                "ba24e888f582d09e01708e36bfe9f23221927eafb7f4291b54b456658b2fc011",
+                "79f3d61b8e4efb9da7141fab9ff925cffc101486d57ea37b260c533d301e9d72",
+            ),
+            (
+                "1.4-storyforge.67",
+                "9475594ec4ef7069ef49eacea41d8d6500a357ccf83cf97c025bf07f8808fe9c",
+                "50137964d0a8bd3bdee7a019221c5b48e131bde58199a7495e90d234f9d26358",
+            ),
+        ] {
+            let mut previous = save_envelope(state.clone(), pack_fingerprint);
+            previous
+                .payload
+                .game
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .enemy_ability_check_modifiers
+                .clear();
+            previous
+                .payload
+                .game
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .movement = None;
+            previous.ruleset_version = version.to_owned();
+            previous.ruleset_fingerprint = rules_fingerprint.to_owned();
+            assert!(super::is_compatible_academy_release(
+                &previous, version, current
+            ));
+            fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+            previous.ruleset_fingerprint.push('0');
+            assert!(!super::is_compatible_academy_release(
+                &previous, version, current
+            ));
+            let upgraded = super::load_save(campaign).unwrap();
+            assert!(upgraded.needs_rewrite);
+            let upgraded = upgraded.envelope.unwrap();
+            assert_eq!(&upgraded.ruleset_version, current);
+            assert_eq!(upgraded.payload.game.combat.as_ref(), Some(&combat));
+
+            fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+            let resumed = super::load_save(campaign).unwrap();
+            assert!(!resumed.needs_rewrite);
+            assert_eq!(
+                resumed.envelope.unwrap().payload.game.combat.as_ref(),
+                Some(&combat)
+            );
+        }
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_version_63_save_migrates_and_resumes_after_orbis_pack_update() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .expect("the Academy should define a duel setup");
+        let opponent = setup.opponent.as_mut().unwrap();
+        opponent.size = None;
+        opponent.on_ground = None;
+        state.combat = Some(CombatState::from_setup(setup));
+        let mut previous = save_envelope(
+            state,
+            "22750a644b59e45391125dc01123748d652f5807c2a2a44d92556df536f81cf1",
+        );
+        previous.ruleset_version = "1.4-storyforge.63".to_owned();
+        previous.ruleset_fingerprint =
+            "aa57b041f3f1c37929e9f37c649b3df5214f3ac9fcd506ac3ae366df869da38b".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        let opponent = upgraded
+            .payload
+            .game
+            .combat
+            .as_ref()
+            .unwrap()
+            .setup
+            .opponent
+            .unwrap();
+        assert_eq!(opponent.size, Some(storyforge_core::CreatureSize::Medium));
+        assert_eq!(opponent.on_ground, Some(true));
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().ruleset_version,
+            campaign.ruleset.manifest.version
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_spell_pack_upgrade_preserves_a_version_26_save() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -10748,7 +22095,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10782,7 +22129,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10816,7 +22163,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10850,7 +22197,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10884,7 +22231,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10918,7 +22265,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10952,7 +22299,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -10986,7 +22333,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11029,7 +22376,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(
             upgraded
                 .payload
@@ -11098,7 +22445,588 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(123));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(123)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_slugulus_patch_upgrade_preserves_a_version_90_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 123;
+        let mut previous = save_envelope(
+            state,
+            "628746ad46dc81327bcc297206beeae3aefd3d9b56f28acbbbe8aa75e6879be2",
+        );
+        previous.ruleset_version = "1.4-storyforge.90".to_owned();
+        previous.ruleset_fingerprint =
+            "c3df4493474ae1ca2c32e5a2112161d41f32ec40c3db7403b78909c93f99e326".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(123));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(123)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_slugulus_status_patch_preserves_a_version_91_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 456;
+        let mut previous = save_envelope(
+            state,
+            "974c46a2d7bd33326b3433619b1b1c5cb93735e42ef74f634993e31eaa2e207c",
+        );
+        previous.ruleset_version = "1.4-storyforge.91".to_owned();
+        previous.ruleset_fingerprint =
+            "09a59fd043619b8f4db0e91f53f5d4a5c57abbecf75fcb678a1948e0366bf732".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.91",
+            "1.4-storyforge.92",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.91",
+            "1.4-storyforge.92",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(456));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(456)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_diffindo_size_patch_preserves_a_version_92_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 789;
+        let mut previous = save_envelope(
+            state,
+            "bce99954a1533ed8b94d6f2553ad89bfed62f426e27ef1405551b27654dfca22",
+        );
+        previous.ruleset_version = "1.4-storyforge.92".to_owned();
+        previous.ruleset_fingerprint =
+            "c37dc738b39f91ba158c2314e036b94e0b42c0a5c32a65bf3105345900a3b09f".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.92",
+            "1.4-storyforge.93",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.92",
+            "1.4-storyforge.93",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.92",
+            "1.4-storyforge.93",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(789));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(789)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_diffindo_counterspell_patch_preserves_a_version_93_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 789;
+        let mut previous = save_envelope(
+            state,
+            "79649f49dd89bebaddcff03799676ecbcd2a3adb55a2fc62723ed4ecc70f8874",
+        );
+        previous.ruleset_version = "1.4-storyforge.93".to_owned();
+        previous.ruleset_fingerprint =
+            "17ff4684fc9500ecf19d3725831e0a5415d96f9cc31b01c8195ad029fd2682d0".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.93",
+            "1.4-storyforge.94",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.93",
+            "1.4-storyforge.94",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.93",
+            "1.4-storyforge.94",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(789));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(789)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_incarcerous_patch_preserves_an_exact_version_94_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 246;
+        let mut previous = save_envelope(
+            state,
+            "357ae5ee839033ac2f69ef1239ed43347e33b0079c37d01f85f0df52ee5820da",
+        );
+        previous.ruleset_version = "1.4-storyforge.94".to_owned();
+        previous.ruleset_fingerprint =
+            "b241d607b5796c3559cc060609693754df3f2a0666ea78847e8bfdbe05c6e807".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.94",
+            "1.4-storyforge.95",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.94",
+            "1.4-storyforge.95",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.94",
+            "1.4-storyforge.95",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(246));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(246)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_tarantallegra_patch_preserves_an_exact_version_95_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 246;
+        let mut previous = save_envelope(
+            state,
+            "bbda273cad60dc1e855accac894310a3e0d0ca15d4ca3d9c6a65b6cb50496985",
+        );
+        previous.ruleset_version = "1.4-storyforge.95".to_owned();
+        previous.ruleset_fingerprint =
+            "d3f1880dac36be0f3633b089eb5acf06a24a830e20222943c1a195ba3aa923ff".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.95",
+            "1.4-storyforge.96",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.95",
+            "1.4-storyforge.96",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.95",
+            "1.4-storyforge.96",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(246));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(246)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_infirma_cerebra_patch_preserves_an_exact_version_97_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 398;
+        let mut previous = save_envelope(
+            state,
+            "cfd10b95841ad34724c580fe521c8a1d07d21a3b54c0f0a0b78a0166f3c95193",
+        );
+        previous.ruleset_version = "1.4-storyforge.97".to_owned();
+        previous.ruleset_fingerprint =
+            "a73119ba0802691eab3ad876894298adfd28850c6d6d74a5ec5ed809eb1d6c28".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.97",
+            "1.4-storyforge.98",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.97",
+            "1.4-storyforge.98",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.97",
+            "1.4-storyforge.98",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(398));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(398)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_obscuro_patch_preserves_an_exact_version_98_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 499;
+        let mut previous = save_envelope(
+            state,
+            "c694e2321ed573c888801741f415993fbe624fa467b417d54d5f86081994df4f",
+        );
+        previous.ruleset_version = "1.4-storyforge.98".to_owned();
+        previous.ruleset_fingerprint =
+            "6092361b331fa0857bffb36b44f411b6c5a20198643eefdea364efd5e807650d".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.98",
+            "1.4-storyforge.99",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.98",
+            "1.4-storyforge.99",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.98",
+            "1.4-storyforge.99",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(499));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(499)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_colloshoo_patch_preserves_an_exact_version_99_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 499;
+        let mut previous = save_envelope(
+            state,
+            "4b1a64cc3eed6d82d4acdc552242eebcb0cd5e1ae8c8edbd69ccf53de7dd9ea7",
+        );
+        previous.ruleset_version = "1.4-storyforge.99".to_owned();
+        previous.ruleset_fingerprint =
+            "56f58aa6b1e9c62ad213b515254c39daf4901d70dfa80479bf75a77374f57301".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.99",
+            "1.4-storyforge.100",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.99",
+            "1.4-storyforge.100",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.99",
+            "1.4-storyforge.100",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(499));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(499)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_impedimenta_patch_preserves_an_exact_version_96_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 357;
+        let mut previous = save_envelope(
+            state,
+            "7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd",
+        );
+        previous.ruleset_version = "1.4-storyforge.96".to_owned();
+        previous.ruleset_fingerprint =
+            "6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.96",
+            "1.4-storyforge.97",
+        ));
+
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.96",
+            "1.4-storyforge.97",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.96",
+            "1.4-storyforge.97",
+        ));
+
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(357));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(357)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_prone_rules_upgrade_preserves_a_version_88_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 123;
+        let mut previous = save_envelope(
+            state,
+            "af9336e514d14a76da0d631ecf25977174996df343b2b55f661190f506ee1b33",
+        );
+        previous.ruleset_version = "1.4-storyforge.88".to_owned();
+        previous.ruleset_fingerprint =
+            "d239ca298e80c4dac2c2e739003d0e57eae7e6bed1d88ef7604f445c6bb4060a".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.total_experience(), Some(123));
+
+        fs::write(&path, ron::ser::to_string(&upgraded).unwrap()).unwrap();
+        let resumed = super::load_save(campaign).unwrap();
+        assert!(!resumed.needs_rewrite);
+        assert_eq!(
+            resumed.envelope.unwrap().payload.game.total_experience(),
+            Some(123)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_prone_description_patch_preserves_a_version_89_save() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().experience = 123;
+        let mut previous = save_envelope(
+            state,
+            "9313bf1515733e1d10be2c523f9df05774ea05e8c10fbfa1a17bdc8e5b5eebe6",
+        );
+        previous.ruleset_version = "1.4-storyforge.89".to_owned();
+        previous.ruleset_fingerprint =
+            "708b959798ed2221645f4e764fce5db474c545b352ee1e3eebda66c631fcffc9".to_owned();
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.unwrap();
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11132,7 +23060,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(123));
@@ -11166,7 +23094,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(456));
@@ -11200,7 +23128,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(789));
@@ -11234,7 +23162,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(912));
@@ -11268,7 +23196,7 @@ mod tests {
         let upgraded = super::load_save(campaign).unwrap();
         assert!(upgraded.needs_rewrite);
         let upgraded = upgraded.envelope.unwrap();
-        assert_eq!(upgraded.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
         assert_eq!(upgraded.ruleset_fingerprint, campaign.ruleset.fingerprint);
         assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
         assert_eq!(upgraded.payload.game.total_experience(), Some(945));
@@ -11280,6 +23208,198 @@ mod tests {
             resumed.envelope.unwrap().payload.game.total_experience(),
             Some(945)
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_46_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "cd4937ea27fb38fb0ea85a83eb9edc286193803f23adf77a211aa40fc933613a",
+        );
+        previous.ruleset_version = "1.4-storyforge.46".to_owned();
+        previous.ruleset_fingerprint =
+            "0ed9bea0443da8026662ed543d60cd56f9312be4d9f82056ee7f0a109b5b64fc".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_51_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "d1c5178b90e7d1f59f2e302a221f888d21c1d0ab3216304608d2e76a2ddf4f5a",
+        );
+        previous.ruleset_version = "1.4-storyforge.51".to_owned();
+        previous.ruleset_fingerprint =
+            "8bab1e27b73d02262c68dd1f3444b06becdd56352670df52da9c2918e40a7b6a".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_50_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "4e91b2463667ffab2f37b64d1671c98611044aa2354d9115fed36029463fa94f",
+        );
+        previous.ruleset_version = "1.4-storyforge.50".to_owned();
+        previous.ruleset_fingerprint =
+            "632faae48fe45b854998c70349b4656696f64c315233f78502877e87705f682e".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_49_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "cbcceef130dc65268dfa559bc90486d784272e40b2b678b7b2c107a276658e80",
+        );
+        previous.ruleset_version = "1.4-storyforge.49".to_owned();
+        previous.ruleset_fingerprint =
+            "21a0fb4ae9acbc8a2e323c88f52a48da90dcaeb1daefc1a18ee016347ecefa44".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_47_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "9a4e178668596efa39cf40ea95564a1e4f6d51fd616b8f3ec8c036f66bbce6d4",
+        );
+        previous.ruleset_version = "1.4-storyforge.47".to_owned();
+        previous.ruleset_fingerprint =
+            "5807fc671ab51ffb7b027b5e0714b8081bff718393e92dada936b4c17e56d8cf".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_release_48_save_migrates_from_its_published_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "7c862f80082d68f1595079332b9bd8f75225b5f52251e9c062d83e491bbaa78c",
+        );
+        previous.ruleset_version = "1.4-storyforge.48".to_owned();
+        previous.ruleset_fingerprint =
+            "c0f90d6728d60225d7ba3b7f411cdf566b401554587e52616a94c30c83e3929e".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        assert_eq!(previous.content_fingerprint, campaign.fingerprint);
+
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -11334,13 +23454,63 @@ mod tests {
             compatibility
         ));
 
-        assert_eq!(previous.ruleset_version, "1.4-storyforge.46");
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
         let character = previous.payload.game.character.unwrap();
         let intus_sunt = ContentId::new("ww.spell.intus-sunt").unwrap();
         assert!(character.spellcasting.known_spells.contains(&anapneo));
         assert!(!character.spellcasting.bonus_spells.contains(&anapneo));
         assert!(character.spellcasting.known_spells.contains(&intus_sunt));
         assert_eq!(character.spellcasting.bonus_spells, [intus_sunt]);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spell_deflection_release_backfills_level_three_willpower_feature() {
+        let (app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let mut previous = save_envelope(
+            app.engine.state().clone(),
+            "5b371b5a60499bdebafcf45a859ab271185b3e18956e571281c448b21d2ae3da",
+        );
+        previous.ruleset_version = "1.4-storyforge.117".to_owned();
+        previous.ruleset_fingerprint =
+            "4230b27ae94a232c092e39fd592d05114fd6c7fdcf94ed63ce0c6956258f88bd".to_owned();
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.117",
+            "1.4-storyforge.118",
+        ));
+        mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.117",
+            "1.4-storyforge.118",
+        ));
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+
+        let character = previous.payload.game.character.unwrap();
+        let feature = ContentId::new("ww.feature.willpower.spell-deflection").unwrap();
+        assert!(character.features.contains(&feature));
+        assert_eq!(
+            character.provenance[feature.as_str()],
+            vec![ContentId::new("ww.casting.willpower").unwrap()]
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -11355,32 +23525,37 @@ mod tests {
             campaign.ruleset = storyforge_content::load_ruleset(&root).unwrap();
             campaign.fingerprint = campaign.fingerprint_with_ruleset(&campaign.ruleset.fingerprint);
             let current_id = &campaign.ruleset.manifest.id;
-            let previous =
-                super::previous_srd_fingerprint(current_id.as_str(), &campaign.ruleset).unwrap();
-            let previous_campaign = campaign.fingerprint_with_ruleset(previous);
-            let mut state = GameState::new(campaign.manifest.entry_scene.clone());
-            let mut character = CharacterAggregate::new(current_id.clone(), previous.to_owned());
-            character.experience = 123;
-            state.character = Some(character);
-            let mut envelope = save_envelope(state, &previous_campaign);
-            envelope.ruleset_id = current_id.to_string();
-            envelope.ruleset_version = "0.1.0".to_owned();
-            envelope.ruleset_fingerprint = previous.to_owned();
-            let path = super::save_path(campaign);
-            fs::write(&path, ron::ser::to_string(&envelope).unwrap()).unwrap();
+            let previous_fingerprints =
+                super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
+                    .expect("the current SRD packs should list exact predecessors");
+            assert_eq!(previous_fingerprints.len(), 4);
+            for (previous_version, previous_ruleset) in previous_fingerprints {
+                let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
+                let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+                let mut character =
+                    CharacterAggregate::new(current_id.clone(), (*previous_ruleset).to_owned());
+                character.experience = 123;
+                state.character = Some(character);
+                let mut envelope = save_envelope(state, &previous_campaign);
+                envelope.ruleset_id = current_id.to_string();
+                envelope.ruleset_version = (*previous_version).to_owned();
+                envelope.ruleset_fingerprint = (*previous_ruleset).to_owned();
+                let path = super::save_path(campaign);
+                fs::write(&path, ron::ser::to_string(&envelope).unwrap()).unwrap();
 
-            let upgraded = super::load_save(campaign).unwrap();
-            assert!(upgraded.needs_rewrite);
-            let upgraded = upgraded.envelope.unwrap();
-            assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
-            let character = upgraded.payload.game.character.unwrap();
-            assert_eq!(character.experience, 123);
-            assert_eq!(character.ruleset_fingerprint, campaign.ruleset.fingerprint);
+                let upgraded = super::load_save(campaign).unwrap();
+                assert!(upgraded.needs_rewrite);
+                let upgraded = upgraded.envelope.unwrap();
+                assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+                let character = upgraded.payload.game.character.unwrap();
+                assert_eq!(character.experience, 123);
+                assert_eq!(character.ruleset_fingerprint, campaign.ruleset.fingerprint);
 
-            envelope.content_fingerprint = "different-campaign-files".to_owned();
-            fs::write(&path, ron::ser::to_string(&envelope).unwrap()).unwrap();
-            assert!(super::load_save(campaign).unwrap().envelope.is_none());
-            assert!(path.is_file());
+                envelope.content_fingerprint = "different-campaign-files".to_owned();
+                fs::write(&path, ron::ser::to_string(&envelope).unwrap()).unwrap();
+                assert!(super::load_save(campaign).unwrap().envelope.is_none());
+                assert!(path.is_file());
+            }
         }
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -11539,6 +23714,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::new(),
             use_effects: std::collections::BTreeMap::new(),
             inventory: Some(profile),
+            weapon_profile: None,
         });
         let inventory_rules = campaign
             .ruleset
@@ -11880,6 +24056,14 @@ mod tests {
             enemy_ac: 12,
             enemy_attack_bonus: 2,
             enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
             enemy_damage: DiceRollRequest {
                 label: "shade damage".to_owned(),
                 dice: Vec::new(),
@@ -11887,6 +24071,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             escape_dc: 12,
             victory_target: None,
@@ -12269,12 +24454,15 @@ mod tests {
             resources: std::collections::BTreeMap::new(),
             spell_slots: std::collections::BTreeMap::new(),
             temporary_spell_slots: std::collections::BTreeMap::new(),
+            previous_exhaustion_levels: None,
+            exhaustion_levels: None,
+            provisions: std::collections::BTreeMap::new(),
         });
         let mut old = save_envelope(game, "matching-content-fingerprint");
         old.schema_version = SCHEMA_EIGHT_SAVE_SCHEMA_VERSION;
         let text = ron::ser::to_string(&old).expect("schema-8 save should serialize");
         let legacy_text = text.replacen(
-            ",resources:{},spell_slots:{},temporary_spell_slots:{}",
+            ",previous_exhaustion_levels:None,exhaustion_levels:None,provisions:{},resources:{},spell_slots:{},temporary_spell_slots:{}",
             "",
             1,
         );
@@ -12302,6 +24490,9 @@ mod tests {
                 resources: std::collections::BTreeMap::new(),
                 spell_slots: std::collections::BTreeMap::new(),
                 temporary_spell_slots: std::collections::BTreeMap::new(),
+                previous_exhaustion_levels: None,
+                exhaustion_levels: None,
+                provisions: std::collections::BTreeMap::new(),
             }]
         );
     }
@@ -12327,6 +24518,101 @@ mod tests {
 
         assert!(!migrated);
         assert!(envelope.payload.game.known_recipes.contains(&recipe));
+    }
+
+    #[test]
+    fn campaign_quests_track_story_choices_and_resume_with_their_rewards() {
+        use crate::action::UiAction;
+        use storyforge_core::{QuestState, apply_events_with_crafting_and_quest_rules};
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.quests = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-quests.ron"
+        ))
+        .unwrap();
+        let mut initial = app.engine.state().clone();
+        let character = initial.character.take().unwrap();
+        initial.player_character = Some(crate::headless_character(10));
+        app.engine = campaign_engine(initial.clone(), &campaign).unwrap();
+        app.campaign = Some(campaign);
+        let main = ContentId::new("academy.quest.practice-ring").unwrap();
+        let side = ContentId::new("academy.quest.field-notes").unwrap();
+        let recipe = ContentId::new("academy.recipe.mending-tonic").unwrap();
+
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        assert_eq!(app.engine.state().quests[&main].state, QuestState::Active);
+        assert!(!app.engine.state().quests.contains_key(&side));
+        app.update(UiAction::OpenJournal);
+        assert!(rendered_journal(&app).contains("Reach the grounds by the service stair."));
+        assert!(!rendered_journal(&app).contains("Step into the practice ring."));
+        app.update(UiAction::MoveRight);
+        assert!(rendered_journal(&app).contains("No quests in this category."));
+        app.update(UiAction::Back);
+
+        app.select_focus(Focus::Actions);
+        for _ in 0..3 {
+            app.update(UiAction::MoveDown);
+        }
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state().quests[&side].state, QuestState::Active);
+        app.update(UiAction::OpenJournal);
+        let side_panel = rendered_journal(&app);
+        assert!(side_panel.contains("Field notes [Active]"));
+        assert!(!side_panel.contains("Include Iren's account"));
+        app.update(UiAction::Back);
+        app.update(UiAction::Confirm);
+        let state = app.engine.state();
+        assert_eq!(state.quests[&main].state, QuestState::Completed);
+        assert_eq!(state.quests[&side].state, QuestState::Completed);
+        assert_eq!(state.flags.get("reported_to_practice"), Some(&1));
+        assert!(state.known_recipes.contains(&recipe));
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut replayed = initial;
+        apply_events_with_crafting_and_quest_rules(
+            &mut replayed,
+            &state.event_log,
+            &campaign.ruleset.inventory_rules().unwrap(),
+            &campaign.loot_rules().unwrap(),
+            &campaign.ruleset.catalog,
+            &storyforge_core::MagicRules::default(),
+            &campaign.crafting_rules().unwrap(),
+            &campaign.quest_rules().unwrap(),
+        );
+        assert_eq!(replayed.quests, state.quests);
+        assert_eq!(replayed.known_recipes, state.known_recipes);
+        let save = super::load_save(campaign).unwrap().envelope.unwrap();
+        assert_eq!(save.payload.game.quests, state.quests);
+        assert_eq!(save.payload.game.known_recipes, state.known_recipes);
+        app.engine = campaign_engine(save.payload.game, campaign).unwrap();
+        app.update(UiAction::OpenJournal);
+        for _ in 0..4 {
+            app.update(UiAction::MoveRight);
+        }
+        let completed = rendered_journal(&app);
+        assert!(completed.contains("Find the practice ring [Completed]"));
+        assert!(completed.contains("Field notes [Completed]"));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    fn rendered_journal(app: &App) -> String {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..buffer.area.height)
+            .map(|row| {
+                (0..buffer.area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
@@ -12462,6 +24748,14 @@ mod tests {
             enemy_ac: 10,
             enemy_attack_bonus: 0,
             enemy_saving_throw_modifiers: std::collections::BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
             enemy_damage: DiceRollRequest {
                 label: "dummy hit".to_owned(),
                 dice: vec![DiceGroup { count: 1, sides: 4 }],
@@ -12469,6 +24763,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             },
             escape_dc: 10,
             victory_target: None,
@@ -12587,6 +24882,7 @@ mod tests {
                 mode: RollMode::Normal,
                 drop_lowest: 0,
                 drop_highest: 0,
+                d20_floor: None,
             }),
         });
         let text = ron::ser::to_string(&save_envelope(
@@ -12704,5 +25000,50 @@ mod tests {
         app.update(crate::action::UiAction::NextTheme);
         assert_eq!(app.theme_id, ThemeId::Lion);
         assert_eq!(app.theme.background, Theme::lion().background);
+    }
+
+    #[test]
+    fn spell_cast_immunity_message_detects_typed_damage_applications() {
+        let damage = storyforge_core::SpellEffectApplication::Damage {
+            target: CombatTarget::Enemy,
+            damage_type: ContentId::new("ww.damage.fire").unwrap(),
+            roll: storyforge_core::DiceRoll {
+                request: DiceRollRequest {
+                    label: "test damage".to_owned(),
+                    dice: vec![DiceGroup { count: 1, sides: 4 }],
+                    modifier: 0,
+                    mode: RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![storyforge_core::RolledDie {
+                    sides: 4,
+                    value: 3,
+                    kept: true,
+                }],
+                total: 3,
+            },
+            bonus_dice: Vec::new(),
+            damage_multiplier: 0,
+            half_damage: false,
+            damage_resisted: false,
+            damage_vulnerable: false,
+            damage_immune: true,
+            previous_hit_points: 10,
+            current_hit_points: 10,
+            concentration_save: None,
+        };
+        let event = GameEvent::TargetedSpellCast(Box::new(storyforge_core::TargetedSpellCast {
+            target: CombatTarget::Enemy,
+            area_center_feet_from_player: None,
+            condition_to_remove: None,
+            held_object_target: None,
+            object_drop_direction: None,
+            magic_events: Vec::new(),
+            applications: vec![damage],
+        }));
+
+        assert!(App::spell_cast_has_immune_damage(&[event]));
     }
 }
