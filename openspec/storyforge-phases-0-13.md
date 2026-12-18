@@ -1,25 +1,87 @@
 # Storyforge implementation plan
 
-Status (2026-12-11): Phase 6 / Guide 13 is active, advancing sequentially
+Status (2026-12-18): Phase 6 / Guide 13 is active, advancing sequentially
 toward Phase 23 / Guide 23 / version `1.23.1`. Earlier phases and remaining
 5.2.5/5.3 data-adapter work stay tracked at their recorded completion states.
-Current content versions are Academy 0.1.127, embedded W&W 1.4-storyforge.139,
-standalone W&W 1.4-storyforge.133, and D&D 2014/2024 SRD 0.1.4. Save schema 11
-remains current. Melofors now records its blinded and deafened effects as
-separate typed conditions in both W&W packs; hearing-dependent checks and
-extra targets from higher slots remain unsupported. General player and opponent
-exhaustion now follows profile data
-through supported checks, attacks, saves, movement, hit points, death, Brackium
-Emendo, and long-rest recovery. The 2014/W&W profiles require tagged food and
-drink to recover a level; the 2024 profile uses its separate per-level penalties.
-The schema-11 compatibility, event replay, and automated ruleset coverage pass.
-Manual 80x24 exhaustion and save/resume review remains open. Phase 6 / Guide 13
-stays active until its remaining manual checks are complete; npm/npx remains
-out of scope. The current verification run passes 894 workspace tests,
-formatting, locked check, strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024
-validation, and Academy doctor. Doctor fingerprints are ruleset
-`58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76` and
-campaign `b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a`.
+Current content versions are Academy 0.1.141, embedded W&W 1.4-storyforge.153,
+standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema 11
+remains current. Phase 5.3 now implements Goblin Cunning's Gobbledegook and
+magic-save effects plus Giant's Blood's capped Strength increase and
+once-per-long-rest reaction against hostile-spell conditions. Size-based
+movement/carrying and non-spell magical condition sources remain open. Ne Ustio
+(W&W PDF page 81) waives concentration at slots 8–9. The Potioneer background
+grants the page 34 kit and Tool proficiency in both packs; Academy migration
+backfills saved Potioneer selections. Regular Customer shop access and recipe-
+choice effects remain open.
+Natural Remedies now records its Star Grass Salve recipe as known when its
+feature is acquired. Root crafting supports recipes with no check: it enforces
+authored location, tool, and ingredient requirements, emits a standard result
+without dice or RNG use, and replays the event. Zero duration means instant;
+positive authored durations advance world time. W&W Appendix A's potion-quality
+matrix is implemented with the HM-assessed Poor/Normal/Superior grade and
+configured skill/tool proficiency IDs. Inventory harvesting and mixed-grade
+stacks remain open, and no W&W recipe currently uses the profile. Star Grass
+Salve's ingredients remain unlisted; page 91's star-grass formula is for
+Wound-Cleaning Potion.
+Academy `.151` saves backfill the known recipe and event for characters who
+already had the feature.
+Novum Spirare (W&W PDF page 81) now applies a 24-hour self-targeted condition
+for breathing underwater or in a vacuum, action dismissal, and immunity to
+damage typed `ww.damage.inhaled-poison`. Environmental hazards and
+willing-ally targets are not modeled. Ritual Casting now supports known,
+leveled ritual spells on the player for Intellect characters: the command
+advances one world minute, spends no slot, and blocks upcasting and cast
+adjustments. Novum Spirare is the current ritual example.
+Exhilaro (W&W PDF page 72) is also marked as a ritual and applies its typed
+frightened-save ward for 10 minutes. Its concentration-based laughter and
+incapacitation clause after one round remains unsupported.
+Simple finite conditions for the player now persist outside a duel and age by
+world time at ten six-second rounds per minute. Supported conditions transfer
+into combat and back out when the duel ends; the configured sheet shows the
+ruleset title and remaining duration. The Story actions menu also lists
+supported `action_removable` conditions and routes dismissal through a
+replay-checked core command. This action does not advance the minute-resolution
+world clock. The first supported behavior set is Ferula's stabilization
+benefit and breathing underwater or in a vacuum. Replay, RON save/resume,
+minute/round expiry, duel transfer, legacy defaults, and dismissal tests pass.
+Save schema 11 and content versions remain unchanged.
+Save-ending effects, concentration, delayed damage, other duel-only behaviors,
+and willing-ally targets remain open. Ritual casting has the scoped
+player-target implementation described above.
+Phase 6's Nebulus one-opponent area also passed a manual 80x24 boundary and
+save-resume check: the Rain Wraith moved from 60 feet to 30 feet and entered a
+20-foot-radius area centered 15 feet from the player. Full map geometry remains
+open.
+Spell conditions retain effective source levels for dispel checks and now keep
+a defaulted actual-slot override when Fierce Spell or Resistant Spell would
+otherwise cross that cutoff. Legacy snapshots use the previous fallback. The
+combined TUI cast remains unverified. Nebulus (W&W PDF page 81) now has typed, replay-checked
+persistent area casting in the supported one-opponent duel: range, upcast
+radius, duration, concentration, movement membership, and modeled sight checks
+are implemented. The area records the source's 10-mph wind threshold, but no
+weather action disperses it; full map geometry and general heavy-obscurement
+attack rules remain open. Melofors still lacks hearing-dependent checks and
+extra targets from higher slots. Profile-defined exhaustion, Brackium Emendo,
+rest recovery, and Ne Ustio's school bonus access remain covered by the current
+implementation, with their manual checks listed below. Academy `.147` to
+`.148` migration accepts only exact predecessor fingerprints
+`f7b5c30b7a0abdaf9c00e88decd5cd4427eee499ac86bba9b482bc2344b9ad42` /
+`d065671c152f705b003750561a1980f06f3b2ec7da21c639ca7e76f6a9dfe679`. The
+initial implementation check passed 937 workspace tests (175 content, 390 core,
+2 character math, 5 creation flow, 365 TUI), plus formatting, locked check,
+strict Clippy, strict Academy/W&W/D&D 2014/D&D 2024 validation, and Academy
+doctor. A later current-version check passed all 941 tests (175 content, 392
+core, 2 character math, 5 creation flow, 367 TUI), formatting, locked check,
+strict Clippy, strict validation, and doctor. Current doctor fingerprints are
+ruleset `b87c850099bd1556952f31ba0054c7e24266e34da048551a94e5a4c0e89180df` and
+campaign `27dca8986b5a0aebf29976df9e43a626d860d97b8aa4fc5982ed02e29d4f895a`.
+The ritual and world-condition 80x24 reviews passed in a disposable Academy
+`.137` / embedded W&W `.149` fixture migrated from `.136` / `.148`. Two ritual
+casts advanced the world clock two minutes without spending slots, and the
+14,400-round condition survived save/resume. The Conditions menu dismissed it
+without advancing time, and the dismissal survived save/resume. The ritual
+preview now appears above the long spell text. Other Phase 6 manual reviews
+remain open; npm/npx packaging remains out of scope.
 Veela Charm now resolves in the one-opponent duel for a visible, attracted
 Humanoid. The typed action uses a Wisdom save against 8 + proficiency bonus +
 Charisma modifier, grants Advantage to a hostile target, spends one long-rest
@@ -1198,6 +1260,20 @@ unarmed-strike 80x24 manual playthrough, item-backed weapons, Extra Attack, and
 broader Phase 6 spell and actor gaps remain open. Phase 6 / Guide 13 continues
 toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx remains out of scope.
 
+Phase 6 update (2026-12-18): Recipe definitions may now opt into the W&W
+Appendix A potion-quality matrix using configured skill and tool proficiency
+IDs. The Crafting preview cycles a DM-assessed Poor/Normal/Superior ingredient
+grade; core resolves the result tier without dice, records the grade in the
+craft event, and verifies it during replay. No recipe currently uses the
+profile: Star Grass Salve's ingredients are not listed in the source. Ingredient
+grade storage, harvesting, and mixed-grade handling remain open. No save schema
+or content version changed. All 966 workspace tests pass; format, locked check,
+strict Clippy, Academy and ruleset validation, and Academy doctor pass. Doctor
+fingerprints remain `308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f` /
+`ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`. Phase 6 /
+Guide 13 remains active toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx
+packaging remains out of scope.
+
 Phase 6 unarmed-strike manual review (2026-12-07): In an isolated 80x24
 Academy copy, the creation flow showed Wand before cantrip and known-spell
 selection. The Practice Ring began at 30 feet with Unarmed strike absent. After
@@ -1478,3 +1554,33 @@ campaign `49e46a0606eccb5c53d1c5bc0a5d6caa917f405ced245fc86006c4b1c6631f51`.
 Manual vulnerability and immunity TUI checks remain open. Continue Phase 6 /
 Guide 13 toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx remains out of
 scope.
+
+Phase 6 update (2026-12-17): Root crafting now supports recipes without a
+check. It verifies the same known-recipe, character, location, tool, and
+ingredient constraints; selects the standard result; emits a replayable
+completion with no check result; and preserves the RNG stream. Zero duration
+completes instantly; positive authored durations advance time. The preview
+states that no roll is made, while check-based recipes keep their existing
+outcomes. W&W's proficiency/ingredient-quality outcome matrix remains open,
+because inventory does not yet express Poor/Normal/Superior grades. Star Grass
+Salve's ingredients remain unknown; the star-grass formula on page 91 is for
+Wound-Cleaning Potion. No save schema or content version changed. The workspace
+passes all 958 tests, formatting, locked check, strict Clippy, strict
+Academy/W&W/D&D 2014/D&D 2024 validation, doctor, and diff check. Current doctor fingerprints are
+ruleset `413fb7b7c88852a0e62fe3ee703487ccfcc12f01a8fb413651743183bcdd93c0` /
+campaign `0838e8730823c50c1d84dc9fa4d72d7b6edbd80132ac750baaa4a1f6554e661e`.
+Phase 6 / Guide 13 remains active toward Phase 23 / Guide 23 / version `1.23.1`;
+npm/npx packaging remains out of scope.
+
+Phase 5.3 update (2026-12-18): The Potioneer background now matches the W&W
+PDF page 34 grants in both packs: Herbology and Potion-making, Potioneer's Kit
+Tool proficiency, the kit, the muggle notebook, and the Regular Customer name.
+Academy `.152` saves migrate the kit and proficiency only when the saved
+background selection is Potioneer; the migration accepts exact prior ruleset
+and campaign fingerprints. Standalone W&W `.146` to `.147` is patch-compatible.
+Regular Customer's shop access and recipe-choice mechanics remain open. Save
+schema 11 is unchanged. Current content is Academy `.141`, embedded W&W `.153`,
+standalone W&W `.147`; doctor fingerprints are `308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f` /
+`ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`. All 961
+workspace tests and strict pack checks pass. The generic character sheet displays the typed Potioneer Tool proficiency by catalog name; a TestBackend regression covers it. Phase 5.3 / Phase 6 remain active
+toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx remains out of scope.

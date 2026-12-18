@@ -37,12 +37,12 @@ pub use character_model::{
     derive_character, derive_character_with_equipment, eligible_bonus_spells,
 };
 pub use combat::{
-    CombatAction, CombatActor, CombatCondition, CombatLifeState, CombatOutcome, CombatState,
-    CombatTarget, ConcentrationSave, CreatureSize, DroppedDuelObject, DuelCreatureKind,
-    DuelHostileSpellAction, DuelMovement, DuelObjectDirection, DuelOpponent, DuelSetup,
-    HeldDuelObject, HostileSpellCast, HostileSpellDeflection, HostileSpellcastingSave,
-    PendingCombatDamage, PendingEnemyAttack, PendingEnemySpell, SustainedCast,
-    TemporaryExhaustionState, hostile_spell_effects_need_attack_bonus,
+    CombatAction, CombatActor, CombatArea, CombatAreaKind, CombatCondition, CombatLifeState,
+    CombatOutcome, CombatState, CombatTarget, ConcentrationSave, CreatureSize, DroppedDuelObject,
+    DuelCreatureKind, DuelHostileSpellAction, DuelMovement, DuelObjectDirection, DuelOpponent,
+    DuelSetup, HeldDuelObject, HostileSpellCast, HostileSpellDeflection, HostileSpellcastingSave,
+    PendingCombatDamage, PendingConditionResistance, PendingEnemyAttack, PendingEnemySpell,
+    SustainedCast, TemporaryExhaustionState, hostile_spell_effects_need_attack_bonus,
     hostile_spell_effects_need_casting_ability_modifier, hostile_spell_effects_supported,
     hostile_spell_effects_supported_with_attack_bonus,
     hostile_spell_effects_supported_with_caster_stats,
@@ -55,7 +55,8 @@ pub use consumable::ItemUseResolution;
 pub use crafting::{
     CraftOutcome, CraftedItemDefinition, CraftingCheckDefinition, CraftingCheckResult,
     CraftingCommand, CraftingError, CraftingEvent, CraftingIngredientPreview, CraftingPreview,
-    CraftingRules, IngredientRequirement, RecipeDefinition, apply_crafting_events,
+    CraftingRules, IngredientQuality, IngredientQualityProfile, IngredientRequirement,
+    RecipeDefinition, apply_crafting_events, potion_quality_outcome,
 };
 pub use creation::{
     AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,
@@ -112,7 +113,7 @@ pub use rules::{
     ExhaustionEffects, ExhaustionPenalty, ExhaustionPenaltyEffect, ExhaustionRules,
     ExperienceRules, FeatureDefinition, FierceSpellProfile, FlexibleCastingProfile, ItemDefinition,
     ItemKind, ItemUseEffect, LevelUpChoiceGrant, MetamagicOptionRules, MetamagicPointCost,
-    MetamagicTransformation, MovementRestriction, OptionDetailBlock, ProficiencyDomain,
+    MetamagicTransformation, MovementRestriction, OptionDetailBlock, ProficiencyDomain, PullMode,
     ResistantSpellProfile, ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition,
     RulesetCapabilities, RulesetCatalog, SaveDamageOutcome, SavingThrowDamageAdjustment,
     SceneStatus, SheetFieldDefinition, SheetFieldKind, ShortRestResourceRecovery, SkillDefinition,

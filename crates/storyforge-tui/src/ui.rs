@@ -400,6 +400,10 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         ));
         spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
         spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
+    } else if app.screen == Screen::WorldConditions {
+        spans.push(Span::raw(
+            "↑/↓ choose   Enter dismiss with action   Esc back",
+        ));
     } else {
         spans.extend(render_character_footer(app, theme));
     }
@@ -441,6 +445,13 @@ fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
             &derived.resources,
             derived_value(derived, "core.derived.max_hit_points"),
             player_hp,
+            app.campaign
+                .as_ref()
+                .and_then(|campaign| campaign.ruleset.catalog.exhaustion.as_ref()),
+            state
+                .character
+                .as_ref()
+                .map_or(0, |character| character.exhaustion_levels),
         );
         spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
         spans.push(Span::styled(
@@ -526,6 +537,15 @@ fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: The
     spans.push(Span::styled("↑/↓", Style::default().fg(theme.focus)));
     spans.push(Span::styled(" select  ", Style::default().fg(theme.muted)));
     if app.spellbook_casting() {
+        if app.spellbook_casting_ritual() {
+            spans.extend([
+                Span::styled("Enter", Style::default().fg(theme.focus)),
+                Span::styled(" cast ritual  ", Style::default().fg(theme.muted)),
+                Span::styled("Esc", Style::default().fg(theme.focus)),
+                Span::styled(" cancel", Style::default().fg(theme.muted)),
+            ]);
+            return;
+        }
         spans.extend([
             Span::styled("Enter", Style::default().fg(theme.focus)),
             Span::styled(" cast  ", Style::default().fg(theme.muted)),
@@ -556,6 +576,12 @@ fn render_spellbook_footer_controls(spans: &mut Vec<Span>, app: &App, theme: The
     }
     spans.push(Span::styled("z", Style::default().fg(theme.focus)));
     spans.push(Span::styled(" cast  ", Style::default().fg(theme.muted)));
+    if app.spellbook_can_cast_selected_as_ritual() {
+        spans.extend([
+            Span::styled("y", Style::default().fg(theme.focus)),
+            Span::styled(" ritual  ", Style::default().fg(theme.muted)),
+        ]);
+    }
     if matches!(
         app.spellbook_preparation_policy(),
         Ok(Some(SpellPreparation::Prepared { .. }))
@@ -1517,10 +1543,11 @@ fn spellbook_entry_details(app: &App) -> String {
             format!("Level {} spell", spell.level)
         },
         format!("School: {}", spell.school),
-        String::new(),
-        spell.description.clone(),
-        String::new(),
     ];
+    if app.spellbook_casting_ritual() {
+        append_spellbook_cast_preview(app, spell, &mut lines);
+    }
+    lines.extend([String::new(), spell.description.clone(), String::new()]);
     if app
         .engine
         .state()
@@ -1578,7 +1605,9 @@ fn spellbook_entry_details(app: &App) -> String {
         Ok(None) => lines.push("No class spellcasting profile is configured.".to_owned()),
         Err(reason) => lines.push(format!("Spellcasting profile unavailable: {reason}")),
     }
-    append_spellbook_cast_preview(app, spell, &mut lines);
+    if !app.spellbook_casting_ritual() {
+        append_spellbook_cast_preview(app, spell, &mut lines);
+    }
     if let Some(message) = &app.creation_message {
         lines.push(String::new());
         lines.push(message.clone());
@@ -1591,7 +1620,9 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
         return;
     }
     lines.push(String::new());
-    let slot = if app.spellbook_cast_free_resource.is_some() {
+    let slot = if app.spellbook_casting_ritual() {
+        "ritual (no spell slot)".to_owned()
+    } else if app.spellbook_cast_free_resource.is_some() {
         app.spellbook_cast_slot.map_or_else(
             || "free cast".to_owned(),
             |level| format!("Signature free cast at level {level}"),
@@ -1613,7 +1644,12 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
         "Cast preview: {} {targeting} using {slot}",
         spell.title
     ));
-    if matches!(
+    if app.spellbook_casting_ritual() {
+        lines.push(
+            "Ritual casting adds one minute; the spell uses its base level with no slot or upcast."
+                .to_owned(),
+        );
+    } else if matches!(
         spell.casting.time,
         storyforge_core::SpellCastingTime::BonusAction { .. }
     ) {
@@ -1627,24 +1663,26 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
             if let Some(feet) = app.spellbook_cast_area_center_feet_from_player {
                 format!("Area center: {feet} feet from you. Press o to change it.")
             } else {
-                "Press o to cycle an empty point between you and the opponent.".to_owned()
+                "Press o to choose an area center.".to_owned()
             },
         );
     }
-    if let Some(summary) = app.spellbook_cast_metamagic_summary() {
-        lines.push(summary);
-    } else {
-        lines.push("Press g to choose up to two learned Metamagic options.".to_owned());
-    }
-    if let Some(summary) = app.spellbook_cast_fierce_spell_summary() {
-        lines.push(summary);
-    } else if app.spellbook_cast_fierce_spell_available() {
-        lines.push("Press h to cycle Fierce Spell's level increase.".to_owned());
-    }
-    if let Some(summary) = app.spellbook_cast_resistant_spell_summary() {
-        lines.push(summary);
-    } else if app.spellbook_cast_resistant_spell_available() {
-        lines.push("Press r to add defensive spell levels with Resistant Spell.".to_owned());
+    if !app.spellbook_casting_ritual() {
+        if let Some(summary) = app.spellbook_cast_metamagic_summary() {
+            lines.push(summary);
+        } else {
+            lines.push("Press g to choose up to two learned Metamagic options.".to_owned());
+        }
+        if let Some(summary) = app.spellbook_cast_fierce_spell_summary() {
+            lines.push(summary);
+        } else if app.spellbook_cast_fierce_spell_available() {
+            lines.push("Press h to cycle Fierce Spell's level increase.".to_owned());
+        }
+        if let Some(summary) = app.spellbook_cast_resistant_spell_summary() {
+            lines.push(summary);
+        } else if app.spellbook_cast_resistant_spell_available() {
+            lines.push("Press r to add defensive spell levels with Resistant Spell.".to_owned());
+        }
     }
     if let Some(summary) = app.spellbook_condition_cure_summary() {
         lines.push(summary);
@@ -2198,6 +2236,10 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         }
         Screen::Shop => "Shop offers and buyback quotes are shown here.".to_owned(),
         Screen::Spellbook => "Known and prepared spells are shown here.".to_owned(),
+        Screen::WorldConditions => {
+            "Choose an active finite condition that its ruleset allows you to end with an action."
+                .to_owned()
+        }
         Screen::LevelUp => level_up_details_text(app),
         Screen::Help => "Help text will appear here.".to_owned(),
         Screen::StartMenu => "Choose a campaign to load.".to_owned(),
@@ -2209,6 +2251,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Inventory => "Inventory",
         Screen::Shop => "Shop",
         Screen::Spellbook => "Spellbook",
+        Screen::WorldConditions => "World Conditions",
         Screen::LevelUp => "Level Up",
         _ if app.engine.state().combat.is_some() => "Battle",
         _ => "Story",
@@ -2339,7 +2382,79 @@ fn render_crafting_actions(app: &App) -> String {
         "[Up/Down] Choose  [Enter] Brew".to_owned(),
         "[Esc] Back".to_owned(),
     ]);
+    if recipes
+        .get(app.crafting_selected)
+        .is_some_and(|recipe| recipe.ingredient_quality.is_some())
+    {
+        lines.insert(
+            lines.len().saturating_sub(1),
+            format!(
+                "[Left/Right] Grade: {} (DM-assessed)",
+                ingredient_quality_title(app.crafting_ingredient_quality)
+            ),
+        );
+    }
     lines.join("\n")
+}
+
+fn crafting_outcome_lines(app: &App, preview: &storyforge_core::CraftingPreview) -> [String; 2] {
+    if let (Some(grade), Some(outcome)) = (preview.ingredient_quality, preview.quality_outcome) {
+        return [
+            format!(
+                "Input grade: {} (DM-assessed).",
+                ingredient_quality_title(grade)
+            ),
+            format!(
+                "Result: {} (quality matrix; no roll).",
+                craft_outcome_title(outcome)
+            ),
+        ];
+    }
+    if let Some(check) = &preview.check {
+        let skill = check.skill.as_ref().map_or_else(
+            || format!("{} check", ability_title(check.ability)),
+            |skill_id| format!("{} check", crafting_skill_title(app, skill_id)),
+        );
+        let modifier = preview
+            .check_modifier
+            .map_or_else(|| "unavailable".to_owned(), |value| format!("{value:+}"));
+        [
+            format!(
+                "Check: {skill} {modifier} vs DC {} ({} exceptional)",
+                check.dc, check.exceptional_margin
+            ),
+            "Result: flawed on a miss, standard on success, exceptional at the margin.".to_owned(),
+        ]
+    } else {
+        [
+            "Check: None (crafting uses no roll).".to_owned(),
+            "Result: standard outcome.".to_owned(),
+        ]
+    }
+}
+
+fn crafting_duration_line(duration_minutes: u32) -> String {
+    if duration_minutes == 0 {
+        "Duration: Instant".to_owned()
+    } else {
+        format!("Duration: {duration_minutes} minutes")
+    }
+}
+
+fn ingredient_quality_title(quality: storyforge_core::IngredientQuality) -> &'static str {
+    match quality {
+        storyforge_core::IngredientQuality::Poor => "Poor",
+        storyforge_core::IngredientQuality::Normal => "Normal",
+        storyforge_core::IngredientQuality::Superior => "Superior",
+    }
+}
+
+fn craft_outcome_title(outcome: storyforge_core::CraftOutcome) -> &'static str {
+    match outcome {
+        storyforge_core::CraftOutcome::Flawed => "Flawed",
+        storyforge_core::CraftOutcome::Standard => "Normal",
+        storyforge_core::CraftOutcome::Exceptional => "Exceptional",
+    }
 }
 
 fn render_crafting_preview(app: &App) -> String {
@@ -2347,16 +2462,25 @@ fn render_crafting_preview(app: &App) -> String {
     let Some(recipe) = recipes.get(app.crafting_selected).copied() else {
         return "\nNo known recipes are available.\n\nLearn a recipe through the story to see its preview here.".to_owned();
     };
-    let Some(preview) = app.engine.crafting_preview(&recipe.id) else {
+    let ingredient_quality = recipe
+        .ingredient_quality
+        .as_ref()
+        .map(|_| app.crafting_ingredient_quality);
+    let Some(preview) = app
+        .engine
+        .crafting_preview_for_ingredient_quality(&recipe.id, ingredient_quality)
+    else {
         return "\nThis recipe is not available in the active campaign.".to_owned();
     };
 
     let mut lines = vec![
         String::new(),
         format!("Recipe: {}", crafting_recipe_title(app, recipe)),
-        format!("Duration: {} minutes", preview.duration_minutes),
+        crafting_duration_line(preview.duration_minutes),
     ];
-    if let (Some(start), Some(end)) = (preview.current_minute, preview.completion_minute) {
+    if preview.duration_minutes > 0
+        && let (Some(start), Some(end)) = (preview.current_minute, preview.completion_minute)
+    {
         lines.push(format!(
             "Time: {} → {}",
             WorldClock {
@@ -2368,20 +2492,7 @@ fn render_crafting_preview(app: &App) -> String {
     }
 
     lines.push(String::new());
-    let skill = preview.check.skill.as_ref().map_or_else(
-        || format!("{} check", ability_title(preview.check.ability)),
-        |skill_id| format!("{} check", crafting_skill_title(app, skill_id)),
-    );
-    let modifier = preview
-        .check_modifier
-        .map_or_else(|| "unavailable".to_owned(), |value| format!("{value:+}"));
-    lines.push(format!(
-        "Check: {skill} {modifier} vs DC {} ({} exceptional)",
-        preview.check.dc, preview.check.exceptional_margin
-    ));
-    lines.push(
-        "Result: flawed on a miss, standard on success, exceptional at the margin.".to_owned(),
-    );
+    lines.extend(crafting_outcome_lines(app, &preview));
 
     lines.push(String::new());
     lines.push("Ingredients:".to_owned());
@@ -3043,42 +3154,10 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             "\nNo world map loaded.".to_owned()
         }
+    } else if app.screen == Screen::WorldConditions {
+        render_world_conditions_actions(app)
     } else if app.screen == Screen::Story {
-        if let Some(combat) = &app.engine.state().combat {
-            render_combat_actions(app, combat)
-        } else if app.active_scene().is_some() {
-            let selected = app.engine.state().selected_choice;
-            let mut lines = Vec::new();
-            lines.push(String::new());
-            for (index, choice) in app.visible_choices().iter().enumerate() {
-                let marker = if index == selected { ">" } else { " " };
-                let check = choice.check.as_ref().map_or(String::new(), |check| {
-                    let mode = match check.mode {
-                        storyforge_core::RollMode::Normal => "",
-                        storyforge_core::RollMode::Advantage => " ADV",
-                        storyforge_core::RollMode::Disadvantage => " DIS",
-                    };
-                    format!(
-                        " [{} DC {}{}]",
-                        ability_title(check.ability),
-                        check.dc,
-                        mode
-                    )
-                });
-                let status = if choice.disabled {
-                    " (unavailable)"
-                } else {
-                    ""
-                };
-                lines.push(format!("{marker} {}{check}{status}", choice.label));
-            }
-            lines.push(String::new());
-            lines.push("[Up/Down] Choose  [Enter] Confirm".to_owned());
-            lines.push("[r] Long rest  [R] Short rest (one hour)".to_owned());
-            lines.join("\n")
-        } else {
-            "\nNo choices loaded.".to_owned()
-        }
+        render_story_actions(app)
     } else {
         "\n[c] Character\n[p] Spellbook\n[u] Level Up\n[l] Journal\n[m] Map\n[?] Help\n[Esc] Back/Quit".to_owned()
     };
@@ -3098,8 +3177,90 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_story_actions(app: &App) -> String {
+    if let Some(combat) = &app.engine.state().combat {
+        return render_combat_actions(app, combat);
+    }
+    let Some(_) = app.active_scene() else {
+        return "\nNo choices loaded.".to_owned();
+    };
+    let selected = app.engine.state().selected_choice;
+    let mut lines = vec![String::new()];
+    for (index, choice) in app.visible_choices().iter().enumerate() {
+        let marker = if index == selected { ">" } else { " " };
+        let check = choice.check.as_ref().map_or(String::new(), |check| {
+            let mode = match check.mode {
+                storyforge_core::RollMode::Normal => "",
+                storyforge_core::RollMode::Advantage => " ADV",
+                storyforge_core::RollMode::Disadvantage => " DIS",
+            };
+            format!(
+                " [{} DC {}{}]",
+                ability_title(check.ability),
+                check.dc,
+                mode
+            )
+        });
+        let status = if choice.disabled {
+            " (unavailable)"
+        } else {
+            ""
+        };
+        lines.push(format!("{marker} {}{check}{status}", choice.label));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm".to_owned(),
+        "[r] Long rest  [R] Short rest (one hour)".to_owned(),
+    ]);
+    if !app.world_action_removable_conditions().is_empty() {
+        lines.push("[x] Dismiss a world condition with an action".to_owned());
+    }
+    lines.join("\n")
+}
+
+fn render_world_conditions_actions(app: &App) -> String {
+    let conditions = app.world_action_removable_conditions();
+    let mut lines = vec![String::new()];
+    for (index, condition) in conditions.iter().enumerate() {
+        let marker = if index == app.world_condition_selected {
+            ">"
+        } else {
+            " "
+        };
+        let title = app
+            .campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|definition| definition.id == *condition)
+            })
+            .map_or_else(
+                || condition.to_string(),
+                |definition| definition.title.clone(),
+            );
+        lines.push(format!("{marker} Dismiss {title} with an action"));
+    }
+    if conditions.is_empty() {
+        lines.push("No action-removable world conditions are active.".to_owned());
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Dismiss  [Esc] Back".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
 fn selected_action_line(app: &App, content: &str, focused: bool) -> Option<usize> {
-    if !matches!(app.screen, Screen::Creation | Screen::Story) || !focused {
+    if !matches!(
+        app.screen,
+        Screen::Creation | Screen::Story | Screen::WorldConditions
+    ) || !focused
+    {
         return None;
     }
     content.lines().position(|line| line.starts_with("> "))
@@ -3128,6 +3289,9 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
             .map_or(0, |character| character.exhaustion_levels),
     );
     append_combat_condition_status(&mut lines, app, combat);
+    if let Some(pending) = &combat.pending_condition_resistance {
+        return render_pending_condition_resistance(app, combat, pending, lines);
+    }
     if let Some(pending) = &combat.pending_enemy_attack {
         return render_pending_combat_reaction(app, combat, pending, lines);
     }
@@ -3359,6 +3523,96 @@ fn render_pending_hostile_spell_reaction(
     lines.extend([
         String::new(),
         "[Up/Down] Choose  [Enter] Confirm  [Esc] Allow spell".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn render_pending_condition_resistance(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingConditionResistance,
+    mut lines: Vec<String>,
+) -> String {
+    let spell_title = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == pending.source_spell)
+        })
+        .map_or_else(
+            || pending.source_spell.to_string(),
+            |spell| spell.title.clone(),
+        );
+    let (resource_title, uses) = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            let title = campaign
+                .ruleset
+                .catalog
+                .resources
+                .iter()
+                .find(|resource| resource.id == pending.resource)
+                .map_or_else(
+                    || pending.resource.to_string(),
+                    |resource| resource.title.clone(),
+                );
+            let uses = app
+                .engine
+                .state()
+                .character
+                .as_ref()?
+                .resources
+                .get(&pending.resource)?
+                .current;
+            Some((title, uses))
+        })
+        .unwrap_or_else(|| (pending.resource.to_string(), 0));
+    lines.extend([
+        String::new(),
+        format!(
+            "REACTION: {}'s {spell_title} applied a condition.",
+            combat.setup.enemy_name
+        ),
+        format!("{resource_title}: {uses} use(s) available."),
+        "Choose one condition to resist:".to_owned(),
+    ]);
+    let choices = pending
+        .conditions
+        .iter()
+        .map(|condition| {
+            app.campaign
+                .as_ref()
+                .and_then(|campaign| {
+                    campaign
+                        .ruleset
+                        .catalog
+                        .conditions
+                        .iter()
+                        .find(|definition| definition.id == *condition)
+                })
+                .map_or_else(
+                    || condition.to_string(),
+                    |definition| definition.title.clone(),
+                )
+        })
+        .chain(std::iter::once("Let the condition remain".to_owned()))
+        .collect::<Vec<_>>();
+    let selected = app.engine.state().selected_choice % choices.len();
+    for (index, choice) in choices.iter().enumerate() {
+        lines.push(format!(
+            "{} {choice}",
+            if index == selected { ">" } else { " " }
+        ));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm  [Esc] Let condition remain".to_owned(),
     ]);
     lines.join("\n")
 }
@@ -3806,6 +4060,8 @@ fn render_character_dashboard(
             .player_character
             .as_ref()
             .map(|player| player.hp),
+        catalog.exhaustion.as_ref(),
+        character.exhaustion_levels,
     );
     render_health_gauge(frame, gauge_area, theme, health);
     let dashboard = Table::new(
@@ -3907,12 +4163,18 @@ fn current_hit_points(
     >,
     derived_maximum: i32,
     player_hp: Option<i32>,
+    exhaustion_rules: Option<&storyforge_core::ExhaustionRules>,
+    exhaustion_level: u8,
 ) -> (i32, i32) {
     let hit_points = resources
         .iter()
         .find(|(id, _)| id.as_str().ends_with("hit_points") || id.as_str().ends_with("hp"))
         .map(|(_, resource)| resource);
-    let maximum = hit_points.map_or(derived_maximum.max(1), |resource| resource.maximum.max(1));
+    let normal_maximum =
+        hit_points.map_or(derived_maximum.max(1), |resource| resource.maximum.max(1));
+    let maximum = exhaustion_rules.map_or(normal_maximum, |rules| {
+        rules.maximum_hit_points_at_level(exhaustion_level, normal_maximum)
+    });
     let current = player_hp
         .unwrap_or_else(|| hit_points.map_or(maximum, |resource| resource.current))
         .clamp(0, maximum);
@@ -4071,6 +4333,32 @@ fn render_sheet_canvas(
             .render(Rect::new(0, 0, width, 3), canvas);
         return 3;
     };
+    let combat_conditions = state
+        .combat
+        .as_ref()
+        .map_or(&[][..], |combat| combat.conditions.as_slice());
+    let world_conditions = state
+        .world
+        .as_ref()
+        .map_or(&[][..], |world| world.timed_conditions.as_slice());
+    let active_conditions = combat_conditions
+        .iter()
+        .chain(world_conditions)
+        .filter(|condition| {
+            condition.target == CombatTarget::Player && condition.rounds_remaining > 0
+        })
+        .map(|condition| {
+            let title = catalog
+                .conditions
+                .iter()
+                .find(|definition| definition.id == condition.condition)
+                .map_or_else(
+                    || condition.condition.to_string(),
+                    |definition| definition.title.clone(),
+                );
+            format!("{title} ({} rounds)", condition.rounds_remaining)
+        })
+        .collect();
     let context = SheetRenderContext {
         width,
         character,
@@ -4078,6 +4366,7 @@ fn render_sheet_canvas(
         catalog,
         player_hp: state.player_character.as_ref().map(|player| player.hp),
         scene_conditions: &state.scene_conditions,
+        active_conditions,
         derived: &derived,
         theme,
     };
@@ -4106,6 +4395,7 @@ struct SheetRenderContext<'a> {
     catalog: &'a storyforge_core::RulesetCatalog,
     player_hp: Option<i32>,
     scene_conditions: &'a std::collections::BTreeMap<storyforge_core::ContentId, String>,
+    active_conditions: Vec<String>,
     derived: &'a DerivedCharacter,
     theme: Theme,
 }
@@ -4140,6 +4430,8 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
         &context.derived.resources,
         derived_value(context.derived, "core.derived.max_hit_points"),
         context.player_hp,
+        context.catalog.exhaustion.as_ref(),
+        context.character.exhaustion_levels,
     );
     let mut left =
         armor_class_badge(derived_value(context.derived, "core.derived.armor_class")).to_vec();
@@ -4148,6 +4440,7 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
         format!("HP {current_hp}/{maximum_hp}"),
     ]);
     left.extend(context.scene_conditions.values().cloned());
+    left.extend(context.active_conditions.iter().cloned());
     let row_count = left.len().max(right.len());
     let rows = (0..row_count)
         .map(|index| {
@@ -4199,7 +4492,27 @@ fn render_equipment_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderC
     reason = "The abilities panel keeps its three related Ratatui tables together."
 )]
 fn render_abilities_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderContext<'_>) -> u16 {
-    let outer_height = 22;
+    let tool_entries = context
+        .character
+        .proficiencies
+        .get(&ProficiencyDomain::Tool)
+        .into_iter()
+        .flatten()
+        .map(|tool| {
+            (
+                proficiency_title(ProficiencyDomain::Tool, tool, context.catalog),
+                true,
+            )
+        })
+        .collect::<Vec<_>>();
+    let tool_panel_height = if tool_entries.is_empty() {
+        0
+    } else {
+        u16::try_from(tool_entries.len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(2)
+    };
+    let outer_height = 22_u16.saturating_add(tool_panel_height);
     let outer = Rect::new(0, y, context.width, outer_height);
     let block = sheet_block("Abilities & Proficiencies", context.theme);
     let inner = block.inner(outer);
@@ -4359,6 +4672,17 @@ fn render_abilities_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderC
         2,
         context.theme,
     );
+
+    if !tool_entries.is_empty() {
+        render_checkbox_grid(
+            canvas,
+            Rect::new(inner.x, inner.y + 20, inner.width, tool_panel_height),
+            "Tool Proficiencies",
+            &tool_entries,
+            1,
+            context.theme,
+        );
+    }
 
     y.saturating_add(outer_height)
 }
@@ -4840,6 +5164,30 @@ fn proficiency_title(
     id: &storyforge_core::ContentId,
     catalog: &storyforge_core::RulesetCatalog,
 ) -> String {
+    if domain == ProficiencyDomain::Language {
+        let language = id.as_str().rsplit('.').next().unwrap_or(id.as_str());
+        return language
+            .split('-')
+            .map(|word| {
+                let mut characters = word.chars();
+                characters.next().map_or_else(String::new, |first| {
+                    format!(
+                        "{}{}",
+                        first.to_uppercase().collect::<String>(),
+                        characters.as_str()
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    if domain == ProficiencyDomain::Tool {
+        return catalog
+            .items
+            .iter()
+            .find(|item| &item.id == id)
+            .map_or_else(|| id.to_string(), |item| item.title.clone());
+    }
     let grants_proficiency = |effects: &[storyforge_core::AtomicEffect]| {
         effects.iter().any(|effect| {
             matches!(effect, storyforge_core::AtomicEffect::GrantProficiency { domain: effect_domain, id: effect_id } if *effect_domain == domain && effect_id == id)
@@ -5121,6 +5469,11 @@ fn spell_held_object_knockback_event_line(
 ) -> Option<String> {
     for application in applications {
         match application {
+            SpellEffectApplication::PullResolved { pulled_feet, .. } => {
+                return Some(format!(
+                    "Carpe Retractum pulled the caster and target {pulled_feet} ft closer."
+                ));
+            }
             SpellEffectApplication::ContestedKnockbackResolved {
                 caster_check,
                 target_check,
@@ -5609,20 +5962,21 @@ mod tests {
     use storyforge_core::{
         Ability, CharacterAggregate, CharacterSheetDefinition, CombatActor, CombatCondition,
         CombatTarget, ConditionDefinition, ContentId, CreationStage, DiceGroup, DiceRoll,
-        DiceRollRequest, DuelHostileSpellAction, EquipmentSlot, GameEvent, GameState,
-        HostileSpellCast, HostileSpellcastingSave, Inventory, InventoryItemRules, InventoryRules,
-        ItemDefinition, ItemKind, ItemQuality, RollMode, RolledDie, RuleFormula, RulesetCatalog,
+        DiceRollRequest, DuelHostileSpellAction, EquipmentSlot, ExhaustionPenalty,
+        ExhaustionPenaltyEffect, ExhaustionRules, GameEvent, GameState, HostileSpellCast,
+        HostileSpellcastingSave, Inventory, InventoryItemRules, InventoryRules, ItemDefinition,
+        ItemKind, ItemQuality, RollMode, RolledDie, RuleFormula, RulesetCatalog,
         SpellEffectApplication,
     };
 
     use super::{
         DerivedCharacter, SHEET_CANVAS_HEIGHT, armor_class_badge, combat_event_line,
-        combat_player_role_label, creation_option_status, footer_spell_slots, game_event_line,
-        inventory_lines, keep_selected_line_visible, render_crafting_actions,
-        render_crafting_preview, render_sheet_canvas, selected_action_line,
-        spell_condition_event_line,
+        combat_player_role_label, crafting_duration_line, crafting_outcome_lines,
+        creation_option_status, footer_spell_slots, game_event_line, inventory_lines,
+        keep_selected_line_visible, render_crafting_actions, render_crafting_preview,
+        render_sheet_canvas, selected_action_line, spell_condition_event_line,
     };
-    use crate::app::{App, Screen};
+    use crate::app::{App, Focus, Screen};
     use crate::theme::Theme;
 
     #[test]
@@ -5631,6 +5985,30 @@ mod tests {
         assert_eq!(keep_selected_line_visible(4, 7, 4, 8), 4);
         assert_eq!(keep_selected_line_visible(4, 1, 4, 8), 1);
         assert_eq!(keep_selected_line_visible(4, 5, 4, 8), 4);
+    }
+
+    #[test]
+    fn exhaustion_four_displays_the_halved_maximum_hit_points() {
+        let rules = ExhaustionRules {
+            maximum_level: 6,
+            death_level: 6,
+            long_rest_recovery_levels: 1,
+            long_rest_requires_food_and_drink: true,
+            penalties: vec![ExhaustionPenalty {
+                minimum_level: 4,
+                effect: ExhaustionPenaltyEffect::HalveMaximumHitPoints,
+            }],
+        };
+
+        let hit_points = super::current_hit_points(
+            &std::collections::BTreeMap::new(),
+            123,
+            Some(70),
+            Some(&rules),
+            4,
+        );
+
+        assert_eq!(hit_points, (61, 61));
     }
 
     #[test]
@@ -5734,6 +6112,7 @@ mod tests {
             condition: condition_id.clone(),
             source_spell: None,
             source_spell_level: None,
+            concentration_slot_level: None,
             rounds_remaining: 1,
             ends_on_save: None,
             save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
@@ -5790,6 +6169,7 @@ mod tests {
                     spell_level: 1,
                     proficiency_bonus: 2,
                 }],
+                condition_resistance: None,
             })),
             &[],
         );
@@ -5843,6 +6223,7 @@ mod tests {
                     success: false,
                 }),
                 applications: Vec::new(),
+                condition_resistance: None,
             })),
             &[],
         );
@@ -5923,6 +6304,59 @@ mod tests {
 
         assert!(render_crafting_actions(&app).contains("No recipes have been learned"));
         assert!(render_crafting_preview(&app).contains("No known recipes are available"));
+    }
+
+    #[test]
+    fn crafting_preview_explains_the_no_check_standard_result() {
+        let preview = storyforge_core::CraftingPreview {
+            recipe: storyforge_core::ContentId::new("test.recipe.no-check")
+                .expect("test recipe ID is valid"),
+            check: None,
+            check_modifier: None,
+            ingredients: Vec::new(),
+            duration_minutes: 0,
+            current_minute: Some(0),
+            completion_minute: Some(0),
+            due_schedules: Vec::new(),
+            blocked_reason: None,
+            ingredient_quality: None,
+            quality_outcome: None,
+        };
+
+        assert_eq!(
+            crafting_outcome_lines(&App::default(), &preview),
+            [
+                "Check: None (crafting uses no roll).".to_owned(),
+                "Result: standard outcome.".to_owned(),
+            ]
+        );
+        assert_eq!(crafting_duration_line(0), "Duration: Instant");
+    }
+
+    #[test]
+    fn crafting_preview_explains_the_assessed_quality_matrix_result() {
+        let preview = storyforge_core::CraftingPreview {
+            recipe: storyforge_core::ContentId::new("test.recipe.potion")
+                .expect("test recipe ID is valid"),
+            check: None,
+            check_modifier: None,
+            ingredients: Vec::new(),
+            duration_minutes: 0,
+            current_minute: None,
+            completion_minute: None,
+            due_schedules: Vec::new(),
+            blocked_reason: None,
+            ingredient_quality: Some(storyforge_core::IngredientQuality::Superior),
+            quality_outcome: Some(storyforge_core::CraftOutcome::Exceptional),
+        };
+
+        assert_eq!(
+            crafting_outcome_lines(&App::default(), &preview),
+            [
+                "Input grade: Superior (DM-assessed).".to_owned(),
+                "Result: Exceptional (quality matrix; no roll).".to_owned(),
+            ]
+        );
     }
 
     #[test]
@@ -6175,8 +6609,8 @@ mod tests {
             .catalog
             .options
             .iter()
-            .find(|option| option.id.as_str() == "ww.feat.parseltongue")
-            .expect("the House feat choice should define Parseltongue");
+            .find(|option| option.id.as_str() == "ww.feat.goblin-cunning")
+            .expect("the House feat choice should define Goblin Cunning");
         storyforge_core::apply_option(&mut character, feat, &ruleset.catalog)
             .expect("the feat should grant its typed proficiency");
         let state = GameState::new(ContentId::new("test.scene.start").unwrap());
@@ -6197,6 +6631,167 @@ mod tests {
             .collect::<String>();
 
         assert!(rendered.contains("Languages"));
-        assert!(rendered.contains("Parseltongue"));
+        let language_panel = rendered
+            .split("Languages:")
+            .nth(1)
+            .and_then(|content| content.split("Spell Slots").next())
+            .expect("the configured language panel should render");
+        assert!(language_panel.contains("Gobbledegook"));
+        assert!(!language_panel.contains("Goblin Cunning"));
+        assert_eq!(
+            super::proficiency_title(
+                storyforge_core::ProficiencyDomain::Language,
+                &ContentId::new("ww.language.parseltongue").unwrap(),
+                &ruleset.catalog,
+            ),
+            "Parseltongue"
+        );
+    }
+
+    #[test]
+    fn character_sheet_shows_typed_tool_proficiencies_by_catalog_name() {
+        let ruleset_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let ruleset = storyforge_content::load_ruleset(&ruleset_path)
+            .expect("the Academy W&W ruleset should load");
+        let mut character =
+            CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+        let potioneer = ruleset
+            .catalog
+            .options
+            .iter()
+            .find(|option| option.id.as_str() == "ww.background.potioneer")
+            .expect("the W&W background should define Potioneer");
+        storyforge_core::apply_option(&mut character, potioneer, &ruleset.catalog)
+            .expect("Potioneer should grant its typed tool proficiency");
+        let state = GameState::new(ContentId::new("test.scene.start").unwrap());
+        let mut canvas = Buffer::empty(Rect::new(0, 0, 80, SHEET_CANVAS_HEIGHT));
+        render_sheet_canvas(
+            &mut canvas,
+            80,
+            &character,
+            &ruleset.sheet,
+            &ruleset.catalog,
+            &state,
+            Theme::default(),
+        );
+        let rendered = canvas
+            .content
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect::<String>();
+
+        assert!(rendered.contains("Tool Proficiencies"));
+        assert!(rendered.contains("Potioneer's Kit"));
+        assert!(!rendered.contains("ww.item.potioneers-kit"));
+    }
+
+    #[test]
+    fn character_sheet_shows_ruleset_named_world_conditions_and_duration() {
+        let ruleset_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let ruleset = storyforge_content::load_ruleset(&ruleset_path)
+            .expect("the Academy W&W ruleset should load");
+        let condition = ruleset
+            .catalog
+            .conditions
+            .iter()
+            .find(|definition| definition.stabilization_check.is_some())
+            .expect("the ruleset should define its Ferula stabilization condition");
+        let character =
+            CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+        let mut state = GameState::new(ContentId::new("test.scene.start").unwrap());
+        let mut world = storyforge_core::WorldState::new(
+            ContentId::new("test.location.start").unwrap(),
+            true,
+            Vec::new(),
+        );
+        world.timed_conditions.push(CombatCondition {
+            target: CombatTarget::Player,
+            condition: condition.id.clone(),
+            source_spell: Some(ContentId::new("ww.spell.ferula").unwrap()),
+            source_spell_level: Some(1),
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.world = Some(world);
+
+        let mut canvas = Buffer::empty(Rect::new(0, 0, 80, SHEET_CANVAS_HEIGHT));
+        render_sheet_canvas(
+            &mut canvas,
+            80,
+            &character,
+            &ruleset.sheet,
+            &ruleset.catalog,
+            &state,
+            Theme::default(),
+        );
+        let rendered = canvas
+            .content
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect::<String>();
+
+        assert!(rendered.contains(&condition.title));
+        assert!(rendered.contains("100 rounds"));
+    }
+
+    #[test]
+    fn world_condition_menu_uses_catalog_title_and_marks_the_selection() {
+        let pack =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = storyforge_content::load_campaign(&pack)
+            .expect("the Academy campaign and W&W catalog should load");
+        let condition = campaign
+            .ruleset
+            .catalog
+            .conditions
+            .iter()
+            .find(|definition| definition.id.as_str() == "ww.condition.novum-spirare")
+            .expect("the W&W catalog should define Novum Spirare");
+        let title = condition.title.clone();
+        let mut world = storyforge_core::WorldState::new(
+            campaign.world.locations[0].id.clone(),
+            campaign.world.locations[0].can_rest,
+            Vec::new(),
+        );
+        world.timed_conditions.push(CombatCondition {
+            target: CombatTarget::Player,
+            condition: condition.id.clone(),
+            source_spell: Some(ContentId::new("ww.spell.novum-spirare").unwrap()),
+            source_spell_level: Some(3),
+            concentration_slot_level: None,
+            rounds_remaining: 14_400,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.world = Some(world);
+        let app = App {
+            engine: storyforge_core::GameEngine::new_with_ruleset(
+                state,
+                42,
+                InventoryRules::default(),
+                campaign.ruleset.catalog.clone(),
+            ),
+            campaign: Some(campaign),
+            screen: Screen::WorldConditions,
+            focus: Focus::Actions,
+            ..App::default()
+        };
+
+        let actions = super::render_world_conditions_actions(&app);
+
+        assert!(actions.contains(&format!("Dismiss {title} with an action")));
+        assert!(actions.contains("[Enter] Dismiss"));
+        assert_eq!(super::selected_action_line(&app, &actions, true), Some(1));
     }
 }

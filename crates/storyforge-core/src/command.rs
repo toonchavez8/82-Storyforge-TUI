@@ -141,6 +141,12 @@ pub enum GameCommand {
         redirect_target: Option<crate::CombatTarget>,
     },
 
+    /// Spends a long-rest resource to resist one condition from a hostile spell.
+    ResistCombatCondition {
+        /// Available condition selected for resistance.
+        condition: ContentId,
+    },
+
     /// Starts a deterministic journey from the current world location.
     StartTravel {
         /// Validated route setup.
@@ -149,6 +155,12 @@ pub enum GameCommand {
 
     /// Advances one hour of an active journey.
     AdvanceJourney,
+
+    /// Ends an active finite world condition whose ruleset permits action dismissal.
+    DismissWorldCondition {
+        /// Player condition to dismiss.
+        condition: ContentId,
+    },
 
     /// Rests for one in-game night at a location that permits rest.
     Rest,
@@ -190,6 +202,17 @@ pub enum GameCommand {
         character_level: u8,
         /// Character or opponent affected by the spell.
         target: crate::CombatTarget,
+    },
+
+    /// Casts a known ritual-tagged spell on the player after one minute passes.
+    ///
+    /// This action is available only when a ruleset-granted feature permits
+    /// ritual casting and the campaign is outside an active duel or journey.
+    CastRitualSpellAtTarget {
+        /// Ritual spell to cast.
+        spell: ContentId,
+        /// Current total character level for cast resolution.
+        character_level: u8,
     },
 
     /// Casts a selected feature-granted spell at a target without spending a slot.
@@ -310,6 +333,14 @@ pub enum GameCommand {
     CraftRecipe {
         /// Known recipe to complete.
         recipe: ContentId,
+    },
+
+    /// Attempts a matrix-based recipe using a GM-assessed ingredient grade.
+    CraftRecipeWithIngredientQuality {
+        /// Known recipe to complete.
+        recipe: ContentId,
+        /// Assessed ingredient grade used by the recipe's quality matrix.
+        ingredient_quality: crate::IngredientQuality,
     },
 
     /// Advances campaign quest progress using loaded quest definitions.

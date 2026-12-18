@@ -330,6 +330,52 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 });
             }
         }
+        if let Some(profile) = &recipe.ingredient_quality {
+            if !campaign
+                .ruleset
+                .catalog
+                .skills
+                .iter()
+                .any(|skill| skill.id == profile.skill_proficiency)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.missing-quality-skill",
+                    message: format!(
+                        "recipe `{}` uses missing quality skill `{}`",
+                        recipe.id, profile.skill_proficiency
+                    ),
+                    path: recipe_path.clone(),
+                });
+            }
+            match campaign
+                .ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| item.id == profile.tool_proficiency)
+            {
+                Some(tool) if tool.kind == storyforge_core::ItemKind::Tool => {}
+                Some(_) => diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.invalid-quality-tool-kind",
+                    message: format!(
+                        "recipe `{}` quality proficiency `{}` is not a tool",
+                        recipe.id, profile.tool_proficiency
+                    ),
+                    path: recipe_path.clone(),
+                }),
+                None => diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.missing-quality-tool",
+                    message: format!(
+                        "recipe `{}` uses missing quality tool `{}`",
+                        recipe.id, profile.tool_proficiency
+                    ),
+                    path: recipe_path.clone(),
+                }),
+            }
+        }
         if let Some(location) = &recipe.required_location
             && !campaign
                 .world
@@ -1174,6 +1220,7 @@ fn collect_hostile_spell_rules(
                 *contains_area = true;
                 collect_hostile_spell_rules(effects, contains_area, save_abilities);
             }
+            SpellEffect::CreateCombatArea { .. } => *contains_area = true,
             SpellEffect::RangedSpellAttack {
                 on_hit,
                 on_hit_cantrip_scaling,
@@ -1972,6 +2019,24 @@ mod tests {
         }
     }
 
+    fn no_check_recipe(ingredient: ContentId, product: ContentId) -> RecipeDefinition {
+        RecipeDefinition {
+            id: ContentId::new("academy.recipe.tonic-without-check").expect("valid recipe ID"),
+            ingredients: vec![IngredientRequirement {
+                item: ingredient,
+                quantity: 2,
+            }],
+            flawed: Vec::new(),
+            standard: vec![output(product, ItemQuality::Standard)],
+            exceptional: Vec::new(),
+            check: None,
+            duration_minutes: 0,
+            required_location: None,
+            required_tool: None,
+            ingredient_quality: None,
+        }
+    }
+
     #[test]
     fn campaign_validation_reports_loot_item_scene_and_table_references() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
@@ -2160,6 +2225,12 @@ mod tests {
                 required_tool: Some(
                     ContentId::new("academy.item.missing-tool").expect("valid missing tool ID"),
                 ),
+                ingredient_quality: Some(storyforge_core::IngredientQualityProfile {
+                    skill_proficiency: ContentId::new("academy.skill.missing-quality")
+                        .expect("valid missing quality skill ID"),
+                    tool_proficiency: ContentId::new("academy.item.missing-quality-tool")
+                        .expect("valid missing quality tool ID"),
+                }),
             }],
         };
 
@@ -2179,6 +2250,8 @@ mod tests {
             "recipe.missing-skill",
             "recipe.missing-location",
             "recipe.missing-tool",
+            "recipe.missing-quality-skill",
+            "recipe.missing-quality-tool",
         ] {
             assert!(codes.contains(&code), "expected diagnostic {code}");
         }
@@ -2230,20 +2303,24 @@ mod tests {
             }],
         };
         campaign.recipes = RecipeCatalog {
-            recipes: vec![RecipeDefinition {
-                id: ContentId::new("academy.recipe.tonic").expect("valid recipe ID"),
-                ingredients: vec![IngredientRequirement {
-                    item: item_ids[0].clone(),
-                    quantity: 2,
-                }],
-                flawed: vec![output(item_ids[1].clone(), ItemQuality::Flawed)],
-                standard: vec![output(item_ids[2].clone(), ItemQuality::Standard)],
-                exceptional: vec![output(item_ids[3].clone(), ItemQuality::Exceptional)],
-                check: Some(crafting_check()),
-                duration_minutes: 30,
-                required_location: None,
-                required_tool: None,
-            }],
+            recipes: vec![
+                RecipeDefinition {
+                    id: ContentId::new("academy.recipe.tonic").expect("valid recipe ID"),
+                    ingredients: vec![IngredientRequirement {
+                        item: item_ids[0].clone(),
+                        quantity: 2,
+                    }],
+                    flawed: vec![output(item_ids[1].clone(), ItemQuality::Flawed)],
+                    standard: vec![output(item_ids[2].clone(), ItemQuality::Standard)],
+                    exceptional: vec![output(item_ids[3].clone(), ItemQuality::Exceptional)],
+                    check: Some(crafting_check()),
+                    duration_minutes: 30,
+                    required_location: None,
+                    required_tool: None,
+                    ingredient_quality: None,
+                },
+                no_check_recipe(item_ids[0].clone(), item_ids[2].clone()),
+            ],
         };
 
         let diagnostics = validate_campaign(&campaign);
@@ -2263,6 +2340,15 @@ mod tests {
                 .total(),
             Money::new(14).unwrap()
         );
-        assert!(campaign.crafting_rules().is_ok());
+        let runtime_crafting = campaign
+            .crafting_rules()
+            .expect("checked and deterministic recipes should build core rules");
+        let no_check_recipe =
+            ContentId::new("academy.recipe.tonic-without-check").expect("valid recipe ID");
+        assert!(
+            runtime_crafting
+                .recipe(&no_check_recipe)
+                .is_some_and(|recipe| recipe.check.is_none())
+        );
     }
 }

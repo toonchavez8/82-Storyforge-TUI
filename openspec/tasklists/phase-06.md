@@ -1,21 +1,168 @@
 # Phase 06 tasklist: magic, inventory, economy, and crafting
 
+Handoff context for moving this work to another account is recorded in
+[the Phase 23 continuation note](../phase23-handoff-2026-12-18.md).
+
 - Status: Core checkpoints 1–4 pass. Checkpoint 5's current inventory,
   economy, magic, loot, recipe, and ruleset integrations are implemented;
   checkpoint 6 now has craft preview, inventory, shop, and spellbook screens.
   One-opponent duels also support replay-checked Disarm contests and Capto
   protection for authored opponent-held objects at five feet or less, plus
   Depulso's Strength-contested push/drop effect from W&W PDF page 70.
-  Current content versions are Academy 0.1.127, embedded W&W
-  1.4-storyforge.139, standalone W&W 1.4-storyforge.133, and D&D 2014/2024
+  Current content versions are Academy 0.1.141, embedded W&W
+  1.4-storyforge.153, standalone W&W 1.4-storyforge.147, and D&D 2014/2024
   SRD 0.1.4. Save schema 11 remains current. Melofors records Blinded and
   Deafened as separate typed conditions in both W&W packs; hearing-dependent
-  checks and extra targets from higher slots remain unsupported. All 894
-  workspace tests pass; formatting, locked check, strict Clippy, strict
-  Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor pass. Current
-  doctor fingerprints are ruleset
-  `58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76` and
-  campaign `b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a`.
+  checks and extra targets from higher slots remain unsupported. Ne Ustio
+  (W&W PDF page 81) grants typed fire immunity, doubles duration at slots 6–9,
+  and adds dragon-fire immunity at slots 8–9. It remains a Charm school bonus,
+  not a general Casting Style spell pick. Both W&W packs now waive concentration
+  at slots 8–9, as the source says. An isolated 80x24 TUI check manually verified
+  slot 7 versus slots 8–9, including slot 8 preserving an active Nebulus area.
+  The synthetic level-17 save bypassed level-up progression. Code review found
+  that ongoing conditions reused the effective source level for later
+  concentration checks. Core now preserves that level for dispel checks and
+  stores a defaulted actual-slot override when Fierce Spell or Resistant Spell
+  shifts the source level across the concentration cutoff. Focused tests cover
+  replay application, slot-8 nonreplacement, slot-7 replacement, RON
+  round-trip, and legacy fallback. A legacy snapshot does not reveal its actual
+  spent slot, so the fallback does not retroactively reinterpret an already-
+  active condition. Langlock reaction offers now honor range, visibility, and
+  sight obstruction; isolated TUI fixtures cover the fourth-level DC 14
+  success/failure branches and an uninterruptible nonverbal cast. Core now
+  resolves that incoming spell against the pre-reaction state, then applies
+  Langlock after the hostile cast event. The reaction snapshot remains first
+  in the atomic event batch for replay compatibility; a focused regression
+  steps through the deferred application and the existing test verifies replay.
+  A separate live fixture verifies a failed later Intelligence save and natural
+  end-of-turn expiry. Disposable 80x24 TUI checks now combine Fierce Spell +1
+  with Ne Ustio at slots 7 and 8: slot 7 records effective level 8 but still
+  requires concentration; slot 8 records effective level 9 and leaves an active
+  Nebulus area intact.
+  Fiendfyre and dragon-fire damage sources are not modeled. Novum Spirare from
+  W&W PDF page 81 now applies a 24-hour self-targeted breathing condition with
+  action dismissal and immunity to the explicit `ww.damage.inhaled-poison`
+  type. Simple timed conditions now persist on the player outside combat,
+  expire against world time, transfer into and out of duels, and appear by
+  ruleset title with remaining rounds on the configured sheet. The first slice
+  covers Ferula Bandaging and conditions whose only world behavior is breathing
+  underwater or in a vacuum. Save-ending conditions, concentration, delayed
+  damage, and sustained effects still need a duel. Intellect-only Ritual
+  Casting now supports known leveled ritual spells on the player: the command
+  advances one world minute, spends no slot, and disallows upcasting and cast
+  adjustments. The TUI exposes `y` only for eligible rituals. Novum Spirare
+  applies its finite breathing ward; Exhilaro applies its typed fear-save ward.
+  The source's concentration-based laughter and incapacitation clause after
+  one round is not modeled. Environmental hazards, willing-ally targets, and
+  the remaining 25 ritual-tagged spells remain open. Phase 5.3 now
+  includes Goblin Cunning's typed Gobbledegook and magic-save effects plus
+  Giant's Blood's Strength +1 capped at 20 and its typed once-per-long-rest
+  reaction. In the modeled duel, hostile spells that apply conditions open the
+  resist-or-decline prompt; other magical sources and size-based carrying remain
+  unsupported. Focused core tests cover use, decline, spending, and replay. A
+  live 80x24 Rain Wraith encounter verified the prompt, resource spend, removed
+  condition, and saved event in a disposable Academy `.137` / W&W `.149`
+  fixture. The first run exposed a movement-enabled replay gap that left the
+  saved round at 1 after its event log advanced to 2. Core now replays the full
+  resistance command batch; a regression checks round 2 and reaction reset. A
+  clean TUI fixture confirmed Round 2 survived quit/relaunch. The TUI TestBackend
+  verifies the choice flow. Root crafting now supports checkless recipes with
+  a standard result, no dice use, and a preview that states no roll is made.
+  Zero-minute recipes complete instantly. The source-defined W&W potion
+  proficiency matrix now maps a DM-assessed Poor/Normal/Superior input grade to
+  Flawed/Standard/Exceptional output, using configured skill and tool
+  proficiency IDs. The crafting preview offers the grade selector, and the
+  completion event records it for replay validation. Inventory still does not
+  store ingredient grades; harvesting and mixed-grade rules remain open.
+  Star Grass Salve still has no runtime formula because the source gives no
+  ingredient list. Page 91's star-grass ingredients are for Wound-Cleaning
+  Potion and are not used as a substitute.
+  - [x] Add a declarative ingredient-quality profile and the W&W Appendix A
+    proficiency matrix. The Crafting preview lets the DM cycle the assessed
+    grade; the no-roll completion event records it, and replay verifies the
+    selected grade and result. No save or content version change was needed.
+  The Potioneer background now grants the source-defined potioneer's-kit
+  proficiency and kit in both W&W packs. Academy `.152` saves migrate that
+  grant only when the character selected Potioneer; standalone `.146` to `.147`
+  is patch-compatible. The generic character sheet renders the typed Tool
+  proficiency by catalog item title; a TestBackend regression covers it. A
+  fresh 80x24 Academy `.141` / embedded W&W `.153` run created Mira Wren with
+  Potioneer and Natural Remedies; `c` showed Herbology, Potion-making,
+  Potioneer's Kit under Tool Proficiencies, and the kit and notebook in
+  inventory. Strict fixture validation reported zero warnings and errors.
+  Regular Customer shop and recipe-choice mechanics remain open. All 966
+  workspace tests pass (177 content, 405 core, 2
+  character math, 5 creation flow, 377 TUI); formatting, locked check, strict Clippy, doc
+  tests, strict Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor
+  pass. Current doctor fingerprints are ruleset
+  `308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f` and
+  campaign `ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`.
+  Academy `.152` to `.153` migration checks exact prior fingerprints
+  `413fb7b7c88852a0e62fe3ee703487ccfcc12f01a8fb413651743183bcdd93c0` /
+  `0838e8730823c50c1d84dc9fa4d72d7b6edbd80132ac750baaa4a1f6554e661e`;
+  standalone W&W `.146` to `.147` patch compatibility is tested. Academy
+  `.149` to `.150` migration checks exact prior fingerprints
+  `4a5c5271b3e788a08eed538267aa0ff67199fa959c165c1a816084af4a41a1c3` /
+  `6d638ad1de8f299ee4cdc6b9ff4845e164c1cb4423791c1403a2d93656060627`;
+  standalone W&W `.143` to `.144` patch compatibility is tested.
+  Manual Ne Ustio review used disposable synthetic level-17 Willpower saves in an 80x24 TUI; the fixtures seeded the known spell, level-7–9 slots, and Sorcery Points without using production saves. Base-slot checks confirmed slot 7 requires concentration and slots 8–9 do not. Combined Fierce Spell +1 checks then confirmed slot 7 records effective level 8 but still loses concentration to a later Nebulus cast, while slot 8 records effective level 9 and leaves an existing Nebulus area active. The slot-8 event spent 2 Sorcery Points and one slot, with 598 area rounds remaining after the opponent response. Ordinary level-up progression and fire damage sources remain unverified; the duel has no such sources.
+  A separate isolated slot-2 Nebulus run recorded a 40-foot radius and confirmed that moving the player updates the saved player-relative area center. A follow-up 80x24 fixture manually verified the Rain Wraith entering a slot-1 Nebulus area: it moved from 60 to 30 feet after Ari's cast, crossing into the area centered 15 feet away with a 20-foot radius. Round 4, the 30-foot separation, and the active 599-round area survived quit and relaunch. Full map geometry remains open.
+  - [x] Add Novum Spirare from W&W PDF page 81 to both packs as a 3rd-level
+    Charm with self-targeting, a 14,400-round condition, typed underwater and
+    vacuum breathing facts, action removal, and `ww.damage.inhaled-poison`
+    immunity. Ordinary poison damage is unaffected. Academy `.131` / embedded
+    W&W `.143` to `.132` / `.144` migration accepts only the exact prior
+    ruleset and campaign fingerprints above; standalone W&W `.137` to `.138`
+    patch compatibility is covered. Save schema 11 remains current. Focused
+    content, core damage-type, and save-migration tests pass. A disposable
+    synthetic level-17 80x24 TUI run cast the spell, confirmed the 14,399-round
+    condition and spent slot after relaunch, removed Bubble-Head Charm with its
+    listed action, and confirmed the condition stayed absent after a second
+    relaunch. The seeded spell access and -100 enemy attack bonus were confined
+    to the fixture. Environmental hazards, willing allies, and ritual casting
+    are not modeled. Ritual Casting is now implemented as the following
+    replay-checked slice; willing allies and environmental hazards remain open.
+  - [x] Add default-false ritual metadata to leveled spell definitions and the
+    passive `RitualCasting` feature effect. Add the time-aware
+    `CastRitualSpellAtTarget` command, restricted to a known leveled ritual
+    spell and the caster. Advance exactly one world minute before applying the
+    spell; spend no spell slot and allow no upcast or cast adjustments. Reject
+    the action during a duel, journey, or without an installed world clock.
+    Reducer replay verifies the clock event and ritual cast as one ordered
+    transition. TUI key `y` stages only an eligible ritual and previews the
+    one-minute/no-slot/base-level constraints. Tests cover success, schedule
+    advancement, no slot spend, rejection, forged markers, spellbook flow,
+    rendering, and exact Academy `.147` save migration; schema 11 remains.
+    A current-version 80x24 fixture completed the manual review: a synthetic
+    level-3 Intellect save migrated from Academy `.136` / embedded W&W `.148`
+    to `.137` / `.149`, displayed the ritual preview before confirmation,
+    cast twice with no slot spend, advanced the clock by two minutes, and
+    resumed with Novum Spirare's 14,400-round breathing condition. The same
+    fixture opened Conditions with `x`, dismissed Bubble-Head Charm with Enter,
+    and confirmed the dismissal after another resume. The preview was moved
+    above the long spell description so its no-slot and timing rules fit at
+    80x24. The fixture stayed under `target`; no production save or content
+    version changed. The page-indexed source contains 27 ritual-tagged spells
+    on PDF pages 66–88. Novum Spirare and Exhilaro are now marked in both W&W
+    catalogs; review target and effect support for the other 25 before adding
+    them to the ritual flow. Environmental hazards and willing-ally targets
+    remain open.
+  - [x] Add Exhilaro from W&W PDF page 72 to both packs as a 1st-level Charm
+    ritual. Its supported 10-minute effect grants typed Advantage on saves
+    against becoming frightened and persists as a finite world condition.
+    Exhilaro's concentration-based laughter and incapacitation clause after
+    one round remains explicitly unsupported. Core accepts typed save-advantage
+    conditions in world time; the spellbook ritual cast adds one minute and
+    spends no slot. Academy `.149` to `.150` migration checks the exact prior
+    ruleset/campaign fingerprints `b87c850099bd1556952f31ba0054c7e24266e34da048551a94e5a4c0e89180df`
+    / `27dca8986b5a0aebf29976df9e43a626d860d97b8aa4fc5982ed02e29d4f895a`;
+    standalone W&W `.143` to `.144` patch compatibility is covered. Save
+    schema 11 remains current. Focused content, core, spellbook, and migration
+    tests pass. A disposable 80x24 TUI fixture migrated a `.149` save to `.150`,
+    displayed the complete ritual preview, advanced the clock from minute 2 to
+    3, spent no 1st-level slot, and saved a 100-round Exhilaro condition. After
+    relaunch, the configured sheet displayed `Exhilaro (100)`. The fixture is
+    under `target`; no production save was used.
   Ruleset-profiled player and
   opponent exhaustion, Brackium Emendo's exhaustion effect, and food/drink
   gated long-rest recovery are implemented. The unstarred level-2 Expelliarmus is now included in the
@@ -301,8 +448,8 @@
   / embedded W&W 1.4-storyforge.44; standalone W&W is 1.4-storyforge.39. Exact
   .43-to-.44 Academy and .38-to-.39 standalone migrations are covered.
   Ferula bandaging and Medicine stabilization are implemented for the duel
-  timeline; outside-duel timed condition tracking remains unsupported because
-  campaign time does not yet advance timed conditions. The Natural Remedies
+  timeline. Its finite bandage condition now also persists and expires by world
+  time outside a duel. The Natural Remedies
   feature also promises the Star Grass Salve recipe. The
   supplied PDF defines its 2d4+2 healing (page 47), but the recipe appendix
   (pages 91–92) does not give ingredients, a check, or a brew time. Keep this
@@ -926,6 +1073,37 @@
   Manual TUI review remains open because Academy has no eligible Humanoid
   encounter. Phase 6 / Guide 13 remains active.
 
+- [ ] Model W&W potion brewing and add recipe data only where the source
+  supplies it. Appendix A (PDF page 89) says brewing needs a potions laboratory,
+  potioneer's kit, a known recipe, and its ingredients, with no dice roll;
+  recipes without a time restriction brew instantly. The source describes Star
+  Grass Salve's healing effect but does not list its ingredients. Natural
+  Remedies records knowledge of `ww.recipe.star-grass-salve`. The star-grass
+  ingredients listed on PDF page 91 belong to Wound-Cleaning Potion. Do not
+  infer a salve recipe from that formula.
+  - [x] Support deterministic recipes when `RecipeDefinition.check` is absent.
+    The root command still enforces known-recipe, character, location, tool,
+    and ingredient requirements, produces only the standard outcome, records
+    no check result, consumes no RNG, and replays from the same event. A
+    zero-minute recipe completes instantly without advancing the clock;
+    positive durations advance only by their authored time. The preview states
+    that no roll is made. Check-based recipes retain their existing roll and
+    result tiers. Core, content, and TUI regressions pass; no persistent save
+    field or content version changed.
+  - [x] Apply the PDF page 89 potion-quality matrix using the HM-assessed
+    ingredient grade and configured Wisdom (Potion-Making) and potioneer's-kit
+    proficiency IDs. No proficiencies yield Flawed/Flawed/Standard; one yields
+    Flawed/Standard/Standard; both yield Standard/Standard/Exceptional for
+    Poor/Normal/Superior ingredients. The TUI exposes the assessed grade for a
+    recipe with this profile, and the completion event records it for replay
+    validation. This follows the source's instruction for the HM to assess
+    ingredient quality after brewing. Inventory does not yet assign grades
+    during harvesting or track mixed-grade stacks; those broader rules remain
+    open.
+  - [ ] Add Star Grass Salve recipe data only after its ingredient list and
+    any recipe-specific restrictions are verified. Page 89 makes the default
+    brew instant unless a potion has a time restriction; no salve formula is
+    listed in Appendix A.
 - [ ] Add typed effects for the other remaining W&W spells and the broader
   actor, saving-throw variants, resistance, and area mechanics they require.
   Protego targets the caster and applies a typed +5 AC condition for up to 100
@@ -964,9 +1142,98 @@
   are implemented in both packs. The umbrella remains open for the remaining
   spell effects, additional creatures, object targets, area centers outside the
   single-opponent duel, general line-of-sight geometry beyond visible-target
-  eligibility, and shield direction. Extra Attack is
+  eligibility, and shield direction. W&W PDF page 15 grants Ritual Casting to
+  Intellect: a known, ritual-tagged spell takes one extra minute, spends no
+  slot, and cannot be upcast. Novum Spirare is tagged as a ritual on page 81.
+  Both catalogs grant the feature only to Intellect. Superseded by the
+  replay-checked ritual-casting task above: the current path casts eligible
+  rituals on the player and advances the world clock one minute; environmental
+  hazards and willing allies remain unsupported. Extra Attack is
   implemented through the bundled D&D 2014/2024 SRD Fighter progressions; W&W
   remains unchanged because its source does not define that feature.
+- [x] Persist finite player conditions with supported noncombat behavior in
+  `WorldState`, default the field for schema-11 saves, and age it by ten
+  six-second rounds per advanced world minute. Transfer supported conditions
+  into a duel at combat start and back to world state at combat end. Keep
+  save-ending, delayed-damage, concentration, sustained, and other duel-only
+  conditions on the duel path. Emit and replay-check condition snapshots for
+  application/removal, and show the ruleset title and remaining rounds on the
+  generic character sheet. Focused core tests cover replay, RON save/resume,
+  minute and duel-round expiry, transfer, and legacy field defaults; a TUI
+  regression covers the configured condition label and duration. The Story
+  actions menu opens a Conditions screen with `x`; only supported finite player
+  conditions tagged `action_removable` appear, and Enter dismisses the selected
+  effect through a replay-checked core event. This noncombat action does not
+  advance the minute-granularity world clock; active duels continue to use
+  their combat action list. Focused tests cover the condition menu, dismissal,
+  and forged-snapshot rejection.
+- [x] Expose action-removable finite world conditions in a selectable TUI
+  menu, emit `WorldConditionDismissed` snapshots from the core command, and
+  reject stale or unsupported condition IDs during command handling and replay.
+  This is UI-only state and does not change save schema 11.
+  Nebulus remains a partial spell implementation. The W&W PDF page 81 defines
+  a 20-foot-radius heavily obscured sphere at a point within 120 feet,
+  concentration for up to one hour, dispersal by wind of at least 10 mph, and
+  +20 feet of radius per slot above 1st. Both catalogs now declare the typed
+  area effect. The spellbook selects an in-range point; core creates a
+  persistent, replay-checked area with upcast radius, concentration, duration,
+  and recorded wind threshold. The duel's one-dimensional player/opponent
+  model updates membership on movement and checks whether modeled sight crosses
+  the fog. This does not provide full map geometry, actors beyond the duel's
+  single opponent, general attack disadvantage from heavy obscurement, or live
+  wind dispersal. Keep the umbrella open for those gaps and manual TUI review;
+  do not claim general map coverage.
+  - [x] Implement Nebulus area casting in the supported duel model. Validate
+    the point against its 120-foot range, increase the 20-foot radius by 20 feet
+    per slot above 1st, keep the area for up to 600 rounds, clear it when its
+    concentration ends, update modeled membership as the opponent moves, and
+    block visible-target spells when the line crosses fog. The area snapshot
+    carries the source's 10-mph wind threshold, but no weather action currently
+    disperses it. Core event replay verifies the area; tests cover rejection,
+    upcasting, concentration, visibility, replay, save/resume, and spellbook
+    casting. Academy `.141` to `.142` accepts only exact prior fingerprints
+    `a41172ae1c881b941eedfabb6c325e7cf6c3e0a7ecaa1befef86272c1a8ee9b2` /
+    `5713027c9e1d2b47f209d45418df9f5f5c813f82c102208f84013edac26a92ec`;
+    embedded W&W advances `.141` to `.142`, standalone W&W `.135` to `.136`.
+    Save schema 11 remains current. All 903 tests and strict pack validation
+    pass.
+  - [x] Manually verify a 1st-level Nebulus cast and save/resume in isolated
+    80x24 Academy fixtures. A normal Rain Wraith hit dealt 3 damage; the
+    Constitution concentration save rolled 8 against DC 10 and failed, which
+    ended the fog. Diffindo then resolved against the visible opponent. In a
+    second fixture, the saved opponent attack bonus was set to -100 so the cast
+    could be checked without damage. The player selected a point 15 feet away;
+    the round-2 save retained a 20-foot-radius area with 599 rounds, active
+    concentration, and one 1st-level slot spent. After relaunch, the same area,
+    round, HP, and slot state returned. Diffindo could not be cast through the
+    fog; the round, HP, opponent HP, and slot count stayed unchanged. Both
+    isolated packs passed strict validation and doctor; production content and
+    saves were untouched.
+    - [x] Manually verify concentration release from the Actions menu after
+      reloading the active-area save. The area disappeared; Diffindo then cast
+      through the cleared sight line, taking Rain Wraith from 16 to 10 HP and
+      spending the remaining 1st-level slot. Combat advanced to round 3.
+    - [x] Manually verify a 2nd-level cast and player-movement area tracking
+      in the isolated synthetic level-17 fixture. The spell event recorded slot
+      2; the saved HeavyObscurement area had a 40-foot radius and 599 rounds
+      after the opponent response. With the opponent at 30 feet and the area
+      center 15 feet from the player, Move Away changed separation to 60 feet
+      and shifted the player-relative center to 45 feet. The opponent remained
+      15 feet from that center, inside the area. The fixture and its -100 enemy
+      attack bonus were disposable; production saves and content were untouched.
+    - [x] Manually verify an opponent entering the area boundary. In an isolated
+      Academy `.130` / embedded W&W `.142` 80x24 fixture, Ari started with two
+      1st-level slots and the Rain Wraith at 60 feet. Ari cast Nebulus at a point
+      15 feet from the player; the 20-foot-radius area did not contain the
+      opponent at 60 feet. The encounter's automatic 30-foot enemy movement
+      brought it to 30 feet after the cast, inside the area. The fixture used a
+      -100 enemy attack bonus to keep the concentration test stable. After
+      quitting and relaunching, the TUI restored Round 4 at 30 feet with the
+      area active for 599 rounds and one of two 1st-level slots spent. Strict
+      validation reported 9 scenes, zero warnings, and zero errors; doctor
+      passed after resume. The fixture stayed under `target`; production saves
+      and content were untouched. No code, content version, or save schema
+      changed.
   - [x] Preserve Melofors' blindness and deafness as separate typed condition
     tags in both W&W catalogs. The core `Deafened` tag round-trips through the
     source definitions and the pack test checks both tags; hearing-dependent
@@ -2981,17 +3248,38 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   - [x] Resolve slot use, interruption checks, condition timing, and replay in
     core without adding persistent state.
   - [x] Present available Langlock reactions in the TUI and cover save/replay.
+  - [x] Filter reaction offers through the same range, visibility, and
+    obscured-sight targeting rules as the cast resolver. A core regression
+    covers a legal target and rejects an invisible target, a target at 61 feet,
+    and a target obscured by fog.
   - [x] Update Guide 13, Guide 23's five-pass review, and verification records.
   - [x] Manually interrupt a verbal third-level spell with a third-level
     Langlock reaction in an isolated 80x24 Academy copy. The one-round
     condition survived save and relaunch. When the opponent retried a verbal
     spell, the character made the Langlock Intelligence save; the recorded
     total 14 beat DC 10, the condition ended, and the spell resolved.
-  - [ ] Manually verify the fourth-level verbal spellcasting check against
-    DC 14, including success and failure outcomes.
-  - [ ] Manually verify that an incoming nonverbal spell resolves before
-    Langlock applies, then test a failed later Intelligence save and natural
-    end-of-turn condition expiry.
+  - [x] Manually verify the fourth-level verbal spellcasting check against
+    DC 14, including success and failure outcomes, in disposable 80x24 Academy
+    fixtures. A failed check rolled 9 + 1 = 10 and let Stupefy resolve; a
+    successful check rolled 13 + 5 = 18, interrupted it, and applied Langlock
+    for one round. The success fixture used a synthetic Charisma 20 character.
+  - [x] Manually verify that an incoming nonverbal spell is not interrupted
+    and that Langlock applies without a check in a disposable 80x24 Academy
+    fixture. The saved run contains both the hostile-cast event and the
+    one-round condition.
+  - [x] Manually verify a later verbal spell's failed Intelligence save and
+    natural end-of-turn Langlock expiry in a separate disposable 80x24 fixture.
+    The seeded DC 19 check rolled 13 - 5 = 8; Stupefy recorded no applications.
+    Langlock remained for one round, then disappeared after the Rain Wraith's
+    next end-of-turn. This separate setup left the authored spell unused when
+    the condition was seeded, because the live duel permits one hostile spell.
+  - [x] Verify that the nonverbal cast resolves before Langlock applies. The
+    planner uses the pre-reaction state for the incoming cast; the reducer
+    validates the reaction first, leaves its condition unapplied, resolves
+    `CombatHostileSpellCast`, then applies Langlock. The serialized event batch
+    retains its reaction snapshot first for replay compatibility. A focused
+    regression checks the intermediate state at each step, and the existing
+    nonverbal test verifies replay. No save field or schema change was needed.
 
 - [x] Implement typed damage immunity for supported damage paths in the
   one-opponent duel model. `DuelSetup.enemy_damage_immunities` is an optional,
@@ -3098,7 +3386,103 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
     (18 + 3 = 21 vs. DC 12), confirming that W&W exhaustion disadvantage
     cancels the choice's advantage. This was a seeded UI fixture, not
     gameplay-generated exhaustion.
-  - [ ] Complete the remaining live sequence: Brackium Emendo on player and
-    opponent, direct checks of each profile's remaining penalties, level-six
-    death, profile-specific long-rest recovery (including 2014 food and drink),
-    and save/relaunch for those outcomes.
+  - [x] Manually verify W&W Brackium Emendo on player and opponent, then save
+    and resume in a disposable 80x24 Academy fixture. The player cast used a
+    4th-level slot; 5d10 rolled 27, plus 1 Charisma healed HP 11 to 39 and added
+    exhaustion level 1. After relaunch, the sheet and combat status showed
+    39/123 HP and exhaustion 1. At five feet, the opponent cast rolled 36 + 1,
+    healed Rain Wraith from 10 to 16/16 HP, and added exhaustion level 1. After
+    relaunch, the TUI showed 16/16 HP and opponent exhaustion 1. The synthetic
+    level-17 save and -100 enemy attack bonus stayed in `target`; production
+    content and saves were untouched.
+  - [x] Manually verify the W&W long-rest no-provisions branch in a disposable
+    80x24 Academy copy. With exhaustion 1 seeded in the replay-checked save and
+    no food or drink in the character's inventory, a long rest recorded no
+    consumed provisions and kept exhaustion at 1. After quit and relaunch, the
+    sheet still showed Exhaustion 1. The fixture was based on Academy `.130` /
+    embedded W&W `.142` and stayed under `target`; production data was untouched.
+  - [x] Manually verify successful W&W long-rest recovery with both tagged
+    provisions in a disposable Academy copy. At Lantern Row, Ari bought one
+    Clean Water and one Packed Lunch, then returned to rest-enabled Academy
+    Grounds. The `Rested` event consumed one of each and changed exhaustion 1→0.
+    After quit and relaunch, the character sheet no longer showed Exhaustion;
+    the saved inventory had neither provision. The copy stayed under `target`;
+    production data was untouched.
+  - [x] Manually verify D&D 2024 exhaustion d20 penalty, speed reduction, and
+    no-provision rest recovery in isolated Academy copies using the D&D 2024
+    exhaustion profile data. At exhaustion 1, the Wisdom check rolled 18 and 6
+    at Disadvantage, kept 6, and applied a net +1 modifier (the character's +3
+    modifier minus 2), totaling 7 against DC 12. A long rest recorded exhaustion
+    1 to 0 with no provisions; after quit and relaunch, the sheet no longer
+    showed Exhaustion. In a synthetic level-17 duel at 30 feet, Move Away offered
+    55 feet, and the event recorded 25 feet spent; after relaunch, the TUI showed
+    separation 55 feet and 25 feet spent. These copies kept W&W campaign content
+    and verify profile-driven rules, not standalone D&D 2024 character creation.
+    All fixture changes stayed under `target`; production files were untouched.
+  - [x] Manually verify the W&W level-six death boundary in a disposable
+    synthetic level-17 duel. With player exhaustion seeded at 5, a 4th-level
+    Brackium Emendo cast rolled 5d10 for 25; +1 Charisma healed HP 11 to 37.
+    The recorded exhaustion change 5→6 then set HP to 0 and ended combat as Defeat.
+    After quit and relaunch, the defeat scene showed HP 0/123 and the character
+    sheet showed Exhaustion 6. The fixture, including the seeded spell access,
+    stayed under `target`; production data was untouched.
+  - [x] Manually verify the D&D 2024 level-six death boundary and save/resume in
+    an isolated Academy `.131` / embedded W&W `.143` copy using D&D 2024
+    exhaustion profile values. With exhaustion 5 and Brackium known, a 4th-level
+    cast rolled 5d10 for 27; +1 Charisma healed HP 11→39. The event recorded
+    exhaustion 5→6, set HP to 0, and ended combat as Defeat. After quit/relaunch,
+    the defeat scene showed HP 0/123 and the character sheet showed Exhaustion 6.
+    Strict fixture validation and doctor passed; all changes stayed under
+    `target` and production files were untouched. This verifies profile-driven
+    death behavior with W&W campaign content, not standalone D&D 2024 creation.
+  - [x] Verify the D&D 2014 profile's level-one through level-five penalties
+    and provision-rest behavior. Its exhaustion block matches both bundled
+    W&W catalogs exactly. Core threshold checks cover levels 1–5, including
+    halved speed at level 2 and zero speed at level 5. Existing disposable
+    W&W 80x24 checks cover level-1 disadvantage and both food/drink rest
+    branches with save/relaunch. New disposable checks showed 11/61 HP at
+    level 4 on both the sheet and footer after relaunch; a fresh-turn level-5
+    fixture showed 5/5 HP and offered no movement action at 30 feet, both
+    before and after relaunch. The fixtures used Academy `.130`/W&W `.142`
+    and `.131`/W&W `.143`, stayed under `target`, and did not touch production
+    saves. The level-4 display check exposed a TUI omission: core already
+    enforced the reduced cap for gameplay, but the TUI showed the stored base
+    maximum. Core now exposes the profile-calculated maximum and all TUI HP
+    displays use it. Schema 11 and content versions remain unchanged.
+
+- [x] Implement Giant's Blood's page-53, once-per-long-rest reaction to resist
+  one condition from a hostile spell in the current one-opponent duel. Both W&W
+  packs grant a typed long-rest resource and resistance effect. The replayed
+  hostile-spell cast records eligible conditions, and the selected resistance
+  snapshots the resource and combat conditions before spending the use. Decline
+  preserves both. The reaction shares the per-round reaction limit with modeled
+  spell reactions. Old combat saves default the new prompt and reaction-use
+  fields, so schema 11 remains current. Academy `.148` to `.149` accepts only
+  the exact preceding ruleset/campaign fingerprints; standalone `.142` to
+  `.143` accepts the adjacent patch. Focused core/TUI tests pass. The feat's
+  size-based carrying benefit and resistance against other magical effects
+  remain open. A live 80x24 duel playtest on 2026-12-17 confirmed the resist
+  choice, resource transition 1 to 0, empty condition list, and serialized
+  `CombatConditionResisted` event. Full-batch replay now advances movement-
+  enabled combat to round 2 and resets the reaction; quit/relaunch restored
+  Round 2, an empty condition list, and the spent resource. The disposable
+  fixture remained under `target`; production campaign saves were not touched.
+
+- [x] Implement Carpe Retractum from W&W PDF page 66 in both W&W packs as a
+  visible-creature Strength-save spell. On a failed save it pulls each mobile
+  combatant 10 feet toward the other, doubling the mobile actor's movement when
+  the other cannot move; on success the caster moves 20 feet. Each higher slot
+  adds 5 feet to range and each actor's pull distance. A default-false casting
+  flag opts this cantrip into slot use; the spellbook retains its no-slot cast
+  and exposes available higher slots. Core records and revalidates the typed
+  duel-distance event. Tests cover both save branches, upcast slot spending,
+  range boundaries, movement restrictions, both pack definitions, and replay.
+  The one-round light tether and non-creature targets remain unsupported.
+  Academy campaign `0.1.138` / embedded W&W `1.4-storyforge.150` to campaign
+  `0.1.139` / embedded W&W `1.4-storyforge.151` accepts only predecessor fingerprints
+  `39db422caa056fdeadd15431212c18dd9a089d51f5fa3edf35e3c45e3c5555e8` /
+  `8a82ecec3d60b53d21d9877997929fc7375f7f57f1823cb6bb1fec3a0abb062b`;
+  standalone W&W `1.4-storyforge.144` to `1.4-storyforge.145` patch
+  compatibility is recorded. Save schema
+  11 remains current. This advances one source-backed spell slice only; the
+  wider Phase 6 spell/effect and manual-review work stays open.

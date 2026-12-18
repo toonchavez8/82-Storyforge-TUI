@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.125, embedded W&W 1.4-storyforge.137,
-standalone W&W 1.4-storyforge.131, and D&D 2014/2024 SRD 0.1.4. Save schema
+Current content versions: Academy 0.1.141, embedded W&W 1.4-storyforge.153,
+standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -18,18 +18,53 @@ the unchecked feat, class/school, and spell-data work below remains open.
 
 ## Content and presentation
 
+- [x] Align the Potioneer background with W&W PDF page 34: both packs grant
+  Herbology and Potion-making, Potioneer's-kit Tool proficiency, the kit, and
+  the muggle notebook. The source feature is named Regular Customer. Academy
+  `.152` to `.153` migration backfills the kit and proficiency only for saved
+  characters whose selected background is Potioneer; exact predecessor
+  fingerprints are required. Standalone W&W `.146` to `.147` is an adjacent
+  patch-compatible content update. Save schema 11 remains unchanged. The
+  feature's shop access and recipe-choice mechanics remain open.
+
 - [x] Declare the Academy creation order in the campaign-owned ruleset pack.
 - [x] Put Casting Style-specific cantrip and known-spell choices after wand,
   identity, ability scores, and ability adjustments, immediately before Review.
   Each step also requires its selected Casting Style and an already-selected
   Wand. Level-one spell choices stay in character creation because the W&W
-  class tables define starting known-spell counts.
+  class tables define starting known-spell counts. A 2026-12-16 content review
+  reconfirmed that the selected style's spell steps require the wand and form
+  the final choice block before Review; the 2026-12-15 live creation run
+  followed that order.
 - [x] Manually complete a W&W level-one character at 80x24 in an isolated
-  Academy copy. The path reached Review only after Wand, required choices, four
-  cantrips, and three known spells. After relaunch, the configured sheet showed
-  the completed identity and equipment, and the spellbook retained all seven
-  spell choices with the profile's spells-known policy. The production pack and
-  save were untouched; schema 11 remains current.
+  Academy copy. The 2026-12-15 repeat used Academy `0.1.130` with embedded W&W
+  `1.4-storyforge.142` and a fresh save. Ari Wren completed the House,
+  Casting Style, School, Wand, equipment, familiar, Blood, feat, skill,
+  identity, and ability choices. The selected Pine/Unicorn wand preceded all
+  four cantrips and three known spells; Review immediately followed the spell
+  steps. After confirmation, quit, and relaunch, the configured sheet restored
+  identity, House, Casting Style, AC 16, HP 11/11, and equipment. The spellbook
+  restored all seven selections and displayed the spells-known policy. The
+  isolated save records the selected wand and spell IDs; the production pack
+  and save were untouched. Strict validation and doctor pass; schema 11 remains
+  current. Other incomplete W&W features and effects remain open below.
+- [x] Repeat the complete level-one creation and save/resume review against
+  current content on 2026-12-17 in an isolated 80x24 Academy 0.1.138 /
+  embedded W&W 1.4-storyforge.150 copy. Ari Wren selected Gryffindor,
+  Intellect, Charms, Artist, a Pine/Unicorn wand, Standard Student's Pack,
+  Owl, Muggle-born, Steady Caster, Acrobatics, and History of Magic. Wand and
+  all other source choices preceded six cantrips and six level-one spells;
+  Review followed the spell choices. The save contains Accio, Alohomora,
+  Capto, Carpe Retractum, Cistem Aperio, and Colloportus, plus Arresto
+  Momentum, Diffindo, Exhilaro, Glacius, Locomotor, and Mobilicorpus.
+  Confirmation entered the Arrival Hall. After quit/relaunch, Storyforge
+  resumed Ari there; the p Spellbook showed all twelve saved choices and the
+  spells-known policy. The configured c sheet displayed identity, House,
+  Casting Style, equipment, and features. The save retained the selections and
+  two level-one slots. The fixture stayed under target; no production pack or
+  save changed.
+  Save schema 11 remains current. This review checks the creation flow and
+  serialization, not the in-game behavior of all twelve spells.
 - [x] Add typed prose, callout, and table detail blocks.
 - [x] Validate detail-table shape and option references.
 - [x] Add class-filtered wizarding skill options.
@@ -66,10 +101,94 @@ the unchecked feat, class/school, and spell-data work below remains open.
   options and effects. Parseltongue and Veela Charm's skill choice are completed
   slices. Veela Charm's duel action and timed condition are implemented in
   Phase 6; its manual Academy target check remains open.
+  A 2026-12-16 source audit of W&W PDF pages 53–55 enumerated the remaining
+  Wizarding Feats so this item does not hide an undefined scope. The Innate
+  Feats are Giant's Blood, Goblin Cunning, Metamorph Magic, Parseltongue, and
+  Veela Charm. The current packs implement Parseltongue and Veela Charm's
+  creation skill choice. Goblin Cunning has typed language and magic-save
+  effects but still lacks size and occupied-space movement support. Giant's
+  Blood has its capped Strength increase and a once-per-long-rest reaction
+  against conditions from modeled hostile spells, but still lacks size-based
+  carrying capacity; Metamorph Magic lacks complete source
+  effects. The W&W
+  Standard Feats are Aerial
+  Combatant, Detecting Traces, Lycanthropy, Martial Artist, Occlumency Training,
+  Remarkable Aim, Vampirism, and Wandless Magic. The source also
+  makes Actor, Athlete, Dungeon Delver, Durable, Keen Mind, Linguist, Observant,
+  and Skilled available as standard 5e feats. Do not count descriptive catalog
+  placeholders as implemented effects; resolve the acquisition timing and
+  complete typed effect coverage before closing this checklist item.
+  - [x] Add Goblin Cunning to both W&W feat catalogs with typed Gobbledegook
+    proficiency and Advantage on Intelligence and Wisdom saving throws against
+    supported magical effects. Focused core tests verify the ability filter;
+    content tests verify both packs and character round-trip. Academy `.145` to
+    `.146` save migration checks the exact prior ruleset/campaign fingerprints;
+    standalone W&W `.139` to `.140` remains patch-compatible. The source's Small
+    size and movement through larger creatures' occupied spaces still need
+    character-size and occupied-space support, so the overall feat remains open.
+  - [x] Add Giant's Blood to both W&W House-feat catalogs with the source's
+    Strength +1, capped at 20. A focused content test confirms the effect
+    applies in both packs and never raises Strength above 20. A fresh 80x24
+    Academy creation selected the feat; after save/resume, the aggregate kept
+    Strength 16, House and feat provenance, and the feature ID. Academy .146
+    to .147 save migration requires exact predecessor fingerprints
+    f7b5c30b7a0abdaf9c00e88decd5cd4427eee499ac86bba9b482bc2344b9ad42 /
+    d065671c152f705b003750561a1980f06f3b2ec7da21c639ca7e76f6a9dfe679;
+    standalone W&W .140 to .141 remains patch-compatible. Save schema 11 is
+    unchanged. Size-based carrying capacity and conditions from non-spell
+    magical effects remain unsupported. A second fresh 80x24
+    current-build creation on 2026-12-17 selected Giant's Blood on the
+    Gryffindor/Intellect path. The Intellect path skipped the level-one School
+    Feature step; Wand and remaining choices preceded the contiguous cantrip
+    and spell selections, with Review immediately afterward. After confirmation
+    and resume, the configured `c` sheet showed the character, and the saved
+    aggregate retained Giant's Blood and the expected Strength 10 after House
+    and feat adjustments. This supplements the earlier Strength-16 Slytherin
+    run.
+  - [x] Implement Giant's Blood's page-53, once-per-long-rest reaction as a
+    typed condition-resistance feature in both W&W packs. In the current
+    one-opponent duel, a hostile spell that applies one or more conditions opens
+    a replay-checked choice to resist one; declining leaves the conditions and
+    use intact. The resource defaults correctly when absent from older saves,
+    persists after use, and recovers on a long rest. The player's one-reaction
+    per round is shared with modeled hostile-spell deflection/interruption and
+    hit reactions. Focused core tests verify choice, spend, decline, replay, and
+    TUI tests verify the 80x24 choice flow. Academy `.148` to `.149` migration
+    checks exact predecessor fingerprints; standalone W&W `.142` to `.143` is
+    patch-compatible. Save schema 11 remains current. Effects from non-spell
+    magical sources and the size-based carrying capacity benefit remain open.
+    On 2026-12-17, a live 80x24 run resumed Ari Wren's in-progress creation
+    draft in an isolated Academy `.137` / embedded W&W `.149` fixture. Its
+    Willpower picks showed four cantrips and three known spells after Wand, with
+    Review immediately afterward. The hostile Incarcerous condition opened the
+    Giant's Blood prompt; choosing it recorded `CombatConditionResisted`,
+    reduced the resource from 1 to 0, and left the saved condition list empty.
+    The first run exposed a movement-enabled replay gap: the event log advanced
+    to round 2 while the snapshot stayed at round 1. Core now replays the full
+    resistance command batch; a focused regression checks round 2 and the
+    refreshed reaction. A clean follow-up fixture showed Round 2 after quit and
+    relaunch, with no condition and the resource still spent. Existing campaign
+    saves were not used or changed.
+  - [x] Implement Steady Caster from W&W PDF page 55 as a typed concentration
+    saving-throw advantage effect in both W&W packs. The supported duel damage
+    path applies Advantage while a spell is active; existing Disadvantage
+    cancels it through the shared roll-mode rule. Focused core tests cover
+    Advantage, cancellation, and event replay; content tests cover both packs.
+    Academy `.144` to `.145` requires the exact
+    prior campaign/ruleset fingerprints; standalone W&W `.138` to `.139` is
+    patch-compatible. Save schema remains 11. Other feat effects, complete
+    acquisition timing, and Veela's manual target check remain open.
 - [x] Add level-one School of Magic feature choices for Willpower and
   Technique, plus the related Auror Training and Natural Remedies skill
   choices. Intellect skips this step and receives both school features at
   level 3 according to the source rules.
+  - [x] Natural Remedies now grants `ww.recipe.star-grass-salve` through a
+    typed `LearnRecipe` effect. Character installation and level-up append the
+    existing `RecipeLearned` event, which replays without a save-schema change.
+    Academy `.151` migration backfills the ID and event for existing characters
+    whose active features already contain Natural Remedies.
+    The source is W&W PDF page 22. The recipe's ingredient list is not supplied;
+    its no-roll brewing rules and playable recipe data remain open in Phase 6.
 - [x] Add numeric W&W Casting Style magic progression for levels 1–20 to both
   ruleset packs. The tables cover proficiency, known cantrips and spells,
   spell slots, Sorcery Points, Metamagic counts, and the two-spell replacement
@@ -111,6 +230,12 @@ the unchecked feat, class/school, and spell-data work below remains open.
 - [ ] Complete full spell text and all source-backed higher-level class spell
   options. Several spell definitions still contain short summaries or omit
   source mechanics; spell behavior remains tracked in Phase 6.
+  - [x] Verify that level-up spell picks and replacements must come from the
+    selected Casting Style's class `spell_grants`. Core rejects a forged
+    ungranted spell or replacement without changing character state or RNG;
+    the focused regression is `root_level_up_rejects_spells_not_granted_to_the_class`.
+    This verifies the eligibility boundary; remaining source spell entries
+    and complete spell descriptions stay open.
 - [x] Confirm the W&W profile uses known spells and level-up replacement, not
   prepared spells. Do not show rest-time preparation for this profile. Keep a
   generic rest-time spell-selection flow in Phase 6, and show it only for rules

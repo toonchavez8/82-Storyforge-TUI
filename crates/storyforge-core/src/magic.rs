@@ -55,6 +55,7 @@ struct SpellCastIntent<'a> {
     spell_id: &'a ContentId,
     slot_level: Option<u8>,
     character_level: u8,
+    ritual: bool,
     free_cast_resource: Option<&'a ContentId>,
     metamagic_options: &'a [ContentId],
     fierce_spell_level_increase: u8,
@@ -282,115 +283,111 @@ impl MagicRules {
             MagicCommand::RecalculateSlots { character_level } => {
                 self.recalculate_slots(state, *character_level)
             }
+            _ => self.cast_command(state, command, spells),
+        }
+    }
+
+    fn cast_command(
+        &self,
+        state: &CharacterSpellcasting,
+        command: &MagicCommand,
+        spells: &[SpellDefinition],
+    ) -> Result<Vec<MagicEvent>, MagicError> {
+        let intent = match command {
             MagicCommand::CastSpell {
                 spell,
                 slot_level,
                 character_level,
-            } => self.cast_spell(
-                state,
-                SpellCastIntent {
-                    spell_id: spell,
-                    slot_level: *slot_level,
-                    character_level: *character_level,
-                    free_cast_resource: None,
-                    metamagic_options: &[],
-                    fierce_spell_level_increase: 0,
-                    resistant_spell_level_increase: 0,
-                },
-                spells,
-            ),
+            } => SpellCastIntent {
+                spell_id: spell,
+                slot_level: *slot_level,
+                character_level: *character_level,
+                ritual: false,
+                free_cast_resource: None,
+                metamagic_options: &[],
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+            },
+            MagicCommand::CastRitual {
+                spell,
+                character_level,
+            } => SpellCastIntent {
+                spell_id: spell,
+                slot_level: None,
+                character_level: *character_level,
+                ritual: true,
+                free_cast_resource: None,
+                metamagic_options: &[],
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+            },
             MagicCommand::CastSpellWithMetamagic {
                 spell,
                 slot_level,
                 character_level,
                 metamagic_options,
-            } => self.cast_spell(
-                state,
-                SpellCastIntent {
-                    spell_id: spell,
-                    slot_level: *slot_level,
-                    character_level: *character_level,
-                    free_cast_resource: None,
-                    metamagic_options,
-                    fierce_spell_level_increase: 0,
-                    resistant_spell_level_increase: 0,
-                },
-                spells,
-            ),
+            } => SpellCastIntent {
+                spell_id: spell,
+                slot_level: *slot_level,
+                character_level: *character_level,
+                ritual: false,
+                free_cast_resource: None,
+                metamagic_options,
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+            },
             MagicCommand::CastFreeSpell {
                 spell,
                 resource,
                 cast_level,
                 character_level,
-            } => self.cast_spell(
-                state,
-                SpellCastIntent {
-                    spell_id: spell,
-                    slot_level: Some(*cast_level),
-                    character_level: *character_level,
-                    free_cast_resource: Some(resource),
-                    metamagic_options: &[],
-                    fierce_spell_level_increase: 0,
-                    resistant_spell_level_increase: 0,
-                },
-                spells,
-            ),
+            } => SpellCastIntent {
+                spell_id: spell,
+                slot_level: Some(*cast_level),
+                character_level: *character_level,
+                ritual: false,
+                free_cast_resource: Some(resource),
+                metamagic_options: &[],
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+            },
             MagicCommand::CastFreeSpellWithMetamagic {
                 spell,
                 resource,
                 cast_level,
                 character_level,
                 metamagic_options,
-            } => self.cast_spell(
-                state,
-                SpellCastIntent {
-                    spell_id: spell,
-                    slot_level: Some(*cast_level),
-                    character_level: *character_level,
-                    free_cast_resource: Some(resource),
-                    metamagic_options,
-                    fierce_spell_level_increase: 0,
-                    resistant_spell_level_increase: 0,
-                },
-                spells,
-            ),
-            MagicCommand::CastSpellWithAdjustments { .. } => {
-                self.cast_with_adjustments(state, command, spells)
-            }
-        }
-    }
-
-    fn cast_with_adjustments(
-        &self,
-        state: &CharacterSpellcasting,
-        command: &MagicCommand,
-        spells: &[SpellDefinition],
-    ) -> Result<Vec<MagicEvent>, MagicError> {
-        let MagicCommand::CastSpellWithAdjustments {
-            spell,
-            slot_level,
-            free_cast_resource,
-            character_level,
-            metamagic_options,
-            fierce_spell_level_increase,
-            resistant_spell_level_increase,
-        } = command
-        else {
-            return Err(MagicError::InvalidEventSequence);
-        };
-        self.cast_spell(
-            state,
-            SpellCastIntent {
+            } => SpellCastIntent {
+                spell_id: spell,
+                slot_level: Some(*cast_level),
+                character_level: *character_level,
+                ritual: false,
+                free_cast_resource: Some(resource),
+                metamagic_options,
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+            },
+            MagicCommand::CastSpellWithAdjustments {
+                spell,
+                slot_level,
+                free_cast_resource,
+                character_level,
+                metamagic_options,
+                fierce_spell_level_increase,
+                resistant_spell_level_increase,
+            } => SpellCastIntent {
                 spell_id: spell,
                 slot_level: *slot_level,
                 character_level: *character_level,
+                ritual: false,
                 free_cast_resource: free_cast_resource.as_ref(),
                 metamagic_options,
                 fierce_spell_level_increase: *fierce_spell_level_increase,
                 resistant_spell_level_increase: *resistant_spell_level_increase,
             },
-            spells,
-        )
+            _ => return Err(MagicError::InvalidEventSequence),
+        };
+        self.cast_spell(state, intent, spells)
     }
 
     fn learn_spell(
@@ -523,6 +520,10 @@ impl MagicRules {
         }])
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "slot spending and effect expansion remain one ordered cast transition"
+    )]
     fn cast_spell(
         &self,
         state: &CharacterSpellcasting,
@@ -533,62 +534,68 @@ impl MagicRules {
             spell_id,
             slot_level,
             character_level,
+            ritual,
             free_cast_resource,
             metamagic_options,
             fierce_spell_level_increase,
             resistant_spell_level_increase,
         } = intent;
-        if !state.known_spells.contains(spell_id) {
-            return Err(MagicError::SpellNotKnown(spell_id.clone()));
-        }
         let spell = find_spell(spells, spell_id)?;
         validate_spell_definition(spell, self.maximum_spell_level)?;
-        if spell.level > 0
-            && matches!(self.preparation, SpellPreparation::Prepared { .. })
-            && !state.prepared_spells.contains(spell_id)
-        {
-            return Err(MagicError::SpellNotPrepared(spell_id.clone()));
-        }
-
-        if character_level == 0 {
-            return Err(MagicError::InvalidCharacterLevel);
-        }
-        let (metamagic_cost, metamagic_resource) =
-            self.resolve_metamagic(metamagic_options, spell.level)?;
-        let (fierce_spell_cost, fierce_effective_level) =
-            self.resolve_fierce_spell_cost(spell.level, slot_level, fierce_spell_level_increase)?;
-        let resistant_spell_cost = self.resolve_resistant_spell_cost(
+        self.validate_cast_access(
+            state,
+            spell,
+            spell_id,
+            character_level,
+            ritual,
             slot_level,
-            fierce_effective_level,
+            free_cast_resource,
+            metamagic_options,
+            fierce_spell_level_increase,
             resistant_spell_level_increase,
         )?;
-        let sorcery_points_spent = metamagic_cost
-            .checked_add(fierce_spell_cost)
-            .and_then(|cost| cost.checked_add(resistant_spell_cost))
-            .ok_or(MagicError::MetamagicCostOverflow)?;
-        let sorcery_point_resource = if sorcery_points_spent == 0 {
-            None
-        } else {
-            Some(
-                metamagic_resource
-                    .or_else(|| self.sorcery_point_resource.clone())
-                    .ok_or(MagicError::MissingSorceryPointResource)?,
-            )
-        };
+        let (sorcery_point_resource, sorcery_points_spent, fierce_effective_level) = self
+            .resolve_cast_costs(
+                spell.level,
+                slot_level,
+                metamagic_options,
+                fierce_spell_level_increase,
+                resistant_spell_level_increase,
+            )?;
         let mut effects = spell.effects.clone();
         let mut events = Vec::with_capacity(2);
         if spell.level == 0 {
-            if slot_level.is_some() {
-                return Err(MagicError::CantripDoesNotUseSlots);
-            }
             apply_on_hit_cantrip_scaling(&mut effects, character_level);
             for scale in &spell.cantrip_scaling {
                 if scale.character_level <= character_level {
                     effects.extend(scale.additional_effects.iter().cloned());
                 }
             }
+            if let Some(selected_slot) = slot_level {
+                if !spell.casting.cantrip_slot_upcast {
+                    return Err(MagicError::CantripDoesNotUseSlots);
+                }
+                if !(1..=self.maximum_spell_level).contains(&selected_slot) {
+                    return Err(MagicError::InvalidSlotLevel {
+                        spell_level: 1,
+                        slot_level: selected_slot,
+                        maximum: self.maximum_spell_level,
+                    });
+                }
+                if let Some(slot_event) =
+                    spend_spell_slot(state, selected_slot, free_cast_resource)?
+                {
+                    events.push(slot_event);
+                }
+                let effective_level = fierce_effective_level.unwrap_or(selected_slot);
+                apply_slot_upcast(spell, effective_level, &mut effects);
+            }
         } else {
-            let selected_slot = slot_level.ok_or(MagicError::SlotLevelRequired)?;
+            let selected_slot = if ritual {
+                spell.level
+            } else {
+                slot_level.ok_or(MagicError::SlotLevelRequired)?
+            };
             if selected_slot < spell.level || selected_slot > self.maximum_spell_level {
                 return Err(MagicError::InvalidSlotLevel {
                     spell_level: spell.level,
@@ -596,11 +603,15 @@ impl MagicRules {
                     maximum: self.maximum_spell_level,
                 });
             }
-            let effective_level = fierce_effective_level.unwrap_or(selected_slot);
-            if let Some(slot_event) = spend_spell_slot(state, selected_slot, free_cast_resource)? {
-                events.push(slot_event);
+            if !ritual {
+                if let Some(slot_event) =
+                    spend_spell_slot(state, selected_slot, free_cast_resource)?
+                {
+                    events.push(slot_event);
+                }
+                let effective_level = fierce_effective_level.unwrap_or(selected_slot);
+                apply_slot_upcast(spell, effective_level, &mut effects);
             }
-            apply_slot_upcast(spell, effective_level, &mut effects);
         }
         let (heightened_first_save, quickened_spell) = self.apply_metamagic_transformations(
             metamagic_options,
@@ -610,7 +621,11 @@ impl MagicRules {
         events.push(MagicEvent::SpellCastResolved {
             resolution: SpellCastResolution {
                 spell: spell_id.clone(),
-                slot_level,
+                slot_level: if ritual {
+                    Some(spell.level)
+                } else {
+                    slot_level
+                },
                 character_level,
                 free_cast_resource: free_cast_resource.cloned(),
                 metamagic_options: metamagic_options.to_vec(),
@@ -627,6 +642,96 @@ impl MagicRules {
             },
         });
         Ok(events)
+    }
+
+    fn resolve_cast_costs(
+        &self,
+        spell_level: u8,
+        slot_level: Option<u8>,
+        metamagic_options: &[ContentId],
+        fierce_spell_level_increase: u8,
+        resistant_spell_level_increase: u8,
+    ) -> Result<(Option<ContentId>, u8, Option<u8>), MagicError> {
+        let (metamagic_cost, metamagic_resource) =
+            self.resolve_metamagic(metamagic_options, spell_level)?;
+        let (fierce_spell_cost, fierce_effective_level) =
+            self.resolve_fierce_spell_cost(spell_level, slot_level, fierce_spell_level_increase)?;
+        let resistant_spell_cost = self.resolve_resistant_spell_cost(
+            slot_level,
+            fierce_effective_level,
+            resistant_spell_level_increase,
+        )?;
+        let sorcery_points_spent = metamagic_cost
+            .checked_add(fierce_spell_cost)
+            .and_then(|cost| cost.checked_add(resistant_spell_cost))
+            .ok_or(MagicError::MetamagicCostOverflow)?;
+        let resource = if sorcery_points_spent == 0 {
+            None
+        } else {
+            Some(
+                metamagic_resource
+                    .or_else(|| self.sorcery_point_resource.clone())
+                    .ok_or(MagicError::MissingSorceryPointResource)?,
+            )
+        };
+        Ok((resource, sorcery_points_spent, fierce_effective_level))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the cast access gate checks one normalized intent before any resource event"
+    )]
+    fn validate_cast_access(
+        &self,
+        state: &CharacterSpellcasting,
+        spell: &SpellDefinition,
+        spell_id: &ContentId,
+        character_level: u8,
+        ritual: bool,
+        slot_level: Option<u8>,
+        free_cast_resource: Option<&ContentId>,
+        metamagic_options: &[ContentId],
+        fierce_spell_level_increase: u8,
+        resistant_spell_level_increase: u8,
+    ) -> Result<(), MagicError> {
+        if !state.known_spells.contains(spell_id) {
+            return Err(MagicError::SpellNotKnown(spell_id.clone()));
+        }
+        if ritual
+            && (spell.level == 0
+                || !spell.ritual
+                || slot_level.is_some()
+                || free_cast_resource.is_some()
+                || !metamagic_options.is_empty()
+                || fierce_spell_level_increase > 0
+                || resistant_spell_level_increase > 0)
+        {
+            return Err(MagicError::RitualNotAllowed);
+        }
+        if spell.level > 0
+            && matches!(self.preparation, SpellPreparation::Prepared { .. })
+            && !state.prepared_spells.contains(spell_id)
+        {
+            return Err(MagicError::SpellNotPrepared(spell_id.clone()));
+        }
+        if character_level == 0 {
+            return Err(MagicError::InvalidCharacterLevel);
+        }
+        if spell.level == 0
+            && let Some(selected_slot) = slot_level
+        {
+            if !spell.casting.cantrip_slot_upcast {
+                return Err(MagicError::CantripDoesNotUseSlots);
+            }
+            if !(1..=self.maximum_spell_level).contains(&selected_slot) {
+                return Err(MagicError::InvalidSlotLevel {
+                    spell_level: 1,
+                    slot_level: selected_slot,
+                    maximum: self.maximum_spell_level,
+                });
+            }
+        }
+        Ok(())
     }
 
     fn apply_metamagic_transformations(
@@ -748,7 +853,7 @@ pub fn spell_effects_for_cast_level(
         return Err(MagicError::InvalidSpellDefinition(spell.id.clone()));
     }
     if spell.level == 0 {
-        if cast_level != 0 {
+        if cast_level > 9 || (cast_level > 0 && !spell.casting.cantrip_slot_upcast) {
             return Err(MagicError::CantripDoesNotUseSlots);
         }
         if !(1..=20).contains(&caster_level) {
@@ -760,6 +865,9 @@ pub fn spell_effects_for_cast_level(
             if scale.character_level <= caster_level {
                 effects.extend(scale.additional_effects.iter().cloned());
             }
+        }
+        if cast_level > 0 {
+            apply_slot_upcast(spell, cast_level, &mut effects);
         }
         return Ok(effects);
     }
@@ -879,6 +987,17 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
                 apply_effect_slot_upcast(effect, effective_level, spell_level);
             }
         }
+        SpellEffect::CreateCombatArea {
+            radius_feet,
+            radius_feet_per_slot_above,
+            ..
+        } => {
+            let higher_levels = effective_level.saturating_sub(spell_level);
+            *radius_feet = radius_feet.saturating_add(
+                radius_feet_per_slot_above.saturating_mul(u16::from(higher_levels)),
+            );
+            *radius_feet_per_slot_above = 0;
+        }
         SpellEffect::HitPointBudgetAreaCondition {
             dice,
             dice_per_slot_above_base,
@@ -910,6 +1029,7 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         | SpellEffect::DispelSpellsByConditionTag { .. }
         | SpellEffect::Stabilize
         | SpellEffect::Knockback { .. }
+        | SpellEffect::PullTogether { .. }
         | SpellEffect::DropHeldObject { .. }
         | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
         | SpellEffect::AddExhaustion { .. }
@@ -1337,6 +1457,14 @@ fn command_from_magic_events(events: &[MagicEvent]) -> Result<MagicCommand, Magi
             character_level: *character_level,
         }),
         [MagicEvent::SpellCastResolved { resolution }]
+            if resolution.slot_level.is_some() && resolution.free_cast_resource.is_none() =>
+        {
+            Ok(MagicCommand::CastRitual {
+                spell: resolution.spell.clone(),
+                character_level: resolution.character_level,
+            })
+        }
+        [MagicEvent::SpellCastResolved { resolution }]
             if resolution.free_cast_resource.is_some() =>
         {
             cast_command_from_resolution(resolution)
@@ -1436,6 +1564,13 @@ pub enum MagicCommand {
         /// Selected slot level, or `None` for a cantrip.
         slot_level: Option<u8>,
         /// Current total character level for cantrip scaling.
+        character_level: u8,
+    },
+    /// Cast a known spell with the ritual tag without spending a spell slot.
+    CastRitual {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Current total character level for cast resolution.
         character_level: u8,
     },
     /// Cast a known spell at a feature-granted level without spending a slot.
@@ -1833,6 +1968,11 @@ pub enum SpellEffectApplication {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         condition_application: Option<Box<SpellEffectApplication>>,
     },
+    /// Persistent combat area created by a spell cast.
+    CombatAreaCreated {
+        /// Area snapshot applied to combat state and verified during replay.
+        area: crate::CombatArea,
+    },
     /// Saving throws and effects resolved for each creature represented in a
     /// duel-centered area.
     Area {
@@ -1893,6 +2033,21 @@ pub enum SpellEffectApplication {
         /// Temporary exhaustion imposed by this condition, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         temporary_exhaustion: Option<crate::TemporaryExhaustionState>,
+    },
+    /// A simple timed condition changed in the persistent world timeline.
+    WorldConditionsChanged {
+        /// Character or combatant whose condition list changed.
+        target: CombatTarget,
+        /// Condition affected by the spell.
+        condition: ContentId,
+        /// Spell that created the condition, when known.
+        source_spell: Option<ContentId>,
+        /// Effective spell slot level of the condition source.
+        source_spell_level: Option<u8>,
+        /// World conditions before the effect.
+        previous: Vec<CombatCondition>,
+        /// World conditions after the effect.
+        current: Vec<CombatCondition>,
     },
     /// A timed stabilization condition was not tracked because the spell was
     /// cast outside a duel, where combat-round durations do not advance.
@@ -1983,6 +2138,17 @@ pub enum SpellEffectApplication {
         /// Duel separation before the effect.
         previous_distance_feet: u16,
         /// Duel separation after the effect.
+        current_distance_feet: u16,
+    },
+    /// Carpe Retractum reduced the separation between the caster and target.
+    PullResolved {
+        /// Creature selected by the spell.
+        target: CombatTarget,
+        /// Distance removed from the duel separation.
+        pulled_feet: u16,
+        /// Duel separation before the pull.
+        previous_distance_feet: u16,
+        /// Duel separation after the pull.
         current_distance_feet: u16,
     },
     /// A Strength contest decided whether a creature was pushed by Depulso.
@@ -2252,6 +2418,9 @@ pub enum MagicError {
     /// A leveled spell requires a slot selection.
     #[error("a leveled spell requires a slot level")]
     SlotLevelRequired,
+    /// The spell or cast options do not allow ritual casting.
+    #[error("this spell cannot be cast as a ritual")]
+    RitualNotAllowed,
     /// A selected slot cannot cast the requested spell.
     #[error(
         "spell level {spell_level} cannot use slot {slot_level}; maximum supported is {maximum}"
@@ -2520,6 +2689,7 @@ mod tests {
             condition: condition.clone(),
             source_spell: Some(id("spell.stupefy")),
             source_spell_level: Some(2),
+            concentration_slot_level: None,
             rounds_remaining: 2,
             ends_on_save: None,
             save_timing: crate::ConditionSaveTiming::EndOfTurn,
@@ -2587,6 +2757,7 @@ mod tests {
             level,
             school: "test".to_owned(),
             description: String::new(),
+            ritual: false,
             effects: Vec::new(),
             casting: crate::SpellCasting::default(),
             cantrip_scaling: Vec::new(),

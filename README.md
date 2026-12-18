@@ -2,33 +2,91 @@
 
 Storyforge TUI is a Rust terminal RPG engine for story-driven campaigns with deterministic rules, validated content packs, visible dice rolls, tactical choices, saves, and replayable consequences.
 
-Current phase: Phase 6 / Guide 13. The level-one character flow and core
-magic, inventory, economy, and crafting screens are in place; source-backed
-W&W spell and combat rules continue to be implemented. The active goal is
-Phase 23 / Guide 23 at version 1.23.1. npm/npx packaging is out of scope until
-OpenSpec reopens it. Current content versions are Academy 0.1.127, embedded
-W&W 1.4-storyforge.139, standalone W&W 1.4-storyforge.133, and D&D 2014/2024
-SRD 0.1.4. Save schema 11 remains current. Melofors records Blinded and
-Deafened as separate typed conditions in both W&W packs; hearing-dependent
-checks and extra targets from higher slots remain unsupported.
-Ruleset-configured exhaustion now applies the 2014/W&W penalties or 2024
-per-level penalties, level-six death, and profile-specific long-rest recovery;
-2014/W&W recovery consumes tagged food and drink. Brackium Emendo adds
-exhaustion while preserving healing and upcasting, and replay verifies the
-effect. The persistent level defaults to zero for older schema-11 saves. An
-isolated 80x24 TUI review confirmed Intus Sunt's failed initial and end-of-turn
-saves, two temporary exhaustion levels, and condition persistence after
-relaunch. The general exhaustion, Brackium, and rest flow still needs a live
-80x24 review. Ritual casting and poison removal remain unsupported. Automated
-verification currently passes all 894 workspace tests, formatting, locked
-checks, strict Clippy, strict Academy, W&W, D&D 2014/2024 validation, and
-Academy doctor. Current doctor fingerprints are ruleset
-`58482c8330a983749f4772de7f60739f959bd4c1f8e4d947409c76269017ba76` and
-campaign `b5bb9dc51cc5d35f4c2efc497045c6c3ee5e67cdd0d2919ae31f4390e9ec298a`.
-Ferula
-now adds its Medicine stabilization benefit during duels; its timed condition
-is recorded as untracked for casts outside a duel because no campaign-time
-condition clock exists yet. Duel combat also offers a replay-checked Disarm
+Current phase: Phase 6 / Guide 13. The level-one character flow and the
+magic, inventory, economy, and crafting screens are in place; source-backed W&W
+spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
+version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
+Current content versions are Academy 0.1.141, embedded W&W 1.4-storyforge.153,
+standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema 11
+remains current. W&W cantrip and spell picks require a selected Wand and sit
+immediately before Review.
+
+The Potioneer background now grants the source-named Potioneer's Kit and its
+typed Tool proficiency, which appears by catalog name on the generic character sheet. The Regular Customer shop and recipe-choice benefits
+remain open. Natural Remedies now records the Star Grass Salve recipe as known when its
+feature is gained during creation or level-up. Core also supports deterministic
+recipes: it checks the authored recipe, location, tool, and ingredients, then
+produces the standard result without a roll or RNG use. A zero-minute recipe
+completes instantly; authored positive durations advance the world clock. The
+preview explains the no-roll rule. W&W Appendix A also defines potion quality
+from Potion-Making and potioneer's-kit proficiency plus ingredient quality;
+that matrix and ingredient grades are not modeled. The source still omits Star
+Grass Salve's ingredients, so its specific recipe cannot be authored yet. Its
+page-91 star-grass formula belongs to Wound-Cleaning Potion. Academy `.151`
+saves with Natural Remedies active backfill the recipe ID and replayable event
+during the `.152` migration.
+
+Giant's Blood now grants Strength +1, capped at 20, and a once-per-long-rest
+reaction to resist one condition inflicted by a modeled hostile spell. The
+combat event spends a typed resource, removes only the selected condition from
+that spell, and replays from validated snapshots. This does not yet cover
+conditions from non-spell magical effects or the feat's size-based carrying
+benefit. The feat backlog remains open in Phase 5.3.
+
+Melofors records Blinded and Deafened as separate typed conditions in both W&W
+packs; hearing-dependent checks and extra targets from higher slots remain
+unsupported. Nebulus creates a persistent, replay-checked fog area in the
+one-opponent duel model. The spellbook selects a point within 120 feet,
+upcasting increases the radius, concentration clears the area, and modeled
+movement updates area membership and visibility. Full map geometry, general
+obscured-attack rules, and dynamic wind dispersal remain open.
+
+Ruleset-configured exhaustion applies the 2014/W&W penalties or 2024 per-level
+penalties, level-six death, and profile-specific long-rest recovery; 2014/W&W
+recovery consumes tagged food and drink. Brackium Emendo adds exhaustion while
+preserving healing and upcasting. The persistent exhaustion level defaults to
+zero for older schema-11 saves. Live TUI checks cover W&W Brackium,
+provision-gated rest, and D&D 2024 exhaustion; D&D 2014 level 1–5 penalty
+checks remain open.
+
+Ne Ustio (W&W PDF page 81) grants typed fire immunity, doubles its duration at
+slots 6–9, and adds dragon-fire immunity at slots 8–9. It is a Charm school
+bonus, not a general Casting Style pick. Slots 8–9 waive concentration; the duel
+has no Fiendfyre or dragon-fire damage sources. A TUI check combined Fierce
+Spell with Ne Ustio at slots 7 and 8; ordinary level-up progression remains
+unchecked. Novum Spirare grants a 24-hour breathing condition and immunity only
+to `ww.damage.inhaled-poison`; regular poison damage still applies. Intellect
+characters can cast known ritual spells on themselves with an extra world
+minute, no slot, and no upcasting. Novum Spirare and Exhilaro are the supported
+examples. Exhilaro grants typed Advantage on saves against becoming frightened
+for 10 minutes; its concentration-based laughter and incapacitation clause is
+not modeled. Environmental hazards, willing allies, and 25 other ritual-tagged
+spells remain open. Finite player conditions persist through world time and can be dismissed
+from the Story Conditions screen. In a current-version 80x24 fixture, ritual
+casting advanced the clock by one minute per cast without spending slots;
+save/resume kept the 14,400-round breathing ward. The Conditions menu dismissed
+it without advancing the clock, and the dismissal survived another resume.
+
+All 961 workspace tests pass (177 content, 402 core, 2 character math,
+5 creation flow, 375 TUI). Formatting, locked check, strict Clippy, strict
+Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor pass. A live 80x24
+Giant's Blood encounter verified the Incarcerous resist prompt, resource spend,
+and condition removal. After the replay fix, Round 2 and the refreshed reaction
+survived quit/relaunch in a disposable fixture. Nebulus opponent area-boundary
+testing remains open.
+
+Carpe Retractum from W&W PDF page 66 now has a typed Strength-save pull in both
+W&W packs. It pulls both duel combatants closer on a failed save and pulls the
+caster on a success; higher slots increase both range and pull distance. The
+spellbook permits its source-defined cantrip slot upcast while preserving the
+ordinary no-slot cast. The duel model still cannot maintain the one-round light
+tether or target non-creature objects.
+Current doctor fingerprints are ruleset
+`308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f` and
+campaign `ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`.
+Ferula adds its Medicine stabilization benefit during duels, and supported
+finite conditions persist in world state and age with the world clock. Duel
+combat also offers a replay-checked Disarm
 contest for each authored opponent-held object at five feet or less; a win
 drops the selected object at the opponent's feet. In an isolated 80x24 TUI
 run, Strength (Athletics) 21 beat the opponent's 7, dropping the Practice Wand

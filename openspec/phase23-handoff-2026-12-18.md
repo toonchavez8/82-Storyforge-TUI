@@ -1,0 +1,109 @@
+# Phase 23 continuation handoff — 2026-12-18
+
+## Goal and stopping point
+
+The user asked to advance Storyforge through Phase 23 / Guide 23 and version
+`1.23.1`, while keeping npm/npx packaging out of scope. The user is now moving
+this work to another account and explicitly asked to stop the goal. This
+handoff records the current state; Phase 23 is not complete. The goal should
+remain paused until the user resumes it.
+
+## Repositories
+
+- Rust project: `C:\repos\toonchavez8\82-storyforge-tui`, branch
+  `dev-miguel-system`.
+- Guide vault: `C:\repos\toonchavez8\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs`,
+  branch `main`.
+- The guide vault is a separate Git repository under the Obsidian vault.
+  Personal `.obsidian` workspace/appearance changes were present and are not
+  part of this handoff's intended commit.
+
+## Current phase and versions
+
+Phase 6 / Guide 13 remains active. The current goal is to continue through the
+required earlier implementation work and documentation review until Guide 23
+is complete, with project version `1.23.1` as the target. Current content is
+Academy `0.1.141`, embedded W&W `1.4-storyforge.153`, standalone W&W
+`1.4-storyforge.147`, and D&D 2014/2024 SRD `0.1.4`. Save schema 11 remains
+current. Do not start Guide 21's npm/npx packaging.
+
+## Work completed and verified
+
+- Character creation is pack-configured for W&W. Wand selection precedes the
+  class-appropriate cantrip/spell block, and Review follows that block. A live
+  80x24 creation run verified a Technique / Healing / Natural Remedies /
+  Potioneer character, the Wand-to-spells order, and the configured sheet
+  opened with `c`.
+- The W&W Potioneer background matches PDF page 34's skill proficiencies,
+  potioneer's-kit Tool proficiency, kit, notebook, and feature name
+  `Regular Customer`. Academy `.152` to `.153` save migration backfills the
+  kit and proficiency only for saved Potioneer characters; standalone W&W
+  `.146` to `.147` is patch-compatible.
+- Deterministic recipes can omit a check. Core enforces known-recipe,
+  character, location/tool, and ingredient requirements; zero-minute recipes
+  are instant, and replay validates the completion without RNG use.
+- The W&W Appendix A potion-quality matrix (PDF page 89) is implemented for
+  recipes that declare an `IngredientQualityProfile`. The crafting UI accepts
+  an HM-assessed Poor/Normal/Superior grade; ruleset-configured skill and tool
+  proficiencies determine Flawed/Standard/Exceptional output; the completion
+  event records the grade for replay validation. No W&W recipe currently uses
+  this profile. Inventory grade storage, harvesting, and mixed-grade handling
+  remain open.
+- Star Grass Salve remains known from Natural Remedies but has no brew formula:
+  the book gives no ingredient list. PDF page 91's star-grass formula is for
+  Wound-Cleaning Potion and must not be reused for the salve.
+- Ne Ustio is in the W&W source on PDF page 81. Its supported rules include
+  typed fire immunity, higher-slot duration scaling, dragon-fire immunity at
+  slots 8–9, and no concentration at slots 8–9. The duel currently has no
+  Fiendfyre or dragon-fire damage source. The name came from the W&W PDF, not
+  from an invented spell.
+- Latest workspace verification before these documentation-only handoff edits:
+  966 tests passed (177 content, 405 core, 2 character math, 5 creation flow,
+  and 377 TUI); formatting, locked check, strict Clippy, doc tests, strict
+  Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor passed. Doctor
+  fingerprints: ruleset
+  `308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f`,
+  campaign
+  `ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`.
+- The readable W&W source is
+  `C:\repos\toonchavez8\Obsidian-Dnd\Wizarding World\World\Wizarding World\Wands & Wizards - Harry Potter 5e - readable.md`;
+  the original DMBinder PDF is alongside it. Relevant source pages reviewed
+  this turn: 34, 42, 81, 89, and 91.
+- Local Rust skills are installed in `.agents/skills`: `rust-best-practices`
+  and `ratatui-tui`. `human-writing` was also used for substantial guide edits.
+- The latest documentation inventory audit recorded 38 Markdown files and 32
+  Guide chapters, 388 local links and 22 external links, zero broken local
+  targets, and balanced fences in all 32 Guide chapters. Guide 23 records the
+  five-pass matrix review.
+
+## Open work at handoff
+
+1. Phase 6 / Guide 13 still has broad spell, combat, actor, area, and manual
+   playtest gaps. Use `openspec/tasklists/phase-06.md` as the authoritative
+   active list.
+2. PDF page 34 says Regular Customer grants access to unusual apothecary stock
+   and a choice of one common and one uncommon potion recipe. The Potioneer
+   grants are implemented; the recipe-choice UI and shop access are not. The
+   PDF lists common/uncommon potion classifications on page 42 and recipe
+   formulas beginning on page 91. The creation engine already records
+   `LearnRecipe` effects from selected options as replayable events. Before
+   resuming, implement the two recipe choices as background-gated creation
+   steps using source-listed recipes. Keep unspecified shop inventory and
+   pricing campaign-authored; do not invent prices or stock.
+3. No W&W campaign recipe currently exercises the quality profile. Add only
+   formulas and effects explicitly supported by the source; keep Star Grass
+   Salve open unless its ingredient list is found.
+4. Continue updating `openspec/tasklists/phase-06.md`,
+   `openspec/storyforge-phases-0-13.md`, `openspec/review-ledger.md`, Guide 13,
+   Guide 23, and the vault review ledger as each slice is verified.
+5. Do not use npm/npx or mark Phase 23 complete until its guide review passes
+   and all required earlier work is resolved.
+
+## OpenSpec references
+
+- [Phase 6 tasklist](tasklists/phase-06.md)
+- [Phase 5.3 tasklist](tasklists/phase-05.3.md)
+- [Phase and version tracker](storyforge-phases-0-13.md)
+- [Review ledger](review-ledger.md)
+- Guide 23 is at
+  `C:\repos\toonchavez8\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs\Guide\23-documentation-review-loop.md`.

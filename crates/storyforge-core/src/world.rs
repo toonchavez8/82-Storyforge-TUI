@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ContentId;
+use crate::{CombatCondition, ContentId};
 
 /// A content-authored hook that becomes eligible after a clock threshold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +109,13 @@ pub struct WorldState {
     pub schedules: Vec<ScheduleHookSetup>,
     /// Hooks that already fired.
     pub triggered_schedules: BTreeSet<ContentId>,
+    /// Timed conditions carried between encounters and aged by world time.
+    ///
+    /// Combat rounds are six seconds, so one advanced world minute removes
+    /// ten rounds from each finite condition. Conditions move into an active
+    /// duel and return when it ends, keeping one duration for both timelines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timed_conditions: Vec<CombatCondition>,
     /// Most recent travel event and its display text.
     pub last_travel_event: Option<TravelEventSetup>,
 }
@@ -128,7 +135,36 @@ impl WorldState {
             can_rest,
             schedules,
             triggered_schedules: BTreeSet::new(),
+            timed_conditions: Vec::new(),
             last_travel_event: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WorldClock, WorldState};
+    use crate::ContentId;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn legacy_world_state_defaults_timed_conditions_to_empty() {
+        let legacy = WorldState {
+            current_location: ContentId::new("test.location.start").unwrap(),
+            clock: WorldClock { total_minutes: 15 },
+            journey: None,
+            can_rest: true,
+            schedules: Vec::new(),
+            triggered_schedules: BTreeSet::new(),
+            timed_conditions: Vec::new(),
+            last_travel_event: None,
+        };
+        let encoded = ron::to_string(&legacy).expect("legacy world state serializes");
+        assert!(!encoded.contains("timed_conditions"));
+
+        let decoded: WorldState =
+            ron::from_str(&encoded).expect("older world state remains readable");
+        assert_eq!(decoded.clock.total_minutes, 15);
+        assert!(decoded.timed_conditions.is_empty());
     }
 }

@@ -675,6 +675,7 @@ mod tests {
                 duration_minutes: 30,
                 required_location: None,
                 required_tool: None,
+                ingredient_quality: None,
             }],
         };
         fs::write(

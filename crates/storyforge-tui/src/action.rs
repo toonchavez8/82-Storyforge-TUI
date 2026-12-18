@@ -47,6 +47,9 @@ pub enum UiAction {
     /// Begin casting the selected known spell from the spellbook.
     CastSpell,
 
+    /// Begin casting the selected known ritual spell without a slot.
+    CastRitual,
+
     /// Open Metamagic choices for the staged spellbook cast.
     OpenMetamagicSelection,
 
@@ -74,8 +77,8 @@ pub enum UiAction {
     /// Remove a staged choice from the active selection workflow.
     RemoveSelection,
 
-    /// End attunement for the selected runtime item.
-    UnattuneSelectedItem,
+    /// Perform the action bound to the current screen's context menu.
+    ContextAction,
 
     /// Switch to the next color theme.
     NextTheme,
@@ -132,6 +135,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('S') => Self::OpenShop,
             KeyCode::Char('p') => Self::OpenSpellbook,
             KeyCode::Char('z') => Self::CastSpell,
+            KeyCode::Char('y') => Self::CastRitual,
             KeyCode::Char('f') => Self::FlexibleCasting,
             KeyCode::Char('g') => Self::OpenMetamagicSelection,
             KeyCode::Char('h') => Self::CycleFierceSpellIncrease,
@@ -142,8 +146,8 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Tab => Self::CycleSelectionMode,
             KeyCode::Backspace => Self::RemoveSelection,
 
-            // x ends attunement for the selected item on the inventory screen.
-            KeyCode::Char('x') => Self::UnattuneSelectedItem,
+            // x performs the screen-specific contextual action.
+            KeyCode::Char('x') => Self::ContextAction,
 
             // v keeps the dice tray discoverable without colliding with movement keys.
             KeyCode::Char('v') => Self::ToggleDiceTray,
@@ -265,6 +269,13 @@ mod tests {
     }
 
     #[test]
+    fn y_should_start_ritual_casting() {
+        let key = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE);
+
+        assert_eq!(UiAction::from(key), UiAction::CastRitual);
+    }
+
+    #[test]
     fn o_should_cycle_an_area_spell_center() {
         let key = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE);
 
@@ -313,10 +324,10 @@ mod tests {
     }
 
     #[test]
-    fn x_should_unattune_the_selected_inventory_item() {
+    fn x_should_select_the_contextual_action() {
         let key = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
 
-        assert_eq!(UiAction::from(key), UiAction::UnattuneSelectedItem);
+        assert_eq!(UiAction::from(key), UiAction::ContextAction);
     }
 
     #[test]

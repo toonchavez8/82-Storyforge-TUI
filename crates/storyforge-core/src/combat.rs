@@ -421,6 +421,81 @@ impl DuelMovement {
     }
 }
 
+/// A persistent spatial effect represented on the duel's one-dimensional axis.
+///
+/// The player is the moving origin. `center_feet_from_player` is shifted when
+/// the player changes separation, keeping the area fixed in encounter space.
+/// This supports line-of-sight and membership checks for the current
+/// one-opponent duel model; it does not represent a general battle map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatArea {
+    /// Kind of spatial rule supplied by the active ruleset spell.
+    pub kind: CombatAreaKind,
+    /// Spell that created this area.
+    pub source_spell: ContentId,
+    /// Area center in feet along the duel axis, measured from the player's
+    /// current position. Negative values are behind the player.
+    pub center_feet_from_player: i32,
+    /// Radius of the area in feet.
+    pub radius_feet: u16,
+    /// Remaining combat rounds before the area expires.
+    pub rounds_remaining: u16,
+    /// Whether releasing or losing concentration ends this area.
+    pub requires_concentration: bool,
+    /// Wind speed in miles per hour that disperses the area, if applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disperses_at_wind_speed_mph: Option<u16>,
+}
+
+/// Spatial behavior supported by a persistent combat area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CombatAreaKind {
+    /// Blocks sight through the area as heavy obscurement does.
+    HeavyObscurement,
+}
+
+impl CombatArea {
+    /// Moves the area's player-relative center after the player changes
+    /// separation, while leaving the area fixed relative to the opponent.
+    pub fn follow_player_distance_change(
+        &mut self,
+        previous_distance_feet: u16,
+        current_distance_feet: u16,
+    ) {
+        let distance_change = i32::from(current_distance_feet) - i32::from(previous_distance_feet);
+        self.center_feet_from_player = self.center_feet_from_player.saturating_add(distance_change);
+    }
+
+    /// Reports whether the area covers a combatant on the duel axis.
+    #[must_use]
+    pub fn contains_combatant(&self, target: CombatTarget, opponent_distance_feet: u16) -> bool {
+        let position = match target {
+            CombatTarget::Player => 0,
+            CombatTarget::Enemy => i32::from(opponent_distance_feet),
+        };
+        self.contains_axis_position(position)
+    }
+
+    /// Reports whether this area intersects the line segment between two
+    /// positions on the duel axis.
+    #[must_use]
+    pub fn intersects_sight_segment(&self, from_feet: i32, to_feet: i32) -> bool {
+        if self.rounds_remaining == 0 {
+            return false;
+        }
+        let segment_start = i64::from(from_feet.min(to_feet));
+        let segment_end = i64::from(from_feet.max(to_feet));
+        let center = i64::from(self.center_feet_from_player);
+        let radius = i64::from(self.radius_feet);
+        segment_start <= center + radius && center - radius <= segment_end
+    }
+
+    fn contains_axis_position(&self, position_feet: i32) -> bool {
+        let distance = (i64::from(position_feet) - i64::from(self.center_feet_from_player)).abs();
+        distance <= i64::from(self.radius_feet) && self.rounds_remaining > 0
+    }
+}
+
 /// Runtime state for an active or just-completed duel.
 #[expect(
     clippy::struct_excessive_bools,
@@ -454,11 +529,20 @@ pub struct CombatState {
     /// Incoming spell waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_spell: Option<Box<PendingEnemySpell>>,
+    /// Magical conditions the player may resist before the enemy turn ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_condition_resistance: Option<PendingConditionResistance>,
+    /// Whether the player has spent their reaction in the current round.
+    #[serde(default)]
+    pub player_reaction_used: bool,
     /// Whether the one-use item remains available.
     pub item_available: bool,
     /// Conditions applied to a combatant and their remaining round duration.
     #[serde(default)]
     pub conditions: Vec<CombatCondition>,
+    /// Persistent spatial effects such as fog areas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<CombatArea>,
     /// Exhaustion levels currently recorded for the duel opponent.
     #[serde(default)]
     pub enemy_exhaustion_levels: u8,
@@ -508,6 +592,17 @@ pub struct PendingEnemySpell {
     pub casting_save: Option<HostileSpellcastingSave>,
 }
 
+/// Conditions from one hostile spell that a long-rest feature can resist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingConditionResistance {
+    /// Spell that applied the conditions.
+    pub source_spell: ContentId,
+    /// Once-per-long-rest resource consumed by resisting a condition.
+    pub resource: ContentId,
+    /// Newly applied conditions available for the player to choose from.
+    pub conditions: Vec<ContentId>,
+}
+
 /// A target's save to complete a verbal spell while a condition disrupts speech.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostileSpellcastingSave {
@@ -539,6 +634,9 @@ pub struct HostileSpellCast {
     pub casting_save: Option<HostileSpellcastingSave>,
     /// Applications in the same order as the expanded spell effect plan.
     pub applications: Vec<crate::SpellEffectApplication>,
+    /// Conditions eligible for the player's post-cast resistance reaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition_resistance: Option<PendingConditionResistance>,
 }
 
 /// A hostile spell redirected by the player's Spell Deflection reaction.
@@ -728,10 +826,12 @@ fn hostile_spell_effect_supported(
         | crate::SpellEffect::DispelSpell { .. }
         | crate::SpellEffect::DispelSpellsByConditionTag { .. }
         | crate::SpellEffect::Knockback { .. }
+        | crate::SpellEffect::PullTogether { .. }
         | crate::SpellEffect::DropHeldObject { .. }
         | crate::SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
         | crate::SpellEffect::RestoreResource { .. }
         | crate::SpellEffect::SceneFlag { .. }
+        | crate::SpellEffect::CreateCombatArea { .. }
         | crate::SpellEffect::PointWandNorth
         | crate::SpellEffect::InterruptHostileSpell { .. }
         | crate::SpellEffect::PriorIncantato => false,
@@ -801,6 +901,12 @@ pub struct CombatCondition {
     /// Effective slot level of the spell that created this condition.
     #[serde(default)]
     pub source_spell_level: Option<u8>,
+    /// Actual slot level used for concentration when the effective source
+    /// level would change whether the spell requires concentration. `None`
+    /// preserves the legacy source-level fallback and covers casts where both
+    /// levels produce the same concentration result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concentration_slot_level: Option<u8>,
     /// Remaining duration in combat rounds.
     pub rounds_remaining: u16,
     /// Ability save that can end this condition.
@@ -877,8 +983,11 @@ impl CombatState {
             round: 1,
             pending_enemy_attack: None,
             pending_enemy_spell: None,
+            pending_condition_resistance: None,
+            player_reaction_used: false,
             item_available: true,
             conditions: Vec::new(),
+            areas: Vec::new(),
             enemy_exhaustion_levels: 0,
             temporary_exhaustion: None,
             bonus_action_used: false,
@@ -912,6 +1021,23 @@ impl CombatState {
             CombatTarget::Enemy => self.enemy_life_state = Some(life_state),
         }
     }
+
+    /// Reports whether an active heavy-obscurement area intersects sight
+    /// between two combatants in this duel.
+    #[must_use]
+    pub fn area_blocks_sight_between(&self, from: CombatTarget, to: CombatTarget) -> bool {
+        let Some(opponent) = self.setup.opponent else {
+            return false;
+        };
+        let position = |target| match target {
+            CombatTarget::Player => 0,
+            CombatTarget::Enemy => i32::from(opponent.distance_feet),
+        };
+        self.areas.iter().any(|area| {
+            area.kind == CombatAreaKind::HeavyObscurement
+                && area.intersects_sight_segment(position(from), position(to))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -927,6 +1053,33 @@ mod tests {
         assert_eq!(object.disarm_advantage_expires_after_round, None);
         let serialized = ron::ser::to_string(&object).expect("held object should serialize");
         assert!(!serialized.contains("disarm_advantage_expires_after_round"));
+    }
+
+    #[test]
+    fn persistent_area_tracks_player_motion_and_checks_obscured_segments() {
+        let mut area = CombatArea {
+            kind: CombatAreaKind::HeavyObscurement,
+            source_spell: ContentId::new("test.spell.nebulus").expect("valid spell ID"),
+            center_feet_from_player: 30,
+            radius_feet: 20,
+            rounds_remaining: 10,
+            requires_concentration: true,
+            disperses_at_wind_speed_mph: Some(10),
+        };
+
+        assert!(area.contains_combatant(CombatTarget::Enemy, 45));
+        assert!(area.intersects_sight_segment(0, 60));
+        assert!(!area.intersects_sight_segment(0, 5));
+        assert!(area.intersects_sight_segment(60, 0));
+
+        area.follow_player_distance_change(60, 45);
+        assert_eq!(area.center_feet_from_player, 15);
+        area.follow_player_distance_change(45, 60);
+        assert_eq!(area.center_feet_from_player, 30);
+
+        area.rounds_remaining = 0;
+        assert!(!area.contains_combatant(CombatTarget::Enemy, 45));
+        assert!(!area.intersects_sight_segment(0, 60));
     }
 
     #[test]
@@ -1060,6 +1213,7 @@ mod tests {
             .replace("bonus_action_used:false,", "")
             .replace("bonus_spell_limits_action:false,", "")
             .replace("enemy_exhaustion_levels:0,", "")
+            .replace("player_reaction_used:false,", "")
             .replace("dedication_upkeep_due:false,", "")
             .replace("player_life_state:Some(Conscious),", "")
             .replace("enemy_life_state:Some(Conscious),", "")
@@ -1067,6 +1221,7 @@ mod tests {
             .replace("enemy_saving_throw_modifiers:{},", "")
             .replace("enemy_held_objects:[],", "")
             .replace("dropped_objects:[],", "")
+            .replace("areas:[],", "")
             .replace("opponent:None,", "");
         assert_ne!(
             serialized, legacy,
@@ -1083,6 +1238,8 @@ mod tests {
         assert!(restored.dedication_upkeep_due);
         assert!(restored.pending_enemy_attack.is_none());
         assert!(restored.pending_enemy_spell.is_none());
+        assert!(restored.pending_condition_resistance.is_none());
+        assert!(!restored.player_reaction_used);
         assert!(restored.setup.enemy_saving_throw_modifiers.is_empty());
         assert!(restored.setup.enemy_damage_resistances.is_empty());
         assert!(restored.setup.enemy_damage_immunities.is_empty());
@@ -1092,6 +1249,7 @@ mod tests {
         assert!(restored.setup.enemy_held_objects.is_empty());
         assert!(restored.enemy_held_objects.is_empty());
         assert!(restored.dropped_objects.is_empty());
+        assert!(restored.areas.is_empty());
         assert_eq!(
             restored.life_state(CombatTarget::Enemy, 10),
             CombatLifeState::Conscious
@@ -1129,6 +1287,24 @@ mod tests {
             paused_restored.pending_enemy_attack,
             paused.pending_enemy_attack
         );
+
+        paused.pending_enemy_attack = None;
+        paused.pending_condition_resistance = Some(PendingConditionResistance {
+            source_spell: ContentId::new("test.spell.binding").expect("valid spell ID"),
+            resource: ContentId::new("test.resource.condition-resistance")
+                .expect("valid resource ID"),
+            conditions: vec![ContentId::new("test.condition.bound").expect("valid condition ID")],
+        });
+        paused.player_reaction_used = true;
+        let reaction_save =
+            ron::ser::to_string(&paused).expect("condition reaction should serialize");
+        let reaction_restored: CombatState =
+            ron::from_str(&reaction_save).expect("condition reaction should deserialize");
+        assert_eq!(
+            reaction_restored.pending_condition_resistance,
+            paused.pending_condition_resistance
+        );
+        assert!(reaction_restored.player_reaction_used);
 
         let legacy_downed = legacy.replace("enemy_hp:4,", "enemy_hp:0,");
         let restored_downed: CombatState =

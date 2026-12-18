@@ -45,7 +45,7 @@ pub struct RecipeDefinition {
     /// Ability and optional skill used to resolve the recipe check.
     #[serde(default)]
     pub check: Option<CraftingCheckDefinition>,
-    /// In-game minutes spent completing this recipe.
+    /// In-game minutes spent completing this recipe; zero means it is instant.
     #[serde(default)]
     pub duration_minutes: u32,
     /// Optional location required to work on this recipe.
@@ -54,6 +54,55 @@ pub struct RecipeDefinition {
     /// Optional unique tool item required in the inventory.
     #[serde(default)]
     pub required_tool: Option<ContentId>,
+    /// Optional source-defined quality rule driven by an assessed input grade.
+    #[serde(default)]
+    pub ingredient_quality: Option<IngredientQualityProfile>,
+}
+
+/// Input grade selected by the GM when the source leaves ingredient quality to assessment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IngredientQuality {
+    /// Poorly prepared or low-grade ingredients.
+    Poor,
+    /// Ordinary ingredients.
+    Normal,
+    /// Superior ingredients.
+    Superior,
+}
+
+/// Proficiencies consulted by a recipe's ingredient-quality outcome matrix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IngredientQualityProfile {
+    /// Skill proficiency used by the quality matrix.
+    pub skill_proficiency: ContentId,
+    /// Tool proficiency used by the quality matrix.
+    pub tool_proficiency: ContentId,
+}
+
+/// Resolves the Wands & Wizards potion matrix from the assessed grade and proficiency count.
+#[must_use]
+pub const fn potion_quality_outcome(
+    grade: IngredientQuality,
+    skill_proficient: bool,
+    tool_proficient: bool,
+) -> CraftOutcome {
+    if skill_proficient && tool_proficient {
+        if matches!(grade, IngredientQuality::Superior) {
+            CraftOutcome::Exceptional
+        } else {
+            CraftOutcome::Standard
+        }
+    } else if skill_proficient || tool_proficient {
+        if matches!(grade, IngredientQuality::Poor) {
+            CraftOutcome::Flawed
+        } else {
+            CraftOutcome::Standard
+        }
+    } else if matches!(grade, IngredientQuality::Superior) {
+        CraftOutcome::Standard
+    } else {
+        CraftOutcome::Flawed
+    }
 }
 
 /// Rules for resolving a recipe's ability or skill check.
@@ -98,13 +147,14 @@ pub struct CraftingCheckResult {
 pub struct CraftingPreview {
     /// Recipe that will be attempted.
     pub recipe: ContentId,
-    /// Check the engine will resolve when the command is confirmed.
-    pub check: CraftingCheckDefinition,
-    /// Current character and recipe modifier, when the character can supply it.
+    /// Check the engine will resolve, or `None` when crafting is deterministic.
+    #[serde(default)]
+    pub check: Option<CraftingCheckDefinition>,
+    /// Current character and recipe modifier when this recipe has a check.
     pub check_modifier: Option<i16>,
     /// Ingredients and current stack quantities.
     pub ingredients: Vec<CraftingIngredientPreview>,
-    /// In-game duration of the recipe.
+    /// In-game duration of the recipe; zero means it is instant.
     pub duration_minutes: u32,
     /// Current absolute world minute, when a world clock is active.
     pub current_minute: Option<u64>,
@@ -112,6 +162,12 @@ pub struct CraftingPreview {
     pub completion_minute: Option<u64>,
     /// Schedule hooks that will become due by the projected completion minute.
     pub due_schedules: Vec<ContentId>,
+    /// GM-assessed input grade used for a quality-matrix recipe preview.
+    #[serde(default)]
+    pub ingredient_quality: Option<IngredientQuality>,
+    /// Result tier from the configured quality matrix, when applicable.
+    #[serde(default)]
+    pub quality_outcome: Option<CraftOutcome>,
     /// First reason the recipe cannot currently be attempted.
     pub blocked_reason: Option<String>,
 }
@@ -157,8 +213,8 @@ impl CraftingRules {
     ///
     /// # Errors
     ///
-    /// Returns `CraftingError` when ingredients or any result tier are
-    /// invalid, or when another recipe already uses the same ID.
+    /// Returns `CraftingError` when ingredients, result tiers, or check data
+    /// are invalid, or when another recipe already uses the same ID.
     pub fn add_recipe(&mut self, recipe: RecipeDefinition) -> Result<(), CraftingError> {
         validate_recipe(&recipe)?;
         if self.recipes.contains_key(&recipe.id) {
@@ -201,7 +257,38 @@ impl CraftingRules {
     ) -> Result<CraftingEvent, CraftingError> {
         match command {
             CraftingCommand::CompleteCraft { recipe, outcome } => {
-                self.complete_craft(inventory, inventory_rules, recipe, *outcome)
+                let Some(definition) = self.recipes.get(recipe) else {
+                    return Err(CraftingError::RecipeNotFound(recipe.clone()));
+                };
+                if definition.ingredient_quality.is_some() {
+                    return Err(CraftingError::MissingIngredientQuality(recipe.clone()));
+                }
+                if definition.check.is_none() && *outcome != CraftOutcome::Standard {
+                    return Err(CraftingError::UncheckedRecipeOutcome {
+                        recipe: recipe.clone(),
+                        outcome: *outcome,
+                    });
+                }
+                self.complete_craft(inventory, inventory_rules, recipe, *outcome, None)
+            }
+            CraftingCommand::CompleteCraftWithIngredientQuality {
+                recipe,
+                outcome,
+                ingredient_quality,
+            } => {
+                let Some(definition) = self.recipes.get(recipe) else {
+                    return Err(CraftingError::RecipeNotFound(recipe.clone()));
+                };
+                if definition.check.is_some() || definition.ingredient_quality.is_none() {
+                    return Err(CraftingError::IngredientQualityUnavailable(recipe.clone()));
+                }
+                self.complete_craft(
+                    inventory,
+                    inventory_rules,
+                    recipe,
+                    *outcome,
+                    Some(*ingredient_quality),
+                )
             }
         }
     }
@@ -212,6 +299,7 @@ impl CraftingRules {
         inventory_rules: &InventoryRules,
         recipe_id: &ContentId,
         outcome: CraftOutcome,
+        ingredient_quality: Option<IngredientQuality>,
     ) -> Result<CraftingEvent, CraftingError> {
         let recipe = self
             .recipes
@@ -226,6 +314,7 @@ impl CraftingRules {
             created_items,
             check: None,
             duration_minutes: recipe.duration_minutes,
+            ingredient_quality,
         })
     }
 }
@@ -237,8 +326,18 @@ pub enum CraftingCommand {
     CompleteCraft {
         /// Recipe to complete.
         recipe: ContentId,
-        /// Outcome already resolved by the authoritative check flow.
+        /// Outcome resolved by the authoritative check flow, or `Standard` for
+        /// a deterministic recipe without a check.
         outcome: CraftOutcome,
+    },
+    /// Completes a recipe whose outcome is determined by an assessed input grade.
+    CompleteCraftWithIngredientQuality {
+        /// Recipe to complete.
+        recipe: ContentId,
+        /// Result tier resolved by the authoritative rules engine.
+        outcome: CraftOutcome,
+        /// GM-assessed grade supplied to the source-defined matrix.
+        ingredient_quality: IngredientQuality,
     },
 }
 
@@ -249,7 +348,8 @@ pub enum CraftingEvent {
     CraftCompleted {
         /// Recipe that was completed.
         recipe: ContentId,
-        /// Result tier selected by the check flow.
+        /// Result tier selected by the check flow, or `Standard` when no check is
+        /// configured for the recipe.
         outcome: CraftOutcome,
         /// Exact stack changes applied.
         consumed: Vec<IngredientRequirement>,
@@ -261,6 +361,9 @@ pub enum CraftingEvent {
         /// Elapsed in-game time for root crafting commands.
         #[serde(default)]
         duration_minutes: u32,
+        /// Input grade used by a deterministic quality matrix, if any.
+        #[serde(default)]
+        ingredient_quality: Option<IngredientQuality>,
     },
     /// The request failed before any inventory change.
     CraftCommandRejected {
@@ -417,9 +520,26 @@ pub enum CraftingError {
     /// A recipe check has an unsupported difficulty class or exceptional margin.
     #[error("recipe '{0}' has an invalid crafting check")]
     InvalidCheck(ContentId),
-    /// Root crafting recipes must take positive in-game time.
-    #[error("recipe '{0}' must take at least one minute")]
+    /// A matrix-based recipe cannot also use a dice check.
+    #[error("recipe '{0}' cannot combine an ingredient-quality matrix with a crafting check")]
+    ConflictingIngredientQualityCheck(ContentId),
+    /// A deterministic recipe cannot be completed with a check-only outcome.
+    #[error("recipe '{recipe}' has no check and cannot produce the {outcome:?} outcome")]
+    UncheckedRecipeOutcome {
+        /// Recipe that does not use a check.
+        recipe: ContentId,
+        /// Unsupported result tier requested by the caller.
+        outcome: CraftOutcome,
+    },
+    /// A checked recipe has no positive in-game duration.
+    #[error("recipe '{0}' with a check must take at least one minute")]
     ZeroDuration(ContentId),
+    /// A recipe does not accept an assessed ingredient quality.
+    #[error("recipe '{0}' does not use an ingredient-quality matrix")]
+    IngredientQualityUnavailable(ContentId),
+    /// A matrix-based recipe was requested without an assessed input grade.
+    #[error("recipe '{0}' requires an assessed ingredient quality")]
+    MissingIngredientQuality(ContentId),
     /// Event application received an unsupported combination of events.
     #[error("craft events must contain at most one completion or one rejection")]
     InvalidEventSequence,
@@ -448,13 +568,27 @@ fn outputs_for(recipe: &RecipeDefinition, outcome: CraftOutcome) -> &[CraftedIte
 }
 
 fn validate_recipe(recipe: &RecipeDefinition) -> Result<(), CraftingError> {
-    let Some(check) = &recipe.check else {
-        return Err(CraftingError::MissingCheck(recipe.id.clone()));
-    };
-    if !(1..=30).contains(&check.dc) || check.exceptional_margin == 0 {
-        return Err(CraftingError::InvalidCheck(recipe.id.clone()));
+    if recipe.check.is_some() && recipe.ingredient_quality.is_some() {
+        return Err(CraftingError::ConflictingIngredientQualityCheck(
+            recipe.id.clone(),
+        ));
     }
-    if recipe.duration_minutes == 0 {
+    if let Some(check) = &recipe.check {
+        if !(1..=30).contains(&check.dc) || check.exceptional_margin == 0 {
+            return Err(CraftingError::InvalidCheck(recipe.id.clone()));
+        }
+    } else if recipe.ingredient_quality.is_none() && !recipe.flawed.is_empty() {
+        return Err(CraftingError::UncheckedRecipeOutcome {
+            recipe: recipe.id.clone(),
+            outcome: CraftOutcome::Flawed,
+        });
+    } else if recipe.ingredient_quality.is_none() && !recipe.exceptional.is_empty() {
+        return Err(CraftingError::UncheckedRecipeOutcome {
+            recipe: recipe.id.clone(),
+            outcome: CraftOutcome::Exceptional,
+        });
+    }
+    if recipe.duration_minutes == 0 && recipe.check.is_some() {
         return Err(CraftingError::ZeroDuration(recipe.id.clone()));
     }
     if recipe.ingredients.is_empty() {
@@ -475,11 +609,17 @@ fn validate_recipe(recipe: &RecipeDefinition) -> Result<(), CraftingError> {
             });
         }
     }
-    for outcome in [
-        CraftOutcome::Flawed,
-        CraftOutcome::Standard,
-        CraftOutcome::Exceptional,
-    ] {
+    let outcomes: &[CraftOutcome] = if recipe.check.is_some() || recipe.ingredient_quality.is_some()
+    {
+        &[
+            CraftOutcome::Flawed,
+            CraftOutcome::Standard,
+            CraftOutcome::Exceptional,
+        ]
+    } else {
+        &[CraftOutcome::Standard]
+    };
+    for &outcome in outcomes {
         let outputs = outputs_for(recipe, outcome);
         if outputs.is_empty() {
             return Err(CraftingError::EmptyOutcome {
@@ -507,8 +647,8 @@ fn validate_recipe(recipe: &RecipeDefinition) -> Result<(), CraftingError> {
 mod tests {
     use super::{
         CraftOutcome, CraftedItemDefinition, CraftingCheckDefinition, CraftingCommand,
-        CraftingError, CraftingEvent, CraftingRules, IngredientRequirement, RecipeDefinition,
-        apply_crafting_events,
+        CraftingError, CraftingEvent, CraftingRules, IngredientQuality, IngredientQualityProfile,
+        IngredientRequirement, RecipeDefinition, apply_crafting_events, potion_quality_outcome,
     };
     use crate::{
         Ability, ContentId, Inventory, InventoryItemRules, InventoryRules, ItemQuality, RollMode,
@@ -557,7 +697,116 @@ mod tests {
             duration_minutes: 30,
             required_location: None,
             required_tool: None,
+            ingredient_quality: None,
         }
+    }
+
+    #[test]
+    fn potion_quality_matrix_matches_the_ruleset_table() {
+        let cases = [
+            (false, false, IngredientQuality::Poor, CraftOutcome::Flawed),
+            (
+                false,
+                false,
+                IngredientQuality::Normal,
+                CraftOutcome::Flawed,
+            ),
+            (
+                false,
+                false,
+                IngredientQuality::Superior,
+                CraftOutcome::Standard,
+            ),
+            (true, false, IngredientQuality::Poor, CraftOutcome::Flawed),
+            (
+                true,
+                false,
+                IngredientQuality::Normal,
+                CraftOutcome::Standard,
+            ),
+            (
+                true,
+                false,
+                IngredientQuality::Superior,
+                CraftOutcome::Standard,
+            ),
+            (true, true, IngredientQuality::Poor, CraftOutcome::Standard),
+            (
+                true,
+                true,
+                IngredientQuality::Normal,
+                CraftOutcome::Standard,
+            ),
+            (
+                true,
+                true,
+                IngredientQuality::Superior,
+                CraftOutcome::Exceptional,
+            ),
+        ];
+        for (skill, tool, grade, expected) in cases {
+            assert_eq!(potion_quality_outcome(grade, skill, tool), expected);
+        }
+        assert_eq!(
+            potion_quality_outcome(IngredientQuality::Poor, false, true),
+            CraftOutcome::Flawed
+        );
+        assert_eq!(
+            potion_quality_outcome(IngredientQuality::Normal, false, true),
+            CraftOutcome::Standard
+        );
+        assert_eq!(
+            potion_quality_outcome(IngredientQuality::Superior, false, true),
+            CraftOutcome::Standard
+        );
+    }
+
+    #[test]
+    fn matrix_craft_requires_and_records_the_assessed_grade() {
+        let (inventory, inventory_rules) = populated_inventory(8);
+        let mut quality_recipe = recipe();
+        quality_recipe.check = None;
+        quality_recipe.duration_minutes = 0;
+        quality_recipe.ingredient_quality = Some(IngredientQualityProfile {
+            skill_proficiency: id("ww.skill.potion_making"),
+            tool_proficiency: id("ww.item.potioneers-kit"),
+        });
+        let mut crafting = CraftingRules::new();
+        crafting
+            .add_recipe(quality_recipe)
+            .expect("quality recipe has complete outcome tiers");
+
+        let missing_grade = crafting.handle(
+            &inventory,
+            &inventory_rules,
+            &CraftingCommand::CompleteCraft {
+                recipe: id("recipe.mending-tonic"),
+                outcome: CraftOutcome::Standard,
+            },
+        );
+        assert!(matches!(
+            missing_grade.as_slice(),
+            [CraftingEvent::CraftCommandRejected { reason }]
+                if reason.contains("requires an assessed ingredient quality")
+        ));
+
+        let events = crafting.handle(
+            &inventory,
+            &inventory_rules,
+            &CraftingCommand::CompleteCraftWithIngredientQuality {
+                recipe: id("recipe.mending-tonic"),
+                outcome: CraftOutcome::Exceptional,
+                ingredient_quality: IngredientQuality::Superior,
+            },
+        );
+        assert!(matches!(
+            events.as_slice(),
+            [CraftingEvent::CraftCompleted {
+                outcome: CraftOutcome::Exceptional,
+                ingredient_quality: Some(IngredientQuality::Superior),
+                ..
+            }]
+        ));
     }
 
     fn rules() -> InventoryRules {
@@ -640,6 +889,58 @@ mod tests {
         assert_eq!(inventory.stacks().get(&id("item.dittany")), Some(&1));
         assert_eq!(inventory.unique_items().len(), 1);
         assert_ne!(inventory, before);
+    }
+
+    #[test]
+    fn recipe_without_a_check_only_allows_its_standard_result() {
+        let (mut inventory, inventory_rules) = populated_inventory(8);
+        let mut no_check_recipe = recipe();
+        no_check_recipe.id = id("recipe.no-check-tonic");
+        no_check_recipe.flawed.clear();
+        no_check_recipe.exceptional.clear();
+        no_check_recipe.check = None;
+        no_check_recipe.duration_minutes = 0;
+        let mut rules = CraftingRules::new();
+        rules
+            .add_recipe(no_check_recipe)
+            .expect("no-check recipe has one standard result");
+
+        let events = rules.handle(
+            &inventory,
+            &inventory_rules,
+            &CraftingCommand::CompleteCraft {
+                recipe: id("recipe.no-check-tonic"),
+                outcome: CraftOutcome::Standard,
+            },
+        );
+
+        assert!(matches!(
+            events.as_slice(),
+            [CraftingEvent::CraftCompleted {
+                outcome: CraftOutcome::Standard,
+                check: None,
+                ..
+            }]
+        ));
+        apply_crafting_events(&mut inventory, &inventory_rules, &events)
+            .expect("deterministic craft event applies");
+
+        for outcome in [CraftOutcome::Flawed, CraftOutcome::Exceptional] {
+            let events = rules.handle(
+                &inventory,
+                &inventory_rules,
+                &CraftingCommand::CompleteCraft {
+                    recipe: id("recipe.no-check-tonic"),
+                    outcome,
+                },
+            );
+            assert!(matches!(
+                events.as_slice(),
+                [CraftingEvent::CraftCommandRejected { reason }]
+                    if reason.contains("has no check")
+                        && reason.contains(&format!("{outcome:?}"))
+            ));
+        }
     }
 
     #[test]
@@ -789,6 +1090,7 @@ mod tests {
             }],
             check: None,
             duration_minutes: 30,
+            ingredient_quality: None,
         }];
 
         let result = apply_crafting_events(&mut inventory, &inventory_rules, &events);

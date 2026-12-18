@@ -321,6 +321,23 @@ pub enum GameEvent {
     CombatHostileSpellCast(Box<crate::HostileSpellCast>),
     /// The player deflected a pending hostile spell as a reaction.
     CombatHostileSpellDeflected(Box<crate::HostileSpellDeflection>),
+    /// The player spent a long-rest use to resist one condition from a hostile spell.
+    CombatConditionResisted {
+        /// Spell that applied the resisted condition.
+        source_spell: ContentId,
+        /// Condition removed from the player.
+        condition: ContentId,
+        /// Once-per-long-rest resource consumed by the reaction.
+        resource: ContentId,
+        /// Resource value before the reaction.
+        previous_resource: crate::CharacterResource,
+        /// Resource value after the reaction.
+        current_resource: crate::CharacterResource,
+        /// Combat conditions before resistance.
+        previous_conditions: Vec<crate::CombatCondition>,
+        /// Combat conditions after resistance.
+        current_conditions: Vec<crate::CombatCondition>,
+    },
     /// An attack roll resolved against an armor class.
     CombatAttackResolved {
         /// Attacking combatant.
@@ -636,6 +653,30 @@ pub enum GameEvent {
     ClockAdvanced {
         /// Elapsed minutes.
         minutes: u32,
+    },
+    /// One minute passed while the player cast a ritual spell.
+    ///
+    /// The embedded clock events are replay-checked and applied before the
+    /// spell effect. Keeping them in one event prevents a ritual from resolving
+    /// without its time cost.
+    RitualCastingTimeElapsed {
+        /// Ritual spell being cast.
+        spell: ContentId,
+        /// World minute before the ritual time passed.
+        previous_minute: u64,
+        /// World minute after the ritual time passed.
+        current_minute: u64,
+        /// Clock and schedule events caused by the minute.
+        clock_events: Vec<GameEvent>,
+    },
+    /// The player ended one finite world condition with an action.
+    WorldConditionDismissed {
+        /// Condition selected by the player.
+        condition: ContentId,
+        /// World conditions before dismissal.
+        previous_conditions: Vec<CombatCondition>,
+        /// World conditions after dismissal.
+        current_conditions: Vec<CombatCondition>,
     },
     /// A journey was installed in the world state.
     JourneyStarted {

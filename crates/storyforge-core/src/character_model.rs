@@ -938,9 +938,12 @@ fn apply_effects(
             }
             AtomicEffect::GrantMetamagicOption(_)
             | AtomicEffect::AllowLeveledActionSpellAfterQuickened
+            | AtomicEffect::ResistOneConditionOncePerLongRest { .. }
             | AtomicEffect::CharmHumanoid { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
+            | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }
+            | AtomicEffect::GrantConcentrationSaveAdvantage
             | AtomicEffect::FloorProficientAbilityCheckD20 { .. }
             | AtomicEffect::GrantAbilityCheckAdvantage { .. }
             | AtomicEffect::AddProficiencyBonusToAbilityCheck { .. }
@@ -956,9 +959,11 @@ fn apply_effects(
             | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
+            | AtomicEffect::RitualCasting
             // Combat reads this passive directly from the active feature.
             | AtomicEffect::DeflectIncomingSpell { .. }
-            | AtomicEffect::GrantAbilityChoice { .. } => {}
+            | AtomicEffect::GrantAbilityChoice { .. }
+            | AtomicEffect::LearnRecipe(_) => {}
             AtomicEffect::GrantResource { resource, maximum } => {
                 let value = evaluate_formula(maximum, character, catalog)?;
                 character.resources.insert(

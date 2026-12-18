@@ -149,6 +149,17 @@ impl ExhaustionRules {
         }
         effects
     }
+
+    /// Returns the maximum hit points after applying this profile's effects
+    /// at `level` to an otherwise-normal maximum.
+    #[must_use]
+    pub fn maximum_hit_points_at_level(&self, level: u8, normal_maximum: i32) -> i32 {
+        if self.effects_at_level(level).maximum_hit_points_halved {
+            (normal_maximum / 2).max(1)
+        } else {
+            normal_maximum
+        }
+    }
 }
 
 /// One configurable ability score.
@@ -538,6 +549,16 @@ pub enum AtomicEffect {
         /// Source tag that suppresses the Advantage for this condition.
         excluded_tag: ConditionTag,
     },
+    /// Grant Advantage on saving throws against supported magical effects.
+    ///
+    /// The listed abilities qualify only when the save is resolved through the
+    /// spell-effect pipeline.
+    GrantMagicSavingThrowAdvantage {
+        /// Abilities whose saves receive Advantage.
+        abilities: Vec<Ability>,
+    },
+    /// Grant Advantage on Constitution saves to maintain concentration after taking damage.
+    GrantConcentrationSaveAdvantage,
     /// Treat a proficient ability check's d20 result below a minimum as that
     /// minimum for checks using one of the listed abilities.
     ///
@@ -669,6 +690,11 @@ pub enum AtomicEffect {
     /// This passive is resolved when a known Healing spell targets a visible
     /// beast within the spell's configured range.
     AllowHealingSpellsOnBeasts,
+    /// Allows this character to cast known spells with the ritual tag.
+    ///
+    /// This passive capability is checked by the spell-casting command; it
+    /// does not change the character aggregate.
+    RitualCasting,
     /// Deflect a hostile spell that targets this character or includes them
     /// in its area, then optionally redirect it to an eligible creature.
     ///
@@ -694,6 +720,14 @@ pub enum AtomicEffect {
         resource: ContentId,
         /// Maximum uses or points.
         maximum: RuleFormula,
+    },
+    /// Allow the player to resist one condition caused by a hostile spell.
+    ///
+    /// The tracked resource is spent when the player accepts the reaction and
+    /// recovers according to its ruleset resource definition.
+    ResistOneConditionOncePerLongRest {
+        /// Long-rest resource consumed by the reaction.
+        resource: ContentId,
     },
     /// Let the character charm one attracted humanoid as a combat action.
     ///
@@ -768,6 +802,11 @@ pub enum AtomicEffect {
     },
     /// Add one spell to the character's known-spell list.
     LearnSpell(ContentId),
+    /// Record a campaign recipe as known by the character.
+    ///
+    /// The owning game state records this through a `RecipeLearned` event.
+    /// Recipe execution remains governed by the campaign's crafting rules.
+    LearnRecipe(ContentId),
     /// Add one instance of a ruleset-defined item to the character's inventory.
     GrantItem(ContentId),
 }
@@ -832,6 +871,12 @@ pub struct SpellDefinition {
     pub school: String,
     /// Player-facing rules summary.
     pub description: String,
+    /// Whether the ruleset permits this spell to be cast as a ritual.
+    ///
+    /// A ritual cast uses the spell's base level, spends no slot, and takes
+    /// additional time according to the active feature.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ritual: bool,
     /// Action timing and optional target restrictions.
     #[serde(default)]
     pub casting: SpellCasting,
@@ -850,6 +895,9 @@ impl SpellDefinition {
     /// Whether the spell's base, scaled, and upcast effects are well formed.
     #[must_use]
     pub fn has_valid_effects(&self) -> bool {
+        if self.ritual && self.level == 0 {
+            return false;
+        }
         if self.casting != SpellCasting::default()
             && !self.effects.iter().any(SpellEffect::requires_target)
             && self.casting.targets != SpellTargets::SelfOnly
@@ -980,6 +1028,24 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
             effects,
             spell_level,
         ),
+        SpellEffect::CreateCombatArea {
+            radius_feet,
+            radius_feet_per_slot_above,
+            duration_rounds,
+            disperses_at_wind_speed_mph,
+            range_feet,
+            ..
+        } => {
+            let maximum_higher_levels = u16::from(9_u8.saturating_sub(spell_level));
+            let maximum_radius = radius_feet_per_slot_above
+                .checked_mul(maximum_higher_levels)
+                .and_then(|extra| radius_feet.checked_add(extra));
+            *radius_feet > 0
+                && maximum_radius.is_some()
+                && *duration_rounds > 0
+                && *range_feet > 0
+                && disperses_at_wind_speed_mph.is_none_or(|speed| speed > 0)
+        }
         SpellEffect::ApplyCondition {
             rounds,
             damage_at_target_turn_end,
@@ -1015,6 +1081,19 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
                 || *casting_modifier_multiplier > 0
                 || *feet_per_spell_level_above_base > 0)
                 && (!*allow_held_object_target || contest_strength_modifier.is_some())
+        }
+        SpellEffect::PullTogether {
+            base_feet_per_actor,
+            feet_per_slot_above_base,
+            ..
+        } => {
+            let maximum_each = u32::from(*base_feet_per_actor)
+                + u32::from(*feet_per_slot_above_base)
+                    * u32::from(9_u8.saturating_sub(spell_level));
+            *base_feet_per_actor > 0
+                && *feet_per_slot_above_base > 0
+                && spell_level <= 9
+                && maximum_each <= u32::from(u16::MAX / 2)
         }
         SpellEffect::DropHeldObject {
             base_distance_feet, ..
@@ -1118,7 +1197,9 @@ fn valid_ranged_spell_effect(
         && on_hit.iter().all(|effect| {
             !matches!(
                 effect,
-                SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+                SpellEffect::RangedSpellAttack { .. }
+                    | SpellEffect::Area { .. }
+                    | SpellEffect::CreateCombatArea { .. }
             ) && valid_spell_effect(effect, spell_level)
         })
         && valid_on_hit_cantrip_scaling(on_hit_cantrip_scaling, spell_level)
@@ -1147,6 +1228,7 @@ fn valid_saving_throw_spell_effect(
                 SpellEffect::RangedSpellAttack { .. }
                     | SpellEffect::SavingThrow { .. }
                     | SpellEffect::Area { .. }
+                    | SpellEffect::CreateCombatArea { .. }
                     | SpellEffect::ApplyConditionOnSaveFailureBy { .. }
             ) && valid_spell_effect(effect, spell_level)
         })
@@ -1165,6 +1247,7 @@ fn valid_saving_throw_spell_effect(
                     SpellEffect::RangedSpellAttack { .. }
                         | SpellEffect::SavingThrow { .. }
                         | SpellEffect::Area { .. }
+                        | SpellEffect::CreateCombatArea { .. }
                 ) && valid_spell_effect(effect, spell_level)
             }
         })
@@ -1245,6 +1328,7 @@ fn valid_save_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8) -> bool {
                     SpellEffect::RangedSpellAttack { .. }
                         | SpellEffect::SavingThrow { .. }
                         | SpellEffect::Area { .. }
+                        | SpellEffect::CreateCombatArea { .. }
                 ) && valid_spell_effect(effect, spell_level)
             })
         {
@@ -1271,7 +1355,9 @@ fn valid_on_hit_cantrip_scaling(scales: &[CantripScale], spell_level: u8) -> boo
             || !scale.additional_effects.iter().all(|effect| {
                 !matches!(
                     effect,
-                    SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+                    SpellEffect::RangedSpellAttack { .. }
+                        | SpellEffect::Area { .. }
+                        | SpellEffect::CreateCombatArea { .. }
                 ) && valid_spell_effect(effect, spell_level)
             })
         {
@@ -1292,7 +1378,9 @@ fn valid_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8, on_hit: bool) 
                 (!on_hit
                     || !matches!(
                         effect,
-                        SpellEffect::RangedSpellAttack { .. } | SpellEffect::Area { .. }
+                        SpellEffect::RangedSpellAttack { .. }
+                            | SpellEffect::Area { .. }
+                            | SpellEffect::CreateCombatArea { .. }
                     ))
                     && valid_spell_effect(effect, spell_level)
             })
@@ -1340,6 +1428,10 @@ const fn default_verbal_component() -> bool {
 
 /// Cast timing and targeting policy for a spell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "these independent casting flags describe separate pack-authored spell rules"
+)]
 pub struct SpellCasting {
     /// Action cost during a duel.
     #[serde(default)]
@@ -1347,10 +1439,21 @@ pub struct SpellCasting {
     /// Additional restrictions for an actor target.
     #[serde(default)]
     pub targets: SpellTargets,
+    /// Whether this cantrip may consume a higher-level slot to gain its
+    /// configured slot scaling.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cantrip_slot_upcast: bool,
     /// Whether this cast ends the player's prior concentration and its
     /// ongoing conditions persist only while the player concentrates.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub concentration: bool,
+    /// Highest spell-slot level that still requires concentration.
+    ///
+    /// When absent, a concentration spell requires concentration at every
+    /// cast level. When set, casts above this level keep their effects without
+    /// requiring or ending concentration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concentration_required_through_slot_level: Option<u8>,
     /// Whether the spell requires an action at the start of each turn to keep
     /// its ongoing effects active.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1368,7 +1471,9 @@ impl Default for SpellCasting {
         Self {
             time: SpellCastingTime::default(),
             targets: SpellTargets::default(),
+            cantrip_slot_upcast: false,
             concentration: false,
+            concentration_required_through_slot_level: None,
             dedication: false,
             reaction_trigger: None,
             verbal_component: true,
@@ -1398,6 +1503,16 @@ pub enum SpellCastingTime {
     },
 }
 
+/// Which combatants move when a pull effect resolves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PullMode {
+    /// Move both combatants, or move the one that remains able to move.
+    #[default]
+    BothOrAvailable,
+    /// Move only the caster, as when the target resists the pull.
+    CasterOnly,
+}
+
 /// Additional conditions a spell's target must meet.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpellTargets {
@@ -1421,6 +1536,16 @@ pub enum SpellTargets {
     VisibleCreatureWithin {
         /// Maximum distance from the caster in feet.
         feet: u16,
+    },
+    /// Require a visible creature in range, adding range for each slot above
+    /// the spell's base level.
+    VisibleCreatureWithinRangeBySlot {
+        /// Maximum distance from the caster at the spell's base level.
+        base_feet: u16,
+        /// Spell slot level at which the base range applies.
+        base_slot_level: u8,
+        /// Additional range for each slot level above the spell's base level.
+        feet_per_slot_above_base: u16,
     },
     /// Require a visible, shoe-wearing creature in range.
     VisibleCreatureWearingShoesWithin {
@@ -1472,6 +1597,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { .. }
                 | Self::VisibleBeingWithin { .. }
                 | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleCreatureWithinRangeBySlot { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
                 | Self::VisibleCreatureWithinSizeBySlot { .. }
                 | Self::VisibleGroundedOpponentAtMostSizeWithin { .. }
@@ -1510,6 +1636,18 @@ impl SpellTargets {
             }),
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
+            }
+            Self::VisibleCreatureWithinRangeBySlot {
+                base_feet,
+                base_slot_level,
+                feet_per_slot_above_base,
+            } => {
+                let range = u32::from(base_feet)
+                    + u32::from(feet_per_slot_above_base)
+                        * u32::from(effective_spell_level.saturating_sub(base_slot_level));
+                opponent.is_some_and(|opponent| {
+                    opponent.visible && u32::from(opponent.distance_feet) <= range
+                })
             }
             Self::VisibleCreatureWearingShoesWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
@@ -1560,6 +1698,7 @@ impl SpellTargets {
             Self::OpponentWithin { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
                 | Self::VisibleCreatureWithinSizeBySlot { .. }
+                | Self::VisibleCreatureWithinRangeBySlot { .. }
                 | Self::VisibleGroundedOpponentAtMostSizeWithin { .. }
                 | Self::BeingOrBeastWithin { .. }
         )
@@ -1590,6 +1729,7 @@ impl SpellTargets {
             | Self::VisibleLivingWithin { .. }
             | Self::VisibleBeingWithin { .. }
             | Self::VisibleCreatureWithin { .. }
+            | Self::VisibleCreatureWithinRangeBySlot { .. }
             | Self::VisibleCreatureWearingShoesWithin { .. }
             | Self::OpponentWithin { .. }
             | Self::BeingOrBeastWithin { .. } => None,
@@ -1609,6 +1749,31 @@ impl SpellTargets {
                     && base_slot_level >= 1
                     && base_slot_level <= 9
                     && size_increases_per_slot_above > 0
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether this spell's slot-based target range is valid for its level.
+    #[must_use]
+    pub fn has_valid_range_upcast(self, spell_level: u8) -> bool {
+        match self {
+            Self::VisibleCreatureWithinRangeBySlot {
+                base_feet,
+                base_slot_level,
+                feet_per_slot_above_base,
+            } => {
+                base_feet > 0
+                    && feet_per_slot_above_base > 0
+                    && base_slot_level == spell_level
+                    && base_slot_level <= 9
+                    && spell_level <= 9
+                    && u16::try_from(
+                        u32::from(base_feet)
+                            + u32::from(feet_per_slot_above_base)
+                                * u32::from(9_u8.saturating_sub(base_slot_level)),
+                    )
+                    .is_ok()
             }
             _ => true,
         }
@@ -1794,6 +1959,27 @@ pub enum SpellEffect {
         /// The single saving throw and matching damage effect applied in area.
         effects: Vec<SpellEffect>,
     },
+    /// Create a persistent area centered on a selected point along the duel axis.
+    ///
+    /// Unlike [`SpellEffect::Area`], this effect does not resolve saves or
+    /// damage when cast. The area remains in combat state until its duration
+    /// expires or its required concentration ends.
+    CreateCombatArea {
+        /// Spatial behavior supplied by the active ruleset.
+        kind: crate::CombatAreaKind,
+        /// Base radius of the area in feet.
+        radius_feet: u16,
+        /// Radius added for each slot level above the spell's base level.
+        #[serde(default)]
+        radius_feet_per_slot_above: u16,
+        /// Maximum duration in combat rounds.
+        duration_rounds: u16,
+        /// Wind speed in miles per hour that disperses the area, if applicable.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        disperses_at_wind_speed_mph: Option<u16>,
+        /// Maximum distance from the caster for the selected point.
+        range_feet: u16,
+    },
     /// Roll one shared hit-point budget through a caster-originating duel area
     /// and paralyze creatures from nearest to farthest while the budget permits.
     ///
@@ -1953,6 +2139,16 @@ pub enum SpellEffect {
         /// or carried-object target.
         #[serde(default)]
         contest_strength_modifier: Option<i8>,
+    },
+    /// Pull the caster and selected creature toward one another.
+    PullTogether {
+        /// Distance each combatant moves at the spell's base level.
+        base_feet_per_actor: u16,
+        /// Additional distance each combatant moves per slot above base.
+        feet_per_slot_above_base: u16,
+        /// Whether the target resisted and only the caster is pulled.
+        #[serde(default)]
+        mode: PullMode,
     },
     /// Drop one object held by the duel opponent.
     DropHeldObject {
@@ -2224,6 +2420,10 @@ pub enum ConditionTag {
     ///
     /// Action-removable conditions can be ended by spending an action.
     ActionRemovable,
+    /// The affected creature can breathe underwater while this condition lasts.
+    BreathesUnderwater,
+    /// The affected creature can breathe in a vacuum while this condition lasts.
+    BreathesInVacuum,
     /// On the creature's next saving throw, subtract a roll of this die once.
     SavingThrowPenaltyDie {
         /// Number of sides on the die subtracted from the next saving throw.
@@ -2854,6 +3054,7 @@ mod tests {
 
         assert!(casting.concentration);
         assert!(!casting.dedication);
+        assert!(!casting.cantrip_slot_upcast);
         assert!(casting.verbal_component);
     }
 
@@ -2913,6 +3114,46 @@ mod tests {
             wearing_shoes: None,
         })));
         assert!(!SpellTargets::OpponentWithin { feet: 5 }.requires_visible_opponent());
+    }
+
+    #[test]
+    fn visible_creature_range_can_increase_by_slot_above_the_spell_level() {
+        let targets = SpellTargets::VisibleCreatureWithinRangeBySlot {
+            base_feet: 60,
+            base_slot_level: 0,
+            feet_per_slot_above_base: 5,
+        };
+        let opponent = |distance_feet, visible| {
+            Some(DuelOpponent {
+                kind: DuelCreatureKind::Living,
+                distance_feet,
+                visible,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            })
+        };
+
+        assert!(targets.requires_visible_opponent());
+        assert!(!targets.allows_player());
+        assert!(targets.allows_opponent_at_level(opponent(60, true), 0));
+        assert!(!targets.allows_opponent_at_level(opponent(61, true), 0));
+        assert!(targets.allows_opponent_at_level(opponent(65, true), 1));
+        assert!(!targets.allows_opponent_at_level(opponent(66, true), 1));
+        assert!(!targets.allows_opponent_at_level(opponent(60, false), 0));
+        assert!(targets.has_valid_range_upcast(0));
+        assert!(!targets.has_valid_range_upcast(1));
+        assert!(
+            !SpellTargets::VisibleCreatureWithinRangeBySlot {
+                base_feet: u16::MAX,
+                base_slot_level: 0,
+                feet_per_slot_above_base: u16::MAX,
+            }
+            .has_valid_range_upcast(0)
+        );
     }
 
     #[test]
@@ -3099,6 +3340,7 @@ mod tests {
             level: 1,
             school: "Jinxes".to_owned(),
             description: "test".to_owned(),
+            ritual: false,
             casting: SpellCasting::default(),
             effects: vec![SpellEffect::SavingThrow {
                 ability: ContentId::new("core.ability.dexterity").unwrap(),
@@ -3166,6 +3408,32 @@ mod tests {
                 allow_held_object_target: false,
                 contest_strength_modifier: None,
             }
+        ));
+    }
+
+    #[test]
+    fn pull_effect_requires_positive_distance_and_safe_upcast_range() {
+        let effect = SpellEffect::PullTogether {
+            base_feet_per_actor: 10,
+            feet_per_slot_above_base: 5,
+            mode: crate::PullMode::BothOrAvailable,
+        };
+        assert!(super::valid_spell_effect(&effect, 0));
+        assert!(!super::valid_spell_effect(
+            &SpellEffect::PullTogether {
+                base_feet_per_actor: 0,
+                feet_per_slot_above_base: 5,
+                mode: crate::PullMode::BothOrAvailable,
+            },
+            0
+        ));
+        assert!(!super::valid_spell_effect(
+            &SpellEffect::PullTogether {
+                base_feet_per_actor: u16::MAX,
+                feet_per_slot_above_base: 1,
+                mode: crate::PullMode::BothOrAvailable,
+            },
+            0
         ));
     }
 
@@ -3316,13 +3584,33 @@ mod tests {
             ],
         };
 
+        let level_one = rules.effects_at_level(1);
+        assert!(level_one.ability_check_disadvantage);
+        assert!(!level_one.speed_halved);
+        assert!(!level_one.attack_and_save_disadvantage);
+
+        let level_two = rules.effects_at_level(2);
+        assert!(level_two.speed_halved);
+        assert!(!level_two.speed_zero);
+        assert!(!level_two.attack_and_save_disadvantage);
+
         let level_three = rules.effects_at_level(3);
         assert!(level_three.ability_check_disadvantage);
         assert!(level_three.speed_halved);
         assert!(level_three.attack_and_save_disadvantage);
         assert!(!level_three.maximum_hit_points_halved);
         assert!(!level_three.dead);
-        assert!(rules.effects_at_level(5).speed_zero);
+
+        let level_four = rules.effects_at_level(4);
+        assert!(level_four.maximum_hit_points_halved);
+        assert!(!level_four.speed_zero);
+        assert_eq!(rules.maximum_hit_points_at_level(3, 123), 123);
+        assert_eq!(rules.maximum_hit_points_at_level(4, 123), 61);
+
+        let level_five = rules.effects_at_level(5);
+        assert!(level_five.maximum_hit_points_halved);
+        assert!(level_five.speed_zero);
+        assert!(!level_five.dead);
         assert!(rules.effects_at_level(6).dead);
     }
 
