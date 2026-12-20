@@ -513,6 +513,25 @@ pub enum GameEvent {
         /// Combat conditions after resistance.
         current_conditions: Vec<crate::CombatCondition>,
     },
+    /// A failed hazard save imposed an authored magical condition.
+    CombatHazardConditionApplied {
+        /// Hazard that imposed the condition.
+        hazard: ContentId,
+    },
+    /// The player spent a reaction to resist a magical hazard condition.
+    CombatHazardConditionResisted {
+        /// Exact pending hazard reaction.
+        pending: crate::PendingHazardResistance,
+        /// Resource value before the reaction.
+        previous_resource: crate::CharacterResource,
+        /// Resource value after the reaction.
+        current_resource: crate::CharacterResource,
+    },
+    /// The player declined one magical hazard reaction.
+    CombatHazardConditionDeclined {
+        /// Hazard whose condition remains active.
+        hazard: ContentId,
+    },
     /// An attack roll resolved against an armor class.
     CombatAttackResolved {
         /// Attacking combatant.

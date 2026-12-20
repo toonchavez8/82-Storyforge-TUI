@@ -11217,6 +11217,7 @@ impl App {
                         combat.pending_enemy_attack.is_some()
                             || combat.pending_enemy_spell.is_some()
                             || combat.pending_condition_resistance.is_some()
+                            || !combat.pending_hazard_resistances.is_empty()
                     }) =>
             {
                 let pending_spell = self
@@ -11225,12 +11226,10 @@ impl App {
                     .combat
                     .as_ref()
                     .is_some_and(|combat| combat.pending_enemy_spell.is_some());
-                let pending_condition = self
-                    .engine
-                    .state()
-                    .combat
-                    .as_ref()
-                    .is_some_and(|combat| combat.pending_condition_resistance.is_some());
+                let pending_condition = self.engine.state().combat.as_ref().is_some_and(|combat| {
+                    combat.pending_condition_resistance.is_some()
+                        || !combat.pending_hazard_resistances.is_empty()
+                });
                 let events = self.dispatch_combat_reaction(GameCommand::DeclineCombatReaction);
                 if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                     self.creation_message = Some("The reaction could not be declined.".to_owned());
@@ -11241,7 +11240,7 @@ impl App {
                 self.creation_message = Some(if pending_spell {
                     "The opponent's spell resolves.".to_owned()
                 } else if pending_condition {
-                    "You let the spell's condition remain.".to_owned()
+                    "You let the condition remain.".to_owned()
                 } else {
                     "You take the hit.".to_owned()
                 });
@@ -12746,13 +12745,10 @@ impl App {
     /// Resolves the currently highlighted visible story choice through the core engine.
     fn confirm_story_choice(&mut self) {
         if self.engine.state().combat.is_some() {
-            if self
-                .engine
-                .state()
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.pending_condition_resistance.is_some())
-            {
+            if self.engine.state().combat.as_ref().is_some_and(|combat| {
+                combat.pending_condition_resistance.is_some()
+                    || !combat.pending_hazard_resistances.is_empty()
+            }) {
                 self.confirm_condition_resistance();
                 return;
             }
@@ -12885,6 +12881,40 @@ impl App {
 
     fn confirm_condition_resistance(&mut self) {
         let selected = self.engine.state().selected_choice;
+        if let Some(pending) = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.pending_hazard_resistances.first())
+        {
+            let command = if selected.is_multiple_of(2) {
+                GameCommand::ResistCombatCondition {
+                    condition: pending.condition.clone(),
+                }
+            } else {
+                GameCommand::DeclineCombatReaction
+            };
+            let resisted = matches!(command, GameCommand::ResistCombatCondition { .. });
+            let events = self.dispatch_combat_reaction(command);
+            if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+                self.creation_message = Some(reason.clone());
+                return;
+            }
+            self.record_game_rolls(&events);
+            self.sync_character_from_engine();
+            self.creation_message = Some(if resisted {
+                "Giant's Blood resisted the condition.".to_owned()
+            } else {
+                "You let the condition remain.".to_owned()
+            });
+            if let Err(error) = self.persist_save() {
+                self.creation_message = Some(format!(
+                    "The condition reaction resolved, but the save failed: {error}"
+                ));
+            }
+            return;
+        }
         let Some(pending) = self
             .engine
             .state()
@@ -13344,6 +13374,15 @@ impl App {
     }
 
     pub(crate) fn combat_action_choice_count(&self) -> usize {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| !combat.pending_hazard_resistances.is_empty())
+        {
+            return 2;
+        }
         if let Some(pending) = self
             .engine
             .state()
@@ -15270,7 +15309,7 @@ mod tests {
         reason = "the test covers prompt rendering, selection, and reaction state changes together"
     )]
     #[test]
-    fn giant_blood_condition_reaction_is_rendered_and_resolves_from_story_actions() {
+    fn giant_blood_condition_reactions_are_rendered_and_resolve_from_story_actions() {
         let (mut app, save_dir) = level_up_fixture(3);
         let mut campaign = app.campaign.take().expect("campaign should be loaded");
         let mut state = app.engine.state().clone();
@@ -15340,6 +15379,8 @@ mod tests {
             conditions: vec![condition.id.clone()],
         });
         state.combat = Some(combat);
+        let mut hazard_state = state.clone();
+        hazard_state.player_character = Some(crate::headless_character(20));
         campaign.root = save_dir.clone();
         app.engine = campaign_engine(state, &campaign).expect("campaign rules should load");
         app.campaign = Some(campaign);
@@ -15386,6 +15427,43 @@ mod tests {
                 .any(|active| {
                     active.target == CombatTarget::Player && active.condition == condition.id
                 })
+        );
+        hazard_state.selected_choice = 0;
+        let combat = hazard_state.combat.as_mut().unwrap();
+        combat.pending_condition_resistance = None;
+        combat.conditions[0].source_spell = None;
+        combat.conditions[0].source_spell_level = None;
+        combat
+            .pending_hazard_resistances
+            .push(storyforge_core::PendingHazardResistance {
+                hazard: ContentId::new("test.hazard.binding").unwrap(),
+                condition: condition.id.clone(),
+                resource: resource.clone(),
+            });
+        app.engine = campaign_engine(hazard_state, app.campaign.as_ref().unwrap()).unwrap();
+        assert_hostile_spell_prompt_at_80x24(
+            &app,
+            &[
+                "REACTION: test.hazard.binding",
+                &condition.title,
+                "Giant's Blood Condition Resistance",
+                "Resist the condition",
+            ],
+        );
+        assert_eq!(app.combat_action_choice_count(), 2);
+        app.confirm_story_choice();
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        assert!(
+            app.engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_hazard_resistances
+                .is_empty()
         );
         fs::remove_dir_all(save_dir).unwrap();
     }

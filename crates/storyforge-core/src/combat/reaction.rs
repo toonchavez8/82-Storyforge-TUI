@@ -9,7 +9,7 @@ pub enum CombatReactionTrigger {
     HitByAttack,
     /// An opponent's spell is waiting for its effects to resolve.
     OpponentCastSpell,
-    /// A spell applied a condition that the character can resist.
+    /// A magical effect applied a condition that the character can resist.
     ConditionApplied,
 }
 
@@ -26,7 +26,9 @@ impl CombatState {
     /// Returns the pending reaction's trigger, if any.
     #[must_use]
     pub fn reaction_trigger(&self) -> Option<CombatReactionTrigger> {
-        if self.pending_condition_resistance.is_some() {
+        if self.pending_condition_resistance.is_some()
+            || !self.pending_hazard_resistances.is_empty()
+        {
             Some(CombatReactionTrigger::ConditionApplied)
         } else if self.pending_enemy_attack.is_some() {
             Some(CombatReactionTrigger::HitByAttack)

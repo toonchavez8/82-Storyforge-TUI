@@ -353,8 +353,9 @@ carrying benefit remain open.
   80x24 Giant's Blood creation and resume. The test character had Strength 16,
   carried up to 480 lb, and had a 960 lb push/drag/lift limit.
 
-Occupied-space movement and resistance to conditions from non-spell magical
-effects remain open. Optional inventory weight enforcement is covered in Phase 6.
+Occupied-space movement remains open. Optional inventory weight enforcement is
+covered in Phase 6. The non-spell magical resistance follow-up is recorded in
+Phase 6.
 
 ## Lycanthropy benefits
 

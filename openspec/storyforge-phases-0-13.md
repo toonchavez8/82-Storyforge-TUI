@@ -15,9 +15,9 @@ standalone W&W 1.4-storyforge.165, D&D 2014 SRD 0.1.6, and D&D 2024 SRD
 cantrip exchange at long rest and Arcane Recovery at short rest. The 2014
 feature refreshes at the world-day boundary. Phase 5.3 implements Goblin Cunning's Gobbledegook and
 magic-save effects plus Giant's Blood's capped Strength increase and
-once-per-long-rest reaction against hostile-spell conditions. Size and carrying
-limits now support these feats. Optional inventory weight enforcement is
-available. Occupied-space movement and non-spell magical condition sources remain open. Metamorph
+once-per-long-rest reaction against spell and authored magical hazard conditions.
+Size and carrying limits now support these feats. Optional inventory weight
+enforcement is available. Occupied-space movement remains open. Metamorph
 Magic supports appearance and aquatic adaptation. Ne Ustio
 (W&W PDF page 81) waives concentration at slots 8–9. The Potioneer background
 grants the page 34 kit and Tool proficiency in both packs; Academy migration

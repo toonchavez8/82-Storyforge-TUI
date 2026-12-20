@@ -1861,18 +1861,16 @@ fn handle_command_inner(
             "resolve a spell reaction or allow the pending hostile spell".to_owned(),
         );
     }
-    if state
-        .combat
-        .as_ref()
-        .is_some_and(|combat| combat.pending_condition_resistance.is_some())
-        && !matches!(
-            command,
-            GameCommand::ResistCombatCondition { .. }
-                | GameCommand::DeclineCombatReaction
-                | GameCommand::SelectNextChoice { .. }
-                | GameCommand::SelectPreviousChoice { .. }
-        )
-    {
+    if state.combat.as_ref().is_some_and(|combat| {
+        combat.pending_condition_resistance.is_some()
+            || !combat.pending_hazard_resistances.is_empty()
+    }) && !matches!(
+        command,
+        GameCommand::ResistCombatCondition { .. }
+            | GameCommand::DeclineCombatReaction
+            | GameCommand::SelectNextChoice { .. }
+            | GameCommand::SelectPreviousChoice { .. }
+    ) {
         return rejected_command(
             "resist or decline the pending condition reaction before taking another action"
                 .to_owned(),
@@ -7495,6 +7493,17 @@ fn decline_combat_reaction(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if let Some(pending) = state
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.pending_hazard_resistances.first())
+    {
+        let event = GameEvent::CombatHazardConditionDeclined {
+            hazard: pending.hazard.clone(),
+        };
+        return finish_hazard_reaction(state, ruleset_catalog, rng, event)
+            .unwrap_or_else(rejected_command);
+    }
     if state
         .combat
         .as_ref()
@@ -7629,6 +7638,37 @@ fn resist_pending_combat_condition(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if let Some(pending) = state
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.pending_hazard_resistances.first())
+    {
+        if pending.condition != *condition {
+            return rejected_command(
+                "the selected condition is not available for resistance".to_owned(),
+            );
+        }
+        let Some(previous_resource) = derive_current_character(state, ruleset_catalog)
+            .ok()
+            .flatten()
+            .and_then(|character| character.resources.get(&pending.resource).copied())
+        else {
+            return rejected_command("the condition-resistance resource is unavailable".to_owned());
+        };
+        let Some(current) = previous_resource.current.checked_sub(1) else {
+            return rejected_command("no condition-resistance uses remain".to_owned());
+        };
+        let event = GameEvent::CombatHazardConditionResisted {
+            pending: pending.clone(),
+            previous_resource,
+            current_resource: CharacterResource {
+                current,
+                maximum: previous_resource.maximum,
+            },
+        };
+        return finish_hazard_reaction(state, ruleset_catalog, rng, event)
+            .unwrap_or_else(rejected_command);
+    }
     let Some(combat) = state.combat.as_ref() else {
         return rejected_command("there is no active duel".to_owned());
     };
@@ -18683,6 +18723,14 @@ fn prepare_tactical_turn(
         if let Some((condition, _)) = penalty {
             consume_saving_throw_penalty(&mut projected, CombatTarget::Player, &condition);
         }
+        if !saved
+            && hazard.magical_condition.is_some()
+            && apply_hazard_condition(&mut projected, &hazard.id, ruleset)
+        {
+            events.push(GameEvent::CombatHazardConditionApplied {
+                hazard: hazard.id.clone(),
+            });
+        }
         let damage = if saved {
             if hazard.half_on_save {
                 hazard.damage / 2
@@ -18731,13 +18779,184 @@ fn prepare_tactical_turn(
     Ok(projected)
 }
 
+fn apply_hazard_condition(
+    state: &mut GameState,
+    hazard: &ContentId,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    let Some(field) = combat.battlefield.as_ref() else {
+        return false;
+    };
+    let Some(position) = field.positions.get(&crate::BattlefieldActor::Player) else {
+        return false;
+    };
+    let Some(definition) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .and_then(|tactics| {
+            tactics
+                .hazards
+                .iter()
+                .find(|definition| definition.id == *hazard)
+        })
+    else {
+        return false;
+    };
+    let Some(effect) = &definition.magical_condition else {
+        return false;
+    };
+    if effect.rounds == 0
+        || field
+            .disabled_interactables
+            .contains(&definition.disabled_by)
+        || !definition.affects(*position, combat.round)
+        || !ruleset
+            .conditions
+            .iter()
+            .any(|condition| condition.id == effect.condition)
+        || combat.conditions.iter().any(|active| {
+            active.target == CombatTarget::Player
+                && active.condition == effect.condition
+                && active.rounds_remaining > 0
+        })
+    {
+        return false;
+    }
+    let pending = available_condition_resistance_resource(state, ruleset).map(|resource| {
+        crate::PendingHazardResistance {
+            hazard: hazard.clone(),
+            condition: effect.condition.clone(),
+            resource,
+        }
+    });
+    let condition = CombatCondition {
+        target: CombatTarget::Player,
+        condition: effect.condition.clone(),
+        source_spell: None,
+        source_spell_level: None,
+        concentration_slot_level: None,
+        rounds_remaining: effect.rounds,
+        ends_on_save: None,
+        save_timing: crate::ConditionSaveTiming::default(),
+        save_dc: None,
+        pending_damage: None,
+        sustained_cast: None,
+    };
+    let combat = state.combat.as_mut().unwrap();
+    combat.conditions.push(condition);
+    if let Some(pending) = pending {
+        combat.pending_hazard_resistances.push(pending);
+        state.advance_combat_reaction_sequence();
+        state.selected_choice = 0;
+    }
+    true
+}
+
+fn apply_hazard_reaction(
+    state: &mut GameState,
+    event: &GameEvent,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    let Some(first) = combat.pending_hazard_resistances.first() else {
+        return false;
+    };
+    match event {
+        GameEvent::CombatHazardConditionDeclined { hazard } if first.hazard == *hazard => {
+            let pending = &mut state.combat.as_mut().unwrap().pending_hazard_resistances;
+            pending.remove(0);
+            if !pending.is_empty() {
+                state.advance_combat_reaction_sequence();
+                state.selected_choice = 0;
+            }
+            true
+        }
+        GameEvent::CombatHazardConditionResisted {
+            pending,
+            previous_resource,
+            current_resource,
+        } if first == pending && !combat.player_reaction_used => {
+            let actual = derive_current_character(state, ruleset)
+                .ok()
+                .flatten()
+                .and_then(|character| character.resources.get(&pending.resource).copied());
+            if actual != Some(*previous_resource)
+                || previous_resource.current <= 0
+                || current_resource.current != previous_resource.current - 1
+                || current_resource.maximum != previous_resource.maximum
+                || !combat.conditions.iter().any(|active| {
+                    active.target == CombatTarget::Player
+                        && active.condition == pending.condition
+                        && active.source_spell.is_none()
+                })
+            {
+                return false;
+            }
+            state
+                .character
+                .as_mut()
+                .unwrap()
+                .resources
+                .insert(pending.resource.clone(), *current_resource);
+            let combat = state.combat.as_mut().unwrap();
+            combat.conditions.retain(|active| {
+                active.target != CombatTarget::Player
+                    || active.condition != pending.condition
+                    || active.source_spell.is_some()
+            });
+            combat.pending_hazard_resistances.clear();
+            combat.player_reaction_used = true;
+            true
+        }
+        _ => false,
+    }
+}
+
+fn finish_hazard_reaction(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+    event: GameEvent,
+) -> Result<Vec<GameEvent>, String> {
+    let mut projected = state.clone();
+    if !apply_hazard_reaction(&mut projected, &event, ruleset) {
+        return Err("the magical hazard reaction is no longer available".to_owned());
+    }
+    let events = vec![event];
+    let combat = projected
+        .combat
+        .as_ref()
+        .ok_or_else(|| "there is no active duel".to_owned())?;
+    if !combat.pending_hazard_resistances.is_empty() {
+        return Ok(events);
+    }
+    let hp = projected
+        .player_character
+        .as_ref()
+        .map_or(0, |player| player.hp);
+    let armor = spell_target_armor_class(&projected, ruleset, CombatTarget::Player)?;
+    Ok(append_enemy_turn_inner(
+        events,
+        &projected,
+        combat,
+        hp,
+        i16::from(armor),
+        ruleset,
+        rng,
+        true,
+    ))
+}
+
 /// Resolves the opponent's response and advances the duel round when alive.
-#[expect(
-    clippy::too_many_lines,
-    reason = "the enemy turn pauses and resumes through a single replayable event sequence"
-)]
 fn append_enemy_turn(
-    mut events: Vec<GameEvent>,
+    events: Vec<GameEvent>,
     state: &GameState,
     combat: &CombatState,
     player_hp: i32,
@@ -18745,13 +18964,44 @@ fn append_enemy_turn(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    append_enemy_turn_inner(
+        events,
+        state,
+        combat,
+        player_hp,
+        player_ac,
+        ruleset_catalog,
+        rng,
+        false,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "resuming a hazard preserves the enemy turn context"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the enemy turn resolves its phases in order"
+)]
+fn append_enemy_turn_inner(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    player_hp: i32,
+    player_ac: i16,
+    ruleset_catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+    tactics_resolved: bool,
+) -> Vec<GameEvent> {
     let tactical_state;
-    let (state, combat, player_hp, player_ac) = if combat
-        .setup
-        .battlefield
-        .as_ref()
-        .and_then(|field| field.tactics.as_ref())
-        .is_some()
+    let (state, combat, player_hp, player_ac) = if !tactics_resolved
+        && combat
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+            .is_some()
     {
         let mut projected = combat.clone();
         if append_tactical_objectives(&mut events, &mut projected) {
@@ -18777,6 +19027,13 @@ fn append_enemy_turn(
             .map_or(0, |player| player.hp);
         if hp <= 0 {
             return append_combat_end(events, &projected, CombatOutcome::Defeat, &tactical_state);
+        }
+        if tactical_state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| !combat.pending_hazard_resistances.is_empty())
+        {
+            return events;
         }
         let ac = if hp == player_hp {
             player_ac
@@ -22168,6 +22425,28 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(event) = events.get(index) {
+            let command = match event {
+                GameEvent::CombatHazardConditionResisted { pending, .. } => {
+                    Some(GameCommand::ResistCombatCondition {
+                        condition: pending.condition.clone(),
+                    })
+                }
+                GameEvent::CombatHazardConditionDeclined { .. } => {
+                    Some(GameCommand::DeclineCombatReaction)
+                }
+                _ => None,
+            };
+            if let Some(command) = command {
+                let Some(applied_count) =
+                    replay_command_batch(state, events, index, &runtime_rules, &command)
+                else {
+                    return;
+                };
+                index += applied_count;
+                continue;
+            }
+        }
         if matches!(events.get(index), Some(GameEvent::CombatReactionDeclined)) {
             let Some(applied_count) = replay_command_batch(
                 state,
@@ -22991,12 +23270,28 @@ fn condition_resistance_for_cast(
     source_spell: &ContentId,
     applications: &[SpellEffectApplication],
 ) -> Option<crate::PendingConditionResistance> {
+    let resource = available_condition_resistance_resource(state, ruleset_catalog)?;
+    let mut conditions = BTreeSet::new();
+    for application in applications {
+        collect_spell_condition_resistance_candidates(application, source_spell, &mut conditions);
+    }
+    (!conditions.is_empty()).then(|| crate::PendingConditionResistance {
+        source_spell: source_spell.clone(),
+        resource,
+        conditions: conditions.into_iter().collect(),
+    })
+}
+
+fn available_condition_resistance_resource(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+) -> Option<ContentId> {
     let combat = state.combat.as_ref()?;
     if combat.outcome.is_some() || !player_can_react(combat, ruleset_catalog) {
         return None;
     }
     let character = state.character.as_ref()?;
-    let resource = character.features.iter().find_map(|feature_id| {
+    character.features.iter().find_map(|feature_id| {
         let feature = ruleset_catalog
             .features
             .iter()
@@ -23012,15 +23307,6 @@ fn condition_resistance_for_cast(
                 .copied()?;
             (previous.current > 0 && previous.current <= previous.maximum).then(|| resource.clone())
         })
-    })?;
-    let mut conditions = BTreeSet::new();
-    for application in applications {
-        collect_spell_condition_resistance_candidates(application, source_spell, &mut conditions);
-    }
-    (!conditions.is_empty()).then(|| crate::PendingConditionResistance {
-        source_spell: source_spell.clone(),
-        resource,
-        conditions: conditions.into_iter().collect(),
     })
 }
 
@@ -24282,6 +24568,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
                                     | GameEvent::CombatReactionChosen { .. }
                                     | GameEvent::CombatHostileSpellDeflected(_)
                                     | GameEvent::CombatConditionResisted { .. }
+                                    | GameEvent::CombatHazardConditionResisted { .. }
+                                    | GameEvent::CombatHazardConditionDeclined { .. }
                                     | GameEvent::CombatReactionDeclined
                             )
                         ))
@@ -24352,6 +24640,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::CombatEnded { outcome, .. } => {
                 let timed_conditions = if let Some(combat) = state.combat.as_mut() {
                     combat.outcome = Some(*outcome);
+                    combat.pending_hazard_resistances.clear();
                     clear_sustaining_effects(combat, ruleset_catalog);
                     combat
                         .conditions
@@ -24873,6 +25162,17 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::CombatConditionResisted { .. } => {
                 let _ = apply_combat_condition_resisted_event(state, event, ruleset_catalog);
+            }
+            GameEvent::CombatHazardConditionApplied { hazard } => {
+                if matches!(events.get(event_index.wrapping_sub(1)),
+                    Some(GameEvent::CombatHazardActivated { hazard: previous, saved: false, .. }) if previous == hazard)
+                {
+                    apply_hazard_condition(state, hazard, ruleset_catalog);
+                }
+            }
+            GameEvent::CombatHazardConditionResisted { .. }
+            | GameEvent::CombatHazardConditionDeclined { .. } => {
+                apply_hazard_reaction(state, event, ruleset_catalog);
             }
             GameEvent::CombatHostileSpellCast(cast) => {
                 if apply_hostile_spell_cast_event(state, cast, ruleset_catalog).is_ok() {
@@ -25653,6 +25953,7 @@ mod tests {
                     damage: 2,
                     half_on_save: true,
                     disabled_by: switch.clone(),
+                    magical_condition: None,
                 }],
                 interactables: vec![crate::InteractableDefinition {
                     id: switch.clone(),
@@ -25675,6 +25976,220 @@ mod tests {
         combat.battlefield = Some(crate::BattlefieldState::new(&definition, 30));
         combat.setup.battlefield = Some(definition);
         engine
+    }
+
+    fn magical_hazard_resistance_engine() -> GameEngine {
+        let mut engine = ward_objective_engine();
+        let source = giants_blood_condition_engine(781).expect("valid resistance fixture");
+        engine
+            .ruleset_catalog
+            .conditions
+            .extend(source.ruleset_catalog.conditions);
+        engine
+            .ruleset_catalog
+            .resources
+            .extend(source.ruleset_catalog.resources);
+        engine
+            .ruleset_catalog
+            .features
+            .extend(source.ruleset_catalog.features);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .extend(source.state.character.unwrap().features);
+        let hazard = &mut engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .hazards[0];
+        hazard.magical_condition = Some(crate::MagicalHazardCondition {
+            condition: ContentId::new("test.condition.giants-blood").unwrap(),
+            rounds: 4,
+        });
+        engine
+    }
+
+    #[test]
+    fn magical_hazard_resistance_pauses_and_replays_after_resume() {
+        let mut engine = magical_hazard_resistance_engine();
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHazardConditionApplied { .. }))
+        );
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.round, 1);
+        let pending = combat.pending_hazard_resistances.first().unwrap().clone();
+        let prompt = engine.state().combat_reaction_prompt().unwrap();
+        assert_eq!(
+            prompt.trigger,
+            crate::CombatReactionTrigger::ConditionApplied
+        );
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(restored.combat_reaction_prompt(), Some(prompt));
+        let mut resumed = GameEngine::new_with_ruleset(
+            restored.clone(),
+            42,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+        );
+        let invalid = resumed.dispatch(GameCommand::ResistCombatCondition {
+            condition: ContentId::new("test.condition.unknown").unwrap(),
+        });
+        assert!(matches!(
+            invalid.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(resumed.state().combat, restored.combat);
+        let response = resumed.dispatch(GameCommand::ResolveCombatReaction {
+            prompt: prompt.id,
+            command: Box::new(GameCommand::ResistCombatCondition {
+                condition: pending.condition.clone(),
+            }),
+        });
+        assert!(
+            response
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHazardConditionResisted { .. }))
+        );
+        let combat = resumed.state().combat.as_ref().unwrap();
+        assert_eq!(combat.round, 2);
+        assert!(combat.pending_hazard_resistances.is_empty());
+        assert!(
+            !combat
+                .conditions
+                .iter()
+                .any(|active| active.condition == pending.condition)
+        );
+        assert_eq!(
+            resumed.state().character.as_ref().unwrap().resources[&pending.resource].current,
+            0
+        );
+        let mut replayed = restored;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &response,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &resumed.ruleset_catalog,
+            &resumed.magic_rules,
+        );
+        assert_eq!(replayed.combat, resumed.state().combat);
+        assert_eq!(replayed.character, resumed.state().character);
+        assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
+    }
+
+    #[test]
+    fn declining_magical_hazard_preserves_condition_and_resource() {
+        let mut engine = magical_hazard_resistance_engine();
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        let before = engine.state().clone();
+        let pending = before.combat.as_ref().unwrap().pending_hazard_resistances[0].clone();
+        let response = engine.dispatch(GameCommand::DeclineCombatReaction);
+        assert!(matches!(
+            response.first(),
+            Some(GameEvent::CombatHazardConditionDeclined { .. })
+        ));
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.round, 2);
+        assert!(
+            combat
+                .conditions
+                .iter()
+                .any(|active| active.condition == pending.condition)
+        );
+        assert_eq!(engine.state().character, before.character);
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &response,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn magical_hazards_validate_conditions_and_apply_without_a_resistance() {
+        let mut engine = magical_hazard_resistance_engine();
+        let mut setup = engine.state().combat.as_ref().unwrap().setup.clone();
+        assert!(setup.has_valid_battlefield(&engine.ruleset_catalog));
+        let hazard = &mut setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .hazards[0];
+        hazard.magical_condition.as_mut().unwrap().condition =
+            ContentId::new("test.condition.missing").unwrap();
+        assert!(!setup.has_valid_battlefield(&engine.ruleset_catalog));
+        let hazard = &mut setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .hazards[0];
+        hazard.magical_condition.as_mut().unwrap().condition =
+            ContentId::new("test.condition.giants-blood").unwrap();
+        hazard.magical_condition.as_mut().unwrap().rounds = 0;
+        assert!(!setup.has_valid_battlefield(&engine.ruleset_catalog));
+
+        engine.state.character.as_mut().unwrap().features.clear();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHazardConditionApplied { .. }))
+        );
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert!(combat.pending_hazard_resistances.is_empty());
+        assert_eq!(combat.round, 2);
+        assert!(
+            combat
+                .conditions
+                .iter()
+                .any(|condition| condition.target == CombatTarget::Player)
+        );
     }
 
     #[test]

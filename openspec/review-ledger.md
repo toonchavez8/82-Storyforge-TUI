@@ -981,3 +981,11 @@ the surrender objective. Tests cover replay and save round trips.
 The terminal run migrated the previous tactical save, resumed after the first
 holding round, and completed both drills. All 1,103 workspace tests, formatting,
 locked checks, strict Clippy, tactical validation, and tactical doctor pass.
+
+## Magical hazard resistance — 2026-12-20
+
+The Phase 6 hazard profile can impose a ruleset condition on a failed save.
+Giant's Blood offers its once-per-long-rest reaction and resumes the enemy turn
+after the choice. Tests cover validation, acceptance, decline, saved prompts,
+replay, and terminal rendering. The playtest script creates an isolated
+Academy copy with a binding ward. Existing packs and saves retain their defaults.

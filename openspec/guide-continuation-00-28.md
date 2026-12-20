@@ -252,3 +252,10 @@ after the first holding round, and completed both drills.
 All 1,103 workspace tests, formatting, locked checks, strict Clippy, tactical
 validation, and tactical doctor pass. Additional objective kinds, boss effects,
 and broader multi-actor actions remain open.
+
+## Magical hazard resistance — 2026-12-20
+
+Giant's Blood now covers authored non-spell magical hazard conditions in the
+current duel. The [Phase 6 playtest](tasklists/phase-06.md) prepares an isolated
+Academy encounter and describes the terminal path. Occupied-space movement
+remains open in Phase 5.3.

@@ -3674,3 +3674,31 @@ Clippy, strict Academy and ruleset validations, and Academy doctor.
 
 Specialis Revelio area scanning and dynamic spell provenance remain open. The
 fixture supplies authored properties and provenance for a single consumable.
+
+## Magical hazard resistance — 2026-12-20
+
+Phase 6 now supports the Giant's Blood reaction when an authored battlefield
+hazard imposes a magical condition. The hazard may deal damage, apply a
+condition, or do both. A failed save applies the condition before the reaction
+opens. The character can spend the long-rest use to remove one condition or
+leave it in place. The enemy turn then continues.
+
+The optional hazard profile and pending reaction default to absent in older
+content and saves. The ruleset validates the condition reference and duration.
+The terminal shows the hazard, condition, resource, and choices. Core tests
+cover acceptance, decline, replay, resume, and characters without the feature.
+
+To prepare a disposable Academy playtest, run
+`./scripts/prepare-magical-hazard-playtest.ps1`. Then run
+`cargo run -p storyforge-tui -- play --pack target/magical-hazard-playtest`.
+Choose Giant's Blood during creation, follow the Academy route to A Narrow
+Route, and enter the practice ring. Take an action while on the ward to open
+its reaction. Resist or let Incarcerous remain. Quit and relaunch the same copy
+at the prompt to check that the choice survives a save. The script preserves
+existing destinations and leaves the bundled Academy pack unchanged.
+
+An 80×24 terminal run entered the practice ring, saved at the reaction, and
+resumed. Resisting removed Incarcerous and spent the use. Remaining on the
+ward applied the condition again on the next round. The isolated pack passed
+strict validation and doctor. All 1,241 workspace tests, formatting, locked
+checks, strict Clippy, and the Academy and Wands & Wizards validations pass.

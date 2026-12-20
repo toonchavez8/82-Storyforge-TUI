@@ -30,7 +30,7 @@ pub(crate) use morale::advance_morale;
 pub use morale::{MoraleDefinition, MoraleState, SurrenderResponse, SurrenderStatus};
 pub use objective::{
     CombatObjectiveDefinition, CombatObjectiveKind, HazardDefinition, InteractableDefinition,
-    TacticalDefinition,
+    MagicalHazardCondition, TacticalDefinition,
 };
 pub(crate) use reaction::reaction_accepts;
 pub use reaction::{CombatReactionPrompt, CombatReactionTrigger};
@@ -523,6 +523,12 @@ impl DuelSetup {
                                 .abilities
                                 .iter()
                                 .any(|ability| ability.id == hazard.save_ability)
+                                && hazard.magical_condition.as_ref().is_none_or(|effect| {
+                                    rules
+                                        .conditions
+                                        .iter()
+                                        .any(|condition| condition.id == effect.condition)
+                                })
                         })
                 })
         })
@@ -699,6 +705,9 @@ pub struct CombatState {
     /// Magical conditions the player may resist before the enemy turn ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_condition_resistance: Option<PendingConditionResistance>,
+    /// Magical hazard conditions awaiting the player's reaction choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_hazard_resistances: Vec<PendingHazardResistance>,
     /// Whether the player has spent their reaction in the current round.
     #[serde(default)]
     pub player_reaction_used: bool,
@@ -789,6 +798,17 @@ pub struct PendingConditionResistance {
     pub resource: ContentId,
     /// Newly applied conditions available for the player to choose from.
     pub conditions: Vec<ContentId>,
+}
+
+/// A magical hazard condition the player may resist as a reaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingHazardResistance {
+    /// Encounter hazard that imposed the condition.
+    pub hazard: ContentId,
+    /// Condition to remove if the reaction is used.
+    pub condition: ContentId,
+    /// Long-rest resource spent by the reaction.
+    pub resource: ContentId,
 }
 
 /// A target's save to complete a verbal spell while a condition disrupts speech.
@@ -1181,6 +1201,7 @@ impl CombatState {
             pending_delayed_spell: None,
             pending_hostile_delayed_spell: None,
             pending_condition_resistance: None,
+            pending_hazard_resistances: Vec::new(),
             player_reaction_used: false,
             item_available: true,
             conditions: Vec::new(),

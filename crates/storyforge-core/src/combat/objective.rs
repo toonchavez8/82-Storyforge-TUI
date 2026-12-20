@@ -30,6 +30,18 @@ pub struct HazardDefinition {
     pub half_on_save: bool,
     /// Interaction that disables this hazard.
     pub disabled_by: ContentId,
+    /// Optional magical condition imposed on a failed save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magical_condition: Option<MagicalHazardCondition>,
+}
+
+/// A non-spell magical effect produced by a battlefield hazard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MagicalHazardCondition {
+    /// Ruleset condition imposed when the hazard save fails.
+    pub condition: ContentId,
+    /// Duration in combat rounds.
+    pub rounds: u16,
 }
 
 impl HazardDefinition {
@@ -184,7 +196,11 @@ impl TacticalDefinition {
                     && valid_coordinate(hazard.end)
                     && hazard.duration_rounds > 0
                     && (1..=30).contains(&hazard.save_dc)
-                    && hazard.damage > 0
+                    && (hazard.damage > 0 || hazard.magical_condition.is_some())
+                    && hazard
+                        .magical_condition
+                        .as_ref()
+                        .is_none_or(|effect| effect.rounds > 0)
                     && interactions.contains(&hazard.disabled_by)
             })
             && self.objectives.iter().all(|objective| {

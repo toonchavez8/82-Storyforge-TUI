@@ -141,6 +141,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 let actions = if combat.pending_enemy_attack.is_some()
                     || combat.pending_enemy_spell.is_some()
                     || combat.pending_condition_resistance.is_some()
+                    || !combat.pending_hazard_resistances.is_empty()
                 {
                     Vec::new()
                 } else {
@@ -5861,6 +5862,9 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
     if let Some(pending) = &combat.pending_condition_resistance {
         return render_pending_condition_resistance(app, combat, pending, lines);
     }
+    if let Some(pending) = combat.pending_hazard_resistances.first() {
+        return render_pending_hazard_resistance(app, pending, lines);
+    }
     if let Some(pending) = &combat.pending_enemy_attack {
         return render_pending_combat_reaction(app, combat, pending, lines);
     }
@@ -6282,6 +6286,66 @@ fn render_pending_hostile_spell_reaction(
     lines.extend([
         String::new(),
         "[Up/Down] Choose  [Enter] Confirm  [Esc] Allow spell".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn render_pending_hazard_resistance(
+    app: &App,
+    pending: &storyforge_core::PendingHazardResistance,
+    mut lines: Vec<String>,
+) -> String {
+    let condition = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|definition| definition.id == pending.condition)
+        })
+        .map_or_else(
+            || pending.condition.to_string(),
+            |definition| definition.title.clone(),
+        );
+    let resource = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .resources
+                .iter()
+                .find(|definition| definition.id == pending.resource)
+        })
+        .map_or_else(
+            || pending.resource.to_string(),
+            |definition| definition.title.clone(),
+        );
+    lines.extend([
+        String::new(),
+        format!("REACTION: {} applied {condition}.", pending.hazard),
+        format!("Use {resource} to resist the condition?"),
+    ]);
+    for (index, choice) in ["Resist the condition", "Let the condition remain"]
+        .iter()
+        .enumerate()
+    {
+        lines.push(format!(
+            "{} {choice}",
+            if index == app.engine.state().selected_choice % 2 {
+                ">"
+            } else {
+                " "
+            }
+        ));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm  [Esc] Let condition remain".to_owned(),
     ]);
     lines.join("\n")
 }
@@ -8606,6 +8670,15 @@ fn combat_event_line(event: &GameEvent) -> String {
             "Hazard {hazard} activated (save {})",
             if *saved { "passed" } else { "failed" }
         ),
+        GameEvent::CombatHazardConditionApplied { hazard } => {
+            format!("{hazard} applied a condition")
+        }
+        GameEvent::CombatHazardConditionResisted { pending, .. } => {
+            format!("Resisted {} from {}", pending.condition, pending.hazard)
+        }
+        GameEvent::CombatHazardConditionDeclined { hazard } => {
+            format!("Left the condition from {hazard} in place")
+        }
         GameEvent::CombatInteractableUsed { interactable } => format!("Used {interactable}"),
         GameEvent::CombatSummonCalled { summon, .. } => format!("Called {summon}"),
         GameEvent::CombatSummonInteraction {
