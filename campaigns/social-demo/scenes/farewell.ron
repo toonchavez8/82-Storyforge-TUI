@@ -1,0 +1,6 @@
+(
+    id: "lantern.scene.farewell", title: "A Parting at the Gate",
+    body: ["Iona leaves the watch after the broken promise."],
+    choices: [(id: "hall", label: "Return to the hall.", target: Some("lantern.scene.hall"))],
+    terminal: false,
+)

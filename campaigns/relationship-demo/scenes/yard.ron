@@ -1,0 +1,7 @@
+(
+    id: "lantern.scene.yard",
+    title: "The Courtyard",
+    body: ["The watch road runs past the courtyard gate."],
+    choices: [(id: "hall", label: "Return to the hall.", target: Some("lantern.scene.hall"))],
+    terminal: false,
+)

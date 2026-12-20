@@ -1,0 +1,9 @@
+(
+    id: "lantern.scene.conversation",
+    title: "A quiet conversation",
+    body: ["Iona asks whether you will share the next watch."],
+    choices: [
+        (id: "return", label: "Return to the lantern hall.", target: Some("lantern.scene.hall")),
+    ],
+    terminal: false,
+)

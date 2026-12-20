@@ -1,0 +1,57 @@
+# The Lantern Council
+
+This public fixture demonstrates NPC memories, faction leadership, companion
+control, and testimony. It uses the shared 2014 SRD ruleset. Run it from the
+workspace root with the following command.
+
+```powershell
+cargo run -p storyforge-tui -- play --pack campaigns/social-demo
+```
+
+For a fresh run, copy the folder to a new directory under `target` and use that
+path with `--pack`. The relative ruleset path remains valid at that depth.
+
+## Relationships and factions
+
+Finish character creation. In the hall, press `O`, help Iona trim the lantern,
+and select the discussion of that memory. The keeper's request completes.
+Press `F` and use the arrow keys to inspect both factions. Supply the watch and
+support Mutual Aid leadership to open the council choice in the hall.
+
+## Companions
+
+Press `U` in the hall after discussing the lantern. Recruit Iona. Her personal
+quest starts. Use the arrow keys and Enter to select an approval action, change
+control or tactics, or move her to reserve. Keeping the watch promise completes
+the quest. Breaking it enables the departure review and farewell scene.
+
+New conversations appear in `U` without revealing their subject. Recruit Iona
+in the hall to see the hub and personal-quest offers. Complete a short rest
+with `R` in the hall for the rest offer. Enter the courtyard for the major
+scene offer. Select a new conversation to enter its scene. Started offers stay
+consumed after saving and resuming. A rest offer expires when world time moves.
+
+Hall choices also respond to Iona's attitude, the emotion of a memory, and the
+number of times the lantern help was remembered. Help again after 60 minutes
+to unlock the repeated-help choice.
+
+To try duel control, return to the hall with Iona active. Enter the courtyard
+and choose the practice circle. Press `U` during the duel. Suggested mode
+shows an action and its reason for confirmation. Direct mode offers legal
+actions. Autonomous mode acts when the next round begins. Quit and reopen the
+same pack to check the saved party and quest progress.
+
+The practice circle records each active companion's position. Choose MoveToward
+in direct control to move Iona toward the echo, then inspect her position in
+the combat panel. Movement uses her action for the round.
+
+Iona's aid costs one first-level slot. Suggested and autonomous choices skip
+aid when no slots remain. Protect Player preserves the last slot while you
+have more than half your hit points and a strike is available. A long rest
+restores active companions' slots.
+
+## Investigations
+
+Press `V` in the hall to ask Rowan or, after the lantern discussion, Iona about
+the route. The journal's Secrets tab preserves each source's confidence and
+account. Rowan's check may yield a rumor. Iona can provide a confirmed account.

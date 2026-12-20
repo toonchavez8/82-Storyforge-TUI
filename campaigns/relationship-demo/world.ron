@@ -1,0 +1,6 @@
+(
+    starting_location: Some("lantern.location.hall"),
+    locations: [(id: "lantern.location.hall", title: "Lantern Hall", description: "A sheltered hall beside the watch road.", can_rest: true)],
+    routes: [],
+    schedules: [],
+)

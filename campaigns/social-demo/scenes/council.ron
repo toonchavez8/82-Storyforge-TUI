@@ -1,0 +1,5 @@
+(
+    id: "lantern.scene.council", title: "The Mutual Aid Council",
+    body: ["The Wardens gather around a table to plan the next watch."],
+    choices: [(id: "hall", label: "Return to the hall.", target: Some("lantern.scene.hall"))], terminal: false,
+)

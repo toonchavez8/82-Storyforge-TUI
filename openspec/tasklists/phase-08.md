@@ -1,8 +1,36 @@
 # Phase 08 tasklist: NPCs, factions, and companions
 
-- [ ] Add relationship axes and memories.
-- [ ] Add faction reputation and ranks.
-- [ ] Add party capacity and companion reserve state.
+- [x] Add relationship axes and memories.
+  - Implemented the six axes, per-actor attitude profiles, authored scene
+    interactions, clamping, timed repetition, and individual discussions.
+  - The public Lantern Keeper fixture exercises one NPC before adding a
+    second. Older saves start with an empty relationship history.
+- [x] Add faction reputation and ranks.
+  - Implemented the reputation ledger, full-range rank validation, subgroup
+    leadership, public goals, allies, rivals, and faction quest conditions.
+  - The Lantern Council fixture provides two factions and a leadership gate.
+- [x] Add party capacity and companion reserve state.
+  - Implemented a two-companion limit and reserve records that retain inventory,
+    equipment, spellcasting, loyalty, and stress.
 - [ ] Add direct, suggested, and autonomous control.
-- [ ] Add companion quests and departure behavior.
-- [ ] Add relationship and faction screens.
+  - The companion screen supports legal strike and aid actions in the existing
+    duel. Suggested actions show their reason. Autonomous actions resolve at
+    round boundaries. Companions can move independently and spend authored aid
+    slots. Protect Player can conserve the last slot. Broader multi-actor
+    actions remain part of Phase 9.
+- [x] Add companion quests and departure behavior.
+  - Authored approval actions record memories and adjust loyalty and stress.
+    Explicit boundary memories and thresholds govern warnings and departure.
+  - The fixture starts a personal quest on recruitment and completes it through
+    an approval memory. Hub, safe-rest, major-scene, and personal-quest offers
+    open an authored conversation without revealing its subject.
+- [x] Add relationship and faction screens.
+  - `O`, `F`, `U`, and `V` expose relationships, factions, companions, and
+    investigations. Test the [Lantern Council](../../campaigns/social-demo/README.md)
+    route and save/resume behavior.
+- [ ] Complete the remaining dialogue conditions and companion conversation
+  opportunities described in Guide 15.
+  - Memory counts, discussion, emotion, and derived attitude gate choices.
+    Conversation offers before arc transitions require the arc system.
+  - Secret sources carry authored knowledge and confidence. Investigations retain
+    separate accounts in the journal and validate scene, actor, and skill refs.

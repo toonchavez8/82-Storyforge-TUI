@@ -1,0 +1,10 @@
+(
+    id: "lantern.scene.hall",
+    title: "The Lantern Hall",
+    body: [
+        "A keeper trims the lantern beside the watch road.",
+        "Open Relationships to offer help or discuss a remembered favor.",
+    ],
+    choices: [(id: "yard", label: "Step into the courtyard.", target: Some("lantern.scene.yard"))],
+    terminal: false,
+)

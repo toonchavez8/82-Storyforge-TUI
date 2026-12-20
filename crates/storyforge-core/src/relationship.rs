@@ -1,0 +1,1092 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{ContentId, GameState};
+
+mod gifts;
+mod milestones;
+pub use gifts::{
+    GiftImpact, GiftPreference, GiftProfile, GiftReaction, GiftRecord, GiftResolution,
+};
+pub use milestones::{RelationshipMilestone, RelationshipMilestoneKind};
+
+/// Independent dimensions of an NPC's relationship with the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum RelationshipAxis {
+    /// Confidence in the player's reliability.
+    Trust,
+    /// Regard for the player's conduct or ability.
+    Respect,
+    /// Fear of the player.
+    Fear,
+    /// Personal warmth toward the player.
+    Affection,
+    /// Sense of competition with the player.
+    Rivalry,
+    /// A felt debt or duty to the player.
+    Obligation,
+}
+
+/// An authored summary of a relationship's current attitude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum AttitudeBand {
+    /// Open hostility.
+    Hostile,
+    /// Active opposition.
+    Adversarial,
+    /// Distant or wary.
+    Cold,
+    /// Neither warm nor cold.
+    Neutral,
+    /// Friendly.
+    Warm,
+    /// Deeply loyal.
+    Devoted,
+}
+
+/// One axis's contribution to an actor's attitude score.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttitudeWeight {
+    /// Relationship dimension to read.
+    pub axis: RelationshipAxis,
+    /// Signed multiplier for this actor.
+    pub weight: i16,
+}
+
+/// Lowest score that selects an attitude band.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttitudeThreshold {
+    /// Inclusive lower bound.
+    pub minimum: i16,
+    /// Band selected from this bound until the next threshold.
+    pub band: AttitudeBand,
+}
+
+/// Per-actor weights and thresholds for deriving an attitude.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttitudeProfile {
+    /// Each relationship dimension may appear once.
+    pub weights: Vec<AttitudeWeight>,
+    /// Thresholds must cover every possible score.
+    pub thresholds: Vec<AttitudeThreshold>,
+}
+
+impl AttitudeProfile {
+    /// Calculates the score from axes in the supported range.
+    #[must_use]
+    pub fn score(&self, axes: &BTreeMap<RelationshipAxis, i8>) -> Option<i16> {
+        self.weights.iter().try_fold(0_i16, |score, entry| {
+            let value = axes.get(&entry.axis).copied().unwrap_or_default();
+            score.checked_add(i16::from(value).checked_mul(entry.weight)?)
+        })
+    }
+
+    /// Finds the band at an inclusive score boundary.
+    #[must_use]
+    pub fn band(&self, score: i16) -> Option<AttitudeBand> {
+        self.thresholds
+            .iter()
+            .filter(|entry| entry.minimum <= score)
+            .max_by_key(|entry| entry.minimum)
+            .map(|entry| entry.band)
+    }
+
+    fn validate(&self) -> bool {
+        let mut axes = BTreeSet::new();
+        let mut bound = 0_i32;
+        for entry in &self.weights {
+            if entry.weight == 0 || !axes.insert(entry.axis) {
+                return false;
+            }
+            bound += i32::from(entry.weight).abs() * 5;
+            if bound > i32::from(i16::MAX) {
+                return false;
+            }
+        }
+        let mut minima = BTreeSet::new();
+        !axes.is_empty()
+            && self
+                .thresholds
+                .iter()
+                .all(|entry| minima.insert(entry.minimum))
+            && self
+                .thresholds
+                .iter()
+                .any(|entry| i32::from(entry.minimum) <= -bound)
+    }
+}
+
+/// Immutable campaign definition of an NPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActorDefinition {
+    /// Stable actor identifier.
+    pub id: ContentId,
+    /// Display name.
+    pub name: String,
+    /// Display pronouns.
+    pub pronouns: String,
+    /// Starting values, each between -5 and 5.
+    #[serde(default)]
+    pub relationship: BTreeMap<RelationshipAxis, i8>,
+    /// Rules for the actor's derived attitude.
+    pub attitude: AttitudeProfile,
+}
+
+/// Emotional context attached to a remembered action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MemoryEmotion {
+    /// Appreciation for a favor.
+    Gratitude,
+    /// Respect for an achievement.
+    Admiration,
+    /// Worry about an event.
+    Concern,
+    /// Personal injury or disappointment.
+    Hurt,
+    /// Anger at an action.
+    Anger,
+    /// Fear of a consequence.
+    Fear,
+}
+
+/// Limits how often an authored memory may be created.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MemoryRepeat {
+    /// The actor remembers this meaning once per game.
+    Once,
+    /// Another occurrence is allowed after this many world minutes.
+    AfterMinutes(u32),
+}
+
+/// Immutable text and repetition policy for one kind of memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryDefinition {
+    /// Stable meaning of the memory.
+    pub id: ContentId,
+    /// Player-facing summary.
+    pub summary: String,
+    /// Emotional context.
+    pub emotion: MemoryEmotion,
+    /// Story arc containing this memory.
+    pub arc: ContentId,
+    /// Repetition policy.
+    pub repeat: MemoryRepeat,
+    /// Optional time until the memory stops being available for discussion.
+    #[serde(default)]
+    pub expires_after_minutes: Option<u32>,
+}
+
+/// An authored interaction available with an actor in a scene.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelationshipAction {
+    /// Stable action and reason identifier.
+    pub id: ContentId,
+    /// Actor affected by the action.
+    pub actor: ContentId,
+    /// Scene where this action is available.
+    pub scene: ContentId,
+    /// Player-facing choice.
+    pub label: String,
+    /// Dimension to change.
+    pub axis: RelationshipAxis,
+    /// Requested change, clamped at the axis boundaries.
+    pub amount: i8,
+    /// Memory created when the action succeeds.
+    pub memory: ContentId,
+}
+
+/// One occurrence of a remembered action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Memory {
+    /// Meaning shared by repeated occurrences.
+    pub id: ContentId,
+    /// Stable social event number identifying this occurrence.
+    pub source_event: u64,
+    /// Text at the time the memory was created.
+    pub summary: String,
+    /// Emotional context at creation.
+    pub emotion: MemoryEmotion,
+    /// Story arc at creation.
+    pub arc: ContentId,
+    /// Whether this occurrence has been discussed.
+    pub discussed: bool,
+    /// Absolute world minute at creation.
+    pub created_at: u64,
+    /// Absolute world minute when discussion becomes unavailable.
+    pub expires_at: Option<u64>,
+}
+
+/// Mutable relationship data for one actor.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActorState {
+    /// Current independent relationship dimensions.
+    pub relationship: BTreeMap<RelationshipAxis, i8>,
+    /// Ordered memory occurrences, including discussed and expired ones.
+    pub memories: Vec<Memory>,
+}
+
+/// Persistent social state. Actors are initialized from content on first interaction.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelationshipState {
+    /// State for actors who have been interacted with.
+    pub actors: BTreeMap<ContentId, ActorState>,
+    /// Next occurrence number, independent of other event log entries.
+    pub next_source_event: u64,
+    /// Accepted gifts by recipient, in chronological order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gifts: BTreeMap<ContentId, Vec<GiftRecord>>,
+    /// Relationship scenes already claimed in this save.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub claimed_milestones: BTreeSet<ContentId>,
+}
+
+impl RelationshipState {
+    /// Returns whether the save has any relationship history.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.actors.is_empty()
+            && self.next_source_event == 0
+            && self.gifts.is_empty()
+            && self.claimed_milestones.is_empty()
+    }
+}
+
+/// Player intent for an authored relationship interaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RelationshipCommand {
+    /// Listen to a report shared by a present actor.
+    ListenRumor {
+        /// Speaker.
+        actor: ContentId,
+        /// Report identifier.
+        rumor: ContentId,
+    },
+    /// Present authored evidence to a present actor.
+    DisproveRumor {
+        /// Actor who knows the report.
+        actor: ContentId,
+        /// Report identifier.
+        rumor: ContentId,
+        /// Evidence established by the story.
+        evidence: ContentId,
+    },
+    /// Enter an eligible, once-only relationship scene.
+    ClaimMilestone {
+        /// Authored milestone identifier.
+        milestone: ContentId,
+    },
+    /// Give one carried stackable item to an actor.
+    GiveGift {
+        /// Recipient.
+        actor: ContentId,
+        /// Item definition.
+        item: ContentId,
+    },
+    /// Resolve a campaign-authored action and create its memory atomically.
+    Interact {
+        /// Authored action identifier.
+        action: ContentId,
+    },
+    /// Mark one exact memory occurrence as discussed.
+    MarkMemoryDiscussed {
+        /// Actor who holds the memory.
+        actor: ContentId,
+        /// Meaning of the memory.
+        memory: ContentId,
+        /// Occurrence number.
+        source_event: u64,
+    },
+}
+
+/// Replayable result of a relationship command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RelationshipEvent {
+    /// A relationship milestone was claimed.
+    MilestoneReached {
+        /// Authored milestone identifier.
+        milestone: ContentId,
+        /// Actor whose attitude unlocked it.
+        actor: ContentId,
+    },
+    /// An item was transferred and its authored response applied.
+    GiftGiven(Box<GiftResolution>),
+    /// An action changed an axis and created a memory in one operation.
+    InteractionResolved {
+        /// Authored reason for the change.
+        action: ContentId,
+        /// Actor affected.
+        actor: ContentId,
+        /// Dimension changed.
+        axis: RelationshipAxis,
+        /// Requested change before clamping.
+        requested: i8,
+        /// Actual change after clamping.
+        applied: i8,
+        /// New value of the dimension.
+        current: i8,
+        /// New memory occurrence.
+        memory: Memory,
+    },
+    /// One memory occurrence was marked discussed.
+    MemoryMarkedDiscussed {
+        /// Actor who holds the memory.
+        actor: ContentId,
+        /// Meaning of the memory.
+        memory: ContentId,
+        /// Occurrence number.
+        source_event: u64,
+    },
+}
+
+/// Validated campaign relationship definitions.
+#[derive(Debug, Clone, Default)]
+pub struct RelationshipRules {
+    actors: BTreeMap<ContentId, ActorDefinition>,
+    memories: BTreeMap<ContentId, MemoryDefinition>,
+    actions: BTreeMap<ContentId, RelationshipAction>,
+    gifts: BTreeMap<ContentId, GiftProfile>,
+    milestones: BTreeMap<ContentId, RelationshipMilestone>,
+}
+
+impl RelationshipRules {
+    /// Previews a relationship command using the active inventory rules.
+    ///
+    /// # Errors
+    /// Returns the first unmet requirement for the requested interaction.
+    pub fn plan_with_inventory(
+        &self,
+        state: &GameState,
+        command: &RelationshipCommand,
+        inventory: &crate::InventoryRules,
+    ) -> Result<RelationshipEvent, String> {
+        if let RelationshipCommand::GiveGift { actor, item } = command {
+            return self
+                .plan_gift(state, actor, item, inventory)
+                .map(|gift| RelationshipEvent::GiftGiven(Box::new(gift)));
+        }
+        self.plan(state, command)
+    }
+
+    /// Builds the runtime catalog and validates local references and ranges.
+    ///
+    /// # Errors
+    /// Returns a diagnostic for duplicate IDs, invalid profiles, or missing references.
+    pub fn new(
+        actors: Vec<ActorDefinition>,
+        memories: Vec<MemoryDefinition>,
+        actions: Vec<RelationshipAction>,
+    ) -> Result<Self, String> {
+        let mut rules = Self::default();
+        for actor in actors {
+            if actor.name.trim().is_empty()
+                || actor.pronouns.trim().is_empty()
+                || actor
+                    .relationship
+                    .values()
+                    .any(|value| !(-5..=5).contains(value))
+                || !actor.attitude.validate()
+            {
+                return Err(format!("invalid actor `{}`", actor.id));
+            }
+            let id = actor.id.clone();
+            if rules.actors.insert(id.clone(), actor).is_some() {
+                return Err(format!("duplicate actor `{id}`"));
+            }
+        }
+        for memory in memories {
+            if memory.summary.trim().is_empty()
+                || matches!(memory.repeat, MemoryRepeat::AfterMinutes(0))
+                || memory.expires_after_minutes == Some(0)
+            {
+                return Err(format!("invalid memory `{}`", memory.id));
+            }
+            let id = memory.id.clone();
+            if rules.memories.insert(id.clone(), memory).is_some() {
+                return Err(format!("duplicate memory `{id}`"));
+            }
+        }
+        for action in actions {
+            if action.label.trim().is_empty()
+                || action.amount == 0
+                || !(-10..=10).contains(&action.amount)
+                || !rules.actors.contains_key(&action.actor)
+                || !rules.memories.contains_key(&action.memory)
+            {
+                return Err(format!("invalid relationship action `{}`", action.id));
+            }
+            let id = action.id.clone();
+            if rules.actions.insert(id.clone(), action).is_some() {
+                return Err(format!("duplicate relationship action `{id}`"));
+            }
+        }
+        Ok(rules)
+    }
+
+    /// Looks up an actor's immutable definition.
+    #[must_use]
+    pub fn actor(&self, id: &ContentId) -> Option<&ActorDefinition> {
+        self.actors.get(id)
+    }
+
+    /// Iterates actors in stable ID order.
+    pub fn actors(&self) -> impl Iterator<Item = &ActorDefinition> {
+        self.actors.values()
+    }
+
+    /// Iterates authored actions in stable ID order.
+    pub fn actions(&self) -> impl Iterator<Item = &RelationshipAction> {
+        self.actions.values()
+    }
+
+    /// Returns an actor's current axes, including authored starting values before interaction.
+    #[must_use]
+    pub fn relationship(
+        &self,
+        state: &GameState,
+        actor: &ContentId,
+    ) -> Option<BTreeMap<RelationshipAxis, i8>> {
+        let definition = self.actor(actor)?;
+        Some(state.relationships.actors.get(actor).map_or_else(
+            || definition.relationship.clone(),
+            |entry| entry.relationship.clone(),
+        ))
+    }
+
+    /// Derives the actor's attitude from the current relationship or starting values.
+    #[must_use]
+    pub fn attitude(&self, state: &GameState, actor: &ContentId) -> Option<AttitudeBand> {
+        let axes = self.relationship(state, actor)?;
+        let profile = &self.actor(actor)?.attitude;
+        profile.band(profile.score(&axes)?)
+    }
+
+    /// Previews a command without changing state.
+    ///
+    /// # Errors
+    /// Returns the reason the interaction or discussion is unavailable.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the two relationship commands share their clock and availability checks"
+    )]
+    pub fn plan(
+        &self,
+        state: &GameState,
+        command: &RelationshipCommand,
+    ) -> Result<RelationshipEvent, String> {
+        let now = state
+            .world
+            .as_ref()
+            .map_or(0, |world| world.clock.total_minutes);
+        match command {
+            RelationshipCommand::ListenRumor { .. } | RelationshipCommand::DisproveRumor { .. } => {
+                Err("rumor interactions require the living-world catalog".into())
+            }
+            RelationshipCommand::ClaimMilestone { milestone } => {
+                self.plan_milestone(state, milestone)
+            }
+            RelationshipCommand::GiveGift { .. } => Err("gifts require inventory rules".into()),
+            RelationshipCommand::Interact { action } => {
+                let action = self
+                    .actions
+                    .get(action)
+                    .ok_or("unknown relationship action")?;
+                if action.scene != state.active_scene
+                    || state
+                        .combat
+                        .as_ref()
+                        .is_some_and(|combat| combat.outcome.is_none())
+                {
+                    return Err("relationship action is unavailable here".into());
+                }
+                let definition = &self.memories[&action.memory];
+                let actor = state.relationships.actors.get(&action.actor);
+                if let Some(previous) = actor.and_then(|entry| {
+                    entry
+                        .memories
+                        .iter()
+                        .rev()
+                        .find(|memory| memory.id == definition.id)
+                }) {
+                    let allowed = match definition.repeat {
+                        MemoryRepeat::Once => false,
+                        MemoryRepeat::AfterMinutes(minutes) => {
+                            now >= previous.created_at.saturating_add(u64::from(minutes))
+                        }
+                    };
+                    if !allowed {
+                        return Err("this memory cannot be repeated yet".into());
+                    }
+                }
+                let axes = self
+                    .relationship(state, &action.actor)
+                    .ok_or("unknown actor")?;
+                if axes.values().any(|value| !(-5..=5).contains(value)) {
+                    return Err("invalid saved relationship".into());
+                }
+                let previous = axes.get(&action.axis).copied().unwrap_or_default();
+                let current = previous.saturating_add(action.amount).clamp(-5, 5);
+                let source_event = state.relationships.next_source_event;
+                source_event
+                    .checked_add(1)
+                    .ok_or("memory occurrence limit reached")?;
+                Ok(RelationshipEvent::InteractionResolved {
+                    action: action.id.clone(),
+                    actor: action.actor.clone(),
+                    axis: action.axis,
+                    requested: action.amount,
+                    applied: current - previous,
+                    current,
+                    memory: Memory {
+                        id: definition.id.clone(),
+                        source_event,
+                        summary: definition.summary.clone(),
+                        emotion: definition.emotion,
+                        arc: definition.arc.clone(),
+                        discussed: false,
+                        created_at: now,
+                        expires_at: definition
+                            .expires_after_minutes
+                            .map(|minutes| now.saturating_add(u64::from(minutes))),
+                    },
+                })
+            }
+            RelationshipCommand::MarkMemoryDiscussed {
+                actor,
+                memory,
+                source_event,
+            } => {
+                if !self
+                    .actions
+                    .values()
+                    .any(|action| &action.actor == actor && action.scene == state.active_scene)
+                    || state
+                        .combat
+                        .as_ref()
+                        .is_some_and(|combat| combat.outcome.is_none())
+                {
+                    return Err("the actor is unavailable here".into());
+                }
+                let occurrence = state
+                    .relationships
+                    .actors
+                    .get(actor)
+                    .and_then(|entry| {
+                        entry.memories.iter().find(|entry| {
+                            &entry.id == memory && entry.source_event == *source_event
+                        })
+                    })
+                    .ok_or("unknown memory occurrence")?;
+                if occurrence.discussed
+                    || occurrence.expires_at.is_some_and(|expires| now >= expires)
+                {
+                    return Err("memory is already discussed or expired".into());
+                }
+                Ok(RelationshipEvent::MemoryMarkedDiscussed {
+                    actor: actor.clone(),
+                    memory: memory.clone(),
+                    source_event: *source_event,
+                })
+            }
+        }
+    }
+
+    pub(crate) fn apply(&self, state: &mut GameState, event: &RelationshipEvent) {
+        match event {
+            RelationshipEvent::MilestoneReached { milestone, .. } => {
+                state
+                    .relationships
+                    .claimed_milestones
+                    .insert(milestone.clone());
+            }
+            RelationshipEvent::GiftGiven(_) => {}
+            RelationshipEvent::InteractionResolved {
+                actor,
+                axis,
+                current,
+                memory,
+                ..
+            } => {
+                let initial = self.actors[actor].relationship.clone();
+                let entry = state
+                    .relationships
+                    .actors
+                    .entry(actor.clone())
+                    .or_insert_with(|| ActorState {
+                        relationship: initial,
+                        memories: Vec::new(),
+                    });
+                entry.relationship.insert(*axis, *current);
+                entry.memories.push(memory.clone());
+                state.relationships.next_source_event += 1;
+            }
+            RelationshipEvent::MemoryMarkedDiscussed {
+                actor,
+                memory,
+                source_event,
+            } => {
+                if let Some(entry) = state.relationships.actors.get_mut(actor).and_then(|entry| {
+                    entry
+                        .memories
+                        .iter_mut()
+                        .find(|entry| &entry.id == memory && entry.source_event == *source_event)
+                }) {
+                    entry.discussed = true;
+                }
+            }
+        }
+    }
+}
+
+impl RelationshipEvent {
+    pub(crate) fn command(&self) -> RelationshipCommand {
+        match self {
+            Self::MilestoneReached { milestone, .. } => RelationshipCommand::ClaimMilestone {
+                milestone: milestone.clone(),
+            },
+            Self::GiftGiven(gift) => RelationshipCommand::GiveGift {
+                actor: gift.actor.clone(),
+                item: gift.record.item.clone(),
+            },
+            Self::InteractionResolved { action, .. } => RelationshipCommand::Interact {
+                action: action.clone(),
+            },
+            Self::MemoryMarkedDiscussed {
+                actor,
+                memory,
+                source_event,
+            } => RelationshipCommand::MarkMemoryDiscussed {
+                actor: actor.clone(),
+                memory: memory.clone(),
+                source_event: *source_event,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GameCommand, GameEngine, GameEvent, WorldState};
+
+    fn id(value: &str) -> ContentId {
+        ContentId::new(value).unwrap()
+    }
+
+    fn profile() -> AttitudeProfile {
+        AttitudeProfile {
+            weights: vec![AttitudeWeight {
+                axis: RelationshipAxis::Trust,
+                weight: 3,
+            }],
+            thresholds: vec![
+                AttitudeThreshold {
+                    minimum: -15,
+                    band: AttitudeBand::Hostile,
+                },
+                AttitudeThreshold {
+                    minimum: 0,
+                    band: AttitudeBand::Neutral,
+                },
+                AttitudeThreshold {
+                    minimum: 6,
+                    band: AttitudeBand::Warm,
+                },
+                AttitudeThreshold {
+                    minimum: 15,
+                    band: AttitudeBand::Devoted,
+                },
+            ],
+        }
+    }
+
+    fn rules() -> RelationshipRules {
+        RelationshipRules::new(
+            vec![ActorDefinition {
+                id: id("test.actor.iona"),
+                name: "Iona".into(),
+                pronouns: "she/her".into(),
+                relationship: [(RelationshipAxis::Trust, 4)].into(),
+                attitude: profile(),
+            }],
+            vec![MemoryDefinition {
+                id: id("test.memory.help"),
+                summary: "Helped with the lantern.".into(),
+                emotion: MemoryEmotion::Gratitude,
+                arc: id("test.arc.watch"),
+                repeat: MemoryRepeat::AfterMinutes(60),
+                expires_after_minutes: Some(120),
+            }],
+            vec![RelationshipAction {
+                id: id("test.action.help"),
+                actor: id("test.actor.iona"),
+                scene: id("test.scene.hall"),
+                label: "Help".into(),
+                axis: RelationshipAxis::Trust,
+                amount: 3,
+                memory: id("test.memory.help"),
+            }],
+        )
+        .unwrap()
+    }
+
+    fn state() -> GameState {
+        let mut state = GameState::new(id("test.scene.hall"));
+        state.world = Some(WorldState::new(id("test.location.hall"), true, Vec::new()));
+        state
+    }
+
+    fn interact() -> RelationshipCommand {
+        RelationshipCommand::Interact {
+            action: id("test.action.help"),
+        }
+    }
+
+    #[test]
+    fn milestones_enter_authored_scenes_and_cannot_be_claimed_twice() {
+        let milestone = RelationshipMilestone {
+            id: id("test.milestone.reward"),
+            actor: id("test.actor.iona"),
+            source_scene: id("test.scene.hall"),
+            location: Some(id("test.location.hall")),
+            band: AttitudeBand::Warm,
+            kind: RelationshipMilestoneKind::Reward,
+            scene: id("test.scene.reward"),
+            fallback_scene: Some(id("test.scene.hall")),
+            effects: vec![crate::SceneEffect::SetFlag {
+                key: "reward_open".into(),
+                value: 1,
+            }],
+        };
+        let mut unsafe_milestone = milestone.clone();
+        unsafe_milestone.kind = RelationshipMilestoneKind::Duel;
+        unsafe_milestone.fallback_scene = None;
+        assert!(rules().with_milestones(vec![unsafe_milestone]).is_err());
+        let rules = rules().with_milestones(vec![milestone.clone()]).unwrap();
+        let initial = state();
+        let command = RelationshipCommand::ClaimMilestone {
+            milestone: milestone.id.clone(),
+        };
+        let mut engine =
+            GameEngine::new(initial.clone(), 42).with_relationship_rules(rules.clone());
+        let events = engine.dispatch(GameCommand::Relationship(Box::new(command.clone())));
+        assert_eq!(engine.state().active_scene, milestone.scene);
+        assert_eq!(engine.state().flags["reward_open"], 1);
+        assert!(
+            engine
+                .state()
+                .relationships
+                .claimed_milestones
+                .contains(&milestone.id)
+        );
+        let mut replay = initial;
+        let social = crate::SocialRules {
+            relationships: rules.clone(),
+            ..Default::default()
+        };
+        crate::apply_events_with_social_rules(
+            &mut replay,
+            &events,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &crate::RulesetCatalog::default(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(replay.active_scene, engine.state().active_scene);
+        assert_eq!(replay.flags, engine.state().flags);
+        assert_eq!(replay.relationships, engine.state().relationships);
+        let mut restored: GameState = ron::from_str(&ron::to_string(&replay).unwrap()).unwrap();
+        restored.active_scene = milestone.source_scene;
+        let mut resumed = GameEngine::new(restored, 42).with_relationship_rules(rules);
+        assert!(matches!(
+            resumed
+                .dispatch(GameCommand::Relationship(Box::new(command)))
+                .first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the gift regression checks transfer, cooldown, replay, and resume together"
+    )]
+    fn gifts_transfer_atomically_and_repeat_after_cooldown() {
+        let actor = id("test.actor.iona");
+        let item = id("test.item.food");
+        let reaction = GiftReaction {
+            preference: GiftPreference::Loved,
+            required_tags: [id("test.tag.food")].into(),
+            forbidden_tags: BTreeSet::new(),
+            first_effects: vec![GiftImpact {
+                axis: RelationshipAxis::Respect,
+                amount: 2,
+            }],
+            repeat_effects: vec![GiftImpact {
+                axis: RelationshipAxis::Respect,
+                amount: 1,
+            }],
+            cooldown_minutes: 60,
+            comment: "Thank you.".into(),
+            memory: Some(id("test.memory.help")),
+        };
+        let mut default_reaction = reaction.clone();
+        default_reaction.preference = GiftPreference::Neutral;
+        default_reaction.required_tags.clear();
+        let rules = rules()
+            .with_gifts(vec![GiftProfile {
+                actor: actor.clone(),
+                scene: id("test.scene.hall"),
+                location: Some(id("test.location.hall")),
+                reactions: vec![reaction],
+                default_reaction,
+            }])
+            .unwrap();
+        let mut inventory = crate::InventoryRules::new();
+        inventory
+            .insert(
+                item.clone(),
+                crate::InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit: Some(10),
+                    quest_item: false,
+                    equipment_slot: None,
+                    equipment_requirements: vec![],
+                    requires_attunement: false,
+                    attunement_requirements: vec![],
+                    incompatible_equipment_tags: BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        inventory
+            .set_item_tags(item.clone(), [id("test.tag.food")].into())
+            .unwrap();
+        let mut initial = state();
+        initial.inventory = crate::Inventory::new(10);
+        initial
+            .inventory
+            .add_stack(item.clone(), 3, &inventory)
+            .unwrap();
+        let mut engine =
+            GameEngine::new_with_inventory_rules(initial.clone(), 42, inventory.clone())
+                .with_relationship_rules(rules.clone());
+        let command = RelationshipCommand::GiveGift {
+            actor: actor.clone(),
+            item: item.clone(),
+        };
+        let mut elsewhere = initial.clone();
+        elsewhere.world.as_mut().unwrap().current_location = id("test.location.elsewhere");
+        assert!(
+            rules
+                .plan_gift(&elsewhere, &actor, &item, engine.inventory_rules())
+                .is_err()
+        );
+        let events = engine.dispatch(GameCommand::Relationship(Box::new(command.clone())));
+        assert_eq!(engine.state().inventory.stacks()[&item], 2);
+        assert_eq!(
+            engine.state().relationships.actors[&actor].relationship[&RelationshipAxis::Respect],
+            2
+        );
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::Relationship(Box::new(command.clone())))
+                .first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().inventory, before.inventory);
+        assert_eq!(engine.state().relationships, before.relationships);
+        let mut replay = initial;
+        let social = crate::SocialRules {
+            relationships: rules.clone(),
+            ..Default::default()
+        };
+        crate::apply_events_with_social_rules(
+            &mut replay,
+            &events,
+            &inventory,
+            &crate::LootRules::default(),
+            &crate::RulesetCatalog::default(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(replay.inventory, before.inventory);
+        assert_eq!(replay.relationships, before.relationships);
+        let mut restored: GameState = ron::from_str(&ron::to_string(&before).unwrap()).unwrap();
+        restored.world.as_mut().unwrap().clock.total_minutes = 60;
+        let mut resumed = GameEngine::new_with_inventory_rules(restored, 42, inventory)
+            .with_relationship_rules(rules);
+        resumed.dispatch(GameCommand::Relationship(Box::new(command)));
+        assert_eq!(resumed.state().inventory.stacks()[&item], 1);
+        assert_eq!(
+            resumed.state().relationships.actors[&actor].relationship[&RelationshipAxis::Respect],
+            3
+        );
+    }
+
+    #[test]
+    fn attitude_boundaries_and_profiles_are_validated() {
+        let profile = profile();
+        assert!(profile.validate());
+        for (score, band) in [
+            (-15, AttitudeBand::Hostile),
+            (-1, AttitudeBand::Hostile),
+            (0, AttitudeBand::Neutral),
+            (5, AttitudeBand::Neutral),
+            (6, AttitudeBand::Warm),
+            (15, AttitudeBand::Devoted),
+        ] {
+            assert_eq!(profile.band(score), Some(band));
+        }
+        assert_eq!(
+            profile.score(&[(RelationshipAxis::Trust, 4)].into()),
+            Some(12)
+        );
+        let mut invalid = profile.clone();
+        invalid.thresholds.remove(0);
+        assert!(!invalid.validate());
+        let mut invalid = profile;
+        invalid.weights.push(AttitudeWeight {
+            axis: RelationshipAxis::Trust,
+            weight: 1,
+        });
+        assert!(!invalid.validate());
+    }
+
+    #[test]
+    fn dialogue_conditions_use_saved_memories_and_authored_attitudes() {
+        let rules = rules();
+        let mut engine = GameEngine::new(state(), 42).with_relationship_rules(rules.clone());
+        let actor = id("test.actor.iona");
+        let count = crate::SceneCondition::MemoryCountAtLeast {
+            actor: actor.clone(),
+            memory: id("test.memory.help"),
+            minimum: 2,
+        };
+        let emotion = crate::SceneCondition::MemoryEmotion {
+            actor: actor.clone(),
+            emotion: MemoryEmotion::Gratitude,
+        };
+        let devoted = crate::SceneCondition::AttitudeAtLeast {
+            actor,
+            band: AttitudeBand::Devoted,
+        };
+        let matches = |state: &GameState, condition: &crate::SceneCondition| {
+            crate::scene_condition_matches_with_relationships(state, condition, &rules)
+        };
+        assert!(!matches(engine.state(), &count));
+        assert!(!matches(engine.state(), &emotion));
+        assert!(!matches(engine.state(), &devoted));
+        engine.dispatch(GameCommand::Relationship(Box::new(interact())));
+        assert!(matches(engine.state(), &emotion));
+        assert!(matches(engine.state(), &devoted));
+        assert!(!matches(engine.state(), &count));
+        let mut resumed = engine.state().clone();
+        resumed.world.as_mut().unwrap().clock.total_minutes = 60;
+        let mut engine = GameEngine::new(resumed, 42).with_relationship_rules(rules.clone());
+        engine.dispatch(GameCommand::Relationship(Box::new(interact())));
+        let encoded = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&encoded).unwrap();
+        assert!(matches(&restored, &count));
+        assert!(matches(&restored, &emotion));
+        assert!(matches(&restored, &devoted));
+    }
+
+    #[test]
+    fn interaction_clamps_and_replay_rejects_forged_results() {
+        let rules = rules();
+        let initial = state();
+        let mut engine =
+            GameEngine::new(initial.clone(), 42).with_relationship_rules(rules.clone());
+        let events = engine.dispatch(GameCommand::Relationship(Box::new(interact())));
+        assert!(
+            matches!(events.as_slice(), [GameEvent::Relationship(event)] if matches!(event.as_ref(), RelationshipEvent::InteractionResolved { requested: 3, applied: 1, current: 5, .. }))
+        );
+        let unchanged = engine.state().relationships.clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::Relationship(Box::new(interact())))
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().relationships, unchanged);
+
+        let mut replayed = initial.clone();
+        let social_rules = crate::SocialRules {
+            relationships: rules,
+            ..crate::SocialRules::default()
+        };
+        let replay = |state: &mut GameState, events: &[GameEvent]| {
+            crate::apply_events_with_social_rules(
+                state,
+                events,
+                &crate::InventoryRules::default(),
+                &crate::LootRules::default(),
+                &crate::RulesetCatalog::default(),
+                &crate::MagicRules::default(),
+                &crate::CraftingRules::default(),
+                None,
+                &crate::QuestRules::default(),
+                &social_rules,
+            );
+        };
+        replay(&mut replayed, &events);
+        assert_eq!(replayed.relationships, unchanged);
+        let mut forged = events;
+        let GameEvent::Relationship(event) = &mut forged[0] else {
+            panic!("expected relationship event")
+        };
+        let RelationshipEvent::InteractionResolved { applied, .. } = event.as_mut() else {
+            panic!("expected interaction")
+        };
+        *applied = 3;
+        let mut rejected = initial.clone();
+        replay(&mut rejected, &forged);
+        assert_eq!(rejected, initial);
+    }
+
+    #[test]
+    fn cooldown_discussion_expiry_and_save_resume_use_world_time() {
+        let rules = rules();
+        let mut engine = GameEngine::new(state(), 42).with_relationship_rules(rules.clone());
+        engine.dispatch(GameCommand::Relationship(Box::new(interact())));
+        let encoded = ron::to_string(engine.state()).unwrap();
+        let mut resumed: GameState = ron::from_str(&encoded).unwrap();
+        assert_eq!(resumed.relationships, engine.state().relationships);
+        let discussion = RelationshipCommand::MarkMemoryDiscussed {
+            actor: id("test.actor.iona"),
+            memory: id("test.memory.help"),
+            source_event: 0,
+        };
+        resumed.world.as_mut().unwrap().clock.total_minutes = 59;
+        assert!(rules.plan(&resumed, &interact()).is_err());
+        resumed.world.as_mut().unwrap().clock.total_minutes = 60;
+        assert!(rules.plan(&resumed, &interact()).is_ok());
+        let mut engine =
+            GameEngine::new(resumed.clone(), 42).with_relationship_rules(rules.clone());
+        engine.dispatch(GameCommand::Relationship(Box::new(discussion.clone())));
+        assert!(engine.state().relationships.actors[&id("test.actor.iona")].memories[0].discussed);
+        assert!(rules.plan(engine.state(), &discussion).is_err());
+        resumed.world.as_mut().unwrap().clock.total_minutes = 120;
+        assert!(rules.plan(&resumed, &discussion).is_err());
+        resumed.active_scene = id("test.scene.away");
+        assert!(rules.plan(&resumed, &interact()).is_err());
+        assert!(rules.plan(&resumed, &discussion).is_err());
+    }
+
+    #[test]
+    fn legacy_saves_start_with_empty_relationships() {
+        let original = state();
+        let encoded = ron::to_string(&original).unwrap();
+        assert!(!encoded.contains("relationships:"));
+        let decoded: GameState = ron::from_str(&encoded).unwrap();
+        assert!(decoded.relationships.is_empty());
+    }
+}

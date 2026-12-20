@@ -1,0 +1,29 @@
+(
+    definitions: [
+        (
+            actor: "lantern.actor.keeper", recruit_scene: "lantern.scene.hall",
+            recruit_when: [HasMemory(actor: "lantern.actor.keeper", memory: "lantern.memory.trimmed", discussed: true)],
+            personal_quest: Some("lantern.quest.shared-watch"),
+            departure: Some((loyalty_at_most: -2, stress_at_least: Some(50),
+                required_memory: Some("lantern.memory.promise-broken"), scene: "lantern.scene.farewell")),
+            loyalty: 1, stress: 0, control: Suggested, tactic: ProtectPlayer,
+            movement_feet: 30,
+            tactics: [ProtectPlayer, FocusTarget, Support, AvoidLethalForce],
+            strike: Some((attack_bonus: 3, range_feet: 60, damage: (label: "Practice strike", dice: [(count: 1, sides: 4)]))),
+            aid: Some((healing: (label: "Companion aid", dice: [(count: 1, sides: 4)]), slot_level: Some(1))),
+            spellcasting: (casting_ability: None, known_spells: [], prepared_spells: [],
+                slots: {1: (current: 2, maximum: 2)}),
+        ),
+    ],
+    approvals: [
+        (action: "lantern.action.keep-promise", loyalty: 1, stress: -10),
+        (action: "lantern.action.break-promise", loyalty: -4, stress: 70),
+        (action: "lantern.action.neglect", loyalty: -3, stress: 15),
+    ],
+    conversations: [
+        (id: "lantern.conversation.hub", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: Hub(scene: "lantern.scene.hall")),
+        (id: "lantern.conversation.rest", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: SafeShortRest),
+        (id: "lantern.conversation.yard", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: AfterScene(scene: "lantern.scene.yard")),
+        (id: "lantern.conversation.quest", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: PersonalQuestUpdate(quest: "lantern.quest.shared-watch")),
+    ],
+)

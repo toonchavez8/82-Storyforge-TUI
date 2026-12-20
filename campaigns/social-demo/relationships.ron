@@ -1,0 +1,38 @@
+(
+    actors: [
+        (
+            id: "lantern.actor.keeper",
+            name: "Iona",
+            pronouns: "she/her",
+            relationship: {Trust: 2, Respect: 1},
+            attitude: (
+                weights: [(axis: Trust, weight: 3), (axis: Respect, weight: 2), (axis: Affection, weight: 2), (axis: Rivalry, weight: -1), (axis: Fear, weight: -2)],
+                thresholds: [(minimum: -50, band: Hostile), (minimum: -20, band: Adversarial), (minimum: -5, band: Cold), (minimum: 0, band: Neutral), (minimum: 12, band: Warm), (minimum: 28, band: Devoted)],
+            ),
+        ),
+        (
+            id: "lantern.actor.scout",
+            name: "Rowan",
+            pronouns: "they/them",
+            relationship: {Respect: 1, Rivalry: 2},
+            attitude: (
+                weights: [(axis: Trust, weight: 2), (axis: Respect, weight: 3), (axis: Rivalry, weight: -2)],
+                thresholds: [(minimum: -35, band: Hostile), (minimum: -10, band: Cold), (minimum: 0, band: Neutral), (minimum: 10, band: Warm), (minimum: 25, band: Devoted)],
+            ),
+        ),
+    ],
+    memories: [
+        (id: "lantern.memory.trimmed", summary: "You helped trim the watch lantern.", emotion: Gratitude, arc: "lantern.arc.first-watch", repeat: AfterMinutes(60), expires_after_minutes: Some(1440)),
+        (id: "lantern.memory.warning", summary: "You shared a warning about the road.", emotion: Admiration, arc: "lantern.arc.first-watch", repeat: Once),
+        (id: "lantern.memory.promise-kept", summary: "You kept the watch promise.", emotion: Gratitude, arc: "lantern.arc.first-watch", repeat: Once),
+        (id: "lantern.memory.promise-broken", summary: "You broke the watch promise.", emotion: Hurt, arc: "lantern.arc.first-watch", repeat: Once),
+        (id: "lantern.memory.neglected", summary: "You neglected the watch duty.", emotion: Concern, arc: "lantern.arc.first-watch", repeat: Once),
+    ],
+    actions: [
+        (id: "lantern.action.trim", actor: "lantern.actor.keeper", scene: "lantern.scene.hall", label: "Help trim the lantern", axis: Trust, amount: 2, memory: "lantern.memory.trimmed"),
+        (id: "lantern.action.warn", actor: "lantern.actor.scout", scene: "lantern.scene.hall", label: "Share the road warning", axis: Respect, amount: 2, memory: "lantern.memory.warning"),
+        (id: "lantern.action.keep-promise", actor: "lantern.actor.keeper", scene: "lantern.scene.hall", label: "Keep the watch promise", axis: Trust, amount: 2, memory: "lantern.memory.promise-kept"),
+        (id: "lantern.action.break-promise", actor: "lantern.actor.keeper", scene: "lantern.scene.hall", label: "Break the watch promise", axis: Trust, amount: -4, memory: "lantern.memory.promise-broken"),
+        (id: "lantern.action.neglect", actor: "lantern.actor.keeper", scene: "lantern.scene.hall", label: "Neglect the watch duty", axis: Respect, amount: -2, memory: "lantern.memory.neglected"),
+    ],
+)

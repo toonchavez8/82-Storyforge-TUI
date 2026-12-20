@@ -1,0 +1,19 @@
+(
+    id: "lantern.scene.yard",
+    title: "The Courtyard",
+    body: ["The watch road runs past the courtyard gate."],
+    choices: [
+        (id: "practice", label: "Enter the practice circle.", target: Some("lantern.scene.circle"), combat: Some((
+            encounter_id: "lantern.encounter.practice", enemy_name: "Practice Echo", enemy_hp: 12,
+            enemy_ac: 11, enemy_attack_bonus: 2,
+            opponent: Some((kind: Construct, distance_feet: 30, visible: true, size: Some(Medium), on_ground: Some(true))),
+            movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 5, player_basic_range_feet: 60)),
+            battlefield: Some((cover_areas: [])),
+            enemy_damage: (label: "Practice echo", dice: [(count: 1, sides: 4)]), escape_dc: 10,
+            victory_target: Some("lantern.scene.yard"), escape_target: Some("lantern.scene.yard"),
+            defeat_target: Some("lantern.scene.yard"), item_name: "Practice restorative", item_heal: 4,
+        ))),
+        (id: "hall", label: "Return to the hall.", target: Some("lantern.scene.hall")),
+    ],
+    terminal: false,
+)
