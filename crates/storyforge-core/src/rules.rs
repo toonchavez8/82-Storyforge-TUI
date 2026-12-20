@@ -2681,6 +2681,9 @@ pub struct HitDiceProfile {
     pub resource: ContentId,
     /// Ability whose modifier is added to each healing roll.
     pub ability: ContentId,
+    /// Minimum hit points restored by each die before feature bonuses.
+    #[serde(default)]
+    pub minimum_healing: u8,
 }
 
 /// Available Hit Dice for a short rest.

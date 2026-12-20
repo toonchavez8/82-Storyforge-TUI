@@ -49,7 +49,7 @@ fn context(state: &GameState, catalog: &RulesetCatalog) -> Result<Context, Strin
         .copied()
         .and_then(|value| i16::try_from(value).ok())
         .ok_or_else(|| "the Hit Dice healing ability is unavailable".to_owned())?;
-    let minimum = minimum_healing(state, catalog, modifier);
+    let minimum = minimum_healing(state, catalog, modifier).max(i32::from(profile.minimum_healing));
     let (hp, max_hp) = target_hit_points(state, catalog, CombatTarget::Player)?;
     Ok(Context {
         resource: profile.resource.clone(),
@@ -238,6 +238,7 @@ mod tests {
             hit_dice: Some(HitDiceProfile {
                 resource: resource.clone(),
                 ability: ability.clone(),
+                minimum_healing: 0,
             }),
             ..RulesetCatalog::default()
         };
@@ -374,6 +375,92 @@ mod tests {
             }
         }
         assert!(saw_floor);
+    }
+
+    #[test]
+    fn long_rest_recovers_the_configured_hit_dice_amount() {
+        for (recovery, expected) in [("long-rest-half", 1), ("long-rest", 3)] {
+            let mut engine = fixture(false, 42);
+            let resource = id("test.resource.hit-dice");
+            engine.ruleset_catalog.resources[0].recovery = Some(recovery.to_owned());
+            let character = engine.state.character.as_mut().unwrap();
+            character.classes[0].level = 3;
+            character.resources.insert(
+                resource.clone(),
+                CharacterResource {
+                    current: 0,
+                    maximum: 3,
+                },
+            );
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::Rest);
+            assert_eq!(
+                engine.state().character.as_ref().unwrap().resources[&resource].current,
+                expected
+            );
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(replayed.character, engine.state().character);
+        }
+    }
+
+    #[test]
+    fn ruleset_minimum_healing_applies_to_each_die_and_replays() {
+        for minimum in [0, 1] {
+            let mut saw_nonpositive = false;
+            for seed in 0..16 {
+                let mut engine = fixture(false, seed);
+                engine
+                    .ruleset_catalog
+                    .hit_dice
+                    .as_mut()
+                    .unwrap()
+                    .minimum_healing = minimum;
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .abilities
+                    .insert(id("core.ability.constitution"), 3);
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::ShortRestWithHitDice {
+                    count: 2,
+                    slots: BTreeMap::new(),
+                });
+                let Some(GameEvent::ShortRestHitDice {
+                    rolls, current_hp, ..
+                }) = events.first()
+                else {
+                    panic!("expected Hit Dice healing: {events:?}");
+                };
+                saw_nonpositive |= rolls.iter().any(|roll| roll.total <= 0);
+                let healing: i32 = rolls
+                    .iter()
+                    .map(|roll| i32::from(roll.total).max(i32::from(minimum)))
+                    .sum();
+                assert_eq!(*current_hp, 2 + healing);
+                let mut replayed = before;
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &events,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &MagicRules::default(),
+                );
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                assert_eq!(replayed.character, engine.state().character);
+            }
+            assert!(saw_nonpositive);
+        }
     }
 
     #[test]

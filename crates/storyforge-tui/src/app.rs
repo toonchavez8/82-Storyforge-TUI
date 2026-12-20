@@ -3765,66 +3765,74 @@ fn synchronize_lunar_cycle(
     true
 }
 
+const SRD_2014: [(&str, &str); 7] = [
+    (
+        "0.1.0",
+        "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
+    ),
+    (
+        "0.1.1",
+        "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
+    ),
+    (
+        "0.1.2",
+        "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
+    ),
+    (
+        "0.1.3",
+        "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
+    ),
+    (
+        "0.1.4",
+        "9bd71871bfd166aaeb7fff960c3ee72e4fbc3917f5ba8fb2f4b0090c9162f9d1",
+    ),
+    (
+        "0.1.5",
+        "a70b5a38f08c47fe816985a737a7d653c41cf90da3ebe3c34c1a8cd257fa831c",
+    ),
+    (
+        "0.1.6",
+        "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
+    ),
+];
+const SRD_2024: [(&str, &str); 8] = [
+    (
+        "0.1.0",
+        "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
+    ),
+    (
+        "0.1.1",
+        "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
+    ),
+    (
+        "0.1.2",
+        "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
+    ),
+    (
+        "0.1.3",
+        "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
+    ),
+    (
+        "0.1.4",
+        "1bba93f42b0e602910c05f4b2aa0313e7991afb6733848063d79afb3add82f74",
+    ),
+    (
+        "0.1.5",
+        "cd35543d9f0c48a94f7d6e60cd61236706169ea1c32d85e44856461b0b7fb85d",
+    ),
+    (
+        "0.1.6",
+        "cde05e0bc7ae1ca9e5875c0d45e77c177a9d4dfa7f74e338e3663d03300b0f6e",
+    ),
+    (
+        "0.1.7",
+        "d593a85d2afe8798084e3686c0e9cdcc9dc02914629b064525f1a33f0bea62fa",
+    ),
+];
 fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
 ) -> Option<&'static [(&'static str, &'static str)]> {
-    const SRD_2014: [(&str, &str); 6] = [
-        (
-            "0.1.0",
-            "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
-        ),
-        (
-            "0.1.1",
-            "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
-        ),
-        (
-            "0.1.2",
-            "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
-        ),
-        (
-            "0.1.3",
-            "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
-        ),
-        (
-            "0.1.4",
-            "9bd71871bfd166aaeb7fff960c3ee72e4fbc3917f5ba8fb2f4b0090c9162f9d1",
-        ),
-        (
-            "0.1.5",
-            "a70b5a38f08c47fe816985a737a7d653c41cf90da3ebe3c34c1a8cd257fa831c",
-        ),
-    ];
-    const SRD_2024: [(&str, &str); 7] = [
-        (
-            "0.1.0",
-            "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
-        ),
-        (
-            "0.1.1",
-            "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
-        ),
-        (
-            "0.1.2",
-            "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
-        ),
-        (
-            "0.1.3",
-            "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
-        ),
-        (
-            "0.1.4",
-            "1bba93f42b0e602910c05f4b2aa0313e7991afb6733848063d79afb3add82f74",
-        ),
-        (
-            "0.1.5",
-            "cd35543d9f0c48a94f7d6e60cd61236706169ea1c32d85e44856461b0b7fb85d",
-        ),
-        (
-            "0.1.6",
-            "cde05e0bc7ae1ca9e5875c0d45e77c177a9d4dfa7f74e338e3663d03300b0f6e",
-        ),
-    ];
     match (
         id,
         ruleset.manifest.version.as_str(),
@@ -3832,14 +3840,20 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "0.1.6",
-            "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
+            "0.1.7",
+            "9219f0759c9e455bb567aa3b80902e50233187e4427108c560c4a029582327d7",
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.7",
-            "d593a85d2afe8798084e3686c0e9cdcc9dc02914629b064525f1a33f0bea62fa",
+            "0.1.8",
+            "57fe2b8cfd7f1d20c266ac080537dbdd699d3f160d6f8002c1e3930afe656100",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2014-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2014[6].1 => {
+            Some(&SRD_2014[..6])
+        }
+        ("storyforge.dnd5e-2024-srd", "0.1.7", _) if ruleset.fingerprint == SRD_2024[7].1 => {
+            Some(&SRD_2024[..7])
+        }
         ("storyforge.dnd5e-2024-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2024[6].1 => {
             Some(&SRD_2024[..6])
         }
@@ -32127,6 +32141,80 @@ mod tests {
     }
 
     #[test]
+    fn srd_hit_dice_upgrade_accepts_exact_predecessors_and_starts_full() {
+        for (edition, version, expected_campaign) in [
+            (
+                "2014",
+                "0.1.6",
+                "4541b967dbf2f7025aae924d5a8d8d570841f58346e292fa4ccb624b12f8c318",
+            ),
+            (
+                "2024",
+                "0.1.7",
+                "d864f7b5882dcf653f8675b10a748120ac1d33aae3973fa61d6fb04bdace20d8",
+            ),
+        ] {
+            let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../campaigns/srd-{edition}-wizard"));
+            let app = App::load_new_pack(&pack).unwrap();
+            let campaign = app.campaign.as_ref().unwrap();
+            let predecessors = super::previous_srd_fingerprints(
+                campaign.ruleset.manifest.id.as_str(),
+                &campaign.ruleset,
+            )
+            .unwrap();
+            let (_, fingerprint) = predecessors.iter().find(|(v, _)| *v == version).unwrap();
+            assert_eq!(
+                campaign.fingerprint_with_ruleset(fingerprint),
+                expected_campaign
+            );
+            let previous = [super::PreviousSrdFingerprint {
+                ruleset_version: version,
+                ruleset_fingerprint: fingerprint,
+                campaign_fingerprint: expected_campaign.to_owned(),
+            }];
+            let compatibility = SaveCompatibility {
+                campaign_id: &campaign.manifest.id,
+                content_fingerprint: &campaign.fingerprint,
+                ruleset_id: campaign.ruleset.manifest.id.as_str(),
+                ruleset_version: &campaign.ruleset.manifest.version,
+                ruleset_fingerprint: &campaign.ruleset.fingerprint,
+                previous_srd_fingerprints: Some(&previous),
+                ruleset_catalog: Some(&campaign.ruleset.catalog),
+            };
+            let mut game = GameState::new(campaign.manifest.entry_scene.clone());
+            let mut character = CharacterAggregate::new(
+                campaign.ruleset.manifest.id.clone(),
+                (*fingerprint).to_owned(),
+            );
+            for ability in &campaign.ruleset.catalog.abilities {
+                character.abilities.insert(ability.id.clone(), 10);
+            }
+            character.classes.push(ClassLevel {
+                class_id: ContentId::new(format!("srd{edition}.class.wizard")).unwrap(),
+                level: 5,
+                hit_die: 6,
+            });
+            game.character = Some(character);
+            let mut envelope = save_envelope(game, expected_campaign);
+            envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+            envelope.ruleset_version = version.to_owned();
+            envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+            assert!(super::migrate_published_save_if_needed(
+                &mut envelope,
+                compatibility
+            ));
+            let character = envelope.payload.game.character.as_ref().unwrap();
+            let derived =
+                storyforge_core::derive_character(character, &campaign.ruleset.catalog).unwrap();
+            let resource = &campaign.ruleset.catalog.hit_dice.as_ref().unwrap().resource;
+            assert_eq!(derived.resources[resource].current, 5);
+            assert_eq!(derived.resources[resource].maximum, 5);
+            assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        }
+    }
+
+    #[test]
     fn srd_arcane_recovery_upgrade_grants_once_and_preserves_spent_uses() {
         for (edition, previous_version) in [("2014", "0.1.5"), ("2024", "0.1.6")] {
             let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -32222,7 +32310,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 7 } else { 6 }
+                if name == "dnd-5e-2024-srd" { 8 } else { 7 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

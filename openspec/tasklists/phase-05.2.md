@@ -78,3 +78,9 @@ Source credits are in each ruleset's `ATTRIBUTION.md`.
   Pack end-to-end creation and sheet fixture (36 combinations).
 - [ ] Add end-to-end creation and sheet fixtures for the 2014 and 2024 SRD
   profiles after their baseline adapters are complete.
+Both SRD Wizard profiles now expose class Hit Dice on the configured sheet.
+The 2014 profile restores half the pool on a long rest and allows zero healing
+from a die. The 2024 profile restores the full pool and heals at least one hit
+point per die. Standalone and Wizard campaign copies have matching validation
+and exact-fingerprint save upgrades. Social and relationship demos retain their
+previous 2014 ruleset revision.

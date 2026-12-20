@@ -330,3 +330,9 @@ Travel pace and its passive Perception penalty remain open.
 Phase 5.3 now offers Durable in both W&W catalogs. Phase 6 supports spending
 class Hit Dice during a short rest, with Durable applying its healing minimum
 to each die. The terminal can stage dice and spell-slot recovery together.
+## SRD Hit Dice — 2026-12-20
+
+The 2014 and 2024 Wizard profiles now provide Hit Dice on the character sheet
+and in the short-rest flow. The profiles retain their respective healing
+minimums and long-rest recovery rates. The Wizard campaign saves upgrade from
+exact prior fingerprints. Multiclass pools and sequential spending remain open.

@@ -1,6 +1,7 @@
 //! Exercises the public three-arc route through the actual line-oriented binary.
 
 use std::{
+    fmt::Write as _,
     fs,
     io::Write as _,
     path::{Path, PathBuf},
@@ -83,6 +84,92 @@ fn transcript_stdout(output: &Output) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn action_number(output: &str, label: &str) -> usize {
+    output
+        .lines()
+        .find_map(|line| {
+            let (number, value) = line.trim().split_once(". ")?;
+            value
+                .starts_with(label)
+                .then(|| number.parse::<usize>().ok())
+                .flatten()
+        })
+        .unwrap_or_else(|| panic!("{label} missing: {output}"))
+}
+
+#[test]
+fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (edition, prefix) in [
+        ("2014", vec![1, 1, 1, 1, 2, 1, 2, 3, 1, 1]),
+        ("2024", vec![1, 1, 1, 1, 1, 2, 1, 1, 2, 3, 1, 2]),
+    ] {
+        let pack = temporary.0.join(edition);
+        let settings = temporary.0.join(format!("{edition}.ron"));
+        copy_pack(&root.join(format!("campaigns/srd-{edition}-wizard")), &pack);
+        let scene = pack.join("scenes/arrival.ron");
+        let source = fs::read_to_string(&scene).unwrap();
+        assert!(source.contains("enemy_attack_bonus: 2"));
+        fs::write(
+            scene,
+            source
+                .replacen("enemy_hp: 12", "enemy_hp: 100", 1)
+                .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: 100", 1)
+                .replacen("escape_dc: 10", "escape_dc: 1", 1)
+                .replacen(
+                    "label: \"Practice echo\", dice: [(count: 1, sides: 4)]",
+                    "label: \"Practice echo\", dice: [(count: 1, sides: 1)]",
+                    1,
+                ),
+        )
+        .unwrap();
+        let mut creation = String::new();
+        for number in prefix {
+            writeln!(creation, "{number}").unwrap();
+        }
+        creation.push_str(":type Mira\n:confirm\n1\n1\n");
+        for number in 2..=6 {
+            writeln!(creation, ":keys Right\n{number}").unwrap();
+        }
+        creation.push_str("7\n1\n1\n2\n3\n1\n2\n3\n4\n5\n6\n:confirm\n:quit\n");
+        let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let enter = action_number(&story, "Enter the practice circle.");
+        let duel = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{enter}\n:quit\n"),
+        ));
+        let cast = action_number(&duel, "Cast cantrip");
+        transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{cast}\n:quit\n"),
+        ));
+        let damaged = transcript_stdout(&run_transcript(&pack, &settings, ":back\n:quit\n"));
+        assert!(
+            damaged.contains("CombatDamageApplied(target:Player"),
+            "{damaged}"
+        );
+        let escape = action_number(&damaged, "Attempt escape");
+        let escaped = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{escape}\n:quit\n"),
+        ));
+        assert!(escaped.contains("SceneEntered"), "{escaped}");
+        let rest = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            ":keys R\n1\n:keys R\n:quit\n",
+        ));
+        assert!(rest.contains("Add a d6 Hit Die"), "{rest}");
+        assert!(rest.contains("ShortRestHitDice"), "{rest}");
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+        assert!(resumed.contains("Hit Dice: 0/1"), "{resumed}");
+    }
 }
 
 #[test]

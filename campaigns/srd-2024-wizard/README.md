@@ -39,3 +39,7 @@ Ray of Frost offers a fourth cantrip for the long-rest exchange. A hit deals
 cold damage and reduces the target's speed by 10 feet for one duel round.
 
 The ruleset source and license credit are in `ruleset/ATTRIBUTION.md`.
+After taking damage in the practice circle, return to the library and press
+`R`. Add a Hit Die with Enter and press `R` to finish the short rest.
+Open `c` to check the remaining Hit Dice. A long rest restores the full pool.
+Quit and relaunch to verify resume.

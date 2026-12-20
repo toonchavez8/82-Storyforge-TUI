@@ -3736,3 +3736,16 @@ take damage, then attempt escape. At the grounds, press `R` for a short rest.
 Select a Hit Die with Enter and press `R` to finish. Check the healing and
 remaining Hit Dice, then quit and relaunch to verify resume. The script
 preserves existing destinations.
+## SRD Hit Dice — 2026-12-20
+
+- [x] Configure Hit Dice, sheet fields, and edition-specific healing and recovery
+  in the 2014 and 2024 SRD Wizard profiles.
+- [x] Check exact prior ruleset and campaign fingerprints when upgrading saves.
+  Existing characters derive their new Hit Dice pool at its maximum.
+
+Use the Wizard campaign playtest instructions in
+`campaigns/srd-2014-wizard/README.md` or
+`campaigns/srd-2024-wizard/README.md`. After taking damage in the practice
+circle and returning to the library, press `R`, add a Hit Die with Enter,
+and press `R` to finish the short rest. Check `c` for the remaining pool.
+Long rests recover half the 2014 pool or all of the 2024 pool.

@@ -1,4 +1,5 @@
 (
+    hit_dice: Some((resource: "srd2014.resource.hit-dice", ability: "core.ability.constitution", minimum_healing: 0)),
     exhaustion: Some((
         maximum_level: 6,
         death_level: 6,
@@ -192,6 +193,7 @@
         (id: "core.item.water-flask", title: "Drinking Water", kind: Consumable, description: "A flask of potable water.", tags: ["core.inventory-tag.drink"], inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
     ],
     resources: [
+        (id: "srd2014.resource.hit-dice", title: "Hit Dice", maximum: TotalLevel, recovery: Some("long-rest-half")),
         (id: "srd2014.resource.arcane-recovery", title: "Arcane Recovery", maximum: Constant(1), recovery: Some("daily")),
         (id: "core.resource.hit_points", title: "Hit Points", maximum: Derived("core.derived.max_hit_points"), recovery: Some("long-rest")),
     ],

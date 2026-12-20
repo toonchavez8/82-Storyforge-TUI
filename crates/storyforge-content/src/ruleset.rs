@@ -4949,6 +4949,39 @@ mod tests {
     }
 
     #[test]
+    fn srd_hit_dice_follow_each_editions_rest_rules() {
+        for (edition, minimum, recovery) in
+            [("2014", 0, "long-rest-half"), ("2024", 1, "long-rest")]
+        {
+            for root in [
+                ruleset_path(&format!("dnd-5e-{edition}-srd")),
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("../../campaigns/srd-{edition}-wizard/ruleset")),
+            ] {
+                let ruleset = load_ruleset(&root).expect("SRD ruleset should load");
+                let profile = ruleset.catalog.hit_dice.as_ref().unwrap();
+                assert_eq!(profile.minimum_healing, minimum);
+                assert_eq!(profile.ability.as_str(), "core.ability.constitution");
+                let resource = ruleset
+                    .catalog
+                    .resources
+                    .iter()
+                    .find(|resource| resource.id == profile.resource)
+                    .unwrap();
+                assert_eq!(resource.maximum, storyforge_core::RuleFormula::TotalLevel);
+                assert_eq!(resource.recovery.as_deref(), Some(recovery));
+                assert!(ruleset.sheet.sections.iter().any(|section| {
+                    section.fields.iter().any(|field| {
+                        field.kind == storyforge_core::SheetFieldKind::Resource
+                            && field.source == format!("resources.{}", profile.resource)
+                    })
+                }));
+                assert!(validate_ruleset(&ruleset).is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn durable_configures_hit_dice_and_constitution_in_both_packs() {
         for root in [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
