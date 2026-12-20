@@ -601,3 +601,14 @@ its creation choices, and tags a scent check. Run
 `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy`
 to verify the Advantage and saved feature. Custom scenes can use the `Smell`
 check tag with `ww.skill.perception`.
+
+## Playtest the full-moon calendar
+
+In an isolated Academy copy, open the world planner with `D`. It shows the
+first full-moon night from Day 1 at 18:00 to Day 2 at 06:00. On the map, use
+`W` and select 120 minutes nine times. Open `D` again to see the active night,
+then quit and resume. The Academy's 28-day cycle is an example chosen for the
+campaign. Lycanthropy's transformation and recovery penalties remain open.
+
+Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lunar_calendar`
+to repeat the terminal and resume check.

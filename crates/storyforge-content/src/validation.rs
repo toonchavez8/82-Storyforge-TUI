@@ -1023,6 +1023,16 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             path: None,
         });
     }
+    if let Some(cycle) = campaign.world.lunar_cycle
+        && (!cycle.is_valid() || campaign.world.starting_location.is_none())
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "world.invalid-lunar-cycle",
+            message: "a lunar cycle requires a world clock, a positive cycle, a valid full-moon day, and sunrise before sunset".to_owned(),
+            path: None,
+        });
+    }
     for route in &campaign.world.routes {
         if route.distance == 0 || route.event_slots.len() > route.distance as usize {
             diagnostics.push(Diagnostic {
@@ -2715,6 +2725,30 @@ mod tests {
             diagnostic.code == "campaign.invalid-progression"
                 && diagnostic.message.contains("test.scene.unknown")
         }));
+    }
+
+    #[test]
+    fn lunar_cycle_requires_a_valid_world_clock() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let cycle = campaign.world.lunar_cycle.unwrap();
+        assert!(cycle.is_valid());
+        campaign.world.lunar_cycle = Some(storyforge_core::LunarCycle {
+            cycle_days: 0,
+            ..cycle
+        });
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "world.invalid-lunar-cycle")
+        );
+        campaign.world.lunar_cycle = Some(cycle);
+        campaign.world.starting_location = None;
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "world.invalid-lunar-cycle")
+        );
     }
 
     #[test]

@@ -444,6 +444,9 @@ pub struct CreationOptionDefinition {
 /// Campaign-owned world map, routes, and clock hooks.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct WorldDefinition {
+    /// Optional campaign calendar for recurring full-moon nights.
+    #[serde(default)]
+    pub lunar_cycle: Option<storyforge_core::LunarCycle>,
     /// Location used when a new game is created.
     pub starting_location: Option<ContentId>,
     /// Places the player can occupy.

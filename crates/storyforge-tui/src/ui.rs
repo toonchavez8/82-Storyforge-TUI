@@ -3992,6 +3992,20 @@ fn planner_text(app: &App) -> String {
     };
     let state = app.engine.state();
     let mut lines = vec![format!("World planner — {}", world.clock.display())];
+    if let Some(cycle) = world.lunar_cycle
+        && let Some(night) = cycle.full_moon_night(world.clock)
+    {
+        let label = if cycle.is_full_moon_night(world.clock) {
+            "Full-moon night"
+        } else {
+            "Next full-moon night"
+        };
+        lines.push(format!(
+            "{label} — {} to {}",
+            night.begins.display(),
+            night.ends.display()
+        ));
+    }
     if let Ok(occurrences) = campaign.living_world.upcoming(world.clock, 7 * 1440) {
         for occurrence in occurrences {
             if let Some(activity) =

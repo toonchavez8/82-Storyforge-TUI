@@ -1,6 +1,6 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.160, embedded W&W 1.4-storyforge.172,
+Current content versions: Academy 0.1.161, embedded W&W 1.4-storyforge.173,
 standalone W&W 1.4-storyforge.163, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
@@ -362,3 +362,7 @@ conditions from non-spell magical effects remain open.
   Advantage on smell-based Perception checks to both W&W catalogs. Check the
   benefits in an opt-in terminal fixture. Keep the feat out of default creation
   until full-moon transformation and its penalties are supported.
+- [x] Add an optional campaign-authored lunar cycle and show the current or
+  next full-moon night in the world planner. Verify sunset, sunrise, overflow,
+  validation, save migration, and terminal resume. The Academy cycle is an
+  example calendar. Transformation and recovery penalties remain open.

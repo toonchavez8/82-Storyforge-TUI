@@ -384,6 +384,12 @@ until the full-moon transformation, loss of player control, and recovery
 penalties are implemented. An opt-in fixture exercises the benefits in the
 terminal. Exact Academy `.171` saves upgrade to `.172`, with schema 11 current.
 
+Full-moon timing comes from an optional campaign lunar cycle. The Academy
+example has a 28-day cycle with sunset at 18:00 and sunrise at 06:00. The world
+planner shows the current or next night. This calendar supplies timing for the
+future transformation and recovery rules. Exact Academy `.172` saves upgrade to
+`.173` with schema 11 unchanged.
+
 Martial Artist Disarm spends an action on a grapple contest against a held
 object. On a win, the player can leave the object at the target's feet or take
 its linked inventory item and end the grapple. Taking requires an authored

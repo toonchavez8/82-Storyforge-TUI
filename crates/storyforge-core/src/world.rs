@@ -97,6 +97,85 @@ impl WorldClock {
     }
 }
 
+/// Campaign-authored timing for recurring full-moon nights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LunarCycle {
+    /// Number of days in one cycle.
+    pub cycle_days: u16,
+    /// Zero-based day within the cycle whose sunset starts the full-moon night.
+    pub full_moon_day: u16,
+    /// Minute of the day at sunset.
+    pub sunset_minute: u16,
+    /// Minute of the following day at sunrise.
+    pub sunrise_minute: u16,
+}
+
+/// The half-open interval from full-moon sunset to the following sunrise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FullMoonNight {
+    /// First minute of the night, inclusive.
+    pub begins: WorldClock,
+    /// First minute after the night, exclusive.
+    pub ends: WorldClock,
+}
+
+impl LunarCycle {
+    /// Whether the cycle and daylight boundaries are usable.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.cycle_days > 0
+            && self.full_moon_day < self.cycle_days
+            && self.sunrise_minute < self.sunset_minute
+            && self.sunset_minute < 1_440
+    }
+
+    /// Returns the current or next full-moon night, if representable.
+    #[must_use]
+    pub fn full_moon_night(self, clock: WorldClock) -> Option<FullMoonNight> {
+        if !self.is_valid() {
+            return None;
+        }
+        let day = clock.total_minutes / 1_440;
+        let minute = clock.minute_of_day();
+        let cycle = u64::from(self.cycle_days);
+        let full = u64::from(self.full_moon_day);
+        let start_day = if minute < self.sunrise_minute
+            && day
+                .checked_sub(1)
+                .is_some_and(|previous| previous % cycle == full)
+        {
+            day - 1
+        } else {
+            let offset = (full + cycle - day % cycle) % cycle;
+            day.checked_add(offset)?
+        };
+        let begins = start_day
+            .checked_mul(1_440)?
+            .checked_add(u64::from(self.sunset_minute))?;
+        let ends = start_day
+            .checked_add(1)?
+            .checked_mul(1_440)?
+            .checked_add(u64::from(self.sunrise_minute))?;
+        Some(FullMoonNight {
+            begins: WorldClock {
+                total_minutes: begins,
+            },
+            ends: WorldClock {
+                total_minutes: ends,
+            },
+        })
+    }
+
+    /// Whether the given minute falls between full-moon sunset and sunrise.
+    #[must_use]
+    pub fn is_full_moon_night(self, clock: WorldClock) -> bool {
+        self.full_moon_night(clock).is_some_and(|night| {
+            night.begins.total_minutes <= clock.total_minutes
+                && clock.total_minutes < night.ends.total_minutes
+        })
+    }
+}
+
 /// Authoritative world state saved with the game aggregate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldState {
@@ -104,6 +183,9 @@ pub struct WorldState {
     pub current_location: ContentId,
     /// Authoritative in-game clock.
     pub clock: WorldClock,
+    /// Optional campaign calendar for recurring full-moon nights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lunar_cycle: Option<LunarCycle>,
     /// Active journey, if any.
     pub journey: Option<JourneyState>,
     /// Whether the current location permits rest.
@@ -134,6 +216,7 @@ impl WorldState {
         Self {
             current_location,
             clock: WorldClock { total_minutes: 0 },
+            lunar_cycle: None,
             journey: None,
             can_rest,
             schedules,
@@ -146,15 +229,91 @@ impl WorldState {
 
 #[cfg(test)]
 mod tests {
-    use super::{WorldClock, WorldState};
+    use super::{LunarCycle, WorldClock, WorldState};
     use crate::ContentId;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn full_moon_windows_include_sunset_and_exclude_sunrise() {
+        let cycle = LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1_080,
+            sunrise_minute: 360,
+        };
+        let clock = |total_minutes| WorldClock { total_minutes };
+        for (minute, active) in [
+            (0, false),
+            (1079, false),
+            (1080, true),
+            (1439, true),
+            (1440, true),
+            (1799, true),
+            (1800, false),
+            (28 * 1440 + 1080, true),
+        ] {
+            assert_eq!(
+                cycle.is_full_moon_night(clock(minute)),
+                active,
+                "minute {minute}"
+            );
+        }
+        let next = cycle.full_moon_night(clock(1800)).unwrap();
+        assert_eq!(next.begins, clock(28 * 1440 + 1080));
+        assert_eq!(next.ends, clock(29 * 1440 + 360));
+        let current = cycle.full_moon_night(clock(1440)).unwrap();
+        assert_eq!(current.begins, clock(1080));
+        assert_eq!(current.ends, clock(1800));
+    }
+
+    #[test]
+    fn invalid_or_unrepresentable_lunar_cycles_have_no_window() {
+        let cycle = LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1080,
+            sunrise_minute: 360,
+        };
+        for invalid in [
+            LunarCycle {
+                cycle_days: 0,
+                ..cycle
+            },
+            LunarCycle {
+                full_moon_day: 28,
+                ..cycle
+            },
+            LunarCycle {
+                sunset_minute: 1440,
+                ..cycle
+            },
+            LunarCycle {
+                sunrise_minute: 1080,
+                ..cycle
+            },
+        ] {
+            assert!(!invalid.is_valid());
+            assert!(
+                invalid
+                    .full_moon_night(WorldClock { total_minutes: 0 })
+                    .is_none()
+            );
+        }
+        assert!(
+            cycle
+                .full_moon_night(WorldClock {
+                    total_minutes: u64::MAX
+                })
+                .is_none()
+        );
+    }
 
     #[test]
     fn legacy_world_state_defaults_timed_conditions_to_empty() {
         let legacy = WorldState {
             current_location: ContentId::new("test.location.start").unwrap(),
             clock: WorldClock { total_minutes: 15 },
+            lunar_cycle: None,
             journey: None,
             can_rest: true,
             schedules: Vec::new(),

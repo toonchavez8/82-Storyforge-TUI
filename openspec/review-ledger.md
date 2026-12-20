@@ -1,5 +1,18 @@
 # Review ledger
 
+## Full-moon calendar
+
+Campaigns can configure the cycle length, full-moon day, sunset, and sunrise.
+The Academy uses an illustrative 28-day cycle. The planner shows the active or
+next night, and the calendar is restored with the world installation on migration.
+Full-moon transformation and recovery penalties remain open. Exact Academy
+`.172` saves upgrade to `.173` with schema 11 unchanged.
+
+All 1,225 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `3b9159c2893470bdae56bf09ac317b33182e55c6c9a0ce000dfd6c45d2a7b63a`
+and `6629d4562a47604d41bfcd132616f74301fc5c5fd04e828bb2c68601713a5efa`.
+
 ## Lycanthropy benefits
 
 W&W PDF pages 54–55 define capped Strength and Constitution increases and

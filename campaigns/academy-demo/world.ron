@@ -1,4 +1,6 @@
 (
+    // Academy's example lunar calendar starts its first full-moon night on day 1.
+    lunar_cycle: Some((cycle_days: 28, full_moon_day: 0, sunset_minute: 1080, sunrise_minute: 360)),
     starting_location: Some("academy.location.grounds"),
     locations: [
         (
