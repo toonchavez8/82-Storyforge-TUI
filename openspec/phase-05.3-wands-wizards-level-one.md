@@ -557,3 +557,14 @@ the log. Disable the trap when ready, then quit and relaunch to verify resume.
 
 Repeat in a separate copy with another feat to compare the trap save and damage.
 The script preserves existing destinations. Travel pace remains open.
+
+## Durable — 2026-12-20
+
+Both W&W catalogs offer the 2014 Durable feat. Constitution increases by 1,
+up to 20. A Hit Die used for healing restores at least twice the Constitution
+modifier, with a minimum of 2 before the hit point maximum is applied.
+The same floor applies to Magical Adrenaline's Hit Die.
+
+The W&W source lists Durable on PDF page 55. The
+[2014 feat index](https://www.dndbeyond.com/feats) identifies the corresponding
+edition. Phase 6 covers the short-rest spending workflow.

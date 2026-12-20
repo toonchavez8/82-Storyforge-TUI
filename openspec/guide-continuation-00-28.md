@@ -324,3 +324,9 @@ new content and save compatibility.
 Phase 5.3 now supports secret-door detection and trap protection in the
 W&W catalogs. The Academy gate and isolated duel exercise the effects.
 Travel pace and its passive Perception penalty remain open.
+
+## Durable and Hit Dice — 2026-12-20
+
+Phase 5.3 now offers Durable in both W&W catalogs. Phase 6 supports spending
+class Hit Dice during a short rest, with Durable applying its healing minimum
+to each die. The terminal can stage dice and spell-slot recovery together.

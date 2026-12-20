@@ -2131,6 +2131,18 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &mut diagnostics,
         );
     }
+    if let Some(profile) = &ruleset.catalog.hit_dice {
+        if !resource_ids.contains(profile.resource.as_str()) {
+            missing_reference("Hit Dice resource", &profile.resource, &mut diagnostics);
+        }
+        if !ability_ids.contains(profile.ability.as_str()) {
+            missing_reference(
+                "Hit Dice healing ability",
+                &profile.ability,
+                &mut diagnostics,
+            );
+        }
+    }
     for resource in &ruleset.catalog.resources {
         validate_formula(
             &resource.maximum,
@@ -3538,6 +3550,19 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::MinimumHitDieHealing {
+                ability_multiplier,
+                minimum,
+            } => {
+                if !allow_feature_passives || *ability_multiplier == 0 || *minimum == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-hit-die-healing",
+                        message: "a Hit Die healing floor must be an atomic feature with a positive multiplier and minimum".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantResource { resource, maximum } => {
                 if !resources.contains(resource.as_str()) {
                     missing_reference("effect resource", resource, diagnostics);
@@ -4920,6 +4945,53 @@ mod tests {
                     .expect("the skill pick should grant proficiency through typed effects");
                 assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
             }
+        }
+    }
+
+    #[test]
+    fn durable_configures_hit_dice_and_constitution_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let profile = ruleset.catalog.hit_dice.as_ref().unwrap();
+            assert_eq!(profile.resource.as_str(), "ww.resource.hit-dice");
+            assert_eq!(profile.ability.as_str(), "core.ability.constitution");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.durable")
+                .unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.durable")
+                .unwrap();
+            assert_eq!(
+                option.effects,
+                [AtomicEffect::AdjustAbility {
+                    ability: ContentId::new("core.ability.constitution").unwrap(),
+                    amount: 1,
+                    maximum: Some(20),
+                }]
+            );
+            assert_eq!(
+                feature.effects,
+                [AtomicEffect::MinimumHitDieHealing {
+                    ability_multiplier: 2,
+                    minimum: 2,
+                }]
+            );
+            ruleset.catalog.hit_dice.as_mut().unwrap().resource =
+                ContentId::new("test.missing").unwrap();
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.message.contains("test.missing"))
+            );
         }
     }
 

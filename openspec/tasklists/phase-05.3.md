@@ -501,3 +501,11 @@ language comprehension.
 Travel pace and its passive Perception penalty remain open. The W&W source
 lists Dungeon Delver on PDF page 55. The [2014 feat index](https://www.dndbeyond.com/feats)
 identifies the corresponding edition.
+
+## Durable — 2026-12-20
+
+- [x] Add the capped Constitution increase and per-die healing minimum to
+  both W&W catalogs.
+- [x] Verify short-rest healing and Magical Adrenaline use the feature floor.
+  Upgrade exact Academy `.185` saves to `.186` and standalone W&W `.175` to
+  `.176`. Save schema 11 remains current.

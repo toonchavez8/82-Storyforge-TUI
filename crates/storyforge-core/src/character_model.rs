@@ -1002,7 +1002,8 @@ fn apply_effects(
             AtomicEffect::GrantFeature(feature) => {
                 apply_feature(character, feature, catalog, active_features)?;
             }
-            AtomicEffect::SetCreatureSize(_)
+            AtomicEffect::MinimumHitDieHealing { .. }
+            | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::MoveThroughLargerCreatures
             | AtomicEffect::LunarRecovery { .. }

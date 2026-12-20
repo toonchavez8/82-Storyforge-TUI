@@ -3715,3 +3715,24 @@ checks, strict Clippy, and the Academy and Wands & Wizards validations pass.
 Object and container placement, other flames, and environmental fire spread
 remain open. The [Wandless Magic playtest](../phase-05.3-wands-wizards-level-one.md)
 covers both spells in the terminal.
+
+## Short-rest Hit Dice — 2026-12-20
+
+- [x] Allow a ruleset to identify its Hit Dice resource and healing ability.
+  Spend selected dice during a safe short rest and record each roll, resource
+  change, and hit point change for replay.
+- [x] Stage Hit Dice alongside short-rest spell-slot recovery in the terminal.
+  Apply Durable's per-die healing minimum to rest and Magical Adrenaline rolls.
+- [x] Verify rejected selections, replay, save and resume, and both W&W catalogs.
+
+The current interface selects the number of dice before rolling. Spending
+additional dice after seeing each roll and multiclass Hit Dice pools remain
+open.
+
+Run `./scripts/prepare-durable-playtest.ps1` to prepare an isolated Academy
+copy. Start it with `cargo run -p storyforge-tui -- play --pack target/durable-playtest`.
+Choose Durable as the House Feat. Enter the practice ring, cast a cantrip to
+take damage, then attempt escape. At the grounds, press `R` for a short rest.
+Select a Hit Die with Enter and press `R` to finish. Check the healing and
+remaining Hit Dice, then quit and relaunch to verify resume. The script
+preserves existing destinations.

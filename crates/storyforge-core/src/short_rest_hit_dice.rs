@@ -1,0 +1,484 @@
+use std::collections::BTreeMap;
+
+use rand_chacha::ChaCha8Rng;
+
+use super::{
+    GameEvent, GameState, RulesetCatalog, derive_current_character, roll_dice,
+    set_player_hit_points, short_rest, target_hit_points,
+};
+use crate::{
+    AtomicEffect, CharacterResource, CombatTarget, DiceGroup, DiceRollRequest, RollMode,
+    ShortRestHitDiceOptions,
+};
+
+struct Context {
+    resource: crate::ContentId,
+    dice: CharacterResource,
+    sides: u8,
+    modifier: i16,
+    minimum: i32,
+    hp: i32,
+    max_hp: i32,
+}
+
+fn context(state: &GameState, catalog: &RulesetCatalog) -> Result<Context, String> {
+    let profile = catalog
+        .hit_dice
+        .as_ref()
+        .ok_or_else(|| "this ruleset does not support spending Hit Dice".to_owned())?;
+    let character = state
+        .character
+        .as_ref()
+        .ok_or_else(|| "a ruleset-aware character is required".to_owned())?;
+    let [class] = character.classes.as_slice() else {
+        return Err("spending Hit Dice currently requires a single class".to_owned());
+    };
+    let sides = u8::try_from(class.hit_die)
+        .ok()
+        .filter(|sides| *sides >= 2)
+        .ok_or_else(|| "the character's Hit Die is invalid".to_owned())?;
+    let derived = derive_current_character(state, catalog)?
+        .ok_or_else(|| "character values are unavailable".to_owned())?;
+    let dice = *derived
+        .resources
+        .get(&profile.resource)
+        .ok_or_else(|| "the Hit Dice resource is unavailable".to_owned())?;
+    let modifier = derived
+        .ability_modifiers
+        .get(&profile.ability)
+        .copied()
+        .and_then(|value| i16::try_from(value).ok())
+        .ok_or_else(|| "the Hit Dice healing ability is unavailable".to_owned())?;
+    let minimum = minimum_healing(state, catalog, modifier);
+    let (hp, max_hp) = target_hit_points(state, catalog, CombatTarget::Player)?;
+    Ok(Context {
+        resource: profile.resource.clone(),
+        dice,
+        sides,
+        modifier,
+        minimum,
+        hp,
+        max_hp,
+    })
+}
+
+pub(super) fn minimum_healing(state: &GameState, catalog: &RulesetCatalog, modifier: i16) -> i32 {
+    let Some(character) = state.character.as_ref() else {
+        return 0;
+    };
+    catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            AtomicEffect::MinimumHitDieHealing {
+                ability_multiplier,
+                minimum,
+            } => Some(
+                (i32::from(modifier) * i32::from(*ability_multiplier)).max(i32::from(*minimum)),
+            ),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+pub(super) fn options(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+) -> Option<ShortRestHitDiceOptions> {
+    let context = context(state, catalog).ok()?;
+    let available = u8::try_from(context.dice.current).ok()?;
+    (available > 0 && context.hp < context.max_hp).then_some(ShortRestHitDiceOptions {
+        sides: context.sides,
+        available,
+    })
+}
+
+pub(super) fn resolve(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    count: u8,
+    slots: &BTreeMap<u8, u8>,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    let context = context(state, catalog)?;
+    if count == 0 || i32::from(count) > context.dice.current || context.hp >= context.max_hp {
+        return Err("the selected Hit Dice cannot be spent".to_owned());
+    }
+    let rest = if slots.is_empty() {
+        short_rest(state, catalog)
+    } else {
+        super::short_rest_slot_recovery::resolve(state, catalog, slots)?
+    };
+    if let [GameEvent::CommandRejected { reason }] = rest.as_slice() {
+        return Err(reason.clone());
+    }
+    if !rest
+        .iter()
+        .any(|event| matches!(event, GameEvent::ShortRested { .. }))
+    {
+        return Ok(rest);
+    }
+
+    let request = DiceRollRequest {
+        label: "Short Rest Hit Die".to_owned(),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: context.sides,
+        }],
+        modifier: context.modifier,
+        mode: RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    let mut rolls = Vec::with_capacity(usize::from(count));
+    let mut hp = context.hp;
+    for _ in 0..count {
+        let roll =
+            roll_dice(rng, &request).ok_or_else(|| "the Hit Die could not be rolled".to_owned())?;
+        hp = hp
+            .saturating_add(i32::from(roll.total).max(context.minimum))
+            .min(context.max_hp);
+        rolls.push(roll);
+    }
+    let mut events = vec![GameEvent::ShortRestHitDice {
+        slots: slots.clone(),
+        rolls: rolls.clone(),
+        previous_hit_dice: context.dice,
+        current_hit_dice: CharacterResource {
+            current: context.dice.current - i32::from(count),
+            maximum: context.dice.maximum,
+        },
+        previous_hp: context.hp,
+        current_hp: hp,
+    }];
+    events.extend(rolls.into_iter().map(|roll| GameEvent::DiceRolled {
+        roll: Box::new(roll),
+    }));
+    events.extend(rest);
+    Ok(events)
+}
+
+pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) {
+    let GameEvent::ShortRestHitDice {
+        rolls,
+        previous_hit_dice,
+        current_hit_dice,
+        previous_hp,
+        current_hp,
+        ..
+    } = event
+    else {
+        return;
+    };
+    let Ok(context) = context(state, catalog) else {
+        return;
+    };
+    let Ok(count) = i32::try_from(rolls.len()) else {
+        return;
+    };
+    let expected_hp = rolls.iter().fold(context.hp, |hp, roll| {
+        hp.saturating_add(i32::from(roll.total).max(context.minimum))
+            .min(context.max_hp)
+    });
+    if context.dice != *previous_hit_dice
+        || context.hp != *previous_hp
+        || count <= 0
+        || count > context.dice.current
+        || *current_hit_dice
+            != (CharacterResource {
+                current: context.dice.current - count,
+                maximum: context.dice.maximum,
+            })
+        || *current_hp != expected_hp
+        || rolls.iter().any(|roll| {
+            roll.request.label != "Short Rest Hit Die"
+                || super::validate_effect_roll(
+                    roll,
+                    &[DiceGroup {
+                        count: 1,
+                        sides: context.sides,
+                    }],
+                    context.modifier,
+                )
+                .is_err()
+        })
+    {
+        return;
+    }
+    if let Some(character) = state.character.as_mut() {
+        character
+            .resources
+            .insert(context.resource, *current_hit_dice);
+    }
+    set_player_hit_points(state, *current_hp);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        AbilityDefinition, CharacterAggregate, ClassLevel, ContentId, DerivedDefinition,
+        FeatureDefinition, GameCommand, GameEngine, HitDiceProfile, InventoryRules, LootRules,
+        MagicRules, ResourceDefinition, RuleFormula, WorldState, apply_events_with_magic_rules,
+    };
+
+    fn id(value: &str) -> ContentId {
+        ContentId::new(value).unwrap()
+    }
+
+    fn fixture(durable: bool, seed: u64) -> GameEngine {
+        let ability = id("core.ability.constitution");
+        let resource = id("test.resource.hit-dice");
+        let feature = id("test.feature.durable");
+        let mut catalog = RulesetCatalog {
+            hit_dice: Some(HitDiceProfile {
+                resource: resource.clone(),
+                ability: ability.clone(),
+            }),
+            ..RulesetCatalog::default()
+        };
+        catalog.abilities.push(AbilityDefinition {
+            id: ability.clone(),
+            title: "Constitution".to_owned(),
+            abbreviation: "CON".to_owned(),
+            minimum: 1,
+            maximum: 30,
+        });
+        catalog.derived.push(DerivedDefinition {
+            id: id("core.derived.max_hit_points"),
+            title: "Maximum Hit Points".to_owned(),
+            formula: RuleFormula::Constant(40),
+        });
+        catalog.resources.push(ResourceDefinition {
+            id: resource.clone(),
+            title: "Hit Dice".to_owned(),
+            maximum: RuleFormula::TotalLevel,
+            recovery: Some("long-rest-half".to_owned()),
+            short_rest_recovery: None,
+        });
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Durable".to_owned(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::MinimumHitDieHealing {
+                ability_multiplier: 2,
+                minimum: 2,
+            }],
+        });
+        let mut character = CharacterAggregate::new(id("test.ruleset"), "test".to_owned());
+        character.abilities.insert(ability, 18);
+        character.classes.push(ClassLevel {
+            class_id: id("test.class"),
+            level: 4,
+            hit_die: 6,
+        });
+        character.resources.insert(
+            resource,
+            CharacterResource {
+                current: 3,
+                maximum: 4,
+            },
+        );
+        if durable {
+            character.features.insert(feature);
+        }
+        let mut state = GameState::new(id("test.scene"));
+        state.character = Some(character);
+        state.player_character = Some(super::super::tests::combat_character(2, 0));
+        state.world = Some(WorldState::new(id("test.location"), true, Vec::new()));
+        GameEngine::new_with_magic_rules(
+            state,
+            seed,
+            InventoryRules::default(),
+            catalog,
+            LootRules::default(),
+            MagicRules::default(),
+        )
+    }
+
+    #[test]
+    fn durable_applies_the_floor_to_each_die_and_replays() {
+        let mut saw_floor = false;
+        for seed in 0..24 {
+            for durable in [false, true] {
+                let mut engine = fixture(durable, seed);
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::ShortRestWithHitDice {
+                    count: 2,
+                    slots: BTreeMap::new(),
+                });
+                let Some(GameEvent::ShortRestHitDice {
+                    rolls,
+                    previous_hit_dice,
+                    current_hit_dice,
+                    previous_hp,
+                    current_hp,
+                    ..
+                }) = events.first()
+                else {
+                    panic!("expected Hit Dice healing: {events:?}");
+                };
+                assert_eq!(previous_hit_dice.current, 3);
+                assert_eq!(current_hit_dice.current, 1);
+                assert_eq!(*previous_hp, 2);
+                let expected = rolls
+                    .iter()
+                    .map(|roll| {
+                        if durable && roll.total < 8 {
+                            saw_floor = true;
+                        }
+                        i32::from(roll.total).max(if durable { 8 } else { 0 })
+                    })
+                    .sum::<i32>()
+                    + 2;
+                assert_eq!(*current_hp, expected);
+                assert_eq!(
+                    engine.state().player_character.as_ref().unwrap().hp,
+                    expected
+                );
+                assert_eq!(
+                    engine.state().world.as_ref().unwrap().clock.total_minutes,
+                    60
+                );
+                let mut replayed = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &events,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &MagicRules::default(),
+                );
+                assert_eq!(replayed.character, engine.state().character);
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                assert_eq!(replayed.world, engine.state().world);
+                let mut altered = events.clone();
+                if let Some(GameEvent::ShortRestHitDice { current_hp, .. }) = altered.first_mut() {
+                    *current_hp += 1;
+                }
+                let mut rejected = before;
+                apply_events_with_magic_rules(
+                    &mut rejected,
+                    &altered,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &MagicRules::default(),
+                );
+                assert_eq!(rejected.player_character.as_ref().unwrap().hp, 2);
+            }
+        }
+        assert!(saw_floor);
+    }
+
+    #[test]
+    fn invalid_hit_dice_and_unsafe_rest_preserve_state_and_rng() {
+        let mut engine = fixture(true, 42);
+        assert_eq!(engine.short_rest_hit_dice_options().unwrap().available, 3);
+        for count in [0, 4] {
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::ShortRestWithHitDice {
+                count,
+                slots: BTreeMap::new(),
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().character, before.character);
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+        }
+        let (mut state, catalog) = (engine.state().clone(), engine.ruleset_catalog.clone());
+        state.world.as_mut().unwrap().can_rest = false;
+        let mut rng = super::super::rng_from_state(&state);
+        assert!(resolve(&state, &catalog, 1, &BTreeMap::new(), &mut rng).is_err());
+    }
+
+    #[test]
+    fn hit_dice_and_slot_recovery_share_one_rest() {
+        let mut engine = fixture(true, 42);
+        let recovery = id("test.resource.recovery");
+        engine.ruleset_catalog.resources.push(ResourceDefinition {
+            id: recovery.clone(),
+            title: "Recovery".to_owned(),
+            maximum: RuleFormula::Constant(1),
+            recovery: Some("long-rest".to_owned()),
+            short_rest_recovery: None,
+        });
+        engine
+            .ruleset_catalog
+            .magic_profiles
+            .push(crate::ClassMagicProfile {
+                class_id: id("test.class"),
+                maximum_spell_level: 1,
+                preparation: crate::SpellPreparation::KnownSpells,
+                preparation_capacity: None,
+                allow_cantrip_replacements: false,
+                allow_cantrip_exchange_on_long_rest: false,
+                short_rest_slot_recovery: Some(crate::ShortRestSlotRecoveryProfile {
+                    resource: recovery.clone(),
+                    minimum_class_level: 1,
+                    maximum_slot_level: 1,
+                    budget: crate::SlotRecoveryBudget::Fixed(1),
+                }),
+                metamagic_category: None,
+                flexible_casting: None,
+                fierce_spell: None,
+                resistant_spell: None,
+                spell_grants: Vec::new(),
+                class_progression: Vec::new(),
+                slot_progression: Vec::new(),
+            });
+        let character = engine.state.character.as_mut().unwrap();
+        character.resources.insert(
+            recovery.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 0,
+                maximum: 2,
+            },
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::ShortRestWithHitDice {
+            count: 1,
+            slots: [(1, 1)].into(),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::ShortRestHitDice { .. })
+        ));
+        let character = engine.state().character.as_ref().unwrap();
+        assert_eq!(
+            character.resources[&id("test.resource.hit-dice")].current,
+            2
+        );
+        assert_eq!(character.resources[&recovery].current, 0);
+        assert_eq!(character.spellcasting.slots[&1].current, 1);
+        assert_eq!(
+            engine.state().world.as_ref().unwrap().clock.total_minutes,
+            60
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+    }
+}

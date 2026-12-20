@@ -766,6 +766,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.183"
                 | "1.4-storyforge.184"
                 | "1.4-storyforge.185"
+                | "1.4-storyforge.186"
         )
     {
         return Ok(());
@@ -826,6 +827,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.183"
                 | "1.4-storyforge.184"
                 | "1.4-storyforge.185"
+                | "1.4-storyforge.186"
         )
     {
         return Ok(());
@@ -895,6 +897,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.183"
                 | "1.4-storyforge.184"
                 | "1.4-storyforge.185"
+                | "1.4-storyforge.186"
         )
     {
         return Ok(());
@@ -925,7 +928,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=185).contains(&number))
+                    .is_ok_and(|number| (27..=186).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1141,6 +1144,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.172", "1.4-storyforge.173")
                     | ("1.4-storyforge.173", "1.4-storyforge.174")
                     | ("1.4-storyforge.174", "1.4-storyforge.175")
+                    | ("1.4-storyforge.175", "1.4-storyforge.176")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1208,6 +1212,7 @@ fn is_compatible_wands_wizards_patch(
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
                 | "1.4-storyforge.175"
+                | "1.4-storyforge.176"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1635,7 +1640,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=185).contains(&number))
+                    .is_ok_and(|number| (154..=186).contains(&number))
         })
 }
 
@@ -1768,6 +1773,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.183"
             | "1.4-storyforge.184"
             | "1.4-storyforge.185"
+            | "1.4-storyforge.186"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1820,6 +1826,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.183"
                     | "1.4-storyforge.184"
                     | "1.4-storyforge.185"
+                    | "1.4-storyforge.186"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1854,6 +1861,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.183"
                     | "1.4-storyforge.184"
                     | "1.4-storyforge.185"
+                    | "1.4-storyforge.186"
             )))
 }
 
@@ -2140,6 +2148,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.186" {
+        if previous_version == "1.4-storyforge.185" {
+            return envelope.ruleset_fingerprint
+                == "a621e4261785195668db9eeed4423766c2fab659bce0d7aa14e67ae52b881173"
+                && envelope.content_fingerprint
+                    == "30fa812cdd7ce12917d731972d0d6535c1edbadd4976b523b895de960c47c640";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.185");
+    }
     if current_version == "1.4-storyforge.185" {
         if previous_version == "1.4-storyforge.184" {
             return envelope.ruleset_fingerprint
@@ -4193,6 +4210,7 @@ pub enum Screen {
 pub(crate) struct ShortRestDraft {
     return_to: Screen,
     pub(crate) selected: usize,
+    pub(crate) hit_dice: u8,
     pub(crate) slots: BTreeMap<u8, u8>,
 }
 
@@ -5776,13 +5794,16 @@ impl App {
     }
 
     fn begin_short_rest(&mut self) {
-        if self.engine.short_rest_slot_recovery_options().is_none() {
+        if self.engine.short_rest_slot_recovery_options().is_none()
+            && self.engine.short_rest_hit_dice_options().is_none()
+        {
             self.dispatch_world_command(GameCommand::ShortRest);
             return;
         }
         self.short_rest = Some(ShortRestDraft {
             return_to: self.screen,
             selected: 0,
+            hit_dice: 0,
             slots: BTreeMap::new(),
         });
         self.creation_message = None;
@@ -5790,20 +5811,36 @@ impl App {
     }
 
     fn update_short_rest(&mut self, action: UiAction) {
-        let Some(options) = self.engine.short_rest_slot_recovery_options() else {
+        let hit_dice = self.engine.short_rest_hit_dice_options();
+        let levels: Vec<_> = self
+            .engine
+            .short_rest_slot_recovery_options()
+            .map(|options| options.available.keys().copied().collect())
+            .unwrap_or_default();
+        let offset = usize::from(hit_dice.is_some());
+        let rows = levels.len() + offset;
+        if rows == 0 {
             return;
-        };
-        let levels: Vec<_> = options.available.keys().copied().collect();
+        }
         let Some(draft) = self.short_rest.as_mut() else {
             return;
         };
         match action {
             UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
             UiAction::MoveDown => {
-                draft.selected = (draft.selected + 1).min(levels.len().saturating_sub(1));
+                draft.selected = (draft.selected + 1).min(rows - 1);
             }
             UiAction::Confirm => {
-                if let Some(&level) = levels.get(draft.selected) {
+                if let Some(options) = hit_dice
+                    && draft.selected == 0
+                {
+                    draft.hit_dice = draft.hit_dice.saturating_add(1).min(options.available);
+                    self.creation_message = None;
+                } else if let Some(&level) = draft
+                    .selected
+                    .checked_sub(offset)
+                    .and_then(|index| levels.get(index))
+                {
                     let mut slots = draft.slots.clone();
                     let count = slots.entry(level).or_default();
                     *count = count.saturating_add(1);
@@ -5817,7 +5854,12 @@ impl App {
                 }
             }
             UiAction::RemoveSelection => {
-                if let Some(&level) = levels.get(draft.selected)
+                if hit_dice.is_some() && draft.selected == 0 {
+                    draft.hit_dice = draft.hit_dice.saturating_sub(1);
+                } else if let Some(&level) = draft
+                    .selected
+                    .checked_sub(offset)
+                    .and_then(|index| levels.get(index))
                     && let Some(count) = draft.slots.get_mut(&level)
                 {
                     *count -= 1;
@@ -5828,7 +5870,12 @@ impl App {
                 self.creation_message = None;
             }
             UiAction::ShortRest => {
-                let command = if draft.slots.is_empty() {
+                let command = if draft.hit_dice > 0 {
+                    GameCommand::ShortRestWithHitDice {
+                        count: draft.hit_dice,
+                        slots: draft.slots.clone(),
+                    }
+                } else if draft.slots.is_empty() {
                     GameCommand::ShortRest
                 } else {
                     GameCommand::ShortRestWithSlotRecovery {
@@ -10764,6 +10811,22 @@ impl App {
                     return false;
                 }
                 self.confirm_level_up_selection();
+            }
+            Screen::ShortRest => {
+                let rows = usize::from(self.engine.short_rest_hit_dice_options().is_some())
+                    + self
+                        .engine
+                        .short_rest_slot_recovery_options()
+                        .map_or(0, |options| options.available.len());
+                if index >= rows {
+                    return false;
+                }
+                if let Some(draft) = self.short_rest.as_mut() {
+                    draft.selected = index;
+                } else {
+                    return false;
+                }
+                self.update(UiAction::Confirm);
             }
             _ => return false,
         }
@@ -16957,6 +17020,64 @@ mod tests {
         assert_eq!(character.spellcasting.temporary_slots, [(1, 1)].into());
         assert!(app.flexible_casting_draft.is_none());
         fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
+    }
+
+    #[test]
+    fn durable_hit_dice_are_staged_and_saved_at_short_rest() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.take().unwrap();
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(2));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        let dice = ContentId::new("ww.resource.hit-dice").unwrap();
+        character.resources.insert(
+            dice.clone(),
+            CharacterResource {
+                current: 2,
+                maximum: 3,
+            },
+        );
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.constitution").unwrap(), 18);
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.durable").unwrap());
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        let before = app.engine.state().clone();
+
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::ShortRest);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::RemoveSelection);
+        assert_eq!(app.short_rest.as_ref().unwrap().hit_dice, 1);
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+
+        app.update(UiAction::ShortRest);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::Story);
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&dice].current,
+            1
+        );
+        assert!(app.engine.state().player_character.as_ref().unwrap().hp >= 10);
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]
@@ -27613,6 +27734,47 @@ mod tests {
             &unknown,
             "1.4-storyforge.181",
             "1.4-storyforge.182"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_185_durable_release_preserves_saves() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.175",
+            "1.4-storyforge.176"
+        ));
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "30fa812cdd7ce12917d731972d0d6535c1edbadd4976b523b895de960c47c640",
+        );
+        previous.ruleset_version = "1.4-storyforge.185".to_owned();
+        previous.ruleset_fingerprint =
+            "a621e4261785195668db9eeed4423766c2fab659bce0d7aa14e67ae52b881173".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.185",
+            "1.4-storyforge.186"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.185",
+            "1.4-storyforge.186"
         ));
         fs::write(
             super::save_path(campaign),

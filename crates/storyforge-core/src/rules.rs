@@ -528,6 +528,13 @@ impl ItemUseEffect {
 /// One safe, declarative state change granted by rules content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AtomicEffect {
+    /// Set a minimum for healing from a rolled Hit Die.
+    MinimumHitDieHealing {
+        /// Multiply the Hit Dice profile's ability modifier by this amount.
+        ability_multiplier: u8,
+        /// Absolute minimum healing per die.
+        minimum: u8,
+    },
     /// Set the character's physical size while this feature is active.
     SetCreatureSize(crate::CreatureSize),
     /// Set the movement cost of standing from prone in feet.
@@ -2667,6 +2674,24 @@ pub struct ShortRestSlotRecoveryProfile {
     pub budget: SlotRecoveryBudget,
 }
 
+/// Ruleset configuration for spending a character's class Hit Dice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HitDiceProfile {
+    /// Resource tracking the number of unspent Hit Dice.
+    pub resource: ContentId,
+    /// Ability whose modifier is added to each healing roll.
+    pub ability: ContentId,
+}
+
+/// Available Hit Dice for a short rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortRestHitDiceOptions {
+    /// Sides on the class Hit Die.
+    pub sides: u8,
+    /// Number of unspent dice.
+    pub available: u8,
+}
+
 /// Available slot choices for one short-rest recovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShortRestSlotRecoveryOptions {
@@ -2996,6 +3021,9 @@ pub struct MagicItemIdentification {
 /// All atomic character content loaded from a ruleset catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesetCatalog {
+    /// Optional rules for spending Hit Dice to heal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit_dice: Option<HitDiceProfile>,
     /// Whether ordinary spellcasting requires a wand in this ruleset.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_wand: bool,

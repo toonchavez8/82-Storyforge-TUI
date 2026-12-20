@@ -31,6 +31,9 @@ mod long_rest_cantrip;
 #[path = "short_rest_slot_recovery.rs"]
 mod short_rest_slot_recovery;
 
+#[path = "short_rest_hit_dice.rs"]
+mod short_rest_hit_dice;
+
 #[path = "companion_combat.rs"]
 mod companion_combat;
 
@@ -1204,6 +1207,12 @@ impl GameEngine {
         short_rest_slot_recovery::options(&self.state, &self.ruleset_catalog)
     }
 
+    /// Lists Hit Dice available to heal during a short rest.
+    #[must_use]
+    pub fn short_rest_hit_dice_options(&self) -> Option<crate::ShortRestHitDiceOptions> {
+        short_rest_hit_dice::options(&self.state, &self.ruleset_catalog)
+    }
+
     /// Returns the current suggested duel action for a companion.
     ///
     /// # Errors
@@ -2064,6 +2073,10 @@ fn handle_command_inner(
         GameCommand::ShortRest => short_rest(state, runtime_rules.ruleset),
         GameCommand::ShortRestWithSlotRecovery { slots } => {
             short_rest_slot_recovery::resolve(state, runtime_rules.ruleset, slots)
+                .unwrap_or_else(rejected_command)
+        }
+        GameCommand::ShortRestWithHitDice { count, slots } => {
+            short_rest_hit_dice::resolve(state, runtime_rules.ruleset, *count, slots, rng)
                 .unwrap_or_else(rejected_command)
         }
         GameCommand::UseMagicalAdrenaline => {
@@ -15990,7 +16003,13 @@ fn use_magical_adrenaline(
     };
     let current_hp = context
         .current_hp
-        .saturating_add(i32::from(roll.total.max(0)))
+        .saturating_add(
+            i32::from(roll.total).max(short_rest_hit_dice::minimum_healing(
+                state,
+                ruleset_catalog,
+                context.constitution_modifier,
+            )),
+        )
         .min(context.maximum_hp);
     let current_hit_dice = crate::CharacterResource {
         current: context.hit_dice.current.saturating_sub(1),
@@ -16046,7 +16065,13 @@ fn apply_magical_adrenaline_event(
     };
     let expected_hp = context
         .current_hp
-        .saturating_add(i32::from(roll.total.max(0)))
+        .saturating_add(
+            i32::from(roll.total).max(short_rest_hit_dice::minimum_healing(
+                state,
+                ruleset_catalog,
+                context.constitution_modifier,
+            )),
+        )
         .min(context.maximum_hp);
     if roll.request.label != "Magical Adrenaline Hit Die"
         || validate_effect_roll(
@@ -22722,6 +22747,25 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(GameEvent::ShortRestHitDice { rolls, slots, .. }) = events.get(index) {
+            let Ok(count) = u8::try_from(rolls.len()) else {
+                return;
+            };
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::ShortRestWithHitDice {
+                    count,
+                    slots: slots.clone(),
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         if let Some(GameEvent::ShortRestSlotRecovery { slots, .. }) = events.get(index) {
             let Some(applied_count) = replay_command_batch(
                 state,
@@ -24242,6 +24286,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 if let Some(character) = state.character.as_mut() {
                     character.resources.extend(resources.clone());
                 }
+            }
+            GameEvent::ShortRestHitDice { .. } => {
+                short_rest_hit_dice::apply(state, ruleset_catalog, event);
             }
             GameEvent::ShortRestSlotRecovery { slots, .. } => {
                 short_rest_slot_recovery::apply(state, ruleset_catalog, slots, event);
@@ -28087,6 +28134,60 @@ mod tests {
             LootRules::default(),
             magic_rules,
         ))
+    }
+
+    #[test]
+    fn durable_minimum_applies_to_magical_adrenaline() {
+        let mut saw_floor = false;
+        for seed in 0..64 {
+            let mut engine = magical_adrenaline_engine(seed).unwrap();
+            let feature = crate::ContentId::new("test.feature.durable").unwrap();
+            engine
+                .ruleset_catalog
+                .features
+                .push(crate::FeatureDefinition {
+                    id: feature.clone(),
+                    title: "Durable".to_owned(),
+                    description: String::new(),
+                    prerequisites: Vec::new(),
+                    effects: vec![crate::AtomicEffect::MinimumHitDieHealing {
+                        ability_multiplier: 2,
+                        minimum: 2,
+                    }],
+                });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::UseMagicalAdrenaline);
+            let [
+                GameEvent::DiceRolled { roll },
+                GameEvent::MagicalAdrenalineUsed { current_hp, .. },
+            ] = events.as_slice()
+            else {
+                panic!("expected Magical Adrenaline: {events:?}");
+            };
+            assert_eq!(*current_hp, 5 + i32::from(roll.total).max(4));
+            if roll.total < 4 {
+                saw_floor = true;
+                let mut replayed = before;
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &events,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                break;
+            }
+        }
+        assert!(saw_floor);
     }
 
     #[test]

@@ -261,6 +261,27 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             }
         }
         Screen::LevelUp => transcript_level_up(app),
+        Screen::ShortRest => {
+            let mut actions = Vec::new();
+            if let Some(dice) = app.engine.short_rest_hit_dice_options() {
+                actions.push(format!("Add a d{} Hit Die", dice.sides));
+            }
+            if let Some(slots) = app.engine.short_rest_slot_recovery_options() {
+                actions.extend(
+                    slots
+                        .available
+                        .keys()
+                        .map(|level| format!("Add a level {level} slot")),
+                );
+            }
+            View {
+                key: format!("short-rest:{:?}", app.short_rest),
+                heading: "Short Rest".into(),
+                body: "Select a Hit Die or slot to add one. Press R to finish or Esc to cancel."
+                    .into(),
+                actions,
+            }
+        }
         _ => {
             let body = match app.screen {
                 Screen::Map => render_world_map(app),
@@ -773,7 +794,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         ));
     } else if app.screen == Screen::ShortRest {
         spans.push(Span::raw(
-            "↑/↓ select   Enter add slot   Backspace remove   R rest   Esc cancel",
+            "↑/↓ select   Enter add one   Backspace remove   R rest   Esc cancel",
         ));
     } else if app.screen == Screen::Puzzles {
         spans.push(Span::raw(
@@ -2104,30 +2125,38 @@ fn render_spellbook_screen(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
-    let (Some(draft), Some(options)) = (
-        &app.short_rest,
-        app.engine.short_rest_slot_recovery_options(),
-    ) else {
+    let Some(draft) = &app.short_rest else {
         return;
     };
+    let hit_dice = app.engine.short_rest_hit_dice_options();
+    let slots = app.engine.short_rest_slot_recovery_options();
     let [list_area, details_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
-    let list = options
-        .available
-        .iter()
-        .enumerate()
-        .map(|(index, (&level, &available))| {
-            let cursor = if index == draft.selected { '>' } else { ' ' };
+    let mut lines = Vec::new();
+    let cursor = |index| if index == draft.selected { '>' } else { ' ' };
+    if let Some(dice) = hit_dice {
+        lines.push(format!(
+            "{} d{} Hit Dice  {}/{} selected",
+            cursor(0),
+            dice.sides,
+            draft.hit_dice,
+            dice.available
+        ));
+    }
+    if let Some(options) = &slots {
+        for (&level, &available) in &options.available {
             let selected = draft.slots.get(&level).copied().unwrap_or_default();
-            format!("{cursor} Level {level}  {selected}/{available} selected")
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+            lines.push(format!(
+                "{} Level {level}  {selected}/{available} selected",
+                cursor(lines.len())
+            ));
+        }
+    }
     render_pane_with_selected_line(
         frame,
         list_area,
-        "Expended Slots",
-        list,
+        "Rest Choices",
+        lines.join("\n"),
         PaneRenderOptions {
             theme: app.theme,
             focused: true,
@@ -2136,12 +2165,14 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
         },
     );
     let mut details = vec![
-        format!("Recovery budget {}", options.budget),
-        "Enter  Add one slot".to_owned(),
-        "Backspace  Remove one slot".to_owned(),
+        "Enter  Add one".to_owned(),
+        "Backspace  Remove one".to_owned(),
         "R  Finish short rest".to_owned(),
         "Esc  Cancel".to_owned(),
     ];
+    if let Some(options) = slots {
+        details.insert(0, format!("Recovery budget {}", options.budget));
+    }
     if let Some(message) = &app.creation_message {
         details.push(message.clone());
     }
@@ -3720,7 +3751,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         ),
         Screen::Journal => journal_text(app),
         Screen::LongRest => "Prepare spells, or use x to exchange a cantrip when available.".to_owned(),
-        Screen::ShortRest => "Choose expended spell slots to recover during the rest.".to_owned(),
+        Screen::ShortRest => "Choose Hit Dice or expended spell slots for this rest.".to_owned(),
         Screen::Map => render_world_map(app),
         Screen::School => render_school_details(app),
         Screen::Planner => planner_text(app),

@@ -255,6 +255,14 @@ pub enum GameCommand {
         slots: std::collections::BTreeMap<u8, u8>,
     },
 
+    /// Complete a short rest, spending Hit Dice and optionally recovering spell slots.
+    ShortRestWithHitDice {
+        /// Number of Hit Dice to spend.
+        count: u8,
+        /// Optional slot recovery from a separate short-rest feature.
+        slots: std::collections::BTreeMap<u8, u8>,
+    },
+
     /// Uses Magical Adrenaline as a bonus action during a duel.
     UseMagicalAdrenaline,
 
@@ -484,7 +492,8 @@ impl GameCommand {
             | Self::RestWithPreparation { .. }
             | Self::RestWithCantripExchange { .. }
             | Self::ShortRest
-            | Self::ShortRestWithSlotRecovery { .. } => "rest",
+            | Self::ShortRestWithSlotRecovery { .. }
+            | Self::ShortRestWithHitDice { .. } => "rest",
             Self::UseMagicalAdrenaline => "magical-adrenaline",
             Self::Item(_) => "item",
             Self::Magic(_)

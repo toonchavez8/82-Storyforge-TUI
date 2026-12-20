@@ -86,6 +86,79 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_durable_spends_hit_dice_in_terminal_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let route = pack.join("scenes/route-found.ron");
+    let source = fs::read_to_string(&route).unwrap();
+    fs::write(
+        route,
+        source
+            .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: 100", 1)
+            .replacen("escape_dc: 13", "escape_dc: 1", 1),
+    )
+    .unwrap();
+    let number = |output: &str, label: &str| {
+        output
+            .lines()
+            .find_map(|line| {
+                let (number, value) = line.trim().split_once(". ")?;
+                value
+                    .starts_with(label)
+                    .then(|| number.parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{label} missing: {output}"))
+    };
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}21\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let arrival = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    let stair = number(&arrival, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let ring = number(&route, "Step into the practice ring.");
+    let duel = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{ring}\n:quit\n"),
+    ));
+    let cast = number(&duel, "Cast cantrip");
+    let damaged = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{cast}\n:quit\n"),
+    ));
+    assert!(
+        damaged.contains("CombatDamageApplied(target:Player"),
+        "{damaged}"
+    );
+    let escape = number(&damaged, "Attempt escape");
+    let escaped = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{escape}\n:quit\n"),
+    ));
+    assert!(escaped.contains("A Narrow Escape"), "{escaped}");
+    let rest = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys R\n1\n:keys R\n:quit\n",
+    ));
+    assert!(rest.contains("Add a d10 Hit Die"), "{rest}");
+    assert!(rest.contains("ShortRestHitDice"), "{rest}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Durable"), "{resumed}");
+}
+
+#[test]
 fn academy_dungeon_delver_finds_doors_and_resists_traps() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

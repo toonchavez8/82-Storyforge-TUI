@@ -1056,6 +1056,21 @@ pub enum GameEvent {
         #[serde(default)]
         resources: BTreeMap<ContentId, crate::CharacterResource>,
     },
+    /// A short rest spent Hit Dice to heal.
+    ShortRestHitDice {
+        /// Requested spell-slot recovery during the same rest.
+        slots: BTreeMap<u8, u8>,
+        /// Individual Hit Die healing rolls.
+        rolls: Vec<crate::DiceRoll>,
+        /// Hit Dice before the rest.
+        previous_hit_dice: crate::CharacterResource,
+        /// Hit Dice after the rest.
+        current_hit_dice: crate::CharacterResource,
+        /// Hit points before the rest.
+        previous_hp: i32,
+        /// Hit points after the rest.
+        current_hp: i32,
+    },
     /// Begins a replay-checked short rest and records the slot recovery.
     ShortRestSlotRecovery {
         /// Number of slots recovered at each level.
