@@ -31,7 +31,7 @@
 - [x] Add timed opposing objectives and temporary helpers.
 - [x] Connect the Shattered Observatory to the terminal.
 - [x] Add deterministic combat simulation reports through the real handler.
-- [ ] Verify winning, losing, surrender, stealth, and objective routes.
+- [x] Verify winning, losing, surrender, stealth, and objective routes.
 - [ ] Review remaining boss effects and expanded AI actions against the guide.
 
 ## Verification — 2026-12-19
@@ -40,8 +40,9 @@ The workspace suite covers calendar skips and resume, rumor evidence and
 disproof, regional control and replay, and companion return after time skips.
 `transcript_playthrough` exercises the living-world, regional, companion,
 and observatory fixtures through the terminal command handler. Observatory
-victory, ritual defeat, stealth, and helper resume pass. The surrender route
-and remaining boss and AI requirements still need review.
+victory, ritual defeat, stealth, helper resume, and surrender terms followed
+by acceptance or refusal after resume pass. Remaining boss and AI requirements
+still need review.
 
 All 1,165 workspace tests, formatting, locked checks, strict Clippy, strict
 validation of the ten campaign fixtures and three rulesets, and the Academy

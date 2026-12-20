@@ -262,3 +262,47 @@ fn observatory_stealth_and_helper_survive_resume() {
     assert!(resumed.contains("Duel, round 3"), "{resumed}");
     assert!(!resumed.contains("Event: CombatSummonCalled"));
 }
+
+#[test]
+fn observatory_surrender_terms_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (name, response, expected) in [
+        ("accept", "1", "CombatSurrenderResolved(response:Accept)"),
+        ("refuse", "2", "CombatSurrenderResolved(response:Refuse)"),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+        let initial = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{creation}\n1\n1\n1\n3\n:quit\n"),
+        ));
+        assert!(initial.contains("CombatSurrenderOffered"), "{initial}");
+        assert!(
+            initial.contains("CombatSurrenderTermsRequested"),
+            "{initial}"
+        );
+        let resumed = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{response}\n:quit\n"),
+        ));
+        assert!(resumed.contains(expected), "{resumed}");
+        assert!(!resumed.contains("Event: CombatSurrenderOffered"));
+        if name == "accept" {
+            assert!(resumed.contains(
+                "CombatObjectiveCompleted(objective:\"observatory.objective.surrender\")"
+            ));
+            assert!(resumed.contains("CombatEnded(outcome:Victory"));
+        } else {
+            assert!(!resumed.contains("CombatEnded("));
+        }
+    }
+}

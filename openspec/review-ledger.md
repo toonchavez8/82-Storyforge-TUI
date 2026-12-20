@@ -16,11 +16,12 @@ The workspace suite covers calendar skips and resume, evidence-based rumor
 disproof, regional control and replay, and companion return after time skips.
 Terminal transcripts verify the living-world, regional, companion, and
 observatory fixtures, including observatory victory, ritual defeat, stealth,
-and helper resume. All 1,165 tests, formatting, locked checks, strict Clippy,
+and helper resume. A focused transcript also verifies surrender terms,
+acceptance, and refusal after resuming. All 1,165 baseline tests, formatting, locked checks, strict Clippy,
 strict fixture and ruleset validation, and the Academy doctor pass. The
 objective-first simulation won 1,000 of 1,000 runs in two rounds each. Its
-results apply to that policy. The surrender route and remaining boss and AI
-requirements remain open in [the tasklist](tasklists/guide-24-28.md).
+results apply to that policy. Remaining boss and AI requirements remain open
+in [the tasklist](tasklists/guide-24-28.md).
 
 ## 2024 Wizard Arcane Recovery — 2026-12-19
 
