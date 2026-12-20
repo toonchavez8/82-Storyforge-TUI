@@ -359,3 +359,13 @@ bonus-action grapple before the opponent acts. The player may take the
 grapple or end the turn. The choice persists through save and resume.
 Exact Academy `.167` saves upgrade to `.168`, and standalone W&W `.158`
 upgrades to `.159`. Pin, Takedown, and Disarm remain open.
+
+Pin spends an action on another grapple contest against a creature held by
+the character. Success restrains both participants until the grapple ends.
+The player can release the hold without spending an action. An opponent's
+successful escape also ends the linked restraint. Core validates the contest
+and condition snapshots during replay.
+
+Exact Academy `.168` saves upgrade to `.169`, and standalone W&W `.159`
+upgrades to `.160`. Save schema 11 remains current. Takedown and Disarm
+remain open.

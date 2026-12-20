@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.156, embedded W&W 1.4-storyforge.168,
-standalone W&W 1.4-storyforge.159, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.157, embedded W&W 1.4-storyforge.169,
+standalone W&W 1.4-storyforge.160, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -17,6 +17,9 @@ the unchecked feat, class/school, and spell-data work below remains open.
   Verify cancellation with Disadvantage, replay, and terminal resume.
 - [x] Offer a bonus-action grapple after an unarmed hit. Persist the choice
   until the player accepts or ends the turn. Pin, Takedown, and Disarm remain open.
+- [x] Add Pin as an action while holding a target. A successful grapple contest
+  restrains both participants until the grapple ends. Verify release, escape,
+  failed contests, replay, save compatibility, and the terminal route.
 
 ## Remarkable Aim
 

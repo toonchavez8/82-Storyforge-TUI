@@ -575,4 +575,10 @@ terminal check runs with
 After a successful Unarmed strike, choose Grapple (bonus action) to attempt
 the contest before the enemy acts. Choose End turn to decline. You can quit
 at this prompt and resume with the same choice. The terminal test above
-covers accepting the offer after resuming. Pin, Takedown, and Disarm remain open.
+covers accepting the offer after resuming.
+
+While holding the opponent, choose Martial Artist: Pin. A successful contest
+restrains both participants. Resume and choose Release grapple to end the
+hold and its restraint. An opponent who wins an escape contest also ends
+the hold. The terminal test above covers Pin and release. Takedown and Disarm
+remain open.

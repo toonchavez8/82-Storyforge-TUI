@@ -445,6 +445,11 @@ pub enum GameEvent {
         /// Whether the bonus action was spent on the grapple.
         used: bool,
     },
+    /// The player released the named grapple without spending an action.
+    CombatGrappleReleased {
+        /// Grappled condition removed from the opponent.
+        condition: ContentId,
+    },
     /// The condition's d20 determined whether an action spell was delayed.
     CombatSpellCastingChecked {
         /// Spell being cast.

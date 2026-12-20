@@ -642,6 +642,20 @@ impl GameEngine {
             && grapple_action_available(&self.state, &self.ruleset_catalog)
     }
 
+    /// Whether the player can attempt the ruleset's Pin maneuver.
+    #[must_use]
+    pub fn duel_martial_pin_available(&self) -> bool {
+        martial_pin_available(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Whether the player is holding a creature they can release.
+    #[must_use]
+    pub fn duel_release_grapple_available(&self) -> bool {
+        self.state.combat.as_ref().is_some_and(|combat| {
+            combat.outcome.is_none() && owned_grapple(combat, &self.ruleset_catalog).is_some()
+        })
+    }
+
     /// Whether one opponent-held object can be selected for a disarm attempt.
     #[must_use]
     pub fn duel_disarm_available(&self, object_index: u16) -> bool {
@@ -5698,6 +5712,95 @@ fn martial_grapple_available(state: &GameState, ruleset: &RulesetCatalog) -> boo
                     crate::AtomicEffect::GrantBonusGrappleAfterUnarmedHit
                 )
             })
+}
+
+fn owned_grapple<'a>(
+    combat: &'a CombatState,
+    ruleset: &RulesetCatalog,
+) -> Option<&'a CombatCondition> {
+    combat.conditions.iter().find(|active| {
+        active.target == CombatTarget::Enemy
+            && active.rounds_remaining > 0
+            && active.source_spell.is_none()
+            && condition_has_tag(
+                ruleset,
+                &active.condition,
+                crate::ConditionTag::GrappleContest,
+            )
+    })
+}
+
+fn grapple_pin_definition(ruleset: &RulesetCatalog) -> Option<&crate::ConditionDefinition> {
+    ruleset.conditions.iter().find(|definition| {
+        definition.tags.contains(&crate::ConditionTag::GrapplePin)
+            && definition
+                .tags
+                .contains(&crate::ConditionTag::UntilDispelled)
+            && definition.movement_restriction == Some(crate::MovementRestriction::Stopped)
+            && definition.attack_rolls_against == Some(crate::RollMode::Advantage)
+            && definition.attack_rolls_by == Some(crate::RollMode::Disadvantage)
+    })
+}
+
+fn martial_pin_available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    state.combat.as_ref().is_some_and(|combat| {
+        combat.outcome.is_none()
+            && combat.enemy_hp > 0
+            && combat.pending_enemy_attack.is_none()
+            && combat.pending_enemy_spell.is_none()
+            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            && owned_grapple(combat, ruleset).is_some()
+            && !combat.conditions.iter().any(|active| {
+                active.rounds_remaining > 0
+                    && condition_has_tag(
+                        ruleset,
+                        &active.condition,
+                        crate::ConditionTag::GrapplePin,
+                    )
+            })
+            && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+    }) && state
+        .player_character
+        .as_ref()
+        .is_some_and(|player| player.hp > 0)
+        && grapple_pin_definition(ruleset).is_some()
+        && state.combat.as_ref().is_some_and(|combat| {
+            opponent_strength_or_dexterity_check(&combat.setup, ruleset).is_some()
+        })
+        && active_character_features(state, ruleset)
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| matches!(effect, crate::AtomicEffect::GrantGrapplePin))
+}
+
+fn grapple_pin_snapshot(
+    previous: &[CombatCondition],
+    definition: &crate::ConditionDefinition,
+) -> Vec<CombatCondition> {
+    let mut current = previous.to_vec();
+    for target in [CombatTarget::Player, CombatTarget::Enemy] {
+        current.push(CombatCondition {
+            target,
+            condition: definition.id.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: u16::MAX,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::default(),
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+    }
+    current
+}
+
+fn clear_orphaned_grapple_pins(combat: &mut CombatState, ruleset: &RulesetCatalog) {
+    if owned_grapple(combat, ruleset).is_none() {
+        combat.conditions.retain(|active| {
+            !condition_has_tag(ruleset, &active.condition, crate::ConditionTag::GrapplePin)
+        });
+    }
 }
 
 fn disarm_action_available(state: &GameState, ruleset: &RulesetCatalog, object_index: u16) -> bool {
@@ -15968,6 +16071,17 @@ fn resolve_combat_action(
             Err(reason) => rejected_command(reason),
         };
     }
+    if action == CombatAction::ReleaseGrapple {
+        let Some(grapple) = owned_grapple(combat, ruleset_catalog) else {
+            return rejected_command("there is no grapple to release".to_owned());
+        };
+        return vec![
+            GameEvent::CombatActionDeclared { action },
+            GameEvent::CombatGrappleReleased {
+                condition: grapple.condition.clone(),
+            },
+        ];
+    }
     if action == CombatAction::CompleteDelayedSpell {
         let mut candidate_rng = rng.clone();
         return match resolve_delayed_spell_completion(state, ruleset_catalog, &mut candidate_rng) {
@@ -16031,6 +16145,11 @@ fn resolve_combat_action(
         && (!combat.pending_martial_grapple || !martial_grapple_available(state, ruleset_catalog))
     {
         return rejected_command("no bonus-action grapple is available".to_owned());
+    }
+    if action == CombatAction::MartialPin && !martial_pin_available(state, ruleset_catalog) {
+        return rejected_command(
+            "Pin requires a held opponent and the matching feature".to_owned(),
+        );
     }
     if let CombatAction::Disarm { object_index } = action
         && !disarm_action_available(state, ruleset_catalog, object_index)
@@ -16336,6 +16455,7 @@ fn resolve_combat_action(
             | CombatAction::CastLeveledSpell
             | CombatAction::Grapple
             | CombatAction::MartialGrapple
+            | CombatAction::MartialPin
             | CombatAction::Disarm { .. }
             | CombatAction::UseCharmAction
     ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
@@ -16471,7 +16591,7 @@ fn resolve_combat_action(
     };
 
     match action {
-        CombatAction::Grapple | CombatAction::MartialGrapple => {
+        CombatAction::Grapple | CombatAction::MartialGrapple | CombatAction::MartialPin => {
             let Some((opponent_ability, opponent_modifier)) =
                 opponent_strength_or_dexterity_check(&combat.setup, ruleset_catalog)
             else {
@@ -16512,7 +16632,12 @@ fn resolve_combat_action(
             };
             let success = player_check.total > opponent_check.total;
             let previous_conditions = combat.conditions.clone();
-            let current_conditions = if success {
+            let current_conditions = if success && action == CombatAction::MartialPin {
+                let Some(definition) = grapple_pin_definition(ruleset_catalog) else {
+                    return rejected_command("the ruleset has no Pin condition".to_owned());
+                };
+                grapple_pin_snapshot(&previous_conditions, definition)
+            } else if success {
                 let Some(definition) = grapple_condition_definition(ruleset_catalog) else {
                     return rejected_command("the ruleset has no grappled condition".to_owned());
                 };
@@ -16711,6 +16836,8 @@ fn resolve_combat_action(
                 | CombatAction::WeaponStrike
                 | CombatAction::Grapple
                 | CombatAction::MartialGrapple
+                | CombatAction::MartialPin
+                | CombatAction::ReleaseGrapple
                 | CombatAction::Disarm { .. }
                 | CombatAction::UseCharmAction
                 | CombatAction::UseMetamorphMagic
@@ -17163,6 +17290,7 @@ fn resolve_combat_action(
         | CombatAction::UseMetamorphMagic
         | CombatAction::AttemptStabilization
         | CombatAction::ReleaseConcentration
+        | CombatAction::ReleaseGrapple
         | CombatAction::MoveCloser
         | CombatAction::MoveAway
         | CombatAction::UseInteractable { .. }
@@ -21653,6 +21781,8 @@ pub fn apply_events_with_campaign_rules(
                 CombatAction::UseSustainedSpell
                     | CombatAction::Grapple
                     | CombatAction::MartialGrapple
+                    | CombatAction::MartialPin
+                    | CombatAction::ReleaseGrapple
                     | CombatAction::Disarm { .. }
                     | CombatAction::MaintainDedication
                     | CombatAction::ReleaseConcentration
@@ -23252,38 +23382,44 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 current_conditions,
             } => {
                 let expected = state.combat.as_ref().and_then(|combat| {
-                    let action_is_grapple = events[..event_index]
+                    let action = events[..event_index]
                         .iter()
                         .rev()
                         .find_map(|prior| match prior {
-                            GameEvent::CombatActionDeclared { action } => Some(matches!(
-                                *action,
-                                CombatAction::Grapple | CombatAction::MartialGrapple
-                            )),
+                            GameEvent::CombatActionDeclared { action } => Some(*action),
                             _ => None,
                         })
                         .or_else(|| {
                             state.event_log.iter().rev().find_map(|prior| match prior {
-                                GameEvent::CombatActionDeclared { action } => Some(matches!(
-                                    *action,
-                                    CombatAction::Grapple | CombatAction::MartialGrapple
-                                )),
+                                GameEvent::CombatActionDeclared { action } => Some(*action),
                                 _ => None,
                             })
-                        })
-                        == Some(true);
+                        });
+                    let available = match action {
+                        Some(CombatAction::Grapple | CombatAction::MartialGrapple) => {
+                            grapple_action_available(state, ruleset_catalog)
+                        }
+                        Some(CombatAction::MartialPin) => {
+                            martial_pin_available(state, ruleset_catalog)
+                        }
+                        _ => false,
+                    };
                     let expected_defense =
                         opponent_strength_or_dexterity_check(&combat.setup, ruleset_catalog);
                     let definition = grapple_condition_definition(ruleset_catalog);
-                    if !action_is_grapple
-                        || !grapple_action_available(state, ruleset_catalog)
+                    if !available
                         || previous_conditions != &combat.conditions
                         || expected_defense.is_none_or(|(ability, _)| ability != opponent_ability)
                         || *success != (*player_total > *opponent_total)
                     {
                         return None;
                     }
-                    if *success {
+                    if *success && action == Some(CombatAction::MartialPin) {
+                        Some(grapple_pin_snapshot(
+                            previous_conditions,
+                            grapple_pin_definition(ruleset_catalog)?,
+                        ))
+                    } else if *success {
                         let definition = definition?;
                         Some(grappled_condition_snapshot(previous_conditions, definition))
                     } else {
@@ -24375,6 +24511,23 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.bonus_action_used |= *used;
                 }
             }
+            GameEvent::CombatGrappleReleased { condition } => {
+                let declared = matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::ReleaseGrapple
+                    })
+                );
+                if declared
+                    && let Some(combat) = state.combat.as_mut()
+                    && owned_grapple(combat, ruleset_catalog)
+                        .is_some_and(|active| active.condition == *condition)
+                {
+                    combat.conditions.retain(|active| {
+                        active.target != CombatTarget::Enemy || active.condition != *condition
+                    });
+                }
+            }
             GameEvent::CombatCounterPrepared { counter } => {
                 let valid = state.combat.as_ref().is_some_and(|combat| {
                     combat.counters().iter().any(|definition| {
@@ -24643,6 +24796,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.pending_enemy_attack = None;
                 }
             }
+        }
+        if let Some(combat) = state.combat.as_mut() {
+            clear_orphaned_grapple_pins(combat, ruleset_catalog);
         }
     }
 }
@@ -46295,6 +46451,240 @@ mod tests {
             200,
             "replay rejects a forged unarmed vulnerability marker"
         );
+    }
+
+    fn martial_pin_engine() -> GameEngine {
+        let mut engine = grapple_engine(17);
+        let feature = ContentId::new("test.feature.martial-pin").unwrap();
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature.clone());
+        engine
+            .ruleset_catalog
+            .features
+            .push(crate::FeatureDefinition {
+                id: feature,
+                title: "Pin".to_owned(),
+                description: "Pin a grappled opponent.".to_owned(),
+                prerequisites: Vec::new(),
+                effects: vec![crate::AtomicEffect::GrantGrapplePin],
+            });
+        let mut pin = super::grapple_condition_definition(&engine.ruleset_catalog)
+            .unwrap()
+            .clone();
+        pin.id = ContentId::new("test.condition.pin").unwrap();
+        pin.title = "Restrained (Pin)".to_owned();
+        pin.tags = vec![
+            crate::ConditionTag::GrapplePin,
+            crate::ConditionTag::UntilDispelled,
+        ];
+        pin.action_escape_ability = None;
+        pin.attack_rolls_against = Some(RollMode::Advantage);
+        pin.attack_rolls_by = Some(RollMode::Disadvantage);
+        pin.disadvantage_on_saves = vec![ContentId::new("core.ability.dexterity").unwrap()];
+        let grapple = super::grapple_condition_definition(&engine.ruleset_catalog).unwrap();
+        let conditions = super::grappled_condition_snapshot(&[], grapple);
+        engine.ruleset_catalog.conditions.push(pin);
+        engine.state.combat.as_mut().unwrap().conditions = conditions;
+        engine
+    }
+
+    #[test]
+    fn failed_martial_pin_leaves_no_restraint_and_forged_results_do_not_replay() {
+        let mut engine = martial_pin_engine();
+        for modifier in engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .enemy_ability_check_modifiers
+            .values_mut()
+        {
+            *modifier = 100;
+        }
+        let before = engine.state().clone();
+        let mut events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MartialPin,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatGrappleResolved { success: false, .. }
+        )));
+        assert!(
+            !engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.condition.as_str() == "test.condition.pin")
+        );
+        for event in &mut events {
+            if let GameEvent::CombatGrappleResolved { success, .. } = event {
+                *success = true;
+            }
+        }
+        let mut replay = before.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, before.combat);
+        assert_eq!(replay.rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    fn martial_pin_requires_a_held_target_and_a_feature() {
+        let mut engine = martial_pin_engine();
+        assert!(engine.duel_martial_pin_available());
+        engine.state.character.as_mut().unwrap().features.clear();
+        assert!(!engine.duel_martial_pin_available());
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::MartialPin
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+        let mut engine = martial_pin_engine();
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        assert!(!engine.duel_martial_pin_available());
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test follows Pin through replay, resume, and hold termination"
+    )]
+    fn martial_pin_restrains_both_until_release_or_escape() {
+        for release in [true, false] {
+            let mut engine = martial_pin_engine();
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::MartialPin,
+            });
+            assert!(
+                events.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatGrappleResolved { success: true, .. }
+                )),
+                "{events:?}"
+            );
+            let combat = engine.state().combat.as_ref().unwrap();
+            for target in [CombatTarget::Player, CombatTarget::Enemy] {
+                assert!(
+                    combat
+                        .conditions
+                        .iter()
+                        .any(|active| active.target == target
+                            && active.condition.as_str() == "test.condition.pin")
+                );
+                assert_eq!(
+                    super::combat_attack_roll_mode(
+                        engine.state(),
+                        Some(combat),
+                        target,
+                        if target == CombatTarget::Player {
+                            CombatTarget::Enemy
+                        } else {
+                            CombatTarget::Player
+                        },
+                        &engine.ruleset_catalog,
+                    ),
+                    RollMode::Normal
+                );
+            }
+            assert!(!engine.duel_martial_pin_available());
+            assert!(engine.duel_release_grapple_available());
+            let mut replay = before;
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let saved = ron::to_string(engine.state()).unwrap();
+            let restored = ron::from_str(&saved).unwrap();
+            let mut resumed = GameEngine::new_with_magic_rules(
+                restored,
+                1,
+                InventoryRules::default(),
+                engine.ruleset_catalog.clone(),
+                LootRules::default(),
+                engine.magic_rules.clone(),
+            );
+            if !release {
+                for modifier in resumed
+                    .state
+                    .combat
+                    .as_mut()
+                    .unwrap()
+                    .setup
+                    .enemy_ability_check_modifiers
+                    .values_mut()
+                {
+                    *modifier = 100;
+                }
+            }
+            let action = if release {
+                CombatAction::ReleaseGrapple
+            } else {
+                CombatAction::UnarmedStrike
+            };
+            let prior = resumed.state().clone();
+            let ended = resumed.dispatch(GameCommand::CombatAction { action });
+            if release {
+                assert!(
+                    ended
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatGrappleReleased { .. }))
+                );
+            } else {
+                assert!(
+                    ended.iter().any(|event| matches!(
+                        event,
+                        GameEvent::GrappleEscapeContestResolved { success: true, .. }
+                    )),
+                    "{ended:?}"
+                );
+            }
+            let combat = resumed.state().combat.as_ref().unwrap();
+            assert!(
+                !combat
+                    .conditions
+                    .iter()
+                    .any(|active| active.condition.as_str() == "test.condition.pin")
+            );
+            assert!(super::owned_grapple(combat, &resumed.ruleset_catalog).is_none());
+            let mut replay = prior;
+            apply_events_with_magic_rules(
+                &mut replay,
+                &ended,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &resumed.ruleset_catalog,
+                &resumed.magic_rules,
+            );
+            assert_eq!(replay.combat, resumed.state().combat);
+        }
     }
 
     #[test]

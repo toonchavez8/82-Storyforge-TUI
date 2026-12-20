@@ -1,5 +1,21 @@
 # Review ledger
 
+## Martial Artist Pin
+
+Pin spends an action on a second grapple contest. Success applies the
+ruleset's linked restraint to both participants. Releasing the grapple or
+the opponent's successful escape removes both restraints. The isolated
+terminal route covers Pin, resume, and release. Core tests cover failed
+contests and forged replay results.
+
+Exact Academy `.168` saves upgrade to `.169` with schema 11 unchanged.
+Takedown and Disarm remain open.
+
+All 1,208 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `6637e1f9fa2f5a4ec6dc327b85588ff7f5e2a3c3823e4e95ad6b7b3e395669d8`
+and `f9bfaca028874ac727e98c0cc3275916c6a81685b1a87fd7e1b9656b61940c88`.
+
 ## Martial Artist bonus-action grapple
 
 A successful unarmed strike offers a grapple before the enemy responds when

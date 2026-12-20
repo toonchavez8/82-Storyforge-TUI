@@ -987,6 +987,17 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 || condition.action_escape_ability.is_none()
                 || condition.movement_restriction
                     != Some(storyforge_core::MovementRestriction::Stopped));
+        let invalid_grapple_pin = condition
+            .tags
+            .contains(&storyforge_core::ConditionTag::GrapplePin)
+            && (!condition
+                .tags
+                .contains(&storyforge_core::ConditionTag::UntilDispelled)
+                || condition.movement_restriction
+                    != Some(storyforge_core::MovementRestriction::Stopped)
+                || condition.attack_rolls_against != Some(RollMode::Advantage)
+                || condition.attack_rolls_by != Some(RollMode::Disadvantage)
+                || condition.action_escape_ability.is_some());
         let invalid_saving_throw_advantage_tag =
             condition.saving_throw_advantage_against.iter().any(|tag| {
                 !saving_throw_advantage_tags.insert(*tag)
@@ -1053,6 +1064,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             || invalid_spell_delay
             || invalid_light_profile
             || invalid_grapple_contest
+            || invalid_grapple_pin
             || invalid_saving_throw_advantage_tag
             || invalid_sustained_action
             || invalid_movement_trigger
@@ -3217,12 +3229,27 @@ fn validate_effects(
                 }
             }
             AtomicEffect::GrantAttackAdvantageAgainstGrappled
-            | AtomicEffect::GrantBonusGrappleAfterUnarmedHit => {
+            | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
+            | AtomicEffect::GrantGrapplePin => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
                         code: "ruleset.invalid-passive-feature-effect",
                         message: "grapple benefits must be granted by an atomic feature".to_owned(),
+                        path: None,
+                    });
+                }
+                if matches!(effect, AtomicEffect::GrantGrapplePin)
+                    && condition_definitions
+                        .iter()
+                        .filter(|condition| condition.tags.contains(&ConditionTag::GrapplePin))
+                        .count()
+                        != 1
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-grapple-pin-condition",
+                        message: "Pin requires exactly one grapple-linked condition".to_owned(),
                         path: None,
                     });
                 }
@@ -11850,8 +11877,43 @@ mod tests {
                     storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6),
                     storyforge_core::AtomicEffect::GrantAttackAdvantageAgainstGrappled,
                     storyforge_core::AtomicEffect::GrantBonusGrappleAfterUnarmedHit,
+                    storyforge_core::AtomicEffect::GrantGrapplePin,
                 ]
             );
+            let pin = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| {
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::GrapplePin)
+                })
+                .expect("both packs should define the Pin condition");
+            pin.movement_restriction = None;
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| { diagnostic.code == "ruleset.invalid-condition" })
+            );
+            let pin = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.tags.contains(&ConditionTag::GrapplePin))
+                .unwrap();
+            pin.tags.retain(|tag| *tag != ConditionTag::GrapplePin);
+            assert!(
+                validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                    diagnostic.code == "ruleset.invalid-grapple-pin-condition"
+                })
+            );
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.martial-artist")
+                .unwrap();
             feature.effects = vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(1)];
             assert!(
                 validate_ruleset(&ruleset)

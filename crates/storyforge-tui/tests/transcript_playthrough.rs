@@ -165,6 +165,30 @@ fn academy_martial_artist_attacks_with_advantage_after_grappling() {
         ),
         "{attacked}"
     );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let pin = action_number(&resumed, ". Martial Artist: Pin (grapple contest)");
+    let pinned = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{pin}\n:quit\n"),
+    ));
+    assert!(pinned.contains("CombatGrappleResolved"), "{pinned}");
+    assert!(pinned.contains("success:true"), "{pinned}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.condition.martial-pin"), "{saved}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let release = action_number(&resumed, ". Release grapple");
+    let released = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{release}\n:quit\n"),
+    ));
+    assert!(released.contains("CombatGrappleReleased"), "{released}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(
+        !saved.contains("condition:\"ww.condition.martial-pin\""),
+        "{saved}"
+    );
 }
 
 #[test]

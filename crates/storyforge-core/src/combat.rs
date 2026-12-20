@@ -76,6 +76,10 @@ pub enum CombatAction {
     Grapple,
     /// Spend the bonus action to grapple after a Martial Artist unarmed hit.
     MartialGrapple,
+    /// Spend an action on a Martial Artist's Pin contest while holding the target.
+    MartialPin,
+    /// Release a grapple without spending an action.
+    ReleaseGrapple,
     /// Attempt to disarm one encounter-authored object held by the opponent.
     Disarm {
         /// Index into the opponent's current held-object list.

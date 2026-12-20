@@ -699,6 +699,8 @@ pub enum AtomicEffect {
     GrantAttackAdvantageAgainstGrappled,
     /// Offer a bonus-action grapple after a successful unarmed strike.
     GrantBonusGrappleAfterUnarmedHit,
+    /// Allow a grapple contest to restrain both participants until the hold ends.
+    GrantGrapplePin,
     /// Set the minimum number of attacks made by a supported Attack action.
     ///
     /// When several active features provide a count, the greatest count wins;
@@ -2437,6 +2439,8 @@ pub enum ConditionTag {
     Grappled,
     /// Grappling uses the 2014 opposed ability-check procedure in a duel.
     GrappleContest,
+    /// A Pin condition linked to the player's active grapple.
+    GrapplePin,
     /// The condition persists until removed and is not shortened by round advancement.
     UntilDispelled,
     /// The creature spends its movement dancing in place without changing position.
