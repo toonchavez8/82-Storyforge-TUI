@@ -1,0 +1,44 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rust:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            exe: .exe
+          - os: ubuntu-latest
+            exe: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup show
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Check
+        run: cargo check --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --all-features --locked
+      - name: Documentation
+        run: cargo doc --workspace --no-deps --locked
+      - name: Validate public campaigns
+        shell: pwsh
+        run: |
+          foreach ($pack in @("academy-demo", "arc-demo", "living-world-demo", "social-demo", "relationship-demo", "tactical-demo")) {
+            cargo run -p storyforge-tui --locked -- validate --pack "campaigns/$pack" --strict
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cargo run -p storyforge-tui --locked -- validate-ruleset --ruleset rulesets/wands-wizards --strict
+      - name: Audit staged public inputs
+        shell: pwsh
+        run: |
+          cargo build -p storyforge-tui --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/stage-public.ps1 -Output dist/public-staging -Binary "target/debug/storyforge-tui${{ matrix.exe }}"
