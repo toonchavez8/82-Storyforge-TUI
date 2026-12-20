@@ -55033,6 +55033,64 @@ mod tests {
     }
 
     #[test]
+    fn lycanthropy_advantage_requires_a_smell_based_perception_check() -> Result<(), crate::IdError>
+    {
+        let mut engine = ravenclaw_check_engine(
+            low_d20_seed(),
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+        )?;
+        let feature = ContentId::new("test.feature.scent")?;
+        let perception = ContentId::new("ww.skill.perception")?;
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Scent".to_owned(),
+            description: "Advantage on smell-based Perception checks.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantSkillCheckAdvantage {
+                skills: vec![perception.clone()],
+                tags: vec![AbilityCheckTag::Smell],
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        for (skill, tag, expected) in [
+            (
+                perception.clone(),
+                AbilityCheckTag::Smell,
+                RollMode::Advantage,
+            ),
+            (
+                perception,
+                AbilityCheckTag::DetectDarkMagic,
+                RollMode::Normal,
+            ),
+            (
+                ContentId::new("ww.skill.insight")?,
+                AbilityCheckTag::Smell,
+                RollMode::Normal,
+            ),
+        ] {
+            let mut command = ability_check_command(Ability::Wisdom, Some(skill));
+            if let GameCommand::ChooseSceneChoice { choice } = &mut command {
+                choice.check.as_mut().unwrap().tags = vec![tag];
+            }
+            assert_eq!(scene_roll(&engine.dispatch(command)).request.mode, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn equipped_item_modifier_should_affect_ruleset_ability_checks() -> Result<(), crate::IdError> {
         let scene = ContentId::new("academy.scene.arrival")?;
         let ability_id = ContentId::new("core.ability.strength")?;

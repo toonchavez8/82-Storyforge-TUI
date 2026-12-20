@@ -377,6 +377,13 @@ strike, and prone condition during replay. The opponent may still escape
 the grapple. Exact Academy `.169` saves upgrade to `.170`, and standalone
 W&W `.160` upgrades to `.161`. Disarm remains open.
 
+Lycanthropy's source-defined benefits increase Strength and Constitution by
+one, to a maximum of 20, and grant Advantage on smell-based Perception checks.
+Both catalogs define these benefits. The feat stays out of default creation
+until the full-moon transformation, loss of player control, and recovery
+penalties are implemented. An opt-in fixture exercises the benefits in the
+terminal. Exact Academy `.171` saves upgrade to `.172`, with schema 11 current.
+
 Martial Artist Disarm spends an action on a grapple contest against a held
 object. On a win, the player can leave the object at the target's feet or take
 its linked inventory item and end the grapple. Taking requires an authored

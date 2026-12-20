@@ -4135,6 +4135,59 @@ mod tests {
     }
 
     #[test]
+    fn lycanthropy_benefits_are_capped_and_not_selectable_until_curse_rules_exist() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.lycanthropy")
+                .unwrap();
+            let category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.feat")
+                .unwrap();
+            assert!(!category.options.contains(&option.id));
+            for (initial, expected) in [(19, 20), (20, 20)] {
+                let mut character = CharacterAggregate::new(
+                    ruleset.manifest.id.clone(),
+                    ruleset.fingerprint.clone(),
+                );
+                let abilities = ["core.ability.strength", "core.ability.constitution"]
+                    .map(|id| ContentId::new(id).unwrap());
+                for ability in &abilities {
+                    character.abilities.insert(ability.clone(), initial);
+                }
+                apply_option(&mut character, option, &ruleset.catalog).unwrap();
+                for ability in &abilities {
+                    assert_eq!(character.abilities.get(ability), Some(&expected));
+                }
+            }
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.lycanthropy")
+                .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::GrantSkillCheckAdvantage {
+                        skills: vec![ContentId::new("ww.skill.perception").unwrap()],
+                        tags: vec![storyforge_core::AbilityCheckTag::Smell],
+                    })
+            );
+        }
+    }
+
+    #[test]
     fn giants_blood_increases_strength_with_a_twenty_cap_in_both_wands_packs() {
         let roots = [
             ruleset_path("wands-wizards"),

@@ -592,3 +592,12 @@ success drops the pin at the echo's feet. Take on success adds the pin to your
 inventory and ends the grapple. The take option requires inventory space.
 Quit and resume to inspect the item or the remaining grapple. The isolated
 terminal test covers taking the pin after resuming.
+
+## Playtest Lycanthropy benefits
+
+The full-moon rules remain open, so Lycanthropy is outside the default feat
+choices. The terminal test creates an isolated Academy copy, adds the feat to
+its creation choices, and tags a scent check. Run
+`cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy`
+to verify the Advantage and saved feature. Custom scenes can use the `Smell`
+check tag with `ww.skill.perception`.

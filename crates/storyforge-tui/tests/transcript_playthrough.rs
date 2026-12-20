@@ -203,6 +203,50 @@ fn academy_martial_artist_attacks_with_advantage_after_grappling() {
 }
 
 #[test]
+fn academy_lycanthropy_smell_benefit_in_an_opt_in_fixture() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let catalog = pack.join("ruleset/catalog.ron");
+    let source = fs::read_to_string(&catalog).unwrap();
+    let marker = "\"ww.feat.martial-artist\"]";
+    assert_eq!(source.matches(marker).count(), 1);
+    fs::write(
+        &catalog,
+        source.replace(
+            marker,
+            "\"ww.feat.martial-artist\", \"ww.feat.lycanthropy\"]",
+        ),
+    )
+    .unwrap();
+    let arrival = pack.join("scenes/arrival.ron");
+    let source = fs::read_to_string(&arrival).unwrap();
+    assert_eq!(source.matches("mode: Disadvantage,").count(), 1);
+    fs::write(
+        &arrival,
+        source
+            .replace(
+                "Follow the bell's echo through the rain.",
+                "Follow the scent of wet herbs.",
+            )
+            .replace("mode: Disadvantage,", "tags: [Smell], mode: Normal,"),
+    )
+    .unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}13\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n3\n:quit\n"
+    );
+    let output = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(output.contains("mode:Advantage"), "{output}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("Choose a listed action."), "{resumed}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.feature.feat.lycanthropy"), "{saved}");
+}
+
+#[test]
 fn academy_martial_artist_takes_a_disarmed_item_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

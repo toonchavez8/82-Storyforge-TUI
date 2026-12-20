@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.159, embedded W&W 1.4-storyforge.171,
-standalone W&W 1.4-storyforge.162, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.160, embedded W&W 1.4-storyforge.172,
+standalone W&W 1.4-storyforge.163, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -355,3 +355,10 @@ carrying benefit remain open.
 
 Occupied-space movement, inventory weight enforcement, and resistance to
 conditions from non-spell magical effects remain open.
+
+## Lycanthropy benefits
+
+- [x] Add the source's capped Strength and Constitution increases and typed
+  Advantage on smell-based Perception checks to both W&W catalogs. Check the
+  benefits in an opt-in terminal fixture. Keep the feat out of default creation
+  until full-moon transformation and its penalties are supported.

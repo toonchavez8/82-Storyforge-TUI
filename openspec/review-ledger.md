@@ -1,5 +1,19 @@
 # Review ledger
 
+## Lycanthropy benefits
+
+W&W PDF pages 54–55 define capped Strength and Constitution increases and
+Advantage on smell-based Perception checks. Both catalogs include the typed
+benefits. The feat remains outside the default creation choices until the
+full-moon transformation and recovery penalties are supported. An opt-in
+terminal fixture checks the benefit and resume. Exact Academy `.171` saves
+upgrade to `.172` with schema 11 unchanged.
+
+All 1,220 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `12c5bf5cd2725b4b76252d38c508c2f61fef37db5fa424b5c77890c9ea0a5047`
+and `96605017f17697beaa978327ab382e3c7b6e5bddf679df5620648ce3d6ae40cf`.
+
 ## Martial Artist Disarm
 
 The held-object profile can link to an inventory item. Martial Artist Disarm

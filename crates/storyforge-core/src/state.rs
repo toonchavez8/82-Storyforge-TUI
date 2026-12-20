@@ -1212,6 +1212,8 @@ pub enum AbilityCheckTag {
     Grapple,
     /// The check is made to disarm a creature.
     Disarm,
+    /// The check relies on the sense of smell.
+    Smell,
 }
 
 /// Additional data for a scene check opposed by an observer's detection roll.
