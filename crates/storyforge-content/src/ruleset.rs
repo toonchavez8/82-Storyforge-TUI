@@ -4740,7 +4740,11 @@ mod tests {
                 condition.movement_restriction,
                 Some(storyforge_core::MovementRestriction::Halved)
             );
-            assert!(spell.description.contains("reactions"));
+            assert!(
+                condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::PreventsReactions)
+            );
             assert!(spell.description.contains("delayed one-action spell roll"));
         }
     }
@@ -5612,9 +5616,13 @@ mod tests {
             };
             assert!(matches!(
                 on_hit.as_slice(),
-                [SpellEffect::Damage { dice, damage_type, .. }]
+                [
+                    SpellEffect::Damage { dice, damage_type, .. },
+                    SpellEffect::ApplyCondition { condition, rounds: 1, .. }
+                ]
                     if dice == &[DiceGroup { count: 1, sides: 6 }]
                         && damage_type.as_str() == "ww.damage.force"
+                        && condition.as_str() == "ww.condition.devicto"
             ));
             assert_eq!(
                 on_hit_cantrip_scaling
@@ -5626,15 +5634,11 @@ mod tests {
             assert!(
                 on_hit_cantrip_scaling
                     .iter()
-                    .all(|scale| { scale.additional_effects == *on_hit })
+                    .all(|scale| scale.additional_effects.as_slice() == &on_hit[..1])
             );
             assert!(on_hit_upcast.is_empty());
             assert!(spell.upcast.is_empty());
-            assert!(
-                spell
-                    .description
-                    .contains("Preventing reactions is not implemented yet")
-            );
+            assert!(spell.description.contains("cannot take reactions"));
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
                 profile.spell_grants.iter().any(|grant| {
                     grant
@@ -11581,6 +11585,40 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
         );
+    }
+
+    #[test]
+    fn devicto_and_impedimenta_block_reactions_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            for id in ["ww.condition.devicto", "ww.condition.impedimenta"] {
+                let condition = ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|condition| condition.id.as_str() == id)
+                    .unwrap();
+                assert!(
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::PreventsReactions)
+                );
+            }
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.devicto")
+                .unwrap();
+            assert!(
+                matches!(spell.effects.as_slice(), [storyforge_core::SpellEffect::RangedSpellAttack { on_hit, .. }]
+                if on_hit.iter().any(|effect| matches!(effect, storyforge_core::SpellEffect::ApplyCondition { condition, rounds: 1, .. } if condition.as_str() == "ww.condition.devicto")))
+            );
+        }
     }
 
     #[test]

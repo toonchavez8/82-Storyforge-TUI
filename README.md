@@ -6,8 +6,8 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.149, embedded W&W 1.4-storyforge.161,
-standalone W&W 1.4-storyforge.152, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
+Current content versions are Academy 0.1.150, embedded W&W 1.4-storyforge.162,
+standalone W&W 1.4-storyforge.153, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
@@ -522,3 +522,12 @@ The combat panel shows three-quarters cover for the Rain Wraith. Open `p`,
 select Devicto, press `z`, and confirm. The spell attack uses the half-cover
 bonus. A character with another feat faces the three-quarters-cover bonus.
 Quit and reopen the copy to confirm the duel and character persist.
+
+## Playtest reaction blocking
+
+Create an isolated Academy character who knows Devicto and Protego. At the
+Rain Gate, take the service stair and choose the Impedimenta practice echo.
+Cast Devicto and confirm. If the Wisdom save fails, Impedimenta prevents
+reactions. Cast Devicto again and observe the echo's attack resolve without a
+Protego prompt. Quit and resume between casts to check the saved condition.
+Repeat with a fresh copy if the initial save succeeds.

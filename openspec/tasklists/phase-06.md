@@ -1,5 +1,18 @@
 # Phase 06 tasklist: magic, inventory, economy, and crafting
 
+## Reaction blocking and hostile condition saves
+
+- [x] Apply Devicto's reaction restriction on a hit and Impedimenta's
+  restriction on a failed save in both W&W packs. Suppress reaction offers
+  while the player is affected and allow them again after expiry.
+- [x] Capture the hostile caster's authored DC for repeated condition saves.
+  Verify the same DC on replay and reject altered condition snapshots.
+- [x] Add the Academy echo practice route and verify the blocked reaction
+  through a terminal save and resume. Upgrade exact `.161` Academy saves to
+  `.162` without changing save schema 11.
+- [ ] Implement Impedimenta's action and bonus action restriction and delayed
+  casting behavior. The current duel resolves one attack per action.
+
 Handoff context for moving this work to another account is recorded in
 [the Phase 23 continuation note](../phase23-handoff-2026-12-18.md).
 

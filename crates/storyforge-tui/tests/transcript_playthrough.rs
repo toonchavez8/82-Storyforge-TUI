@@ -115,6 +115,31 @@ fn academy_remarkable_aim_changes_ranged_spell_cover_after_resume() {
 }
 
 #[test]
+fn academy_impedimenta_blocks_reactions_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}11\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n8\n:confirm\n4\n5\n:keys p Down Down Down z\n:confirm\n:quit\n"
+    );
+    let cast = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(cast.contains("CombatHostileSpellCast"), "{cast}");
+    let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(save.contains("ww.condition.impedimenta"), "{save}");
+    assert!(save.contains("save_dc: Some(18)"), "{save}");
+    let resumed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p Down Down Down z\n:confirm\n:quit\n",
+    ));
+    assert!(resumed.contains("CombatAttackResolved"), "{resumed}");
+    assert!(!resumed.contains("CombatReactionOffered"), "{resumed}");
+}
+
+#[test]
 fn three_arc_transcript_reaches_the_council_ending() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

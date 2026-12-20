@@ -2460,6 +2460,8 @@ pub enum ConditionTag {
         /// Ability used for the save against verbal spellcasting.
         ability: crate::Ability,
     },
+    /// The affected creature cannot take reactions while this condition lasts.
+    PreventsReactions,
 }
 
 /// A class progression entry used by generic characters.

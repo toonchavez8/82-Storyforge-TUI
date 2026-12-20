@@ -122,8 +122,7 @@ pub fn hostile_spell_interruption_options(
     let combat = state.combat.as_ref()?;
     if combat.outcome.is_some()
         || combat.pending_enemy_attack.is_some()
-        || combat.player_reaction_used
-        || condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
+        || !player_can_react(combat, ruleset_catalog)
     {
         return None;
     }
@@ -208,8 +207,7 @@ pub fn spell_deflection_options(
     let combat = state.combat.as_ref()?;
     if combat.outcome.is_some()
         || combat.pending_enemy_attack.is_some()
-        || combat.player_reaction_used
-        || condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
+        || !player_can_react(combat, ruleset_catalog)
     {
         return None;
     }
@@ -6933,8 +6931,8 @@ fn resolve_prepared_counter(
     let Some(combat) = state.combat.as_ref() else {
         return rejected_command("there is no active duel".to_owned());
     };
-    if condition_prevents_actions(combat, CombatTarget::Player, ruleset) {
-        return rejected_command("an incapacitated player cannot counter a spell".to_owned());
+    if !player_can_react(combat, ruleset) {
+        return rejected_command("the player cannot take a reaction to counter a spell".to_owned());
     }
     let Some(counter) = combat
         .pending_counter()
@@ -7205,7 +7203,7 @@ fn append_enemy_spell_reaction_offer(
         .as_ref()
         .and_then(CombatState::pending_counter)
         .is_none_or(|counter| {
-            condition_prevents_actions(turn_combat, CombatTarget::Player, ruleset_catalog)
+            !player_can_react(turn_combat, ruleset_catalog)
                 || !counter.known_by(pending_state.character.as_ref())
                 || counter_ability_modifier(&pending_state, ruleset_catalog, counter).is_err()
         })
@@ -8967,28 +8965,14 @@ fn resolve_condition_spell_effect(
         return Err("condition effects require an active duel".to_owned());
     };
     let previous = combat.conditions.clone();
-    let condition_definition = context
-        .ruleset_catalog
-        .conditions
-        .iter()
-        .find(|definition| definition.id == *condition);
-    let movement_save_ability = condition_definition
-        .and_then(|definition| definition.movement_trigger.as_ref())
-        .map(|trigger| &trigger.ability);
-    let verbal_spell_save = condition_definition.and_then(|definition| {
-        definition.tags.iter().find_map(|tag| match tag {
-            crate::ConditionTag::VerbalSpellSave { ability } => Some(*ability),
-            _ => None,
-        })
-    });
-    let save_dc = if let Some(ability) = ends_on_save {
-        target_saving_throw_state(state, context.ruleset_catalog, context.target, ability)?;
-        Some(spell_save_dc(state, context.ruleset_catalog)?)
-    } else if movement_save_ability.is_some() || verbal_spell_save.is_some() {
-        Some(spell_save_dc(state, context.ruleset_catalog)?)
-    } else {
-        None
-    };
+    let save_dc = condition_spell_save_dc(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        condition,
+        ends_on_save,
+        context.save_dc_override,
+    )?;
     // Falling changes the target's posture. Ending the spell does not stand
     // the creature back up.
     let (source_spell, source_spell_level) = if rounds.is_some()
@@ -11885,7 +11869,14 @@ fn apply_condition_spell_effect(
     {
         return Err("condition concentration slot does not match the spell cast".to_owned());
     }
-    let save_dc = condition_spell_save_dc(state, ruleset_catalog, target, condition, ends_on_save)?;
+    let save_dc = condition_spell_save_dc(
+        state,
+        ruleset_catalog,
+        target,
+        condition,
+        ends_on_save,
+        cast_source.save_dc_override,
+    )?;
     let sustained_cast = capture_sustained_cast(
         state,
         ruleset_catalog,
@@ -12048,10 +12039,11 @@ fn condition_spell_save_dc(
     target: CombatTarget,
     condition: &crate::ContentId,
     ends_on_save: Option<&crate::ContentId>,
+    override_dc: Option<u8>,
 ) -> Result<Option<u8>, String> {
     if let Some(ability) = ends_on_save {
         target_saving_throw_state(state, ruleset_catalog, target, ability)?;
-        return spell_save_dc(state, ruleset_catalog).map(Some);
+        return spell_save_dc_for_resolution(state, ruleset_catalog, override_dc).map(Some);
     }
     let needs_captured_spell_save_dc = ruleset_catalog
         .conditions
@@ -12065,7 +12057,7 @@ fn condition_spell_save_dc(
                     .any(|tag| matches!(tag, crate::ConditionTag::VerbalSpellSave { .. }))
         });
     needs_captured_spell_save_dc
-        .then(|| spell_save_dc(state, ruleset_catalog))
+        .then(|| spell_save_dc_for_resolution(state, ruleset_catalog, override_dc))
         .transpose()
 }
 
@@ -19179,10 +19171,11 @@ fn available_reaction_spells(
     let Some(character) = state.character.as_ref() else {
         return Vec::new();
     };
-    if state.combat.as_ref().is_some_and(|combat| {
-        combat.player_reaction_used
-            || condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
-    }) {
+    if state
+        .combat
+        .as_ref()
+        .is_some_and(|combat| !player_can_react(combat, ruleset_catalog))
+    {
         return Vec::new();
     }
     ruleset_catalog
@@ -19655,6 +19648,20 @@ fn condition_prevents_actions(
                         || (target == CombatTarget::Enemy && definition.prevents_hostile_actions))
             })
     })
+}
+
+fn player_can_react(combat: &CombatState, ruleset: &RulesetCatalog) -> bool {
+    !combat.player_reaction_used
+        && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+        && !combat.conditions.iter().any(|active| {
+            active.target == CombatTarget::Player
+                && active.rounds_remaining > 0
+                && condition_has_tag(
+                    ruleset,
+                    &active.condition,
+                    crate::ConditionTag::PreventsReactions,
+                )
+        })
 }
 
 /// Appends replayable recipe-learning events for source effects made active by
@@ -21558,10 +21565,7 @@ fn condition_resistance_for_cast(
     applications: &[SpellEffectApplication],
 ) -> Option<crate::PendingConditionResistance> {
     let combat = state.combat.as_ref()?;
-    if combat.outcome.is_some()
-        || combat.player_reaction_used
-        || condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
-    {
+    if combat.outcome.is_some() || !player_can_react(combat, ruleset_catalog) {
         return None;
     }
     let character = state.character.as_ref()?;
@@ -23442,6 +23446,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let valid = state
                     .combat
                     .as_ref()
+                    .filter(|combat| player_can_react(combat, ruleset_catalog))
                     .and_then(CombatState::pending_counter)
                     .is_some_and(|definition| {
                         definition.id == *counter
@@ -29446,6 +29451,161 @@ mod tests {
         assert_eq!(rejected, before);
 
         Ok(())
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks captured DCs and replay rejection for both condition save forms"
+    )]
+    fn hostile_conditions_capture_and_validate_the_casters_save_dc() {
+        let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+        let spell = ContentId::new("test.spell.hostile-condition").unwrap();
+        let condition = ContentId::new("test.condition.hostile-condition").unwrap();
+        let mut ruleset = RulesetCatalog::default();
+        ruleset.abilities.push(crate::AbilityDefinition {
+            id: wisdom.clone(),
+            title: "Wisdom".into(),
+            abbreviation: "WIS".into(),
+            minimum: 3,
+            maximum: 20,
+        });
+        ruleset.conditions.push(crate::ConditionDefinition {
+            id: condition.clone(),
+            title: "Hostile condition".into(),
+            description: "Requires a save to cast a verbal spell.".into(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::VerbalSpellSave {
+                ability: crate::Ability::Wisdom,
+            }],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            action_escape_ability: None,
+            stabilization_check: None,
+        });
+        let resolution = crate::SpellCastResolution {
+            spell: spell.clone(),
+            slot_level: None,
+            character_level: 1,
+            free_cast_resource: None,
+            metamagic_options: Vec::new(),
+            sorcery_point_resource: None,
+            sorcery_points_spent: 0,
+            fierce_spell_level_increase: 0,
+            resistant_spell_level_increase: 0,
+            heightened_first_save: false,
+            quickened_spell: false,
+            quickened_spell_action_cantrip_only: true,
+            prior_incantato_reveal: None,
+            effects: Vec::new(),
+        };
+        let pending = std::cell::Cell::new(false);
+        let context = super::SpellEffectResolutionContext {
+            ruleset_catalog: &ruleset,
+            resolution: &resolution,
+            target: CombatTarget::Player,
+            save_dc_override: Some(18),
+            spell_attack_bonus_override: None,
+            casting_ability_modifier_override: None,
+            automatic_success_target: None,
+            use_player_casting_features: false,
+            heightened_target: CombatTarget::Player,
+            heightened_save_pending: &pending,
+            forceful_magic_bonus_dice: &[],
+            forceful_magic_bonus_pending: &pending,
+            condition_to_remove: None,
+            held_object_target: None,
+            object_drop_direction: None,
+        };
+        for ends_on_save in [None, Some(&wisdom)] {
+            let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
+            let mut character = CharacterAggregate::new(
+                ContentId::new("test.ruleset").unwrap(),
+                "test-fingerprint".into(),
+            );
+            character.abilities.insert(wisdom.clone(), 10);
+            state.character = Some(character);
+            state.combat = Some(CombatState::from_setup(duel_setup()));
+            let (application, _) = super::resolve_condition_spell_effect(
+                &state,
+                &context,
+                &condition,
+                Some(2),
+                ends_on_save,
+                crate::ConditionSaveTiming::EndOfTurn,
+                None,
+                false,
+                false,
+            )
+            .unwrap();
+            let SpellEffectApplication::ConditionsChanged { current, .. } = &application else {
+                panic!("the condition should produce a combat snapshot");
+            };
+            assert_eq!(current[0].save_dc, Some(18));
+            let effect = SpellEffect::ApplyCondition {
+                condition: condition.clone(),
+                rounds: 2,
+                ends_on_save: ends_on_save.cloned(),
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            };
+            let source = super::SpellCastSource {
+                spell: &spell,
+                level: 0,
+                slot_level: None,
+                resistant_level: 0,
+                save_dc_override: Some(18),
+                spell_attack_bonus_override: None,
+                casting_ability_modifier_override: None,
+                automatic_success_target: None,
+                use_player_casting_features: false,
+            };
+            let before = state.clone();
+            super::apply_spell_effect_application(
+                &mut state,
+                &ruleset,
+                CombatTarget::Player,
+                &effect,
+                &application,
+                false,
+                source,
+            )
+            .unwrap();
+            assert_eq!(
+                state.combat.as_ref().unwrap().conditions[0].save_dc,
+                Some(18)
+            );
+            let mut forged = application;
+            if let SpellEffectApplication::ConditionsChanged { current, .. } = &mut forged {
+                current[0].save_dc = Some(19);
+            }
+            let mut rejected = before.clone();
+            assert!(
+                super::apply_spell_effect_application(
+                    &mut rejected,
+                    &ruleset,
+                    CombatTarget::Player,
+                    &effect,
+                    &forged,
+                    false,
+                    source,
+                )
+                .is_err()
+            );
+            assert_eq!(rejected, before);
+        }
     }
 
     #[test]
@@ -49379,6 +49539,93 @@ mod tests {
                 .dropped_objects
                 .is_empty()
         );
+    }
+
+    fn install_reaction_block(engine: &mut GameEngine, target: CombatTarget) {
+        let id = ContentId::new("test.condition.no-reactions").unwrap();
+        if !engine
+            .ruleset_catalog
+            .conditions
+            .iter()
+            .any(|condition| condition.id == id)
+        {
+            let mut definition = engine.ruleset_catalog.conditions[0].clone();
+            definition.id = id.clone();
+            definition.tags = vec![crate::ConditionTag::PreventsReactions];
+            definition.armor_class_modifier = None;
+            engine.ruleset_catalog.conditions.push(definition);
+        }
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(CombatCondition {
+                target,
+                condition: id,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 2,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+    }
+
+    #[test]
+    fn reaction_block_suppresses_shield_prompts_and_expires() {
+        let mut engine = protego_reaction_engine(protego_reaction_seed());
+        assert!(
+            !super::available_reaction_spells(engine.state(), &engine.ruleset_catalog).is_empty()
+        );
+        install_reaction_block(&mut engine, CombatTarget::Enemy);
+        assert!(super::player_can_react(
+            engine.state().combat.as_ref().unwrap(),
+            &engine.ruleset_catalog
+        ));
+        install_reaction_block(&mut engine, CombatTarget::Player);
+        assert!(
+            super::available_reaction_spells(engine.state(), &engine.ruleset_catalog).is_empty()
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseItem,
+        });
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatReactionOffered { .. }))
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Enemy,
+                ..
+            }
+        )));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        let mut actual = engine.state().clone();
+        actual.event_log.clear();
+        assert_eq!(replayed, actual);
+        for active in &mut actual.combat.as_mut().unwrap().conditions {
+            active.rounds_remaining = 0;
+        }
+        assert!(super::player_can_react(
+            actual.combat.as_ref().unwrap(),
+            &engine.ruleset_catalog
+        ));
     }
 
     fn remarkable_aim_fixture() -> (GameState, RulesetCatalog, DuelSetup, ContentId) {

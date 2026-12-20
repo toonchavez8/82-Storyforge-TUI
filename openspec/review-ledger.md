@@ -1,5 +1,16 @@
 # Review ledger
 
+## Wands & Wizards reaction blocking
+
+Academy 0.1.150 includes an Impedimenta practice echo. Devicto and Impedimenta
+share a typed reaction restriction. The player cannot use a reaction while it
+is active. The existing one-opponent duel resolves duration at round boundaries.
+Impedimenta's action and bonus action restriction and delayed casting remain
+open. Hostile condition effects now
+capture the caster's authored save DC, including on replay. Exact Academy
+0.1.149 saves migrate to the current release. Tests cover reaction expiry,
+condition snapshot validation, content, and terminal resume.
+
 ## Wands & Wizards cover and Remarkable Aim
 
 Academy 0.1.149 exposes a covered practice lane. The ranged spell feat ignores

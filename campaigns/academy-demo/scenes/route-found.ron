@@ -112,6 +112,40 @@
                 )
             ),
         ),
+        (
+            id: "reaction-practice",
+            label: "Practice against an echo that casts Impedimenta.",
+            effects: [SetFlag(key: "academy.reported-to-ring", value: 1)],
+            target: Some("academy.scene.duel"),
+            combat: Some(
+                (
+                    encounter_id: "academy.encounter.impediment-echo",
+                    enemy_name: "Impediment Echo",
+                    enemy_hp: 16,
+                    enemy_ac: 12,
+                    enemy_attack_bonus: 20,
+                    enemy_saving_throw_modifiers: {"core.ability.dexterity": 2, "core.ability.strength": 1},
+                    enemy_ability_check_modifiers: {"core.ability.strength": 1},
+                    movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 30, player_basic_range_feet: 60)),
+                    opponent: Some((kind: Undead, distance_feet: 30, visible: true, magical_resistance: false, size: Some(Medium), on_ground: Some(true))),
+                    enemy_spell_action: Some((spell: "ww.spell.impedimenta", cast_level: 3, caster_level: 5, save_dc: 18, directly_targeted: [Player])),
+                    enemy_damage: (
+                        label: "Impediment Echo damage",
+                        dice: [(count: 1, sides: 4)],
+                        modifier: 1,
+                        mode: Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                    ),
+                    escape_dc: 13,
+                    victory_target: Some("academy.scene.duel-victory"),
+                    escape_target: Some("academy.scene.duel-escape"),
+                    defeat_target: Some("academy.scene.duel-defeat"),
+                    item_name: "Ember tonic",
+                    item_heal: 4,
+                )
+            ),
+        ),
     ],
     terminal: false,
 )
