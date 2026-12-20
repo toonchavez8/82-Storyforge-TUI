@@ -1,0 +1,9 @@
+id = "companion-world-demo"
+name = "Iona's Bell Research"
+version = "0.1.1"
+schema-version = 1
+rules-profile = "storyforge.dnd5e-2014-srd"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "lantern.scene.hall"
+starting-arc = "lantern.arc.first-watch"

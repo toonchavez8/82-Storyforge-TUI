@@ -1,0 +1,30 @@
+(
+    quests: [
+        (
+            id: "lantern.quest.keepers-request", category: Companion,
+            title: "The keeper's request", summary: "Discuss the watch lantern with Iona.",
+            arc: "lantern.arc.first-watch", start_when: [SceneVisited(scene: "lantern.scene.hall")],
+            objectives: [
+                (id: "discuss", text: "Discuss the lantern with Iona.",
+                 complete_when: [HasMemory(actor: "lantern.actor.keeper", memory: "lantern.memory.trimmed", discussed: true)]),
+            ],
+        ),
+        (
+            id: "lantern.quest.mutual-aid", category: Faction,
+            title: "The mutual aid council", summary: "Attend the Wardens' council.",
+            arc: "lantern.arc.first-watch",
+            start_when: [FactionReputationAtLeast(faction: "lantern.faction.wardens", minimum: 20),
+                FactionLeader(faction: "lantern.faction.wardens", group: "lantern.group.aid")],
+            objectives: [(id: "attend", text: "Attend the council.", complete_when: [SceneVisited(scene: "lantern.scene.council")])],
+        ),
+        (
+            id: "lantern.quest.shared-watch", category: Companion,
+            title: "A shared watch", summary: "Keep the watch promise with Iona.",
+            arc: "lantern.arc.first-watch", start_when: [CompanionStatus(actor: "lantern.actor.keeper", status: Active)],
+            objectives: [
+                (id: "promise", text: "Keep the watch promise.",
+                 complete_when: [HasMemory(actor: "lantern.actor.keeper", memory: "lantern.memory.promise-kept", discussed: false)]),
+            ],
+        ),
+    ],
+)

@@ -1,0 +1,18 @@
+(
+    rumors: (
+        social_locations: ["lantern.location.hall", "lantern.location.archive"],
+        max_per_boundary: 4,
+        definitions: [(
+            id: "lantern.rumor.bell", subject: "lantern.subject.bell",
+            variants: [(id: "lantern.variant.bell", text: "The bell ward was moved after the last watch.")],
+            spread_percent: 100,
+        )],
+    ),
+    schedules: [(
+        actor: "lantern.actor.keeper", default_location: "lantern.location.hall",
+        slots: [(
+            id: "lantern.schedule.watch", weekdays: [Monday], start_minute: 600, end_minute: 720,
+            location: "lantern.location.hall", priority: 10,
+        )],
+    )],
+)

@@ -1,0 +1,5 @@
+(
+    id: "lantern.scene.desk", title: "The Reading Desk",
+    body: ["Iona has left a note about keeping the watch lantern ready."],
+    choices: [(id: "hall", label: "Return to the hall.", target: Some("lantern.scene.hall"))], terminal: false,
+)

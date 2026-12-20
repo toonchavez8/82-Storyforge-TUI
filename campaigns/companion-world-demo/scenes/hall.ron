@@ -1,0 +1,17 @@
+(
+    id: "lantern.scene.hall",
+    title: "The Lantern Hall",
+    body: [
+        "A keeper trims the lantern beside the watch road.",
+        "Open Relationships to offer help or discuss a remembered favor.",
+    ],
+    choices: [
+        (id: "yard", label: "Step into the courtyard.", target: Some("lantern.scene.yard")),
+        (id: "council", label: "Attend the mutual aid council.", target: Some("lantern.scene.council"), condition: Some(FactionLeader(faction: "lantern.faction.wardens", group: "lantern.group.aid"))),
+        (id: "keeper", label: "Discuss Iona's request at the reading desk.", target: Some("lantern.scene.desk"), condition: Some(HasMemory(actor: "lantern.actor.keeper", memory: "lantern.memory.trimmed", discussed: true))),
+        (id: "gratitude", label: "Hear Iona's thanks at the desk.", target: Some("lantern.scene.desk"), condition: Some(MemoryEmotion(actor: "lantern.actor.keeper", emotion: Gratitude))),
+        (id: "repeated-help", label: "Discuss your repeated help at the desk.", target: Some("lantern.scene.desk"), condition: Some(MemoryCountAtLeast(actor: "lantern.actor.keeper", memory: "lantern.memory.trimmed", minimum: 2))),
+        (id: "warm", label: "Ask Iona for a private conversation.", target: Some("lantern.scene.desk"), condition: Some(AttitudeAtLeast(actor: "lantern.actor.keeper", band: Warm))),
+    ],
+    terminal: false,
+)

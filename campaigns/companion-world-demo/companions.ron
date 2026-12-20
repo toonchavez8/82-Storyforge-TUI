@@ -1,0 +1,61 @@
+(
+    world: (
+        goals: [(
+            id: "lantern.goal.bell", actor: "lantern.actor.keeper", title: "The Silent Bell",
+            stages: [
+                (id: "lantern.stage.accounts", text: "Collect two accounts of the old bell.",
+                    required: 2, tags: ["lantern.tag.account"]),
+                (id: "lantern.stage.ward", text: "Inspect the bell ward together.",
+                    required: 1, tags: ["lantern.tag.ward"], help_scene: Some("lantern.scene.bell"),
+                    choices: [
+                        (id: "lantern.choice.help", label: "Help Iona inspect the ward", outcome: Advance),
+                        (id: "lantern.choice.later", label: "Postpone the inspection", outcome: Postpone),
+                        (id: "lantern.choice.refuse", label: "Decline the request", outcome: Abandon),
+                    ], deadline_day: Some(3)),
+            ],
+            completion: [Flag(key: "lantern_bell_resolved", value: 1), Loyalty(1)],
+        )],
+        activities: [
+            (id: "lantern.downtime.accounts", title: "Collect bell accounts", kind: PursueGoal,
+                actors: ["lantern.actor.keeper"], location: "lantern.location.hall", minutes: 180,
+                weekly_limit: 2, tags: ["lantern.tag.account"], success: [Stress(4),
+                    Rumor(rumor: "lantern.rumor.bell", variant: "lantern.variant.bell")],
+                interruption_stress: 2, autonomous: true),
+            (id: "lantern.downtime.ward", title: "Survey the ward", kind: PursueGoal,
+                actors: ["lantern.actor.keeper"], location: "lantern.location.hall", minutes: 60,
+                weekly_limit: 2, tags: ["lantern.tag.ward"], check: Some((modifier: 4, difficulty: 1)),
+                interruption_stress: 2, autonomous: true),
+            (id: "lantern.downtime.rest", title: "Rest in the hall", kind: Rest,
+                actors: ["lantern.actor.keeper"], location: "lantern.location.hall", minutes: 30,
+                weekly_limit: 3, success: [Stress(-10)], autonomous: true),
+        ],
+        travel: [(from: "lantern.location.hall", to: "lantern.location.archive", minutes: 15)],
+    ),
+    definitions: [
+        (
+            actor: "lantern.actor.keeper", recruit_scene: "lantern.scene.hall",
+            recruit_when: [],
+            personal_quest: Some("lantern.quest.shared-watch"),
+            departure: Some((loyalty_at_most: -2, stress_at_least: Some(50),
+                required_memory: Some("lantern.memory.promise-broken"), scene: "lantern.scene.farewell")),
+            loyalty: 1, stress: 0, control: Direct, tactic: ProtectPlayer,
+            movement_feet: 30,
+            tactics: [ProtectPlayer, FocusTarget, Support, AvoidLethalForce],
+            strike: Some((attack_bonus: 3, range_feet: 60, damage: (label: "Practice strike", dice: [(count: 1, sides: 4)]))),
+            aid: Some((healing: (label: "Companion aid", dice: [(count: 1, sides: 4)]), slot_level: Some(1))),
+            spellcasting: (casting_ability: None, known_spells: [], prepared_spells: [],
+                slots: {1: (current: 2, maximum: 2)}),
+        ),
+    ],
+    approvals: [
+        (action: "lantern.action.keep-promise", loyalty: 1, stress: -10),
+        (action: "lantern.action.break-promise", loyalty: -4, stress: 70),
+        (action: "lantern.action.neglect", loyalty: -3, stress: 15),
+    ],
+    conversations: [
+        (id: "lantern.conversation.hub", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: Hub(scene: "lantern.scene.hall")),
+        (id: "lantern.conversation.rest", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: SafeShortRest),
+        (id: "lantern.conversation.yard", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: AfterScene(scene: "lantern.scene.yard")),
+        (id: "lantern.conversation.quest", actor: "lantern.actor.keeper", scene: "lantern.scene.conversation", trigger: PersonalQuestUpdate(quest: "lantern.quest.shared-watch")),
+    ],
+)

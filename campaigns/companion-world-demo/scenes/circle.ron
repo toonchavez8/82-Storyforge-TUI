@@ -1,0 +1,6 @@
+(
+    id: "lantern.scene.circle", title: "The Practice Circle",
+    body: ["A practice echo forms inside the courtyard circle.", "Open Companions to direct Iona or confirm her suggestion."],
+    choices: [(id: "resolve", label: "Resolve the duel.", target: Some("lantern.scene.circle"), disabled: true)],
+    terminal: false,
+)

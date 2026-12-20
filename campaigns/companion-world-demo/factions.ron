@@ -1,0 +1,34 @@
+(
+    factions: [
+        (
+            id: "lantern.faction.wardens", name: "Lantern Wardens",
+            ranks: [
+                (id: "hostile", minimum: -100, name: "Hostile"),
+                (id: "distrusted", minimum: -20, name: "Distrusted"),
+                (id: "neutral", minimum: 0, name: "Neutral"),
+                (id: "trusted", minimum: 20, name: "Trusted"),
+                (id: "honored", minimum: 60, name: "Honored"),
+            ],
+            groups: [(id: "lantern.group.watch", name: "Night Watch"), (id: "lantern.group.aid", name: "Mutual Aid")],
+            initial_leader: Some("lantern.group.watch"),
+            allies: ["lantern.faction.roadkeepers"],
+            known_goals: ["Keep the watch road safe."],
+            quests: ["lantern.quest.mutual-aid"],
+        ),
+        (
+            id: "lantern.faction.roadkeepers", name: "Roadkeepers",
+            ranks: [
+                (id: "hostile", minimum: -100, name: "Hostile"),
+                (id: "neutral", minimum: 0, name: "Neutral"),
+                (id: "trusted", minimum: 20, name: "Trusted"),
+            ],
+            allies: ["lantern.faction.wardens"],
+            known_goals: ["Maintain reliable route notes."],
+        ),
+    ],
+    actions: [
+        (id: "lantern.faction-action.supply", faction: "lantern.faction.wardens", scene: "lantern.scene.hall", label: "Supply the watch", amount: 20),
+        (id: "lantern.faction-action.aid", faction: "lantern.faction.wardens", scene: "lantern.scene.hall", label: "Support Mutual Aid leadership", leader: Some("lantern.group.aid")),
+        (id: "lantern.faction-action.road", faction: "lantern.faction.roadkeepers", scene: "lantern.scene.hall", label: "Share the route notes", amount: 20),
+    ],
+)

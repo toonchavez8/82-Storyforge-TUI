@@ -1,0 +1,6 @@
+(
+    id: "lantern.scene.bell", title: "The Silent Bell",
+    body: ["Iona lays the ward notes on the table. The final mark needs a second pair of eyes."],
+    choices: [(id: "return", label: "Return to Lantern Hall.", target: Some("lantern.scene.hall"))],
+    terminal: false,
+)
