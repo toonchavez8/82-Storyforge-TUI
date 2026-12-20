@@ -1,0 +1,5 @@
+(
+    id: "arc.scene.independent", title: "Regional watches",
+    body: ["The regions take responsibility for their routes. Press G for the epilogue."],
+    choices: [], terminal: true,
+)

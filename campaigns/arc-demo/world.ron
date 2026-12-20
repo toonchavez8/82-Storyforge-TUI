@@ -1,0 +1,13 @@
+(
+    starting_location: Some("arc.location.school"),
+    locations: [
+        (id: "arc.location.school", title: "School Watch", description: "The school watch hall.", can_rest: true),
+        (id: "arc.location.region", title: "Regional Watch", description: "The regional council hall.", can_rest: true),
+        (id: "arc.location.assembly", title: "Assembly", description: "The hall of the delegates.", can_rest: true),
+    ],
+    routes: [
+        (id: "arc.route.region", from: "arc.location.school", to: "arc.location.region", distance: 1),
+        (id: "arc.route.assembly", from: "arc.location.region", to: "arc.location.assembly", distance: 1),
+    ],
+    schedules: [],
+)

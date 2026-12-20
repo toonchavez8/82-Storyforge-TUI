@@ -1,8 +1,15 @@
 # Phase 10 tasklist: three-arc campaign foundation
 
-- [ ] Add arc progress and world phases.
-- [ ] Add pressure meters and decisions.
-- [ ] Add transition previews and protected saves.
-- [ ] Add location-pack compatibility.
-- [ ] Add ending evaluation and epilogues.
-- [ ] Add three-arc fixture migrations.
+- [x] Add arc progress and world phases.
+- [x] Add pressure meters and decisions.
+- [x] Add transition previews and protected saves.
+- [x] Add location-pack compatibility.
+- [x] Add ending evaluation and epilogues.
+- [x] Add three-arc fixture save and resume coverage.
+
+The [three-watch fixture](../../campaigns/arc-demo/README.md) uses shortened
+level ranges. Its integration test covers three endings, faction continuity,
+locked locations, and changed or missing pack fingerprints. The terminal run
+reached the council ending at level 3. The existing save migrations cover the
+new optional campaign state through its default representation. The fixture
+does not contain the full private campaign or its long level ranges.

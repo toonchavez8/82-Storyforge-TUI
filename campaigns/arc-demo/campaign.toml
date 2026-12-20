@@ -1,0 +1,9 @@
+id = "arc-demo"
+name = "The Three Watches"
+version = "0.1.0"
+schema-version = 1
+rules-profile = "storyforge.arc-demo-srd"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "arc.scene.reconstruction"
+starting-arc = "arc.reconstruction"

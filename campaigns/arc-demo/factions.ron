@@ -1,0 +1,15 @@
+(
+    factions: [
+        (id: "arc.faction.watch", name: "Regional Watch",
+         ranks: [(id: "hostile", minimum: -100, name: "Hostile"),
+                 (id: "neutral", minimum: 0, name: "Neutral"),
+                 (id: "trusted", minimum: 20, name: "Trusted")],
+         groups: [(id: "arc.group.old", name: "Old Council"),
+                  (id: "arc.group.reform", name: "Charter Council")],
+         initial_leader: Some("arc.group.old")),
+    ],
+    actions: [
+        (id: "arc.action.supply", faction: "arc.faction.watch", scene: "arc.scene.reconstruction",
+         label: "Supply the watch", amount: 20),
+    ],
+)

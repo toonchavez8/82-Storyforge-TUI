@@ -1,0 +1,5 @@
+(
+    id: "arc.scene.council", title: "Council watch",
+    body: ["The council takes responsibility for the watch. Press G for the epilogue."],
+    choices: [], terminal: true,
+)

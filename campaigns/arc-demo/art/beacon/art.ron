@@ -1,0 +1,10 @@
+(
+    id: "arc.art.beacon",
+    variants: [
+        (name: "compact", file: "compact.txt", min_width: 12, min_height: 3),
+        (name: "standard", file: "standard.txt", min_width: 26, min_height: 5),
+    ],
+    animation: Some((frames: ["frame-01.txt", "frame-02.txt", "frame-03.txt"], frame_ms: 180, loops: 1)),
+    attribution: "Original Storyforge beacon drawing",
+    public: true,
+)

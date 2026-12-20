@@ -1,0 +1,5 @@
+(
+    id: "arc.scene.reconcile", title: "Reconciliation",
+    body: ["The delegates renew the charter. Press G for the epilogue."],
+    choices: [], terminal: true,
+)

@@ -1,0 +1,8 @@
+(
+    id: "arc.scene.fracture", title: "Fracture",
+    body: ["Regional leaders have divided the watch. Open G to record the alliance.",
+           "Complete the field training and level up before crossing into Convergence."],
+    choices: [(id: "train", label: "Complete the field training.",
+        target: Some("arc.scene.fracture"), effects: [AwardExperience(reward: "arc.xp.second")])],
+    terminal: false,
+)

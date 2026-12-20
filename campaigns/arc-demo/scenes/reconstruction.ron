@@ -1,0 +1,9 @@
+(
+    id: "arc.scene.reconstruction", title: "Reconstruction",
+    art: Some("arc.art.beacon"),
+    body: ["The watch needs a charter. Open G to record the decision and preview the next arc.",
+           "Complete the training to qualify for level two, then use u to level up."],
+    choices: [(id: "train", label: "Complete the first watch training.",
+        target: Some("arc.scene.reconstruction"), effects: [AwardExperience(reward: "arc.xp.first")])],
+    terminal: false,
+)

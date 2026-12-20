@@ -1,0 +1,57 @@
+1
+1
+1
+2
+4
+1
+2
+3
+1
+1
+:type Mira
+:confirm
+2
+:keys sddddddd sddddddd sddddddd
+7
+1
+1
+2
+3
+1
+2
+3
+4
+5
+6
+1
+:keys G
+1
+1
+:back
+1
+:keys u
+1
+2
+:keys Tab
+1
+:keys G
+1
+1
+1
+:keys G
+1
+:back
+1
+:keys u
+1
+2
+:keys Tab
+1
+:keys G
+1
+1
+:keys G
+1
+1
+2
+:quit

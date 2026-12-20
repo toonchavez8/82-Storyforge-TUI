@@ -1,0 +1,6 @@
+(
+    id: "arc.scene.convergence", title: "Convergence",
+    body: ["The assembly opens. Press G to review the campaign and choose its future.",
+           "Record one decision, evaluate endings, then choose the eligible outcome."],
+    choices: [], terminal: true,
+)
