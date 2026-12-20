@@ -516,3 +516,17 @@ Copy `campaigns/academy-demo` into a new directory such as
 Choose Actor as the House Feat, finish creation, and select **Rehearse the
 prefect's voice** at the Rain Gate. Attempt the greeting. Quit and relaunch
 the same copy to verify the saved scene or outcome.
+
+## Athlete playtest — 2026-12-20
+
+Both W&W catalogs offer Athlete with a choice of Strength or Dexterity
+increasing by 1, up to 20. In the duel, standing from prone costs 5 feet of
+movement. Climbing and running-jump benefits remain open.
+
+Run `./scripts/prepare-athlete-playtest.ps1` to create an isolated Academy copy.
+Start it with `cargo run -p storyforge-tui -- play --pack target/athlete-playtest`.
+Choose Athlete as the House Feat and select an ability increase. Enter the
+practice ring and attempt escape to trigger the balance ward. Choose **Stand up
+(5 ft)** when it appears. Disable the ward to prevent another fall. Quit and
+relaunch the same copy to verify the saved duel. The script preserves existing
+destinations.

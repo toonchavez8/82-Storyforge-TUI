@@ -1479,6 +1479,9 @@ fn handle_configured_command(
             {
                 return rejected("That ability is not defined by the active ruleset.");
             }
+            if !grant.allowed_abilities.is_empty() && !grant.allowed_abilities.contains(ability) {
+                return rejected("That ability is not eligible for this increase.");
+            }
             let selected = creation
                 .draft
                 .ability_adjustments
@@ -1934,6 +1937,7 @@ pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[Creat
                 }
             }
             CreationEvent::ConfiguredOptionRemoved { category, option } => {
+                state.draft.ability_adjustments.remove(option);
                 if let Some(selected) = state.draft.selections.get_mut(category) {
                     selected.retain(|candidate| candidate != option);
                 }

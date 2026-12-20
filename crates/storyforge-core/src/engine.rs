@@ -21684,7 +21684,22 @@ fn duel_stand_cost(
     if speed == 0 {
         return Err("the player cannot stand with no movement speed".to_owned());
     }
-    let cost = speed.div_ceil(2);
+    let cost = state
+        .character
+        .as_ref()
+        .and_then(|character| {
+            ruleset
+                .features
+                .iter()
+                .filter(|feature| character.features.contains(&feature.id))
+                .flat_map(|feature| &feature.effects)
+                .filter_map(|effect| match effect {
+                    crate::AtomicEffect::SetStandingMovementCost(feet) => Some(*feet),
+                    _ => None,
+                })
+                .min()
+        })
+        .unwrap_or_else(|| speed.div_ceil(2));
     let movement_remaining =
         if combat.player_movement_used && combat.player_movement_spent_feet == 0 {
             0
@@ -49796,6 +49811,55 @@ mod tests {
                 false,
             ),
             RollMode::Disadvantage
+        );
+    }
+
+    #[test]
+    fn athlete_stands_for_five_feet_and_replays_the_remaining_movement() {
+        let mut engine = duel_movement_engine(60, 30);
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        add_prone_condition(&mut engine, CombatTarget::Player);
+        assert_eq!(engine.duel_stand_cost(), Some(15));
+        let feature = ContentId::new("test.feature.athlete").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Athlete".to_owned(),
+            description: "Stand for five feet of movement.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::SetStandingMovementCost(5)],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert_eq!(engine.duel_stand_cost(), Some(5));
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::StandUp,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatStoodUp {
+                movement_spent_feet: 5,
+                ..
+            }
+        )));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveCloser),
+            Some(35)
         );
     }
 

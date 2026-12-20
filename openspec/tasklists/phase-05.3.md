@@ -457,3 +457,15 @@ standard feats still require their source-backed effects.
 
 The rehearsal supplies the listening prerequisite in its authored scene.
 General tracking of heard voices and sounds remains open.
+
+## Athlete — 2026-12-20
+
+- [x] Offer Athlete in both W&W catalogs. The feat grants one Strength or
+  Dexterity increase, capped at 20. Creation rejects other abilities and clears
+  the choice when the feat is removed.
+- [x] Apply the five-foot cost to stand from prone in a duel. Verify movement
+  accounting, replay, catalog validation, and terminal creation and resume.
+- [x] Upgrade exact Academy `.182` saves to `.183` and standalone W&W `.172`
+  to `.173`. Save schema 11 remains current.
+
+Faster climbing and running jumps remain open until traversal supports them.

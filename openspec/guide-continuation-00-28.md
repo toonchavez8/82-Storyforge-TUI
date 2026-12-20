@@ -304,3 +304,10 @@ source-backed feats and Phase 6 rules.
 Phase 5.3 now offers Actor in both W&W catalogs. Its Charisma increase and
 impersonation Advantage are ruleset-driven. An Academy rehearsal exercises the
 feature after an authored minute of listening. General voice memory remains open.
+
+## Athlete — 2026-12-20
+
+Phase 5.3 now offers Athlete with a constrained Strength or Dexterity increase
+and a five-foot standing cost in duels. Creation, replay, save migration, and
+terminal play cover the supported effects. Climbing and running jumps remain
+open pending traversal support.

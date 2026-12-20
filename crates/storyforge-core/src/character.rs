@@ -397,6 +397,15 @@ pub enum CharacterError {
         expected: u8,
     },
 
+    /// An ability increase was assigned outside the grant's allowed abilities.
+    #[error("ability adjustment `{grant_source}` cannot target `{ability}`")]
+    DisallowedAbilityAdjustment {
+        /// Granting option or feature.
+        grant_source: ContentId,
+        /// Disallowed ability.
+        ability: ContentId,
+    },
+
     /// A selected ability adjustment does not reference a configured ability.
     #[error("ability adjustment references unknown ability `{0}`")]
     UnknownAbilityAdjustment(ContentId),

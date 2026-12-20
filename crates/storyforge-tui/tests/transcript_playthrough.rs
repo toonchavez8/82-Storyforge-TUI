@@ -86,6 +86,89 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_athlete_choices_and_five_foot_standing_cost_play_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let route = pack.join("scenes/route-found.ron");
+    let source = fs::read_to_string(&route).unwrap();
+    let anchor = "encounter_id: \"academy.encounter.rain-wraith\",";
+    assert_eq!(source.matches(anchor).count(), 1);
+    let hazard = r#"battlefield: Some((cover_areas: [], tactics: Some((
+        hazards: [(id: "academy.hazard.balance-ward", warning: "A balance ward knocks you prone",
+            start: 0, end: 5, duration_rounds: 5, save_ability: "core.ability.dexterity", save_dc: 30,
+            damage: 0, half_on_save: false, disabled_by: "academy.interaction.balance-switch",
+            magical_condition: Some((condition: "ww.condition.petrificus-prone", rounds: 4)))],
+        interactables: [(id: "academy.interaction.balance-switch", title: "Disable the balance ward", position: 0, range_feet: 5)],
+        objectives: [],
+    )))),
+    "#;
+    fs::write(
+        route,
+        source
+            .replacen(anchor, &format!("{hazard}{anchor}"), 1)
+            .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -20", 1)
+            .replacen("escape_dc: 13", "escape_dc: 99", 1),
+    )
+    .unwrap();
+    let prefix = "1\n".repeat(9);
+    let initial = format!(
+        "{prefix}18\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n:quit\n"
+    );
+    let choices = transcript_stdout(&run_transcript(&pack, &settings, &initial));
+    let adjustment = choices.rsplit("Character creation").next().unwrap();
+    assert!(
+        adjustment.contains("Strength — Assign a pack-granted increase"),
+        "{choices}"
+    );
+    assert!(
+        adjustment.contains("Dexterity — Assign a pack-granted increase"),
+        "{choices}"
+    );
+    assert!(
+        !adjustment.contains("Wisdom — Assign a pack-granted increase"),
+        "{choices}"
+    );
+    let finish = "2\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n4\n1\n:quit\n";
+    let entered = transcript_stdout(&run_transcript(&pack, &settings, finish));
+    assert!(entered.contains("Duel, round"), "{entered}");
+    let number = |output: &str, label: &str| {
+        output
+            .lines()
+            .find_map(|line| {
+                let (number, value) = line.trim().split_once(". ")?;
+                (value == label)
+                    .then(|| number.parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{label} missing: {output}"))
+    };
+    let prone = if entered.contains("Stand up (5 ft)") {
+        entered
+    } else {
+        let escape = number(&entered, "Attempt escape");
+        transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{escape}\n:quit\n"),
+        ))
+    };
+    assert!(prone.contains("Stand up (5 ft)"), "{prone}");
+    let stand = number(&prone, "Stand up (5 ft)");
+    let stood = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stand}\n:quit\n"),
+    ));
+    assert!(
+        stood.contains("CombatStoodUp") && stood.contains("movement_spent_feet:5"),
+        "{stood}"
+    );
+}
+
+#[test]
 fn academy_actor_rehearsal_is_available_and_survives_terminal_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

@@ -264,6 +264,9 @@ pub struct AbilityAdjustmentGrant {
     pub count: u8,
     /// Optional maximum applied after the increase.
     pub maximum: Option<i16>,
+    /// Eligible abilities. An empty list permits any configured ability.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_abilities: Vec<ContentId>,
 }
 
 /// One ordered screen in a ruleset-configured character-creation flow.
@@ -527,6 +530,8 @@ impl ItemUseEffect {
 pub enum AtomicEffect {
     /// Set the character's physical size while this feature is active.
     SetCreatureSize(crate::CreatureSize),
+    /// Set the movement cost of standing from prone in feet.
+    SetStandingMovementCost(u16),
     /// Allow movement through the occupied space of a larger creature.
     MoveThroughLargerCreatures,
     /// Count as additional size categories for carrying and lifting only.
@@ -835,6 +840,9 @@ pub enum AtomicEffect {
         count: u8,
         /// Optional maximum applied after the increase.
         maximum: Option<i16>,
+        /// Eligible abilities. An empty list permits any configured ability.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        allowed_abilities: Vec<ContentId>,
     },
     /// Set the class hit die.
     SetHitDie {

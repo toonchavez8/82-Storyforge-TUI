@@ -774,11 +774,13 @@ fn collect_ability_adjustment_effects(
                 amount,
                 count,
                 maximum,
+                allowed_abilities,
             } => grants.push(AbilityAdjustmentGrant {
                 source: source.clone(),
                 amount: *amount,
                 count: *count,
                 maximum: *maximum,
+                allowed_abilities: allowed_abilities.clone(),
             }),
             AtomicEffect::GrantFeature(feature) => collect_ability_adjustment_feature(
                 source,
@@ -818,6 +820,13 @@ fn apply_ability_adjustments(
             });
         }
         for ability_id in selected {
+            if !grant.allowed_abilities.is_empty() && !grant.allowed_abilities.contains(&ability_id)
+            {
+                return Err(CharacterError::DisallowedAbilityAdjustment {
+                    grant_source: grant.source,
+                    ability: ability_id,
+                });
+            }
             let ability = catalog
                 .abilities
                 .iter()
@@ -994,6 +1003,7 @@ fn apply_effects(
                 apply_feature(character, feature, catalog, active_features)?;
             }
             AtomicEffect::SetCreatureSize(_)
+            | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::MoveThroughLargerCreatures
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::LunarTransformation { .. }
@@ -2029,6 +2039,81 @@ mod tests {
 
         let error = derive_character(&aggregate, &catalog).expect_err("cycle should be rejected");
         assert!(matches!(error, CharacterError::DerivedCycle(_)));
+    }
+
+    #[test]
+    fn restricted_ability_grants_reject_other_abilities_and_cap_the_increase() {
+        let strength = id("core.ability.strength");
+        let dexterity = id("core.ability.dexterity");
+        let wisdom = id("core.ability.wisdom");
+        let category = id("test.category.feat");
+        let option = id("test.feat.athlete");
+        let catalog = RulesetCatalog {
+            abilities: [strength.clone(), dexterity.clone(), wisdom.clone()]
+                .into_iter()
+                .map(|id| AbilityDefinition {
+                    id,
+                    title: String::new(),
+                    abbreviation: String::new(),
+                    minimum: 3,
+                    maximum: 20,
+                })
+                .collect(),
+            creation_categories: vec![CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
+                id: category.clone(),
+                title: "Feat".to_owned(),
+                kind: CharacterChoiceKind::Feat,
+                minimum: 1,
+                maximum: 1,
+                options: vec![option.clone()],
+            }],
+            options: vec![CharacterOptionDefinition {
+                id: option.clone(),
+                category: category.clone(),
+                title: "Athlete".to_owned(),
+                description: String::new(),
+                details: Vec::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::GrantAbilityChoice {
+                    amount: 1,
+                    count: 1,
+                    maximum: Some(20),
+                    allowed_abilities: vec![strength, dexterity.clone()],
+                }],
+                features: Vec::new(),
+                values: BTreeMap::new(),
+                metamagic: None,
+            }],
+            ..RulesetCatalog::default()
+        };
+        let build = |ability: ContentId| {
+            CharacterAggregate::from_configured_selections_with_ability_adjustments(
+                id("ruleset.test"),
+                "fingerprint".to_owned(),
+                CharacterIdentity {
+                    name: "Ada".to_owned(),
+                    pronouns: "they/them".to_owned(),
+                },
+                BTreeMap::from([(dexterity.clone(), 20), (wisdom.clone(), 12)]),
+                BTreeMap::from([(category.clone(), vec![option.clone()])]),
+                &BTreeMap::from([(option.clone(), vec![ability])]),
+                &catalog,
+                &RulesetCapabilities {
+                    multiclass: true,
+                    maximum_level: 20,
+                    maximum_spell_level: 9,
+                    attunement_limit: None,
+                },
+            )
+        };
+        let character = build(dexterity.clone()).unwrap();
+        assert_eq!(character.abilities[&dexterity], 20);
+        assert!(matches!(
+            build(wisdom.clone()),
+            Err(CharacterError::DisallowedAbilityAdjustment { .. })
+        ));
     }
 
     #[test]

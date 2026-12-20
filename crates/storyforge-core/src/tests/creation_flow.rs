@@ -120,3 +120,94 @@ fn catalog_validation_rejects_unknown_backgrounds() {
     ));
     assert!(state.draft.background.is_none());
 }
+
+#[test]
+fn constrained_ability_choices_reject_other_scores_and_clear_on_removal() {
+    use storyforge_core::{
+        AbilityDefinition, AtomicEffect, CharacterOptionDefinition, CreationStepDefinition,
+        CreationStepKind,
+    };
+
+    let option = id("test.feat.athlete");
+    let category = id("test.category.feat");
+    let strength = id("core.ability.strength");
+    let wisdom = id("core.ability.wisdom");
+    let steps = [CreationStepDefinition {
+        id: id("test.step.abilities"),
+        title: "Abilities".to_owned(),
+        description: String::new(),
+        kind: CreationStepKind::AbilityAdjustments,
+        prerequisites: Vec::new(),
+    }];
+    let abilities = [strength.clone(), wisdom.clone()].map(|id| AbilityDefinition {
+        id,
+        title: String::new(),
+        abbreviation: String::new(),
+        minimum: 3,
+        maximum: 20,
+    });
+    let options = [CharacterOptionDefinition {
+        id: option.clone(),
+        category: category.clone(),
+        title: "Athlete".to_owned(),
+        description: String::new(),
+        details: Vec::new(),
+        prerequisites: Vec::new(),
+        effects: vec![AtomicEffect::GrantAbilityChoice {
+            amount: 1,
+            count: 1,
+            maximum: Some(20),
+            allowed_abilities: vec![strength.clone()],
+        }],
+        features: Vec::new(),
+        values: std::collections::BTreeMap::new(),
+        metamagic: None,
+    }];
+    let catalog = CreationCatalog {
+        steps: &steps,
+        abilities: &abilities,
+        options: &options,
+        ..CreationCatalog::empty()
+    };
+    let mut state = CharacterCreationState::new(7);
+    state.stage = CreationStage::Configured;
+    state
+        .draft
+        .selections
+        .insert(category.clone(), vec![option.clone()]);
+    let rejected = handle_creation_command_with_catalog(
+        &state,
+        &CreationCommand::ChooseAbilityAdjustment {
+            source: option.clone(),
+            ability: wisdom,
+        },
+        catalog,
+    );
+    assert!(matches!(
+        rejected.as_slice(),
+        [CreationEvent::CreationRejected { .. }]
+    ));
+    assert!(state.draft.ability_adjustments.is_empty());
+    let chosen = handle_creation_command_with_catalog(
+        &state,
+        &CreationCommand::ChooseAbilityAdjustment {
+            source: option.clone(),
+            ability: strength.clone(),
+        },
+        catalog,
+    );
+    assert!(matches!(
+        chosen.as_slice(),
+        [CreationEvent::AbilityAdjustmentChosen { .. }]
+    ));
+    apply_creation_events(&mut state, &chosen);
+    assert_eq!(state.draft.ability_adjustments[&option], vec![strength]);
+    apply_creation_events(
+        &mut state,
+        &[CreationEvent::ConfiguredOptionRemoved {
+            category,
+            option: option.clone(),
+        }],
+    );
+    assert!(!state.draft.ability_adjustments.contains_key(&option));
+}

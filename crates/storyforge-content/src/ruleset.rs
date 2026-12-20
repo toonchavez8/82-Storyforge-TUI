@@ -2880,6 +2880,35 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::SetStandingMovementCost(feet) => {
+                if !allow_feature_passives || *feet == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-standing-cost",
+                        message: "standing costs must be positive and declared on a feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::GrantAbilityChoice {
+                allowed_abilities, ..
+            } => {
+                let mut seen = BTreeSet::new();
+                for ability in allowed_abilities {
+                    if !abilities.contains(ability.as_str()) {
+                        missing_reference("ability choice", ability, diagnostics);
+                    }
+                    if !seen.insert(ability) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.duplicate-ability-choice",
+                            message: format!("ability choice repeats `{ability}`"),
+                            path: None,
+                        });
+                    }
+                }
+            }
             AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::IncreaseCarryingSize(_)
             | AtomicEffect::MoveThroughLargerCreatures => {
@@ -3671,7 +3700,6 @@ fn validate_effects(
             | AtomicEffect::AllowLeveledActionSpellAfterQuickened
             | AtomicEffect::GrantConcentrationSaveAdvantage
             | AtomicEffect::GrantChoice { .. }
-            | AtomicEffect::GrantAbilityChoice { .. }
             | AtomicEffect::SetCastingAbility(_)
             | AtomicEffect::SetHitDie { .. }
             | AtomicEffect::LearnSpell(_)
@@ -4868,6 +4896,60 @@ mod tests {
                     .expect("the skill pick should grant proficiency through typed effects");
                 assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
             }
+        }
+    }
+
+    #[test]
+    fn athlete_grants_a_constrained_increase_and_standing_cost_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.athlete")
+                .unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.athlete")
+                .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::SetStandingMovementCost(5))
+            );
+            let selections = std::collections::BTreeMap::from([(
+                option.category.clone(),
+                vec![option.id.clone()],
+            )]);
+            let grants = storyforge_core::ability_adjustment_grants(&selections, &ruleset.catalog);
+            assert_eq!(grants.len(), 1);
+            assert_eq!(
+                grants[0].allowed_abilities,
+                vec![
+                    ContentId::new("core.ability.strength").unwrap(),
+                    ContentId::new("core.ability.dexterity").unwrap()
+                ]
+            );
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.athlete")
+                .unwrap();
+            feature
+                .effects
+                .push(AtomicEffect::SetStandingMovementCost(0));
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-standing-cost")
+            );
         }
     }
 
