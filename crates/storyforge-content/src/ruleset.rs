@@ -488,7 +488,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
             code: "ruleset.invalid-cover-profile",
-            message: "partial cover bonus must be between 1 and 10".to_owned(),
+            message: "cover bonuses must be between 1 and 10, with three-quarters cover greater than partial cover".to_owned(),
             path: Some(ruleset.root.join("catalog.ron")),
         });
     }
@@ -3157,7 +3157,8 @@ fn validate_effects(
                     });
                 }
             }
-            AtomicEffect::BonusHalfDexterityToSpellAttack => {
+            AtomicEffect::BonusHalfDexterityToSpellAttack
+            | AtomicEffect::ReduceCoverForRangedSpellAttacks => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -11580,6 +11581,39 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
         );
+    }
+
+    #[test]
+    fn remarkable_aim_requires_an_atomic_feature_in_both_wands_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.remarkable-aim")
+                .expect("Remarkable Aim feature exists");
+            assert_eq!(
+                feature.effects.as_slice(),
+                [storyforge_core::AtomicEffect::ReduceCoverForRangedSpellAttacks]
+            );
+            assert_eq!(
+                ruleset.catalog.cover.as_ref().unwrap().three_quarters_bonus,
+                Some(5)
+            );
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::ReduceCoverForRangedSpellAttacks);
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
+        }
     }
 
     #[test]

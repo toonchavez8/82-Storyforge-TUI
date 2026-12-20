@@ -284,6 +284,18 @@ version, fingerprint, or save-schema change was needed. The charm action,
 Wisdom save, hostile-target Advantage, timed Charmed condition, and long-rest
 recharge remain Phase 6 work.
 
+## Remarkable Aim and cover
+
+The source's Remarkable Aim feat reduces cover for the character's ranged
+spell attacks. Both Wands & Wizards packs expose the feat and configure half
+and three-quarters cover. Ordinary attacks and Dexterity saves retain their
+normal cover bonuses. Full cover still prevents direct targeting.
+
+The Academy includes a separate covered practice lane. The engine records the
+adjusted target AC in the spell event and verifies it during replay. Academy
+`.160` saves migrate to `.161` only when both predecessor fingerprints match.
+The feat adds no persistent character fields.
+
 ## Verification requirements
 
 Every change to this slice must pass:

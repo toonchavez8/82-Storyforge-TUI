@@ -328,7 +328,7 @@ pub fn choose_ai_action_with_goals(
                 0
             };
             let observed = if view.observed == AiObservedAction::Spell
-                && view.cover == Cover::Partial
+                && matches!(view.cover, Cover::Partial | Cover::ThreeQuarters)
                 && candidate.support > 0
             {
                 i32::from(weights.survival)

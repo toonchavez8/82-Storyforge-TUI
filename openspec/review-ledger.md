@@ -1,5 +1,15 @@
 # Review ledger
 
+## Wands & Wizards cover and Remarkable Aim
+
+Academy 0.1.149 exposes a covered practice lane. The ranged spell feat ignores
+half cover and reduces three-quarters cover to half cover. Other attacks and
+Dexterity saves retain their cover bonuses. The exact Academy 0.1.148 save
+fingerprints migrate to the new release. Core replay, content validation,
+and terminal resume tests cover both feat and ordinary attacks.
+
+The shared cover bonuses follow the [2014 basic rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat).
+
 ## Living world and deeper tactics
 
 The Observatory's quiet approach now rolls against detection and routes to

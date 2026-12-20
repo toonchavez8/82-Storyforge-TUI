@@ -1,6 +1,7 @@
 use super::{
     ChaCha8Rng, GameEvent, GameState, RulesetCatalog, append_combat_end,
-    armor_class_with_conditions, attack_hits, roll_attack_with_mode, target_hit_points,
+    armor_class_with_conditions, attack_hits, cover_bonus, roll_attack_with_mode,
+    target_hit_points,
 };
 use crate::{
     BattlefieldActor, CombatAreaKind, CombatOutcome, CombatState, CombatTarget, CompanionAction,
@@ -257,22 +258,14 @@ pub(super) fn handle(
                 Ok(ac) => ac,
                 Err(reason) => return super::rejected_command(reason),
             };
-            let ac = if cover(combat, &actor) == crate::Cover::Partial {
-                let Some(bonus) = catalog
-                    .cover
-                    .as_ref()
-                    .filter(|rules| rules.is_valid())
-                    .map(|rules| rules.partial_bonus)
-                else {
-                    return super::rejected_command(
-                        "the ruleset does not define partial cover".into(),
-                    );
+            let ac = {
+                let bonus = match cover_bonus(cover(combat, &actor), catalog) {
+                    Ok(bonus) => bonus,
+                    Err(reason) => return super::rejected_command(reason),
                 };
                 let Some(ac) = ac.checked_add(bonus) else {
                     return super::rejected_command("cover exceeds armor class range".into());
                 };
-                ac
-            } else {
                 ac
             };
             let Some(attack) = roll_attack_with_mode(

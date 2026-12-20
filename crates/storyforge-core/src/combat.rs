@@ -466,6 +466,13 @@ impl DuelSetup {
     /// Checks the optional battlefield against movement and the active ruleset.
     #[must_use]
     pub fn has_valid_battlefield(&self, rules: &crate::RulesetCatalog) -> bool {
+        let supports_cover = |cover| {
+            matches!(cover, Cover::None | Cover::Full)
+                || rules
+                    .cover
+                    .as_ref()
+                    .is_some_and(|rules| rules.is_valid() && rules.bonus_for(cover).is_some())
+        };
         self.battlefield.as_ref().is_none_or(|field| {
             field.is_valid()
                 && self.movement.is_some()
@@ -473,16 +480,18 @@ impl DuelSetup {
                 && (field
                     .cover_areas
                     .iter()
-                    .all(|area| area.cover != Cover::Partial)
-                    || rules.cover.as_ref().is_some_and(CoverRules::is_valid))
+                    .all(|area| supports_cover(area.cover)))
                 && field.tactics.as_ref().is_none_or(|tactics| {
-                    let valid_boss_cover =
-                        tactics.boss.as_ref().is_none_or(|boss| {
-                            boss.phases
-                                .iter()
-                                .all(|phase| phase.cover != Some(Cover::Partial))
-                        }) || rules.cover.as_ref().is_some_and(CoverRules::is_valid);
+                    let valid_boss_cover = tactics.boss.as_ref().is_none_or(|boss| {
+                        boss.phases
+                            .iter()
+                            .all(|phase| phase.cover.is_none_or(supports_cover))
+                    });
                     valid_boss_cover
+                        && tactics
+                            .visibility
+                            .iter()
+                            .all(|link| supports_cover(link.cover))
                         && tactics
                             .counters
                             .iter()

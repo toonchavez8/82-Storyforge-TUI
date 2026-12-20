@@ -4213,7 +4213,12 @@ fn resolve_ranged_spell_attack(
         );
     let roll = roll_attack_with_mode(rng, &format!("{spell_name} attack"), modifier, mode)
         .ok_or_else(|| "the spell attack dice could not be rolled".to_owned())?;
-    let target_ac = spell_target_armor_class(state, context.ruleset_catalog, context.target)?;
+    let target_ac = ranged_spell_target_armor_class(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        context.use_player_casting_features,
+    )?;
     let hit = attack_hits(&roll, target_ac);
     let mut dice_rolls = vec![roll.clone()];
     let mut applications = Vec::new();
@@ -5453,25 +5458,31 @@ fn spell_saving_throw_state(
         (player_cast, target),
         (true, CombatTarget::Enemy) | (false, CombatTarget::Player)
     );
-    if !opposing_target
-        || saving_throw_ability(ability) != Some(Ability::Dexterity)
-        || state
-            .combat
-            .as_ref()
-            .is_none_or(|combat| duel_cover(combat, target) != crate::Cover::Partial)
-    {
+    if !opposing_target || saving_throw_ability(ability) != Some(Ability::Dexterity) {
         return Ok((modifier, auto_failed));
+    }
+    let cover = state
+        .combat
+        .as_ref()
+        .map_or(crate::Cover::None, |combat| duel_cover(combat, target));
+    let bonus = cover_bonus(cover, ruleset)?;
+    let modifier = modifier
+        .checked_add(i16::from(bonus))
+        .ok_or_else(|| "cover-adjusted saving throw exceeds the supported range".to_owned())?;
+    Ok((modifier, auto_failed))
+}
+
+fn cover_bonus(cover: crate::Cover, ruleset: &RulesetCatalog) -> Result<u8, String> {
+    if matches!(cover, crate::Cover::None | crate::Cover::Full) {
+        return Ok(0);
     }
     let bonus = ruleset
         .cover
         .as_ref()
         .filter(|rules| rules.is_valid())
-        .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
-        .partial_bonus;
-    let modifier = modifier
-        .checked_add(i16::from(bonus))
-        .ok_or_else(|| "cover-adjusted saving throw exceeds the supported range".to_owned())?;
-    Ok((modifier, auto_failed))
+        .and_then(|rules| rules.bonus_for(cover))
+        .ok_or_else(|| "the ruleset does not define this degree of cover".to_owned())?;
+    Ok(bonus)
 }
 
 fn target_saving_throw_state_with_conditions(
@@ -5900,16 +5911,18 @@ fn duel_armor_class(
     ruleset: &RulesetCatalog,
     target: CombatTarget,
 ) -> Result<u8, String> {
+    duel_armor_class_with_cover(base, combat, ruleset, target, duel_cover(combat, target))
+}
+
+fn duel_armor_class_with_cover(
+    base: u8,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    cover: crate::Cover,
+) -> Result<u8, String> {
     let base = armor_class_with_conditions(base, &combat.conditions, ruleset, target)?;
-    if duel_cover(combat, target) != crate::Cover::Partial {
-        return Ok(base);
-    }
-    let bonus = ruleset
-        .cover
-        .as_ref()
-        .filter(|rules| rules.is_valid())
-        .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
-        .partial_bonus;
+    let bonus = cover_bonus(cover, ruleset)?;
     base.checked_add(bonus)
         .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())
 }
@@ -6813,6 +6826,33 @@ fn spell_target_armor_class(
             }
         }
     }
+}
+
+fn ranged_spell_target_armor_class(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    player_cast: bool,
+) -> Result<u8, String> {
+    let reduces_cover = player_cast
+        && target == CombatTarget::Enemy
+        && state.character.as_ref().is_some_and(|character| {
+            ruleset.features.iter().any(|feature| {
+                character.features.contains(&feature.id)
+                    && feature
+                        .effects
+                        .contains(&AtomicEffect::ReduceCoverForRangedSpellAttacks)
+            })
+        });
+    if reduces_cover && let Some(combat) = state.combat.as_ref() {
+        let cover = match duel_cover(combat, target) {
+            crate::Cover::Partial => crate::Cover::None,
+            crate::Cover::ThreeQuarters => crate::Cover::Partial,
+            cover => cover,
+        };
+        return duel_armor_class_with_cover(combat.setup.enemy_ac, combat, ruleset, target, cover);
+    }
+    spell_target_armor_class(state, ruleset, target)
 }
 
 fn attack_hits(roll: &DiceRoll, target_ac: u8) -> bool {
@@ -10331,7 +10371,12 @@ fn apply_spell_effect_application_with_damage_override(
                 ruleset_catalog,
             );
             validate_attack_roll(roll, modifier, mode)?;
-            let expected_ac = spell_target_armor_class(state, ruleset_catalog, target)?;
+            let expected_ac = ranged_spell_target_armor_class(
+                state,
+                ruleset_catalog,
+                target,
+                cast_source.use_player_casting_features,
+            )?;
             let expected_hit = attack_hits(roll, expected_ac);
             if *target_ac != expected_ac || *hit != expected_hit {
                 return Err("spell attack snapshot does not match the current target".to_owned());
@@ -18055,18 +18100,14 @@ fn append_enemy_action(
         return Ok((events, None, false));
     }
     let player_has_full_cover = duel_cover(turn_combat, CombatTarget::Player) == crate::Cover::Full;
-    let player_ac = if duel_cover(turn_combat, CombatTarget::Player) == crate::Cover::Partial {
-        let bonus = ruleset_catalog
-            .cover
-            .as_ref()
-            .filter(|rules| rules.is_valid())
-            .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
-            .partial_bonus;
+    let player_ac = {
+        let bonus = cover_bonus(
+            duel_cover(turn_combat, CombatTarget::Player),
+            ruleset_catalog,
+        )?;
         player_ac
             .checked_add(i16::from(bonus))
             .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())?
-    } else {
-        player_ac
     };
     if let Some(event) =
         condition_action_removal_event(turn_combat, ruleset_catalog, CombatTarget::Enemy, None)
@@ -23794,7 +23835,10 @@ mod tests {
             ..crate::BattlefieldDefinition::default()
         });
         let catalog = RulesetCatalog {
-            cover: Some(crate::CoverRules { partial_bonus: 2 }),
+            cover: Some(crate::CoverRules {
+                partial_bonus: 2,
+                three_quarters_bonus: Some(5),
+            }),
             ..RulesetCatalog::default()
         };
         let mut initial = GameState::new(ContentId::new("test.scene").unwrap());
@@ -24788,7 +24832,10 @@ mod tests {
     )]
     fn boss_phases_enter_once_in_order_and_resume() {
         let mut engine = morale_engine();
-        engine.ruleset_catalog.cover = Some(crate::CoverRules { partial_bonus: 2 });
+        engine.ruleset_catalog.cover = Some(crate::CoverRules {
+            partial_bonus: 2,
+            three_quarters_bonus: Some(5),
+        });
         let combat = engine.state.combat.as_mut().unwrap();
         let field = combat.battlefield.as_mut().unwrap();
         field.morale = None;
@@ -49332,6 +49379,121 @@ mod tests {
                 .dropped_objects
                 .is_empty()
         );
+    }
+
+    fn remarkable_aim_fixture() -> (GameState, RulesetCatalog, DuelSetup, ContentId) {
+        let fixture = slugulus_exhaustion_engine(271, 11, 0);
+        let mut rules = fixture.ruleset_catalog.clone();
+        rules.cover = Some(crate::CoverRules {
+            partial_bonus: 2,
+            three_quarters_bonus: Some(5),
+        });
+        let feature = ContentId::new("test.feature.remarkable-aim").unwrap();
+        rules.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Remarkable Aim".to_owned(),
+            description: "Reduces cover for ranged spell attacks.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::ReduceCoverForRangedSpellAttacks],
+        });
+        let mut initial = fixture.state().clone();
+        initial.character.as_mut().unwrap().features.insert(feature);
+        let combat = initial.combat.as_mut().unwrap();
+        let mut setup = combat.setup.clone();
+        setup.battlefield = Some(crate::BattlefieldDefinition {
+            cover_areas: vec![crate::CoverArea {
+                start: 55,
+                end: 65,
+                cover: crate::Cover::Partial,
+            }],
+            ..crate::BattlefieldDefinition::default()
+        });
+        let dexterity = ContentId::new("core.ability.dexterity").unwrap();
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(dexterity.clone(), 3);
+        (initial, rules, setup, dexterity)
+    }
+
+    #[test]
+    fn remarkable_aim_reduces_only_ranged_spell_attack_cover_and_replays() {
+        let (mut initial, rules, mut setup, dexterity) = remarkable_aim_fixture();
+        for (cover, ordinary, aimed, save) in [
+            (crate::Cover::None, 11, 11, 3),
+            (crate::Cover::Partial, 13, 11, 5),
+            (crate::Cover::ThreeQuarters, 16, 13, 8),
+            (crate::Cover::Full, 11, 11, 3),
+        ] {
+            setup.battlefield.as_mut().unwrap().cover_areas[0].cover = cover;
+            initial.combat = Some(CombatState::from_setup(setup.clone()));
+            assert_eq!(
+                super::spell_target_armor_class(&initial, &rules, CombatTarget::Enemy),
+                Ok(ordinary)
+            );
+            assert_eq!(
+                super::ranged_spell_target_armor_class(
+                    &initial,
+                    &rules,
+                    CombatTarget::Enemy,
+                    false
+                ),
+                Ok(ordinary)
+            );
+            assert_eq!(
+                super::ranged_spell_target_armor_class(&initial, &rules, CombatTarget::Enemy, true),
+                Ok(aimed)
+            );
+            assert_eq!(
+                super::spell_saving_throw_state(
+                    &initial,
+                    &rules,
+                    CombatTarget::Enemy,
+                    &dexterity,
+                    true
+                ),
+                Ok((save, false))
+            );
+            let mut engine = GameEngine::new_with_magic_rules(
+                initial.clone(),
+                271,
+                InventoryRules::default(),
+                rules.clone(),
+                LootRules::default(),
+                MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+            );
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.slugulus").unwrap(),
+                slot_level: None,
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            if cover == crate::Cover::Full {
+                assert!(matches!(
+                    events.as_slice(),
+                    [GameEvent::CommandRejected { .. }]
+                ));
+                continue;
+            }
+            let snapshot = events.iter().find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => cast.applications.first(),
+                _ => None,
+            });
+            assert!(
+                matches!(snapshot, Some(SpellEffectApplication::RangedSpellAttack { target_ac, .. }) if *target_ac == aimed)
+            );
+            let mut replayed = initial.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &rules,
+                &MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+            );
+            let mut actual = engine.state().clone();
+            actual.event_log.clear();
+            assert_eq!(replayed, actual);
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
     body: [
         "Behind a curtain of rain, you find a service stair descending toward the grounds.",
         "A sign by the practice ring points toward Lantern Row. The apothecary sells brewing supplies and buys finished tonics.",
+        "A second lane offers half and three-quarters cover for ranged spell practice.",
     ],
     choices: [
         (
@@ -22,6 +23,40 @@
                     enemy_ability_check_modifiers: {"core.ability.strength": 1},
                     movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 30, player_basic_range_feet: 60)),
                     opponent: Some((kind: Undead, distance_feet: 30, visible: true, magical_resistance: false, size: Some(Medium), on_ground: Some(true))),
+                    enemy_damage: (
+                        label: "Rain Wraith damage",
+                        dice: [(count: 1, sides: 4)],
+                        modifier: 1,
+                        mode: Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                    ),
+                    escape_dc: 13,
+                    victory_target: Some("academy.scene.duel-victory"),
+                    escape_target: Some("academy.scene.duel-escape"),
+                    defeat_target: Some("academy.scene.duel-defeat"),
+                    item_name: "Ember tonic",
+                    item_heal: 4,
+                )
+            ),
+        ),
+        (
+            id: "covered-practice-ring",
+            label: "Test ranged spells against a covered target.",
+            effects: [SetFlag(key: "academy.reported-to-ring", value: 1)],
+            target: Some("academy.scene.duel"),
+            combat: Some(
+                (
+                    encounter_id: "academy.encounter.covered-rain-wraith",
+                    enemy_name: "Rain Wraith",
+                    enemy_hp: 16,
+                    enemy_ac: 12,
+                    enemy_attack_bonus: 2,
+                    enemy_saving_throw_modifiers: {"core.ability.dexterity": 2, "core.ability.strength": 1},
+                    enemy_ability_check_modifiers: {"core.ability.strength": 1},
+                    movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 30, player_basic_range_feet: 60)),
+                    opponent: Some((kind: Undead, distance_feet: 30, visible: true, magical_resistance: false, size: Some(Medium), on_ground: Some(true))),
+                    battlefield: Some((cover_areas: [(start: 20, end: 24, cover: Partial), (start: 25, end: 35, cover: ThreeQuarters)])),
                     enemy_damage: (
                         label: "Rain Wraith damage",
                         dice: [(count: 1, sides: 4)],

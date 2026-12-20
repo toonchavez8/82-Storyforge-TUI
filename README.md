@@ -6,8 +6,8 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.148, embedded W&W 1.4-storyforge.160,
-standalone W&W 1.4-storyforge.151, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
+Current content versions are Academy 0.1.149, embedded W&W 1.4-storyforge.161,
+standalone W&W 1.4-storyforge.152, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
@@ -512,3 +512,13 @@ Quit with `q` and relaunch the same pack. Check `l`, `K`, `H`, `P`, and
 `X` for the saved results. To exercise a missed class, start a fresh copy and
 wait past its attendance window. The timed-quest and alternate schedule
 fixtures remain available under `crates/storyforge-content/tests/fixtures`.
+
+## Playtest Remarkable Aim
+
+Start an isolated Academy copy using the school-route instructions above. During
+creation, select Remarkable Aim as the House Feat and Devicto as a cantrip.
+At the Rain Gate, take the service stair and choose the covered practice lane.
+The combat panel shows three-quarters cover for the Rain Wraith. Open `p`,
+select Devicto, press `z`, and confirm. The spell attack uses the half-cover
+bonus. A character with another feat faces the three-quarters-cover bonus.
+Quit and reopen the copy to confirm the duel and character persist.

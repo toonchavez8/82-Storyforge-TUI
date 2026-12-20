@@ -1,10 +1,19 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.146, embedded W&W 1.4-storyforge.158,
-standalone W&W 1.4-storyforge.150, and D&D 2014/2024 SRD 0.1.4. Save schema
+Current content versions: Academy 0.1.149, embedded W&W 1.4-storyforge.161,
+standalone W&W 1.4-storyforge.152, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
+
+## Remarkable Aim
+
+- [x] Add the typed ranged spell cover effect and three-quarters cover to both
+  Wands & Wizards packs. Other attacks and saves retain normal cover.
+- [x] Add the covered Academy practice lane, validate both packs, and verify
+  event replay and the exact `.160` to `.161` save migration.
+- [x] Exercise character creation, covered spell attacks, and resume through
+  the terminal transcript with and without the feat.
 
 ## Regular Customer recipe choices
 

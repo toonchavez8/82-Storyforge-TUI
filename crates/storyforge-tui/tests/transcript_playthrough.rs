@@ -86,6 +86,35 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_remarkable_aim_changes_ranged_spell_cover_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, feat, expected_ac) in [("aim", 11, 14), ("ordinary", 10, 17)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let prefix = "1\n".repeat(9);
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n4\n2\n:quit\n"
+        );
+        let entered = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        assert!(
+            entered.contains("Opponent: three-quarters cover"),
+            "{entered}"
+        );
+        let cast = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            ":keys p Down Down Down z\n:confirm\n:quit\n",
+        ));
+        assert!(cast.contains("ww.spell.devicto"), "{cast}");
+        assert!(cast.contains(&format!("target_ac:{expected_ac}")), "{cast}");
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(resumed.contains("Duel, round 2"), "{resumed}");
+    }
+}
+
+#[test]
 fn three_arc_transcript_reaches_the_council_ending() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

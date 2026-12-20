@@ -1006,6 +1006,7 @@ fn apply_effects(
             | AtomicEffect::ImmuneToDamageType { .. }
             | AtomicEffect::DoubleCharmAreaSize
             | AtomicEffect::BonusHalfDexterityToSpellAttack
+            | AtomicEffect::ReduceCoverForRangedSpellAttacks
             | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts

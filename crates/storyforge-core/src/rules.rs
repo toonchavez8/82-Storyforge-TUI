@@ -683,6 +683,8 @@ pub enum AtomicEffect {
     /// This passive applies to the spell attack modifier only. Spell save DCs,
     /// weapon attacks, and other attack rolls keep their normal formulas.
     BonusHalfDexterityToSpellAttack,
+    /// Ignore half cover and treat three-quarters cover as half cover for ranged spell attacks.
+    ReduceCoverForRangedSpellAttacks,
     /// Add the character's proficiency bonus to unarmed strike damage.
     ///
     /// The bonus applies to the damage roll after the baseline unarmed strike

@@ -100,6 +100,8 @@ pub enum Cover {
     None,
     /// The target receives the ruleset's cover bonus.
     Partial,
+    /// The target has three-quarters cover.
+    ThreeQuarters,
     /// Direct targeting from outside the covered stretch is blocked.
     Full,
 }
@@ -148,13 +150,32 @@ impl BattlefieldDefinition {
 pub struct CoverRules {
     /// Bonus to armor class and Dexterity saving throws.
     pub partial_bonus: u8,
+    /// Optional bonus for three-quarters cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub three_quarters_bonus: Option<u8>,
 }
 
 impl CoverRules {
     /// Whether this profile has a supported bonus.
     #[must_use]
     pub const fn is_valid(&self) -> bool {
-        self.partial_bonus > 0 && self.partial_bonus <= 10
+        self.partial_bonus > 0
+            && self.partial_bonus <= 10
+            && match self.three_quarters_bonus {
+                Some(bonus) => bonus > self.partial_bonus && bonus <= 10,
+                None => true,
+            }
+    }
+
+    /// Returns the bonus for protective cover when this profile defines it.
+    #[must_use]
+    pub const fn bonus_for(&self, cover: Cover) -> Option<u8> {
+        match cover {
+            Cover::None => Some(0),
+            Cover::Partial => Some(self.partial_bonus),
+            Cover::ThreeQuarters => self.three_quarters_bonus,
+            Cover::Full => None,
+        }
     }
 }
 

@@ -101,10 +101,16 @@ pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
                         .map(|action| render_combat_action_label(app, combat, *action))
                         .collect()
                 };
+                let mut status = Vec::new();
+                append_combat_separation_status(&mut status, combat);
                 return View {
                     key: format!("combat:{}", combat.round),
                     heading: format!("Duel, round {}", combat.round),
-                    body: render_combat_battle(app, combat, 100),
+                    body: format!(
+                        "{}\n{}",
+                        render_combat_battle(app, combat, 100),
+                        status.join("\n")
+                    ),
                     actions,
                 };
             }
@@ -6059,7 +6065,13 @@ fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_
         ] {
             let cover = combat.cover_against(target);
             if cover != storyforge_core::Cover::None {
-                lines.push(format!("{name}: {cover:?} cover"));
+                let label = match cover {
+                    storyforge_core::Cover::None => "no",
+                    storyforge_core::Cover::Partial => "half",
+                    storyforge_core::Cover::ThreeQuarters => "three-quarters",
+                    storyforge_core::Cover::Full => "full",
+                };
+                lines.push(format!("{name}: {label} cover"));
             }
         }
         if let Some(tactics) = combat
