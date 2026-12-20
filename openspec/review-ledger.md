@@ -1096,3 +1096,23 @@ and doctor. Save schema 11 remains current. Academy `0.1.176` uses ruleset
 `d178a3514e4fc085461671aee9dc29f86474fa11c2c0b09d6e055c8a62e36cfe`.
 The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
 manual path.
+
+## Keen Mind scene recall — 2026-12-20
+
+The Memories journal tab now recalls scene narratives for characters with
+Keen Mind. It uses the saved event history and world clock to find the most
+recent presence in each scene within 30 campaign days. Nested ritual clock
+events are included. Inconsistent and replaced timelines stop reconstruction.
+The tab follows current accessibility preferences. Recall of information
+delivered outside scene narratives remains open.
+
+Both W&W catalogs grant the typed feature. Tests cover the time boundary,
+revisits, incomplete timelines, feature gating, content validation, terminal
+navigation and resume, and exact Academy predecessor migration. All 1,312
+workspace tests pass with formatting, locked checks, strict Clippy, strict
+Academy and W&W validation, and doctor. Save schema 11 remains current.
+Academy `0.1.177` uses ruleset `1.4-storyforge.189`. Doctor fingerprints are
+ruleset `21c869844b9ecfb4b2d4cbce8869409fc3bae116e3b403d27f6ceead30fbc2f4`
+and campaign `4b19b8b84a203c76adaa3f5cc2a63c4eca53cf9256ec94f480eb9e1d16a4791f`.
+The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
+manual path.

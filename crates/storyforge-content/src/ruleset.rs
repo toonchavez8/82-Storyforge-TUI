@@ -3551,6 +3551,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::RecallSeenScenes { days } => {
+                if !allow_feature_passives || *days == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-scene-recall",
+                        message: "scene recall must be an atomic feature with a positive day count"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::KnowNorthAndDaylight => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -5407,6 +5418,23 @@ mod tests {
     }
 
     #[test]
+    fn scene_recall_requires_a_positive_window_on_a_feature() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.feat.keen-mind")
+            .unwrap();
+        feature.effects = vec![AtomicEffect::RecallSeenScenes { days: 0 }];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-scene-recall")
+        );
+    }
+
+    #[test]
     fn keen_mind_catalogs_grant_direction_knowledge() {
         let academy =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
@@ -5431,7 +5459,13 @@ mod tests {
                 .iter()
                 .find(|feature| feature.id == feat.features[0])
                 .unwrap();
-            assert_eq!(feature.effects, [AtomicEffect::KnowNorthAndDaylight]);
+            assert_eq!(
+                feature.effects,
+                [
+                    AtomicEffect::KnowNorthAndDaylight,
+                    AtomicEffect::RecallSeenScenes { days: 30 },
+                ]
+            );
             let direction = ruleset
                 .sheet
                 .sections

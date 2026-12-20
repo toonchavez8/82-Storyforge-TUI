@@ -285,7 +285,16 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
         _ => {
             let body = match app.screen {
                 Screen::Map => render_world_map(app),
-                Screen::Journal => journal_text(app),
+                Screen::Journal => {
+                    let tabs = app.available_journal_tabs().into_iter().map(|tab| {
+                        if tab == app.journal_tab {
+                            format!("[{}]", tab.title())
+                        } else {
+                            tab.title().to_owned()
+                        }
+                    }).collect::<Vec<_>>().join(" ");
+                    format!("{tabs}\n\n{}", journal_text(app))
+                }
                 Screen::School => format!("{}\n{}", render_school_details(app), render_school_actions(app)),
                 Screen::Planner => planner_text(app),
                 Screen::Resources => format!("{}\n{}", resource_details(app), resource_actions(app)),
@@ -3860,20 +3869,24 @@ fn render_scene_art(frame: &mut Frame, area: Rect, app: &App) -> Rect {
 
 fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
     let [tabs, body] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
-    let categories = JournalTab::ALL.map(|tab| {
-        if tab == app.journal_tab {
-            Span::styled(
-                format!(" [{}] ", tab.title()),
-                Style::default()
-                    .fg(app.theme.focus)
-                    .add_modifier(Modifier::BOLD),
-            )
-        } else {
-            Span::raw(format!(" {} ", tab.title()))
-        }
-    });
+    let categories = app
+        .available_journal_tabs()
+        .into_iter()
+        .map(|tab| {
+            if tab == app.journal_tab {
+                Span::styled(
+                    format!(" [{}] ", tab.title()),
+                    Style::default()
+                        .fg(app.theme.focus)
+                        .add_modifier(Modifier::BOLD),
+                )
+            } else {
+                Span::raw(format!(" {} ", tab.title()))
+            }
+        })
+        .collect::<Vec<_>>();
     frame.render_widget(
-        Paragraph::new(Line::from(categories.to_vec()))
+        Paragraph::new(Line::from(categories))
             .style(Style::default().fg(app.theme.text).bg(app.theme.background)),
         tabs,
     );
@@ -3888,7 +3901,40 @@ fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn scene_memory_journal(app: &App) -> String {
+    let Some(campaign) = &app.campaign else {
+        return "No scene memories recorded.".to_owned();
+    };
+    let entries =
+        storyforge_core::recent_scene_memories(app.engine.state(), &campaign.ruleset.catalog)
+            .into_iter()
+            .filter_map(|memory| {
+                let scene = campaign.scene(&memory.scene)?;
+                if app.settings.preference(&scene.content_tags)
+                    == crate::accessibility::ContentPreference::Skip
+                    && scene.skip_choice.is_some()
+                {
+                    return None;
+                }
+                Some(format!(
+                    "{} [{}]\n{}",
+                    scene.title,
+                    memory.last_seen.display(),
+                    app.scene_body(scene)
+                ))
+            })
+            .collect::<Vec<_>>();
+    if entries.is_empty() {
+        "No scene memories recorded.".to_owned()
+    } else {
+        entries.join("\n\n")
+    }
+}
+
 fn journal_text(app: &App) -> String {
+    if app.journal_tab == JournalTab::Memories {
+        return scene_memory_journal(app);
+    }
     if app.journal_tab == JournalTab::Secrets {
         return secret_journal_text(app);
     }

@@ -549,6 +549,11 @@ pub enum AtomicEffect {
     GrantMetamorphMagic,
     /// Always know north and the time until the next solar boundary.
     KnowNorthAndDaylight,
+    /// Recall the narrative of scenes visited within this many days.
+    RecallSeenScenes {
+        /// Length of the recall window in campaign days.
+        days: u8,
+    },
     /// Adjust an ability score and optionally its cap.
     AdjustAbility {
         /// Ability to change.

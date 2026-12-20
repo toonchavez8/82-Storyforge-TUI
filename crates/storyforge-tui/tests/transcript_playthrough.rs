@@ -123,6 +123,25 @@ fn academy_keen_mind_shows_direction_and_resumes() {
         resumed.contains("North known, 6h 00m until sunrise"),
         "{resumed}"
     );
+    let stair = action_number(&story, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    assert!(route.contains("A Narrow Route"), "{route}");
+    let journal = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(journal.contains("[Memories]"), "{journal}");
+    assert!(journal.contains("A Narrow Route"), "{journal}");
+    assert!(journal.contains("The Rain Gate"), "{journal}");
+    assert!(
+        journal.contains("Rain ticks against the glass roof"),
+        "{journal}"
+    );
 }
 
 #[test]

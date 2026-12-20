@@ -534,3 +534,16 @@ verify the Languages field. Quit and relaunch the copy to verify resume.
   `.177` to `.178`. Save schema 11 remains current.
 
 Accurate recall of things seen or heard during the preceding month remains open.
+
+## Keen Mind scene recall — 2026-12-20
+
+- [x] Add a typed 30-day scene recall feature to both W&W catalogs.
+- [x] Show visited scene narratives in the Memories journal tab for characters
+  with the feature. Order by most recent presence and deduplicate revisits.
+- [x] Reconstruct visits from saved events and the world clock, including ritual
+  time and scene transitions. Stop at inconsistent or replaced timelines.
+- [x] Test the recall boundary, feature gating, replay history, terminal navigation,
+  and exact Academy `.188` to `.189` save migration. Standalone W&W advances
+  from `.178` to `.179`. Save schema 11 remains current.
+
+Recall of information delivered outside scene narratives remains open.

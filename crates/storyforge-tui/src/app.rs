@@ -769,6 +769,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.186"
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
+                | "1.4-storyforge.189"
         )
     {
         return Ok(());
@@ -832,6 +833,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.186"
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
+                | "1.4-storyforge.189"
         )
     {
         return Ok(());
@@ -904,6 +906,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.186"
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
+                | "1.4-storyforge.189"
         )
     {
         return Ok(());
@@ -934,7 +937,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=188).contains(&number))
+                    .is_ok_and(|number| (27..=189).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1153,6 +1156,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.175", "1.4-storyforge.176")
                     | ("1.4-storyforge.176", "1.4-storyforge.177")
                     | ("1.4-storyforge.177", "1.4-storyforge.178")
+                    | ("1.4-storyforge.178", "1.4-storyforge.179")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1223,6 +1227,7 @@ fn is_compatible_wands_wizards_patch(
                 | "1.4-storyforge.176"
                         | "1.4-storyforge.177"
                         | "1.4-storyforge.178"
+                        | "1.4-storyforge.179"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1650,7 +1655,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=188).contains(&number))
+                    .is_ok_and(|number| (154..=189).contains(&number))
         })
 }
 
@@ -1780,6 +1785,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.186"
             | "1.4-storyforge.187"
             | "1.4-storyforge.188"
+            | "1.4-storyforge.189"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1835,6 +1841,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.186"
                     | "1.4-storyforge.187"
                     | "1.4-storyforge.188"
+                    | "1.4-storyforge.189"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1872,6 +1879,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.186"
                     | "1.4-storyforge.187"
                     | "1.4-storyforge.188"
+                    | "1.4-storyforge.189"
             )))
 }
 
@@ -2200,6 +2208,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.189" {
+        if previous_version == "1.4-storyforge.188" {
+            return envelope.ruleset_fingerprint
+                == "f986f650a85edcd39067069ff33472addf4c922064b697bd796b6e7f4f9e4deb"
+                && envelope.content_fingerprint
+                    == "d178a3514e4fc085461671aee9dc29f86474fa11c2c0b09d6e055c8a62e36cfe";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.188");
+    }
     if current_version == "1.4-storyforge.188" {
         if previous_version == "1.4-storyforge.187" {
             return envelope.ruleset_fingerprint
@@ -4326,10 +4343,11 @@ pub(crate) enum JournalTab {
     Class,
     Completed,
     Secrets,
+    Memories,
 }
 
 impl JournalTab {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Main,
         Self::Side,
         Self::Companion,
@@ -4337,6 +4355,7 @@ impl JournalTab {
         Self::Class,
         Self::Completed,
         Self::Secrets,
+        Self::Memories,
     ];
 
     pub(crate) const fn title(self) -> &'static str {
@@ -4348,6 +4367,7 @@ impl JournalTab {
             Self::Class => "Class",
             Self::Completed => "Completed",
             Self::Secrets => "Secrets",
+            Self::Memories => "Memories",
         }
     }
 
@@ -5067,6 +5087,24 @@ impl App {
         self.campaign
             .as_ref()
             .and_then(|campaign| campaign.scene(&self.engine.state().active_scene))
+    }
+
+    /// Returns journal tabs available to the current character.
+    pub(crate) fn available_journal_tabs(&self) -> Vec<JournalTab> {
+        let can_recall = self.campaign.as_ref().is_some_and(|campaign| {
+            self.engine
+                .state()
+                .character
+                .as_ref()
+                .is_some_and(|character| {
+                    storyforge_core::scene_recall_days(character, &campaign.ruleset.catalog)
+                        .is_some()
+                })
+        });
+        JournalTab::ALL
+            .into_iter()
+            .filter(|tab| *tab != JournalTab::Memories || can_recall)
+            .collect()
     }
 
     /// Pairs authored journal text with progress from the current run.
@@ -11920,13 +11958,17 @@ impl App {
             }
 
             UiAction::MoveLeft | UiAction::MoveRight if self.screen == Screen::Journal => {
-                let tabs = JournalTab::ALL;
+                let tabs = self.available_journal_tabs();
+                let current = tabs
+                    .iter()
+                    .position(|tab| *tab == self.journal_tab)
+                    .unwrap_or(0);
                 let step = if action == UiAction::MoveRight {
                     1
                 } else {
                     tabs.len() - 1
                 };
-                self.journal_tab = tabs[(self.journal_tab as usize + step) % tabs.len()];
+                self.journal_tab = tabs[(current + step) % tabs.len()];
                 self.scroll.story = 0;
             }
             UiAction::MoveUp if matches!(self.screen, Screen::Journal | Screen::Planner) => {
@@ -27887,6 +27929,47 @@ mod tests {
             &unknown,
             "1.4-storyforge.186",
             "1.4-storyforge.187"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_188_recall_release_preserves_saves() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.178",
+            "1.4-storyforge.179"
+        ));
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "d178a3514e4fc085461671aee9dc29f86474fa11c2c0b09d6e055c8a62e36cfe",
+        );
+        previous.ruleset_version = "1.4-storyforge.188".to_owned();
+        previous.ruleset_fingerprint =
+            "f986f650a85edcd39067069ff33472addf4c922064b697bd796b6e7f4f9e4deb".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.188",
+            "1.4-storyforge.189"
+        ));
+        let mut unknown = previous.clone();
+        unknown.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.188",
+            "1.4-storyforge.189"
         ));
         fs::write(
             super::save_path(campaign),

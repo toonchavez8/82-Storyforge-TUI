@@ -350,3 +350,9 @@ Phase 5.3 now offers Keen Mind's Intelligence increase and direction knowledge.
 The sheet uses the campaign clock and configured solar boundaries. A campaign
 without solar boundaries reports that timing is unconfigured. Accurate recall
 of things seen or heard during the preceding month remains open.
+
+## Keen Mind scene recall — 2026-12-20
+
+Phase 5.3 now provides a Memories journal tab for Keen Mind. It recalls visited
+scene narratives within 30 campaign days using the saved event history.
+Information delivered outside scene narratives remains open.

@@ -580,3 +580,14 @@ sunset. Quit and relaunch the copy to verify resume.
 The 2014 Player's Handbook, page 167, describes the feat. The W&W source lists
 it on PDF page 55. Recall of things seen or heard in the preceding month remains
 open.
+
+## Keen Mind scene recall playtest — 2026-12-20
+
+Create a Keen Mind character in an isolated Academy copy. Visit the service
+stair from the Rain Gate. Press `l` to open the journal and move right to
+**Memories**. Check that the stair and gate narratives appear in newest-first
+order. Quit and relaunch the copy to verify the same history.
+
+The tab appears for a character with the recall feature. Scene narratives follow
+the current accessibility preferences. Other forms of heard or seen information
+remain outside this scene history.
