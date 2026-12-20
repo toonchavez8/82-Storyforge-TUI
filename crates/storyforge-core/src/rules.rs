@@ -697,6 +697,8 @@ pub enum AtomicEffect {
     UnarmedStrikeDamageDie(u8),
     /// Grant Advantage on attacks against a creature grappled by this character.
     GrantAttackAdvantageAgainstGrappled,
+    /// Offer a bonus-action grapple after a successful unarmed strike.
+    GrantBonusGrappleAfterUnarmedHit,
     /// Set the minimum number of attacks made by a supported Attack action.
     ///
     /// When several active features provide a count, the greatest count wins;

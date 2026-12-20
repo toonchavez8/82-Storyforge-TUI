@@ -204,8 +204,29 @@ fn academy_martial_artist_rolls_unarmed_damage_after_resume() {
     ));
     assert!(strike.contains("Unarmed strike damage"), "{strike}");
     assert!(strike.contains("count:1,sides:6"), "{strike}");
+    assert!(strike.contains("CombatMartialGrappleOffered"), "{strike}");
     let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
     assert!(saved.contains("ww.feature.feat.martial-artist"), "{saved}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let grapple = resumed
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_suffix(". Grapple (bonus action)")?
+                .parse::<usize>()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("bonus grapple missing: {resumed}"));
+    let resolved = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{grapple}\n:quit\n"),
+    ));
+    assert!(
+        resolved.contains("CombatMartialGrappleClosed(used:true)"),
+        "{resolved}"
+    );
+    assert!(resolved.contains("CombatGrappleResolved"), "{resolved}");
 }
 
 #[test]

@@ -1552,6 +1552,21 @@ fn handle_command_inner(
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if state
+        .combat
+        .as_ref()
+        .is_some_and(|combat| combat.pending_martial_grapple)
+        && !matches!(
+            command,
+            GameCommand::CombatAction {
+                action: CombatAction::MartialGrapple | CombatAction::EndTurn
+            }
+        )
+    {
+        return rejected_command(
+            "choose or decline the offered bonus-action grapple first".to_owned(),
+        );
+    }
     if let GameCommand::ResolveCombatReaction { prompt, command } = command {
         let Some(active) = state.combat_reaction_prompt() else {
             return rejected_command("there is no pending combat reaction".to_owned());
@@ -5667,6 +5682,22 @@ fn grapple_action_available(state: &GameState, ruleset: &RulesetCatalog) -> bool
             .as_ref()
             .is_some_and(|character| character.hp > 0)
         && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+}
+
+fn martial_grapple_available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    state.combat.as_ref().is_some_and(|combat| {
+        !combat.bonus_action_used
+            && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::ActionOrBonusAction)
+            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+    }) && grapple_action_available(state, ruleset)
+        && active_character_features(state, ruleset)
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| {
+                matches!(
+                    effect,
+                    crate::AtomicEffect::GrantBonusGrappleAfterUnarmedHit
+                )
+            })
 }
 
 fn disarm_action_available(state: &GameState, ruleset: &RulesetCatalog, object_index: u16) -> bool {
@@ -15911,15 +15942,21 @@ fn resolve_combat_action(
         }];
     }
     if action == CombatAction::EndTurn {
-        if !combat.bonus_action_used {
+        if !combat.bonus_action_used && !combat.pending_martial_grapple {
             return rejected_command(
                 "a bonus action must be used before ending this way".to_owned(),
             );
         }
         let mut candidate_rng = rng.clone();
+        let mut projected = state.clone();
+        let mut events = vec![GameEvent::CombatActionDeclared { action }];
+        if combat.pending_martial_grapple {
+            events.push(GameEvent::CombatMartialGrappleClosed { used: false });
+            projected.combat.as_mut().unwrap().pending_martial_grapple = false;
+        }
         return match append_combat_response(
-            vec![GameEvent::CombatActionDeclared { action }],
-            state,
+            events,
+            &projected,
             ruleset_catalog,
             &mut candidate_rng,
             true,
@@ -15989,6 +16026,11 @@ fn resolve_combat_action(
             "grappling requires a target of known size within 5 feet and authored defense checks"
                 .to_owned(),
         );
+    }
+    if action == CombatAction::MartialGrapple
+        && (!combat.pending_martial_grapple || !martial_grapple_available(state, ruleset_catalog))
+    {
+        return rejected_command("no bonus-action grapple is available".to_owned());
     }
     if let CombatAction::Disarm { object_index } = action
         && !disarm_action_available(state, ruleset_catalog, object_index)
@@ -16293,6 +16335,7 @@ fn resolve_combat_action(
             | CombatAction::CastCantrip
             | CombatAction::CastLeveledSpell
             | CombatAction::Grapple
+            | CombatAction::MartialGrapple
             | CombatAction::Disarm { .. }
             | CombatAction::UseCharmAction
     ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
@@ -16353,6 +16396,9 @@ fn resolve_combat_action(
         Err(reason) => return rejected_command(reason),
     };
     let mut events = vec![GameEvent::CombatActionDeclared { action }];
+    if action == CombatAction::MartialGrapple {
+        events.push(GameEvent::CombatMartialGrappleClosed { used: true });
+    }
     if !ending_dedications.is_empty() {
         events.push(GameEvent::DedicationEnded {
             spells: ending_dedications,
@@ -16425,7 +16471,7 @@ fn resolve_combat_action(
     };
 
     match action {
-        CombatAction::Grapple => {
+        CombatAction::Grapple | CombatAction::MartialGrapple => {
             let Some((opponent_ability, opponent_modifier)) =
                 opponent_strength_or_dexterity_check(&combat.setup, ruleset_catalog)
             else {
@@ -16490,6 +16536,10 @@ fn resolve_combat_action(
             });
             let mut response_combat = combat.clone();
             response_combat.conditions = current_conditions;
+            if action == CombatAction::MartialGrapple {
+                response_combat.pending_martial_grapple = false;
+                response_combat.bonus_action_used = true;
+            }
             let mut response_state = state.clone();
             response_state.combat = Some(response_combat.clone());
             return append_enemy_turn(
@@ -16660,6 +16710,7 @@ fn resolve_combat_action(
                 | CombatAction::UnarmedStrike
                 | CombatAction::WeaponStrike
                 | CombatAction::Grapple
+                | CombatAction::MartialGrapple
                 | CombatAction::Disarm { .. }
                 | CombatAction::UseCharmAction
                 | CombatAction::UseMetamorphMagic
@@ -16845,6 +16896,21 @@ fn resolve_combat_action(
                         return events;
                     }
                 }
+            }
+            if martial_grapple_available(state, ruleset_catalog)
+                && events.iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatAttackResolved {
+                            attacker: CombatActor::Player,
+                            hit: true,
+                            ..
+                        }
+                    )
+                })
+            {
+                events.push(GameEvent::CombatMartialGrappleOffered);
+                return events;
             }
         }
         CombatAction::WeaponStrike => {
@@ -21586,6 +21652,7 @@ pub fn apply_events_with_campaign_rules(
                 action,
                 CombatAction::UseSustainedSpell
                     | CombatAction::Grapple
+                    | CombatAction::MartialGrapple
                     | CombatAction::Disarm { .. }
                     | CombatAction::MaintainDedication
                     | CombatAction::ReleaseConcentration
@@ -21598,9 +21665,11 @@ pub fn apply_events_with_campaign_rules(
                     candidate,
                     GameEvent::CombatConditionsEndedByDamage { .. }
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
+                        | GameEvent::CombatMartialGrappleOffered
                 )
             }) || state.combat.as_ref().is_some_and(|combat| {
-                combat.setup.movement.is_some()
+                combat.pending_martial_grapple
+                    || combat.setup.movement.is_some()
                     || combat.setup.enemy_basic_attack_damage_type.is_some()
                     || combat.pending_hostile_delayed_spell.is_some()
                     || (combat.dedication_upkeep_due
@@ -23187,16 +23256,18 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         .iter()
                         .rev()
                         .find_map(|prior| match prior {
-                            GameEvent::CombatActionDeclared { action } => {
-                                Some(*action == CombatAction::Grapple)
-                            }
+                            GameEvent::CombatActionDeclared { action } => Some(matches!(
+                                *action,
+                                CombatAction::Grapple | CombatAction::MartialGrapple
+                            )),
                             _ => None,
                         })
                         .or_else(|| {
                             state.event_log.iter().rev().find_map(|prior| match prior {
-                                GameEvent::CombatActionDeclared { action } => {
-                                    Some(*action == CombatAction::Grapple)
-                                }
+                                GameEvent::CombatActionDeclared { action } => Some(matches!(
+                                    *action,
+                                    CombatAction::Grapple | CombatAction::MartialGrapple
+                                )),
                                 _ => None,
                             })
                         })
@@ -24261,6 +24332,49 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::StealthOpeningResolved { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
+            GameEvent::CombatMartialGrappleOffered => {
+                let valid = matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::UnarmedStrike
+                    })
+                ) && events[..event_index].iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatAttackResolved {
+                            attacker: CombatActor::Player,
+                            hit: true,
+                            ..
+                        }
+                    )
+                }) && martial_grapple_available(state, ruleset_catalog);
+                if valid && let Some(combat) = state.combat.as_mut() {
+                    combat.pending_martial_grapple = true;
+                }
+            }
+            GameEvent::CombatMartialGrappleClosed { used } => {
+                let valid_action = matches!(
+                    (used, events.first()),
+                    (
+                        true,
+                        Some(GameEvent::CombatActionDeclared {
+                            action: CombatAction::MartialGrapple
+                        })
+                    ) | (
+                        false,
+                        Some(GameEvent::CombatActionDeclared {
+                            action: CombatAction::EndTurn
+                        })
+                    )
+                );
+                if valid_action
+                    && let Some(combat) = state.combat.as_mut()
+                    && combat.pending_martial_grapple
+                {
+                    combat.pending_martial_grapple = false;
+                    combat.bonus_action_used |= *used;
+                }
+            }
             GameEvent::CombatCounterPrepared { counter } => {
                 let valid = state.combat.as_ref().is_some_and(|combat| {
                     combat.counters().iter().any(|definition| {
@@ -46181,6 +46295,105 @@ mod tests {
             200,
             "replay rejects a forged unarmed vulnerability marker"
         );
+    }
+
+    #[test]
+    fn martial_artist_bonus_grapple_can_be_used_or_declined_after_a_hit() {
+        for use_grapple in [false, true] {
+            let mut engine = grapple_engine(unarmed_hit_seed());
+            let feature = ContentId::new("test.feature.bonus-grapple").unwrap();
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature.clone());
+            engine
+                .ruleset_catalog
+                .features
+                .push(crate::FeatureDefinition {
+                    id: feature,
+                    title: "Bonus grapple".to_owned(),
+                    description: "Grapple after an unarmed hit.".to_owned(),
+                    prerequisites: Vec::new(),
+                    effects: vec![crate::AtomicEffect::GrantBonusGrappleAfterUnarmedHit],
+                });
+            let before = engine.state().clone();
+            let hit = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::UnarmedStrike,
+            });
+            assert!(hit.contains(&GameEvent::CombatMartialGrappleOffered));
+            assert!(
+                engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .pending_martial_grapple
+            );
+            assert!(!hit.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatAttackResolved {
+                    attacker: CombatActor::Enemy,
+                    ..
+                }
+            )));
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &hit,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            let pending = engine.state().clone();
+            let rejected = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::Grapple,
+            });
+            assert!(matches!(
+                rejected.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().combat, pending.combat);
+            assert_eq!(engine.state().rng_counter, pending.rng_counter);
+            let action = if use_grapple {
+                CombatAction::MartialGrapple
+            } else {
+                CombatAction::EndTurn
+            };
+            let response = engine.dispatch(GameCommand::CombatAction { action });
+            assert!(
+                response.contains(&GameEvent::CombatMartialGrappleClosed { used: use_grapple })
+            );
+            assert_eq!(
+                response
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatGrappleResolved { .. })),
+                use_grapple
+            );
+            assert!(
+                !engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .pending_martial_grapple
+            );
+            let mut replayed = pending;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &response,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
     }
 
     #[test]

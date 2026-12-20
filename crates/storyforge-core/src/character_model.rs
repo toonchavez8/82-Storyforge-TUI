@@ -1010,6 +1010,7 @@ fn apply_effects(
             | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
             | AtomicEffect::UnarmedStrikeDamageDie(_)
             | AtomicEffect::GrantAttackAdvantageAgainstGrappled
+            | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::RitualCasting

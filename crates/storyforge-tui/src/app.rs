@@ -748,6 +748,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.165"
                 | "1.4-storyforge.166"
                 | "1.4-storyforge.167"
+                | "1.4-storyforge.168"
         )
     {
         return Ok(());
@@ -790,6 +791,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.165"
                 | "1.4-storyforge.166"
                 | "1.4-storyforge.167"
+                | "1.4-storyforge.168"
         )
     {
         return Ok(());
@@ -841,6 +843,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.165"
                 | "1.4-storyforge.166"
                 | "1.4-storyforge.167"
+                | "1.4-storyforge.168"
         )
     {
         return Ok(());
@@ -871,7 +874,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=167).contains(&number))
+                    .is_ok_and(|number| (27..=168).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1070,6 +1073,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.155", "1.4-storyforge.156")
                     | ("1.4-storyforge.156", "1.4-storyforge.157")
                     | ("1.4-storyforge.157", "1.4-storyforge.158")
+                    | ("1.4-storyforge.158", "1.4-storyforge.159")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1120,6 +1124,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.156"
                         | "1.4-storyforge.157"
                         | "1.4-storyforge.158"
+                        | "1.4-storyforge.159"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1579,6 +1584,7 @@ fn migrate_published_save_if_needed(
                     | "1.4-storyforge.165"
                     | "1.4-storyforge.166"
                     | "1.4-storyforge.167"
+                    | "1.4-storyforge.168"
             ))
             && is_compatible_wands_wizards_patch(
                 campaign_id,
@@ -1653,6 +1659,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.165"
             | "1.4-storyforge.166"
             | "1.4-storyforge.167"
+            | "1.4-storyforge.168"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1687,6 +1694,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.165"
                     | "1.4-storyforge.166"
                     | "1.4-storyforge.167"
+                    | "1.4-storyforge.168"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1703,6 +1711,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.165"
                     | "1.4-storyforge.166"
                     | "1.4-storyforge.167"
+                    | "1.4-storyforge.168"
             )))
 }
 
@@ -1907,6 +1916,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.168" {
+        if previous_version == "1.4-storyforge.167" {
+            return envelope.ruleset_fingerprint
+                == "7905b8ce36559f0b414b19cada00cfe5d025cf35b881604cd0bf1c64e0bde9b2"
+                && envelope.content_fingerprint
+                    == "3cd33a01689ada4c5cb6c0d7ed25e518e09c423ccaf125de11d7edc61dfd0643";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.167");
+    }
     if current_version == "1.4-storyforge.167" {
         if previous_version == "1.4-storyforge.166" {
             return envelope.ruleset_fingerprint
@@ -12991,6 +13009,15 @@ impl App {
 
     /// Actions shown by the duel and accepted by the selection cursor.
     pub(crate) fn combat_actions(&self) -> Vec<CombatAction> {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_martial_grapple)
+        {
+            return vec![CombatAction::MartialGrapple, CombatAction::EndTurn];
+        }
         if let Some(responses) = self.surrender_actions() {
             return responses;
         }
@@ -13018,6 +13045,44 @@ impl App {
         if self.engine.duel_grapple_available() {
             actions.push(CombatAction::Grapple);
         }
+        self.add_combat_scene_actions(&mut actions);
+        if self.engine.duel_weapon_strike_available() {
+            actions.push(CombatAction::WeaponStrike);
+        }
+        if self.engine.sustained_spell_action_title().is_some() {
+            actions.push(CombatAction::UseSustainedSpell);
+        }
+        if self.engine.dedication_upkeep_title().is_some() {
+            actions.push(CombatAction::MaintainDedication);
+        }
+        if self.engine.can_release_concentration() {
+            actions.push(CombatAction::ReleaseConcentration);
+        }
+        for action in [CombatAction::MoveCloser, CombatAction::MoveAway] {
+            if self.engine.duel_movement_destination(action).is_some() {
+                actions.push(action);
+            }
+        }
+        if self.engine.duel_stand_cost().is_some() {
+            actions.push(CombatAction::StandUp);
+        }
+        self.add_condition_combat_actions(&mut actions);
+        if self.engine.duel_bonus_action_excludes_action() {
+            actions.retain(|action| {
+                matches!(
+                    action,
+                    CombatAction::ReleaseConcentration
+                        | CombatAction::MoveCloser
+                        | CombatAction::MoveAway
+                        | CombatAction::StandUp
+                )
+            });
+            actions.insert(0, CombatAction::EndTurn);
+        }
+        actions
+    }
+
+    fn add_combat_scene_actions(&self, actions: &mut Vec<CombatAction>) {
         if let Some(combat) = self.engine.state().combat.as_ref() {
             if combat
                 .pending_delayed_spell
@@ -13054,40 +13119,6 @@ impl App {
                 }
             }
         }
-        if self.engine.duel_weapon_strike_available() {
-            actions.push(CombatAction::WeaponStrike);
-        }
-        if self.engine.sustained_spell_action_title().is_some() {
-            actions.push(CombatAction::UseSustainedSpell);
-        }
-        if self.engine.dedication_upkeep_title().is_some() {
-            actions.push(CombatAction::MaintainDedication);
-        }
-        if self.engine.can_release_concentration() {
-            actions.push(CombatAction::ReleaseConcentration);
-        }
-        for action in [CombatAction::MoveCloser, CombatAction::MoveAway] {
-            if self.engine.duel_movement_destination(action).is_some() {
-                actions.push(action);
-            }
-        }
-        if self.engine.duel_stand_cost().is_some() {
-            actions.push(CombatAction::StandUp);
-        }
-        self.add_condition_combat_actions(&mut actions);
-        if self.engine.duel_bonus_action_excludes_action() {
-            actions.retain(|action| {
-                matches!(
-                    action,
-                    CombatAction::ReleaseConcentration
-                        | CombatAction::MoveCloser
-                        | CombatAction::MoveAway
-                        | CombatAction::StandUp
-                )
-            });
-            actions.insert(0, CombatAction::EndTurn);
-        }
-        actions
     }
 
     fn add_condition_combat_actions(&self, actions: &mut Vec<CombatAction>) {
@@ -26856,6 +26887,41 @@ mod tests {
             compatibility
         ));
         assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_167_bonus_grapple_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "3cd33a01689ada4c5cb6c0d7ed25e518e09c423ccaf125de11d7edc61dfd0643",
+        );
+        previous.ruleset_version = "1.4-storyforge.167".to_owned();
+        previous.ruleset_fingerprint =
+            "7905b8ce36559f0b414b19cada00cfe5d025cf35b881604cd0bf1c64e0bde9b2".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.167",
+            "1.4-storyforge.168"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.167",
+            "1.4-storyforge.168"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

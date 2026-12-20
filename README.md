@@ -571,3 +571,8 @@ After grappling the opponent, resume and choose Unarmed strike again. The
 attack roll shows Advantage while the grapple remains active. The isolated
 terminal check runs with
 `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_martial_artist_attacks_with_advantage`.
+
+After a successful Unarmed strike, choose Grapple (bonus action) to attempt
+the contest before the enemy acts. Choose End turn to decline. You can quit
+at this prompt and resume with the same choice. The terminal test above
+covers accepting the offer after resuming. Pin, Takedown, and Disarm remain open.

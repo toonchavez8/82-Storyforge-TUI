@@ -3216,13 +3216,13 @@ fn validate_effects(
                     });
                 }
             }
-            AtomicEffect::GrantAttackAdvantageAgainstGrappled => {
+            AtomicEffect::GrantAttackAdvantageAgainstGrappled
+            | AtomicEffect::GrantBonusGrappleAfterUnarmedHit => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
                         code: "ruleset.invalid-passive-feature-effect",
-                        message: "grapple attack advantage must be granted by an atomic feature"
-                            .to_owned(),
+                        message: "grapple benefits must be granted by an atomic feature".to_owned(),
                         path: None,
                     });
                 }
@@ -11849,6 +11849,7 @@ mod tests {
                 vec![
                     storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6),
                     storyforge_core::AtomicEffect::GrantAttackAdvantageAgainstGrappled,
+                    storyforge_core::AtomicEffect::GrantBonusGrappleAfterUnarmedHit,
                 ]
             );
             feature.effects = vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(1)];

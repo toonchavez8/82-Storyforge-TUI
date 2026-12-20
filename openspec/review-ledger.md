@@ -1,5 +1,19 @@
 # Review ledger
 
+## Martial Artist bonus-action grapple
+
+A successful unarmed strike offers a grapple before the enemy responds when
+the feature, target, and bonus action are available. The player can accept or
+end the turn. The pending choice survives a save and resume. Core replays the
+offer and choice and rejects other commands while the choice is pending.
+The exact Academy `.167` fingerprints migrate to `.168`, and schema 11 stays
+current. Pin, Takedown, and Disarm remain open.
+
+All 1,204 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `9f322cf3009957d92c8811af476abbb03966d27bc93096239e85192cd7272923`
+and `592f9822b3f16c61fed6505c6c5e3ae7c6f0e497ceb1ba71c9f613679f744f74`.
+
 ## Martial Artist grapple advantage
 
 The typed feature grants the player Advantage on attacks against an opponent

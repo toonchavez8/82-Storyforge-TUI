@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.155, embedded W&W 1.4-storyforge.167,
-standalone W&W 1.4-storyforge.158, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.156, embedded W&W 1.4-storyforge.168,
+standalone W&W 1.4-storyforge.159, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -14,8 +14,9 @@ the unchecked feat, class/school, and spell-data work below remains open.
 - [x] Verify both catalogs, the exact Academy `.165` save migration, and the
   isolated terminal creation, strike, and resume path. Grapple follow-ups and the three maneuvers remain open.
 - [x] Grant Advantage on attacks against an opponent held by the character.
-  Verify cancellation with Disadvantage, replay, and terminal resume. The
-  optional bonus-action grapple and three maneuvers remain open.
+  Verify cancellation with Disadvantage, replay, and terminal resume.
+- [x] Offer a bonus-action grapple after an unarmed hit. Persist the choice
+  until the player accepts or ends the turn. Pin, Takedown, and Disarm remain open.
 
 ## Remarkable Aim
 

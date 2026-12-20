@@ -438,6 +438,13 @@ pub enum GameEvent {
         /// Selected action.
         action: CombatAction,
     },
+    /// A successful unarmed strike offered the Martial Artist bonus grapple.
+    CombatMartialGrappleOffered,
+    /// The player used or declined the offered bonus-action grapple.
+    CombatMartialGrappleClosed {
+        /// Whether the bonus action was spent on the grapple.
+        used: bool,
+    },
     /// The condition's d20 determined whether an action spell was delayed.
     CombatSpellCastingChecked {
         /// Spell being cast.

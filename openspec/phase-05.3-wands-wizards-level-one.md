@@ -353,3 +353,9 @@ Grapple Contest condition. Core combines Advantage with other attack modes
 and checks it on replay. Exact Academy `.166` saves upgrade to `.167`, and
 standalone W&W `.157` upgrades to `.158`. The bonus-action grapple and
 three maneuvers remain open.
+
+A successful unarmed hit now offers the Martial Artist's optional
+bonus-action grapple before the opponent acts. The player may take the
+grapple or end the turn. The choice persists through save and resume.
+Exact Academy `.167` saves upgrade to `.168`, and standalone W&W `.158`
+upgrades to `.159`. Pin, Takedown, and Disarm remain open.

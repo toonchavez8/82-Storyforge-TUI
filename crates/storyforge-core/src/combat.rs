@@ -74,6 +74,8 @@ pub enum CombatAction {
     UseMetamorphMagic,
     /// Attempt a Strength (Athletics) grapple against the duel opponent.
     Grapple,
+    /// Spend the bonus action to grapple after a Martial Artist unarmed hit.
+    MartialGrapple,
     /// Attempt to disarm one encounter-authored object held by the opponent.
     Disarm {
         /// Index into the opponent's current held-object list.
@@ -701,6 +703,9 @@ pub struct CombatState {
     /// Whether the player has used a bonus action in the current round.
     #[serde(default)]
     pub bonus_action_used: bool,
+    /// An unarmed hit is awaiting the player's optional bonus-action grapple.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending_martial_grapple: bool,
     /// Whether the next spell cast with an action must be a cantrip.
     #[serde(default)]
     pub bonus_spell_limits_action: bool,
@@ -1167,6 +1172,7 @@ impl CombatState {
             enemy_exhaustion_levels: 0,
             temporary_exhaustion: None,
             bonus_action_used: false,
+            pending_martial_grapple: false,
             bonus_spell_limits_action: false,
             player_movement_used: false,
             player_movement_spent_feet: 0,
