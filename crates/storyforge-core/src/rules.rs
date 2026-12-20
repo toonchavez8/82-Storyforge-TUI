@@ -547,6 +547,13 @@ pub enum AtomicEffect {
     IncreaseCarryingSize(u8),
     /// Allow the character to change appearance and adapt to water as an action.
     GrantMetamorphMagic,
+    /// Permit writing ciphers using the named ability score and proficiency bonus.
+    GrantWrittenCiphers {
+        /// Ability score used to calculate the cipher difficulty.
+        ability: ContentId,
+        /// Derived proficiency bonus used to calculate the difficulty.
+        proficiency: ContentId,
+    },
     /// Always know north and the time until the next solar boundary.
     KnowNorthAndDaylight,
     /// Recall the narrative of scenes visited within this many days.

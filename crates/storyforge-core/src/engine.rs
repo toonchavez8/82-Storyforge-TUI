@@ -675,6 +675,12 @@ impl GameEngine {
             && charm_action_available(&self.state, &self.ruleset_catalog)
     }
 
+    /// Whether the current character can write ciphers.
+    #[must_use]
+    pub fn can_write_ciphers(&self) -> bool {
+        crate::can_write_ciphers(&self.state, &self.ruleset_catalog)
+    }
+
     /// Whether the character can currently use its transformation feature.
     #[must_use]
     pub fn metamorph_magic_available(&self) -> bool {
@@ -1912,6 +1918,14 @@ fn handle_command_inner(
             Ok(events) => events,
             Err(reason) => rejected_command(reason),
         },
+        GameCommand::WriteCipher { title, plaintext } => {
+            match crate::cipher::plan_write_cipher(state, runtime_rules.ruleset, title, plaintext) {
+                Ok(cipher) => vec![GameEvent::CipherWritten {
+                    cipher: Box::new(cipher),
+                }],
+                Err(reason) => rejected_command(reason),
+            }
+        }
         GameCommand::UseMetamorphMagic { change } => {
             let mut candidate_rng = rng.clone();
             let events =
@@ -23944,6 +23958,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 crate::level_up::apply_level_up_event(state, event, ruleset_catalog);
             }
 
+            GameEvent::CipherWritten { cipher } => {
+                crate::cipher::apply_written_cipher(state, ruleset_catalog, cipher);
+            }
             GameEvent::WorldInstalled { world } => {
                 state.world = Some((**world).clone());
             }

@@ -3551,6 +3551,26 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::GrantWrittenCiphers {
+                ability,
+                proficiency,
+            } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-cipher-feature",
+                        message: "written cipher creation must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !abilities.contains(ability.as_str()) {
+                    missing_reference("cipher ability", ability, diagnostics);
+                }
+                if !derived.contains(proficiency.as_str()) {
+                    missing_reference("cipher proficiency bonus", proficiency, diagnostics);
+                }
+            }
             AtomicEffect::RecallSeenScenes { days } => {
                 if !allow_feature_passives || *days == 0 {
                     diagnostics.push(Diagnostic {
@@ -5415,6 +5435,43 @@ mod tests {
                 && diagnostic.message.contains("predicate tool proficiency")
                 && diagnostic.message.contains("ww.skill.acrobatics")
         }));
+    }
+
+    #[test]
+    fn linguist_cipher_feature_references_ability_and_proficiency() {
+        let academy =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        for root in [ruleset_path("wands-wizards"), academy] {
+            let mut ruleset = load_ruleset(&root).unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.linguist")
+                .unwrap();
+            assert_eq!(
+                feature.effects,
+                [AtomicEffect::GrantWrittenCiphers {
+                    ability: ContentId::new("core.ability.intelligence").unwrap(),
+                    proficiency: ContentId::new("core.derived.proficiency_bonus").unwrap(),
+                }]
+            );
+            feature.effects = vec![AtomicEffect::GrantWrittenCiphers {
+                ability: ContentId::new("missing.ability").unwrap(),
+                proficiency: ContentId::new("missing.proficiency").unwrap(),
+            }];
+            let diagnostics = validate_ruleset(&ruleset);
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("missing.ability"))
+            );
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("missing.proficiency"))
+            );
+        }
     }
 
     #[test]

@@ -356,3 +356,9 @@ of things seen or heard during the preceding month remains open.
 Phase 5.3 now provides a Memories journal tab for Keen Mind. It recalls visited
 scene narratives within 30 campaign days using the saved event history.
 Information delivered outside scene narratives remains open.
+
+## Linguist cipher writing — 2026-12-20
+
+Phase 5.3 now lets Linguist characters write and review ciphers in the
+terminal. The saved difficulty uses the Intelligence score and proficiency
+bonus at writing time. Deciphering, teaching, and magical access remain open.

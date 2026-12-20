@@ -27,8 +27,8 @@ use storyforge_core::{
 // file imports using crate
 use crate::{
     app::{
-        App, Focus, InventoryEntrySource, JournalTab, LevelUpMode, LongRestMode, Screen, ShopMode,
-        StartMenuPage,
+        App, CipherField, Focus, InventoryEntrySource, JournalTab, LevelUpMode, LongRestMode,
+        Screen, ShopMode, StartMenuPage,
     },
     layout::{LayoutMode, mode_for},
     theme::Theme,
@@ -260,6 +260,19 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                     .collect(),
             }
         }
+        Screen::Ciphers => {
+            let body = render_cipher_actions(app);
+            crate::transcript::View {
+                key: format!("ciphers:{body}"),
+                heading: "Written ciphers".into(),
+                body,
+                actions: if app.cipher_editing.is_some() {
+                    Vec::new()
+                } else {
+                    cipher_labels(app)
+                },
+            }
+        }
         Screen::LevelUp => transcript_level_up(app),
         Screen::ShortRest => {
             let mut actions = Vec::new();
@@ -305,6 +318,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 Screen::Inventory => inventory_list_text(app, &app.inventory_entries()),
                 Screen::Shop => shop_list_text(app),
                 Screen::Spellbook => spellbook_list_text(app),
+                Screen::Ciphers => render_cipher_actions(app),
                 Screen::MetamorphMagic => render_metamorph_actions(app),
                 Screen::RecipeChoices => render_deferred_recipe_actions(app),
                 Screen::WorldConditions => render_world_conditions_actions(app),
@@ -839,6 +853,12 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
     } else if app.screen == Screen::RecipeChoices {
         spans.push(Span::raw("↑/↓ choose   Enter select recipe   Esc back"));
+    } else if app.screen == Screen::Ciphers {
+        spans.push(Span::raw(if app.cipher_editing.is_some() {
+            "Type text   Enter confirm   Esc cancel"
+        } else {
+            "↑/↓ choose   ←/→ scroll details   Enter select   Esc back"
+        }));
     } else if app.screen == Screen::MetamorphMagic {
         spans.push(Span::raw(if app.metamorph_editing {
             "Type appearance   Enter confirm   Esc cancel"
@@ -1175,6 +1195,7 @@ fn render_focused_screen(frame: &mut Frame, area: Rect, app: &App) -> bool {
         Screen::LongRest => render_long_rest_screen(frame, area, app),
         Screen::ShortRest => render_short_rest_screen(frame, area, app),
         Screen::Journal => render_journal_screen(frame, area, app),
+        Screen::Ciphers => render_cipher_screen(frame, area, app),
         Screen::Shop => render_shop_screen(frame, area, app),
         Screen::Inventory => render_inventory_screen(frame, area, app),
         Screen::Spellbook => render_spellbook_screen(frame, area, app),
@@ -3779,6 +3800,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::RecipeChoices => {
             "Select the recipes your character is entitled to learn.".to_owned()
         }
+        Screen::Ciphers => "Write and review your written ciphers.".to_owned(),
         Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
         Screen::Crafting => render_crafting_preview(app),
         Screen::Inventory => {
@@ -3798,6 +3820,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
 
     let title = match app.screen {
         Screen::RecipeChoices => "Recipe Choices",
+        Screen::Ciphers => "Written ciphers",
         Screen::MetamorphMagic => "Metamorph Magic",
         Screen::Crafting => "Crafting Preview",
         Screen::Inventory => "Inventory",
@@ -5556,6 +5579,8 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         render_map_actions(app)
     } else if app.screen == Screen::RecipeChoices {
         render_deferred_recipe_actions(app)
+    } else if app.screen == Screen::Ciphers {
+        render_cipher_actions(app)
     } else if app.screen == Screen::MetamorphMagic {
         render_metamorph_actions(app)
     } else if app.screen == Screen::WorldConditions {
@@ -5770,9 +5795,137 @@ fn append_story_hints(app: &App, lines: &mut Vec<String>) {
     {
         lines.push("[Z] Companion planner".into());
     }
+    if app.engine.can_write_ciphers() || !app.engine.state().ciphers.is_empty() {
+        lines.push("[C] Written ciphers".to_owned());
+    }
     if app.engine.metamorph_magic_available() {
         lines.push("[A] Metamorph Magic".to_owned());
     }
+}
+
+fn render_cipher_screen(frame: &mut Frame, area: Rect, app: &App) {
+    if app.cipher_editing.is_some() {
+        render_pane(
+            frame,
+            area,
+            "Write a cipher",
+            render_cipher_actions(app),
+            app.theme,
+            true,
+            u16::MAX,
+        );
+        return;
+    }
+    let [list, preview] =
+        Layout::vertical([Constraint::Percentage(35), Constraint::Fill(1)]).areas(area);
+    let labels = cipher_labels(app)
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let marker = if index == app.cipher_selected {
+                ">"
+            } else {
+                " "
+            };
+            format!("{marker} {label}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    render_pane_with_selected_line(
+        frame,
+        list,
+        "Ciphers",
+        labels,
+        PaneRenderOptions {
+            theme: app.theme,
+            focused: true,
+            scroll_offset: 0,
+            selected_line: Some(app.cipher_selected),
+        },
+    );
+    let text = cipher_preview(app)
+        .unwrap_or_else(|| "Choose Write a cipher to create a message.".to_owned());
+    let text = if let Some(message) = &app.creation_message {
+        format!("{message}\n\n{text}")
+    } else {
+        text
+    };
+    render_pane(
+        frame,
+        preview,
+        "Cipher details",
+        text,
+        app.theme,
+        true,
+        app.scroll.story,
+    );
+}
+
+fn cipher_preview(app: &App) -> Option<String> {
+    let id = app
+        .cipher_options()
+        .get(app.cipher_selected)
+        .copied()
+        .flatten()?;
+    let cipher = app.engine.state().ciphers.get(&id)?;
+    Some(format!(
+        "{}\nDecipher DC: {}\n\nCiphertext: {}\n\nOriginal: {}",
+        cipher.title,
+        cipher.difficulty,
+        cipher.ciphertext,
+        cipher.plaintext()
+    ))
+}
+
+fn cipher_labels(app: &App) -> Vec<String> {
+    app.cipher_options()
+        .into_iter()
+        .filter_map(|option| match option {
+            None => Some("Write a cipher".to_owned()),
+            Some(id) => app
+                .engine
+                .state()
+                .ciphers
+                .get(&id)
+                .map(|cipher| cipher.title.clone()),
+        })
+        .collect()
+}
+
+fn render_cipher_actions(app: &App) -> String {
+    if let Some(field) = app.cipher_editing {
+        let prompt = match field {
+            CipherField::Title => "Enter a cipher title.",
+            CipherField::Message => "Enter the message to encode.",
+        };
+        return format!(
+            "{prompt}\n\n> {}\n\n[Enter] Continue  [Esc] Cancel",
+            app.cipher_input
+        );
+    }
+    let mut lines = Vec::new();
+    for (index, label) in cipher_labels(app).iter().enumerate() {
+        let marker = if index == app.cipher_selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!("{marker} {label}"));
+    }
+    if let Some(Some(id)) = app.cipher_options().get(app.cipher_selected)
+        && let Some(cipher) = app.engine.state().ciphers.get(id)
+    {
+        lines.extend([
+            String::new(),
+            format!("Decipher DC: {}", cipher.difficulty),
+            format!("Ciphertext: {}", cipher.ciphertext),
+            format!("Original: {}", cipher.plaintext()),
+        ]);
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
 }
 
 fn render_metamorph_actions(app: &App) -> String {
@@ -5913,6 +6066,7 @@ fn selected_action_line(app: &App, content: &str, focused: bool) -> Option<usize
             | Screen::Story
             | Screen::WorldConditions
             | Screen::RecipeChoices
+            | Screen::Ciphers
             | Screen::School
             | Screen::Resources
             | Screen::Puzzles
@@ -9706,6 +9860,35 @@ mod tests {
                 "Result: Exceptional (quality matrix; no roll).".to_owned(),
             ]
         );
+    }
+
+    #[test]
+    fn cipher_screen_shows_saved_text_and_scroll_controls() {
+        let mut state = GameState::new(ContentId::new("test.scene").unwrap());
+        let cipher: storyforge_core::WrittenCipher = ron::from_str(
+            r#"(id: 1, title: "Gate note", ciphertext: "Encoded", difficulty: 15, plaintext: "Meet at dusk")"#,
+        ).unwrap();
+        state.ciphers.insert(cipher.id, cipher);
+        let app = App {
+            engine: storyforge_core::GameEngine::new(state, 0),
+            screen: Screen::Ciphers,
+            ..App::default()
+        };
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|frame| super::render(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let rendered = (0..buffer.area.height)
+            .map(|row| {
+                (0..buffer.area.width)
+                    .map(|column| buffer[(column, row)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(rendered.contains("Gate note"), "{rendered}");
+        assert!(rendered.contains("Decipher DC: 15"), "{rendered}");
+        assert!(rendered.contains("Original: Meet at dusk"), "{rendered}");
+        assert!(rendered.contains("scroll details"), "{rendered}");
     }
 
     #[test]

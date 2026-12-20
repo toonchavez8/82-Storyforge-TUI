@@ -109,6 +109,13 @@ pub enum GameCommand {
         /// Requested transformation.
         change: crate::MetamorphChange,
     },
+    /// Create a written cipher using an active feature.
+    WriteCipher {
+        /// Player-facing title.
+        title: String,
+        /// Original message to encode.
+        plaintext: String,
+    },
     /// Requests that the selection move to the next available choice.
     ///
     /// # Fields
@@ -469,6 +476,7 @@ impl GameCommand {
             Self::Puzzle(_) => "puzzle",
             Self::Exam(_) => "exam",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
+            Self::WriteCipher { .. } => "write-cipher",
             Self::SelectNextChoice { .. } => "next-choice",
             Self::SelectPreviousChoice { .. } => "previous-choice",
             Self::InstallCharacter { .. } | Self::InstallCharacterAggregate { .. } => {

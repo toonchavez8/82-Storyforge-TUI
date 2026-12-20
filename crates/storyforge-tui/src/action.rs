@@ -38,6 +38,9 @@ pub enum UiAction {
     /// Open the active character's transformation controls.
     OpenMetamorphMagic,
 
+    /// Open written ciphers.
+    OpenCiphers,
+
     /// Open the known-recipe crafting screen.
     OpenCrafting,
 
@@ -167,6 +170,7 @@ impl From<KeyEvent> for UiAction {
 
             KeyCode::Char('E') => Self::OpenDeferredRecipes,
             KeyCode::Char('A') => Self::OpenMetamorphMagic,
+            KeyCode::Char('C') => Self::OpenCiphers,
 
             // b opens recipe preview and confirmation.
             KeyCode::Char('b') => Self::OpenCrafting,

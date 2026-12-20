@@ -8,6 +8,7 @@
 mod campaign_progress;
 mod character;
 mod character_model;
+mod cipher;
 mod combat;
 mod command;
 mod commerce;
@@ -59,6 +60,7 @@ pub use character_model::{
     CharacterSpellcasting, ClassLevel, DerivedCharacter, ability_adjustment_grants, apply_option,
     derive_character, derive_character_with_equipment, eligible_bonus_spells,
 };
+pub use cipher::{WrittenCipher, can_write_ciphers};
 pub use combat::{
     AiAction, AiActionScore, AiCandidate, AiDecision, AiGoalCondition, AiGoalDefinition,
     AiGoalKind, AiGoalScore, AiObservedAction, AiPersonality, AiProfile, AiView, AiWeights,

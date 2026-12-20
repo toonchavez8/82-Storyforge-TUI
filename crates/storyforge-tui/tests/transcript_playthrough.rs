@@ -145,6 +145,32 @@ fn academy_keen_mind_shows_direction_and_resumes() {
 }
 
 #[test]
+fn academy_linguist_writes_and_resumes_a_cipher() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}22\n1\n2\n3\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let written = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys C\n:confirm\n:type Gate note\n:confirm\n:type Meet at dusk\n:confirm\n:quit\n",
+    ));
+    assert!(written.contains("Cipher written."), "{written}");
+    assert!(written.contains("Original: Meet at dusk"), "{written}");
+    assert!(written.contains("Decipher DC:"), "{written}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys C s\n:quit\n"));
+    assert!(resumed.contains("Gate note"), "{resumed}");
+    assert!(resumed.contains("Original: Meet at dusk"), "{resumed}");
+}
+
+#[test]
 fn academy_linguist_selects_languages_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

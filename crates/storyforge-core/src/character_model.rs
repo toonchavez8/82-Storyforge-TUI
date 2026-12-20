@@ -1015,6 +1015,7 @@ fn apply_effects(
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::LunarTransformation { .. }
             | AtomicEffect::KnowNorthAndDaylight
+            | AtomicEffect::GrantWrittenCiphers { .. }
             | AtomicEffect::RecallSeenScenes { .. }
             | AtomicEffect::IncreaseCarryingSize(_)
             | AtomicEffect::GrantMetamorphMagic

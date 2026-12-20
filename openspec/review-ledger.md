@@ -1116,3 +1116,26 @@ ruleset `21c869844b9ecfb4b2d4cbce8869409fc3bae116e3b403d27f6ceead30fbc2f4`
 and campaign `4b19b8b84a203c76adaa3f5cc2a63c4eca53cf9256ec94f480eb9e1d16a4791f`.
 The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
 manual path.
+
+## Linguist cipher writing — 2026-12-20
+
+Linguist now lets the player write a titled cipher and review it in the
+terminal. The game saves the original, deterministic substitution text, and
+difficulty calculated from the writer's current Intelligence score and
+proficiency bonus. The configured feature names both values. Invalid writes
+leave state unchanged, and replay verifies the recorded result.
+
+The 2014 Player's Handbook, page 167, supplies the difficulty rule. The W&W
+feat list names Linguist on PDF page 55. Teaching, deciphering another
+author's work, and magical access remain open. The substitution is a game
+representation of a written code.
+
+The terminal playthrough and 80x24 screen test cover writing, viewing,
+scrolling, and resume. Exact Academy predecessor fingerprints permit the
+save upgrade. All 1,319 workspace tests pass with formatting, locked checks,
+strict Clippy, strict Academy and W&W validation, and doctor. Save schema 11
+remains current. Academy `0.1.178` uses ruleset `1.4-storyforge.190`. Doctor
+fingerprints are ruleset `94633ee594255602481fae5a16ea07f565391d8da5a71982a5f094ea63d9b59b`
+and campaign `e7ec02dbdda8f0a77a6a44180036d5152ebf4afbb9c64c6f57626317f35a870b`.
+The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
+manual path.

@@ -331,6 +331,14 @@ pub struct App {
 
     /// Transient cursor for a deferred recipe choice.
     pub(crate) recipe_choice_selected: usize,
+    /// Selected cipher action or record.
+    pub(crate) cipher_selected: usize,
+    /// Field currently being edited, if any.
+    pub(crate) cipher_editing: Option<CipherField>,
+    /// Transient input for the current cipher field.
+    pub(crate) cipher_input: String,
+    /// Title staged while entering the message.
+    pub(crate) cipher_title: String,
     /// Selected transformation control.
     pub(crate) metamorph_selected: usize,
     /// Whether the appearance description is being edited.
@@ -770,6 +778,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
+                | "1.4-storyforge.190"
         )
     {
         return Ok(());
@@ -834,6 +843,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
+                | "1.4-storyforge.190"
         )
     {
         return Ok(());
@@ -907,6 +917,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.187"
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
+                | "1.4-storyforge.190"
         )
     {
         return Ok(());
@@ -937,7 +948,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=189).contains(&number))
+                    .is_ok_and(|number| (27..=190).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1157,6 +1168,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.176", "1.4-storyforge.177")
                     | ("1.4-storyforge.177", "1.4-storyforge.178")
                     | ("1.4-storyforge.178", "1.4-storyforge.179")
+                    | ("1.4-storyforge.179", "1.4-storyforge.180")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1228,6 +1240,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.177"
                         | "1.4-storyforge.178"
                         | "1.4-storyforge.179"
+                        | "1.4-storyforge.180"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1655,7 +1668,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=189).contains(&number))
+                    .is_ok_and(|number| (154..=190).contains(&number))
         })
 }
 
@@ -1786,6 +1799,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.187"
             | "1.4-storyforge.188"
             | "1.4-storyforge.189"
+            | "1.4-storyforge.190"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1842,6 +1856,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.187"
                     | "1.4-storyforge.188"
                     | "1.4-storyforge.189"
+                    | "1.4-storyforge.190"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1880,6 +1895,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.187"
                     | "1.4-storyforge.188"
                     | "1.4-storyforge.189"
+                    | "1.4-storyforge.190"
             )))
 }
 
@@ -2208,6 +2224,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.190" {
+        if previous_version == "1.4-storyforge.189" {
+            return envelope.ruleset_fingerprint
+                == "21c869844b9ecfb4b2d4cbce8869409fc3bae116e3b403d27f6ceead30fbc2f4"
+                && envelope.content_fingerprint
+                    == "4b19b8b84a203c76adaa3f5cc2a63c4eca53cf9256ec94f480eb9e1d16a4791f";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.189");
+    }
     if current_version == "1.4-storyforge.189" {
         if previous_version == "1.4-storyforge.188" {
             return envelope.ruleset_fingerprint
@@ -4282,6 +4307,9 @@ pub enum Screen {
     /// Missing ruleset-authorized recipe choices.
     RecipeChoices,
 
+    /// Written ciphers created or discovered during play.
+    Ciphers,
+
     /// Appearance and aquatic transformation controls.
     MetamorphMagic,
 
@@ -4324,6 +4352,15 @@ pub(crate) struct LongRestDraft {
     pub(crate) exchange: Option<LongRestCantripExchange>,
     previous_cantrip: Option<ContentId>,
     prepares_spells: bool,
+}
+
+/// The field currently being entered for a written cipher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CipherField {
+    /// Cipher title.
+    Title,
+    /// Original message.
+    Message,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4690,6 +4727,10 @@ impl Default for App {
             wait_custom_minutes: None,
             world_condition_selected: 0,
             recipe_choice_selected: 0,
+            cipher_selected: 0,
+            cipher_editing: None,
+            cipher_input: String::new(),
+            cipher_title: String::new(),
             metamorph_selected: 0,
             metamorph_editing: false,
             metamorph_input: String::new(),
@@ -10563,6 +10604,100 @@ impl App {
         }
     }
 
+    /// Cipher actions are ordered with writing first, followed by saved records.
+    pub(crate) fn cipher_options(&self) -> Vec<Option<u64>> {
+        let mut options = Vec::new();
+        if self.engine.can_write_ciphers() {
+            options.push(None);
+        }
+        options.extend(self.engine.state().ciphers.keys().copied().map(Some));
+        options
+    }
+
+    fn open_ciphers(&mut self) {
+        if self.cipher_options().is_empty() {
+            return;
+        }
+        self.screen = Screen::Ciphers;
+        self.scroll.story = 0;
+        self.cipher_selected = 0;
+        self.cipher_editing = None;
+        self.cipher_input.clear();
+        self.cipher_title.clear();
+        self.creation_message = None;
+        self.select_focus(Focus::Actions);
+    }
+
+    fn handle_cipher_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: crossterm::event::KeyModifiers,
+        field: CipherField,
+    ) {
+        let limit = match field {
+            CipherField::Title => 64,
+            CipherField::Message => 1_000,
+        };
+        match code {
+            KeyCode::Char(character)
+                if !modifiers.contains(crossterm::event::KeyModifiers::CONTROL)
+                    && !character.is_control()
+                    && self.cipher_input.chars().count() < limit =>
+            {
+                self.cipher_input.push(character);
+            }
+            KeyCode::Backspace => {
+                self.cipher_input.pop();
+            }
+            KeyCode::Enter => self.update(UiAction::Confirm),
+            KeyCode::Esc => self.update(UiAction::Back),
+            _ => {}
+        }
+    }
+
+    fn confirm_cipher(&mut self) {
+        match self.cipher_editing {
+            Some(CipherField::Title) => {
+                let title = self.cipher_input.trim();
+                if title.is_empty() {
+                    self.creation_message = Some("Enter a cipher title.".into());
+                    return;
+                }
+                self.cipher_title = title.to_owned();
+                self.cipher_input.clear();
+                self.cipher_editing = Some(CipherField::Message);
+                self.creation_message = None;
+            }
+            Some(CipherField::Message) => {
+                let events = self.engine.dispatch_interactive(GameCommand::WriteCipher {
+                    title: self.cipher_title.clone(),
+                    plaintext: self.cipher_input.clone(),
+                });
+                if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+                    self.creation_message = Some(reason.clone());
+                    return;
+                }
+                self.cipher_editing = None;
+                self.cipher_input.clear();
+                self.cipher_title.clear();
+                self.cipher_selected = self.cipher_options().len().saturating_sub(1);
+                self.scroll.story = 0;
+                self.creation_message = Some("Cipher written.".into());
+                if let Err(error) = self.persist_save() {
+                    self.creation_message =
+                        Some(format!("Cipher written, but saving failed: {error}"));
+                }
+            }
+            None => {
+                if self.cipher_options().get(self.cipher_selected) == Some(&None) {
+                    self.cipher_editing = Some(CipherField::Title);
+                    self.cipher_input.clear();
+                    self.creation_message = None;
+                }
+            }
+        }
+    }
+
     fn open_metamorph_magic(&mut self) {
         if !self.engine.metamorph_magic_available() {
             return;
@@ -10903,6 +11038,13 @@ impl App {
                 }
                 self.update(UiAction::Confirm);
             }
+            Screen::Ciphers => {
+                if self.cipher_editing.is_some() || index >= self.cipher_options().len() {
+                    return false;
+                }
+                self.cipher_selected = index;
+                self.confirm_cipher();
+            }
             Screen::Campaign => {
                 self.campaign_progress_selected = index;
                 self.confirm_campaign_action();
@@ -11031,6 +11173,13 @@ impl App {
             return;
         }
         if self.handle_notice_key(key.code) {
+            return;
+        }
+
+        if self.screen == Screen::Ciphers
+            && let Some(field) = self.cipher_editing
+        {
+            self.handle_cipher_key(key.code, key.modifiers, field);
             return;
         }
 
@@ -11238,6 +11387,19 @@ impl App {
                     self.creation_message = None;
                 }
                 UiAction::Confirm => self.confirm_magic_item_identification(item),
+                _ => {}
+            }
+            return;
+        }
+        if self.screen == Screen::Ciphers && self.cipher_editing.is_some() {
+            match action {
+                UiAction::Confirm => self.confirm_cipher(),
+                UiAction::Back => {
+                    self.cipher_editing = None;
+                    self.cipher_input.clear();
+                    self.cipher_title.clear();
+                    self.creation_message = None;
+                }
                 _ => {}
             }
             return;
@@ -11461,6 +11623,9 @@ impl App {
                 self.select_focus(Focus::Inventory);
             }
 
+            UiAction::OpenCiphers if self.screen == Screen::Story => {
+                self.open_ciphers();
+            }
             UiAction::OpenMetamorphMagic if self.screen == Screen::Story => {
                 self.open_metamorph_magic();
             }
@@ -11932,6 +12097,23 @@ impl App {
             UiAction::MoveUp if self.screen == Screen::RecipeChoices => {
                 self.recipe_choice_selected = self.recipe_choice_selected.saturating_sub(1);
             }
+            UiAction::MoveLeft if self.screen == Screen::Ciphers => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::MoveRight if self.screen == Screen::Ciphers => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::MoveUp if self.screen == Screen::Ciphers => {
+                self.cipher_selected = self.cipher_selected.saturating_sub(1);
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+            UiAction::MoveDown if self.screen == Screen::Ciphers => {
+                self.cipher_selected =
+                    (self.cipher_selected + 1).min(self.cipher_options().len().saturating_sub(1));
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
             UiAction::MoveUp if self.screen == Screen::MetamorphMagic => {
                 self.metamorph_selected = self.metamorph_selected.saturating_sub(1);
             }
@@ -12132,6 +12314,9 @@ impl App {
             UiAction::Confirm if self.screen == Screen::RecipeChoices => {
                 self.confirm_deferred_recipe();
             }
+            UiAction::Confirm if self.screen == Screen::Ciphers => {
+                self.confirm_cipher();
+            }
             UiAction::Confirm if self.screen == Screen::MetamorphMagic => {
                 self.confirm_metamorph_magic();
             }
@@ -12242,6 +12427,7 @@ impl App {
             | UiAction::ExcuseClass
             | UiAction::OpenCrafting
             | UiAction::OpenMetamorphMagic
+            | UiAction::OpenCiphers
             | UiAction::OpenDeferredRecipes
             | UiAction::Confirm
             | UiAction::OpenInventory
@@ -27929,6 +28115,47 @@ mod tests {
             &unknown,
             "1.4-storyforge.186",
             "1.4-storyforge.187"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_189_cipher_release_preserves_saves() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.179",
+            "1.4-storyforge.180"
+        ));
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "4b19b8b84a203c76adaa3f5cc2a63c4eca53cf9256ec94f480eb9e1d16a4791f",
+        );
+        previous.ruleset_version = "1.4-storyforge.189".to_owned();
+        previous.ruleset_fingerprint =
+            "21c869844b9ecfb4b2d4cbce8869409fc3bae116e3b403d27f6ceead30fbc2f4".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.189",
+            "1.4-storyforge.190"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.189",
+            "1.4-storyforge.190"
         ));
         fs::write(
             super::save_path(campaign),

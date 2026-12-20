@@ -157,6 +157,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "crate::SecretState::is_empty")]
     pub secrets: crate::SecretState,
 
+    /// Written ciphers created during this run. Older saves start with none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ciphers: BTreeMap<u64, crate::WrittenCipher>,
+
     /// Recipes the character has learned through campaign content.
     #[serde(default)]
     pub known_recipes: BTreeSet<ContentId>,
@@ -237,6 +241,7 @@ impl GameState {
             factions: crate::FactionState::default(),
             companions: crate::CompanionState::default(),
             secrets: crate::SecretState::default(),
+            ciphers: BTreeMap::new(),
             known_recipes: BTreeSet::new(),
             identified_magic_items: BTreeSet::new(),
             scene_conditions: BTreeMap::new(),
@@ -428,6 +433,12 @@ pub enum GameEvent {
         from: ContentId,
         /// New scene.
         to: ContentId,
+    },
+
+    /// A written cipher was created using an active feature.
+    CipherWritten {
+        /// Complete cipher, including its creation-time difficulty.
+        cipher: Box<crate::WrittenCipher>,
     },
 
     /// A generic dice request resolved through the gameplay stream.

@@ -547,3 +547,16 @@ Accurate recall of things seen or heard during the preceding month remains open.
   from `.178` to `.179`. Save schema 11 remains current.
 
 Recall of information delivered outside scene narratives remains open.
+
+## Linguist cipher writing — 2026-12-20
+
+- [x] Grant cipher writing through the Linguist feature in both W&W catalogs.
+- [x] Let the player write and review a titled message in the terminal. Save its
+  encoded text, original text, and difficulty from the current Intelligence
+  score and proficiency bonus. Rejected writes leave state unchanged.
+- [x] Verify feature gating, invalid text, replay, save and resume, terminal
+  creation, and exact Academy `.189` to `.190` migration. Standalone W&W
+  advances from `.179` to `.180`. Save schema 11 remains current.
+
+Deciphering another author's work, teaching a cipher, and magical deciphering
+remain open.

@@ -591,3 +591,15 @@ order. Quit and relaunch the copy to verify the same history.
 The tab appears for a character with the recall feature. Scene narratives follow
 the current accessibility preferences. Other forms of heard or seen information
 remain outside this scene history.
+
+## Linguist cipher writing playtest — 2026-12-20
+
+Create a Linguist in an isolated Academy copy. Press `C` to open **Written
+ciphers**, choose **Write a cipher**, and enter a title and message. Confirm
+each field. Check the encoded text, original, and difficulty. Quit, relaunch
+the copy, and select the saved cipher.
+
+The 2014 Player's Handbook, page 167, supplies the difficulty rule. The W&W
+feat list names Linguist on PDF page 55. The deterministic substitution is a
+game representation of the written code. Teaching, deciphering another
+author's cipher, and magical access remain open.
