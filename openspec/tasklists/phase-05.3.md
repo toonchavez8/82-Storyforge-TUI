@@ -560,3 +560,13 @@ Recall of information delivered outside scene narratives remains open.
 
 Deciphering another author's work, teaching a cipher, and magical deciphering
 remain open.
+
+## Linguist deciphering — 2026-12-20
+
+- [x] Add authored ciphers with a recorded writer, message, ability, and difficulty.
+- [x] Let any character attempt the Intelligence check in the cipher screen.
+  Failed checks preserve the encoded text and advance the saved random stream.
+- [x] Support authored teaching and magical access grants. Add the gate note and
+  Iren's lesson to the Academy and verify discovery, failure, teaching, and resume.
+- [ ] Add a way for the player to teach a written cipher to another character.
+- [ ] Connect magical deciphering to a specific supported spell or feature.

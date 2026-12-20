@@ -362,3 +362,10 @@ Information delivered outside scene narratives remains open.
 Phase 5.3 now lets Linguist characters write and review ciphers in the
 terminal. The saved difficulty uses the Intelligence score and proficiency
 bonus at writing time. Deciphering, teaching, and magical access remain open.
+
+## Linguist deciphering — 2026-12-20
+
+Phase 5.3 now supports discovering another writer's cipher and attempting an
+Intelligence check from the terminal. The Academy includes a note and a lesson
+from Iren. Authored effects can grant access through teaching or magic.
+Teaching another character and connecting a specific magical effect remain open.

@@ -157,6 +157,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "crate::SecretState::is_empty")]
     pub secrets: crate::SecretState,
 
+    /// Authored ciphers found during play. Older saves start with none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub discovered_ciphers: BTreeMap<ContentId, crate::DiscoveredCipher>,
+
     /// Written ciphers created during this run. Older saves start with none.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub ciphers: BTreeMap<u64, crate::WrittenCipher>,
@@ -241,6 +245,7 @@ impl GameState {
             factions: crate::FactionState::default(),
             companions: crate::CompanionState::default(),
             secrets: crate::SecretState::default(),
+            discovered_ciphers: BTreeMap::new(),
             ciphers: BTreeMap::new(),
             known_recipes: BTreeSet::new(),
             identified_magic_items: BTreeSet::new(),
@@ -433,6 +438,28 @@ pub enum GameEvent {
         from: ContentId,
         /// New scene.
         to: ContentId,
+    },
+
+    /// A scene revealed an authored cipher.
+    CipherDiscovered {
+        /// Authored cipher definition.
+        cipher: Box<crate::CipherDefinition>,
+    },
+    /// A scene taught or magically deciphered a known cipher.
+    CipherAccessGranted {
+        /// Discovered cipher.
+        cipher: ContentId,
+        /// Authored access method.
+        method: crate::CipherAccess,
+    },
+    /// An Intelligence check attempted to decipher a discovered cipher.
+    CipherDeciphered {
+        /// Discovered cipher.
+        cipher: ContentId,
+        /// Check result.
+        roll: Box<DiceRoll>,
+        /// Whether the check met the author's difficulty.
+        success: bool,
     },
 
     /// A written cipher was created using an active feature.
@@ -1232,6 +1259,18 @@ pub enum SceneEffect {
         key: String,
         /// Value delta.
         amount: i32,
+    },
+    /// Reveal an authored cipher's encoded text.
+    DiscoverCipher {
+        /// Cipher written by a character in the campaign.
+        cipher: Box<crate::CipherDefinition>,
+    },
+    /// Grant access after an authored lesson or magical deciphering.
+    GrantCipherAccess {
+        /// Previously discovered cipher.
+        cipher: ContentId,
+        /// Taught or Magic. Checks must use the decipher command.
+        method: crate::CipherAccess,
     },
     /// Adds a campaign recipe to the character's known recipes.
     LearnRecipe {

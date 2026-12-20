@@ -603,3 +603,18 @@ The 2014 Player's Handbook, page 167, supplies the difficulty rule. The W&W
 feat list names Linguist on PDF page 55. The deterministic substitution is a
 game representation of the written code. Teaching, deciphering another
 author's cipher, and magical access remain open.
+
+## Linguist deciphering playtest — 2026-12-20
+
+Create any character in an isolated Academy copy. At the Rain Gate, inspect
+the coded note. Press `C` to view its ciphertext and press Enter to attempt
+an Intelligence check. A successful check reveals the original. After a
+failure, return to the gate and ask Iren to teach you the code. Reopen the
+cipher screen and confirm the original is visible. Quit and relaunch the
+copy to verify the result persists.
+
+The 2014 Player's Handbook, page 167, describes deciphering another writer's
+cipher through an Intelligence check, teaching, or magic. The W&W feat list
+names Linguist on PDF page 55. The Academy lesson demonstrates teaching.
+The authored effect also supports a magical grant. A specific spell and
+teaching another character remain open.

@@ -779,6 +779,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
                 | "1.4-storyforge.190"
+                | "1.4-storyforge.191"
         )
     {
         return Ok(());
@@ -844,6 +845,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
                 | "1.4-storyforge.190"
+                | "1.4-storyforge.191"
         )
     {
         return Ok(());
@@ -918,6 +920,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.188"
                 | "1.4-storyforge.189"
                 | "1.4-storyforge.190"
+                | "1.4-storyforge.191"
         )
     {
         return Ok(());
@@ -948,7 +951,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=190).contains(&number))
+                    .is_ok_and(|number| (27..=191).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1668,7 +1671,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=190).contains(&number))
+                    .is_ok_and(|number| (154..=191).contains(&number))
         })
 }
 
@@ -1800,6 +1803,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.188"
             | "1.4-storyforge.189"
             | "1.4-storyforge.190"
+            | "1.4-storyforge.191"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1857,6 +1861,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.188"
                     | "1.4-storyforge.189"
                     | "1.4-storyforge.190"
+                    | "1.4-storyforge.191"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1896,6 +1901,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.188"
                     | "1.4-storyforge.189"
                     | "1.4-storyforge.190"
+                    | "1.4-storyforge.191"
             )))
 }
 
@@ -2224,6 +2230,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.191" {
+        if previous_version == "1.4-storyforge.190" {
+            return envelope.ruleset_fingerprint
+                == "94633ee594255602481fae5a16ea07f565391d8da5a71982a5f094ea63d9b59b"
+                && envelope.content_fingerprint
+                    == "e7ec02dbdda8f0a77a6a44180036d5152ebf4afbb9c64c6f57626317f35a870b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.190");
+    }
     if current_version == "1.4-storyforge.190" {
         if previous_version == "1.4-storyforge.189" {
             return envelope.ruleset_fingerprint
@@ -4361,6 +4376,17 @@ pub(crate) enum CipherField {
     Title,
     /// Original message.
     Message,
+}
+
+/// An entry in the cipher screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CipherOption {
+    /// Start writing a new cipher.
+    Write,
+    /// A cipher written by this character.
+    Written(u64),
+    /// A cipher discovered during play.
+    Discovered(ContentId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10604,13 +10630,28 @@ impl App {
         }
     }
 
-    /// Cipher actions are ordered with writing first, followed by saved records.
-    pub(crate) fn cipher_options(&self) -> Vec<Option<u64>> {
+    /// Lists writing, saved records, and discoveries in stable order.
+    pub(crate) fn cipher_options(&self) -> Vec<CipherOption> {
         let mut options = Vec::new();
         if self.engine.can_write_ciphers() {
-            options.push(None);
+            options.push(CipherOption::Write);
         }
-        options.extend(self.engine.state().ciphers.keys().copied().map(Some));
+        options.extend(
+            self.engine
+                .state()
+                .ciphers
+                .keys()
+                .copied()
+                .map(CipherOption::Written),
+        );
+        options.extend(
+            self.engine
+                .state()
+                .discovered_ciphers
+                .keys()
+                .cloned()
+                .map(CipherOption::Discovered),
+        );
         options
     }
 
@@ -10680,7 +10721,11 @@ impl App {
                 self.cipher_editing = None;
                 self.cipher_input.clear();
                 self.cipher_title.clear();
-                self.cipher_selected = self.cipher_options().len().saturating_sub(1);
+                self.cipher_selected = self
+                    .cipher_options()
+                    .iter()
+                    .rposition(|option| matches!(option, CipherOption::Written(_)))
+                    .unwrap_or_default();
                 self.scroll.story = 0;
                 self.creation_message = Some("Cipher written.".into());
                 if let Err(error) = self.persist_save() {
@@ -10688,13 +10733,47 @@ impl App {
                         Some(format!("Cipher written, but saving failed: {error}"));
                 }
             }
-            None => {
-                if self.cipher_options().get(self.cipher_selected) == Some(&None) {
+            None => match self.cipher_options().get(self.cipher_selected).cloned() {
+                Some(CipherOption::Write) => {
                     self.cipher_editing = Some(CipherField::Title);
                     self.cipher_input.clear();
                     self.creation_message = None;
                 }
-            }
+                Some(CipherOption::Discovered(cipher))
+                    if self
+                        .engine
+                        .state()
+                        .discovered_ciphers
+                        .get(&cipher)
+                        .is_some_and(|found| found.access().is_none()) =>
+                {
+                    let events = self
+                        .engine
+                        .dispatch_interactive(GameCommand::DecipherCipher { cipher });
+                    match events.first() {
+                        Some(GameEvent::CipherDeciphered { roll, success, .. }) => {
+                            self.creation_message = Some(format!(
+                                "Intelligence check: {}. {}",
+                                roll.total,
+                                if *success {
+                                    "Deciphered."
+                                } else {
+                                    "The code remains unclear."
+                                }
+                            ));
+                            if let Err(error) = self.persist_save() {
+                                self.creation_message =
+                                    Some(format!("Check resolved, but saving failed: {error}"));
+                            }
+                        }
+                        Some(GameEvent::CommandRejected { reason }) => {
+                            self.creation_message = Some(reason.clone());
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            },
         }
     }
 
@@ -28115,6 +28194,41 @@ mod tests {
             &unknown,
             "1.4-storyforge.186",
             "1.4-storyforge.187"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_190_cipher_discovery_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "e7ec02dbdda8f0a77a6a44180036d5152ebf4afbb9c64c6f57626317f35a870b",
+        );
+        previous.ruleset_version = "1.4-storyforge.190".to_owned();
+        previous.ruleset_fingerprint =
+            "94633ee594255602481fae5a16ea07f565391d8da5a71982a5f094ea63d9b59b".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.190",
+            "1.4-storyforge.191"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.190",
+            "1.4-storyforge.191"
         ));
         fs::write(
             super::save_path(campaign),

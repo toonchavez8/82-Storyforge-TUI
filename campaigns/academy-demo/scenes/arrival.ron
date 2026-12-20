@@ -118,6 +118,32 @@
                 failure_target: Some("academy.scene.arrival"),
             )),
         ),
+        (
+            id: "inspect-gate-cipher",
+            label: "Inspect the coded note on the gate.",
+            target: Some("academy.scene.arrival"),
+            effects: [
+                DiscoverCipher(cipher: (
+                    id: "academy.cipher.gate-note",
+                    title: "Gate note",
+                    author: "Iren",
+                    plaintext: "The service stair opens after the bell.",
+                    ability: "core.ability.intelligence",
+                    author_intelligence: 14,
+                    author_proficiency: 2,
+                )),
+                SetFlag(key: "academy.cipher.gate-note-found", value: 1),
+            ],
+        ),
+        (
+            id: "learn-gate-cipher",
+            label: "Ask Iren to teach you the code.",
+            condition: Some(FlagEquals(key: "academy.cipher.gate-note-found", value: 1)),
+            target: Some("academy.scene.arrival"),
+            effects: [
+                GrantCipherAccess(cipher: "academy.cipher.gate-note", method: Taught),
+            ],
+        ),
     ],
     terminal: false,
 )

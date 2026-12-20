@@ -171,6 +171,64 @@ fn academy_linguist_writes_and_resumes_a_cipher() {
 }
 
 #[test]
+fn academy_discovered_cipher_can_be_taught_and_resumed_without_linguist() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let scene = pack.join("scenes/arrival.ron");
+    let source = fs::read_to_string(&scene).unwrap();
+    fs::write(
+        &scene,
+        source
+            .replace("author_intelligence: 14", "author_intelligence: 20")
+            .replace("author_proficiency: 2", "author_proficiency: 6"),
+    )
+    .unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}23\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let inspect = action_number(&story, "Inspect the coded note on the gate.");
+    let discovered = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{inspect}\n:keys C\n:quit\n"),
+    ));
+    assert!(discovered.contains("Ciphertext:"), "{discovered}");
+    assert!(
+        !discovered.contains("The service stair opens after the bell."),
+        "{discovered}"
+    );
+    let failed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys C\n:confirm\n:quit\n",
+    ));
+    assert!(failed.contains("The code remains unclear."), "{failed}");
+    assert!(!failed.contains("Original: The service stair"), "{failed}");
+    let choices = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let lesson = action_number(&choices, "Ask Iren to teach you the code.");
+    let taught = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{lesson}\n:keys C\n:quit\n"),
+    ));
+    assert!(
+        taught.contains("Original: The service stair opens after the bell."),
+        "{taught}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys C\n:quit\n"));
+    assert!(
+        resumed.contains("Original: The service stair opens after the bell."),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_linguist_selects_languages_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

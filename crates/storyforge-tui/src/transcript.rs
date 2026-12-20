@@ -10,6 +10,9 @@ use crate::{app::App, ui};
 fn visible_event(app: &App, event: &storyforge_core::GameEvent) -> bool {
     use storyforge_core::{GameEvent, simulation::LivingWorldEvent};
 
+    if matches!(event, GameEvent::CipherDiscovered { .. }) {
+        return false;
+    }
     if let GameEvent::LivingWorld(LivingWorldEvent::Rumor(event)) = event
         && matches!(
             event.as_ref(),

@@ -1235,6 +1235,17 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             }
 
             for effect in &choice.effects {
+                if !valid_cipher_effect(effect, &campaign.ruleset.catalog) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.invalid-cipher",
+                        message: format!(
+                            "choice `{}` in scene `{}` has an invalid cipher effect",
+                            choice.id, scene.id
+                        ),
+                        path: None,
+                    });
+                }
                 if let storyforge_core::SceneEffect::LearnRecipe { recipe } = effect
                     && !recipe_ids.contains(recipe.as_str())
                 {
@@ -2303,6 +2314,16 @@ fn validate_relationships(
     }
 }
 
+fn valid_cipher_effect(effect: &SceneEffect, catalog: &storyforge_core::RulesetCatalog) -> bool {
+    match effect {
+        SceneEffect::DiscoverCipher { cipher } => cipher.is_valid_for(catalog),
+        SceneEffect::GrantCipherAccess { method, .. } => {
+            *method != storyforge_core::CipherAccess::IntelligenceCheck
+        }
+        _ => true,
+    }
+}
+
 fn validate_relationship_milestones(
     campaign: &LoadedCampaign,
     scene_ids: &BTreeSet<&str>,
@@ -2348,6 +2369,9 @@ fn validate_relationship_milestones(
             let valid = match effect {
                 SceneEffect::SetFlag { key, .. } | SceneEffect::AddFlag { key, .. } => {
                     !key.trim().is_empty()
+                }
+                SceneEffect::DiscoverCipher { .. } | SceneEffect::GrantCipherAccess { .. } => {
+                    valid_cipher_effect(effect, &campaign.ruleset.catalog)
                 }
                 SceneEffect::LearnRecipe { recipe } => campaign
                     .recipes
@@ -2584,6 +2608,12 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
+                _ if !valid_cipher_effect(effect, &campaign.ruleset.catalog) => {
+                    report(
+                        "school.invalid-cipher",
+                        format!("class `{}` has an invalid cipher effect", session.id),
+                    );
+                }
                 SceneEffect::SetFlag { key, .. } | SceneEffect::AddFlag { key, .. }
                     if key.trim().is_empty() =>
                 {
@@ -2669,6 +2699,12 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
+                _ if !valid_cipher_effect(reward, &campaign.ruleset.catalog) => {
+                    report(
+                        "quest.invalid-cipher",
+                        "reward has an invalid cipher effect".to_owned(),
+                    );
+                }
                 SceneEffect::LearnRecipe { recipe } if !recipe_ids.contains(recipe.as_str()) => {
                     report(
                         "quest.missing-recipe",
@@ -4014,6 +4050,41 @@ mod tests {
         assert!(codes.contains(&"loot.missing-item"));
         assert!(codes.contains(&"loot.missing-scene"));
         assert!(codes.contains(&"loot.missing-table"));
+    }
+
+    #[test]
+    fn campaign_validation_rejects_invalid_cipher_definitions_and_grants() {
+        use storyforge_core::SceneEffect;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| {
+                choice
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, SceneEffect::DiscoverCipher { .. }))
+            })
+            .unwrap();
+        for effect in &mut choice.effects {
+            if let SceneEffect::DiscoverCipher { cipher } = effect {
+                cipher.ability = ContentId::new("test.ability.missing").unwrap();
+            }
+        }
+        choice.effects.push(SceneEffect::GrantCipherAccess {
+            cipher: ContentId::new("academy.cipher.gate-note").unwrap(),
+            method: storyforge_core::CipherAccess::IntelligenceCheck,
+        });
+        assert_eq!(
+            validate_campaign(&campaign)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "scene.invalid-cipher")
+                .count(),
+            2
+        );
     }
 
     #[test]

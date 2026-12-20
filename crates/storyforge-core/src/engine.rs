@@ -1918,6 +1918,23 @@ fn handle_command_inner(
             Ok(events) => events,
             Err(reason) => rejected_command(reason),
         },
+        GameCommand::DecipherCipher { cipher } => {
+            let (request, difficulty) =
+                match crate::cipher::decipher_request(state, runtime_rules.ruleset, cipher) {
+                    Ok(check) => check,
+                    Err(reason) => return rejected_command(reason),
+                };
+            let mut candidate_rng = rng.clone();
+            let Some(roll) = roll_dice(&mut candidate_rng, &request) else {
+                return rejected_command("the cipher check could not be rolled".into());
+            };
+            *rng = candidate_rng;
+            vec![GameEvent::CipherDeciphered {
+                cipher: cipher.clone(),
+                success: roll.total >= difficulty,
+                roll: Box::new(roll),
+            }]
+        }
         GameCommand::WriteCipher { title, plaintext } => {
             match crate::cipher::plan_write_cipher(state, runtime_rules.ruleset, title, plaintext) {
                 Ok(cipher) => vec![GameEvent::CipherWritten {
@@ -14686,6 +14703,7 @@ fn scene_effect_events(
 ) -> Result<Vec<GameEvent>, String> {
     let mut flags = state.flags.clone();
     let mut known_recipes = state.known_recipes.clone();
+    let mut discovered_ciphers = state.discovered_ciphers.clone();
     let mut claimed_experience = state.claimed_experience_awards.clone();
     let mut experience = state.total_experience();
     let mut events = Vec::new();
@@ -14710,6 +14728,39 @@ fn scene_effect_events(
                     key: key.clone(),
                     value,
                 });
+            }
+            SceneEffect::DiscoverCipher { cipher } => {
+                if !cipher.is_valid() {
+                    return Err("the authored cipher is invalid".into());
+                }
+                if let Some(existing) = discovered_ciphers.get(&cipher.id) {
+                    if !existing.matches(cipher) {
+                        return Err(format!("cipher {} has conflicting definitions", cipher.id));
+                    }
+                } else {
+                    discovered_ciphers.insert(
+                        cipher.id.clone(),
+                        crate::DiscoveredCipher::new((**cipher).clone()),
+                    );
+                    events.push(GameEvent::CipherDiscovered {
+                        cipher: cipher.clone(),
+                    });
+                }
+            }
+            SceneEffect::GrantCipherAccess { cipher, method } => {
+                if *method == crate::CipherAccess::IntelligenceCheck {
+                    return Err("an Intelligence check must use the decipher command".into());
+                }
+                let found = discovered_ciphers
+                    .get_mut(cipher)
+                    .ok_or_else(|| format!("cipher {cipher} has not been discovered"))?;
+                if found.access().is_none() {
+                    found.grant(*method);
+                    events.push(GameEvent::CipherAccessGranted {
+                        cipher: cipher.clone(),
+                        method: *method,
+                    });
+                }
             }
             SceneEffect::LearnRecipe { recipe } => {
                 if known_recipes.insert(recipe.clone()) {
@@ -23958,6 +24009,38 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 crate::level_up::apply_level_up_event(state, event, ruleset_catalog);
             }
 
+            GameEvent::CipherDiscovered { cipher } => {
+                if cipher.is_valid_for(ruleset_catalog) {
+                    state
+                        .discovered_ciphers
+                        .entry(cipher.id.clone())
+                        .or_insert_with(|| crate::DiscoveredCipher::new((**cipher).clone()));
+                }
+            }
+            GameEvent::CipherAccessGranted { cipher, method } => {
+                if *method != crate::CipherAccess::IntelligenceCheck
+                    && let Some(found) = state.discovered_ciphers.get_mut(cipher)
+                {
+                    found.grant(*method);
+                }
+            }
+            GameEvent::CipherDeciphered {
+                cipher,
+                roll,
+                success,
+            } => {
+                if let Ok((request, difficulty)) =
+                    crate::cipher::decipher_request(state, ruleset_catalog, cipher)
+                    && roll.request == request
+                    && validate_attack_roll(roll, request.modifier, crate::RollMode::Normal).is_ok()
+                    && *success == (roll.total >= difficulty)
+                {
+                    state.rng_counter = state.rng_counter.saturating_add(1);
+                    if *success && let Some(found) = state.discovered_ciphers.get_mut(cipher) {
+                        found.grant(crate::CipherAccess::IntelligenceCheck);
+                    }
+                }
+            }
             GameEvent::CipherWritten { cipher } => {
                 crate::cipher::apply_written_cipher(state, ruleset_catalog, cipher);
             }

@@ -1139,3 +1139,24 @@ fingerprints are ruleset `94633ee594255602481fae5a16ea07f565391d8da5a71982a5f094
 and campaign `e7ec02dbdda8f0a77a6a44180036d5152ebf4afbb9c64c6f57626317f35a870b`.
 The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
 manual path.
+
+## Linguist deciphering — 2026-12-20
+
+A discovered cipher retains its author's difficulty and encoded message.
+Any character can attempt an Intelligence check. Success reveals the text,
+while failure records the roll and leaves the text encoded. An authored lesson
+or magical effect can grant access. The Academy demonstrates the lesson.
+The 2014 Player's Handbook, page 167, supplies the rule. The W&W list names
+Linguist on PDF page 55.
+
+The terminal playthrough covers discovery, a failed check, teaching, and resume.
+The exact Academy `.190` fingerprints permit migration to `.191`. Save schema
+11 remains current because the new state field defaults to an empty map.
+Teaching another character and a specific magical spell integration remain open.
+
+All 1,324 workspace tests pass with formatting, locked checks, strict Clippy,
+strict Academy and W&W validation, and doctor. Academy `0.1.179` uses
+ruleset `1.4-storyforge.191`. Doctor fingerprints are ruleset
+`a5f38be79a6ca0b8be7b5faf71c64c3447d257730a5fa19ffe17e091d0af8255`
+and campaign
+`fdbde4224778f4dc36e48783d72fd01203174410e80e56a4be429f82bace73ab`.

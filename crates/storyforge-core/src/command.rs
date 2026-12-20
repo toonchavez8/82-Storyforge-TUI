@@ -109,6 +109,11 @@ pub enum GameCommand {
         /// Requested transformation.
         change: crate::MetamorphChange,
     },
+    /// Attempt an Intelligence check to decipher an inscription.
+    DecipherCipher {
+        /// Discovered cipher to read.
+        cipher: ContentId,
+    },
     /// Create a written cipher using an active feature.
     WriteCipher {
         /// Player-facing title.
@@ -477,6 +482,7 @@ impl GameCommand {
             Self::Exam(_) => "exam",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
             Self::WriteCipher { .. } => "write-cipher",
+            Self::DecipherCipher { .. } => "decipher-cipher",
             Self::SelectNextChoice { .. } => "next-choice",
             Self::SelectPreviousChoice { .. } => "previous-choice",
             Self::InstallCharacter { .. } | Self::InstallCharacterAggregate { .. } => {

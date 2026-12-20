@@ -4,6 +4,149 @@ use serde::{Deserialize, Serialize};
 
 use crate::{AtomicEffect, ContentId, GameState, RulesetCatalog, derive_character_in_world};
 
+/// An authored cipher that can be discovered during play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CipherDefinition {
+    /// Stable content identifier.
+    pub id: ContentId,
+    /// Player-facing title.
+    pub title: String,
+    /// Name of the person who wrote the cipher.
+    pub author: String,
+    /// Original message, revealed after deciphering.
+    pub plaintext: String,
+    /// Ability used by readers to decipher this text.
+    pub ability: ContentId,
+    /// Author's ability score when the cipher was written.
+    pub author_intelligence: i16,
+    /// Author's proficiency bonus when the cipher was written.
+    pub author_proficiency: i16,
+}
+
+impl CipherDefinition {
+    /// Whether the authored text and difficulty are usable.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        valid_text(&self.title, 64)
+            && valid_text(&self.author, 64)
+            && valid_text(&self.plaintext, 1_000)
+            && self.author_intelligence > 0
+            && self.author_proficiency >= 0
+            && self
+                .author_intelligence
+                .checked_add(self.author_proficiency)
+                .is_some()
+    }
+
+    /// Whether the definition also references an ability in the ruleset.
+    #[must_use]
+    pub fn is_valid_for(&self, catalog: &RulesetCatalog) -> bool {
+        self.is_valid()
+            && catalog
+                .abilities
+                .iter()
+                .any(|ability| ability.id == self.ability)
+    }
+
+    /// The difficulty recorded by the author's ability score and proficiency.
+    #[must_use]
+    pub fn difficulty(&self) -> Option<i16> {
+        self.author_intelligence
+            .checked_add(self.author_proficiency)
+            .filter(|value| *value > 0)
+    }
+
+    /// Returns the encoded message in the author's script.
+    #[must_use]
+    pub fn ciphertext(&self) -> String {
+        let seed = self
+            .id
+            .as_str()
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+            });
+        encode_message(&self.plaintext, seed.max(1))
+    }
+}
+
+/// How a character gained access to an authored cipher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CipherAccess {
+    /// The author taught the code.
+    Taught,
+    /// An authored magical effect deciphered the text.
+    Magic,
+    /// The character succeeded on an Intelligence check.
+    IntelligenceCheck,
+}
+
+/// A discovered cipher and the reader's access to its original message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoveredCipher {
+    definition: CipherDefinition,
+    access: Option<CipherAccess>,
+}
+
+impl DiscoveredCipher {
+    pub(crate) fn new(definition: CipherDefinition) -> Self {
+        Self {
+            definition,
+            access: None,
+        }
+    }
+
+    /// The stable identifier of the discovered cipher.
+    #[must_use]
+    pub fn id(&self) -> &ContentId {
+        &self.definition.id
+    }
+
+    /// The title visible on the cipher.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.definition.title
+    }
+
+    /// The visible author's name.
+    #[must_use]
+    pub fn author(&self) -> &str {
+        &self.definition.author
+    }
+
+    /// The encoded text, visible before deciphering.
+    #[must_use]
+    pub fn ciphertext(&self) -> String {
+        self.definition.ciphertext()
+    }
+
+    /// The original text when the character has gained access.
+    #[must_use]
+    pub fn readable_text(&self) -> Option<&str> {
+        self.access.map(|_| self.definition.plaintext.as_str())
+    }
+
+    /// The method used to decipher this text, if any.
+    #[must_use]
+    pub const fn access(&self) -> Option<CipherAccess> {
+        self.access
+    }
+
+    pub(crate) fn grant(&mut self, method: CipherAccess) {
+        self.access.get_or_insert(method);
+    }
+
+    pub(crate) fn matches(&self, definition: &CipherDefinition) -> bool {
+        &self.definition == definition
+    }
+}
+
+fn valid_text(value: &str, limit: usize) -> bool {
+    !value.trim().is_empty()
+        && value.chars().count() <= limit
+        && !value.chars().any(char::is_control)
+}
+
 /// A written cipher created in play. Its plaintext is retained in the save
 /// so the author can read it again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +280,57 @@ fn encode_message(message: &str, id: u64) -> String {
     encoded
 }
 
+/// Builds the Intelligence check used to decipher a discovered inscription.
+pub(crate) fn decipher_request(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    cipher: &ContentId,
+) -> Result<(crate::DiceRollRequest, i16), String> {
+    let found = state
+        .discovered_ciphers
+        .get(cipher)
+        .ok_or("the cipher has not been discovered")?;
+    if found.access.is_some() {
+        return Err("the cipher is already deciphered".into());
+    }
+    if !found.definition.is_valid_for(catalog) {
+        return Err("the cipher definition is invalid".into());
+    }
+    let character = state.character.as_ref().ok_or("a character is required")?;
+    let derived = derive_character_in_world(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    )
+    .map_err(|error| error.to_string())?;
+    let modifier = derived
+        .ability_modifiers
+        .get(&found.definition.ability)
+        .ok_or("the cipher ability is unavailable")?;
+    let modifier = i16::try_from(*modifier).map_err(|_| "the cipher modifier is out of range")?;
+    let difficulty = found
+        .definition
+        .difficulty()
+        .ok_or("the cipher difficulty is out of range")?;
+    Ok((
+        crate::DiceRollRequest {
+            label: format!("Decipher {}", found.title()),
+            dice: vec![crate::DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier,
+            mode: crate::RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: None,
+        },
+        difficulty,
+    ))
+}
+
 /// Accepts a written event only when its contents match the current rules and state.
 pub(crate) fn apply_written_cipher(
     state: &mut GameState,
@@ -242,5 +436,107 @@ mod tests {
         assert!(encoded.contains(", "));
         assert!(encoded.ends_with("! 42"));
         assert_eq!(encoded, encode_message("Élan, café! 42", 3));
+    }
+
+    fn authored_cipher() -> CipherDefinition {
+        CipherDefinition {
+            id: id("test.cipher.note"),
+            title: "Note".into(),
+            author: "Iren".into(),
+            plaintext: "Meet at dusk".into(),
+            ability: id("test.ability.intelligence"),
+            author_intelligence: 1,
+            author_proficiency: 0,
+        }
+    }
+
+    #[test]
+    fn deciphering_uses_the_readers_ability_and_preserves_failed_checks() {
+        let (mut state, catalog) = fixture();
+        let definition = authored_cipher();
+        assert!(definition.is_valid_for(&catalog));
+        assert_ne!(definition.ciphertext(), definition.plaintext);
+        state.discovered_ciphers.insert(
+            definition.id.clone(),
+            DiscoveredCipher::new(definition.clone()),
+        );
+        let (request, dc) = decipher_request(&state, &catalog, &definition.id).unwrap();
+        assert_eq!(request.modifier, 3);
+        assert_eq!(dc, 1);
+        let mut engine = crate::GameEngine::new_with_ruleset(
+            state.clone(),
+            7,
+            crate::InventoryRules::default(),
+            catalog.clone(),
+        );
+        let events = engine.dispatch(crate::GameCommand::DecipherCipher {
+            cipher: definition.id.clone(),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(crate::GameEvent::CipherDeciphered { success: true, .. })
+        ));
+        assert_eq!(engine.state().rng_counter, state.rng_counter + 1);
+        assert_eq!(
+            engine.state().discovered_ciphers[&definition.id].readable_text(),
+            Some("Meet at dusk")
+        );
+        let mut before = engine.state().clone();
+        let rejected = engine.dispatch(crate::GameCommand::DecipherCipher {
+            cipher: definition.id.clone(),
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(crate::GameEvent::CommandRejected { .. })
+        ));
+        before.event_log.extend(rejected);
+        assert_eq!(engine.state(), &before);
+
+        let mut difficult = definition;
+        difficult.author_intelligence = 20;
+        difficult.author_proficiency = 6;
+        state.discovered_ciphers.insert(
+            difficult.id.clone(),
+            DiscoveredCipher::new(difficult.clone()),
+        );
+        let mut engine = crate::GameEngine::new_with_ruleset(
+            state.clone(),
+            7,
+            crate::InventoryRules::default(),
+            catalog,
+        );
+        let events = engine.dispatch(crate::GameCommand::DecipherCipher {
+            cipher: difficult.id.clone(),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(crate::GameEvent::CipherDeciphered { success: false, .. })
+        ));
+        assert_eq!(engine.state().rng_counter, state.rng_counter + 1);
+        assert_eq!(
+            engine.state().discovered_ciphers[&difficult.id].readable_text(),
+            None
+        );
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(
+            restored.discovered_ciphers,
+            engine.state().discovered_ciphers
+        );
+    }
+
+    #[test]
+    fn authored_cipher_requires_a_known_ability_and_printable_text() {
+        let (_, catalog) = fixture();
+        let mut definition = authored_cipher();
+        definition.ability = id("test.ability.missing");
+        assert!(!definition.is_valid_for(&catalog));
+        definition.ability = id("test.ability.intelligence");
+        definition.plaintext = "one\ntwo".into();
+        assert!(!definition.is_valid_for(&catalog));
+        definition.plaintext = "valid".into();
+        definition.author_intelligence = i16::MAX;
+        definition.author_proficiency = 1;
+        assert!(!definition.is_valid_for(&catalog));
     }
 }

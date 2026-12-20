@@ -27,8 +27,8 @@ use storyforge_core::{
 // file imports using crate
 use crate::{
     app::{
-        App, CipherField, Focus, InventoryEntrySource, JournalTab, LevelUpMode, LongRestMode,
-        Screen, ShopMode, StartMenuPage,
+        App, CipherField, CipherOption, Focus, InventoryEntrySource, JournalTab, LevelUpMode,
+        LongRestMode, Screen, ShopMode, StartMenuPage,
     },
     layout::{LayoutMode, mode_for},
     theme::Theme,
@@ -264,7 +264,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             let body = render_cipher_actions(app);
             crate::transcript::View {
                 key: format!("ciphers:{body}"),
-                heading: "Written ciphers".into(),
+                heading: "Ciphers".into(),
                 body,
                 actions: if app.cipher_editing.is_some() {
                     Vec::new()
@@ -3800,7 +3800,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::RecipeChoices => {
             "Select the recipes your character is entitled to learn.".to_owned()
         }
-        Screen::Ciphers => "Write and review your written ciphers.".to_owned(),
+        Screen::Ciphers => "Write, review, or decipher messages.".to_owned(),
         Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
         Screen::Crafting => render_crafting_preview(app),
         Screen::Inventory => {
@@ -3820,7 +3820,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
 
     let title = match app.screen {
         Screen::RecipeChoices => "Recipe Choices",
-        Screen::Ciphers => "Written ciphers",
+        Screen::Ciphers => "Ciphers",
         Screen::MetamorphMagic => "Metamorph Magic",
         Screen::Crafting => "Crafting Preview",
         Screen::Inventory => "Inventory",
@@ -5795,8 +5795,8 @@ fn append_story_hints(app: &App, lines: &mut Vec<String>) {
     {
         lines.push("[Z] Companion planner".into());
     }
-    if app.engine.can_write_ciphers() || !app.engine.state().ciphers.is_empty() {
-        lines.push("[C] Written ciphers".to_owned());
+    if !app.cipher_options().is_empty() {
+        lines.push("[C] Ciphers".to_owned());
     }
     if app.engine.metamorph_magic_available() {
         lines.push("[A] Metamorph Magic".to_owned());
@@ -5862,32 +5862,51 @@ fn render_cipher_screen(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn cipher_preview(app: &App) -> Option<String> {
-    let id = app
-        .cipher_options()
-        .get(app.cipher_selected)
-        .copied()
-        .flatten()?;
-    let cipher = app.engine.state().ciphers.get(&id)?;
-    Some(format!(
-        "{}\nDecipher DC: {}\n\nCiphertext: {}\n\nOriginal: {}",
-        cipher.title,
-        cipher.difficulty,
-        cipher.ciphertext,
-        cipher.plaintext()
-    ))
+    match app.cipher_options().get(app.cipher_selected)? {
+        CipherOption::Write => None,
+        CipherOption::Written(id) => {
+            let cipher = app.engine.state().ciphers.get(id)?;
+            Some(format!(
+                "{}\nDecipher DC: {}\n\nCiphertext: {}\n\nOriginal: {}",
+                cipher.title,
+                cipher.difficulty,
+                cipher.ciphertext,
+                cipher.plaintext()
+            ))
+        }
+        CipherOption::Discovered(id) => {
+            let cipher = app.engine.state().discovered_ciphers.get(id)?;
+            let reading = cipher.readable_text().map_or_else(
+                || "Press Enter to attempt an Intelligence check.".to_owned(),
+                |text| format!("Original: {text}"),
+            );
+            Some(format!(
+                "{}\nAuthor: {}\n\nCiphertext: {}\n\n{reading}",
+                cipher.title(),
+                cipher.author(),
+                cipher.ciphertext()
+            ))
+        }
+    }
 }
 
 fn cipher_labels(app: &App) -> Vec<String> {
     app.cipher_options()
         .into_iter()
         .filter_map(|option| match option {
-            None => Some("Write a cipher".to_owned()),
-            Some(id) => app
+            CipherOption::Write => Some("Write a cipher".to_owned()),
+            CipherOption::Written(id) => app
                 .engine
                 .state()
                 .ciphers
                 .get(&id)
                 .map(|cipher| cipher.title.clone()),
+            CipherOption::Discovered(id) => app
+                .engine
+                .state()
+                .discovered_ciphers
+                .get(&id)
+                .map(|cipher| cipher.title().to_owned()),
         })
         .collect()
 }
@@ -5912,15 +5931,9 @@ fn render_cipher_actions(app: &App) -> String {
         };
         lines.push(format!("{marker} {label}"));
     }
-    if let Some(Some(id)) = app.cipher_options().get(app.cipher_selected)
-        && let Some(cipher) = app.engine.state().ciphers.get(id)
-    {
-        lines.extend([
-            String::new(),
-            format!("Decipher DC: {}", cipher.difficulty),
-            format!("Ciphertext: {}", cipher.ciphertext),
-            format!("Original: {}", cipher.plaintext()),
-        ]);
+    if let Some(preview) = cipher_preview(app) {
+        lines.push(String::new());
+        lines.push(preview);
     }
     if let Some(message) = &app.creation_message {
         lines.push(message.clone());
@@ -8539,6 +8552,10 @@ fn game_event_line(
 ) -> String {
     match event {
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
+        GameEvent::CipherDiscovered { .. }
+        | GameEvent::CipherAccessGranted { .. }
+        | GameEvent::CipherDeciphered { .. }
+        | GameEvent::CipherWritten { .. } => cipher_event_line(event),
         GameEvent::ExperienceAwarded(award) => format!(
             "Gained {} XP ({} total)",
             award.current.saturating_sub(award.previous),
@@ -8569,19 +8586,7 @@ fn game_event_line(
             format!("Stealth: {approach_total} vs detection {detection_total} ({outcome:?})")
         }
         GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
-        GameEvent::QuestSchool(event) => match event.as_ref() {
-            storyforge_core::QuestSchoolEvent::ClassChanged { session, current, training, .. } => {
-                let learned = training.iter().filter_map(|change| change.learned_feature.as_ref())
-                    .fold(String::new(), |mut text, feature| {
-                        text.push_str(" Learned ");
-                        text.push_str(feature.as_str());
-                        text.push('.');
-                        text
-                    });
-                format!("Class {session}: {}{learned}", class_status_title(current.status))
-            }
-            storyforge_core::QuestSchoolEvent::ProgressChanged { .. } => String::new(),
-        },
+        GameEvent::QuestSchool(event) => school_event_line(event),
         GameEvent::TargetedSpellCast(cast) => {
             spell_held_object_knockback_event_line(&cast.applications)
                 .or_else(|| spell_condition_event_line(&cast.applications, condition_definitions))
@@ -8634,6 +8639,48 @@ fn game_event_line(
             }
         }
         _ => combat_event_line(event),
+    }
+}
+
+fn school_event_line(event: &storyforge_core::QuestSchoolEvent) -> String {
+    match event {
+        storyforge_core::QuestSchoolEvent::ClassChanged {
+            session,
+            current,
+            training,
+            ..
+        } => {
+            let learned = training
+                .iter()
+                .filter_map(|change| change.learned_feature.as_ref())
+                .fold(String::new(), |mut text, feature| {
+                    text.push_str(" Learned ");
+                    text.push_str(feature.as_str());
+                    text.push('.');
+                    text
+                });
+            format!(
+                "Class {session}: {}{learned}",
+                class_status_title(current.status)
+            )
+        }
+        storyforge_core::QuestSchoolEvent::ProgressChanged { .. } => String::new(),
+    }
+}
+
+fn cipher_event_line(event: &GameEvent) -> String {
+    match event {
+        GameEvent::CipherDiscovered { cipher } => format!("Discovered cipher: {}", cipher.title),
+        GameEvent::CipherAccessGranted { cipher, method } => {
+            format!("Cipher {cipher} deciphered ({method:?})")
+        }
+        GameEvent::CipherDeciphered { roll, success, .. } => format!(
+            "Cipher check: {} ({})",
+            roll.total,
+            if *success { "success" } else { "failure" }
+        ),
+        GameEvent::CipherWritten { cipher } => format!("Wrote cipher: {}", cipher.title),
+        _ => String::new(),
     }
 }
 
