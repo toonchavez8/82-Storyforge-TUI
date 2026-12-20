@@ -73,10 +73,14 @@
 
 ## Git Rules
 
-- Never commit, amend, push, or create a PR unless the user explicitly asks.
-- This repository currently contains an explicit user request to commit the
-  completed ruleset-pack foundation; future commits still require a new user
-  request.
+- Commit coherent changes continuously as OpenSpec work progresses. Use
+  Conventional Commit subjects and descriptive bodies naming the OpenSpec,
+  the problem addressed, and the verification performed or still pending.
+- Group shared files with the OpenSpecs they implement and commit each file
+  once. Check history for work already committed. Include deletions only when
+  they belong to the change. Inspect the staged diff before each commit.
+- Stage only attributable project changes. Preserve unrelated user work and
+  private content. Do not amend, push, or create a PR without an explicit request.
 - Before any requested commit, inspect `git status`, `git diff`, and
   `git log --oneline -10`; stage only intended files.
 - Never use destructive commands such as `git reset --hard` or

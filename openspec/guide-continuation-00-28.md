@@ -1,0 +1,250 @@
+# Storyforge guide continuation
+
+## Goal
+
+Continue the updated guides in dependency order, starting from the work recorded
+in the [December 18 handoff](phase23-handoff-2026-12-18.md). A milestone is ready
+when its rules are covered by deterministic tests, its content validates, and
+its player-facing path works in the terminal. Record save compatibility and
+manual playtest evidence for changes that affect saves or interaction.
+
+Commit each coherent OpenSpec change as work progresses. Use Conventional
+Commit subjects and descriptive bodies identifying the OpenSpec, the change,
+and its verification. Group shared files with the specs they serve and check
+history before committing. Preserve unrelated work and private content.
+
+The earlier target remains Guide 23 / Phase 23 / planning version `1.23.1`.
+The updated vault also contains Guides 24–28. Their release labels describe the
+living-world and deeper-tactics sequence. Guide 21's npm/npx packaging remains
+outside the project scope until the user changes OpenSpec. Guide 22's candidate
+ideas need player evidence and an explicit design decision before implementation.
+
+## Work order
+
+| Work | Current evidence | Exit gate |
+| --- | --- | --- |
+| [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works. Baseline adapters, some feats, school progression, and full spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, and many duel effects work. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices now work. Special stock and deferred Potioneer choices also work. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
+| [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
+| [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. | Arc-transition conversations remain tied to Guide 17. Broader companion actions remain in Guide 16. |
+| [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases, and companion snapshots and resources. | Complete additional objectives, phase effects, expanded AI choices, and broader multi-actor play. |
+| [Phase 10](tasklists/phase-10.md) / Guide 17 | A public three-watch fixture crosses three arcs with decisions, pressure, faction continuity, protected saves, and three ending families. | Preserve the fixture's save and validation checks as later world systems land. |
+| [Phase 11](tasklists/phase-11.md) / Guide 18 | Accessibility settings, validated art, timed reveals, and transcript play are implemented. | Preserve the layout snapshots and transcript route. Verify a second terminal manually. |
+| [Phase 12](tasklists/phase-12.md) / Guide 19 | Explicit mod selection, safe paths, provenance scaffolding, and staged-content auditing are implemented. | Preserve the isolation and save-recovery checks. |
+| [Phase 13](tasklists/phase-13.md) / Guide 20 | Route tests, snapshots, migrations, local diagnostics, CI, and a load/validation measurement tool are present. | Measure the remaining performance budgets and verify terminal restoration on normal and panic exits. |
+| Guides 22–23 | The vault records the five-pass review loop. Guide 21 packaging is excluded. | Record evidence for each required guide, review documented limits, and keep the ledgers current. |
+| Guide 24 / living world | The shared clock drives weekly NPC locations, recurring activities, the discovery-filtered planner, shop hours, and resource replenishment. The [Morning Exchange](../campaigns/living-world-demo/README.md) exercises these systems. | Verify the integrated schedule, stock, and resume playthrough. |
+| Guide 25 / relationships | Authored attitudes, gifts, cooldowns, memories, once-only milestones, and scheduled rumor transmission are implemented. | Verify evidence-based disproof and the integrated terminal route. |
+| Guide 26 / regions | Regional control, influence, faction reactions, income, access, and travel modifiers are implemented in the [regional fixture](../campaigns/regional-demo/README.md). | Verify strict validation, replay, and terminal resume. |
+| Guide 27 / companion goals | [Companion downtime](../campaigns/companion-world-demo/README.md) supports staged goals, scheduled assignments, return travel, recall, deadlines, and arc rules. | Verify seven-day skips, save/resume, and the terminal route. |
+| Guide 28 / deeper tactics | [The Shattered Observatory](../campaigns/shattered-observatory/README.md) combines named zones, visibility, timed ritual, objectives, a companion, a temporary helper, and boss phases. A simulation command uses the combat handler. | Verify the fixture, representative terminal routes, and deterministic simulation reports. Additional phase effects and AI choices remain open. |
+
+The living-world and tactics verification tasks are tracked in
+[Guides 24–28](tasklists/guide-24-28.md).
+The [growth and review gates](growth-and-review-gates.md) record the Guide 22
+decisions and Guide 23 review procedure.
+
+## Delivery checklist
+
+- [x] Review the updated guide inventory, handoffs, current OpenSpec tasklists,
+  and workspace boundaries.
+- [ ] Close the active Phase 5.2/5.3 and Phase 6 gaps, retaining explicit limits
+  where the source supplies no rule or formula.
+- [ ] Complete the remaining Guide 14–20 gates in dependency order.
+- [ ] Complete the Guide 22–23 decisions and five-pass documentation review.
+- [ ] Implement and verify Guides 24–27 in order on the shared game clock.
+- [ ] Implement and verify Guide 28's four tactical playthroughs.
+
+## SRD Wizard preparation — 2026-12-19
+
+Phase 5.2 now resolves Wizard preparation capacity from the edition's
+formula or class table. The 2014 Human Acolyte Wizard fixture supports
+configured creation, long-rest preparation, a practice duel, and resume.
+The 2024 Human Criminal Wizard fixture adds edition-specific background
+increases, skill selections, the Alert initiative modifier, a long-rest
+cantrip exchange, and short-rest Arcane Recovery. The 2014 Wizard's recovery
+refreshes at the world-day boundary. Both
+profiles have focused creation and save tests. Full SRD catalogs, remaining
+class features, and the complete range of creation choices remain open.
+See the [review ledger](review-ledger.md) and the
+[2014](../campaigns/srd-2014-wizard/README.md) and
+[2024](../campaigns/srd-2024-wizard/README.md) playtests.
+
+For each slice, update the relevant tasklist and guide status, record the
+source and test evidence in the review ledgers, and document terminal steps.
+Run formatting, locked checks, strict Clippy, workspace tests, strict pack
+validation, and `doctor`. Run migration and resume tests when save behavior or
+content fingerprints change. Record manual checks only after performing them.
+
+## Verified slice — 2026-12-19
+
+Potioneer creation offers one common and one uncommon potion recipe from W&W
+PDF page 42. The isolated 80x24 run selected both, reached Review, entered the
+Arrival Hall, and resumed with the recipe IDs saved. Strict validation and all
+970 workspace tests pass. Academy `.153` draft migration preserves progress
+and routes Potioneers to the new choices. Completed characters retain their
+existing selections. The source supplies names for these choices, and brewing
+still requires an authored formula. Special stock access and a choice path for
+older completed Potioneers remain open.
+
+To repeat the playtest, run `cargo run -p storyforge-tui -- play --pack <isolated-copy>`.
+Choose Potioneer at Background, select one recipe from each list, and finish
+creation. Confirm the spell choices remain immediately before Review. Quit,
+relaunch the same copy, and inspect its save for both `ww.recipe` IDs.
+
+The Academy also demonstrates campaign-authored special stock. A Potioneer can
+buy Concentrated Mending Tonic at Lantern Row. Core validates the source choice
+when buying and replaying the purchase. The 80x24 check migrated an earlier save,
+bought the tonic, and resumed with stock 1 and wallet 4. Existing stock is
+preserved. The optional saved requirement defaults to absent on older products.
+
+Completed Potioneers can press `E` in the story view to select missing recipes.
+The ruleset opts in to recipe-only deferred choices. An isolated synthetic
+`.153` save migrated, selected both recipes, and saved their events. All 976
+workspace tests and the verification suite pass. Repeat the check by opening
+`E`, selecting one option from each category, quitting, and resuming.
+
+
+## Gate-snake language interaction
+
+The Academy gate offers a language-gated snake conversation. A fresh 80x24
+Parseltongue character completed the interaction and resumed at the service
+stair. Core tests cover rejection without the language, content tests cover
+unknown language references, and the .155 to .156 migration checks exact
+fingerprints. All 979 workspace tests and the verification suite pass.
+
+
+## Metamorph Magic follow-up — 2026-12-19
+
+Guide 07 now exposes the source-backed Metamorph Magic feat. Guide 13
+demonstrates its action cost and swimming speed in an authored flooded
+duel. The isolated 80x24 run saved and resumed the appearance, adaptation,
+and separation. Focused replay and migration tests pass. All 984 workspace
+tests and the verification suite pass. Guide 13 remains active for the
+remaining source effects and playtests.
+
+
+## Size and carrying follow-up — 2026-12-19
+
+Guide 07 now derives Goblin Cunning's Small size and Giant's Blood's
+carrying limits from the active features. Guide 13 uses size for grapple
+eligibility and the sheet displays the limits. The isolated 80x24 creation
+and resume check showed 480 lb carrying and 960 lb push/drag/lift at
+Strength 16. All 989 workspace tests and the verification suite pass.
+
+Occupied-space movement and weight enforcement remain open. Continue
+the source-backed feat and spell work before closing the active gates.
+
+## Timed quests — 2026-12-19
+
+Guide 14's isolated timed quest fixture uses absolute world minutes. Core
+expires active quests at the deadline and checks replayed transitions. The
+journal shows region, due time, remaining time, and the last transition.
+Travel, rest, craft, and wait previews show deadline risks. The map offers
+  selectable waits with normal schedule processing.
+
+An 80x24 run opened the Side journal, waited an hour from the map, and
+resumed with the quest failed at Day 1 01:00. All 996 workspace tests and
+the verification suite pass. The isolated fixture leaves the bundled pack
+fingerprints unchanged. Save schema 11 remains current. School sessions,
+cohort points, puzzles, exams, and bundled quest migration remain open.
+
+## Scheduled school sessions — 2026-12-19
+
+Guide 14 now supports scheduled invitations, attendance within the grace
+period, skipping, authorized excuses, and missed sessions. Attendance enters
+the authored scene and advances the shared clock. The map wait preview offers
+5, 15, 30, 60, and 120 minutes.
+
+An 80x24 run attended Charms, waited 30 minutes, skipped Field study, and
+resumed with both results visible. The isolated school catalog passes strict
+validation. All 1,003 workspace tests and the verification suite pass. The
+bundled campaign fingerprints and save schema 11 remain unchanged. Training,
+cohort points, puzzles, exams, and bundled school content remain open.
+
+## Cohort ledger — 2026-12-19
+
+Guide 14 records signed, attributable point changes when a class is resolved.
+The standings are derived from the ledger, with stable ID ordering for ties.
+The H screen shows rankings and recent reasons with their source events.
+
+An isolated 80x24 run attended Charms, displayed Ember at 5 points and River
+at 0, and resumed with the same entry. All 1,007 workspace tests, formatting,
+locked check, strict Clippy, strict validations, and Academy doctor pass.
+Save schema 11 and the bundled campaign fingerprints remain unchanged.
+Training, puzzles, exams, and bundled school content remain open.
+
+
+## Training progress — 2026-12-19
+
+Guide 14 classes can award points toward a validated training subject.
+Crossing its threshold applies a typed ruleset feature once. Definitions
+control whether excess points are retained. Replay checks the transitions.
+The K screen shows the subject and current progress.
+
+An isolated 80x24 run attended two sessions, waited 30 minutes between them,
+unlocked Metamorph Magic, and resumed with its action available. All 1,011
+workspace tests, formatting, locked check, strict Clippy, strict validations,
+and Academy doctor pass. Save schema 11 and bundled fingerprints are unchanged.
+Bundled school content remains open.
+
+
+## Lumos and Nox — 2026-12-19
+
+The W&W light persists across world and duel time and can be dismissed
+with a bonus action. The Academy gate offers a choice while the light is
+active. The isolated terminal run selected it, resumed with the light
+active, and dismissed it. Migration preserves exact .158 Academy saves.
+
+The sheet reports the light dimensions. Directed visibility and opaque
+coverings remain open. See [Phase 06](tasklists/phase-06.md) and the README
+for the verification boundary and playtest steps.
+
+
+## Laboratory permission — 2026-12-19
+
+Optional recipe permissions let a campaign grant access to a laboratory through
+a story flag. Preview, execution, and replay check the permission. The isolated
+fixture passed strict validation and an 80x24 brew and resume check. The
+bundled recipes and save schema remain unchanged. See the README for play steps.
+
+## Potion analysis — 2026-12-19
+
+An optional recipe profile enables the source-described analysis action.
+The core validates the laboratory, tool, permission, spell slot, and skill.
+The terminal previews the check and records the result. Both outcomes consume
+the potion and slot. The isolated terminal checks covered failure at DC 12
+and success at a test DC of 1, followed by save and resume.
+
+## Magic consumable identification — 2026-12-19
+
+Specialis Revelio can identify an authored unique consumable from the inventory.
+The cast spends a slot and records the instance. Details include properties,
+usage, authored spell provenance, charges, and attunement where configured.
+The isolated 80x24 run rejected an unavailable slot, identified the tonic,
+and resumed with its properties and the spent slot. The README contains the
+playtest setup. Area scanning and dynamic spell provenance remain open.
+
+## Companion movement and resources — 2026-12-20
+
+The Lantern Council now records companion positions and action use in the
+practice duel. Iona spends a first-level slot on aid, and Protect Player can
+save the last slot while the player is healthy. A long rest restores slots.
+The isolated terminal run migrated the prior social save, moved Iona to
+25 feet, and resumed with her position and turn intact.
+
+All 1,101 workspace tests, formatting, locked checks, strict Clippy, strict
+validations, and Academy, social, and tactical doctor checks pass. Additional
+objective kinds, boss effects, and broader multi-actor choices remain open.
+
+## Survival and surrender objectives — 2026-12-20
+
+The tactical fixture now supports holding for a set number of complete rounds
+and accepting an opponent's surrender. Surrender objectives require morale
+rules. The isolated terminal run migrated an earlier tactical save, resumed
+after the first holding round, and completed both drills.
+
+All 1,103 workspace tests, formatting, locked checks, strict Clippy, tactical
+validation, and tactical doctor pass. Additional objective kinds, boss effects,
+and broader multi-actor actions remain open.
