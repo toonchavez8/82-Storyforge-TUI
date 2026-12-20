@@ -1,0 +1,16 @@
+(
+    id: "academy.scene.arrival",
+    title: "Preparing for Charms",
+    body: ["The assessment notes lie beside the classroom entrance."],
+    choices: [
+        (id: "notes", label: "Study the Charms notes.",
+         target: Some("academy.scene.arrival"),
+         effects: [SetFlag(key: "school.charms-notes", value: 1)]),
+        (id: "iren", label: "Ask Iren for help.",
+         target: Some("academy.scene.arrival"),
+         effects: [SetFlag(key: "academy.rune-helper", value: 1)]),
+        (id: "continue", label: "Walk toward the practice ring.",
+         target: Some("academy.scene.route-found")),
+    ],
+    terminal: false,
+)

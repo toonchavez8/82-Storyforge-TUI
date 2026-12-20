@@ -1,0 +1,33 @@
+(
+    quests: [
+        (
+            id: "academy.quest.practice-ring",
+            category: Main,
+            title: "Find the practice ring",
+            summary: "Find the service stair and report to the ring.",
+            arc: "academy.arc.reconstruction",
+            start_when: [SceneVisited(scene: "academy.scene.arrival")],
+            objectives: [
+                (id: "find-stair", text: "Reach the grounds by the service stair.",
+                 complete_when: [SceneVisited(scene: "academy.scene.route-found")]),
+                (id: "report", text: "Enter either practice lane.",
+                 activate_when: [ObjectiveState(objective: "find-stair", state: Completed)],
+                 complete_when: [FlagEquals(key: "academy.reported-to-ring", value: 1)]),
+            ],
+            rewards: [AddFlag(key: "reported_to_practice", amount: 1)],
+        ),
+        (
+            id: "academy.quest.side-passage",
+            category: Side,
+            title: "The side passage",
+            summary: "Open the rune passage on the Academy grounds.",
+            arc: "academy.arc.reconstruction",
+            start_when: [SceneVisited(scene: "academy.scene.route-found")],
+            objectives: [
+                (id: "open-runes", text: "Solve or bypass the side-passage runes in the puzzle menu.",
+                 complete_when: [FlagEquals(key: "academy.side-passage-open", value: 1)]),
+            ],
+            rewards: [LearnRecipe(recipe: "academy.recipe.mending-tonic")],
+        ),
+    ],
+)

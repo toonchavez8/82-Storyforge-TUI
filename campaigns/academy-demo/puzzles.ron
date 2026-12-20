@@ -1,0 +1,96 @@
+(
+    puzzles: [
+        (
+            id: "academy.puzzle.side-passage",
+            title: "Side Passage Runes",
+            description: "Three of four runes open the side passage.",
+            location: "academy.location.grounds",
+            runes: [
+                (id: "academy.rune.dawn", title: "Dawn"),
+                (id: "academy.rune.rain", title: "Rain"),
+                (id: "academy.rune.leaf", title: "Leaf"),
+                (id: "academy.rune.stone", title: "Stone"),
+            ],
+            length: 3,
+            hints: [
+                (id: "academy.hint.inspect", title: "Inspect the middle mark",
+                 text: "The middle mark is intact.", position: Some(1)),
+                (id: "academy.hint.investigate", title: "Investigate the first mark",
+                 text: "The first mark has a clear outline.", position: Some(0),
+                 required_skill: Some("ww.skill.investigation")),
+                (id: "academy.hint.history", title: "Recall magical history",
+                 text: "Read the three marks from left to right.",
+                 required_skill: Some("ww.skill.history_of_magic")),
+                (id: "academy.hint.iren", title: "Ask Iren for help",
+                 text: "Iren points to the final mark.", position: Some(2),
+                 required_flag: Some("academy.rune-helper")),
+            ],
+            bypass_cost: Some((item: "academy.item.rune-chalk", quantity: 1)),
+            reset_cost: Some((item: "academy.item.rune-chalk", quantity: 1)),
+            success_flag: "academy.side-passage-open",
+            pressure_flag: "academy.rune-alarm",
+        ),
+
+        (
+            id: "academy.puzzle.house-matching",
+            title: "House Emblems",
+            description: "Match each emblem to its house.",
+            location: "academy.location.grounds",
+            runes: [
+                (id: "academy.house.lion", title: "Lion"),
+                (id: "academy.house.badger", title: "Badger"),
+                (id: "academy.house.raven", title: "Raven"),
+            ],
+            length: 3,
+            kind: Matching(pairs: [
+                (prompt: "Ember House", answer: "academy.house.lion"),
+                (prompt: "River House", answer: "academy.house.badger"),
+                (prompt: "Cloud House", answer: "academy.house.raven"),
+            ]),
+            success_flag: "school.emblems-solved",
+            pressure_flag: "school.emblems-errors",
+        ),
+        (
+            id: "academy.puzzle.celestial-grid",
+            title: "Celestial Desks",
+            description: "Arrange the three symbols using the clues.",
+            location: "academy.location.grounds",
+            runes: [
+                (id: "academy.symbol.moon", title: "Moon"),
+                (id: "academy.symbol.star", title: "Star"),
+                (id: "academy.symbol.sun", title: "Sun"),
+            ],
+            length: 3,
+            kind: LogicGrid(
+                rows: ["First desk", "Second desk", "Third desk"],
+                clues: [
+                    At(position: 0, rune: "academy.symbol.moon"),
+                    Before(first: "academy.symbol.star", second: "academy.symbol.sun"),
+                    Adjacent(first: "academy.symbol.moon", second: "academy.symbol.star"),
+                ],
+            ),
+            success_flag: "school.grid-solved",
+            pressure_flag: "school.grid-errors",
+        ),
+        (
+            id: "academy.puzzle.glyph-message",
+            title: "Glyph Message",
+            description: "Translate the three glyphs using the alphabet.",
+            location: "academy.location.grounds",
+            runes: [
+                (id: "academy.word.sun", title: "Sun"),
+                (id: "academy.word.moon", title: "Moon"),
+            ],
+            length: 3,
+            kind: RuneTranslation(
+                alphabet: [
+                    (glyph: "^", meaning: "academy.word.sun"),
+                    (glyph: "~", meaning: "academy.word.moon"),
+                ],
+                message: ["~", "^", "~"],
+            ),
+            success_flag: "school.translation-solved",
+            pressure_flag: "school.translation-errors",
+        ),
+    ],
+)

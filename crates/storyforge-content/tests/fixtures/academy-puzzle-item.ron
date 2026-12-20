@@ -1,0 +1,7 @@
+(
+    id: "academy.item.rune-chalk",
+    title: "Rune Chalk",
+    kind: Tool,
+    description: "A piece of chalk for tracing academy inscriptions.",
+    inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None)),
+)

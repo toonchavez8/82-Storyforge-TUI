@@ -1,0 +1,10 @@
+(
+    shops: [
+        (
+            id: "academy.shop.inscription-supplies",
+            title: "Inscription Supplies",
+            location: "academy.location.grounds",
+            products: [(item: "academy.item.rune-chalk", stock: 8, base_unit_price: 1)],
+        ),
+    ],
+)

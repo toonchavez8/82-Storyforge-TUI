@@ -1,0 +1,24 @@
+(
+    cohorts: [
+        (id: "academy.cohort.ember", title: "Ember"),
+        (id: "academy.cohort.river", title: "River"),
+    ],
+    classes: [
+        (
+            id: "academy.class.ember-charms",
+            course: "academy.course.charms",
+            title: "Charms practice",
+            start_minute: 0,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            attendance_points: [
+                (cohort: "academy.cohort.ember", amount: 5, reason: "Attended Charms practice"),
+            ],
+            absence_points: [
+                (cohort: "academy.cohort.ember", amount: -2, reason: "Missed Charms practice"),
+            ],
+        ),
+    ],
+)

@@ -1,0 +1,13 @@
+(
+    id: "academy.scene.arrival",
+    title: "The Rune Passage",
+    body: ["Iren waits beside the inscription on the grounds."],
+    choices: [
+        (id: "ask-iren", label: "Ask Iren about the inscription.",
+         target: Some("academy.scene.arrival"),
+         effects: [SetFlag(key: "academy.rune-helper", value: 1)]),
+        (id: "continue", label: "Walk toward the practice ring.",
+         target: Some("academy.scene.route-found")),
+    ],
+    terminal: false,
+)

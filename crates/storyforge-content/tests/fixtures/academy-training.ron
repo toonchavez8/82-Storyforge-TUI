@@ -1,0 +1,35 @@
+(
+    training: [
+        (
+            id: "academy.training.metamorphosis",
+            title: "Metamorphosis practice",
+            threshold: 5,
+            carry_excess: true,
+            feature: "ww.feature.feat.metamorph-magic",
+        ),
+    ],
+    classes: [
+        (
+            id: "academy.class.metacasting-one",
+            course: "academy.course.metamorphosis",
+            title: "Metamorphosis I",
+            start_minute: 0,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            training_awards: [(subject: "academy.training.metamorphosis", points: 3)],
+        ),
+        (
+            id: "academy.class.metacasting-two",
+            course: "academy.course.metamorphosis",
+            title: "Metamorphosis II",
+            start_minute: 60,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            training_awards: [(subject: "academy.training.metamorphosis", points: 4)],
+        ),
+    ],
+)

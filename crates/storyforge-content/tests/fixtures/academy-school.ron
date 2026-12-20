@@ -1,0 +1,30 @@
+(
+    classes: [
+        (
+            id: "academy.class.charms-practice",
+            course: "academy.course.charms",
+            title: "Charms practice",
+            start_minute: 0,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            attendance_effects: [SetFlag(key: "school.charms-attended", value: 1)],
+            absence_effects: [AddFlag(key: "school.absences", amount: 1)],
+            excuse_flag: Some("asked_about_gate"),
+        ),
+        (
+            id: "academy.class.field-study",
+            course: "academy.course.field-study",
+            title: "Field study",
+            start_minute: 60,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            attendance_effects: [SetFlag(key: "school.field-study-attended", value: 1)],
+            absence_effects: [AddFlag(key: "school.absences", amount: 1)],
+            excuse_flag: Some("asked_about_gate"),
+        ),
+    ],
+)

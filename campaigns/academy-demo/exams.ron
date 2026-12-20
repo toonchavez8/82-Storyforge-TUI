@@ -1,0 +1,36 @@
+(
+    exams: [
+        (
+            id: "academy.exam.charms",
+            title: "Charms Assessment",
+            location: "academy.location.grounds",
+            available_at: 30,
+            attendance: [(session: "academy.class.charms-practice", points: 4)],
+            notes: [(flag: "school.charms-notes", title: "Charms notes", points: 3)],
+            preparations: [
+                (id: "academy.exam-option.review", title: "Review the notes", points: 2),
+                (id: "academy.exam-option.practice", title: "Practice the sequence", points: 3,
+                 required_flag: Some("school.charms-notes")),
+            ],
+            assistance: [
+                (id: "academy.exam-option.iren", title: "Iren's help", points: 1,
+                 required_flag: Some("academy.rune-helper")),
+                (id: "academy.exam-option.forbidden", title: "A forbidden note", points: 3,
+                 consequence_flag: Some("school.exam-misconduct"),
+                 consequence_text: Some("The school records exam misconduct.")),
+            ],
+            check: (
+                ability: Intelligence,
+                skill: Some("ww.skill.history_of_magic"),
+                dc: 12,
+                mode: Normal,
+                modifier: 0,
+                success_target: None,
+                failure_target: None,
+            ),
+            check_success_points: 4,
+            check_failure_points: 1,
+            passing_score: 12,
+        ),
+    ],
+)

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ContentId, SceneEffect};
+use crate::{ContentId, GameState, SceneEffect};
 
 /// Journal category used to group quests for presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,36 @@ pub enum QuestCategory {
 /// A declarative fact checked while a quest or objective advances.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QuestCondition {
+    /// Requires a faction's reputation to meet an inclusive threshold.
+    FactionReputationAtLeast {
+        /// Faction to inspect.
+        faction: ContentId,
+        /// Required reputation.
+        minimum: i16,
+    },
+    /// Requires a subgroup to lead its faction.
+    FactionLeader {
+        /// Parent faction.
+        faction: ContentId,
+        /// Required subgroup.
+        group: ContentId,
+    },
+    /// Requires an actor to have the specified party status.
+    CompanionStatus {
+        /// Companion actor.
+        actor: ContentId,
+        /// Required membership status.
+        status: crate::CompanionStatus,
+    },
+    /// Requires a memory held by an actor.
+    HasMemory {
+        /// Actor who remembers the event.
+        actor: ContentId,
+        /// Meaning of the memory.
+        memory: ContentId,
+        /// Require at least one discussed occurrence.
+        discussed: bool,
+    },
     /// A story flag has the required value.
     FlagEquals {
         /// Flag key.
@@ -56,6 +86,12 @@ pub struct QuestDefinition {
     pub summary: String,
     /// Campaign arc that owns this quest.
     pub arc: ContentId,
+    /// Optional player-facing region shown in the journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// Absolute world minute when an active quest fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_minute: Option<u64>,
     /// All conditions required before the hidden quest starts.
     #[serde(default)]
     pub start_when: Vec<QuestCondition>,
@@ -133,6 +169,9 @@ pub struct QuestProgress {
     /// Reward indexes already emitted for this quest.
     #[serde(default)]
     pub applied_rewards: BTreeSet<usize>,
+    /// World minute of the most recent transition, when a clock was installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_updated_minute: Option<u64>,
 }
 
 /// A replayable transition produced by quest evaluation.
@@ -177,10 +216,60 @@ pub enum QuestEvent {
 /// Current facts used by deterministic quest evaluation.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QuestFacts {
+    /// Reputation totals derived from the faction ledger.
+    pub faction_reputation: BTreeMap<ContentId, i16>,
+    /// Current faction leadership.
+    pub faction_leaders: BTreeMap<ContentId, ContentId>,
+    /// Recruited companions and their current party status.
+    pub companions: BTreeMap<ContentId, crate::CompanionStatus>,
+    /// Remembered actor and memory pairs.
+    pub memories: BTreeSet<(ContentId, ContentId)>,
+    /// Discussed actor and memory pairs.
+    pub discussed_memories: BTreeSet<(ContentId, ContentId)>,
     /// Story flags currently set.
     pub flags: BTreeMap<String, i32>,
     /// Scenes visited during this run.
     pub scene_history: Vec<ContentId>,
+    /// Current absolute world minute, if the campaign has a clock.
+    pub world_minute: Option<u64>,
+}
+
+impl QuestFacts {
+    /// Collects the facts available to quest conditions from the game state.
+    #[must_use]
+    pub fn from_state(state: &GameState) -> Self {
+        let mut memories = BTreeSet::new();
+        let mut discussed_memories = BTreeSet::new();
+        for (actor, entry) in &state.relationships.actors {
+            for memory in &entry.memories {
+                let key = (actor.clone(), memory.id.clone());
+                memories.insert(key.clone());
+                if memory.discussed {
+                    discussed_memories.insert(key);
+                }
+            }
+        }
+        Self {
+            faction_reputation: state
+                .factions
+                .ledger
+                .iter()
+                .map(|entry| (entry.faction.clone(), entry.change.current))
+                .collect(),
+            faction_leaders: state.factions.leaders.clone(),
+            companions: state
+                .companions
+                .records
+                .iter()
+                .map(|(actor, record)| (actor.clone(), record.status))
+                .collect(),
+            memories,
+            discussed_memories,
+            flags: state.flags.clone(),
+            scene_history: state.scene_history.clone(),
+            world_minute: state.world.as_ref().map(|world| world.clock.total_minutes),
+        }
+    }
 }
 
 /// Result of evaluating a quest without mutating caller-owned state.
@@ -201,6 +290,9 @@ pub enum QuestError {
     /// Saved progress refers to data that the definition does not contain.
     #[error("invalid quest progress: {0}")]
     InvalidProgress(String),
+    /// A timed quest needs the campaign world clock.
+    #[error("timed quest requires a world clock")]
+    MissingClock,
     /// Two definitions use the same quest ID.
     #[error("quest ID `{0}` appears more than once")]
     DuplicateQuest(ContentId),
@@ -213,9 +305,134 @@ pub enum QuestError {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QuestRules {
     definitions: BTreeMap<ContentId, QuestDefinition>,
+    school: crate::SchoolRules,
+    puzzles: BTreeMap<ContentId, crate::PuzzleDefinition>,
+    exams: BTreeMap<ContentId, crate::ExamDefinition>,
 }
 
 impl QuestRules {
+    /// Installs exams and checks their references to scheduled classes.
+    ///
+    /// # Errors
+    /// Returns an error for invalid or duplicate exams or unknown classes.
+    pub fn with_exams(
+        mut self,
+        exams: impl IntoIterator<Item = crate::ExamDefinition>,
+    ) -> Result<Self, QuestError> {
+        for exam in exams {
+            exam.validate().map_err(QuestError::InvalidDefinition)?;
+            if exam
+                .attendance
+                .iter()
+                .any(|entry| self.school.session(&entry.session).is_none())
+            {
+                return Err(QuestError::InvalidDefinition(format!(
+                    "exam `{}` references an unknown class",
+                    exam.id
+                )));
+            }
+            let id = exam.id.clone();
+            if self.exams.insert(id.clone(), exam).is_some() {
+                return Err(QuestError::InvalidDefinition(format!(
+                    "duplicate exam `{id}`"
+                )));
+            }
+        }
+        Ok(self)
+    }
+
+    /// Returns one validated exam by ID.
+    #[must_use]
+    pub fn exam(&self, id: &ContentId) -> Option<&crate::ExamDefinition> {
+        self.exams.get(id)
+    }
+
+    /// Iterates exams in stable ID order.
+    pub fn exams(&self) -> impl Iterator<Item = &crate::ExamDefinition> {
+        self.exams.values()
+    }
+
+    /// Installs validated location-bound sequence puzzles.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid or duplicate puzzle definition.
+    pub fn with_puzzles(
+        mut self,
+        puzzles: impl IntoIterator<Item = crate::PuzzleDefinition>,
+    ) -> Result<Self, QuestError> {
+        for puzzle in puzzles {
+            puzzle.validate().map_err(QuestError::InvalidDefinition)?;
+            let id = puzzle.id.clone();
+            if self.puzzles.insert(id.clone(), puzzle).is_some() {
+                return Err(QuestError::InvalidDefinition(format!(
+                    "duplicate puzzle `{id}`"
+                )));
+            }
+        }
+        Ok(self)
+    }
+
+    /// Returns a validated puzzle definition by ID.
+    #[must_use]
+    pub fn puzzle(&self, id: &ContentId) -> Option<&crate::PuzzleDefinition> {
+        self.puzzles.get(id)
+    }
+
+    /// Iterates puzzles in stable ID order.
+    pub fn puzzles(&self) -> impl Iterator<Item = &crate::PuzzleDefinition> {
+        self.puzzles.values()
+    }
+
+    /// Installs validated class sessions alongside the campaign quests.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-definition error for malformed or overlapping sessions.
+    pub fn with_classes(
+        mut self,
+        sessions: impl IntoIterator<Item = crate::ClassSessionDefinition>,
+    ) -> Result<Self, QuestError> {
+        self.school = crate::SchoolRules::new(sessions).map_err(QuestError::InvalidDefinition)?;
+        Ok(self)
+    }
+
+    /// Installs a validated school schedule and its cohort definitions.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-definition error for invalid sessions or point awards.
+    pub fn with_school(
+        mut self,
+        sessions: impl IntoIterator<Item = crate::ClassSessionDefinition>,
+        cohorts: impl IntoIterator<Item = crate::CohortDefinition>,
+    ) -> Result<Self, QuestError> {
+        self.school = crate::SchoolRules::with_cohorts(sessions, cohorts)
+            .map_err(QuestError::InvalidDefinition)?;
+        Ok(self)
+    }
+
+    /// Installs the complete school catalog, including training subjects.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-definition error for invalid or missing school entries.
+    pub fn with_school_catalog(
+        mut self,
+        sessions: impl IntoIterator<Item = crate::ClassSessionDefinition>,
+        cohorts: impl IntoIterator<Item = crate::CohortDefinition>,
+        training: impl IntoIterator<Item = crate::TrainingDefinition>,
+    ) -> Result<Self, QuestError> {
+        self.school = crate::SchoolRules::with_catalog(sessions, cohorts, training)
+            .map_err(QuestError::InvalidDefinition)?;
+        Ok(self)
+    }
+
+    /// Returns the campaign's validated class schedule.
+    #[must_use]
+    pub const fn school(&self) -> &crate::SchoolRules {
+        &self.school
+    }
+
     /// Builds a deterministic registry from campaign-authored definitions.
     ///
     /// # Errors
@@ -256,6 +473,23 @@ pub enum QuestSchoolCommand {
     },
     /// Re-evaluates every registered quest after direct command effects.
     ReevaluateQuests,
+    /// Synchronizes invitations and missed sessions with the world clock.
+    UpdateClasses,
+    /// Attends an invited class at its scheduled location.
+    AttendClass {
+        /// Session to attend.
+        session: ContentId,
+    },
+    /// Skips an invited class and applies its absence effects.
+    SkipClass {
+        /// Session to skip.
+        session: ContentId,
+    },
+    /// Uses an authored excuse for an invited class.
+    ExcuseClass {
+        /// Session to excuse.
+        session: ContentId,
+    },
 }
 
 /// Replayable progress change produced by a quest command.
@@ -271,6 +505,26 @@ pub enum QuestSchoolEvent {
         current: QuestProgress,
         /// Ordered transitions that must produce `current` from `previous`.
         transitions: Vec<QuestEvent>,
+    },
+    /// Records a scheduled class transition and applies its authored effects.
+    ClassChanged {
+        /// Scheduled session.
+        session: ContentId,
+        /// Previous attendance state.
+        previous: Option<crate::ClassProgress>,
+        /// New attendance state.
+        current: crate::ClassProgress,
+        /// Validated scene and clock events for an attended class.
+        scene_and_clock_events: Vec<crate::GameEvent>,
+        /// Sequence number derived from the recorded class transitions.
+        #[serde(default)]
+        source_event: u64,
+        /// Validated point entries caused by this transition.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        points: Vec<crate::PointEntry>,
+        /// Validated training transitions and feature unlocks.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        training: Vec<crate::TrainingChange>,
     },
 }
 
@@ -299,6 +553,18 @@ impl QuestDefinition {
     pub fn validate(&self) -> Result<(), QuestError> {
         if self.title.trim().is_empty() {
             return Err(invalid_definition("quest title cannot be empty"));
+        }
+        if self
+            .region
+            .as_ref()
+            .is_some_and(|region| region.trim().is_empty())
+        {
+            return Err(invalid_definition("quest region cannot be empty"));
+        }
+        if self.deadline_minute == Some(0) {
+            return Err(invalid_definition(
+                "quest deadline must follow the start of the world clock",
+            ));
         }
         if self.objectives.is_empty() {
             return Err(invalid_definition(
@@ -388,6 +654,33 @@ pub fn evaluate_quest(
 
     if progress.state != QuestState::Active {
         return Ok(QuestEvaluation { progress, events });
+    }
+
+    if let Some(deadline) = definition.deadline_minute {
+        let now = facts.world_minute.ok_or(QuestError::MissingClock)?;
+        if now >= deadline {
+            for objective in &definition.objectives {
+                if progress.objectives.get(&objective.id) == Some(&ObjectiveState::Active) {
+                    progress
+                        .objectives
+                        .insert(objective.id.clone(), ObjectiveState::Failed);
+                    events.push(QuestEvent::ObjectiveStateChanged {
+                        quest: definition.id.clone(),
+                        objective: objective.id.clone(),
+                        previous: ObjectiveState::Active,
+                        current: ObjectiveState::Failed,
+                    });
+                }
+            }
+            progress.state = QuestState::Failed;
+            events.push(QuestEvent::QuestStateChanged {
+                quest: definition.id.clone(),
+                previous: QuestState::Active,
+                current: QuestState::Failed,
+            });
+            progress.last_updated_minute = Some(now);
+            return Ok(QuestEvaluation { progress, events });
+        }
     }
 
     let maximum_passes = definition
@@ -484,6 +777,9 @@ pub fn evaluate_quest(
         }
     }
 
+    if !events.is_empty() {
+        progress.last_updated_minute = facts.world_minute;
+    }
     Ok(QuestEvaluation { progress, events })
 }
 
@@ -513,6 +809,32 @@ fn condition_matches(
     facts: &QuestFacts,
 ) -> bool {
     match condition {
+        QuestCondition::FactionReputationAtLeast { faction, minimum } => {
+            facts
+                .faction_reputation
+                .get(faction)
+                .copied()
+                .unwrap_or_default()
+                >= *minimum
+        }
+        QuestCondition::FactionLeader { faction, group } => {
+            facts.faction_leaders.get(faction) == Some(group)
+        }
+        QuestCondition::CompanionStatus { actor, status } => {
+            facts.companions.get(actor) == Some(status)
+        }
+        QuestCondition::HasMemory {
+            actor,
+            memory,
+            discussed,
+        } => {
+            let key = (actor.clone(), memory.clone());
+            if *discussed {
+                facts.discussed_memories.contains(&key)
+            } else {
+                facts.memories.contains(&key)
+            }
+        }
         QuestCondition::FlagEquals { key, value } => facts.flags.get(key) == Some(value),
         QuestCondition::SceneVisited { scene } => facts.scene_history.contains(scene),
         QuestCondition::ObjectiveState { objective, state } => {
@@ -531,6 +853,13 @@ fn validate_condition(
     objective_ids: &BTreeSet<&str>,
 ) -> Result<(), QuestError> {
     match condition {
+        QuestCondition::FactionReputationAtLeast { minimum, .. }
+            if !(-100..=100).contains(minimum) =>
+        {
+            Err(invalid_definition(
+                "faction reputation threshold is outside the supported range",
+            ))
+        }
         QuestCondition::FlagEquals { key, .. } if key.trim().is_empty() => {
             Err(invalid_definition("condition flag key cannot be empty"))
         }
@@ -590,6 +919,8 @@ mod tests {
             title: "Find the Missing Notes".to_owned(),
             summary: "Recover the notes before the next lesson.".to_owned(),
             arc: ContentId::new("academy.arc.first-week").expect("valid arc ID"),
+            region: None,
+            deadline_minute: None,
             start_when: vec![QuestCondition::FlagEquals {
                 key: "notes_discovered".to_owned(),
                 value: 1,
@@ -620,6 +951,7 @@ mod tests {
         let facts = QuestFacts {
             flags: BTreeMap::from([("notes_discovered".to_owned(), 1)]),
             scene_history: vec![ContentId::new("academy.side-passage").expect("valid scene ID")],
+            ..QuestFacts::default()
         };
 
         let first = evaluate_quest(&definition, &QuestProgress::default(), &facts)
@@ -641,6 +973,75 @@ mod tests {
             .expect("repeat evaluation should be stable");
         assert_eq!(second.progress, first.progress);
         assert!(second.events.is_empty());
+    }
+
+    #[test]
+    fn timed_quest_fails_at_the_exact_deadline_before_completion_or_rewards() {
+        let mut definition = quest();
+        definition.deadline_minute = Some(60);
+        definition.region = Some("Academy grounds".to_owned());
+        let mut facts = QuestFacts {
+            flags: BTreeMap::from([("notes_discovered".to_owned(), 1)]),
+            world_minute: Some(0),
+            ..QuestFacts::default()
+        };
+        let started = evaluate_quest(&definition, &QuestProgress::default(), &facts).unwrap();
+        assert_eq!(started.progress.last_updated_minute, Some(0));
+        facts.world_minute = Some(59);
+        let unchanged = evaluate_quest(&definition, &started.progress, &facts).unwrap();
+        assert!(unchanged.events.is_empty());
+        assert_eq!(unchanged.progress.last_updated_minute, Some(0));
+
+        facts
+            .scene_history
+            .push(ContentId::new("academy.side-passage").unwrap());
+        let completed = evaluate_quest(&definition, &started.progress, &facts).unwrap();
+        assert_eq!(completed.progress.state, QuestState::Completed);
+        assert_eq!(completed.progress.last_updated_minute, Some(59));
+
+        facts.world_minute = Some(60);
+        let expired = evaluate_quest(&definition, &started.progress, &facts).unwrap();
+        assert_eq!(expired.progress.state, QuestState::Failed);
+        assert_eq!(expired.progress.last_updated_minute, Some(60));
+        assert_eq!(
+            expired.progress.objectives.get("recover-notes"),
+            Some(&ObjectiveState::Failed)
+        );
+        assert!(
+            !expired
+                .events
+                .iter()
+                .any(|event| matches!(event, QuestEvent::QuestRewardApplied { .. }))
+        );
+        assert!(
+            evaluate_quest(&definition, &expired.progress, &facts)
+                .unwrap()
+                .events
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn timed_quests_require_a_clock_and_valid_metadata() {
+        let mut definition = quest();
+        definition.start_when.clear();
+        definition.deadline_minute = Some(60);
+        assert_eq!(
+            evaluate_quest(
+                &definition,
+                &QuestProgress::default(),
+                &QuestFacts::default()
+            ),
+            Err(QuestError::MissingClock)
+        );
+        definition.deadline_minute = Some(0);
+        assert!(definition.validate().is_err());
+        definition.deadline_minute = Some(60);
+        definition.region = Some(" ".to_owned());
+        assert!(definition.validate().is_err());
+        let legacy: QuestProgress =
+            ron::from_str("(state:Active,objectives:{},applied_rewards:[])").unwrap();
+        assert_eq!(legacy.last_updated_minute, None);
     }
 
     #[test]
@@ -713,6 +1114,7 @@ mod tests {
                 scene_history: vec![
                     ContentId::new("academy.side-passage").expect("valid scene ID"),
                 ],
+                ..QuestFacts::default()
             },
         )
         .expect("objective chain should converge");

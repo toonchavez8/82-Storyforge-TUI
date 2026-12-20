@@ -1,0 +1,41 @@
+(
+    cohorts: [
+        (id: "academy.cohort.ember", title: "Ember"),
+        (id: "academy.cohort.river", title: "River"),
+    ],
+    training: [
+        (id: "academy.training.metamorphosis", title: "Metamorphosis practice",
+         threshold: 5, carry_excess: true, feature: "ww.feature.feat.metamorph-magic"),
+    ],
+    classes: [
+        (
+            id: "academy.class.charms-practice", course: "academy.course.charms",
+            title: "Charms practice", start_minute: 0, duration_minutes: 30,
+            late_grace_minutes: 5, location: "academy.location.grounds",
+            scene: "academy.scene.arrival",
+            attendance_effects: [SetFlag(key: "school.charms-attended", value: 1)],
+            absence_effects: [AddFlag(key: "school.absences", amount: 1)],
+            excuse_flag: Some("asked_about_gate"),
+            attendance_points: [(cohort: "academy.cohort.ember", amount: 5, reason: "Attended Charms")],
+            absence_points: [(cohort: "academy.cohort.ember", amount: -2, reason: "Missed Charms")],
+        ),
+        (
+            id: "academy.class.metacasting-one", course: "academy.course.metamorphosis",
+            title: "Metamorphosis I", start_minute: 60, duration_minutes: 30,
+            late_grace_minutes: 5, location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            training_awards: [(subject: "academy.training.metamorphosis", points: 3)],
+            attendance_points: [(cohort: "academy.cohort.river", amount: 3, reason: "Attended Metamorphosis I")],
+            absence_points: [(cohort: "academy.cohort.river", amount: -1, reason: "Missed Metamorphosis I")],
+        ),
+        (
+            id: "academy.class.metacasting-two", course: "academy.course.metamorphosis",
+            title: "Metamorphosis II", start_minute: 120, duration_minutes: 30,
+            late_grace_minutes: 5, location: "academy.location.grounds",
+            scene: "academy.scene.route-found",
+            training_awards: [(subject: "academy.training.metamorphosis", points: 4)],
+            attendance_points: [(cohort: "academy.cohort.river", amount: 4, reason: "Attended Metamorphosis II")],
+            absence_points: [(cohort: "academy.cohort.river", amount: -1, reason: "Missed Metamorphosis II")],
+        ),
+    ],
+)

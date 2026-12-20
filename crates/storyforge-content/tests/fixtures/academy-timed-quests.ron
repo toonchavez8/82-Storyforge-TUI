@@ -1,0 +1,22 @@
+(
+    quests: [
+        (
+            id: "academy.quest.urgent-letter",
+            category: Side,
+            title: "The urgent letter",
+            summary: "Reach the service stair before the letter is due.",
+            arc: "academy.arc.reconstruction",
+            region: Some("Academy grounds"),
+            deadline_minute: Some(60),
+            start_when: [SceneVisited(scene: "academy.scene.arrival")],
+            objectives: [
+                (
+                    id: "reach-stair",
+                    text: "Reach the service stair before the hour ends.",
+                    complete_when: [SceneVisited(scene: "academy.scene.route-found")],
+                ),
+            ],
+            rewards: [AddFlag(key: "urgent_letter_delivered", amount: 1)],
+        ),
+    ],
+)
