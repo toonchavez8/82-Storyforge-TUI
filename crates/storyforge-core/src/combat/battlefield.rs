@@ -260,6 +260,7 @@ impl BattlefieldState {
 
     /// Updates positions after a validated duel movement event.
     pub(crate) fn duel_moved(&mut self, actor: CombatActor, previous: u16, current: u16) {
+        let direction = self.duel_direction();
         let (actor, change) = match actor {
             CombatActor::Player => (
                 BattlefieldActor::Player,
@@ -271,7 +272,27 @@ impl BattlefieldState {
             ),
         };
         if let Some(position) = self.positions.get_mut(&actor) {
-            *position = position.saturating_add(change);
+            *position = position.saturating_add(change * direction);
+        }
+    }
+
+    fn duel_direction(&self) -> i32 {
+        match (
+            self.positions.get(&BattlefieldActor::Player),
+            self.positions.get(&BattlefieldActor::Opponent),
+        ) {
+            (Some(player), Some(opponent)) if player > opponent => -1,
+            _ => 1,
+        }
+    }
+
+    /// Places the player on the far side of the opponent after a validated crossing.
+    pub(crate) fn player_crossed_opponent(&mut self, clearance: u16) {
+        let direction = self.duel_direction();
+        if let Some(opponent) = self.positions.get(&BattlefieldActor::Opponent).copied()
+            && let Some(player) = self.positions.get_mut(&BattlefieldActor::Player)
+        {
+            *player = opponent.saturating_add(i32::from(clearance) * direction);
         }
     }
 

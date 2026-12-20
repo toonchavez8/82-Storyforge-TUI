@@ -525,6 +525,8 @@ impl ItemUseEffect {
 pub enum AtomicEffect {
     /// Set the character's physical size while this feature is active.
     SetCreatureSize(crate::CreatureSize),
+    /// Allow movement through the occupied space of a larger creature.
+    MoveThroughLargerCreatures,
     /// Count as additional size categories for carrying and lifting only.
     IncreaseCarryingSize(u8),
     /// Allow the character to change appearance and adapt to water as an action.

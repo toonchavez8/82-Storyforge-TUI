@@ -756,6 +756,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
                 | "1.4-storyforge.175"
+                | "1.4-storyforge.176"
         )
     {
         return Ok(());
@@ -806,6 +807,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
                 | "1.4-storyforge.175"
+                | "1.4-storyforge.176"
         )
     {
         return Ok(());
@@ -865,6 +867,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
                 | "1.4-storyforge.175"
+                | "1.4-storyforge.176"
         )
     {
         return Ok(());
@@ -895,7 +898,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=175).contains(&number))
+                    .is_ok_and(|number| (27..=176).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1101,6 +1104,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.162", "1.4-storyforge.163")
                     | ("1.4-storyforge.163", "1.4-storyforge.164")
                     | ("1.4-storyforge.164", "1.4-storyforge.165")
+                    | ("1.4-storyforge.165", "1.4-storyforge.166")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1158,6 +1162,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.163"
                         | "1.4-storyforge.164"
                         | "1.4-storyforge.165"
+                        | "1.4-storyforge.166"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1585,7 +1590,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=175).contains(&number))
+                    .is_ok_and(|number| (154..=176).contains(&number))
         })
 }
 
@@ -1693,6 +1698,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.173"
             | "1.4-storyforge.174"
             | "1.4-storyforge.175"
+            | "1.4-storyforge.176"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1735,6 +1741,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.173"
                     | "1.4-storyforge.174"
                     | "1.4-storyforge.175"
+                    | "1.4-storyforge.176"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1759,6 +1766,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.173"
                     | "1.4-storyforge.174"
                     | "1.4-storyforge.175"
+                    | "1.4-storyforge.176"
             )))
 }
 
@@ -1963,6 +1971,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.176" {
+        if previous_version == "1.4-storyforge.175" {
+            return envelope.ruleset_fingerprint
+                == "c95ec0a6d9aaf65cad415fbbf409d11a41ccbdac8b0ed3775baf0492eb4ade08"
+                && envelope.content_fingerprint
+                    == "01ef83ea5540f89fc70bc6c482777a1f67a996f3f771d0ebc5d81965b88bc931";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.175");
+    }
     if current_version == "1.4-storyforge.175" {
         if previous_version == "1.4-storyforge.174" {
             return envelope.ruleset_fingerprint
@@ -13266,7 +13283,11 @@ impl App {
         if self.engine.can_release_concentration() {
             actions.push(CombatAction::ReleaseConcentration);
         }
-        for action in [CombatAction::MoveCloser, CombatAction::MoveAway] {
+        for action in [
+            CombatAction::MoveCloser,
+            CombatAction::MoveAway,
+            CombatAction::MoveThroughOpponent,
+        ] {
             if self.engine.duel_movement_destination(action).is_some() {
                 actions.push(action);
             }
@@ -13283,6 +13304,7 @@ impl App {
                         | CombatAction::ReleaseGrapple
                         | CombatAction::MoveCloser
                         | CombatAction::MoveAway
+                        | CombatAction::MoveThroughOpponent
                         | CombatAction::StandUp
                 )
             });
@@ -27155,6 +27177,41 @@ mod tests {
             compatibility
         ));
         assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_175_occupied_space_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "01ef83ea5540f89fc70bc6c482777a1f67a996f3f771d0ebc5d81965b88bc931",
+        );
+        previous.ruleset_version = "1.4-storyforge.175".to_owned();
+        previous.ruleset_fingerprint =
+            "c95ec0a6d9aaf65cad415fbbf409d11a41ccbdac8b0ed3775baf0492eb4ade08".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.175",
+            "1.4-storyforge.176"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.175",
+            "1.4-storyforge.176"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

@@ -412,3 +412,22 @@ its linked inventory item and end the grapple. Taking requires an authored
 item and enough inventory space. Core checks the transfer during replay.
 Exact Academy `.170` saves upgrade to `.171`, and standalone W&W `.161`
 upgrades to `.162`. Save schema 11 remains current.
+
+## Goblin Cunning occupied-space movement — 2026-12-20
+
+Both W&W catalogs grant the typed occupied-space movement feature. In the
+current one-dimensional duel, a Small character with Goblin Cunning can cross
+an explicitly larger opponent. Crossing requires enough movement for the path
+and the occupied space's extra cost. Ordinary movement stops at the space
+boundary. Areas remain fixed when the player changes sides.
+
+Exact Academy `.175` saves upgrade to `.176`, and standalone W&W `.165`
+upgrades to `.166`. Save schema 11 remains current. Crossing companions and
+multi-creature spaces remains open.
+
+Run `./scripts/prepare-goblin-space-playtest.ps1` to create an isolated Academy
+copy. Start it with `cargo run -p storyforge-tui -- play --pack target/goblin-space-playtest`.
+Choose Goblin Cunning as the House Feat, follow the Academy route to the
+practice ring, and choose **Move through the opponent's space** in Actions.
+Inspect the movement spent and the new position, then quit and relaunch the
+same copy to verify the saved position. The script preserves existing copies.

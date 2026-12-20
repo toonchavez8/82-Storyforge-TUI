@@ -133,9 +133,9 @@ eligibility and the sheet displays the limits. The isolated 80x24 creation
 and resume check showed 480 lb carrying and 960 lb push/drag/lift at
 Strength 16. All 989 workspace tests and the verification suite pass.
 
-Occupied-space movement remains open. Phase 6 now covers optional weight
-enforcement. Continue
-the source-backed feat and spell work before closing the active gates.
+Occupied-space movement against a larger duel opponent is covered below.
+Phase 6 now covers optional weight enforcement. Continue the source-backed feat
+and spell work before closing the active gates.
 
 The Phase 6 weight fixture verifies purchase rejection and terminal resume.
 Rulesets opt in with complete weights for their runtime inventory profiles.
@@ -257,5 +257,11 @@ and broader multi-actor actions remain open.
 
 Giant's Blood now covers authored non-spell magical hazard conditions in the
 current duel. The [Phase 6 playtest](tasklists/phase-06.md) prepares an isolated
-Academy encounter and describes the terminal path. Occupied-space movement
-remains open in Phase 5.3.
+Academy encounter and describes the terminal path.
+
+## Goblin Cunning occupied-space movement — 2026-12-20
+
+Phase 5.3 now supports crossing an explicitly larger duel opponent's space.
+The movement cost includes the occupied space, and fixed areas retain their
+positions when the player crosses. The isolated playtest covers the terminal
+action and resume. Companion traversal and multi-creature movement remain open.

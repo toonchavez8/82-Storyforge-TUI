@@ -46,7 +46,9 @@ fn observed_action(events: &[GameEvent], state: &GameState) -> AiObservedAction 
                     CombatAction::CastCantrip | CombatAction::CastLeveledSpell => {
                         AiObservedAction::Spell
                     }
-                    CombatAction::MoveCloser | CombatAction::MoveAway => AiObservedAction::Movement,
+                    CombatAction::MoveCloser
+                    | CombatAction::MoveAway
+                    | CombatAction::MoveThroughOpponent => AiObservedAction::Movement,
                     CombatAction::UnarmedStrike | CombatAction::WeaponStrike => {
                         AiObservedAction::Attack
                     }

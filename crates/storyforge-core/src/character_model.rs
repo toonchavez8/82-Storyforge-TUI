@@ -990,6 +990,7 @@ fn apply_effects(
                 apply_feature(character, feature, catalog, active_features)?;
             }
             AtomicEffect::SetCreatureSize(_)
+            | AtomicEffect::MoveThroughLargerCreatures
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::LunarTransformation { .. }
             | AtomicEffect::IncreaseCarryingSize(_)

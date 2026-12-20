@@ -989,3 +989,20 @@ Giant's Blood offers its once-per-long-rest reaction and resumes the enemy turn
 after the choice. Tests cover validation, acceptance, decline, saved prompts,
 replay, and terminal rendering. The playtest script creates an isolated
 Academy copy with a binding ward. Existing packs and saves retain their defaults.
+
+## Goblin Cunning occupied-space movement — 2026-12-20
+
+Both W&W catalogs now grant the typed movement feature. Core charges the extra
+cost of crossing a larger opponent's space and preserves battlefield positions
+and fixed areas. Tests cover insufficient movement, target size, replay, and
+the exact Academy `.175` to `.176` save upgrade. Standalone W&W advances to
+`.166`, with save schema 11 unchanged.
+
+An isolated 80×24 terminal run selected Goblin Cunning, crossed the Rain Wraith,
+and resumed with 5 feet of separation and 20 feet of movement spent. The saved
+battlefield positions placed the player at 15 feet and the opponent at 10 feet.
+The [Phase 5.3 guide](phase-05.3-wands-wizards-level-one.md) gives the playtest
+steps. Companion traversal and multi-creature spaces remain open.
+All 1,244 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and Wands & Wizards validation, and Academy doctor pass. The isolated
+playtest pack also passes strict validation.

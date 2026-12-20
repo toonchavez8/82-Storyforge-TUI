@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.163, embedded W&W 1.4-storyforge.175,
-standalone W&W 1.4-storyforge.165, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.164, embedded W&W 1.4-storyforge.176,
+standalone W&W 1.4-storyforge.166, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -353,9 +353,8 @@ carrying benefit remain open.
   80x24 Giant's Blood creation and resume. The test character had Strength 16,
   carried up to 480 lb, and had a 960 lb push/drag/lift limit.
 
-Occupied-space movement remains open. Optional inventory weight enforcement is
-covered in Phase 6. The non-spell magical resistance follow-up is recorded in
-Phase 6.
+Occupied-space movement is covered below. Optional inventory weight enforcement
+and the non-spell magical resistance follow-up are covered in Phase 6.
 
 ## Lycanthropy benefits
 
@@ -375,3 +374,18 @@ Phase 6.
   Headmaster-controlled actions. Verify sunset and sunrise, interrupted rests,
   action replay, save migration, and terminal resume. Enable the feat in both
   W&W creation catalogs.
+
+## Goblin Cunning occupied-space movement — 2026-12-20
+
+- [x] Add the typed feature to both W&W catalogs. In a duel, a character with
+  Goblin Cunning can cross an explicitly larger opponent's space when enough
+  movement remains. The occupied space costs extra movement. Ordinary movement
+  stops at the creatures' space boundaries.
+- [x] Verify crossing, movement costs, fixed areas, replay, rejection without
+  the feature or a larger known target, and save/resume. Exact Academy `.175`
+  saves upgrade to `.176`, and standalone W&W `.165` upgrades to `.166`.
+  The save schema remains 11.
+
+The duel uses a single opponent on a one-dimensional axis. Crossing companions
+or multiple creatures remains open. The [Phase 5.3 guide](../phase-05.3-wands-wizards-level-one.md)
+includes an isolated terminal playtest.

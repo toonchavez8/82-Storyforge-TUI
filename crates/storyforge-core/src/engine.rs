@@ -16480,6 +16480,7 @@ fn resolve_combat_action(
                 | CombatAction::ReleaseConcentration
                 | CombatAction::MoveCloser
                 | CombatAction::MoveAway
+                | CombatAction::MoveThroughOpponent
                 | CombatAction::StandUp
         )
     {
@@ -16609,12 +16610,16 @@ fn resolve_combat_action(
                 )
             };
         }
-        CombatAction::MoveCloser | CombatAction::MoveAway => {
+        CombatAction::MoveCloser | CombatAction::MoveAway | CombatAction::MoveThroughOpponent => {
             return match player_duel_move(state, ruleset_catalog, action) {
                 Ok(change) => {
                     let mut projected = combat.clone();
                     if let Some(field) = projected.battlefield.as_mut() {
-                        field.duel_moved(CombatActor::Player, change.previous, change.current);
+                        if action == CombatAction::MoveThroughOpponent {
+                            field.player_crossed_opponent(change.current);
+                        } else {
+                            field.duel_moved(CombatActor::Player, change.previous, change.current);
+                        }
                     }
                     let mut events = vec![
                         GameEvent::CombatActionDeclared { action },
@@ -17221,6 +17226,7 @@ fn resolve_combat_action(
                 | CombatAction::ReleaseConcentration
                 | CombatAction::MoveCloser
                 | CombatAction::MoveAway
+                | CombatAction::MoveThroughOpponent
                 | CombatAction::UnarmedStrike
                 | CombatAction::WeaponStrike
                 | CombatAction::Grapple
@@ -17747,6 +17753,7 @@ fn resolve_combat_action(
         | CombatAction::ReleaseGrapple
         | CombatAction::MoveCloser
         | CombatAction::MoveAway
+        | CombatAction::MoveThroughOpponent
         | CombatAction::UseInteractable { .. }
         | CombatAction::CallSummon { .. }
         | CombatAction::UseSummon { .. }
@@ -20019,7 +20026,7 @@ fn append_enemy_movement(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<bool, String> {
-    let Some(change) = enemy_duel_move(combat, ruleset) else {
+    let Some(change) = enemy_duel_move(state, combat, ruleset) else {
         return Ok(false);
     };
     let Some(opponent) = combat.setup.opponent.as_mut() else {
@@ -21358,6 +21365,56 @@ fn restricted_movement_speed(
     if halved { speed / 2 } else { speed }
 }
 
+fn duel_creature_clearance(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    opponent: &crate::DuelOpponent,
+) -> Result<u16, String> {
+    let Some(opponent_size) = opponent.size else {
+        return Ok(5);
+    };
+    let player_size =
+        state
+            .character
+            .as_ref()
+            .map_or(Ok(crate::CreatureSize::Medium), |character| {
+                crate::physical::character_size(character, ruleset)
+                    .map_err(|error| error.to_string())
+            })?;
+    Ok(crate::physical::creature_clearance(
+        player_size,
+        opponent_size,
+    ))
+}
+
+fn occupied_space_crossing_distance(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    opponent: &crate::DuelOpponent,
+    clearance: u16,
+) -> Result<u16, String> {
+    let character = state
+        .character
+        .as_ref()
+        .ok_or_else(|| "crossing an occupied space requires a character feature".to_owned())?;
+    let player_size =
+        crate::physical::character_size(character, ruleset).map_err(|error| error.to_string())?;
+    let opponent_size = opponent
+        .size
+        .filter(|size| *size > player_size)
+        .ok_or_else(|| "the opponent must be larger than the player".to_owned())?;
+    if !crate::physical::can_move_through_larger(character, ruleset)
+        || opponent.distance_feet < clearance
+    {
+        return Err("the player cannot cross this occupied space".to_owned());
+    }
+    opponent
+        .distance_feet
+        .checked_add(clearance)
+        .and_then(|distance| distance.checked_add(opponent_size.space_feet()))
+        .ok_or_else(|| "the crossing distance exceeds the supported range".to_owned())
+}
+
 fn player_duel_move(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -21426,10 +21483,25 @@ fn player_duel_move(
         return Err("no movement remains this turn".to_owned());
     }
     let previous = opponent.distance_feet;
+    let clearance = duel_creature_clearance(state, ruleset, &opponent)?;
+    if action == CombatAction::MoveThroughOpponent {
+        let cost = occupied_space_crossing_distance(state, ruleset, &opponent, clearance)?
+            .checked_mul(feet_per_distance_foot)
+            .filter(|cost| *cost <= movement_remaining)
+            .ok_or_else(|| {
+                "there is not enough movement to cross the opponent's space".to_owned()
+            })?;
+        return Ok(DuelDistanceChange {
+            previous,
+            current: clearance,
+            movement_spent_feet: cost,
+            legacy_movement_spent_feet: speed,
+        });
+    }
     let current = match action {
         CombatAction::MoveCloser => previous
             .saturating_sub(distance_available)
-            .max(5)
+            .max(clearance)
             .min(previous),
         CombatAction::MoveAway => previous
             .saturating_add(distance_available)
@@ -21449,12 +21521,18 @@ fn player_duel_move(
     })
 }
 
-fn enemy_duel_move(combat: &CombatState, ruleset: &RulesetCatalog) -> Option<DuelDistanceChange> {
+fn enemy_duel_move(
+    state: &GameState,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+) -> Option<DuelDistanceChange> {
     let movement = combat
         .setup
         .movement
         .filter(|movement| movement.is_valid())?;
-    let previous = combat.setup.opponent?.distance_feet;
+    let opponent = combat.setup.opponent?;
+    let previous = opponent.distance_feet;
+    let clearance = duel_creature_clearance(state, ruleset, &opponent).ok()?;
     let enemy_effects = ruleset
         .exhaustion
         .as_ref()
@@ -21492,7 +21570,7 @@ fn enemy_duel_move(combat: &CombatState, ruleset: &RulesetCatalog) -> Option<Due
     };
     let current = previous
         .saturating_sub(speed / feet_per_distance_foot)
-        .max(movement.enemy_attack_range_feet);
+        .max(movement.enemy_attack_range_feet.max(clearance));
     (combat.outcome.is_none() && current < previous).then_some(DuelDistanceChange {
         previous,
         current,
@@ -24453,6 +24531,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                                 | CombatAction::ReleaseConcentration
                                 | CombatAction::MoveCloser
                                 | CombatAction::MoveAway
+                                | CombatAction::MoveThroughOpponent
                         )
                 );
                 if non_maintenance_action
@@ -24477,6 +24556,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 movement_spent_feet,
                 ..
             } => {
+                let crossing = matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::MoveThroughOpponent,
+                    })
+                );
                 let expected = match (actor, events.first()) {
                     (CombatActor::Player, Some(GameEvent::CombatActionDeclared { action })) => {
                         player_duel_move(state, ruleset_catalog, *action).ok()
@@ -24490,24 +24575,40 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     ) => state
                         .combat
                         .as_ref()
-                        .and_then(|combat| enemy_duel_move(combat, ruleset_catalog)),
+                        .and_then(|combat| enemy_duel_move(state, combat, ruleset_catalog)),
                     _ => None,
                 };
                 let legacy_spent = expected.map(|change| change.legacy_movement_spent_feet);
-                if expected.is_some_and(|change| change.matches_event(*actor, event))
+                if (!crossing || movement_spent_feet.is_some())
+                    && expected.is_some_and(|change| change.matches_event(*actor, event))
                     && let Some(combat) = state.combat.as_mut()
                     && let Some(opponent) = combat.setup.opponent.as_mut()
                 {
                     opponent.distance_feet = *current_distance_feet;
                     if let Some(field) = combat.battlefield.as_mut() {
-                        field.duel_moved(*actor, *previous_distance_feet, *current_distance_feet);
-                    }
-                    if *actor == CombatActor::Player {
-                        for area in &mut combat.areas {
-                            area.follow_player_distance_change(
+                        if crossing {
+                            field.player_crossed_opponent(*current_distance_feet);
+                        } else {
+                            field.duel_moved(
+                                *actor,
                                 *previous_distance_feet,
                                 *current_distance_feet,
                             );
+                        }
+                    }
+                    if *actor == CombatActor::Player {
+                        for area in &mut combat.areas {
+                            if crossing {
+                                area.follow_player_crossing(
+                                    *previous_distance_feet,
+                                    *current_distance_feet,
+                                );
+                            } else {
+                                area.follow_player_distance_change(
+                                    *previous_distance_feet,
+                                    *current_distance_feet,
+                                );
+                            }
                         }
                         let spent = movement_spent_feet.or(legacy_spent).unwrap_or_default();
                         combat.player_movement_spent_feet =
@@ -26018,6 +26119,166 @@ mod tests {
             rounds: 4,
         });
         engine
+    }
+
+    fn occupied_space_engine(size: crate::CreatureSize) -> GameEngine {
+        let mut engine = ward_objective_engine();
+        let feature = ContentId::new("test.feature.goblinoid-movement").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Goblin Cunning".to_owned(),
+            description: "Move through larger creatures.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![
+                AtomicEffect::SetCreatureSize(crate::CreatureSize::Small),
+                AtomicEffect::MoveThroughLargerCreatures,
+            ],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let combat = engine.state.combat.as_mut().unwrap();
+        let opponent = combat.setup.opponent.as_mut().unwrap();
+        opponent.size = Some(size);
+        opponent.distance_feet = 10;
+        combat
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions
+            .insert(crate::BattlefieldActor::Opponent, 10);
+        combat.areas.push(crate::CombatArea {
+            kind: crate::CombatAreaKind::HeavyObscurement,
+            source_spell: ContentId::new("test.spell.fog").unwrap(),
+            center_feet_from_player: 20,
+            radius_feet: 5,
+            rounds_remaining: 5,
+            requires_concentration: false,
+            disperses_at_wind_speed_mph: None,
+        });
+        engine
+    }
+
+    #[test]
+    fn occupied_space_crossing_preserves_positions_areas_and_replay() {
+        let mut engine = occupied_space_engine(crate::CreatureSize::Medium);
+        let initial = engine.state().clone();
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveThroughOpponent),
+            Some(5)
+        );
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveThroughOpponent,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatMoved {
+                actor: CombatActor::Player,
+                previous_distance_feet: 10,
+                current_distance_feet: 5,
+                movement_spent_feet: Some(20),
+            }
+        )));
+        let combat = engine.state().combat.as_ref().unwrap();
+        let field = combat.battlefield.as_ref().unwrap();
+        assert_eq!(field.positions[&crate::BattlefieldActor::Player], 15);
+        assert_eq!(combat.areas[0].center_feet_from_player, -5);
+        assert_eq!(combat.player_movement_spent_feet, 20);
+        let after_crossing = engine.state().clone();
+        let away = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(
+            combat.battlefield.as_ref().unwrap().positions[&crate::BattlefieldActor::Player],
+            25
+        );
+        assert_eq!(combat.areas[0].center_feet_from_player, 5);
+        let mut replayed = initial;
+        for batch in [&events, &away] {
+            apply_events_with_magic_rules(
+                &mut replayed,
+                batch,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+        }
+        assert_eq!(replayed.combat, engine.state().combat);
+        let restored: GameState = ron::from_str(&ron::to_string(&after_crossing).unwrap()).unwrap();
+        assert_eq!(restored.combat, after_crossing.combat);
+    }
+
+    #[test]
+    fn occupied_space_crossing_requires_a_larger_known_target_and_enough_movement() {
+        let mut engine = occupied_space_engine(crate::CreatureSize::Large);
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveThroughOpponent),
+            Some(10)
+        );
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .player_movement_spent_feet = 1;
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveThroughOpponent,
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .player_movement_spent_feet = 0;
+        for size in [
+            Some(crate::CreatureSize::Small),
+            Some(crate::CreatureSize::Tiny),
+            None,
+        ] {
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .opponent
+                .as_mut()
+                .unwrap()
+                .size = size;
+            assert!(
+                engine
+                    .duel_movement_destination(CombatAction::MoveThroughOpponent)
+                    .is_none()
+            );
+        }
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .size = Some(crate::CreatureSize::Medium);
+        engine.state.character.as_mut().unwrap().features.clear();
+        assert!(
+            engine
+                .duel_movement_destination(CombatAction::MoveThroughOpponent)
+                .is_none()
+        );
     }
 
     #[test]
@@ -32402,7 +32663,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            super::enemy_duel_move(state.combat.as_ref().unwrap(), &ruleset)
+            super::enemy_duel_move(&state, state.combat.as_ref().unwrap(), &ruleset)
                 .map(|change| change.event(CombatActor::Enemy)),
             Some(events[1].clone())
         );

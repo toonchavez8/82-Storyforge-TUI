@@ -6012,11 +6012,11 @@ fn render_combat_action_label(
             app.engine.dedication_upkeep_title().unwrap_or("spell")
         ),
         CombatAction::ReleaseConcentration => "Release concentration/dedication".to_owned(),
-        CombatAction::MoveCloser | CombatAction::MoveAway => {
-            let label = if action == CombatAction::MoveCloser {
-                "Move closer"
-            } else {
-                "Move away"
+        CombatAction::MoveCloser | CombatAction::MoveAway | CombatAction::MoveThroughOpponent => {
+            let label = match action {
+                CombatAction::MoveCloser => "Move closer",
+                CombatAction::MoveAway => "Move away",
+                _ => "Move through the opponent's space",
             };
             app.engine.duel_movement_destination(action).map_or_else(
                 || label.to_owned(),
@@ -8509,6 +8509,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::ReleaseConcentration => "Released concentration/dedication",
         CombatAction::MoveCloser => "Moved closer",
         CombatAction::MoveAway => "Moved away",
+        CombatAction::MoveThroughOpponent => "Moved through the opponent's space",
         CombatAction::StandUp => "Stood up",
         CombatAction::RemoveActionRemovableCondition { .. } => "Removed a condition",
         CombatAction::DismissBonusCondition { .. } => "Dismissed a condition as a bonus action",

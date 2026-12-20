@@ -25,6 +25,16 @@ pub struct CarryingLimits {
 }
 
 impl CreatureSize {
+    /// Width of the creature's occupied space on the duel's five-foot grid.
+    pub(crate) const fn space_feet(self) -> u16 {
+        match self {
+            Self::Tiny | Self::Small | Self::Medium => 5,
+            Self::Large => 10,
+            Self::Huge => 15,
+            Self::Gargantuan => 20,
+        }
+    }
+
     /// Returns the size a number of categories larger, capped at Gargantuan.
     #[must_use]
     pub const fn increased_by(self, categories: u8) -> Self {
@@ -48,6 +58,22 @@ impl CreatureSize {
             Self::Gargantuan => 16,
         }
     }
+}
+
+pub(crate) fn can_move_through_larger(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+) -> bool {
+    catalog.features.iter().any(|feature| {
+        character.features.contains(&feature.id)
+            && feature
+                .effects
+                .contains(&AtomicEffect::MoveThroughLargerCreatures)
+    })
+}
+
+pub(crate) fn creature_clearance(first: CreatureSize, second: CreatureSize) -> u16 {
+    (first.space_feet() + second.space_feet()).div_ceil(10) * 5
 }
 
 pub(crate) fn character_size(

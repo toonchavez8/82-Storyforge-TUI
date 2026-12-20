@@ -132,6 +132,8 @@ pub enum CombatAction {
     MoveCloser,
     /// Spend movement to increase the distance to the opponent.
     MoveAway,
+    /// Cross a larger opponent's occupied space using movement.
+    MoveThroughOpponent,
     /// Spend half the creature's speed to end Prone.
     StandUp,
 }
@@ -625,6 +627,12 @@ impl CombatArea {
     ) {
         let distance_change = i32::from(current_distance_feet) - i32::from(previous_distance_feet);
         self.center_feet_from_player = self.center_feet_from_player.saturating_add(distance_change);
+    }
+
+    /// Reverses the player-relative axis when crossing to the opponent's far side.
+    pub(crate) fn follow_player_crossing(&mut self, previous: u16, clearance: u16) {
+        let traveled = i32::from(previous) + i32::from(clearance);
+        self.center_feet_from_player = traveled.saturating_sub(self.center_feet_from_player);
     }
 
     /// Reports whether the area covers a combatant on the duel axis.

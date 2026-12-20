@@ -2843,12 +2843,15 @@ fn validate_effects(
                     });
                 }
             }
-            AtomicEffect::SetCreatureSize(_) | AtomicEffect::IncreaseCarryingSize(_) => {
+            AtomicEffect::SetCreatureSize(_)
+            | AtomicEffect::IncreaseCarryingSize(_)
+            | AtomicEffect::MoveThroughLargerCreatures => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
                         code: "ruleset.invalid-passive-feature-effect",
-                        message: "size effects must be declared on a feature".to_owned(),
+                        message: "size and occupied-space effects must be declared on a feature"
+                            .to_owned(),
                         path: None,
                     });
                 }
@@ -4201,6 +4204,7 @@ mod tests {
                 feature.effects,
                 [
                     AtomicEffect::SetCreatureSize(storyforge_core::CreatureSize::Small),
+                    AtomicEffect::MoveThroughLargerCreatures,
                     AtomicEffect::GrantProficiency {
                         domain: ProficiencyDomain::Language,
                         id: ContentId::new("ww.language.gobbledegook").unwrap(),
