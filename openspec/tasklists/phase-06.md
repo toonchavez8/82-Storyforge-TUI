@@ -19,7 +19,9 @@
 - [x] Implement delayed player action spells. Roll a d20 when casting under
   Impedimenta, spend the cast resources once, and offer completion on the next
   turn when the roll is 11 or higher. Using another action wastes the spell.
-- [ ] Apply the same delayed-casting rule to hostile encounter spells.
+- [x] Apply delayed casting to hostile encounter spells. Record the check,
+  complete the spell on the next enemy turn, and expire it when the enemy
+  cannot act. Preserve verbal saves and reaction windows through replay.
 
 Handoff context for moving this work to another account is recorded in
 [the Phase 23 continuation note](../phase23-handoff-2026-12-18.md).

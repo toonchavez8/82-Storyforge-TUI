@@ -8368,6 +8368,23 @@ fn combat_movement_event_line(
 )]
 fn combat_event_line(event: &GameEvent) -> String {
     match event {
+        GameEvent::CombatHostileSpellCastingChecked {
+            action,
+            roll,
+            delayed,
+            ..
+        } => {
+            format!(
+                "{}: casting delay roll {} — {}",
+                action.spell,
+                roll.total,
+                if *delayed {
+                    "enemy spell delayed"
+                } else {
+                    "casts normally"
+                }
+            )
+        }
         GameEvent::CombatSpellCastingChecked {
             spell,
             roll,

@@ -675,6 +675,9 @@ pub struct CombatState {
     /// An action spell awaiting completion on the player's next turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_delayed_spell: Option<Box<PendingDelayedSpell>>,
+    /// An enemy action spell awaiting its next turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_hostile_delayed_spell: Option<Box<PendingHostileDelayedSpell>>,
     /// Magical conditions the player may resist before the enemy turn ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_condition_resistance: Option<PendingConditionResistance>,
@@ -744,6 +747,15 @@ pub struct PendingDelayedSpell {
     /// Original selections and validated spellcasting events. Effects are still unresolved.
     pub cast: crate::TargetedSpellCast,
     /// The only round in which the player can complete this spell.
+    pub ready_on_round: u32,
+}
+
+/// An encounter spell whose casting check delayed its effects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingHostileDelayedSpell {
+    /// The encounter's authored spell action.
+    pub action: DuelHostileSpellAction,
+    /// The round in which the enemy can complete the action.
     pub ready_on_round: u32,
 }
 
@@ -1146,6 +1158,7 @@ impl CombatState {
             pending_enemy_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,
+            pending_hostile_delayed_spell: None,
             pending_condition_resistance: None,
             player_reaction_used: false,
             item_available: true,

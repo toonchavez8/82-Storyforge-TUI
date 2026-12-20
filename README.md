@@ -547,3 +547,9 @@ while affected. A casting-delay roll of 11 or higher offers Complete delayed
 spell on the next turn. Quit and resume to check that the action remains
 available. Completing it resolves the spell. Choosing another action lets the
 spell expire. Repeat with a fresh copy if the roll is 10 or lower.
+
+The hostile-caster delay and resume playthrough runs against an isolated
+Academy fixture with a modified Devicto. Run
+`cargo test -p storyforge-tui --test transcript_playthrough academy_hostile_spell_delay --locked`
+to exercise the terminal path. The fixture leaves the bundled spell data
+unchanged.

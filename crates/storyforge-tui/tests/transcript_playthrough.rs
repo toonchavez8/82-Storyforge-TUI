@@ -173,6 +173,63 @@ fn academy_impedimenta_limits_actions_after_a_bonus_spell() {
 }
 
 #[test]
+fn academy_hostile_spell_delay_survives_terminal_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    // The isolated fixture applies Impedimenta to the echo. An extra damage
+    // roll makes the delay deterministic for the terminal's fixed seed.
+    let catalog = pack.join("ruleset/catalog.ron");
+    let source = fs::read_to_string(&catalog).unwrap();
+    let mut replaced = false;
+    let modified = source
+        .lines()
+        .map(|line| {
+            if line.contains("(id: \"ww.spell.devicto\", title: \"Devicto\", level:") {
+                replaced = true;
+            line.replace(
+                    "condition: \"ww.condition.devicto\", rounds: 1",
+                    "condition: \"ww.condition.impedimenta\", rounds: 10",
+            ).replace(
+                "ApplyCondition(condition: \"ww.condition.impedimenta\"",
+                "Damage(dice: [(count: 1, sides: 6)], damage_type: \"ww.damage.force\"), ApplyCondition(condition: \"ww.condition.impedimenta\"",
+            )
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(replaced);
+    fs::write(&catalog, modified).unwrap();
+    let scene = pack.join("scenes/route-found.ron");
+    let source = fs::read_to_string(&scene).unwrap();
+    let (before, encounter) = source
+        .split_once("academy.encounter.impediment-echo")
+        .unwrap();
+    let (encounter, after) = encounter.split_once("escape_dc: 13").unwrap();
+    fs::write(
+        &scene,
+        format!("{before}academy.encounter.impediment-echo{encounter}escape_dc: 30{after}"),
+    )
+    .unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}11\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n4\n5\n:keys p Down Down Down z\n:confirm\n:quit\n"
+    );
+    let first = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(
+        first.contains("CombatHostileSpellCastingChecked"),
+        "{first}"
+    );
+    assert!(first.contains("delayed:true"), "{first}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, "4\n:quit\n"));
+    assert!(resumed.contains("CombatHostileSpellCast"), "{resumed}");
+}
+
+#[test]
 fn academy_impedimenta_delays_an_action_spell_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

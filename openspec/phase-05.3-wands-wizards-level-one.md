@@ -1,8 +1,8 @@
 # Phase 5.3: Wands & Wizards level-one creation
 
-Impedimenta now delays affected player action spells on a d20 roll of 11 or
-higher. The player can complete the paid cast on the next turn. Hostile
-encounter casting remains tracked in the Phase 6 tasklist.
+Impedimenta delays affected action spells on a d20 roll of 11 or higher.
+Players and hostile encounter casters can complete the spell on their next
+turn. The Phase 6 tasklist records the replay and save checks.
 
 Status: level-one creation and numeric class magic progression are implemented
 and verified. The Veela Charm skill choice now survives its prerequisite check

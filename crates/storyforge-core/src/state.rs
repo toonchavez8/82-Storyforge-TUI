@@ -452,6 +452,17 @@ pub enum GameEvent {
         /// Effects resolved on the completion turn.
         applications: Vec<crate::SpellEffectApplication>,
     },
+    /// An enemy's condition determined whether its action spell was delayed.
+    CombatHostileSpellCastingChecked {
+        /// Encounter spell being cast.
+        action: crate::DuelHostileSpellAction,
+        /// Casting-delay d20 result.
+        roll: Box<DiceRoll>,
+        /// Verbal casting save resolved before this check, if required.
+        casting_save: Option<crate::HostileSpellcastingSave>,
+        /// Whether the spell must be completed on the next enemy turn.
+        delayed: bool,
+    },
     /// A targeted spell and its effects resolved as one replay-checked event.
     TargetedSpellCast(Box<TargetedSpellCast>),
     /// One content-authored enemy spell action resolved against the duel.

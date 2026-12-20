@@ -1,5 +1,15 @@
 # Review ledger
 
+## Impedimenta hostile spell delay
+
+Hostile encounter spells now use the same casting-delay check as player
+spells. A delayed spell completes on the next enemy turn if the enemy can
+act. A missed completion expires. The saved pending cast preserves the
+original verbal-save outcome and allows normal reactions on completion.
+Focused tests cover both rolls, replay, expiry, deflection, and a verbal save
+that ends before completion. An isolated Academy terminal fixture exercises
+the enemy delay and resume path. Save schema 11 remains current.
+
 ## Impedimenta player spell delay
 
 Academy 0.1.153 records the d20 casting check for action spells while

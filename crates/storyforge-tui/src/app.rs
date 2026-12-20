@@ -12728,6 +12728,7 @@ impl App {
             match event {
                 GameEvent::DiceRolled { roll }
                 | GameEvent::CombatSpellCastingChecked { roll, .. }
+                | GameEvent::CombatHostileSpellCastingChecked { roll, .. }
                 | GameEvent::CharacterLeveledUp {
                     hit_point_roll: Some(roll),
                     ..

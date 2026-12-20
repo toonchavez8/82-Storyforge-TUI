@@ -10101,11 +10101,12 @@ fn apply_hostile_spell_interruption_application_with_condition_timing(
         return Err("the Langlock condition is not due after this check".to_owned());
     }
     if *interrupted {
-        state
+        let combat = state
             .combat
             .as_mut()
-            .ok_or_else(|| "hostile spell interruption lost its duel".to_owned())?
-            .pending_enemy_spell = None;
+            .ok_or_else(|| "hostile spell interruption lost its duel".to_owned())?;
+        combat.pending_enemy_spell = None;
+        combat.pending_hostile_delayed_spell = None;
     }
     Ok(())
 }
@@ -17281,6 +17282,9 @@ fn validate_hostile_spellcasting_save(
     save: Option<&crate::HostileSpellcastingSave>,
     ruleset_catalog: &RulesetCatalog,
 ) -> Result<Option<bool>, String> {
+    if save.is_none() && completing_hostile_delayed_spell(state, action) {
+        return Ok(None);
+    }
     let Some((condition, ability, dc)) =
         hostile_spellcasting_save_requirement(state, action, ruleset_catalog)?
     else {
@@ -18219,7 +18223,11 @@ fn append_enemy_action(
                 rng,
             )?
         };
-    let attempted_escape = if action_save_spent {
+    let completing_spell = turn_combat
+        .pending_hostile_delayed_spell
+        .as_ref()
+        .is_some_and(|pending| pending.ready_on_round == turn_combat.round);
+    let attempted_escape = if action_save_spent || completing_spell {
         false
     } else {
         append_enemy_escape(&mut events, state, turn_combat, ruleset_catalog, rng)?
@@ -18246,7 +18254,9 @@ fn append_enemy_action(
         events.push(event);
         return Ok((events, None, false));
     }
-    let ai_action = if let Some(profile) = combat
+    let ai_action = if completing_spell {
+        Some(crate::AiAction::CastSpell)
+    } else if let Some(profile) = combat
         .setup
         .battlefield
         .as_ref()
@@ -18266,13 +18276,21 @@ fn append_enemy_action(
     };
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
         && ai_action.is_none_or(|choice| choice == crate::AiAction::CastSpell)
-        && !hostile_spell_was_used_in_current_duel(state)
+        && (completing_spell || !hostile_spell_was_used_in_current_duel(state))
         && (!player_has_full_cover || action.area_targets.contains(&CombatTarget::Player))
     {
         let mut cast_state = state.clone();
         cast_state.combat = Some(turn_combat.clone());
-        let (casting_save, mut rolls) =
-            resolve_hostile_spellcasting_save(&cast_state, action, ruleset_catalog, rng)?;
+        if completing_spell
+            && hostile_spell_cast_resolution(&cast_state, action, ruleset_catalog).is_err()
+        {
+            return Ok((events, None, false));
+        }
+        let (casting_save, mut rolls) = if completing_spell {
+            (None, Vec::new())
+        } else {
+            resolve_hostile_spellcasting_save(&cast_state, action, ruleset_catalog, rng)?
+        };
         if casting_save.as_ref().is_some_and(|save| !save.success) {
             let (cast, mut cast_rolls) = resolve_hostile_spell_cast(
                 &cast_state,
@@ -18287,6 +18305,32 @@ fn append_enemy_action(
                 roll: Box::new(roll),
             }));
             return Ok((events, None, false));
+        }
+        if !completing_spell
+            && ruleset_catalog.spells.iter().any(|spell| {
+                spell.id == action.spell && spell.casting.time == crate::SpellCastingTime::Action
+            })
+            && let Some(minimum) =
+                delayed_action_spell_minimum(turn_combat, ruleset_catalog, CombatTarget::Enemy)
+        {
+            let roll =
+                roll_attack_with_mode(rng, "Spell casting delay", 0, crate::RollMode::Normal)
+                    .ok_or_else(|| {
+                        "the hostile spell casting delay could not be rolled".to_owned()
+                    })?;
+            let delayed = roll.total >= i16::from(minimum);
+            events.extend(rolls.drain(..).map(|roll| GameEvent::DiceRolled {
+                roll: Box::new(roll),
+            }));
+            events.push(GameEvent::CombatHostileSpellCastingChecked {
+                action: action.clone(),
+                roll: Box::new(roll),
+                casting_save: casting_save.clone(),
+                delayed,
+            });
+            if delayed {
+                return Ok((events, None, false));
+            }
         }
         if append_enemy_spell_reaction_offer(
             &mut events,
@@ -18346,6 +18390,7 @@ fn hostile_spell_was_used_in_current_duel(state: &GameState) -> bool {
             GameEvent::CombatStarted { .. } => return false,
             GameEvent::CombatHostileSpellCast(_)
             | GameEvent::CombatHostileSpellDeflected(_)
+            | GameEvent::CombatHostileSpellCastingChecked { delayed: true, .. }
             | GameEvent::CombatCounterResolved { success: true, .. } => {
                 return true;
             }
@@ -18353,6 +18398,73 @@ fn hostile_spell_was_used_in_current_duel(state: &GameState) -> bool {
         }
     }
     false
+}
+
+fn completing_hostile_delayed_spell(
+    state: &GameState,
+    action: &crate::DuelHostileSpellAction,
+) -> bool {
+    state.combat.as_ref().is_some_and(|combat| {
+        combat
+            .pending_hostile_delayed_spell
+            .as_ref()
+            .is_some_and(|pending| {
+                pending.ready_on_round == combat.round && pending.action == *action
+            })
+    })
+}
+
+fn apply_hostile_spell_casting_check(
+    state: &mut GameState,
+    action: &crate::DuelHostileSpellAction,
+    roll: &DiceRoll,
+    casting_save: Option<&crate::HostileSpellcastingSave>,
+    delayed: bool,
+    ruleset: &RulesetCatalog,
+) -> Result<(), String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "there is no active duel".to_owned())?;
+    let minimum = delayed_action_spell_minimum(combat, ruleset, CombatTarget::Enemy)
+        .ok_or_else(|| "no condition delays the enemy's action spells".to_owned())?;
+    let spell = ruleset
+        .spells
+        .iter()
+        .find(|spell| spell.id == action.spell)
+        .ok_or_else(|| "the hostile spell is missing".to_owned())?;
+    if combat.outcome.is_some()
+        || spell.casting.time != crate::SpellCastingTime::Action
+        || hostile_spell_was_used_in_current_duel(state)
+        || hostile_spell_cast_resolution(state, action, ruleset).is_err()
+        || validate_hostile_spellcasting_save(state, action, casting_save, ruleset)? == Some(false)
+    {
+        return Err("the hostile spell cannot make a casting delay check".to_owned());
+    }
+    let expected = roll_attack_with_mode(
+        &mut rng_from_state(state),
+        "Spell casting delay",
+        0,
+        crate::RollMode::Normal,
+    );
+    if expected.as_ref() != Some(roll) || (roll.total >= i16::from(minimum)) != delayed {
+        return Err("the hostile spell casting delay roll is invalid".to_owned());
+    }
+    let ready_on_round = combat.round.saturating_add(1);
+    if delayed {
+        consume_hostile_spellcasting_penalty(state, casting_save);
+        if let Some(combat) = state.combat.as_mut() {
+            combat.pending_hostile_delayed_spell =
+                Some(Box::new(crate::PendingHostileDelayedSpell {
+                    action: action.clone(),
+                    ready_on_round,
+                }));
+        }
+    }
+    state.rng_counter = state
+        .rng_counter
+        .saturating_add(u64::try_from(roll.dice.len()).unwrap_or(u64::MAX));
+    Ok(())
 }
 
 fn resolve_hostile_spell_cast(
@@ -18621,7 +18733,9 @@ fn apply_hostile_spell_deflection_event(
     deflection: &crate::HostileSpellDeflection,
     ruleset_catalog: &RulesetCatalog,
 ) -> Result<(), String> {
-    if hostile_spell_was_used_in_current_duel(state) {
+    if hostile_spell_was_used_in_current_duel(state)
+        && !completing_hostile_delayed_spell(state, &deflection.action)
+    {
         return Err("the encounter spell was already used in this duel".to_owned());
     }
     let options = spell_deflection_options(state, ruleset_catalog)
@@ -18705,6 +18819,7 @@ fn apply_hostile_spell_deflection_event(
         .as_mut()
         .ok_or_else(|| "the deflected spell lost its active duel".to_owned())?;
     combat.pending_enemy_spell = None;
+    combat.pending_hostile_delayed_spell = None;
     combat.player_reaction_used = true;
     *state = projected;
     Ok(())
@@ -21339,10 +21454,15 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::DismissBonusCondition { .. }
                     | CombatAction::UseCharmAction
             ) || events[index..].iter().any(|candidate| {
-                matches!(candidate, GameEvent::CombatConditionsEndedByDamage { .. })
+                matches!(
+                    candidate,
+                    GameEvent::CombatConditionsEndedByDamage { .. }
+                        | GameEvent::CombatHostileSpellCastingChecked { .. }
+                )
             }) || state.combat.as_ref().is_some_and(|combat| {
                 combat.setup.movement.is_some()
                     || combat.setup.enemy_basic_attack_damage_type.is_some()
+                    || combat.pending_hostile_delayed_spell.is_some()
                     || (combat.dedication_upkeep_due
                         && !active_dedications(combat, ruleset_catalog).is_empty())
             }) || (matches!(
@@ -22003,7 +22123,9 @@ fn apply_hostile_spell_cast_event(
     cast: &crate::HostileSpellCast,
     ruleset_catalog: &RulesetCatalog,
 ) -> Result<(), String> {
-    if hostile_spell_was_used_in_current_duel(state) {
+    if hostile_spell_was_used_in_current_duel(state)
+        && !completing_hostile_delayed_spell(state, &cast.action)
+    {
         return Err("hostile spell event does not match the available encounter action".to_owned());
     }
     let casting_save_success = validate_hostile_spellcasting_save(
@@ -22275,13 +22397,23 @@ fn clear_matching_pending_hostile_spell(
     state: &mut GameState,
     action: &crate::DuelHostileSpellAction,
 ) {
-    if let Some(combat) = state.combat.as_mut()
-        && combat
+    if let Some(combat) = state.combat.as_mut() {
+        if combat
             .pending_enemy_spell
             .as_deref()
             .is_some_and(|pending| pending.action == *action)
-    {
-        combat.pending_enemy_spell = None;
+        {
+            combat.pending_enemy_spell = None;
+        }
+        if combat
+            .pending_hostile_delayed_spell
+            .as_ref()
+            .is_some_and(|pending| {
+                pending.ready_on_round == combat.round && pending.action == *action
+            })
+        {
+            combat.pending_hostile_delayed_spell = None;
+        }
     }
 }
 
@@ -23368,6 +23500,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     reconcile_temporary_exhaustion(combat);
                     combat.round = *round;
                     if combat
+                        .pending_hostile_delayed_spell
+                        .as_ref()
+                        .is_some_and(|pending| pending.ready_on_round < *round)
+                    {
+                        combat.pending_hostile_delayed_spell = None;
+                    }
+                    if combat
                         .pending_delayed_spell
                         .as_ref()
                         .is_some_and(|pending| pending.ready_on_round < *round)
@@ -23858,6 +23997,29 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     *state = projected;
                 }
             }
+            GameEvent::CombatHostileSpellCastingChecked {
+                action,
+                roll,
+                casting_save,
+                delayed,
+            } => {
+                if !*delayed
+                    && !matches!(events.get(event_index + 1),
+                    Some(GameEvent::CombatHostileSpellCast(cast)) if cast.action == *action)
+                    && !matches!(events.get(event_index + 1),
+                        Some(GameEvent::CombatHostileSpellReactionOffered { pending }) if pending.action == *action)
+                {
+                    continue;
+                }
+                let _ = apply_hostile_spell_casting_check(
+                    state,
+                    action,
+                    roll,
+                    casting_save.as_ref(),
+                    *delayed,
+                    ruleset_catalog,
+                );
+            }
             GameEvent::CombatSpellCastingChecked { .. } => {
                 let _ = apply_delayed_spell_check(state, event, ruleset_catalog, magic_rules);
             }
@@ -24010,6 +24172,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.player_reaction_used = true;
                     if *success {
                         combat.pending_enemy_spell = None;
+                        combat.pending_hostile_delayed_spell = None;
                     }
                 }
             }
@@ -50299,6 +50462,327 @@ mod tests {
             vec![crate::ConditionTag::DelayActionSpell { minimum_roll: 11 }];
         engine.state.combat.as_mut().unwrap().conditions[0].rounds_remaining = 5;
         engine
+    }
+
+    fn hostile_delayed_spell_fixture(seed: u64) -> GameEngine {
+        let mut engine = delayed_spell_fixture(seed);
+        let spell = engine.ruleset_catalog.spells[0].id.clone();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions[0].target = CombatTarget::Enemy;
+        combat.setup.escape_dc = 30;
+        combat.setup.enemy_spell_action = Some(Box::new(crate::DuelHostileSpellAction {
+            spell,
+            cast_level: 1,
+            caster_level: 1,
+            save_dc: 14,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        }));
+        engine
+    }
+
+    fn hostile_delayed_spell_seed(delayed: bool) -> u64 {
+        (1..1000)
+            .find(|seed| {
+                let mut rng = ChaCha8Rng::seed_from_u64(*seed);
+                roll_attack_with_mode(&mut rng, "Escape check", 0, RollMode::Normal).unwrap();
+                let roll =
+                    roll_attack_with_mode(&mut rng, "Spell casting delay", 0, RollMode::Normal)
+                        .unwrap();
+                (roll.total >= 11) == delayed
+            })
+            .unwrap()
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks both casting outcomes, save recovery, and forged replay"
+    )]
+    #[test]
+    fn hostile_action_spell_delay_completes_once_and_replays() {
+        for delayed in [false, true] {
+            let mut engine = hostile_delayed_spell_fixture(hostile_delayed_spell_seed(delayed));
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatHostileSpellCastingChecked { delayed: value, .. } if *value == delayed
+            )), "{events:?}");
+            let mut replayed = before.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.player_character, engine.state().player_character);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            if delayed {
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .pending_hostile_delayed_spell
+                        .is_some()
+                );
+                let saved = ron::ser::to_string(engine.state()).unwrap();
+                let restored: GameState = ron::from_str(&saved).unwrap();
+                assert_eq!(restored, *engine.state());
+                let before_completion = engine.state().clone();
+                let completed = engine.dispatch(GameCommand::CombatAction {
+                    action: CombatAction::AttemptEscape,
+                });
+                assert!(
+                    completed
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_))),
+                    "{completed:?}"
+                );
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .pending_hostile_delayed_spell
+                        .is_none()
+                );
+                let mut replayed = before_completion;
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &completed,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replayed.combat, engine.state().combat);
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            } else {
+                assert!(
+                    events
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_)))
+                );
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .pending_hostile_delayed_spell
+                        .is_none()
+                );
+            }
+            let mut forged = events.clone();
+            if let Some(GameEvent::CombatHostileSpellCastingChecked { roll, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::CombatHostileSpellCastingChecked { .. }))
+            {
+                roll.total = if delayed { 1 } else { 20 };
+            }
+            let mut unchanged = before.clone();
+            apply_events_with_magic_rules(
+                &mut unchanged,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(unchanged.combat, before.combat);
+            assert_eq!(unchanged.player_character, before.player_character);
+            assert_eq!(unchanged.rng_counter, before.rng_counter);
+        }
+    }
+
+    #[test]
+    fn hostile_delayed_spell_expires_when_the_enemy_cannot_act() {
+        let mut engine = hostile_delayed_spell_fixture(hostile_delayed_spell_seed(true));
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_hostile_delayed_spell
+                .is_some()
+        );
+        engine
+            .ruleset_catalog
+            .conditions
+            .last_mut()
+            .unwrap()
+            .prevents_hostile_actions = true;
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_)))
+        );
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_hostile_delayed_spell
+                .is_none()
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+    }
+
+    #[test]
+    fn hostile_delay_preserves_a_successful_verbal_save_until_completion() {
+        let mut selected = None;
+        for seed in 1..200 {
+            let mut engine = cantis_test_engine(seed, true).unwrap();
+            engine.ruleset_catalog.conditions[0]
+                .tags
+                .push(crate::ConditionTag::DelayActionSpell { minimum_roll: 11 });
+            let events = cantis_enemy_turn(&mut engine);
+            if events.iter().any(|event| matches!(event,
+                GameEvent::CombatHostileSpellCastingChecked { delayed: true, casting_save: Some(save), .. } if save.success
+            )) {
+                selected = Some(engine);
+                break;
+            }
+        }
+        let mut engine = selected.expect("a seed should pass the verbal save and delay the spell");
+        let before = engine.state().clone();
+        let events = cantis_enemy_turn(&mut engine);
+        assert!(
+            events.iter().any(
+                |event| matches!(event, GameEvent::CombatHostileSpellCast(cast)
+            if cast.casting_save.is_none() && !cast.applications.is_empty())
+            ),
+            "{events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellCastingChecked { .. }))
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn delayed_hostile_spell_can_be_deflected_on_its_completion_turn() {
+        let delay_fixture = hostile_delayed_spell_fixture(1);
+        let definition = delay_fixture
+            .ruleset_catalog
+            .conditions
+            .last()
+            .unwrap()
+            .clone();
+        let condition = delay_fixture.state.combat.as_ref().unwrap().conditions[0].clone();
+        let mut selected = None;
+        for seed in 1..100 {
+            let mut engine = spell_deflection_engine(
+                seed,
+                vec![hostile_damage_effect()],
+                vec![CombatTarget::Player],
+                Vec::new(),
+                10,
+            )
+            .unwrap();
+            engine.ruleset_catalog.conditions.push(definition.clone());
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .conditions
+                .push(condition.clone());
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+            if events.iter().any(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatHostileSpellCastingChecked { delayed: true, .. }
+                )
+            }) {
+                selected = Some(engine);
+                break;
+            }
+        }
+        let mut engine = selected.expect("a seed should delay the hostile spell");
+        let offered = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            offered
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellReactionOffered { .. })),
+            "{offered:?}"
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::DeflectHostileSpell {
+            redirect_target: None,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellDeflected(_))),
+            "{events:?}"
+        );
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_hostile_delayed_spell
+                .is_none()
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
     }
 
     fn delayed_spell_seed(delayed: bool) -> u64 {
