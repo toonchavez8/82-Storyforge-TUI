@@ -291,3 +291,10 @@ Phase 5.3 now offers three distinct skill or tool proficiencies through the
 Skilled feat. Creation checks direct and feature-granted proficiencies, and
 the character sheet lists tools. Academy and standalone W&W save compatibility
 remain covered. Continue with the other source-backed feats and Phase 6 rules.
+
+## Tough — 2026-12-20
+
+Phase 5.3 now applies Tough's hit point increase at creation and as levels
+increase. Existing Academy characters who chose the placeholder receive the
+feature on upgrade while retaining their damage. Continue with the remaining
+source-backed feats and Phase 6 rules.

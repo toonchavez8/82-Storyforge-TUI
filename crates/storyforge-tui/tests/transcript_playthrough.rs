@@ -86,6 +86,37 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_tough_increases_hit_points_and_survives_terminal_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let mut maxima = Vec::new();
+    for (name, feat) in [("tough", 4), ("baseline", 3)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let prefix = "1\n".repeat(9);
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:keys c\n:quit\n"
+        );
+        let sheet = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let maximum = |output: &str| {
+            output
+                .lines()
+                .find_map(|line| {
+                    let (_, max) = line.strip_prefix("Health: ")?.split_once('/')?;
+                    max.trim().parse::<i32>().ok()
+                })
+                .unwrap_or_else(|| panic!("Health missing: {output}"))
+        };
+        let hp = maximum(&sheet);
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+        assert_eq!(maximum(&resumed), hp);
+        maxima.push(hp);
+    }
+    assert_eq!(maxima[0], maxima[1] + 2);
+}
+
+#[test]
 fn academy_skilled_choices_and_tool_proficiency_survive_terminal_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

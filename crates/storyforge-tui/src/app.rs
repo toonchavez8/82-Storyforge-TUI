@@ -761,6 +761,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
                 | "1.4-storyforge.180"
+                | "1.4-storyforge.181"
         )
     {
         return Ok(());
@@ -816,6 +817,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
                 | "1.4-storyforge.180"
+                | "1.4-storyforge.181"
         )
     {
         return Ok(());
@@ -880,6 +882,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
                 | "1.4-storyforge.180"
+                | "1.4-storyforge.181"
         )
     {
         return Ok(());
@@ -910,7 +913,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=180).contains(&number))
+                    .is_ok_and(|number| (27..=181).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1121,6 +1124,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.167", "1.4-storyforge.168")
                     | ("1.4-storyforge.168", "1.4-storyforge.169")
                     | ("1.4-storyforge.169", "1.4-storyforge.170")
+                    | ("1.4-storyforge.170", "1.4-storyforge.171")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1183,6 +1187,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.168"
                         | "1.4-storyforge.169"
                 | "1.4-storyforge.170"
+                    | "1.4-storyforge.171"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1610,7 +1615,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=180).contains(&number))
+                    .is_ok_and(|number| (154..=181).contains(&number))
         })
 }
 
@@ -1671,8 +1676,16 @@ fn migrate_published_save_if_needed(
         {
             migrate_potioneer_creation_step(&mut envelope.payload, catalog);
         }
+        let release_number = |version: &str| {
+            version
+                .strip_prefix("1.4-storyforge.")
+                .and_then(|number| number.parse::<u16>().ok())
+        };
+        let skilled_step_added = release_number(previous_ruleset_version)
+            .is_some_and(|number| number < 180)
+            && release_number(ruleset_version).is_some_and(|number| number >= 180);
         if academy_upgrade
-            && ruleset_version == "1.4-storyforge.180"
+            && skilled_step_added
             && let Some(catalog) = ruleset_catalog
         {
             migrate_skilled_creation_step(&mut envelope.payload, catalog);
@@ -1683,6 +1696,7 @@ fn migrate_published_save_if_needed(
             backfill_class_feature_grants(&mut envelope.payload.game, catalog);
             backfill_feature_recipe_grants(&mut envelope.payload.game, catalog);
             backfill_potioneer_background_grants(&mut envelope.payload.game, catalog);
+            backfill_tough_feat(&mut envelope.payload.game, catalog);
         }
     }
     if srd_upgrade && let Some(catalog) = ruleset_catalog {
@@ -1729,6 +1743,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.178"
             | "1.4-storyforge.179"
             | "1.4-storyforge.180"
+            | "1.4-storyforge.181"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1776,6 +1791,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.178"
                     | "1.4-storyforge.179"
                     | "1.4-storyforge.180"
+                    | "1.4-storyforge.181"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1805,6 +1821,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.178"
                     | "1.4-storyforge.179"
                     | "1.4-storyforge.180"
+                    | "1.4-storyforge.181"
             )))
 }
 
@@ -1963,6 +1980,68 @@ fn backfill_feature_recipe_grants(game: &mut GameState, catalog: &RulesetCatalog
     changed
 }
 
+fn backfill_tough_feat(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
+    let Some(character) = game.character.as_ref() else {
+        return false;
+    };
+    let Some(option) = catalog
+        .options
+        .iter()
+        .find(|option| option.id.as_str() == "ww.feat.tough")
+    else {
+        return false;
+    };
+    if !character
+        .selections
+        .values()
+        .flatten()
+        .any(|id| id == &option.id)
+        || option
+            .features
+            .iter()
+            .all(|id| character.features.contains(id))
+    {
+        return false;
+    }
+    let hp_id = ContentId::new("core.resource.hit_points").expect("valid hit point ID");
+    let Ok(before) = storyforge_core::derive_character(character, catalog) else {
+        return false;
+    };
+    let Some(previous) = before.resources.get(&hp_id).copied() else {
+        return false;
+    };
+    let mut updated = character.clone();
+    if apply_option(&mut updated, option, catalog).is_err() {
+        return false;
+    }
+    let Ok(after) = storyforge_core::derive_character(&updated, catalog) else {
+        return false;
+    };
+    let Some(maximum) = after.resources.get(&hp_id).map(|resource| resource.maximum) else {
+        return false;
+    };
+    let current = game
+        .player_character
+        .as_ref()
+        .map_or(previous.current, |player| player.hp);
+    // Preserve existing damage, including a defeated character's zero HP.
+    let current = if current <= 0 {
+        0
+    } else {
+        current
+            .saturating_add(maximum.saturating_sub(previous.maximum))
+            .min(maximum)
+    };
+    updated
+        .resources
+        .insert(hp_id, CharacterResource { current, maximum });
+    game.character = Some(updated);
+    if let Some(player) = game.player_character.as_mut() {
+        player.hp = current;
+    }
+    true
+}
+
 fn backfill_potioneer_background_grants(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
     let Some(character) = game.character.as_mut() else {
         return false;
@@ -2029,6 +2108,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.181" {
+        if previous_version == "1.4-storyforge.180" {
+            return envelope.ruleset_fingerprint
+                == "0e636baf0272577d3050c1d2c275de827d4fa765cc586a5c0a6947f71cb289cb"
+                && envelope.content_fingerprint
+                    == "ca808c331b17aed393616856fe9debd1fea5276c2e16e97879db5e048010697c";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.180");
+    }
     if current_version == "1.4-storyforge.180" {
         if previous_version == "1.4-storyforge.179" {
             return envelope.ruleset_fingerprint
@@ -27308,6 +27396,112 @@ mod tests {
                 .as_str(),
             "ww.step.veela-charm-skill"
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn tough_backfill_preserves_damage_and_defeat_and_is_idempotent() {
+        let (app, save_dir) = level_up_fixture(1);
+        let catalog = &app.campaign.as_ref().unwrap().ruleset.catalog;
+        let hp = ContentId::new("core.resource.hit_points").unwrap();
+        let feat = ContentId::new("ww.feat.tough").unwrap();
+        for current in [0, 4] {
+            let mut game = app.engine.state().clone();
+            let character = game.character.as_mut().unwrap();
+            character.selections.insert(
+                ContentId::new("ww.category.feat").unwrap(),
+                vec![feat.clone()],
+            );
+            let maximum = storyforge_core::derive_character(character, catalog)
+                .unwrap()
+                .resources[&hp]
+                .maximum;
+            character
+                .resources
+                .insert(hp.clone(), CharacterResource { current, maximum });
+            let placeholder = ContentId::new("test.placeholder").unwrap();
+            game.player_character = Some(super::PlayerCharacter {
+                name: "Test".to_owned(),
+                pronouns: "they/them".to_owned(),
+                level: 1,
+                experience: 0,
+                abilities: super::AbilityScores::point_buy_default(),
+                background: placeholder.clone(),
+                casting_style: super::CastingStyle::Willpower,
+                study_interest: placeholder.clone(),
+                affiliation: placeholder.clone(),
+                equipment_package: placeholder.clone(),
+                wand: placeholder.clone(),
+                companion: placeholder,
+                traits: vec![feat.clone()],
+                skill_proficiencies: Vec::new(),
+                hp: current,
+                spellcasting: storyforge_core::SpellcastingState {
+                    casting_ability: storyforge_core::Ability::Charisma,
+                    known_cantrips: Vec::new(),
+                    known_spells: Vec::new(),
+                    prepared_spells: Vec::new(),
+                    slots: [storyforge_core::SpellSlotState {
+                        remaining: 0,
+                        maximum: 0,
+                    }; 9],
+                },
+            });
+            assert!(super::backfill_tough_feat(&mut game, catalog));
+            let expected = if current == 0 { 0 } else { current + 2 };
+            assert_eq!(game.player_character.as_ref().unwrap().hp, expected);
+            assert_eq!(
+                game.character.as_ref().unwrap().resources[&hp],
+                CharacterResource {
+                    current: expected,
+                    maximum: maximum + 2
+                }
+            );
+            let before = game.clone();
+            assert!(!super::backfill_tough_feat(&mut game, catalog));
+            assert_eq!(game, before);
+        }
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_180_tough_release_preserves_saves() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.170",
+            "1.4-storyforge.171"
+        ));
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "ca808c331b17aed393616856fe9debd1fea5276c2e16e97879db5e048010697c",
+        );
+        previous.ruleset_version = "1.4-storyforge.180".to_owned();
+        previous.ruleset_fingerprint =
+            "0e636baf0272577d3050c1d2c275de827d4fa765cc586a5c0a6947f71cb289cb".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.180",
+            "1.4-storyforge.181"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.180",
+            "1.4-storyforge.181"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

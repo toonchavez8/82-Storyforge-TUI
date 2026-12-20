@@ -4850,6 +4850,58 @@ mod tests {
     }
 
     #[test]
+    fn tough_increases_maximum_hit_points_at_every_level_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let option = catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.tough")
+                .unwrap();
+            let class = catalog
+                .classes
+                .iter()
+                .find(|class| class.id.as_str() == "ww.casting.willpower")
+                .unwrap();
+            let hp = ContentId::new("core.derived.max_hit_points").unwrap();
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            for ability in &catalog.abilities {
+                character.abilities.insert(ability.id.clone(), 10);
+            }
+            character
+                .add_class_level(class, &ruleset.manifest.capabilities)
+                .unwrap();
+            let base = derive_character(&character, catalog).unwrap().values[&hp];
+            apply_option(&mut character, option, catalog).unwrap();
+            assert_eq!(
+                derive_character(&character, catalog).unwrap().values[&hp],
+                base + 2
+            );
+            character
+                .add_class_level(class, &ruleset.manifest.capabilities)
+                .unwrap();
+            let boosted = derive_character(&character, catalog).unwrap().values[&hp];
+            let mut untrained = character.clone();
+            untrained.modifiers.remove(&hp);
+            assert_eq!(
+                boosted,
+                derive_character(&untrained, catalog).unwrap().values[&hp] + 4
+            );
+            let saved = ron::to_string(&character).unwrap();
+            let resumed: CharacterAggregate = ron::from_str(&saved).unwrap();
+            assert_eq!(
+                derive_character(&resumed, catalog).unwrap().values[&hp],
+                boosted
+            );
+        }
+    }
+
+    #[test]
     fn skilled_choices_cover_both_packs_and_reject_existing_proficiencies() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),

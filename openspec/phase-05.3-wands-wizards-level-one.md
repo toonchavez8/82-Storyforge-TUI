@@ -490,3 +490,14 @@ check the skills and tool proficiencies. Quit and relaunch to verify the save.
 
 The choices use the skills and tools defined by the pack. The script preserves
 existing destinations. The transcript interface is available with `--transcript`.
+
+## Tough playtest — 2026-12-20
+
+Tough increases maximum hit points by 2 per character level. For a fresh
+test, copy `campaigns/academy-demo` into a new directory such as
+`target/tough-playtest`. Start it with
+`cargo run -p storyforge-tui -- play --pack target/tough-playtest`.
+
+Choose Tough as the House Feat. After review, open the character sheet with
+`c` and check maximum health. Compare an otherwise identical character with
+another feat. Quit and relaunch the same copy to verify the saved maximum.

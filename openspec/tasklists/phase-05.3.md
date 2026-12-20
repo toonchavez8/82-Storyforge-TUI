@@ -433,3 +433,13 @@ implementation before their casts can be resolved through the spellbook.
 
 The available tool choices come from the pack's defined tools. The other
 standard feats still require their source-backed effects.
+
+## Tough — 2026-12-20
+
+- [x] Replace the Academy's descriptive Tough choice with a typed feature in
+  both W&W catalogs. Maximum hit points increase by 2 per character level.
+- [x] Verify level scaling, character serialization, terminal creation, and
+  resume. Upgrade existing Academy characters who selected the placeholder,
+  preserving damage and defeat without applying the feature twice.
+- [x] Upgrade exact Academy `.180` saves to `.181` and standalone W&W
+  `.170` to `.171`. Save schema 11 remains current.
