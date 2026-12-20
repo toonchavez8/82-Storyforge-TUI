@@ -582,3 +582,8 @@ restrains both participants. Resume and choose Release grapple to end the
 hold and its restraint. An opponent who wins an escape contest also ends
 the hold. The terminal test above covers Pin and release. Takedown and Disarm
 remain open.
+
+While holding the opponent, choose Martial Artist: Takedown. A successful
+grapple contest makes one unarmed strike and knocks the opponent prone,
+including when the strike misses. Resume to inspect the prone condition.
+The terminal test above covers Takedown. Disarm remains open.

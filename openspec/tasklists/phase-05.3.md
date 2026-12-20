@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.157, embedded W&W 1.4-storyforge.169,
-standalone W&W 1.4-storyforge.160, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.158, embedded W&W 1.4-storyforge.170,
+standalone W&W 1.4-storyforge.161, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -20,6 +20,9 @@ the unchecked feat, class/school, and spell-data work below remains open.
 - [x] Add Pin as an action while holding a target. A successful grapple contest
   restrains both participants until the grapple ends. Verify release, escape,
   failed contests, replay, save compatibility, and the terminal route.
+- [x] Add Takedown as an action while holding a target. A successful contest
+  makes one unarmed strike and knocks the target prone, even if the strike
+  misses. Verify failed contests, replay, and the terminal route.
 
 ## Remarkable Aim
 

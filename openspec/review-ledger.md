@@ -1,5 +1,20 @@
 # Review ledger
 
+## Martial Artist Takedown
+
+Takedown uses a grapple contest while the character holds the opponent.
+Success makes one unarmed strike and applies Prone even if the strike misses.
+Failed contests make no strike. Replay checks the contest, damage, and
+condition. The isolated terminal route resumes into Takedown and Pin.
+
+Exact Academy `.169` saves upgrade to `.170` with schema 11 unchanged.
+Disarm remains open.
+
+All 1,211 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `1d175d5406ff50ff2e039c8075884bfff1115e801a5d7c4a2eaebb50e833571e`
+and `5ac571a9baee6d7830bb0be959740446c30b5ef73cd82be7a4dc576df4425033`.
+
 ## Martial Artist Pin
 
 Pin spends an action on a second grapple contest. Success applies the

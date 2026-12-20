@@ -648,6 +648,12 @@ impl GameEngine {
         martial_pin_available(&self.state, &self.ruleset_catalog)
     }
 
+    /// Whether the player can attempt the ruleset's Takedown maneuver.
+    #[must_use]
+    pub fn duel_martial_takedown_available(&self) -> bool {
+        martial_takedown_available(&self.state, &self.ruleset_catalog)
+    }
+
     /// Whether the player is holding a creature they can release.
     #[must_use]
     pub fn duel_release_grapple_available(&self) -> bool {
@@ -5770,6 +5776,83 @@ fn martial_pin_available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
         && active_character_features(state, ruleset)
             .flat_map(|feature| &feature.effects)
             .any(|effect| matches!(effect, crate::AtomicEffect::GrantGrapplePin))
+}
+
+fn martial_takedown_available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    state.combat.as_ref().is_some_and(|combat| {
+        combat.outcome.is_none()
+            && combat.enemy_hp > 0
+            && combat.pending_enemy_attack.is_none()
+            && combat.pending_enemy_spell.is_none()
+            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            && within_melee_duel_range(combat)
+            && owned_grapple(combat, ruleset).is_some()
+            && opponent_strength_or_dexterity_check(&combat.setup, ruleset).is_some()
+            && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+    }) && state
+        .player_character
+        .as_ref()
+        .is_some_and(|player| player.hp > 0)
+        && prone_condition_definition(ruleset).is_some()
+        && active_character_features(state, ruleset)
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| matches!(effect, crate::AtomicEffect::GrantGrappleTakedown))
+}
+
+fn prone_condition_definition(ruleset: &RulesetCatalog) -> Option<&crate::ConditionDefinition> {
+    ruleset.conditions.iter().find(|definition| {
+        definition.tags.contains(&crate::ConditionTag::Prone)
+            && definition.action_escape_ability.is_none()
+    })
+}
+
+fn prone_condition_snapshot(
+    previous: &[CombatCondition],
+    definition: &crate::ConditionDefinition,
+) -> Vec<CombatCondition> {
+    let mut current = previous.to_vec();
+    current.push(CombatCondition {
+        target: CombatTarget::Enemy,
+        condition: definition.id.clone(),
+        source_spell: None,
+        source_spell_level: None,
+        concentration_slot_level: None,
+        rounds_remaining: u16::MAX,
+        ends_on_save: None,
+        save_timing: crate::ConditionSaveTiming::default(),
+        save_dc: None,
+        pending_damage: None,
+        sustained_cast: None,
+    });
+    current
+}
+
+fn grapple_contest_rolls(
+    state: &GameState,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<(DiceRoll, DiceRoll, ContentId), String> {
+    let (ability, modifier) = opponent_strength_or_dexterity_check(&combat.setup, ruleset)
+        .ok_or_else(|| "the opponent has no authored grapple defense check".to_owned())?;
+    let player = roll_player_strength_check(
+        state,
+        ruleset,
+        rng,
+        "Grapple: Strength (Athletics) check",
+        crate::AbilityCheckTag::Grapple,
+    )?;
+    let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Enemy);
+    let modifier = apply_exhaustion_d20_penalty(i16::from(modifier), exhaustion)?;
+    let mode = apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true);
+    let opponent = roll_attack_with_mode(
+        rng,
+        &format!("{} grapple defense", combat.setup.enemy_name),
+        modifier,
+        mode,
+    )
+    .ok_or_else(|| "the opponent's grapple defense could not be rolled".to_owned())?;
+    Ok((player, opponent, ability.clone()))
 }
 
 fn grapple_pin_snapshot(
@@ -16151,6 +16234,13 @@ fn resolve_combat_action(
             "Pin requires a held opponent and the matching feature".to_owned(),
         );
     }
+    if action == CombatAction::MartialTakedown
+        && !martial_takedown_available(state, ruleset_catalog)
+    {
+        return rejected_command(
+            "Takedown requires a held opponent and the matching feature".to_owned(),
+        );
+    }
     if let CombatAction::Disarm { object_index } = action
         && !disarm_action_available(state, ruleset_catalog, object_index)
     {
@@ -16456,6 +16546,7 @@ fn resolve_combat_action(
             | CombatAction::Grapple
             | CombatAction::MartialGrapple
             | CombatAction::MartialPin
+            | CombatAction::MartialTakedown
             | CombatAction::Disarm { .. }
             | CombatAction::UseCharmAction
     ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
@@ -16592,44 +16683,11 @@ fn resolve_combat_action(
 
     match action {
         CombatAction::Grapple | CombatAction::MartialGrapple | CombatAction::MartialPin => {
-            let Some((opponent_ability, opponent_modifier)) =
-                opponent_strength_or_dexterity_check(&combat.setup, ruleset_catalog)
-            else {
-                return rejected_command(
-                    "the opponent has no authored grapple defense check".to_owned(),
-                );
-            };
-            let player_check = match roll_player_strength_check(
-                state,
-                ruleset_catalog,
-                rng,
-                "Grapple: Strength (Athletics) check",
-                crate::AbilityCheckTag::Grapple,
-            ) {
-                Ok(check) => check,
-                Err(reason) => return rejected_command(reason),
-            };
-            let opponent_exhaustion =
-                exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Enemy);
-            let opponent_modifier = match apply_exhaustion_d20_penalty(
-                i16::from(opponent_modifier),
-                opponent_exhaustion,
-            ) {
-                Ok(modifier) => modifier,
-                Err(reason) => return rejected_command(reason),
-            };
-            let opponent_mode =
-                apply_exhaustion_roll_mode(crate::RollMode::Normal, opponent_exhaustion, true);
-            let Some(opponent_check) = roll_attack_with_mode(
-                rng,
-                &format!("{} grapple defense", combat.setup.enemy_name),
-                opponent_modifier,
-                opponent_mode,
-            ) else {
-                return rejected_command(
-                    "the opponent's grapple defense could not be rolled".to_owned(),
-                );
-            };
+            let (player_check, opponent_check, opponent_ability) =
+                match grapple_contest_rolls(state, combat, ruleset_catalog, rng) {
+                    Ok(rolls) => rolls,
+                    Err(reason) => return rejected_command(reason),
+                };
             let success = player_check.total > opponent_check.total;
             let previous_conditions = combat.conditions.clone();
             let current_conditions = if success && action == CombatAction::MartialPin {
@@ -16654,7 +16712,7 @@ fn resolve_combat_action(
             events.push(GameEvent::CombatGrappleResolved {
                 player_total: player_check.total,
                 opponent_total: opponent_check.total,
-                opponent_ability: opponent_ability.clone(),
+                opponent_ability,
                 success,
                 previous_conditions,
                 current_conditions: current_conditions.clone(),
@@ -16837,6 +16895,7 @@ fn resolve_combat_action(
                 | CombatAction::Grapple
                 | CombatAction::MartialGrapple
                 | CombatAction::MartialPin
+                | CombatAction::MartialTakedown
                 | CombatAction::ReleaseGrapple
                 | CombatAction::Disarm { .. }
                 | CombatAction::UseCharmAction
@@ -16908,9 +16967,42 @@ fn resolve_combat_action(
                 }
             }
         }
-        CombatAction::UnarmedStrike => {
+        CombatAction::UnarmedStrike | CombatAction::MartialTakedown => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
+            }
+            if action == CombatAction::MartialTakedown {
+                let (player_check, opponent_check, opponent_ability) =
+                    match grapple_contest_rolls(state, combat, ruleset_catalog, rng) {
+                        Ok(rolls) => rolls,
+                        Err(reason) => return rejected_command(reason),
+                    };
+                let success = player_check.total > opponent_check.total;
+                events.push(GameEvent::DiceRolled {
+                    roll: Box::new(player_check.clone()),
+                });
+                events.push(GameEvent::DiceRolled {
+                    roll: Box::new(opponent_check.clone()),
+                });
+                events.push(GameEvent::CombatGrappleResolved {
+                    player_total: player_check.total,
+                    opponent_total: opponent_check.total,
+                    opponent_ability,
+                    success,
+                    previous_conditions: combat.conditions.clone(),
+                    current_conditions: combat.conditions.clone(),
+                });
+                if !success {
+                    return append_enemy_turn(
+                        events,
+                        state,
+                        combat,
+                        player_hp,
+                        i16::from(player_ac),
+                        ruleset_catalog,
+                        rng,
+                    );
+                }
             }
             let strength_modifier =
                 match configured_ability_modifier(derived.as_ref(), Ability::Strength) {
@@ -16947,7 +17039,12 @@ fn resolve_combat_action(
                 false,
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
-            for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
+            let attacks = if action == CombatAction::MartialTakedown {
+                1
+            } else {
+                attack_action_attack_count(state, ruleset_catalog)
+            };
+            for _ in 0..attacks {
                 let Some(attack) = roll_attack_with_mode(
                     rng,
                     "Unarmed strike attack",
@@ -17023,6 +17120,31 @@ fn resolve_combat_action(
                         return events;
                     }
                 }
+            }
+            if action == CombatAction::MartialTakedown {
+                let mut response_combat = combat.clone();
+                response_combat.enemy_hp = remaining_enemy_hp;
+                if !is_prone(&combat.conditions, ruleset_catalog, CombatTarget::Enemy) {
+                    let Some(definition) = prone_condition_definition(ruleset_catalog) else {
+                        return rejected_command("the ruleset has no Prone condition".to_owned());
+                    };
+                    events.push(GameEvent::CombatTakedownKnockedProne {
+                        condition: definition.id.clone(),
+                    });
+                    response_combat.conditions =
+                        prone_condition_snapshot(&response_combat.conditions, definition);
+                }
+                let mut response_state = state.clone();
+                response_state.combat = Some(response_combat.clone());
+                return append_enemy_turn(
+                    events,
+                    &response_state,
+                    &response_combat,
+                    player_hp,
+                    i16::from(player_ac),
+                    ruleset_catalog,
+                    rng,
+                );
             }
             if martial_grapple_available(state, ruleset_catalog)
                 && events.iter().any(|event| {
@@ -17565,9 +17687,22 @@ fn unarmed_strike_damage_is_valid(
     if !matches!(
         events.first(),
         Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::UnarmedStrike
+            action: CombatAction::UnarmedStrike | CombatAction::MartialTakedown
         })
     ) {
+        return false;
+    }
+    if matches!(
+        events.first(),
+        Some(GameEvent::CombatActionDeclared {
+            action: CombatAction::MartialTakedown
+        })
+    ) && !events[..damage_event_index].iter().any(|event| {
+        matches!(
+            event,
+            GameEvent::CombatGrappleResolved { success: true, .. }
+        )
+    }) {
         return false;
     }
     let Some(combat) = state.combat.as_ref().filter(|combat| {
@@ -21782,6 +21917,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::Grapple
                     | CombatAction::MartialGrapple
                     | CombatAction::MartialPin
+                    | CombatAction::MartialTakedown
                     | CombatAction::ReleaseGrapple
                     | CombatAction::Disarm { .. }
                     | CombatAction::MaintainDedication
@@ -22946,7 +23082,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let unarmed_strike = matches!(
                     events.first(),
                     Some(GameEvent::CombatActionDeclared {
-                        action: CombatAction::UnarmedStrike
+                        action: CombatAction::UnarmedStrike | CombatAction::MartialTakedown
                     })
                 );
                 let weapon_strike = matches!(
@@ -23402,6 +23538,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         Some(CombatAction::MartialPin) => {
                             martial_pin_available(state, ruleset_catalog)
                         }
+                        Some(CombatAction::MartialTakedown) => {
+                            martial_takedown_available(state, ruleset_catalog)
+                        }
                         _ => false,
                     };
                     let expected_defense =
@@ -23414,7 +23553,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     {
                         return None;
                     }
-                    if *success && action == Some(CombatAction::MartialPin) {
+                    if action == Some(CombatAction::MartialTakedown) {
+                        Some(previous_conditions.clone())
+                    } else if *success && action == Some(CombatAction::MartialPin) {
                         Some(grapple_pin_snapshot(
                             previous_conditions,
                             grapple_pin_definition(ruleset_catalog)?,
@@ -24526,6 +24667,40 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.conditions.retain(|active| {
                         active.target != CombatTarget::Enemy || active.condition != *condition
                     });
+                }
+            }
+            GameEvent::CombatTakedownKnockedProne { condition } => {
+                let declared = matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::MartialTakedown
+                    })
+                );
+                let successful_contest = events[..event_index].iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatGrappleResolved { success: true, .. }
+                    )
+                });
+                let strike = events[..event_index].iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatAttackResolved {
+                            attacker: CombatActor::Player,
+                            ..
+                        }
+                    )
+                });
+                if declared
+                    && successful_contest
+                    && strike
+                    && martial_takedown_available(state, ruleset_catalog)
+                    && let Some(definition) = prone_condition_definition(ruleset_catalog)
+                    && definition.id == *condition
+                    && let Some(combat) = state.combat.as_mut()
+                    && !is_prone(&combat.conditions, ruleset_catalog, CombatTarget::Enemy)
+                {
+                    combat.conditions = prone_condition_snapshot(&combat.conditions, definition);
                 }
             }
             GameEvent::CombatCounterPrepared { counter } => {
@@ -46491,6 +46666,124 @@ mod tests {
         engine.ruleset_catalog.conditions.push(pin);
         engine.state.combat.as_mut().unwrap().conditions = conditions;
         engine
+    }
+
+    #[test]
+    fn martial_takedown_strikes_and_knocks_prone_even_if_the_strike_misses() {
+        for enemy_ac in [5, 255] {
+            let mut engine = martial_pin_engine();
+            assert!(!engine.duel_martial_takedown_available());
+            let feature = engine.ruleset_catalog.features.last_mut().unwrap();
+            feature
+                .effects
+                .push(crate::AtomicEffect::GrantGrappleTakedown);
+            let prone = add_prone_condition(&mut engine, CombatTarget::Enemy);
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.conditions.retain(|active| active.condition != prone);
+            combat.setup.enemy_ac = enemy_ac;
+            assert!(engine.duel_martial_takedown_available());
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::MartialTakedown,
+            });
+            assert!(
+                events.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatGrappleResolved { success: true, .. }
+                )),
+                "{events:?}"
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|event| matches!(
+                        event,
+                        GameEvent::CombatAttackResolved {
+                            attacker: CombatActor::Player,
+                            ..
+                        }
+                    ))
+                    .count(),
+                1
+            );
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatAttackResolved { attacker: CombatActor::Player, hit, .. }
+                    if *hit == (enemy_ac == 5))));
+            assert!(events.contains(&GameEvent::CombatTakedownKnockedProne {
+                condition: prone.clone()
+            }));
+            assert!(engine.duel_combatant_is_prone(CombatTarget::Enemy));
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            for event in &mut forged {
+                if let GameEvent::CombatTakedownKnockedProne { condition } = event {
+                    *condition = ContentId::new("test.condition.forged").unwrap();
+                }
+            }
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+        }
+    }
+
+    #[test]
+    fn failed_martial_takedown_does_not_strike_or_knock_prone() {
+        let mut engine = martial_pin_engine();
+        engine
+            .ruleset_catalog
+            .features
+            .last_mut()
+            .unwrap()
+            .effects
+            .push(crate::AtomicEffect::GrantGrappleTakedown);
+        let prone = add_prone_condition(&mut engine, CombatTarget::Enemy);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions.retain(|active| active.condition != prone);
+        for modifier in combat.setup.enemy_ability_check_modifiers.values_mut() {
+            *modifier = 100;
+        }
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MartialTakedown,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatGrappleResolved { success: false, .. }
+        )));
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Player,
+                ..
+            } | GameEvent::CombatTakedownKnockedProne { .. }
+        )));
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
     }
 
     #[test]

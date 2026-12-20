@@ -1012,6 +1012,7 @@ fn apply_effects(
             | AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::GrantGrapplePin
+            | AtomicEffect::GrantGrappleTakedown
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::RitualCasting

@@ -450,6 +450,11 @@ pub enum GameEvent {
         /// Grappled condition removed from the opponent.
         condition: ContentId,
     },
+    /// A successful Takedown contest knocked the held opponent prone.
+    CombatTakedownKnockedProne {
+        /// Ruleset condition applied to the opponent.
+        condition: ContentId,
+    },
     /// The condition's d20 determined whether an action spell was delayed.
     CombatSpellCastingChecked {
         /// Spell being cast.

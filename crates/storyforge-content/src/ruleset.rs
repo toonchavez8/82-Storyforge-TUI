@@ -3230,7 +3230,8 @@ fn validate_effects(
             }
             AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
-            | AtomicEffect::GrantGrapplePin => {
+            | AtomicEffect::GrantGrapplePin
+            | AtomicEffect::GrantGrappleTakedown => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -3250,6 +3251,16 @@ fn validate_effects(
                         severity: Severity::Error,
                         code: "ruleset.invalid-grapple-pin-condition",
                         message: "Pin requires exactly one grapple-linked condition".to_owned(),
+                        path: None,
+                    });
+                }
+                if matches!(effect, AtomicEffect::GrantGrappleTakedown)
+                    && !condition_tags.contains(&ConditionTag::Prone)
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.missing-takedown-prone-condition",
+                        message: "Takedown requires a Prone condition".to_owned(),
                         path: None,
                     });
                 }
@@ -11878,8 +11889,19 @@ mod tests {
                     storyforge_core::AtomicEffect::GrantAttackAdvantageAgainstGrappled,
                     storyforge_core::AtomicEffect::GrantBonusGrappleAfterUnarmedHit,
                     storyforge_core::AtomicEffect::GrantGrapplePin,
+                    storyforge_core::AtomicEffect::GrantGrappleTakedown,
                 ]
             );
+            let prone = ruleset
+                .catalog
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.tags.contains(&ConditionTag::Prone))
+                .unwrap();
+            prone.tags.retain(|tag| *tag != ConditionTag::Prone);
+            assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.missing-takedown-prone-condition"
+            }));
             let pin = ruleset
                 .catalog
                 .conditions

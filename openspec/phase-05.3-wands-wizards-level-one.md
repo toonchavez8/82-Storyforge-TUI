@@ -369,3 +369,10 @@ and condition snapshots during replay.
 Exact Academy `.168` saves upgrade to `.169`, and standalone W&W `.159`
 upgrades to `.160`. Save schema 11 remains current. Takedown and Disarm
 remain open.
+
+Takedown spends an action on a grapple contest. Success makes one unarmed
+strike and knocks the held opponent prone, even when the strike misses.
+Core uses the ordinary unarmed damage rules and validates the contest,
+strike, and prone condition during replay. The opponent may still escape
+the grapple. Exact Academy `.169` saves upgrade to `.170`, and standalone
+W&W `.160` upgrades to `.161`. Disarm remains open.

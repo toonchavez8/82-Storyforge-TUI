@@ -78,6 +78,8 @@ pub enum CombatAction {
     MartialGrapple,
     /// Spend an action on a Martial Artist's Pin contest while holding the target.
     MartialPin,
+    /// Contest a held target, then strike and knock it prone on success.
+    MartialTakedown,
     /// Release a grapple without spending an action.
     ReleaseGrapple,
     /// Attempt to disarm one encounter-authored object held by the opponent.

@@ -124,6 +124,7 @@ fn academy_martial_artist_attacks_with_advantage_after_grappling() {
     let route = pack.join("scenes/route-found.ron");
     let source = fs::read_to_string(&route).unwrap();
     let source = source
+        .replacen("enemy_hp: 16", "enemy_hp: 100", 1)
         .replacen("enemy_ac: 12", "enemy_ac: 5", 1)
         .replacen("distance_feet: 30", "distance_feet: 5", 1)
         .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -100", 1)
@@ -165,6 +166,16 @@ fn academy_martial_artist_attacks_with_advantage_after_grappling() {
         ),
         "{attacked}"
     );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let takedown = action_number(&resumed, ". Martial Artist: Takedown (grapple contest)");
+    let knocked = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{takedown}\n:quit\n"),
+    ));
+    assert!(knocked.contains("CombatTakedownKnockedProne"), "{knocked}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.condition.petrificus-prone"), "{saved}");
     let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
     let pin = action_number(&resumed, ". Martial Artist: Pin (grapple contest)");
     let pinned = transcript_stdout(&run_transcript(
