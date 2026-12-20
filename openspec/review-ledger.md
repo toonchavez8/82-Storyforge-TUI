@@ -1054,3 +1054,26 @@ Academy and W&W validation, Academy doctor, and isolated fixture validation
 and doctor pass. The Academy fingerprints are ruleset
 `7a63706d1a9e0fdee3c06ca3d52eb2cc628e3cd3134e98b49822ccd2a27b` and
 campaign `046de789fd076c7230e2327e3c763eb9b19e8ccc04321bb9242b8c4aaea039e8`.
+
+## SRD Hit Dice and Linguist — 2026-12-20
+
+Phase 5.2 and Phase 6 now cover the 2014 and 2024 Wizard Hit Dice pools.
+Both sheets show the pool. Short-rest healing follows each edition's minimum,
+and long rests restore the appropriate number of dice. Exact predecessor
+fingerprints permit Wizard saves to upgrade. The terminal regression creates,
+injures, rests, and resumes both characters. Multiclass pools and sequential
+spending remain open. The social and relationship demos retain their earlier
+2014 ruleset revision.
+
+Phase 5.3 now offers Linguist's Intelligence increase and three language
+choices in both W&W catalogs. The Academy creation flow excludes known
+languages and the sheet displays the selected proficiencies. An unfinished
+creation save keeps its place after the new step is inserted. The W&W list on
+PDF page 55 names the feat. The 2014 Player's Handbook, page 167, supplies
+the legacy mechanics. Written ciphers and deciphering remain open.
+
+The Academy terminal regression creates a Linguist and resumes its sheet.
+Academy `0.1.175` uses ruleset `1.4-storyforge.187`. Doctor fingerprints are
+ruleset `b6534064690cfa54fe6de7ade9c77657d5cf20b02fb67355c075b7ef1ef26abf`
+and campaign `d394335c2d97bcc5bd6bb759579650738fb8a8618363bbff34c4d4790a4d18e0`.
+The previous Academy release requires exact fingerprints for migration.

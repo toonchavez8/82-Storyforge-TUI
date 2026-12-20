@@ -2828,6 +2828,7 @@ fn validate_predicates(
             | RulePredicate::HasFeature(_)
             | RulePredicate::HasSkillProficiency(_)
             | RulePredicate::HasToolProficiency(_)
+            | RulePredicate::HasLanguageProficiency(_)
             | RulePredicate::MinimumAbility { .. }
             | RulePredicate::MinimumLevel(_) => {}
         }
@@ -5392,6 +5393,128 @@ mod tests {
                 && diagnostic.message.contains("predicate tool proficiency")
                 && diagnostic.message.contains("ww.skill.acrobatics")
         }));
+    }
+
+    #[test]
+    fn linguist_catalogs_grant_intelligence_and_language_choices() {
+        let academy =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        for root in [ruleset_path("wands-wizards"), academy] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let feat = catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.linguist")
+                .unwrap();
+            assert_eq!(
+                feat.effects,
+                [AtomicEffect::AdjustAbility {
+                    ability: ContentId::new("core.ability.intelligence").unwrap(),
+                    amount: 1,
+                    maximum: Some(20),
+                }]
+            );
+            let category = catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.linguist")
+                .unwrap();
+            assert_eq!(category.maximum, 3);
+            for option_id in &category.options {
+                let option = catalog.options.iter().find(|o| &o.id == option_id).unwrap();
+                let [
+                    AtomicEffect::GrantProficiency {
+                        domain: ProficiencyDomain::Language,
+                        id: language,
+                    },
+                ] = option.effects.as_slice()
+                else {
+                    panic!("expected one language proficiency");
+                };
+                assert!(option.prerequisites.contains(&RulePredicate::Not(Box::new(
+                    RulePredicate::HasLanguageProficiency(language.clone())
+                ))));
+            }
+        }
+    }
+
+    #[test]
+    fn academy_linguist_requires_three_distinct_languages() {
+        let academy =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let ruleset = load_ruleset(&academy).unwrap();
+        let data = &ruleset.catalog;
+        let catalog = CreationCatalog {
+            steps: &data.creation_steps,
+            categories: &data.creation_categories,
+            options: &data.options,
+            abilities: &data.abilities,
+            features: &data.features,
+            ..CreationCatalog::default()
+        };
+        let step_index = catalog
+            .steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.linguist")
+            .unwrap();
+        let mut draft = CharacterCreationState::new(42);
+        draft.stage = CreationStage::Configured;
+        assert!(!creation_step_is_available(
+            &draft,
+            &catalog.steps[step_index],
+            &data.options,
+            &data.features
+        ));
+        draft.draft.selections.insert(
+            ContentId::new("ww.category.feat").unwrap(),
+            vec![ContentId::new("ww.feat.linguist").unwrap()],
+        );
+        assert!(creation_step_is_available(
+            &draft,
+            &catalog.steps[step_index],
+            &data.options,
+            &data.features
+        ));
+        draft.configured_step = step_index;
+        let category = ContentId::new("ww.category.linguist").unwrap();
+        let choose = |id: &str| CreationCommand::ChooseConfiguredOption {
+            category: category.clone(),
+            option: ContentId::new(id).unwrap(),
+        };
+        let french = ContentId::new("ww.language.french").unwrap();
+        for id in ["ww.linguist.french", "ww.linguist.latin"] {
+            let events = handle_creation_command_with_catalog(&draft, &choose(id), catalog);
+            assert!(matches!(
+                events.as_slice(),
+                [CreationEvent::ConfiguredOptionSelected { .. }]
+            ));
+            apply_creation_events(&mut draft, &events);
+        }
+        assert!(storyforge_core::creation_predicate_matches(
+            &draft,
+            &RulePredicate::HasLanguageProficiency(french),
+            &data.options,
+            &data.features
+        ));
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &choose("ww.linguist.french"), catalog)
+                .as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &CreationCommand::AdvanceStage, catalog)
+                .as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
+        let events =
+            handle_creation_command_with_catalog(&draft, &choose("ww.linguist.german"), catalog);
+        apply_creation_events(&mut draft, &events);
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &CreationCommand::AdvanceStage, catalog)
+                .as_slice(),
+            [CreationEvent::ConfiguredStepChanged { .. }]
+        ));
     }
 
     #[test]
@@ -9260,6 +9383,7 @@ mod tests {
                 RulePredicate::HasFeature(_)
                 | RulePredicate::HasSkillProficiency(_)
                 | RulePredicate::HasToolProficiency(_)
+                | RulePredicate::HasLanguageProficiency(_)
                 | RulePredicate::MinimumAbility { .. }
                 | RulePredicate::MinimumLevel(_) => false,
             })

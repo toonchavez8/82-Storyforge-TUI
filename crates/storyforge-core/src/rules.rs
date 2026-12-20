@@ -365,6 +365,8 @@ pub enum RulePredicate {
     HasSkillProficiency(ContentId),
     /// Character is proficient with a named tool or kit.
     HasToolProficiency(ContentId),
+    /// Character speaks or understands the named language.
+    HasLanguageProficiency(ContentId),
     /// Ability score meets a threshold.
     MinimumAbility {
         /// Ability being tested.

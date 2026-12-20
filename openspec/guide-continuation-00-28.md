@@ -336,3 +336,10 @@ The 2014 and 2024 Wizard profiles now provide Hit Dice on the character sheet
 and in the short-rest flow. The profiles retain their respective healing
 minimums and long-rest recovery rates. The Wizard campaign saves upgrade from
 exact prior fingerprints. Multiclass pools and sequential spending remain open.
+
+## Linguist language choices — 2026-12-20
+
+Phase 5.3 now grants Linguist's Intelligence increase and three language
+choices in both W&W catalogs. The Academy creation flow filters known
+languages and restores unfinished creation saves. The bundled language menu
+is limited to eight options. Written ciphers remain open.

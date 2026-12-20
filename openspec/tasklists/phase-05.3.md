@@ -509,3 +509,16 @@ identifies the corresponding edition.
 - [x] Verify short-rest healing and Magical Adrenaline use the feature floor.
   Upgrade exact Academy `.185` saves to `.186` and standalone W&W `.175` to
   `.176`. Save schema 11 remains current.
+
+## Linguist language choices — 2026-12-20
+
+Both W&W catalogs now offer Linguist with the 2014 feat's Intelligence
+increase and three distinct language choices. The configured choices exclude
+languages already granted by another selection. The bundled menu contains eight
+languages and can be extended by a pack author. Written cipher creation and
+deciphering remain open. The W&W feat list appears on PDF page 55. The feat
+mechanics follow the 2014 Player's Handbook, page 167.
+
+Run the Academy playtest in a fresh copy of the campaign. Choose Linguist as
+the House Feat, select three languages, finish creation, and press `c` to
+verify the Languages field. Quit and relaunch the copy to verify resume.

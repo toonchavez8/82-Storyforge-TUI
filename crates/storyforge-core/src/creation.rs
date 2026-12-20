@@ -1655,16 +1655,18 @@ fn creation_predicate_matches_excluding(
                         matches!(effect, crate::AtomicEffect::GrantFeature(granted) if granted == feature)
                     })
             }),
-        RulePredicate::HasSkillProficiency(skill) | RulePredicate::HasToolProficiency(skill) => {
-            let domain = if matches!(predicate, RulePredicate::HasSkillProficiency(_)) {
-                crate::ProficiencyDomain::Skill
-            } else {
-                crate::ProficiencyDomain::Tool
+        RulePredicate::HasSkillProficiency(id)
+        | RulePredicate::HasToolProficiency(id)
+        | RulePredicate::HasLanguageProficiency(id) => {
+            let domain = match predicate {
+                RulePredicate::HasSkillProficiency(_) => crate::ProficiencyDomain::Skill,
+                RulePredicate::HasToolProficiency(_) => crate::ProficiencyDomain::Tool,
+                _ => crate::ProficiencyDomain::Language,
             };
             creation.draft.selections.values().flatten()
                 .filter(|selected| excluded_option != Some(*selected))
                 .filter_map(|selected| options.iter().find(|option| &option.id == selected))
-                .any(|option| option_grants_proficiency(option, domain, skill, features))
+                .any(|option| option_grants_proficiency(option, domain, id, features))
         }
         RulePredicate::All(predicates) => predicates
             .iter()
