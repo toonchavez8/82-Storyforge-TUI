@@ -6107,6 +6107,29 @@ fn render_action_removable_condition(app: &App, condition_index: u16) -> String 
     format!("Remove {title}")
 }
 
+fn append_duel_movement_status(lines: &mut Vec<String>, combat: &storyforge_core::CombatState) {
+    if combat.setup.movement.is_some()
+        && let Some(opponent) = combat.setup.opponent
+    {
+        let flight = combat.setup.movement.is_some_and(|movement| {
+            movement.environment == storyforge_core::DuelMovementEnvironment::BroomstickFlight
+        });
+        lines.push(format!(
+            "Separation: {} ft{}",
+            opponent.distance_feet,
+            if flight { " | Broomstick flight" } else { "" }
+        ));
+        if combat.player_movement_spent_feet > 0 {
+            lines.push(format!(
+                "Movement spent this turn: {} ft",
+                combat.player_movement_spent_feet
+            ));
+        } else if combat.player_movement_used {
+            lines.push("Movement used this turn".to_owned());
+        }
+    }
+}
+
 fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_core::CombatState) {
     if let Some(morale) = combat
         .battlefield
@@ -6133,19 +6156,7 @@ fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_
             }
         }
     }
-    if combat.setup.movement.is_some()
-        && let Some(opponent) = combat.setup.opponent
-    {
-        lines.push(format!("Separation: {} ft", opponent.distance_feet));
-        if combat.player_movement_spent_feet > 0 {
-            lines.push(format!(
-                "Movement spent this turn: {} ft",
-                combat.player_movement_spent_feet
-            ));
-        } else if combat.player_movement_used {
-            lines.push("Movement used this turn".to_owned());
-        }
-    }
+    append_duel_movement_status(lines, combat);
     if let Some(field) = &combat.battlefield {
         for (name, target) in [
             ("You", storyforge_core::CombatTarget::Player),

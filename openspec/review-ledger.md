@@ -1006,3 +1006,19 @@ steps. Companion traversal and multi-creature spaces remain open.
 All 1,244 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and Wands & Wizards validation, and Academy doctor pass. The isolated
 playtest pack also passes strict validation.
+
+## Aerial Combatant — 2026-12-20
+
+W&W PDF page 54 grants broomstick proficiency and removes attack Disadvantage
+caused by flying. Both catalogs now grant the typed feature. An authored duel
+can place the player in continuous broomstick flight. Other attack modifiers
+remain active. Mounting and landing remain open.
+
+Two isolated 80×24 runs made an unarmed attack. Aerial Combatant rolled
+normally, while the Goblin Cunning control rolled with Disadvantage. The
+first save retained the feature, broomstick proficiency, and flight context
+after relaunch. Tests cover modifier interaction, replay, and exact Academy
+`.176` to `.177` migration. The [Phase 5.3 guide](phase-05.3-wands-wizards-level-one.md)
+documents the playtest.
+All 1,247 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validation, Academy doctor, and isolated playtest validation pass.

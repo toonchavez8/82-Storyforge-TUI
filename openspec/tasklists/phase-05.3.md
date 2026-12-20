@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.164, embedded W&W 1.4-storyforge.176,
-standalone W&W 1.4-storyforge.166, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.165, embedded W&W 1.4-storyforge.177,
+standalone W&W 1.4-storyforge.167, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -388,4 +388,18 @@ and the non-spell magical resistance follow-up are covered in Phase 6.
 
 The duel uses a single opponent on a one-dimensional axis. Crossing companions
 or multiple creatures remains open. The [Phase 5.3 guide](../phase-05.3-wands-wizards-level-one.md)
+includes an isolated terminal playtest.
+
+## Aerial Combatant — 2026-12-20
+
+- [x] Add the source's broomstick tool proficiency and flight-specific attack
+  benefit to both W&W catalogs. Authored broomstick-flight duels apply attack
+  Disadvantage to the player. Aerial Combatant removes that source of
+  Disadvantage while preserving other attack modifiers.
+- [x] Verify ordinary and flying attacks, competing modifiers, replay, both
+  catalogs, exact Academy `.176` save migration, and standalone `.167` patch
+  compatibility. Save schema 11 remains current.
+
+The encounter defines continuous broomstick flight. Mounting, landing, and
+general flight remain open. The [Phase 5.3 guide](../phase-05.3-wands-wizards-level-one.md)
 includes an isolated terminal playtest.

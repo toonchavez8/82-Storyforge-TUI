@@ -431,3 +431,20 @@ Choose Goblin Cunning as the House Feat, follow the Academy route to the
 practice ring, and choose **Move through the opponent's space** in Actions.
 Inspect the movement spent and the new position, then quit and relaunch the
 same copy to verify the saved position. The script preserves existing copies.
+
+## Aerial Combatant — 2026-12-20
+
+Both W&W catalogs grant broomstick tool proficiency and remove the attack
+Disadvantage caused by broomstick flight. An authored duel can keep the player
+in flight throughout the encounter. Other sources of Disadvantage and
+Advantage still apply normally. Mounting and landing remain open.
+
+Exact Academy `.176` saves upgrade to `.177`, and standalone W&W `.166`
+upgrades to `.167`. Save schema 11 remains current.
+
+Run `./scripts/prepare-aerial-combatant-playtest.ps1` to create an isolated
+Academy copy. Start it with `cargo run -p storyforge-tui -- play --pack target/aerial-combatant-playtest`.
+Choose Aerial Combatant as the House Feat, enter the practice ring, and make an
+unarmed attack. The duel shows broomstick flight. Use `v` to inspect the attack
+roll. Quit and relaunch the copy to verify the saved encounter. Repeat with a
+different feat to see the flight Disadvantage. The script preserves existing copies.

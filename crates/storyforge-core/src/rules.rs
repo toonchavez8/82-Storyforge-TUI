@@ -716,6 +716,8 @@ pub enum AtomicEffect {
     UnarmedStrikeDamageDie(u8),
     /// Grant Advantage on attacks against a creature grappled by this character.
     GrantAttackAdvantageAgainstGrappled,
+    /// Ignore attack disadvantage caused by broomstick flight.
+    IgnoreBroomstickFlightAttackDisadvantage,
     /// Offer a bonus-action grapple after a successful unarmed strike.
     GrantBonusGrappleAfterUnarmedHit,
     /// Allow a grapple contest to restrain both participants until the hold ends.

@@ -476,6 +476,8 @@ pub enum DuelMovementEnvironment {
     Ground,
     /// Swimming movement, which costs extra without a swimming speed.
     Water,
+    /// The player is flying a broomstick throughout this encounter.
+    BroomstickFlight,
 }
 
 impl DuelMovementEnvironment {

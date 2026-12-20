@@ -1,7 +1,7 @@
 # Storyforge implementation plan
 
-Current Academy content is 0.1.164 with embedded W&W
-1.4-storyforge.176. Guide 14's bundled route connects quests, school sessions,
+Current Academy content is 0.1.165 with embedded W&W
+1.4-storyforge.177. Guide 14's bundled route connects quests, school sessions,
 training, cohort standings, puzzles, and an exam. Exact prior-release save
 migration and terminal resume are covered in the Phase 7 tasklist and review
 ledger. The remaining Phase 5 and 6 items below stay open.
@@ -9,8 +9,8 @@ ledger. The remaining Phase 5 and 6 items below stay open.
 Status (2026-12-19): Phase 6 / Guide 13 is active, advancing sequentially
 toward Phase 23 / Guide 23 / version `1.23.1`. Earlier phases and remaining
 5.2.5/5.3 data-adapter work stay tracked at their recorded completion states.
-Current content versions are Academy 0.1.164, embedded W&W 1.4-storyforge.176,
-standalone W&W 1.4-storyforge.166, D&D 2014 SRD 0.1.6, and D&D 2024 SRD
+Current content versions are Academy 0.1.165, embedded W&W 1.4-storyforge.177,
+standalone W&W 1.4-storyforge.167, D&D 2014 SRD 0.1.6, and D&D 2024 SRD
 0.1.7. Save schema 11 remains current. The 2024 Wizard supports a class
 cantrip exchange at long rest and Arcane Recovery at short rest. The 2014
 feature refreshes at the world-day boundary. Phase 5.3 implements Goblin Cunning's Gobbledegook and

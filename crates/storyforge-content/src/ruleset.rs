@@ -3298,6 +3298,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "broomstick flight benefits must be granted by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::GrantGrapplePin
@@ -4240,6 +4251,52 @@ mod tests {
             let saved = ron::ser::to_string(&character).unwrap();
             let resumed: CharacterAggregate = ron::de::from_str(&saved).unwrap();
             assert_eq!(resumed, character);
+        }
+    }
+
+    #[test]
+    fn aerial_combatant_grants_broomstick_proficiency_in_both_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.aerial-combatant")
+                .expect("Aerial Combatant should be available");
+            let category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.feat")
+                .unwrap();
+            assert!(category.options.contains(&option.id));
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.aerial-combatant")
+                .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage)
+            );
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            apply_option(&mut character, option, &ruleset.catalog).unwrap();
+            assert!(
+                character
+                    .proficiencies
+                    .get(&ProficiencyDomain::Tool)
+                    .is_some_and(
+                        |tools| tools.contains(&ContentId::new("ww.item.broomstick").unwrap())
+                    )
+            );
         }
     }
 

@@ -265,3 +265,9 @@ Phase 5.3 now supports crossing an explicitly larger duel opponent's space.
 The movement cost includes the occupied space, and fixed areas retain their
 positions when the player crosses. The isolated playtest covers the terminal
 action and resume. Companion traversal and multi-creature movement remain open.
+
+## Aerial Combatant — 2026-12-20
+
+Authored broomstick-flight duels now apply attack Disadvantage. Aerial Combatant
+grants broomstick proficiency and removes the flight penalty. Other attack
+modifiers remain active. Mounting, landing, and general flight remain open.

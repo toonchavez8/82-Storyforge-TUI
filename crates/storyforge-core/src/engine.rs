@@ -21706,12 +21706,13 @@ fn condition_attack_roll_mode(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
     feature_advantage: bool,
+    initial_disadvantage: bool,
 ) -> crate::RollMode {
     let Some(combat) = combat else {
-        return crate::RollMode::Normal;
+        return attack_mode_from_flags(feature_advantage, initial_disadvantage);
     };
     let mut advantage = feature_advantage;
-    let mut disadvantage = false;
+    let mut disadvantage = initial_disadvantage;
     for active in combat.conditions.iter().filter(|active| {
         (active.target == attacker || active.target == target) && active.rounds_remaining > 0
     }) {
@@ -21751,11 +21752,34 @@ fn condition_attack_roll_mode(
             accumulate_attack_roll_mode(mode, &mut advantage, &mut disadvantage);
         }
     }
+    attack_mode_from_flags(advantage, disadvantage)
+}
+
+fn attack_mode_from_flags(advantage: bool, disadvantage: bool) -> crate::RollMode {
     match (advantage, disadvantage) {
         (true, false) => crate::RollMode::Advantage,
         (false, true) => crate::RollMode::Disadvantage,
         (true, true) | (false, false) => crate::RollMode::Normal,
     }
+}
+
+fn broomstick_flight_disadvantage(
+    state: &GameState,
+    combat: Option<&CombatState>,
+    attacker: CombatTarget,
+    ruleset_catalog: &RulesetCatalog,
+) -> bool {
+    attacker == CombatTarget::Player
+        && combat
+            .and_then(|combat| combat.setup.movement)
+            .is_some_and(|movement| {
+                movement.environment == crate::DuelMovementEnvironment::BroomstickFlight
+            })
+        && !active_character_features(state, ruleset_catalog).any(|feature| {
+            feature
+                .effects
+                .contains(&crate::AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage)
+        })
 }
 
 fn combat_attack_roll_mode(
@@ -21787,10 +21811,16 @@ fn combat_attack_roll_mode(
                     crate::AtomicEffect::GrantAttackAdvantageAgainstGrappled
                 )
             });
-    apply_exhaustion_roll_mode(
-        condition_attack_roll_mode(combat, attacker, target, ruleset_catalog, grapple_advantage),
-        exhaustion_effects_for_target(state, ruleset_catalog, attacker),
-        false,
+    let disadvantage = broomstick_flight_disadvantage(state, combat, attacker, ruleset_catalog)
+        || exhaustion_effects_for_target(state, ruleset_catalog, attacker)
+            .attack_and_save_disadvantage;
+    condition_attack_roll_mode(
+        combat,
+        attacker,
+        target,
+        ruleset_catalog,
+        grapple_advantage,
+        disadvantage,
     )
 }
 
@@ -26119,6 +26149,95 @@ mod tests {
             rounds: 4,
         });
         engine
+    }
+
+    #[test]
+    fn aerial_combatant_ignores_only_broomstick_flight_disadvantage() {
+        let mut engine = duel_movement_engine(5, 0);
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        let attack_mode = |engine: &GameEngine, attacker, target| {
+            super::combat_attack_roll_mode(
+                engine.state(),
+                engine.state().combat.as_ref(),
+                attacker,
+                target,
+                &engine.ruleset_catalog,
+            )
+        };
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .movement
+            .as_mut()
+            .unwrap()
+            .environment = crate::DuelMovementEnvironment::BroomstickFlight;
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Enemy, CombatTarget::Player),
+            RollMode::Normal
+        );
+        let feature = ContentId::new("test.feature.aerial").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Aerial Combatant".to_owned(),
+            description: "Ignore broomstick flight attack disadvantage.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature.clone());
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        add_prone_condition(&mut engine, CombatTarget::Player);
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Disadvantage
+        );
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions[0].target = CombatTarget::Enemy;
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Advantage
+        );
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .remove(&feature);
+        assert_eq!(
+            attack_mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::DiceRolled { roll } if roll.request.mode == RollMode::Disadvantage
+        )));
+        let replay = replay_movement_trigger_test_events(&before, &events, &engine.ruleset_catalog);
+        assert_eq!(replay.combat, engine.state().combat);
     }
 
     fn occupied_space_engine(size: crate::CreatureSize) -> GameEngine {
@@ -32733,6 +32852,7 @@ mod tests {
                 CombatTarget::Enemy,
                 CombatTarget::Player,
                 &ruleset,
+                false,
                 false,
             ),
             RollMode::Disadvantage
@@ -49227,6 +49347,7 @@ mod tests {
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
                 false,
+                false,
             ),
             RollMode::Advantage
         );
@@ -49236,6 +49357,7 @@ mod tests {
                 CombatTarget::Enemy,
                 CombatTarget::Player,
                 &engine.ruleset_catalog,
+                false,
                 false,
             ),
             RollMode::Disadvantage
@@ -49248,6 +49370,7 @@ mod tests {
                 CombatTarget::Player,
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
+                false,
                 false,
             ),
             RollMode::Disadvantage
@@ -49269,6 +49392,7 @@ mod tests {
                 CombatTarget::Player,
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
+                false,
                 false,
             ),
             RollMode::Disadvantage
