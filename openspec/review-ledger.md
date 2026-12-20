@@ -1,5 +1,20 @@
 # Review ledger
 
+## Martial Artist unarmed damage
+
+W&W PDF page 55 grants a d6 for unarmed strikes. Both catalogs expose the
+feat and grant a typed damage die. Core rolls on a hit, doubles the dice on
+a critical hit, and checks the roll during replay. Other unarmed damage
+bonuses remain applicable. The exact Academy `.165` fingerprints migrate to
+`.166`, with save schema 11 unchanged. The isolated terminal test creates the
+character, resumes, and strikes a practice target. Grapple follow-ups and
+maneuvers remain open.
+
+All 1,199 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `58f963e108d6f5d7587b7532cd7961ef379504899640248ee4e6f86914b6f306`
+and `aff1d913a73e6793b5795c988530d6062cadc0f99dd4529659b425b9e3930f40`.
+
 ## Impedimenta hostile spell delay
 
 Hostile encounter spells now use the same casting-delay check as player

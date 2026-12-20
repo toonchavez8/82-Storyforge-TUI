@@ -1,10 +1,19 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.153, embedded W&W 1.4-storyforge.165,
-standalone W&W 1.4-storyforge.156, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.154, embedded W&W 1.4-storyforge.166,
+standalone W&W 1.4-storyforge.157, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
+
+## Martial Artist unarmed damage
+
+- [x] Add the source's d6 unarmed damage to both W&W packs. Roll damage
+  on a hit, double the dice on a critical hit, and retain Strength and other
+  unarmed damage bonuses. Replay checks the damage roll and its request.
+- [x] Verify both catalogs, the exact Academy `.165` save migration, and the
+  isolated terminal creation, strike, and resume path. Grapple follow-ups,
+  advantage against grappled targets, and the three maneuvers remain open.
 
 ## Remarkable Aim
 

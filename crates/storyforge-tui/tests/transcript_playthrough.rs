@@ -115,6 +115,47 @@ fn academy_remarkable_aim_changes_ranged_spell_cover_after_resume() {
 }
 
 #[test]
+fn academy_martial_artist_rolls_unarmed_damage_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let route = pack.join("scenes/route-found.ron");
+    let source = fs::read_to_string(&route).unwrap();
+    let source = source
+        .replacen("enemy_ac: 12", "enemy_ac: 5", 1)
+        .replacen("distance_feet: 30", "distance_feet: 5", 1)
+        .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -100", 1);
+    fs::write(route, source).unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}12\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n4\n1\n:quit\n"
+    );
+    let entered = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(entered.contains("Duel, round 1"), "{entered}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let action = resumed
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_suffix(". Unarmed strike")?
+                .parse::<usize>()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("unarmed strike action missing: {resumed}"));
+    let strike = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{action}\n:quit\n"),
+    ));
+    assert!(strike.contains("Unarmed strike damage"), "{strike}");
+    assert!(strike.contains("count:1,sides:6"), "{strike}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.feature.feat.martial-artist"), "{saved}");
+}
+
+#[test]
 fn academy_impedimenta_blocks_reactions_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

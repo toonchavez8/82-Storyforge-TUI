@@ -3196,6 +3196,26 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::UnarmedStrikeDamageDie(sides) => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "unarmed damage dice must be granted by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !(2..=20).contains(sides) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-unarmed-damage-die",
+                        message: "unarmed damage dice must have two through twenty sides"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::AttackActionAttackCount { attacks } => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -11795,6 +11815,41 @@ mod tests {
                 validate_ruleset(&ruleset)
                     .iter()
                     .any(|diagnostic| { diagnostic.code == "ruleset.invalid-charm-resource" })
+            );
+        }
+    }
+
+    #[test]
+    fn martial_artist_damage_die_is_validated_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.martial-artist")
+                .expect("both packs should define Martial Artist");
+            assert_eq!(
+                feature.effects,
+                vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6)]
+            );
+            feature.effects = vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(1)];
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-unarmed-damage-die")
+            );
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6));
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
             );
         }
     }

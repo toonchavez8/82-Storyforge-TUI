@@ -1008,6 +1008,7 @@ fn apply_effects(
             | AtomicEffect::BonusHalfDexterityToSpellAttack
             | AtomicEffect::ReduceCoverForRangedSpellAttacks
             | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
+            | AtomicEffect::UnarmedStrikeDamageDie(_)
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::RitualCasting

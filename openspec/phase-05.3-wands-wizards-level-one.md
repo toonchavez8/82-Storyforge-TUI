@@ -334,3 +334,15 @@ Manual TUI checks:
 - Complete creation, open the character sheet with `c`, and verify HP, saves,
   skills, spells, and wand details.
 - Quit and resume the campaign to verify the creation state and fingerprints.
+
+## Martial Artist — 2026-12-19
+
+The W&W PDF page 55 grants a d6 for unarmed strike damage. Both packs now
+offer the feat and grant a typed damage die. A hit rolls the die with the
+Strength modifier, and a critical hit rolls two dice. Other unarmed damage
+bonuses still apply. Core verifies the recorded roll during replay.
+
+The exact Academy `.165` save upgrades to `.166` and standalone W&W `.156`
+upgrades to `.157`. Save schema 11 remains current. The bonus-action grapple,
+advantage against a grappled target, and Pin, Takedown, and Disarm maneuvers
+remain open.

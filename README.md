@@ -553,3 +553,16 @@ Academy fixture with a modified Devicto. Run
 `cargo test -p storyforge-tui --test transcript_playthrough academy_hostile_spell_delay --locked`
 to exercise the terminal path. The fixture leaves the bundled spell data
 unchanged.
+
+## Playtest Martial Artist
+
+Create an isolated Academy copy using the school-route instructions above.
+Choose Martial Artist as the House Feat. Take the service stair, enter the
+practice ring, and move closer until the opponent is within 5 feet. Choose
+Unarmed strike. On a hit, the combat log records the d6 damage roll and your
+Strength modifier. A critical hit rolls two d6. Quit and reopen the copy to
+verify the feat remains on the `c` sheet.
+
+The automated terminal test uses a nearby, low-AC target in a disposable
+fixture. Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_martial_artist`
+to repeat it. Grapple follow-ups and maneuvers remain open.

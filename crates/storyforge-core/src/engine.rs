@@ -16768,15 +16768,6 @@ fn resolve_combat_action(
                 &damage_type,
                 false,
             );
-            let rolled_damage =
-                unarmed_strike_damage_roll(state, ruleset_catalog, strength_modifier);
-            let damage_before_cap = damage_after_typed_adjustments(
-                rolled_damage,
-                defenses.multiplier,
-                false,
-                defenses.resisted,
-                defenses.immune,
-            );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
             for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
                 let Some(attack) = roll_attack_with_mode(
@@ -16809,6 +16800,32 @@ fn resolve_combat_action(
                     hit,
                 });
                 if hit {
+                    let rolled_damage =
+                        if let Some(sides) = unarmed_strike_damage_die(state, ruleset_catalog) {
+                            let request =
+                                unarmed_strike_damage_request(sides, strength_modifier, &attack);
+                            let Some(damage) = roll_dice(rng, &request) else {
+                                return rejected_command(
+                                    "the unarmed damage could not be rolled".to_owned(),
+                                );
+                            };
+                            let amount = i32::from(damage.total.max(0)).saturating_add(i32::from(
+                                unarmed_strike_damage_bonus(state, ruleset_catalog),
+                            ));
+                            events.push(GameEvent::DiceRolled {
+                                roll: Box::new(damage),
+                            });
+                            amount
+                        } else {
+                            unarmed_strike_fixed_damage(state, ruleset_catalog, strength_modifier)
+                        };
+                    let damage_before_cap = damage_after_typed_adjustments(
+                        rolled_damage,
+                        defenses.multiplier,
+                        false,
+                        defenses.resisted,
+                        defenses.immune,
+                    );
                     let amount = damage_before_cap.min(remaining_enemy_hp);
                     remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
                     events.push(GameEvent::CombatDamageApplied {
@@ -17382,8 +17399,13 @@ fn unarmed_strike_damage_is_valid(
         Ok(None) => i16::from(ability_modifier(character.abilities.strength)),
         Err(_) => return false,
     };
-    if adjustment.rolled_damage
-        != unarmed_strike_damage_roll(state, ruleset_catalog, strength_modifier)
+    if replayed_unarmed_strike_damage(
+        state,
+        ruleset_catalog,
+        events,
+        damage_event_index,
+        strength_modifier,
+    ) != Some(adjustment.rolled_damage)
     {
         return false;
     }
@@ -17672,7 +17694,48 @@ fn replayed_dice_roll_matches(
     roll_dice(&mut rng_from_state(&before_roll), expected_request).as_ref() == Some(roll.as_ref())
 }
 
-fn unarmed_strike_damage_roll(
+fn replayed_unarmed_strike_damage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    events: &[GameEvent],
+    damage_index: usize,
+    strength_modifier: i16,
+) -> Option<i32> {
+    let Some(sides) = unarmed_strike_damage_die(state, ruleset) else {
+        return Some(unarmed_strike_fixed_damage(
+            state,
+            ruleset,
+            strength_modifier,
+        ));
+    };
+    let (attack_index, attack) = events
+        .get(..damage_index)?
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, event)| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Unarmed strike attack" => {
+                Some((index, roll))
+            }
+            _ => None,
+        })?;
+    let (roll_index, damage) = events[attack_index + 1..damage_index]
+        .iter()
+        .enumerate()
+        .find_map(|(index, event)| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Unarmed strike damage" => {
+                Some((attack_index + 1 + index, roll))
+            }
+            _ => None,
+        })?;
+    let request = unarmed_strike_damage_request(sides, strength_modifier, attack);
+    replayed_dice_roll_matches(state, events, roll_index, damage_index, &request).then(|| {
+        i32::from(damage.total.max(0))
+            .saturating_add(i32::from(unarmed_strike_damage_bonus(state, ruleset)))
+    })
+}
+
+fn unarmed_strike_fixed_damage(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     strength_modifier: i16,
@@ -17680,6 +17743,55 @@ fn unarmed_strike_damage_roll(
     i32::from(strength_modifier.saturating_add(1).max(0)).saturating_add(i32::from(
         unarmed_strike_damage_bonus(state, ruleset_catalog),
     ))
+}
+
+fn unarmed_strike_damage_die(state: &GameState, ruleset_catalog: &RulesetCatalog) -> Option<u8> {
+    let character = state.character.as_ref()?;
+    ruleset_catalog
+        .features
+        .iter()
+        .filter(|feature| {
+            character.features.contains(&feature.id)
+                || character.classes.iter().any(|class_level| {
+                    ruleset_catalog
+                        .magic_profiles
+                        .iter()
+                        .filter(|profile| profile.class_id == class_level.class_id)
+                        .flat_map(|profile| &profile.class_progression)
+                        .filter(|row| row.class_level <= class_level.level)
+                        .any(|row| row.feature_grants.contains(&feature.id))
+                })
+        })
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::UnarmedStrikeDamageDie(sides) => Some(*sides),
+            _ => None,
+        })
+        .filter(|sides| (2..=20).contains(sides))
+        .max()
+}
+
+fn unarmed_strike_damage_request(
+    sides: u8,
+    strength_modifier: i16,
+    attack: &DiceRoll,
+) -> DiceRollRequest {
+    let critical = attack
+        .dice
+        .iter()
+        .any(|die| die.kept && die.sides == 20 && die.value == 20);
+    DiceRollRequest {
+        label: "Unarmed strike damage".to_owned(),
+        dice: vec![DiceGroup {
+            count: if critical { 2 } else { 1 },
+            sides,
+        }],
+        modifier: strength_modifier,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    }
 }
 
 fn unarmed_strike_damage_bonus(state: &GameState, ruleset_catalog: &RulesetCatalog) -> i16 {
@@ -46040,6 +46152,103 @@ mod tests {
             200,
             "replay rejects a forged unarmed vulnerability marker"
         );
+    }
+
+    #[test]
+    fn martial_artist_rolls_unarmed_damage_and_rejects_forged_replay() {
+        for critical in [false, true] {
+            let seed = (1..10_000)
+                .find(|seed| {
+                    let mut rng = ChaCha8Rng::seed_from_u64(*seed);
+                    super::roll_attack_with_mode(&mut rng, "seed search", 4, RollMode::Normal)
+                        .is_some_and(|attack| {
+                            super::attack_hits(&attack, 5)
+                                && attack.dice.iter().any(|die| die.kept && die.value == 20)
+                                    == critical
+                        })
+                })
+                .unwrap();
+            let mut engine = unarmed_strike_engine(5, seed, true);
+            let feature_id = ContentId::new("ww.feature.feat.martial-artist").unwrap();
+            let mut character = crate::CharacterAggregate::new(
+                ContentId::new("storyforge.wands-wizards").unwrap(),
+                "test-ruleset-fingerprint".to_owned(),
+            );
+            character.features.insert(feature_id.clone());
+            engine.state.character = Some(character);
+            engine
+                .ruleset_catalog
+                .features
+                .push(crate::FeatureDefinition {
+                    id: feature_id,
+                    title: "Martial Artist".to_owned(),
+                    description: "Roll a d6 for unarmed damage.".to_owned(),
+                    prerequisites: Vec::new(),
+                    effects: vec![crate::AtomicEffect::UnarmedStrikeDamageDie(6)],
+                });
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::UnarmedStrike,
+            });
+            let damage = events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::DiceRolled { roll }
+                        if roll.request.label == "Unarmed strike damage" =>
+                    {
+                        Some(roll)
+                    }
+                    _ => None,
+                })
+                .expect("the hit rolls damage");
+            assert_eq!(
+                damage.request.dice,
+                vec![DiceGroup {
+                    count: if critical { 2 } else { 1 },
+                    sides: 6
+                }]
+            );
+            assert_eq!(damage.request.modifier, 2);
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatDamageApplied { damage_adjustment: Some(adjustment), .. }
+                    if adjustment.rolled_damage == i32::from(damage.total) && adjustment.resisted
+            )));
+            let mut replayed = before.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+            let mut forged = events;
+            let roll = forged
+                .iter_mut()
+                .find_map(|event| match event {
+                    GameEvent::DiceRolled { roll }
+                        if roll.request.label == "Unarmed strike damage" =>
+                    {
+                        Some(roll)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            roll.request.dice[0].sides = 8;
+            let mut rejected = before;
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat.as_ref().unwrap().enemy_hp, 20);
+        }
     }
 
     #[test]

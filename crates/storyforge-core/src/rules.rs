@@ -691,6 +691,10 @@ pub enum AtomicEffect {
     /// minimum is calculated. Other attack damage and ability checks are not
     /// affected.
     BonusProficiencyToUnarmedStrikeDamage,
+    /// Replace the normal one-point unarmed damage die with this die.
+    ///
+    /// The Strength modifier and other unarmed damage bonuses still apply.
+    UnarmedStrikeDamageDie(u8),
     /// Set the minimum number of attacks made by a supported Attack action.
     ///
     /// When several active features provide a count, the greatest count wins;
