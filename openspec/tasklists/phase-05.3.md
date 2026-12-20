@@ -403,3 +403,18 @@ includes an isolated terminal playtest.
 The encounter defines continuous broomstick flight. Mounting, landing, and
 general flight remain open. The [Phase 5.3 guide](../phase-05.3-wands-wizards-level-one.md)
 includes an isolated terminal playtest.
+
+## Wandless Magic — 2026-12-20
+
+- [x] Add the source's seven-spell allowlist to both W&W catalogs. A caster
+  with the feat can cast a listed known spell without a wand or somatic
+  components. Casting this way cannot use a higher-level slot.
+- [x] Check the restrictions in exploration, targeted casting, rituals, and
+  replay. Preserve resources and random state when rejecting a cast. Allow
+  other rulesets to opt out of wand requirements.
+- [x] Verify the catalog references and save compatibility. Exact Academy
+  `.177` saves upgrade to `.178`. Standalone W&W advances to `.168` with
+  save schema 11 unchanged.
+
+The feat grants component exceptions. Individual spell effects still require
+implementation before their casts can be resolved through the spellbook.

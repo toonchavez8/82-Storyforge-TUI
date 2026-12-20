@@ -718,6 +718,11 @@ pub enum AtomicEffect {
     GrantAttackAdvantageAgainstGrappled,
     /// Ignore attack disadvantage caused by broomstick flight.
     IgnoreBroomstickFlightAttackDisadvantage,
+    /// Allow the listed known spells without a wand or somatic components.
+    AllowWandlessCasting {
+        /// Spells that can be cast without these requirements.
+        spells: Vec<ContentId>,
+    },
     /// Offer a bonus-action grapple after a successful unarmed strike.
     GrantBonusGrappleAfterUnarmedHit,
     /// Allow a grapple contest to restrain both participants until the hold ends.
@@ -1472,7 +1477,7 @@ const fn default_ability_modifier_multiplier() -> u8 {
     1
 }
 
-const fn default_verbal_component() -> bool {
+const fn default_spell_component() -> bool {
     true
 }
 
@@ -1512,8 +1517,11 @@ pub struct SpellCasting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reaction_trigger: Option<SpellReactionTrigger>,
     /// Whether the spell uses a verbal component.
-    #[serde(default = "default_verbal_component")]
+    #[serde(default = "default_spell_component")]
     pub verbal_component: bool,
+    /// Whether the spell uses a somatic component.
+    #[serde(default = "default_spell_component")]
+    pub somatic_component: bool,
 }
 
 impl Default for SpellCasting {
@@ -1527,6 +1535,7 @@ impl Default for SpellCasting {
             dedication: false,
             reaction_trigger: None,
             verbal_component: true,
+            somatic_component: true,
         }
     }
 }
@@ -2446,6 +2455,10 @@ pub struct SustainedAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConditionTag {
+    /// The affected creature cannot use a wand to cast spells.
+    WandUnavailable,
+    /// The affected creature cannot perform somatic components.
+    SomaticUnavailable,
     /// The affected creature cannot see visible targets.
     Blinded,
     /// The affected creature cannot hear sounds.
@@ -2950,6 +2963,9 @@ pub struct MagicItemIdentification {
 /// All atomic character content loaded from a ruleset catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesetCatalog {
+    /// Whether ordinary spellcasting requires a wand in this ruleset.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_wand: bool,
     /// Optional cover bonuses for tactical battlefields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<crate::CoverRules>,

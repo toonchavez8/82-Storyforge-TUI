@@ -1022,3 +1022,16 @@ after relaunch. Tests cover modifier interaction, replay, and exact Academy
 documents the playtest.
 All 1,247 workspace tests, formatting, locked checks, strict Clippy, strict
 pack validation, Academy doctor, and isolated playtest validation pass.
+
+## Wandless Magic — 2026-12-20
+
+The W&W source lists seven known cantrips for casting without a wand or
+somatic components. Both catalogs now grant the typed exception. Core checks
+the active restrictions before spending resources and during replay. Exact
+Academy `.177` saves upgrade to `.178`, and standalone W&W advances to
+`.168`. Individual spell effects remain open for Phase 6.
+
+Verification passed all 1,254 workspace tests, formatting, locked checks,
+strict Clippy, strict Academy and W&W validation, and Academy doctor. The
+Academy fingerprints are ruleset `ea1b55609caa8f6f7ccbf251b995486f59f1971d2dc3134e98b49822ccd2a27b`
+and campaign `a61cc6691b8431f04946334cd96cc3d1918d9c06065282ae337627ffa9be537a`.

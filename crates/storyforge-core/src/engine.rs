@@ -627,6 +627,25 @@ impl GameEngine {
             .is_some_and(|combat| duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full)
     }
 
+    /// Whether the duel's generic casting actions need a specific spell selection.
+    #[must_use]
+    pub fn duel_has_casting_restrictions(&self) -> bool {
+        let (wand, somatic) = player_casting_restrictions(&self.state, &self.ruleset_catalog);
+        wand || somatic
+    }
+
+    /// Checks whether the caster can supply a resolved spell's required components.
+    ///
+    /// # Errors
+    ///
+    /// Returns a reason when components are unavailable or the spell is unknown.
+    pub fn validate_spell_components(
+        &self,
+        resolution: &SpellCastResolution,
+    ) -> Result<(), String> {
+        validate_casting_components(&self.state, &self.ruleset_catalog, resolution)
+    }
+
     /// Whether an unarmed strike is available at the opponent's authored distance.
     #[must_use]
     pub fn duel_unarmed_strike_available(&self) -> bool {
@@ -2829,6 +2848,9 @@ fn handle_game_magic_command(
         crate::MagicEvent::SpellCastResolved { resolution } => Some(resolution),
         _ => None,
     }) {
+        if let Err(reason) = validate_casting_components(state, ruleset_catalog, resolution) {
+            return rejected_command(reason);
+        }
         if let Err(reason) = validate_metamagic_resources(character, ruleset_catalog, resolution) {
             return rejected_command(reason);
         }
@@ -3329,6 +3351,9 @@ fn handle_game_targeted_spell_cast(
     }) else {
         return rejected_command("the spell did not produce a cast resolution".to_owned());
     };
+    if let Err(reason) = validate_casting_components(state, ruleset_catalog, resolution) {
+        return rejected_command(reason);
+    }
     let resolved_spell_id = resolution.spell.clone();
     if request.target == CombatTarget::Enemy
         && request.area_center_feet_from_player.is_none()
@@ -3948,6 +3973,7 @@ fn validate_ritual_spell_cast(
     }
     let resolution = spell_cast_resolution_from_magic_events(&magic_events)
         .ok_or_else(|| "the ritual spell did not produce a cast resolution".to_owned())?;
+    validate_casting_components(state, ruleset_catalog, resolution)?;
     validate_targeted_spell_effects(
         state,
         ruleset_catalog,
@@ -4070,6 +4096,8 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
                 crate::ConditionTag::BreathesUnderwater
                     | crate::ConditionTag::BreathesInVacuum
                     | crate::ConditionTag::EmitsLight { .. }
+                    | crate::ConditionTag::WandUnavailable
+                    | crate::ConditionTag::SomaticUnavailable
             )
         });
     let no_duel_behavior = !definition.prevents_actions
@@ -4095,6 +4123,8 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
                     | crate::ConditionTag::EmitsLight { .. }
                     | crate::ConditionTag::BreathesUnderwater
                     | crate::ConditionTag::BreathesInVacuum
+                    | crate::ConditionTag::WandUnavailable
+                    | crate::ConditionTag::SomaticUnavailable
             )
         });
     has_world_behavior && no_duel_behavior
@@ -16424,6 +16454,17 @@ fn resolve_combat_action(
             reason: "the duel has already ended".to_owned(),
         }];
     }
+    if matches!(
+        action,
+        CombatAction::CastCantrip | CombatAction::CastLeveledSpell
+    ) {
+        let (wand, somatic) = player_casting_restrictions(state, ruleset_catalog);
+        if wand || somatic {
+            return rejected_command(
+                "select a specific spell while casting is restricted".to_owned(),
+            );
+        }
+    }
     if action == CombatAction::EndTurn {
         if !combat.bonus_action_used && !combat.pending_martial_grapple {
             return rejected_command(
@@ -23168,6 +23209,71 @@ fn validate_magic_command_free_cast(
     validate_free_spell_cast_resource(character, ruleset_catalog, spell, resource, cast_level)
 }
 
+fn player_casting_restrictions(state: &GameState, ruleset: &RulesetCatalog) -> (bool, bool) {
+    let conditions = state
+        .combat
+        .as_ref()
+        .filter(|combat| combat.outcome.is_none())
+        .map_or_else(
+            || {
+                state
+                    .world
+                    .as_ref()
+                    .map_or(&[][..], |world| world.timed_conditions.as_slice())
+            },
+            |combat| combat.conditions.as_slice(),
+        );
+    active_condition_definitions(conditions, ruleset, CombatTarget::Player).fold(
+        (false, false),
+        |(wand, somatic), condition| {
+            (
+                wand || (ruleset.requires_wand
+                    && condition
+                        .tags
+                        .contains(&crate::ConditionTag::WandUnavailable)),
+                somatic
+                    || condition
+                        .tags
+                        .contains(&crate::ConditionTag::SomaticUnavailable),
+            )
+        },
+    )
+}
+
+fn validate_casting_components(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    resolution: &SpellCastResolution,
+) -> Result<(), String> {
+    let (wand, somatic) = player_casting_restrictions(state, ruleset);
+    if !wand && !somatic {
+        return Ok(());
+    }
+    let spell = ruleset
+        .spells
+        .iter()
+        .find(|spell| spell.id == resolution.spell)
+        .ok_or_else(|| "the spell is missing from the active ruleset".to_owned())?;
+    if !(wand || somatic && spell.casting.somatic_component) {
+        return Ok(());
+    }
+    let allowed = active_character_features(state, ruleset).any(|feature| {
+        feature.effects.iter().any(|effect| {
+            matches!(effect, AtomicEffect::AllowWandlessCasting { spells } if spells.contains(&spell.id))
+        })
+    });
+    if !allowed {
+        return Err("this spell requires an available wand or somatic components".to_owned());
+    }
+    if resolution
+        .slot_level
+        .is_some_and(|level| level > spell.level)
+    {
+        return Err("wandless casting cannot use a higher-level spell slot".to_owned());
+    }
+    Ok(())
+}
+
 fn validate_free_spell_cast_resource_for_resolution(
     character: &crate::CharacterAggregate,
     ruleset_catalog: &RulesetCatalog,
@@ -25073,12 +25179,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     };
                     let mut updated_character = character.clone();
                     updated_character.spellcasting = spellcasting;
-                    if validate_free_spell_cast_resource_for_resolution(
-                        character,
-                        ruleset_catalog,
-                        resolution,
-                    )
-                    .is_err()
+                    if validate_casting_components(state, ruleset_catalog, resolution).is_err()
+                        || validate_free_spell_cast_resource_for_resolution(
+                            character,
+                            ruleset_catalog,
+                            resolution,
+                        )
+                        .is_err()
                         || consume_free_spell_cast(&mut updated_character, resolution).is_err()
                         || validate_metamagic_resources(character, ruleset_catalog, resolution)
                             .is_err()
@@ -25159,12 +25266,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 ) else {
                     continue;
                 };
-                if validate_free_spell_cast_resource_for_resolution(
-                    character,
-                    ruleset_catalog,
-                    resolution,
-                )
-                .is_err()
+                if validate_casting_components(state, ruleset_catalog, resolution).is_err()
+                    || validate_free_spell_cast_resource_for_resolution(
+                        character,
+                        ruleset_catalog,
+                        resolution,
+                    )
+                    .is_err()
                     || validate_metamagic_resources(character, ruleset_catalog, resolution).is_err()
                 {
                     continue;
@@ -30373,6 +30481,286 @@ mod tests {
             Vec::new(),
         ));
         Ok((state, ruleset))
+    }
+
+    fn wandless_casting_fixture() -> Result<(GameState, RulesetCatalog), crate::IdError> {
+        let (mut state, mut ruleset) = flexible_casting_fixture()?;
+        let feature = ContentId::new("test.feature.wandless-magic")?;
+        let spell = ContentId::new("test.spell.protego")?;
+        ruleset.requires_wand = true;
+        ruleset.conditions.push(
+            ron::from_str(
+                r#"(id:"test.condition.wand-unavailable",title:"Wand unavailable",description:"The caster has no wand.",tags:[wand_unavailable])"#,
+            )
+            .expect("the test condition is valid"),
+        );
+        ruleset.features.push(FeatureDefinition {
+            id: feature,
+            title: "Wandless Magic".to_owned(),
+            description: "Cast a listed spell without a wand.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::AllowWandlessCasting {
+                spells: vec![spell],
+            }],
+        });
+        state.world.as_mut().unwrap().timed_conditions.push(
+            ron::from_str::<CombatCondition>(
+                r#"(target:Player,condition:"test.condition.wand-unavailable",rounds_remaining:10)"#,
+            )
+            .expect("the test condition instance is valid"),
+        );
+        Ok((state, ruleset))
+    }
+
+    #[test]
+    fn wandless_casting_checks_feature_and_slot_before_spending() -> Result<(), crate::IdError> {
+        let (state, ruleset) = wandless_casting_fixture()?;
+        let spell = ContentId::new("test.spell.protego")?;
+        let feature = ContentId::new("test.feature.wandless-magic")?;
+        let cast = |slot_level| {
+            GameCommand::Magic(Box::new(MagicCommand::CastSpell {
+                spell: spell.clone(),
+                slot_level: Some(slot_level),
+                character_level: 3,
+            }))
+        };
+        let make_engine = |state| {
+            GameEngine::new_with_magic_rules(
+                state,
+                42,
+                InventoryRules::default(),
+                ruleset.clone(),
+                LootRules::default(),
+                MagicRules::default(),
+            )
+        };
+        let mut untrained = make_engine(state.clone());
+        let before = untrained.state().clone();
+        assert!(matches!(
+            untrained.dispatch(cast(1)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(untrained.state().character, before.character);
+        assert_eq!(untrained.state().rng_counter, before.rng_counter);
+
+        let mut trained_state = state;
+        trained_state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let mut trained = make_engine(trained_state);
+        let before = trained.state().clone();
+        assert!(matches!(
+            trained.dispatch(cast(2)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(trained.state().character, before.character);
+        assert_eq!(trained.state().rng_counter, before.rng_counter);
+        let events = trained.dispatch(cast(1));
+        assert!(matches!(events.as_slice(), [GameEvent::Magic(_)]));
+        assert_eq!(
+            trained
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            3
+        );
+        let replayed = replay_movement_trigger_test_events(&before, &events, &ruleset);
+        assert_eq!(replayed.character, trained.state().character);
+        Ok(())
+    }
+
+    #[test]
+    fn wandless_casting_replay_rejects_an_untrained_cast() -> Result<(), crate::IdError> {
+        let (state, ruleset) = wandless_casting_fixture()?;
+        let command = MagicCommand::CastSpell {
+            spell: ContentId::new("test.spell.protego")?,
+            slot_level: Some(1),
+            character_level: 3,
+        };
+        let events = MagicRules::default().handle(
+            &state.character.as_ref().unwrap().spellcasting,
+            &command,
+            &ruleset.spells,
+        );
+        assert!(matches!(
+            events.last(),
+            Some(MagicEvent::SpellCastResolved { .. })
+        ));
+        let replayed = replay_movement_trigger_test_events(
+            &state,
+            &[GameEvent::Magic(Box::new(events))],
+            &ruleset,
+        );
+        assert_eq!(replayed.character, state.character);
+        Ok(())
+    }
+
+    #[test]
+    fn targeted_wandless_casting_checks_the_selected_spell() -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset) = wandless_casting_fixture()?;
+        let spell = ContentId::new("test.spell.protego")?;
+        let resource = ContentId::new("ww.resource.sorcery-points")?;
+        ruleset.spells[0]
+            .effects
+            .push(SpellEffect::RestoreResource {
+                resource: resource.clone(),
+                amount: 1,
+            });
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .resources
+            .get_mut(&resource)
+            .unwrap()
+            .current = 1;
+        let command = || GameCommand::CastSpellAtTarget {
+            spell: spell.clone(),
+            slot_level: Some(1),
+            character_level: 3,
+            target: CombatTarget::Player,
+        };
+        let make_engine = |state| {
+            GameEngine::new_with_magic_rules(
+                state,
+                42,
+                InventoryRules::default(),
+                ruleset.clone(),
+                LootRules::default(),
+                MagicRules::default(),
+            )
+        };
+        let mut untrained = make_engine(state.clone());
+        let before = untrained.state().clone();
+        assert!(matches!(
+            untrained.dispatch(command()).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(untrained.state().character, before.character);
+        assert_eq!(untrained.state().rng_counter, before.rng_counter);
+
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("test.feature.wandless-magic")?);
+        let mut trained = make_engine(state);
+        let before = trained.state().clone();
+        let events = trained.dispatch(command());
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+        );
+        let replayed = replay_movement_trigger_test_events(&before, &events, &ruleset);
+        assert_eq!(replayed.character, trained.state().character);
+        Ok(())
+    }
+
+    #[test]
+    fn wandless_magic_does_not_allow_unlisted_spells() -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset) = wandless_casting_fixture()?;
+        let other_spell = ContentId::new("test.spell.other")?;
+        let mut definition = ruleset.spells[0].clone();
+        definition.id = other_spell.clone();
+        ruleset.spells.push(definition);
+        let character = state.character.as_mut().unwrap();
+        character
+            .features
+            .insert(ContentId::new("test.feature.wandless-magic")?);
+        character
+            .spellcasting
+            .known_spells
+            .push(other_spell.clone());
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            InventoryRules::default(),
+            ruleset,
+            LootRules::default(),
+            MagicRules::default(),
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::Magic(Box::new(MagicCommand::CastSpell {
+            spell: other_spell,
+            slot_level: Some(1),
+            character_level: 3,
+        })));
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+        Ok(())
+    }
+
+    #[test]
+    fn casting_components_follow_ruleset_and_spell_requirements() -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset) = wandless_casting_fixture()?;
+        let condition = ContentId::new("test.condition.somatic-unavailable")?;
+        let active = &mut state.world.as_mut().unwrap().timed_conditions[0];
+        active.condition = condition;
+        ruleset.conditions.push(
+            ron::from_str(
+                r#"(id:"test.condition.somatic-unavailable",title:"Somatic unavailable",description:"The caster cannot gesture.",tags:[somatic_unavailable])"#,
+            )
+            .expect("the test condition is valid"),
+        );
+        let cast = || {
+            GameCommand::Magic(Box::new(MagicCommand::CastSpell {
+                spell: ContentId::new("test.spell.protego").unwrap(),
+                slot_level: Some(1),
+                character_level: 3,
+            }))
+        };
+        let make_engine = |ruleset| {
+            GameEngine::new_with_magic_rules(
+                state.clone(),
+                42,
+                InventoryRules::default(),
+                ruleset,
+                LootRules::default(),
+                MagicRules::default(),
+            )
+        };
+        let mut restricted = make_engine(ruleset.clone());
+        assert!(matches!(
+            restricted.dispatch(cast()).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        ruleset.spells[0].casting.somatic_component = false;
+        let mut unrestricted = make_engine(ruleset.clone());
+        assert!(matches!(
+            unrestricted.dispatch(cast()).as_slice(),
+            [GameEvent::Magic(_)]
+        ));
+        ruleset.conditions[0].tags = vec![crate::ConditionTag::WandUnavailable];
+        ruleset.conditions[1].tags.clear();
+        state.world.as_mut().unwrap().timed_conditions[0].condition =
+            ContentId::new("test.condition.wand-unavailable")?;
+        ruleset.requires_wand = false;
+        let mut no_wand_required = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            InventoryRules::default(),
+            ruleset,
+            LootRules::default(),
+            MagicRules::default(),
+        );
+        assert!(matches!(
+            no_wand_required.dispatch(cast()).as_slice(),
+            [GameEvent::Magic(_)]
+        ));
+        Ok(())
     }
 
     fn ritual_casting_fixture() -> Result<(GameState, RulesetCatalog), crate::IdError> {

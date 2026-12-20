@@ -448,3 +448,15 @@ Choose Aerial Combatant as the House Feat, enter the practice ring, and make an
 unarmed attack. The duel shows broomstick flight. Use `v` to inspect the attack
 roll. Quit and relaunch the copy to verify the saved encounter. Repeat with a
 different feat to see the flight Disadvantage. The script preserves existing copies.
+
+## Wandless Magic — 2026-12-20
+
+Both W&W catalogs offer Wandless Magic as a House Feat. Its typed effect
+permits the seven source-listed known spells when the caster cannot use a wand
+or somatic components. Casting this way cannot spend a higher-level slot.
+The engine checks the same restrictions during replay and preserves resources
+on rejection. Other rulesets can omit the wand requirement.
+
+Exact Academy `.177` saves upgrade to `.178`, and standalone W&W advances
+to `.168`. Save schema 11 remains current. The individual spell effects
+require separate implementations before the spellbook can resolve them.

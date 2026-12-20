@@ -1597,3 +1597,10 @@ standalone W&W `.147`; doctor fingerprints are `308d9457a93f36fb7ef7b1f42b92d0fa
 `ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`. All 961
 workspace tests and strict pack checks pass. The generic character sheet displays the typed Potioneer Tool proficiency by catalog name; a TestBackend regression covers it. Phase 5.3 / Phase 6 remain active
 toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx remains out of scope.
+
+## Wandless Magic — 2026-12-20
+
+Phase 5.3 adds the source's seven-spell component exception in both W&W
+catalogs. Core checks wand and somatic restrictions during casting and replay.
+The exception cannot use a higher-level slot. Individual spell effects remain
+subject to Phase 6 implementation.

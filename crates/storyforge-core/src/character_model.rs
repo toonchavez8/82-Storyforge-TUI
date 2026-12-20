@@ -1020,6 +1020,7 @@ fn apply_effects(
             | AtomicEffect::UnarmedStrikeDamageDie(_)
             | AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage
+            | AtomicEffect::AllowWandlessCasting { .. }
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::GrantGrapplePin
             | AtomicEffect::GrantGrappleTakedown

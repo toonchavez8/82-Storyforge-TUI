@@ -271,3 +271,10 @@ action and resume. Companion traversal and multi-creature movement remain open.
 Authored broomstick-flight duels now apply attack Disadvantage. Aerial Combatant
 grants broomstick proficiency and removes the flight penalty. Other attack
 modifiers remain active. Mounting, landing, and general flight remain open.
+
+## Wandless Magic — 2026-12-20
+
+Phase 5.3 adds the source's seven-spell component exception in both W&W
+catalogs. Core checks wand and somatic restrictions during casting and replay.
+The exception cannot use a higher-level slot. Individual spell effects remain
+subject to Phase 6 implementation.

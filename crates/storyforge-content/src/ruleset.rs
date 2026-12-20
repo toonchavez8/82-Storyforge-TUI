@@ -3298,6 +3298,22 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::AllowWandlessCasting { spells: allowed } => {
+                let unique: BTreeSet<_> = allowed.iter().collect();
+                if !allow_feature_passives
+                    || allowed.is_empty()
+                    || unique.len() != allowed.len()
+                    || allowed.iter().any(|spell| !spells.contains(spell.as_str()))
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-wandless-casting",
+                        message: "wandless casting requires a feature with unique, defined spells"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -4251,6 +4267,50 @@ mod tests {
             let saved = ron::ser::to_string(&character).unwrap();
             let resumed: CharacterAggregate = ron::de::from_str(&saved).unwrap();
             assert_eq!(resumed, character);
+        }
+    }
+
+    #[test]
+    fn wandless_magic_lists_the_source_spells_in_both_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let expected = [
+            "ww.spell.accio",
+            "ww.spell.alohomora",
+            "ww.spell.colovaria",
+            "ww.spell.illegibilus",
+            "ww.spell.incendio-glacia",
+            "ww.spell.pereo",
+            "ww.spell.wingardium-leviosa",
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            assert!(ruleset.catalog.requires_wand);
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.wandless-magic")
+                .unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.wandless-magic")
+                .unwrap();
+            let [AtomicEffect::AllowWandlessCasting { spells }] = feature.effects.as_slice() else {
+                panic!("Wandless Magic should grant a typed spell list");
+            };
+            assert_eq!(
+                spells.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                expected
+            );
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            apply_option(&mut character, option, &ruleset.catalog).unwrap();
+            assert!(character.features.contains(&feature.id));
         }
     }
 
