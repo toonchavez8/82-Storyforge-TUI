@@ -372,6 +372,10 @@ impl CharacterAggregate {
                 .proficiencies
                 .get(&ProficiencyDomain::Skill)
                 .is_some_and(|skills| skills.contains(skill)),
+            RulePredicate::HasToolProficiency(tool) => self
+                .proficiencies
+                .get(&ProficiencyDomain::Tool)
+                .is_some_and(|tools| tools.contains(tool)),
             RulePredicate::MinimumAbility { ability, score } => self
                 .abilities
                 .get(ability)

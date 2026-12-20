@@ -478,3 +478,15 @@ press `z`, use Tab to target yourself, and confirm. The flame disappears.
 Quit and relaunch the same copy to verify the saved state. The practice
 opponent has a reduced attack bonus to make testing easier. The script
 preserves existing destinations.
+
+## Skilled playtest — 2026-12-20
+
+Run `./scripts/prepare-skilled-playtest.ps1` to create an isolated Academy copy.
+Start it with `cargo run -p storyforge-tui -- play --pack target/skilled-playtest`.
+Choose Skilled as the House Feat and complete the Casting Style Skills step.
+The next step offers three additional skills or tools. Already proficient
+choices are unavailable. Open the character sheet with `c` after review and
+check the skills and tool proficiencies. Quit and relaunch to verify the save.
+
+The choices use the skills and tools defined by the pack. The script preserves
+existing destinations. The transcript interface is available with `--transcript`.

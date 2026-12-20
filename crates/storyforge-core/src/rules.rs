@@ -360,6 +360,8 @@ pub enum RulePredicate {
     HasFeature(ContentId),
     /// Character has proficiency in a named skill.
     HasSkillProficiency(ContentId),
+    /// Character is proficient with a named tool or kit.
+    HasToolProficiency(ContentId),
     /// Ability score meets a threshold.
     MinimumAbility {
         /// Ability being tested.
@@ -3167,6 +3169,8 @@ pub enum SheetFieldKind {
     Skills,
     /// Language proficiencies recorded on the character.
     Languages,
+    /// Tool and kit proficiencies recorded on the character.
+    ToolProficiencies,
     /// Tracked resource.
     Resource,
     /// Selected options or granted features.

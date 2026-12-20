@@ -418,3 +418,18 @@ includes an isolated terminal playtest.
 
 The feat grants component exceptions. Individual spell effects still require
 implementation before their casts can be resolved through the spellbook.
+
+## Skilled — 2026-12-20
+
+- [x] Offer Skilled in both W&W catalogs. The Academy flow requires three
+  distinct proficiencies from the pack's skills and tools.
+- [x] Exclude existing proficiencies from background, class, and feature
+  choices. Remove the associated choices when the feat changes.
+- [x] Show tool proficiencies on the configured character sheet and in
+  transcript play. Validate tool references and test creation and save upgrades.
+- [x] Play the Academy creation flow through review and resume a character
+  with Skilled. Exact Academy `.179` saves upgrade to `.180`, and standalone
+  W&W advances from `.169` to `.170`. Save schema 11 remains current.
+
+The available tool choices come from the pack's defined tools. The other
+standard feats still require their source-backed effects.

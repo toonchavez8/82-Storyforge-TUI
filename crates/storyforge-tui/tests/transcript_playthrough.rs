@@ -86,6 +86,46 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_skilled_choices_and_tool_proficiency_survive_terminal_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+
+    let prefix = "1\n".repeat(9);
+    let choices = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{prefix}16\n1\n2\n:quit\n"),
+    ));
+    assert!(
+        choices.contains("Character creation: Skilled Proficiencies"),
+        "{choices}"
+    );
+    let tool = choices
+        .lines()
+        .find_map(|line| {
+            let (number, label) = line.split_once(". ")?;
+            label
+                .starts_with("Potioneer's Kit")
+                .then(|| number.parse::<usize>().ok())
+                .flatten()
+        })
+        .expect("the pack should offer the Potioneer's Kit");
+    let creation = format!(
+        "1\n2\n{tool}\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:keys c\n:quit\n"
+    );
+    let sheet = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(sheet.contains("Character · Mira"), "{sheet}");
+    assert!(sheet.contains("Tool Proficiencies:"), "{sheet}");
+    assert!(sheet.contains("Potioneer's Kit"), "{sheet}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Tool Proficiencies:"), "{resumed}");
+    assert!(resumed.contains("Potioneer's Kit"), "{resumed}");
+}
+
+#[test]
 fn academy_remarkable_aim_changes_ranged_spell_cover_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

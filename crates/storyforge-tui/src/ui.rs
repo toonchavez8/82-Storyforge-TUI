@@ -7718,7 +7718,10 @@ fn field_belongs_to_panel(field: &SheetFieldDefinition, panel: SheetPanel) -> bo
     }
     if matches!(
         field.kind,
-        SheetFieldKind::Abilities | SheetFieldKind::SavingThrows | SheetFieldKind::Skills
+        SheetFieldKind::Abilities
+            | SheetFieldKind::SavingThrows
+            | SheetFieldKind::Skills
+            | SheetFieldKind::ToolProficiencies
     ) {
         return false;
     }
@@ -7807,6 +7810,25 @@ fn dynamic_field_lines(
                     if checked { "x" } else { " " },
                     skill.title
                 ));
+            }
+        }
+        SheetFieldKind::ToolProficiencies => {
+            lines.push(format!("{}:", field.label));
+            let tools = character
+                .proficiencies
+                .get(&ProficiencyDomain::Tool)
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            if tools.is_empty() {
+                lines.push("  None recorded.".to_owned());
+            } else {
+                lines.extend(tools.into_iter().map(|tool| {
+                    format!(
+                        "  - {}",
+                        proficiency_title(ProficiencyDomain::Tool, tool, catalog)
+                    )
+                }));
             }
         }
         SheetFieldKind::Languages => {
@@ -9886,6 +9908,16 @@ mod tests {
             .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
 
+        let field = ruleset
+            .sheet
+            .sections
+            .iter()
+            .flat_map(|section| &section.fields)
+            .find(|field| field.kind == storyforge_core::SheetFieldKind::ToolProficiencies)
+            .expect("the configured sheet should expose tool proficiencies");
+        let derived = storyforge_core::derive_character(&character, &ruleset.catalog).unwrap();
+        let lines = super::dynamic_field_lines(field, &character, &derived, &ruleset.catalog);
+        assert!(lines.iter().any(|line| line.contains("Potioneer's Kit")));
         assert!(rendered.contains("Tool Proficiencies"));
         assert!(rendered.contains("Potioneer's Kit"));
         assert!(!rendered.contains("ww.item.potioneers-kit"));

@@ -597,6 +597,13 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         }
     }
 
+    let tool_ids = ruleset
+        .catalog
+        .items
+        .iter()
+        .filter(|item| item.kind == storyforge_core::ItemKind::Tool)
+        .map(|item| item.id.as_str())
+        .collect::<BTreeSet<_>>();
     let skill_ids = unique_ids(
         ruleset.catalog.skills.iter().map(|skill| &skill.id),
         "skill",
@@ -784,6 +791,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 &option_ids,
                 &feature_ids,
                 &skill_ids,
+                &tool_ids,
                 &mut diagnostics,
             );
             validate_predicates(
@@ -792,6 +800,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 &option_ids,
                 &feature_ids,
                 &skill_ids,
+                &tool_ids,
                 &mut diagnostics,
             );
         }
@@ -1917,6 +1926,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
         validate_predicates(
@@ -1925,6 +1935,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
     }
@@ -1936,6 +1947,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
         if category.deferred_recipe_choice
@@ -2005,6 +2017,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
     }
@@ -2037,6 +2050,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
         validate_effects(
@@ -2093,6 +2107,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &option_ids,
             &feature_ids,
             &skill_ids,
+            &tool_ids,
             &mut diagnostics,
         );
         validate_effects(
@@ -2611,6 +2626,12 @@ fn validate_level_up_choice_grants(
         .iter()
         .map(|skill| skill.id.as_str())
         .collect::<BTreeSet<_>>();
+    let tools = catalog
+        .items
+        .iter()
+        .filter(|item| item.kind == storyforge_core::ItemKind::Tool)
+        .map(|item| item.id.as_str())
+        .collect::<BTreeSet<_>>();
     let mut choice_categories = BTreeSet::new();
     for grant in &progression.feature_choices {
         validate_predicates(
@@ -2619,6 +2640,7 @@ fn validate_level_up_choice_grants(
             &options,
             &features,
             &skills,
+            &tools,
             diagnostics,
         );
         if let Some(required_when) = &grant.required_when {
@@ -2628,6 +2650,7 @@ fn validate_level_up_choice_grants(
                 &options,
                 &features,
                 &skills,
+                &tools,
                 diagnostics,
             );
         }
@@ -2747,6 +2770,7 @@ fn validate_predicates(
     options: &BTreeSet<&str>,
     features: &BTreeSet<&str>,
     skills: &BTreeSet<&str>,
+    tools: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for predicate in predicates {
@@ -2760,13 +2784,24 @@ fn validate_predicates(
             RulePredicate::HasSkillProficiency(id) if !skills.contains(id.as_str()) => {
                 missing_reference("predicate skill proficiency", id, diagnostics);
             }
+            RulePredicate::HasToolProficiency(id) if !tools.contains(id.as_str()) => {
+                missing_reference("predicate tool proficiency", id, diagnostics);
+            }
             RulePredicate::MinimumAbility { ability, .. }
                 if !abilities.contains(ability.as_str()) =>
             {
                 missing_reference("predicate ability", ability, diagnostics);
             }
             RulePredicate::All(children) | RulePredicate::Any(children) => {
-                validate_predicates(children, abilities, options, features, skills, diagnostics);
+                validate_predicates(
+                    children,
+                    abilities,
+                    options,
+                    features,
+                    skills,
+                    tools,
+                    diagnostics,
+                );
             }
             RulePredicate::Not(child) => validate_predicates(
                 std::slice::from_ref(child),
@@ -2774,11 +2809,13 @@ fn validate_predicates(
                 options,
                 features,
                 skills,
+                tools,
                 diagnostics,
             ),
             RulePredicate::HasOption(_)
             | RulePredicate::HasFeature(_)
             | RulePredicate::HasSkillProficiency(_)
+            | RulePredicate::HasToolProficiency(_)
             | RulePredicate::MinimumAbility { .. }
             | RulePredicate::MinimumLevel(_) => {}
         }
@@ -4813,6 +4850,220 @@ mod tests {
     }
 
     #[test]
+    fn skilled_choices_cover_both_packs_and_reject_existing_proficiencies() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let category = catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.skilled")
+                .expect("Skilled should offer a choice category");
+            assert_eq!(category.maximum, 3);
+            assert_eq!(category.options.len(), catalog.skills.len() + 5);
+            let mut skill_ids = BTreeSet::new();
+            let mut tool_ids = BTreeSet::new();
+            for id in &category.options {
+                let option = catalog
+                    .options
+                    .iter()
+                    .find(|option| &option.id == id)
+                    .unwrap();
+                let [AtomicEffect::GrantProficiency { domain, id }] = option.effects.as_slice()
+                else {
+                    panic!("Skilled choices should grant exactly one proficiency");
+                };
+                match domain {
+                    ProficiencyDomain::Skill => {
+                        assert_eq!(
+                            option.prerequisites[0],
+                            RulePredicate::Not(Box::new(RulePredicate::HasSkillProficiency(
+                                id.clone()
+                            )))
+                        );
+                        skill_ids.insert(id.clone());
+                    }
+                    ProficiencyDomain::Tool => {
+                        assert_eq!(
+                            option.prerequisites[0],
+                            RulePredicate::Not(Box::new(RulePredicate::HasToolProficiency(
+                                id.clone()
+                            )))
+                        );
+                        tool_ids.insert(id.clone());
+                    }
+                    _ => panic!("Skilled must grant a skill or tool proficiency"),
+                }
+            }
+            assert_eq!(
+                skill_ids,
+                catalog
+                    .skills
+                    .iter()
+                    .map(|skill| skill.id.clone())
+                    .collect()
+            );
+            assert!(tool_ids.contains(&ContentId::new("ww.item.potioneers-kit").unwrap()));
+
+            let mut draft = CharacterCreationState::new(42);
+            draft.draft.selections.insert(
+                ContentId::new("ww.category.background").unwrap(),
+                vec![ContentId::new("ww.background.potioneer").unwrap()],
+            );
+            draft.draft.selections.insert(
+                ContentId::new("ww.category.school_feature").unwrap(),
+                vec![ContentId::new("ww.school_feature.jinxes.curse-breaking").unwrap()],
+            );
+            let training = catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.training.herbology")
+                .unwrap();
+            assert!(!creation_predicate_matches(
+                &draft,
+                training.prerequisites.last().unwrap(),
+                &catalog.options,
+                &catalog.features
+            ));
+            for choice in [
+                "ww.skilled.herbology",
+                "ww.skilled.tool-potioneers-kit",
+                "ww.skilled.tool-curse-breakers-tools",
+            ] {
+                let option = catalog
+                    .options
+                    .iter()
+                    .find(|option| option.id.as_str() == choice)
+                    .unwrap();
+                assert!(
+                    !creation_predicate_matches(
+                        &draft,
+                        &option.prerequisites[0],
+                        &catalog.options,
+                        &catalog.features
+                    ),
+                    "{choice} should be unavailable"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tool_proficiency_predicates_require_a_tool_reference() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        ruleset.catalog.options[0]
+            .prerequisites
+            .push(RulePredicate::HasToolProficiency(
+                ContentId::new("ww.skill.acrobatics").unwrap(),
+            ));
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-reference"
+                && diagnostic.message.contains("predicate tool proficiency")
+                && diagnostic.message.contains("ww.skill.acrobatics")
+        }));
+    }
+
+    #[test]
+    fn academy_skilled_requires_three_distinct_choices_and_clears_them_when_removed() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let data = &ruleset.catalog;
+        let catalog = CreationCatalog {
+            steps: &data.creation_steps,
+            categories: &data.creation_categories,
+            options: &data.options,
+            abilities: &data.abilities,
+            features: &data.features,
+            ..CreationCatalog::default()
+        };
+        let step_index = catalog
+            .steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.skilled")
+            .unwrap();
+        let mut draft = CharacterCreationState::new(42);
+        draft.stage = CreationStage::Configured;
+        assert!(!creation_step_is_available(
+            &draft,
+            &catalog.steps[step_index],
+            &data.options,
+            &data.features
+        ));
+        draft.draft.selections.insert(
+            ContentId::new("ww.category.feat").unwrap(),
+            vec![ContentId::new("ww.feat.skilled").unwrap()],
+        );
+        assert!(creation_step_is_available(
+            &draft,
+            &catalog.steps[step_index],
+            &data.options,
+            &data.features
+        ));
+        draft.configured_step = step_index;
+        let category = ContentId::new("ww.category.skilled").unwrap();
+        let choose = |id: &str| CreationCommand::ChooseConfiguredOption {
+            category: category.clone(),
+            option: ContentId::new(id).unwrap(),
+        };
+        for id in ["ww.skilled.acrobatics", "ww.skilled.tool-art-tools"] {
+            let events = handle_creation_command_with_catalog(&draft, &choose(id), catalog);
+            assert!(matches!(
+                events.as_slice(),
+                [CreationEvent::ConfiguredOptionSelected { .. }]
+            ));
+            apply_creation_events(&mut draft, &events);
+        }
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &CreationCommand::AdvanceStage, catalog)
+                .as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &choose("ww.skilled.acrobatics"), catalog)
+                .as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
+        let events = handle_creation_command_with_catalog(
+            &draft,
+            &choose("ww.skilled.tool-broomstick"),
+            catalog,
+        );
+        apply_creation_events(&mut draft, &events);
+        assert!(matches!(
+            handle_creation_command_with_catalog(&draft, &CreationCommand::AdvanceStage, catalog)
+                .as_slice(),
+            [CreationEvent::ConfiguredStepChanged { .. }]
+        ));
+        draft.configured_step = catalog
+            .steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.feat")
+            .unwrap();
+        let events = handle_creation_command_with_catalog(
+            &draft,
+            &CreationCommand::ChooseConfiguredOption {
+                category: ContentId::new("ww.category.feat").unwrap(),
+                option: ContentId::new("ww.feat.veela-charm").unwrap(),
+            },
+            catalog,
+        );
+        apply_creation_events(&mut draft, &events);
+        // Changing the feat hides the step and removes its previous choices.
+        assert!(
+            draft
+                .draft
+                .selections
+                .get(&category)
+                .is_none_or(Vec::is_empty)
+        );
+    }
+
+    #[test]
     fn academy_veela_skill_step_is_gated_and_excludes_existing_proficiency() {
         let root =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
@@ -4843,7 +5094,8 @@ mod tests {
         assert!(!creation_step_is_available(
             &creation,
             step,
-            &ruleset.catalog.options
+            &ruleset.catalog.options,
+            &ruleset.catalog.features
         ));
         creation
             .draft
@@ -4852,7 +5104,8 @@ mod tests {
         assert!(creation_step_is_available(
             &creation,
             step,
-            &ruleset.catalog.options
+            &ruleset.catalog.options,
+            &ruleset.catalog.features
         ));
 
         creation.draft.selections.insert(
@@ -4868,7 +5121,8 @@ mod tests {
         assert!(!creation_predicate_matches(
             &creation,
             &persuasion.prerequisites[0],
-            &ruleset.catalog.options
+            &ruleset.catalog.options,
+            &ruleset.catalog.features
         ));
     }
 
@@ -8407,7 +8661,8 @@ mod tests {
                     assert!(!creation_predicate_matches(
                         &draft,
                         &option.prerequisites[0],
-                        &ruleset.catalog.options
+                        &ruleset.catalog.options,
+                        &ruleset.catalog.features
                     ));
                     let [AtomicEffect::LearnRecipe(recipe)] = option.effects.as_slice() else {
                         panic!("recipe choice must grant exactly one recipe");
@@ -8423,12 +8678,13 @@ mod tests {
             assert!(creation_predicate_matches(
                 &draft,
                 &RulePredicate::HasOption(ContentId::new("ww.background.potioneer").unwrap()),
-                &ruleset.catalog.options
+                &ruleset.catalog.options,
+                &ruleset.catalog.features
             ));
             for step in ruleset.catalog.creation_steps.iter().filter(|step| {
                 matches!(&step.kind, CreationStepKind::Category(id) if id.as_str().ends_with("-potion-recipe"))
             }) {
-                assert!(creation_step_is_available(&draft, step, &ruleset.catalog.options));
+                assert!(creation_step_is_available(&draft, step, &ruleset.catalog.options, &ruleset.catalog.features));
             }
         }
     }
@@ -8576,6 +8832,7 @@ mod tests {
                 }
                 RulePredicate::HasFeature(_)
                 | RulePredicate::HasSkillProficiency(_)
+                | RulePredicate::HasToolProficiency(_)
                 | RulePredicate::MinimumAbility { .. }
                 | RulePredicate::MinimumLevel(_) => false,
             })
@@ -8716,7 +8973,12 @@ mod tests {
             );
             let step = &steps[position(step_id)];
             assert!(
-                !creation_step_is_available(&creation, step, &ruleset.catalog.options),
+                !creation_step_is_available(
+                    &creation,
+                    step,
+                    &ruleset.catalog.options,
+                    &ruleset.catalog.features
+                ),
                 "{step_id} should stay hidden until a wand is selected"
             );
 
@@ -8727,7 +8989,8 @@ mod tests {
             assert!(creation_step_is_available(
                 &creation,
                 step,
-                &ruleset.catalog.options
+                &ruleset.catalog.options,
+                &ruleset.catalog.features
             ));
         }
     }
@@ -10700,7 +10963,12 @@ mod tests {
                     state.stage = CreationStage::Configured;
 
                     for step in &ruleset.catalog.creation_steps {
-                        if !creation_step_is_available(&state, step, &ruleset.catalog.options) {
+                        if !creation_step_is_available(
+                            &state,
+                            step,
+                            &ruleset.catalog.options,
+                            &ruleset.catalog.features,
+                        ) {
                             continue;
                         }
                         match &step.kind {
@@ -11189,7 +11457,8 @@ mod tests {
         assert!(!creation_step_is_available(
             &state,
             school_feature_step,
-            &ruleset.catalog.options
+            &ruleset.catalog.options,
+            &ruleset.catalog.features
         ));
     }
 
@@ -11238,7 +11507,12 @@ mod tests {
                             .find(|option| &option.id == *option_id)
                             .expect("school-feature categories should reference options");
                         option.prerequisites.iter().all(|predicate| {
-                            creation_predicate_matches(&state, predicate, &ruleset.catalog.options)
+                            creation_predicate_matches(
+                                &state,
+                                predicate,
+                                &ruleset.catalog.options,
+                                &ruleset.catalog.features,
+                            )
                         })
                     })
                     .count();

@@ -760,6 +760,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.177"
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
+                | "1.4-storyforge.180"
         )
     {
         return Ok(());
@@ -814,6 +815,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.177"
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
+                | "1.4-storyforge.180"
         )
     {
         return Ok(());
@@ -877,6 +879,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.177"
                 | "1.4-storyforge.178"
                 | "1.4-storyforge.179"
+                | "1.4-storyforge.180"
         )
     {
         return Ok(());
@@ -907,7 +910,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=179).contains(&number))
+                    .is_ok_and(|number| (27..=180).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1117,6 +1120,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.166", "1.4-storyforge.167")
                     | ("1.4-storyforge.167", "1.4-storyforge.168")
                     | ("1.4-storyforge.168", "1.4-storyforge.169")
+                    | ("1.4-storyforge.169", "1.4-storyforge.170")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1178,6 +1182,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.167"
                         | "1.4-storyforge.168"
                         | "1.4-storyforge.169"
+                | "1.4-storyforge.170"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1605,7 +1610,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=179).contains(&number))
+                    .is_ok_and(|number| (154..=180).contains(&number))
         })
 }
 
@@ -1666,6 +1671,12 @@ fn migrate_published_save_if_needed(
         {
             migrate_potioneer_creation_step(&mut envelope.payload, catalog);
         }
+        if academy_upgrade
+            && ruleset_version == "1.4-storyforge.180"
+            && let Some(catalog) = ruleset_catalog
+        {
+            migrate_skilled_creation_step(&mut envelope.payload, catalog);
+        }
         backfill_signature_spell_resources(&mut envelope.payload.game);
         if let Some(catalog) = ruleset_catalog {
             backfill_school_bonus_spells(&mut envelope.payload.game, catalog);
@@ -1717,6 +1728,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.177"
             | "1.4-storyforge.178"
             | "1.4-storyforge.179"
+            | "1.4-storyforge.180"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1763,6 +1775,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.177"
                     | "1.4-storyforge.178"
                     | "1.4-storyforge.179"
+                    | "1.4-storyforge.180"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1791,7 +1804,28 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.177"
                     | "1.4-storyforge.178"
                     | "1.4-storyforge.179"
+                    | "1.4-storyforge.180"
             )))
+}
+
+fn migrate_skilled_creation_step(payload: &mut SavePayload, catalog: &RulesetCatalog) {
+    if payload.game.character.is_some()
+        || payload.game.player_character.is_some()
+        || payload.creation.stage != CreationStage::Configured
+    {
+        return;
+    }
+    let Some(inserted_step) = catalog
+        .creation_steps
+        .iter()
+        .position(|step| step.id.as_str() == "ww.step.skilled")
+    else {
+        return;
+    };
+    // The old flow had no Skilled screen. Preserve the active screen after it.
+    if payload.creation.configured_step >= inserted_step {
+        payload.creation.configured_step = payload.creation.configured_step.saturating_add(1);
+    }
 }
 
 fn migrate_potioneer_creation_step(payload: &mut SavePayload, catalog: &RulesetCatalog) {
@@ -1995,6 +2029,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.180" {
+        if previous_version == "1.4-storyforge.179" {
+            return envelope.ruleset_fingerprint
+                == "7a63706d1a9e0fdee3c06ca3d52eb2cc628e3cd3134e98b49822ccd2a27b"
+                && envelope.content_fingerprint
+                    == "046de789fd076c7230e2327e3c763eb9b19e8ccc04321bb9242b8c4aaea039e8";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.179");
+    }
     if current_version == "1.4-storyforge.179" {
         if previous_version == "1.4-storyforge.178" {
             return envelope.ruleset_fingerprint
@@ -11931,6 +11974,7 @@ impl App {
                                 &self.creation,
                                 option,
                                 &campaign.ruleset.catalog.options,
+                                &campaign.ruleset.catalog.features,
                             )
                         })
                         .map(|option| CreationOptionDefinition {
@@ -12057,8 +12101,13 @@ impl App {
             .catalog
             .creation_steps
             .get(self.creation.configured_step)?;
-        creation_step_is_available(&self.creation, step, &campaign.ruleset.catalog.options)
-            .then_some(step)
+        creation_step_is_available(
+            &self.creation,
+            step,
+            &campaign.ruleset.catalog.options,
+            &campaign.ruleset.catalog.features,
+        )
+        .then_some(step)
     }
 
     /// Returns whether the active legacy or configured step has this behavior.
@@ -27232,6 +27281,75 @@ mod tests {
             compatibility
         ));
         assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn skilled_release_preserves_unfinished_creation_steps() {
+        let (app, save_dir) = level_up_fixture(1);
+        let catalog = &app.campaign.as_ref().unwrap().ruleset.catalog;
+        let inserted = catalog
+            .creation_steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.skilled")
+            .unwrap();
+        let mut payload = save_envelope(app.engine.state().clone(), "test").payload;
+        payload.game.character = None;
+        payload.game.player_character = None;
+        payload.creation.stage = CreationStage::Configured;
+        payload.creation.configured_step = inserted - 1;
+        super::migrate_skilled_creation_step(&mut payload, catalog);
+        assert_eq!(payload.creation.configured_step, inserted - 1);
+        payload.creation.configured_step = inserted;
+        super::migrate_skilled_creation_step(&mut payload, catalog);
+        assert_eq!(payload.creation.configured_step, inserted + 1);
+        assert_eq!(
+            catalog.creation_steps[payload.creation.configured_step]
+                .id
+                .as_str(),
+            "ww.step.veela-charm-skill"
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_179_skilled_release_preserves_saves() {
+        assert!(super::is_compatible_wands_wizards_patch(
+            "custom-campaign",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.169",
+            "1.4-storyforge.170"
+        ));
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "046de789fd076c7230e2327e3c763eb9b19e8ccc04321bb9242b8c4aaea039e8",
+        );
+        previous.ruleset_version = "1.4-storyforge.179".to_owned();
+        previous.ruleset_fingerprint =
+            "7a63706d1a9e0fdee3c06ca3d52eb2cc628e3cd3134e98b49822ccd2a27b".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.179",
+            "1.4-storyforge.180"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.179",
+            "1.4-storyforge.180"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

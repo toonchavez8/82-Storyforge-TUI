@@ -16,6 +16,7 @@
             (id: "ww.field.abilities", label: "Ability Scores", kind: Abilities, source: "abilities"),
             (id: "ww.field.saves", label: "Saving Throws", kind: SavingThrows, source: "proficiencies.saving_throws"),
             (id: "ww.field.skills", label: "Wizarding Skills", kind: Skills, source: "proficiencies.skills"),
+            (id: "ww.field.tools", label: "Tool Proficiencies", kind: ToolProficiencies, source: "proficiencies.tools"),
             (id: "ww.field.languages", label: "Languages", kind: Languages, source: "proficiencies.languages"),
         ]),
         (id: "ww.sheet.combat", title: "Combat", fields: [

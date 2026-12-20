@@ -284,3 +284,10 @@ subject to Phase 6 implementation.
 Phase 6 now resolves Incendio Glacia and Pereo for a flame held by a
 character. Both spells can be exercised with Wandless Magic in the isolated
 Academy playtest. Object placement and environmental flames remain open.
+
+## Skilled — 2026-12-20
+
+Phase 5.3 now offers three distinct skill or tool proficiencies through the
+Skilled feat. Creation checks direct and feature-granted proficiencies, and
+the character sheet lists tools. Academy and standalone W&W save compatibility
+remain covered. Continue with the other source-backed feats and Phase 6 rules.

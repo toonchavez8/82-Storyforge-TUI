@@ -1389,7 +1389,7 @@ fn handle_configured_command(
     let Some(step) = catalog.steps.get(creation.configured_step) else {
         return rejected("The active creation step is not in the ruleset catalog.");
     };
-    if !creation_step_is_available(creation, step, catalog.options) {
+    if !creation_step_is_available(creation, step, catalog.options, catalog.features) {
         return rejected("This creation step's prerequisites are not satisfied.");
     }
 
@@ -1401,11 +1401,9 @@ fn handle_configured_command(
             if &definition.id != category || !definition.options.contains(option) {
                 return rejected("That option is not part of the active creation step.");
             }
-            if !definition
-                .prerequisites
-                .iter()
-                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
-            {
+            if !definition.prerequisites.iter().all(|predicate| {
+                creation_predicate_matches(creation, predicate, catalog.options, catalog.features)
+            }) {
                 return rejected("This choice category's prerequisites are not satisfied.");
             }
             let Some(option_definition) = catalog
@@ -1415,7 +1413,12 @@ fn handle_configured_command(
             else {
                 return rejected("That option is not defined by the active ruleset.");
             };
-            if !creation_option_prerequisites_match(creation, option_definition, catalog.options) {
+            if !creation_option_prerequisites_match(
+                creation,
+                option_definition,
+                catalog.options,
+                catalog.features,
+            ) {
                 return rejected("That option's prerequisites are not satisfied.");
             }
             let selected = creation
@@ -1449,6 +1452,7 @@ fn handle_configured_command(
                 creation,
                 &events,
                 catalog.options,
+                catalog.features,
             ));
             events
         }
@@ -1525,6 +1529,7 @@ fn handle_configured_command(
                 creation,
                 &events,
                 catalog.options,
+                catalog.features,
             ));
             events
         }
@@ -1533,7 +1538,12 @@ fn handle_configured_command(
                 return rejected(reason);
             }
             let Some(next) = ((creation.configured_step + 1)..catalog.steps.len()).find(|index| {
-                creation_step_is_available(creation, &catalog.steps[*index], catalog.options)
+                creation_step_is_available(
+                    creation,
+                    &catalog.steps[*index],
+                    catalog.options,
+                    catalog.features,
+                )
             }) else {
                 return rejected("Already at the final configured step.");
             };
@@ -1541,7 +1551,12 @@ fn handle_configured_command(
         }
         CreationCommand::GoBack => {
             let Some(previous) = (0..creation.configured_step).rev().find(|index| {
-                creation_step_is_available(creation, &catalog.steps[*index], catalog.options)
+                creation_step_is_available(
+                    creation,
+                    &catalog.steps[*index],
+                    catalog.options,
+                    catalog.features,
+                )
             }) else {
                 return rejected("Already at the first configured step.");
             };
@@ -1587,14 +1602,16 @@ pub fn creation_predicate_matches(
     creation: &CharacterCreationState,
     predicate: &RulePredicate,
     options: &[CharacterOptionDefinition],
+    features: &[crate::FeatureDefinition],
 ) -> bool {
-    creation_predicate_matches_excluding(creation, predicate, options, None)
+    creation_predicate_matches_excluding(creation, predicate, options, features, None)
 }
 
 fn creation_predicate_matches_excluding(
     creation: &CharacterCreationState,
     predicate: &RulePredicate,
     options: &[CharacterOptionDefinition],
+    features: &[crate::FeatureDefinition],
     excluded_option: Option<&ContentId>,
 ) -> bool {
     match predicate {
@@ -1635,27 +1652,17 @@ fn creation_predicate_matches_excluding(
                         matches!(effect, crate::AtomicEffect::GrantFeature(granted) if granted == feature)
                     })
             }),
-        RulePredicate::HasSkillProficiency(skill) => creation
-            .draft
-            .selections
-            .values()
-            .flatten()
-            .filter_map(|selected| {
-                (excluded_option != Some(selected))
-                    .then(|| options.iter().find(|option| &option.id == selected))
-                    .flatten()
-            })
-            .any(|option| {
-                option.effects.iter().any(|effect| {
-                    matches!(
-                        effect,
-                        crate::AtomicEffect::GrantProficiency {
-                            domain: crate::ProficiencyDomain::Skill,
-                            id,
-                        } if id == skill
-                    )
-                })
-            }),
+        RulePredicate::HasSkillProficiency(skill) | RulePredicate::HasToolProficiency(skill) => {
+            let domain = if matches!(predicate, RulePredicate::HasSkillProficiency(_)) {
+                crate::ProficiencyDomain::Skill
+            } else {
+                crate::ProficiencyDomain::Tool
+            };
+            creation.draft.selections.values().flatten()
+                .filter(|selected| excluded_option != Some(*selected))
+                .filter_map(|selected| options.iter().find(|option| &option.id == selected))
+                .any(|option| option_grants_proficiency(option, domain, skill, features))
+        }
         RulePredicate::All(predicates) => predicates
             .iter()
             .all(|predicate| {
@@ -1663,6 +1670,7 @@ fn creation_predicate_matches_excluding(
                     creation,
                     predicate,
                     options,
+                    features,
                     excluded_option,
                 )
             }),
@@ -1673,6 +1681,7 @@ fn creation_predicate_matches_excluding(
                     creation,
                     predicate,
                     options,
+                    features,
                     excluded_option,
                 )
             }),
@@ -1681,6 +1690,7 @@ fn creation_predicate_matches_excluding(
                 creation,
                 predicate,
                 options,
+                features,
                 excluded_option,
             )
         }
@@ -1697,9 +1707,16 @@ pub fn creation_option_prerequisites_match(
     creation: &CharacterCreationState,
     option: &CharacterOptionDefinition,
     options: &[CharacterOptionDefinition],
+    features: &[crate::FeatureDefinition],
 ) -> bool {
     option.prerequisites.iter().all(|predicate| {
-        creation_predicate_matches_excluding(creation, predicate, options, Some(&option.id))
+        creation_predicate_matches_excluding(
+            creation,
+            predicate,
+            options,
+            features,
+            Some(&option.id),
+        )
     })
 }
 
@@ -1709,16 +1726,18 @@ pub fn creation_step_is_available(
     creation: &CharacterCreationState,
     step: &CreationStepDefinition,
     options: &[CharacterOptionDefinition],
+    features: &[crate::FeatureDefinition],
 ) -> bool {
     step.prerequisites
         .iter()
-        .all(|predicate| creation_predicate_matches(creation, predicate, options))
+        .all(|predicate| creation_predicate_matches(creation, predicate, options, features))
 }
 
 fn invalid_option_removal_events(
     creation: &CharacterCreationState,
     planned_events: &[CreationEvent],
     options: &[CharacterOptionDefinition],
+    features: &[crate::FeatureDefinition],
 ) -> Vec<CreationEvent> {
     let mut simulated = creation.clone();
     apply_creation_events(&mut simulated, planned_events);
@@ -1732,12 +1751,11 @@ fn invalid_option_removal_events(
             .flat_map(|(category, selected)| {
                 selected.iter().filter_map(|selected_id| {
                     let option = options.iter().find(|option| &option.id == selected_id)?;
-                    (!creation_option_prerequisites_match(&simulated, option, options)).then(|| {
-                        CreationEvent::ConfiguredOptionRemoved {
+                    (!creation_option_prerequisites_match(&simulated, option, options, features))
+                        .then(|| CreationEvent::ConfiguredOptionRemoved {
                             category: category.clone(),
                             option: selected_id.clone(),
-                        }
-                    })
+                        })
                 })
             })
             .collect::<Vec<_>>();
@@ -1748,6 +1766,31 @@ fn invalid_option_removal_events(
         removals.extend(invalid);
     }
     removals
+}
+
+fn option_grants_proficiency(
+    option: &CharacterOptionDefinition,
+    domain: crate::ProficiencyDomain,
+    id: &ContentId,
+    features: &[crate::FeatureDefinition],
+) -> bool {
+    let grants = |effect: &crate::AtomicEffect| {
+        matches!(
+            effect,
+            crate::AtomicEffect::GrantProficiency { domain: granted, id: proficiency }
+                if *granted == domain && proficiency == id
+        )
+    };
+    option.effects.iter().any(grants)
+        || option
+            .features
+            .iter()
+            .chain(option.effects.iter().filter_map(|effect| match effect {
+                crate::AtomicEffect::GrantFeature(feature) => Some(feature),
+                _ => None,
+            }))
+            .filter_map(|id| features.iter().find(|feature| &feature.id == id))
+            .any(|feature| feature.effects.iter().any(grants))
 }
 
 fn configured_category<'a>(
@@ -1767,7 +1810,7 @@ fn configured_step_problem(
     step: &CreationStepDefinition,
     catalog: CreationCatalog<'_>,
 ) -> Option<String> {
-    if !creation_step_is_available(creation, step, catalog.options) {
+    if !creation_step_is_available(creation, step, catalog.options, catalog.features) {
         return None;
     }
     match &step.kind {
@@ -1834,7 +1877,9 @@ pub fn configured_creation_problems(
     let mut problems = catalog
         .steps
         .iter()
-        .filter(|step| creation_step_is_available(creation, step, catalog.options))
+        .filter(|step| {
+            creation_step_is_available(creation, step, catalog.options, catalog.features)
+        })
         .filter_map(|step| configured_step_problem(creation, step, catalog))
         .map(|message| CharacterProblem::new("configured_step", message))
         .collect::<Vec<_>>();
@@ -1852,7 +1897,12 @@ pub fn configured_creation_problems(
                 ));
                 continue;
             };
-            if !creation_option_prerequisites_match(creation, option, catalog.options) {
+            if !creation_option_prerequisites_match(
+                creation,
+                option,
+                catalog.options,
+                catalog.features,
+            ) {
                 problems.push(CharacterProblem::new(
                     "configured_option",
                     format!(
