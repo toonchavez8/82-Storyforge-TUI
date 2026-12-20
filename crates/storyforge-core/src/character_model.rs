@@ -672,6 +672,8 @@ impl CharacterAggregate {
 /// The rebuildable mechanical projection of a character aggregate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DerivedCharacter {
+    /// Temporary alignment while a lunar transformation is active.
+    pub lunar_alignment: Option<String>,
     /// Effective ability scores after temporary world effects.
     pub ability_scores: BTreeMap<ContentId, i16>,
     /// Effective exhaustion, including unremovable world effects.
@@ -989,6 +991,7 @@ fn apply_effects(
             }
             AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::LunarRecovery { .. }
+            | AtomicEffect::LunarTransformation { .. }
             | AtomicEffect::IncreaseCarryingSize(_)
             | AtomicEffect::GrantMetamorphMagic
             | AtomicEffect::GrantMetamagicOption(_)

@@ -144,6 +144,12 @@ pub(super) fn resolve(
     if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
         return Err(reason.clone());
     }
+    if !events
+        .iter()
+        .any(|event| matches!(event, GameEvent::ShortRested { .. }))
+    {
+        return Ok(events);
+    }
     if let GameEvent::ShortRestSlotRecovery {
         resource,
         current_resource,

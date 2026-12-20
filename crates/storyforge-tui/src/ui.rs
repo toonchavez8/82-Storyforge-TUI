@@ -40,11 +40,20 @@ const BAR_HEIGHT: u16 = 3;
 const MIN_BODY_HEIGHT: u16 = 10;
 
 /// Produces unwrapped text and choices for the line-oriented interface.
+pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
+    let mut view = transcript_view_inner(app);
+    if let Some(alignment) = app.engine.headmaster_alignment() {
+        view.body = format!("Headmaster control · {alignment}\n{}", view.body);
+        view.key = format!("headmaster:{alignment}:{}", view.key);
+    }
+    view
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "the screen dispatch keeps transcript coverage visible in one place"
 )]
-pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
+fn transcript_view_inner(app: &App) -> crate::transcript::View {
     use crate::transcript::View;
 
     if let Some(message) = &app.recovery_message {
@@ -79,6 +88,9 @@ pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
             |error| format!("Unable to derive character: {error}"),
             |derived| {
                 let mut lines = vec![format!("Exhaustion {}", derived.exhaustion_levels)];
+                if let Some(alignment) = &derived.lunar_alignment {
+                    lines.push(format!("Alignment: {alignment}"));
+                }
                 for section in &campaign.ruleset.sheet.sections {
                     for field in &section.fields {
                         lines.extend(dynamic_field_lines(
@@ -703,7 +715,9 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled(" theme", Style::default().fg(theme.muted)),
     ]);
 
-    let title = if app.creation.draft.name.trim().is_empty() {
+    let title = if let Some(alignment) = app.engine.headmaster_alignment() {
+        format!("Headmaster control · {alignment}")
+    } else if app.creation.draft.name.trim().is_empty() {
         format!("Storyforge - {}", app.theme_id.name())
     } else {
         format!(
@@ -6780,6 +6794,9 @@ fn render_character_dashboard(
     let mut status_items = Vec::new();
     if derived.exhaustion_levels > 0 {
         status_items.push(format!("Exhaustion {}", derived.exhaustion_levels));
+    }
+    if let Some(alignment) = &derived.lunar_alignment {
+        status_items.push(format!("Alignment: {alignment}"));
     }
     if !character.features.is_empty() {
         status_items.push(format!("{} features", character.features.len()));

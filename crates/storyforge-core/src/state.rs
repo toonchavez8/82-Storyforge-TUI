@@ -275,6 +275,11 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// A validated action was chosen by the Headmaster during a transformation.
+    HeadmasterActionChosen {
+        /// The action the Headmaster chose for the transformed character.
+        command: Box<crate::GameCommand>,
+    },
     /// A validated companion goal or downtime transition.
     CompanionWorld(Box<crate::CompanionWorldEvent>),
     /// A validated regional transition.

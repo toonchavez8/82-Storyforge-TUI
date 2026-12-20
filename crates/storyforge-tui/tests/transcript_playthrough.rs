@@ -232,24 +232,46 @@ fn academy_lunar_calendar_is_visible_before_and_during_full_moon() {
 }
 
 #[test]
+fn academy_lycanthropy_transformation_returns_control_at_sunrise() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}13\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n"
+    );
+    let waits = ":keys W Down Enter\n".repeat(9);
+    let sunset = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}:keys m\n{waits}:keys c\n:quit\n"),
+    ));
+    assert!(
+        sunset.contains("Headmaster control · Chaotic Evil"),
+        "{sunset}"
+    );
+    assert!(sunset.contains("Alignment: Chaotic Evil"), "{sunset}");
+    let waits = ":keys W Down Enter\n".repeat(6);
+    let sunrise = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys m\n{waits}:keys c\n:quit\n"),
+    ));
+    assert!(sunrise.contains("HeadmasterActionChosen"), "{sunrise}");
+    let sheet = sunrise.rsplit_once("Character · Mira").unwrap().1;
+    assert!(!sheet.contains("Alignment: Chaotic Evil"), "{sunrise}");
+    assert!(sheet.contains("Exhaustion 2"), "{sunrise}");
+}
+
+#[test]
 fn academy_lycanthropy_recovery_expires_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
     let pack = temporary.0.join("pack");
     let settings = temporary.0.join("settings.ron");
     copy_pack(&root.join("campaigns/academy-demo"), &pack);
-    let catalog = pack.join("ruleset/catalog.ron");
-    let source = fs::read_to_string(&catalog).unwrap();
-    let marker = "\"ww.feat.martial-artist\"]";
-    assert_eq!(source.matches(marker).count(), 1);
-    fs::write(
-        &catalog,
-        source.replace(
-            marker,
-            "\"ww.feat.martial-artist\", \"ww.feat.lycanthropy\"]",
-        ),
-    )
-    .unwrap();
     let prefix = "1\n".repeat(9);
     let creation = format!(
         "{prefix}13\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n"
@@ -294,24 +316,12 @@ fn academy_lycanthropy_recovery_expires_and_resumes() {
 }
 
 #[test]
-fn academy_lycanthropy_smell_benefit_in_an_opt_in_fixture() {
+fn academy_lycanthropy_smell_benefit() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
     let pack = temporary.0.join("pack");
     let settings = temporary.0.join("settings.ron");
     copy_pack(&root.join("campaigns/academy-demo"), &pack);
-    let catalog = pack.join("ruleset/catalog.ron");
-    let source = fs::read_to_string(&catalog).unwrap();
-    let marker = "\"ww.feat.martial-artist\"]";
-    assert_eq!(source.matches(marker).count(), 1);
-    fs::write(
-        &catalog,
-        source.replace(
-            marker,
-            "\"ww.feat.martial-artist\", \"ww.feat.lycanthropy\"]",
-        ),
-    )
-    .unwrap();
     let arrival = pack.join("scenes/arrival.ron");
     let source = fs::read_to_string(&arrival).unwrap();
     assert_eq!(source.matches("mode: Disadvantage,").count(), 1);

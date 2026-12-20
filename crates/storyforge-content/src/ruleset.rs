@@ -2791,6 +2791,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::LunarTransformation { alignment } => {
+                if !allow_feature_passives || alignment.trim().is_empty() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-lunar-transformation",
+                        message: "lunar transformation requires an atomic feature and a nonempty alignment".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::LunarRecovery {
                 ability,
                 score_penalty,
@@ -4168,7 +4178,7 @@ mod tests {
     }
 
     #[test]
-    fn lycanthropy_benefits_are_capped_and_not_selectable_until_curse_rules_exist() {
+    fn lycanthropy_is_selectable_with_capped_benefits_and_lunar_effects() {
         let roots = [
             ruleset_path("wands-wizards"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
@@ -4187,7 +4197,7 @@ mod tests {
                 .iter()
                 .find(|category| category.id.as_str() == "ww.category.feat")
                 .unwrap();
-            assert!(!category.options.contains(&option.id));
+            assert!(category.options.contains(&option.id));
             for (initial, expected) in [(19, 20), (20, 20)] {
                 let mut character = CharacterAggregate::new(
                     ruleset.manifest.id.clone(),
@@ -4209,6 +4219,13 @@ mod tests {
                 .iter()
                 .find(|feature| feature.id.as_str() == "ww.feature.feat.lycanthropy")
                 .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::LunarTransformation {
+                        alignment: "Chaotic Evil".to_owned(),
+                    })
+            );
             assert!(
                 feature
                     .effects
@@ -6095,12 +6112,20 @@ mod tests {
             exhaustion_levels: 0,
             days_after: 3,
         };
+        feature.effects.push(AtomicEffect::LunarTransformation {
+            alignment: String::new(),
+        });
         ruleset.catalog.exhaustion = None;
         let diagnostics = validate_ruleset(&ruleset);
         assert!(
             diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-lunar-recovery")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-lunar-transformation")
         );
         assert!(
             diagnostics

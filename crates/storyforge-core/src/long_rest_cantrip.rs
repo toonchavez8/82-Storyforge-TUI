@@ -96,6 +96,12 @@ pub(super) fn resolve(
     }
     let mut events = if let Some(spells) = spells {
         let mut events = rest_with_preparation(state, catalog, inventory, fallback, spells)?;
+        if !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::Rested { .. }))
+        {
+            return Ok(events);
+        }
         events.remove(0);
         events
     } else {
@@ -105,6 +111,12 @@ pub(super) fn resolve(
         }
         events
     };
+    if !events
+        .iter()
+        .any(|event| matches!(event, GameEvent::Rested { .. }))
+    {
+        return Ok(events);
+    }
     events.insert(
         0,
         GameEvent::LongRestCantripExchange {

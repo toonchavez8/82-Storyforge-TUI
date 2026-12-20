@@ -148,7 +148,7 @@ pub use loot::{
 };
 pub use lunar::{
     LunarRecoveryEffects, derive_character_in_world, effective_exhaustion_levels,
-    lunar_recovery_effects,
+    lunar_recovery_effects, lunar_transformation_alignment,
 };
 pub use magic::{
     AreaPushApplication, AreaTargetApplication, FlexibleCastingResolution,

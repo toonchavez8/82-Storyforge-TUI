@@ -14,6 +14,35 @@ pub struct LunarRecoveryEffects {
     pub exhaustion_levels: u8,
 }
 
+/// Returns the temporary alignment while a full-moon transformation is active.
+#[must_use]
+pub fn lunar_transformation_alignment<'a>(
+    character: &CharacterAggregate,
+    catalog: &'a RulesetCatalog,
+    world: Option<&WorldState>,
+) -> Option<&'a str> {
+    let world = world?;
+    if !world.lunar_cycle?.is_full_moon_night(world.clock) {
+        return None;
+    }
+    lunar_transformation_feature(character, catalog)
+}
+
+pub(crate) fn lunar_transformation_feature<'a>(
+    character: &CharacterAggregate,
+    catalog: &'a RulesetCatalog,
+) -> Option<&'a str> {
+    catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| feature.effects.iter())
+        .find_map(|effect| match effect {
+            AtomicEffect::LunarTransformation { alignment } => Some(alignment.as_str()),
+            _ => None,
+        })
+}
+
 /// Resolves lunar recovery from the current campaign clock and active features.
 /// Overlapping effects use the greatest penalty and exhaustion for each field.
 #[must_use]
@@ -89,6 +118,8 @@ pub fn derive_character_in_world(
     }
     let mut derived = derive_character_with_equipment(&projected, catalog, inventory, equipment)?;
     derived.exhaustion_levels = effective_exhaustion_levels(character, catalog, world);
+    derived.lunar_alignment =
+        lunar_transformation_alignment(character, catalog, world).map(str::to_owned);
     Ok(derived)
 }
 

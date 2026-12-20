@@ -550,6 +550,11 @@ pub enum AtomicEffect {
         /// Number of calendar days after the transformation day.
         days_after: u8,
     },
+    /// Place the character under Headmaster control during full-moon nights.
+    LunarTransformation {
+        /// Alignment displayed while the transformation is active.
+        alignment: String,
+    },
     /// Grant a proficiency in one domain.
     GrantProficiency {
         /// Proficiency domain.

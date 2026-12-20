@@ -315,6 +315,29 @@ impl GameEngine {
         Self::new_with_inventory_rules(state, seed, InventoryRules::default())
     }
 
+    /// Returns the alignment of a character currently under Headmaster control.
+    #[must_use]
+    pub fn headmaster_alignment(&self) -> Option<&str> {
+        headmaster_alignment(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Dispatches terminal input as a Headmaster decision during transformation.
+    /// Navigation remains available without recording a gameplay decision.
+    pub fn dispatch_interactive(&mut self, command: GameCommand) -> Vec<GameEvent> {
+        let command = if self.headmaster_alignment().is_some()
+            && !matches!(
+                command,
+                GameCommand::SelectNextChoice { .. }
+                    | GameCommand::SelectPreviousChoice { .. }
+                    | GameCommand::HeadmasterAction(_)
+            ) {
+            GameCommand::HeadmasterAction(Box::new(command))
+        } else {
+            command
+        };
+        self.dispatch(command)
+    }
+
     /// Creates a game engine with inventory rules from a validated content pack.
     #[must_use]
     pub fn new_with_inventory_rules(
@@ -1230,7 +1253,11 @@ impl GameEngine {
         // The aggregate is installed after character creation. Evaluate then
         // and after changes to the story facts that quest predicates can read.
         let installs_character = matches!(command, GameCommand::InstallCharacterAggregate { .. });
-        let is_quest_command = matches!(&command, GameCommand::QuestSchool(command)
+        let routed_command = match &command {
+            GameCommand::HeadmasterAction(action) => action.as_ref(),
+            other => other,
+        };
+        let is_quest_command = matches!(routed_command, GameCommand::QuestSchool(command)
             if matches!(command.as_ref(), QuestSchoolCommand::StartQuest { .. } | QuestSchoolCommand::ReevaluateQuests));
         let school_clock_before = self.quest_rules.school().iter().next().and_then(|_| {
             self.state
@@ -1255,23 +1282,25 @@ impl GameEngine {
         // Rejected commands must leave the random stream untouched as well.
         let previous_rng = self.rng.clone();
         // Determine what should happen.
-        let mut events = handle_command_with_rng(
-            &self.state,
-            &command,
-            &RuntimeRules {
-                inventory: &self.inventory_rules,
-                ruleset: &self.ruleset_catalog,
-                loot: &self.loot_rules,
-                magic: &self.magic_rules,
-                crafting: &self.crafting_rules,
-                quests: &self.quest_rules,
-                social: &self.social_rules,
-                campaign: &self.campaign_rules,
-                living_world: Some(&self.living_world),
-                shop_locations: self.shop_locations.as_ref(),
-            },
-            &mut self.rng,
-        );
+        let runtime_rules = RuntimeRules {
+            inventory: &self.inventory_rules,
+            ruleset: &self.ruleset_catalog,
+            loot: &self.loot_rules,
+            magic: &self.magic_rules,
+            crafting: &self.crafting_rules,
+            quests: &self.quest_rules,
+            social: &self.social_rules,
+            campaign: &self.campaign_rules,
+            living_world: Some(&self.living_world),
+            shop_locations: self.shop_locations.as_ref(),
+        };
+        let mut events =
+            match validate_headmaster_control(&self.state, &self.ruleset_catalog, &command) {
+                Ok(()) => {
+                    handle_command_with_rng(&self.state, &command, &runtime_rules, &mut self.rng)
+                }
+                Err(reason) => rejected_command(reason),
+            };
         if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
             tracing::warn!(command = command_kind, "game command rejected");
             self.rng = previous_rng;
@@ -1538,6 +1567,31 @@ pub fn handle_command_with_inventory_rules(
     )
 }
 
+fn headmaster_alignment<'a>(state: &GameState, ruleset: &'a RulesetCatalog) -> Option<&'a str> {
+    crate::lunar_transformation_alignment(state.character.as_ref()?, ruleset, state.world.as_ref())
+}
+
+fn validate_headmaster_control(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    command: &GameCommand,
+) -> Result<(), String> {
+    let autonomous_companion = matches!(command, GameCommand::Companion(command)
+        if matches!(command.as_ref(), crate::CompanionCommand::ActAutonomous { .. }));
+    if headmaster_alignment(state, ruleset).is_some()
+        && !autonomous_companion
+        && !matches!(
+            command,
+            GameCommand::HeadmasterAction(_)
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::SelectPreviousChoice { .. }
+        )
+    {
+        return Err("the transformed character is under Headmaster control".into());
+    }
+    Ok(())
+}
+
 /// Converts a command into events while enforcing campaign pack access.
 fn handle_command_with_rng(
     state: &GameState,
@@ -1584,6 +1638,31 @@ fn handle_command_inner(
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if let GameCommand::HeadmasterAction(action) = command {
+        if headmaster_alignment(state, runtime_rules.ruleset).is_none()
+            || matches!(
+                action.as_ref(),
+                GameCommand::HeadmasterAction(_)
+                    | GameCommand::InstallWorld { .. }
+                    | GameCommand::InstallCharacter { .. }
+                    | GameCommand::InstallCharacterAggregate { .. }
+            )
+        {
+            return rejected_command(
+                "a valid Headmaster action requires an active lunar transformation".into(),
+            );
+        }
+        let mut events = handle_command_with_rng(state, action, runtime_rules, rng);
+        if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+            events.insert(
+                0,
+                GameEvent::HeadmasterActionChosen {
+                    command: action.clone(),
+                },
+            );
+        }
+        return events;
+    }
     if state
         .combat
         .as_ref()
@@ -1774,6 +1853,9 @@ fn handle_command_inner(
         );
     }
     let mut events = match command {
+        GameCommand::HeadmasterAction(_) => {
+            unreachable!("Headmaster actions are resolved before routing")
+        }
         GameCommand::Campaign(command) => match runtime_rules.campaign.plan(state, command) {
             Ok(events) => events,
             Err(reason) => rejected_command(reason),
@@ -1898,7 +1980,7 @@ fn handle_command_inner(
             start_travel(state, journey, &runtime_rules.social.regions, rng)
         }
         GameCommand::AdvanceJourney => advance_journey(state),
-        GameCommand::Wait { minutes } => wait_at_location(state, *minutes),
+        GameCommand::Wait { minutes } => wait_at_location(state, runtime_rules.ruleset, *minutes),
         GameCommand::GatherResource { node } => {
             let Some(definition) = runtime_rules.living_world.and_then(|world| {
                 world
@@ -15022,7 +15104,27 @@ fn start_travel(
     events
 }
 
-fn wait_at_location(state: &GameState, minutes: u32) -> Vec<GameEvent> {
+fn lunar_boundary_before_end(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    minutes: u32,
+) -> Option<u32> {
+    crate::lunar::lunar_transformation_feature(state.character.as_ref()?, ruleset)?;
+    let world = state.world.as_ref()?;
+    let night = world.lunar_cycle?.full_moon_night(world.clock)?;
+    let now = world.clock.total_minutes;
+    let boundary = if now < night.begins.total_minutes {
+        night.begins.total_minutes
+    } else {
+        night.ends.total_minutes
+    };
+    let remaining = boundary.checked_sub(now)?;
+    (remaining > 0 && remaining < u64::from(minutes))
+        .then(|| u32::try_from(remaining).ok())
+        .flatten()
+}
+
+fn wait_at_location(state: &GameState, ruleset: &RulesetCatalog, minutes: u32) -> Vec<GameEvent> {
     if !(1..=1_440).contains(&minutes) {
         return rejected_command("wait duration must be between 1 and 1440 minutes".to_owned());
     }
@@ -15035,7 +15137,10 @@ fn wait_at_location(state: &GameState, minutes: u32) -> Vec<GameEvent> {
     if state.character.is_none() && state.player_character.is_none() {
         return rejected_command("a player character is required before waiting".to_owned());
     }
-    advance_clock_events(state, minutes)
+    advance_clock_events(
+        state,
+        lunar_boundary_before_end(state, ruleset, minutes).unwrap_or(minutes),
+    )
 }
 
 /// Advances one segment, resolves its planned event, and completes arrival.
@@ -15158,6 +15263,9 @@ fn rest(
         return vec![GameEvent::CommandRejected {
             reason: "a player character is required before resting".to_owned(),
         }];
+    }
+    if let Some(minutes) = lunar_boundary_before_end(state, ruleset_catalog, 480) {
+        return advance_clock_events(state, minutes);
     }
     let exhaustion_recovery = rest_exhaustion_recovery(state, ruleset_catalog, inventory_rules);
     let mut rested_state = state.clone();
@@ -15400,6 +15508,12 @@ fn rest_with_preparation(
     if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
         return Err(reason.clone());
     }
+    if !events
+        .iter()
+        .any(|event| matches!(event, GameEvent::Rested { .. }))
+    {
+        return Ok(events);
+    }
     let character = state
         .character
         .as_ref()
@@ -15442,6 +15556,9 @@ fn short_rest(state: &GameState, ruleset_catalog: &RulesetCatalog) -> Vec<GameEv
     }
     if state.player_character.is_none() && state.character.is_none() {
         return rejected_command("a player character is required before resting".to_owned());
+    }
+    if let Some(minutes) = lunar_boundary_before_end(state, ruleset_catalog, 60) {
+        return advance_clock_events(state, minutes);
     }
     let derived = match derive_current_character(state, ruleset_catalog) {
         Ok(derived) => derived,
@@ -21729,6 +21846,20 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::HeadmasterActionChosen { command }) = events.get(index) {
+            let expected = handle_command_with_rng(
+                state,
+                &GameCommand::HeadmasterAction(command.clone()),
+                &runtime_rules,
+                &mut rng_from_state(state),
+            );
+            if events.get(index..index.saturating_add(expected.len())) != Some(expected.as_slice())
+            {
+                return;
+            }
+            index += 1;
+            continue;
+        }
         if let Some(GameEvent::Campaign(event)) = events.get(index) {
             let Ok(expected) = campaign_rules.plan(state, &event.command) else {
                 return;
@@ -24787,6 +24918,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             | GameEvent::CombatEscapeResolved { .. }
             | GameEvent::CombatReactionChosen { .. }
+            | GameEvent::HeadmasterActionChosen { .. }
             | GameEvent::CombatAiDecision { .. }
             | GameEvent::StealthOpeningResolved { .. }
             | GameEvent::SceneChoiceResolved { .. }
@@ -49575,6 +49707,120 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    fn assert_lunar_rest_interruptions(engine: &GameEngine) {
+        let mut near_sunset = engine.state.clone();
+        near_sunset.world.as_mut().unwrap().clock.total_minutes = 1000;
+        let rest = super::rest(
+            &near_sunset,
+            &engine.ruleset_catalog,
+            &engine.inventory_rules,
+        );
+        assert!(rest.contains(&GameEvent::ClockAdvanced { minutes: 80 }));
+        assert!(
+            !rest
+                .iter()
+                .any(|event| matches!(event, GameEvent::Rested { .. }))
+        );
+        let mut short_before_sunset = near_sunset.clone();
+        short_before_sunset
+            .world
+            .as_mut()
+            .unwrap()
+            .clock
+            .total_minutes = 1050;
+        let short = super::short_rest(&short_before_sunset, &engine.ruleset_catalog);
+        assert!(short.contains(&GameEvent::ClockAdvanced { minutes: 30 }));
+        assert!(
+            !short
+                .iter()
+                .any(|event| matches!(event, GameEvent::ShortRested { .. }))
+        );
+        let prepared = super::rest_with_preparation(
+            &near_sunset,
+            &engine.ruleset_catalog,
+            &engine.inventory_rules,
+            &MagicRules::default(),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(prepared, rest);
+    }
+
+    #[test]
+    fn lunar_transformation_hands_control_to_headmaster_and_replays() {
+        let mut engine = brackium_exhaustion_engine(89, 0);
+        let feature = ContentId::new("test.feature.lunar").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Lunar".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::LunarTransformation {
+                alignment: "Chaotic Evil".into(),
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let mut world =
+            crate::WorldState::new(ContentId::new("test.location").unwrap(), true, vec![]);
+        world.lunar_cycle = Some(crate::LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1080,
+            sunrise_minute: 360,
+        });
+        engine.state.world = Some(world);
+        assert_lunar_rest_interruptions(&engine);
+        let events = engine.dispatch(GameCommand::Wait { minutes: 1440 });
+        assert!(events.contains(&GameEvent::ClockAdvanced { minutes: 1080 }));
+        assert_eq!(engine.headmaster_alignment(), Some("Chaotic Evil"));
+        let before = engine.state.clone();
+        let rejected = engine.dispatch(GameCommand::Wait { minutes: 60 });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state.world, before.world);
+        let events = engine.dispatch(GameCommand::HeadmasterAction(Box::new(GameCommand::Wait {
+            minutes: 1440,
+        })));
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::HeadmasterActionChosen { .. })
+        ));
+        assert!(events.contains(&GameEvent::ClockAdvanced { minutes: 720 }));
+        assert_eq!(engine.headmaster_alignment(), None);
+        let mut replayed = before.clone();
+        crate::apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.world, engine.state.world);
+        let mut forged = events;
+        if let Some(GameEvent::HeadmasterActionChosen { command }) = forged.first_mut() {
+            **command = GameCommand::Wait { minutes: 1 };
+        }
+        let mut rejected_replay = before;
+        crate::apply_events_with_magic_rules(
+            &mut rejected_replay,
+            &forged,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_ne!(rejected_replay.world, engine.state.world);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.161, embedded W&W 1.4-storyforge.173,
-standalone W&W 1.4-storyforge.163, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.163, embedded W&W 1.4-storyforge.175,
+standalone W&W 1.4-storyforge.165, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -370,3 +370,7 @@ conditions from non-spell magical effects remain open.
   Constitution save Disadvantage during lunar recovery. Verify the duration,
   source scores, rest behavior, save migration, and terminal resume. Full-moon
   transformation and Headmaster control remain open.
+- [x] Add full-moon transformation, temporary Chaotic Evil alignment, and
+  Headmaster-controlled actions. Verify sunset and sunrise, interrupted rests,
+  action replay, save migration, and terminal resume. Enable the feat in both
+  W&W creation catalogs.

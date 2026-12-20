@@ -1,5 +1,18 @@
 # Review ledger
 
+## Lycanthropy transformation
+
+The W&W feat is selectable. Full-moon nights project Chaotic Evil alignment and
+place gameplay decisions under Headmaster control. The terminal identifies this
+mode and records Headmaster choices. Waiting and resting stop at a transformation
+boundary, with no rest benefits on interruption. Recovery continues after sunrise.
+Exact Academy `.174` saves upgrade to `.175` with schema 11 unchanged.
+The isolated 80x24 terminal run reached sunset, resumed under Headmaster
+control, and returned control at sunrise. All 1,235 workspace tests, formatting,
+locked checks, strict Clippy, strict validations, and Academy doctor pass.
+Doctor reports ruleset `c95ec0a6d9aaf65cad415fbbf409d11a41ccbdac8b0ed3775baf0492eb4ade08`
+and campaign `01ef83ea5540f89fc70bc6c482777a1f67a996f3f771d0ebc5d81965b88bc931`.
+
 ## Lycanthropy recovery
 
 The W&W catalogs now define the recovery penalty as a typed feature effect.

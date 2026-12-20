@@ -398,6 +398,14 @@ The character sheet shows effective scores and exhaustion. The source scores
 remain unchanged, and the feat stays outside default creation until full-moon
 transformation and Headmaster control are implemented.
 
+Lycanthropy is now selectable in both W&W packs. At full-moon sunset, the
+character transforms and their effective alignment becomes Chaotic Evil until
+sunrise. The terminal identifies Headmaster control and records the chosen
+actions. Ordinary player commands are rejected during the transformation.
+Waiting and resting stop at a control boundary, and interrupted rests grant no
+recovery. The source does not define additional werewolf combat statistics.
+Exact Academy `.174` saves upgrade to `.175` with schema 11 unchanged.
+
 Martial Artist Disarm spends an action on a grapple contest against a held
 object. On a win, the player can leave the object at the target's feet or take
 its linked inventory item and end the grapple. Taking requires an authored

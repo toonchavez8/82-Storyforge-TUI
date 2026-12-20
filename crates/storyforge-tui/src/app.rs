@@ -755,6 +755,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.172"
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
+                | "1.4-storyforge.175"
         )
     {
         return Ok(());
@@ -804,6 +805,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.172"
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
+                | "1.4-storyforge.175"
         )
     {
         return Ok(());
@@ -862,6 +864,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.172"
                 | "1.4-storyforge.173"
                 | "1.4-storyforge.174"
+                | "1.4-storyforge.175"
         )
     {
         return Ok(());
@@ -892,7 +895,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=174).contains(&number))
+                    .is_ok_and(|number| (27..=175).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1097,6 +1100,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.161", "1.4-storyforge.162")
                     | ("1.4-storyforge.162", "1.4-storyforge.163")
                     | ("1.4-storyforge.163", "1.4-storyforge.164")
+                    | ("1.4-storyforge.164", "1.4-storyforge.165")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1153,6 +1157,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.162"
                         | "1.4-storyforge.163"
                         | "1.4-storyforge.164"
+                        | "1.4-storyforge.165"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1580,7 +1585,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=174).contains(&number))
+                    .is_ok_and(|number| (154..=175).contains(&number))
         })
 }
 
@@ -1687,6 +1692,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.172"
             | "1.4-storyforge.173"
             | "1.4-storyforge.174"
+            | "1.4-storyforge.175"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1728,6 +1734,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.172"
                     | "1.4-storyforge.173"
                     | "1.4-storyforge.174"
+                    | "1.4-storyforge.175"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1751,6 +1758,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.172"
                     | "1.4-storyforge.173"
                     | "1.4-storyforge.174"
+                    | "1.4-storyforge.175"
             )))
 }
 
@@ -1955,6 +1963,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.175" {
+        if previous_version == "1.4-storyforge.174" {
+            return envelope.ruleset_fingerprint
+                == "eba44e5a33166580a838cfce41e29fa1c854afbeb55becc36cc17f4fbc059c8d"
+                && envelope.content_fingerprint
+                    == "6e290912f422b710ce287b9fc3a92d17cdfdf916775792945c620d528f3d0a36";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.174");
+    }
     if current_version == "1.4-storyforge.174" {
         if previous_version == "1.4-storyforge.173" {
             return envelope.ruleset_fingerprint
@@ -4611,7 +4628,7 @@ impl App {
         ] {
             let events = self
                 .engine
-                .dispatch(GameCommand::QuestSchool(Box::new(command)));
+                .dispatch_interactive(GameCommand::QuestSchool(Box::new(command)));
             changed |= events
                 .iter()
                 .any(|event| matches!(event, GameEvent::QuestSchool(_)));
@@ -4642,7 +4659,7 @@ impl App {
             campaign.world.schedules.clone(),
         );
         world.lunar_cycle = campaign.world.lunar_cycle;
-        self.engine.dispatch(GameCommand::InstallWorld {
+        self.engine.dispatch_interactive(GameCommand::InstallWorld {
             world: Box::new(world),
         });
     }
@@ -5141,10 +5158,12 @@ impl App {
             self.creation_message = Some(reason);
             return;
         }
-        let events = self.engine.dispatch(GameCommand::IdentifyMagicItem {
-            item,
-            slot_level: self.identification_slot,
-        });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::IdentifyMagicItem {
+                item,
+                slot_level: self.identification_slot,
+            });
         if matches!(events.first(), Some(GameEvent::MagicItemIdentified { .. })) {
             self.identification_pending = None;
             self.record_game_rolls(&events);
@@ -5159,7 +5178,9 @@ impl App {
     }
 
     fn dispatch_inventory_command(&mut self, command: ItemCommand, success: &str) {
-        let events = self.engine.dispatch(GameCommand::Item(Box::new(command)));
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::Item(Box::new(command)));
         let rejection = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             GameEvent::Item(item_event) => match item_event.as_ref() {
@@ -5345,7 +5366,9 @@ impl App {
         else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::GatherResource { node });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::GatherResource { node });
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -5545,7 +5568,7 @@ impl App {
                         slots: draft.slots.clone(),
                     }
                 };
-                let events = self.engine.dispatch(command);
+                let events = self.engine.dispatch_interactive(command);
                 if let Some(reason) = events.iter().find_map(|event| match event {
                     GameEvent::CommandRejected { reason } => Some(reason.clone()),
                     _ => None,
@@ -5691,7 +5714,7 @@ impl App {
             },
             (None, false) => GameCommand::Rest,
         };
-        let events = self.engine.dispatch(command);
+        let events = self.engine.dispatch_interactive(command);
         if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
             self.creation_message = Some(reason.clone());
             return;
@@ -5906,7 +5929,7 @@ impl App {
         };
         let events = self
             .engine
-            .dispatch(GameCommand::FlexibleCasting { action });
+            .dispatch_interactive(GameCommand::FlexibleCasting { action });
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -8684,7 +8707,7 @@ impl App {
         let selection = workflow.selection.clone();
         let events = self
             .engine
-            .dispatch(GameCommand::LevelUp(Box::new(selection)));
+            .dispatch_interactive(GameCommand::LevelUp(Box::new(selection)));
         let rejection = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -8745,7 +8768,7 @@ impl App {
     }
 
     fn confirm_wait(&mut self) {
-        let events = self.engine.dispatch(GameCommand::Wait {
+        let events = self.engine.dispatch_interactive(GameCommand::Wait {
             minutes: self.selected_wait_minutes(),
         });
         if let Some(reason) = events.iter().find_map(|event| match event {
@@ -9111,7 +9134,9 @@ impl App {
         let Some((_, command)) = self.regional_options().get(self.region_selected).cloned() else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::Region(Box::new(command)));
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::Region(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9267,7 +9292,7 @@ impl App {
         );
         let events = self
             .engine
-            .dispatch(GameCommand::CompanionWorld(Box::new(command)));
+            .dispatch_interactive(GameCommand::CompanionWorld(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9404,7 +9429,7 @@ impl App {
         let transition = command == storyforge_core::CampaignCommand::ConfirmTransition;
         let events = self
             .engine
-            .dispatch(GameCommand::Campaign(Box::new(command)));
+            .dispatch_interactive(GameCommand::Campaign(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9552,7 +9577,7 @@ impl App {
         };
         let events = self
             .engine
-            .dispatch(GameCommand::Companion(Box::new(command)));
+            .dispatch_interactive(GameCommand::Companion(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9598,7 +9623,7 @@ impl App {
         };
         let events = self
             .engine
-            .dispatch(GameCommand::InvestigateSecret { source });
+            .dispatch_interactive(GameCommand::InvestigateSecret { source });
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9625,9 +9650,11 @@ impl App {
         else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::Faction(Box::new(
-            storyforge_core::FactionCommand::Apply { action },
-        )));
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::Faction(Box::new(
+                storyforge_core::FactionCommand::Apply { action },
+            )));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9651,7 +9678,7 @@ impl App {
         };
         let events = self
             .engine
-            .dispatch(GameCommand::Relationship(Box::new(command)));
+            .dispatch_interactive(GameCommand::Relationship(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9719,7 +9746,9 @@ impl App {
         let Some(command) = self.puzzle_action_command(&action) else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::Puzzle(Box::new(command)));
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::Puzzle(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9817,7 +9846,9 @@ impl App {
         let Some((_, command)) = self.exam_actions().get(self.exam_action_selected).cloned() else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::Exam(Box::new(command)));
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::Exam(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9849,7 +9880,7 @@ impl App {
     fn dispatch_class_command(&mut self, command: QuestSchoolCommand, attend: bool) {
         let events = self
             .engine
-            .dispatch(GameCommand::QuestSchool(Box::new(command)));
+            .dispatch_interactive(GameCommand::QuestSchool(Box::new(command)));
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -9953,7 +9984,7 @@ impl App {
         } else {
             GameCommand::CraftRecipe { recipe }
         };
-        let events = self.engine.dispatch(command);
+        let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if events.iter().any(|event| {
@@ -9986,10 +10017,12 @@ impl App {
             self.creation_message = Some(reason);
             return;
         }
-        let events = self.engine.dispatch(GameCommand::DeconstructPotion {
-            item: item.instance_id,
-            slot_level: self.deconstruction_slot,
-        });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::DeconstructPotion {
+                item: item.instance_id,
+                slot_level: self.deconstruction_slot,
+            });
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if let Some(GameEvent::PotionDeconstructed(result)) = events.first() {
@@ -10035,7 +10068,7 @@ impl App {
             event_slots: route.event_slots.clone(),
             destination_can_rest: destination.can_rest,
         };
-        let events = self.engine.dispatch(GameCommand::StartTravel {
+        let events = self.engine.dispatch_interactive(GameCommand::StartTravel {
             journey: Box::new(setup),
         });
         if !events
@@ -10077,7 +10110,7 @@ impl App {
         };
         let events = self
             .engine
-            .dispatch(GameCommand::ChooseDeferredRecipe { category, option });
+            .dispatch_interactive(GameCommand::ChooseDeferredRecipe { category, option });
         if let Some(GameEvent::CommandRejected { reason }) = events.first() {
             self.creation_message = Some(reason.clone());
             return;
@@ -10106,7 +10139,7 @@ impl App {
     fn apply_metamorph_magic(&mut self, change: storyforge_core::MetamorphChange) {
         let events = self
             .engine
-            .dispatch(GameCommand::UseMetamorphMagic { change });
+            .dispatch_interactive(GameCommand::UseMetamorphMagic { change });
         if let Some(GameEvent::CommandRejected { reason }) = events.first() {
             self.creation_message = Some(reason.clone());
             return;
@@ -10194,7 +10227,7 @@ impl App {
             );
         let events = self
             .engine
-            .dispatch(GameCommand::DismissWorldCondition { condition });
+            .dispatch_interactive(GameCommand::DismissWorldCondition { condition });
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -10216,7 +10249,7 @@ impl App {
 
     /// Advances or rests in the world and saves after a successful action.
     fn dispatch_world_command(&mut self, command: GameCommand) {
-        let events = self.engine.dispatch(command);
+        let events = self.engine.dispatch_interactive(command);
         self.sync_character_from_engine();
         if !events
             .iter()
@@ -10227,7 +10260,9 @@ impl App {
     }
 
     fn dispatch_magical_adrenaline(&mut self) {
-        let events = self.engine.dispatch(GameCommand::UseMagicalAdrenaline);
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::UseMagicalAdrenaline);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if let Some(reason) = events.iter().find_map(|event| match event {
@@ -11578,24 +11613,28 @@ impl App {
             // dispatch the engine choice-selection commands.
             UiAction::MoveUp if self.focus == Focus::Actions && self.screen == Screen::Story => {
                 if self.engine.state().combat.is_some() {
-                    self.engine.dispatch(GameCommand::SelectPreviousChoice {
-                        choice_count: self.combat_action_choice_count(),
-                    });
+                    self.engine
+                        .dispatch_interactive(GameCommand::SelectPreviousChoice {
+                            choice_count: self.combat_action_choice_count(),
+                        });
                 } else {
-                    self.engine.dispatch(GameCommand::SelectPreviousChoice {
-                        choice_count: self.visible_choice_count(),
-                    });
+                    self.engine
+                        .dispatch_interactive(GameCommand::SelectPreviousChoice {
+                            choice_count: self.visible_choice_count(),
+                        });
                 }
             }
             UiAction::MoveDown if self.focus == Focus::Actions && self.screen == Screen::Story => {
                 if self.engine.state().combat.is_some() {
-                    self.engine.dispatch(GameCommand::SelectNextChoice {
-                        choice_count: self.combat_action_choice_count(),
-                    });
+                    self.engine
+                        .dispatch_interactive(GameCommand::SelectNextChoice {
+                            choice_count: self.combat_action_choice_count(),
+                        });
                 } else {
-                    self.engine.dispatch(GameCommand::SelectNextChoice {
-                        choice_count: self.visible_choice_count(),
-                    });
+                    self.engine
+                        .dispatch_interactive(GameCommand::SelectNextChoice {
+                            choice_count: self.visible_choice_count(),
+                        });
                 }
             }
 
@@ -12503,9 +12542,11 @@ impl App {
                                     return;
                                 }
                             };
-                            let events = self.engine.dispatch(GameCommand::InstallCharacter {
-                                character: Box::new(character.clone()),
-                            });
+                            let events =
+                                self.engine
+                                    .dispatch_interactive(GameCommand::InstallCharacter {
+                                        character: Box::new(character.clone()),
+                                    });
                             if events.iter().any(|event| {
                                 matches!(event, storyforge_core::GameEvent::CommandRejected { .. })
                             }) {
@@ -12513,11 +12554,11 @@ impl App {
                                     "The character could not enter the game state.".to_owned(),
                                 );
                             } else {
-                                let aggregate_events =
-                                    self.engine
-                                        .dispatch(GameCommand::InstallCharacterAggregate {
-                                            character: Box::new(aggregate),
-                                        });
+                                let aggregate_events = self.engine.dispatch_interactive(
+                                    GameCommand::InstallCharacterAggregate {
+                                        character: Box::new(aggregate),
+                                    },
+                                );
                                 if aggregate_events.iter().any(|event| {
                                     matches!(
                                         event,
@@ -12667,9 +12708,11 @@ impl App {
             }
         };
         let character = outcome.character;
-        let events = self.engine.dispatch(GameCommand::InstallCharacter {
-            character: Box::new(character.clone()),
-        });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::InstallCharacter {
+                character: Box::new(character.clone()),
+            });
         if events
             .iter()
             .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
@@ -12678,11 +12721,11 @@ impl App {
                 Some("The character could not enter the game state.".to_owned());
             return;
         }
-        let aggregate_events = self
-            .engine
-            .dispatch(GameCommand::InstallCharacterAggregate {
-                character: Box::new(outcome.aggregate),
-            });
+        let aggregate_events =
+            self.engine
+                .dispatch_interactive(GameCommand::InstallCharacterAggregate {
+                    character: Box::new(outcome.aggregate),
+                });
         if aggregate_events
             .iter()
             .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
@@ -12742,7 +12785,9 @@ impl App {
             }
             self.pending_combat_action = None;
             self.creation_message = None;
-            let events = self.engine.dispatch(GameCommand::CombatAction { action });
+            let events = self
+                .engine
+                .dispatch_interactive(GameCommand::CombatAction { action });
             self.record_game_rolls(&events);
             self.sync_character_from_engine();
             let _ = self.persist_save();
@@ -12752,18 +12797,20 @@ impl App {
         let Some(choice) = self.visible_choices().get(selected).copied() else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::ChooseSceneChoice {
-            choice: Box::new(SceneChoiceSelection {
-                choice_id: choice.id.clone(),
-                hidden: choice.hidden,
-                disabled: choice.disabled,
-                condition: choice.condition.clone(),
-                target: choice.target.clone(),
-                effects: choice.effects.clone(),
-                check: choice.check.clone(),
-                combat: choice.combat.clone(),
-            }),
-        });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::ChooseSceneChoice {
+                choice: Box::new(SceneChoiceSelection {
+                    choice_id: choice.id.clone(),
+                    hidden: choice.hidden,
+                    disabled: choice.disabled,
+                    condition: choice.condition.clone(),
+                    target: choice.target.clone(),
+                    effects: choice.effects.clone(),
+                    check: choice.check.clone(),
+                    combat: choice.combat.clone(),
+                }),
+            });
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if events
@@ -12874,19 +12921,20 @@ impl App {
 
     fn dispatch_combat_reaction(&mut self, command: GameCommand) -> Vec<GameEvent> {
         let Some(prompt) = self.engine.state().combat_reaction_prompt() else {
-            return self.engine.dispatch(command);
+            return self.engine.dispatch_interactive(command);
         };
-        self.engine.dispatch(GameCommand::ResolveCombatReaction {
-            prompt: prompt.id,
-            command: Box::new(command),
-        })
+        self.engine
+            .dispatch_interactive(GameCommand::ResolveCombatReaction {
+                prompt: prompt.id,
+                command: Box::new(command),
+            })
     }
 
     fn dispatch_spellbook_command(&mut self, command: GameCommand) -> Vec<GameEvent> {
         if self.engine.state().combat_reaction_prompt().is_some() {
             self.dispatch_combat_reaction(command)
         } else {
-            self.engine.dispatch(command)
+            self.engine.dispatch_interactive(command)
         }
     }
 
@@ -27029,6 +27077,41 @@ mod tests {
             compatibility
         ));
         assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_174_lunar_transformation_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "6e290912f422b710ce287b9fc3a92d17cdfdf916775792945c620d528f3d0a36",
+        );
+        previous.ruleset_version = "1.4-storyforge.174".to_owned();
+        previous.ruleset_fingerprint =
+            "eba44e5a33166580a838cfce41e29fa1c854afbeb55becc36cc17f4fbc059c8d".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.174",
+            "1.4-storyforge.175"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.174",
+            "1.4-storyforge.175"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

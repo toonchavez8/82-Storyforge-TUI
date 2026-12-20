@@ -595,9 +595,8 @@ terminal test covers taking the pin after resuming.
 
 ## Playtest Lycanthropy benefits
 
-The full-moon rules remain open, so Lycanthropy is outside the default feat
-choices. The terminal test creates an isolated Academy copy, adds the feat to
-its creation choices, and tags a scent check. Run
+Lycanthropy is available in the House Feat choices. The terminal test creates
+an isolated Academy copy and tags a scent check. Run
 `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy`
 to verify the Advantage and saved feature. Custom scenes can use the `Smell`
 check tag with `ww.skill.perception`.
@@ -608,7 +607,7 @@ In an isolated Academy copy, open the world planner with `D`. It shows the
 first full-moon night from Day 1 at 18:00 to Day 2 at 06:00. On the map, use
 `W` and select 120 minutes nine times. Open `D` again to see the active night,
 then quit and resume. The Academy's 28-day cycle is an example chosen for the
-campaign. Lycanthropy's transformation control remains open.
+campaign. Lycanthropy changes the character's control at sunset and sunrise.
 
 Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lunar_calendar`
 to repeat the terminal and resume check.
@@ -621,3 +620,13 @@ Open the character sheet with `c`, then close it and wait until Day 1 at 18:00.
 The sheet shows Constitution reduced by 3 and two exhaustion levels. Resume
 and wait until Day 5 at 00:00 to see both penalties expire. Long rests remove
 ordinary exhaustion while the two lunar levels remain active.
+
+## Playtest Headmaster control
+
+Choose Lycanthropy as the House Feat in the Academy. On the map, wait until
+Day 1 at 18:00. The header shows Headmaster control and the character sheet shows
+Chaotic Evil. Choose actions as the Headmaster during the night. At Day 2 at
+06:00, normal player control and alignment return. Waiting or resting across a
+boundary stops there. Run
+`cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy_transformation`
+to verify the terminal route and resume.

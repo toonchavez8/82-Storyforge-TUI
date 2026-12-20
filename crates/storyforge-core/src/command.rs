@@ -76,6 +76,8 @@ pub struct LevelUpSelection {
 /// selection will change if there are no available choices.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameCommand {
+    /// A Headmaster's decision for a character under lunar transformation.
+    HeadmasterAction(Box<GameCommand>),
     /// Manage a companion's goals or downtime.
     CompanionWorld(Box<crate::CompanionWorldCommand>),
     /// Resolve a regional action, income claim or travel asset request.
@@ -447,6 +449,7 @@ impl GameCommand {
     #[must_use]
     pub const fn kind(&self) -> &'static str {
         match self {
+            Self::HeadmasterAction(_) => "headmaster-action",
             Self::Campaign(_) => "campaign",
             Self::InvestigateSecret { .. } => "investigate-secret",
             Self::Companion(_) => "companion",
