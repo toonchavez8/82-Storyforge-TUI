@@ -86,6 +86,69 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_observant_passive_checks_and_lip_reading_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let number = |output: &str, label: &str| {
+        output.lines().find_map(|line| {
+            let (number, value) = line.trim().split_once(". ")?;
+            value
+                .starts_with(label)
+                .then(|| number.parse::<usize>().ok())
+                .flatten()
+        })
+    };
+    for (name, feat, observant) in [("observant", 19, true), ("other", 4, false)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let prefix = "1\n".repeat(9);
+        let adjustments = if observant { "2\n2\n" } else { "2\n" };
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n{adjustments}1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+        );
+        let arrival = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let watch = number(&arrival, "Watch the prefect for a silent signal.")
+            .unwrap_or_else(|| panic!("{arrival}"));
+        let watched = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{watch}\n:quit\n"),
+        ));
+        assert_eq!(
+            number(&watched, "Read the prefect's lips.").is_some(),
+            observant,
+            "{watched}"
+        );
+        if observant {
+            let read = number(&watched, "Read the prefect's lips.").unwrap();
+            let understood = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{read}\n:quit\n"),
+            ));
+            assert!(understood.contains("A Signal Understood"), "{understood}");
+        } else {
+            let check = number(&watched, "Keep watch for the prefect's hand signal.").unwrap();
+            let result = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{check}\n:quit\n"),
+            ));
+            assert!(result.contains("PassiveAbilityCheckResolved"), "{result}");
+            assert!(!result.contains("Event: DiceRolled"), "{result}");
+        }
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(
+            resumed.contains("A Signal Understood")
+                || resumed.contains("Rain Gate")
+                || resumed.contains("prefect"),
+            "{resumed}"
+        );
+    }
+}
+
+#[test]
 fn academy_athlete_choices_and_five_foot_standing_cost_play_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

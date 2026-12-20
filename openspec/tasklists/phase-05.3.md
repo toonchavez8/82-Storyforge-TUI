@@ -469,3 +469,20 @@ General tracking of heard voices and sounds remains open.
   to `.173`. Save schema 11 remains current.
 
 Faster climbing and running jumps remain open until traversal supports them.
+
+## Observant — 2026-12-20
+
+- [x] Add the 2014 Observant feat to both W&W catalogs. Choose Intelligence or
+  Wisdom for the capped increase. Add 5 to passive Wisdom (Perception) and
+  Intelligence (Investigation) checks.
+- [x] Resolve passive checks without rolling. Advantage and Disadvantage adjust
+  the score by 5. Verify that active checks and unrelated skills stay unchanged.
+- [x] Add an Academy scene where a visible speaker uses an understood language.
+  Observant characters can read her lips. Verify creation, scene choices,
+  replay, and exact Academy `.183` to `.184` save migration. Standalone W&W
+  advances from `.173` to `.174`. Save schema 11 remains current.
+
+The W&W source lists Observant on PDF page 55. The implementation follows the
+2014 feat in the [D&D Beyond feat index](https://www.dndbeyond.com/feats).
+Other scenes can offer lip-reading when their authors establish visibility and
+language comprehension.

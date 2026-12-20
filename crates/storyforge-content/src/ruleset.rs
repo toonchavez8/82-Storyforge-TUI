@@ -2891,6 +2891,20 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::AddPassiveSkillBonus { skill, bonus, .. } => {
+                if !skills.contains(skill.as_str()) {
+                    missing_reference("passive skill bonus", skill, diagnostics);
+                }
+                if !allow_feature_passives || *bonus <= 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-skill-bonus",
+                        message: "passive skill bonuses must be positive and declared on a feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantAbilityChoice {
                 allowed_abilities, ..
             } => {
@@ -4896,6 +4910,65 @@ mod tests {
                     .expect("the skill pick should grant proficiency through typed effects");
                 assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
             }
+        }
+    }
+
+    #[test]
+    fn observant_grants_constrained_abilities_and_passive_bonuses_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.observant")
+                .unwrap();
+            let selections = std::collections::BTreeMap::from([(
+                option.category.clone(),
+                vec![option.id.clone()],
+            )]);
+            let grants = storyforge_core::ability_adjustment_grants(&selections, &ruleset.catalog);
+            assert_eq!(
+                grants[0].allowed_abilities,
+                vec![
+                    ContentId::new("core.ability.intelligence").unwrap(),
+                    ContentId::new("core.ability.wisdom").unwrap(),
+                ]
+            );
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.observant")
+                .unwrap();
+            assert_eq!(
+                feature.effects,
+                vec![
+                    AtomicEffect::AddPassiveSkillBonus {
+                        ability: storyforge_core::Ability::Wisdom,
+                        skill: ContentId::new("ww.skill.perception").unwrap(),
+                        bonus: 5
+                    },
+                    AtomicEffect::AddPassiveSkillBonus {
+                        ability: storyforge_core::Ability::Intelligence,
+                        skill: ContentId::new("ww.skill.investigation").unwrap(),
+                        bonus: 5
+                    },
+                ]
+            );
+            feature.effects.push(AtomicEffect::AddPassiveSkillBonus {
+                ability: storyforge_core::Ability::Wisdom,
+                skill: ContentId::new("test.skill.missing").unwrap(),
+                bonus: 0,
+            });
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-skill-bonus")
+            );
         }
     }
 

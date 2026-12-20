@@ -642,6 +642,15 @@ pub enum AtomicEffect {
         /// Narrative situations that qualify for Advantage.
         tags: Vec<AbilityCheckTag>,
     },
+    /// Add a bonus to passive checks using the specified ability and skill.
+    AddPassiveSkillBonus {
+        /// Ability used by the check.
+        ability: Ability,
+        /// Skill used by the check.
+        skill: ContentId,
+        /// Bonus to the passive score.
+        bonus: i16,
+    },
     /// Add one ability modifier to a check when it uses a named proficient skill.
     ///
     /// This is a passive feature effect. Proficiency must already apply to the

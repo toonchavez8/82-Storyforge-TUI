@@ -1,0 +1,46 @@
+(
+    id: "academy.scene.observant-watch",
+    title: "The Prefect's Signal",
+    body: [
+        "Across the courtyard, a prefect checks the crowd before speaking quietly to an assistant.",
+        "Her face is visible, and she is speaking a language you understand.",
+    ],
+    choices: [
+        (
+            id: "notice-signal",
+            label: "Keep watch for the prefect's hand signal.",
+            check: Some((
+                ability: Wisdom,
+                skill: Some("ww.skill.perception"),
+                tags: [Passive],
+                dc: 17,
+                success_target: Some("academy.scene.signal-discovered"),
+                failure_target: Some("academy.scene.arrival"),
+            )),
+        ),
+        (
+            id: "deduce-signal",
+            label: "Compare the signal with the marks on the gate.",
+            check: Some((
+                ability: Intelligence,
+                skill: Some("ww.skill.investigation"),
+                tags: [Passive],
+                dc: 17,
+                success_target: Some("academy.scene.signal-discovered"),
+                failure_target: Some("academy.scene.arrival"),
+            )),
+        ),
+        (
+            id: "read-prefect-lips",
+            label: "Read the prefect's lips.",
+            condition: Some(HasFeature("ww.feature.feat.observant")),
+            target: Some("academy.scene.signal-discovered"),
+        ),
+        (
+            id: "leave-watch",
+            label: "Return to the gate.",
+            target: Some("academy.scene.arrival"),
+        ),
+    ],
+    terminal: false,
+)

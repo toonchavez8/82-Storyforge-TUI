@@ -14120,30 +14120,30 @@ fn handle_exam_command(
             Ok((events, _)) => events,
             Err(reason) => return rejected_command(reason),
         };
-        let [
-            _,
-            GameEvent::AbilityCheckRolled {
-                ability,
-                dc,
-                roll,
-                modifier,
-                total,
-                success,
-                dice,
-            },
-        ] = events.as_slice()
-        else {
-            return rejected_command("the final exam check could not be resolved".to_owned());
-        };
-        Some(crate::CheckResult {
-            ability: *ability,
-            dc: *dc,
-            roll: *roll,
-            modifier: *modifier,
-            total: *total,
-            success: *success,
-            dice: dice.as_deref().cloned(),
-        })
+        match events.as_slice() {
+            [GameEvent::PassiveAbilityCheckResolved(result)] => Some(result.clone()),
+            [
+                _,
+                GameEvent::AbilityCheckRolled {
+                    ability,
+                    dc,
+                    roll,
+                    modifier,
+                    total,
+                    success,
+                    dice,
+                },
+            ] => Some(crate::CheckResult {
+                ability: *ability,
+                dc: *dc,
+                roll: *roll,
+                modifier: *modifier,
+                total: *total,
+                success: *success,
+                dice: dice.as_deref().cloned(),
+            }),
+            _ => return rejected_command("the final exam check could not be resolved".to_owned()),
+        }
     } else {
         None
     };
@@ -14232,6 +14232,9 @@ fn resolve_scene_ability_check(
         (true, true) | (false, false) => crate::RollMode::Normal,
     };
     let mode = apply_exhaustion_roll_mode(mode, exhaustion, true);
+    if check.tags.contains(&crate::AbilityCheckTag::Passive) {
+        return resolve_passive_scene_check(check, choice, modifier, mode);
+    }
     let request = DiceRollRequest {
         label: check_label,
         dice: vec![crate::DiceGroup {
@@ -14282,6 +14285,40 @@ fn resolve_scene_ability_check(
     Ok((events, target))
 }
 
+fn resolve_passive_scene_check(
+    check: &crate::AbilityCheckDefinition,
+    choice: &SceneChoiceSelection,
+    modifier: i16,
+    mode: crate::RollMode,
+) -> Result<(Vec<GameEvent>, Option<crate::ContentId>), String> {
+    let adjustment = match mode {
+        crate::RollMode::Advantage => 5,
+        crate::RollMode::Disadvantage => -5,
+        crate::RollMode::Normal => 0,
+    };
+    let modifier = modifier.saturating_add(adjustment);
+    let total = 10_i16.saturating_add(modifier);
+    let result = crate::CheckResult {
+        ability: check.ability,
+        dc: check.dc,
+        roll: 10,
+        modifier: i8::try_from(modifier)
+            .map_err(|_| "the passive check modifier is out of range".to_owned())?,
+        total,
+        success: total >= i16::from(check.dc),
+        dice: None,
+    };
+    let target = if result.success {
+        &check.success_target
+    } else {
+        &check.failure_target
+    };
+    Ok((
+        vec![GameEvent::PassiveAbilityCheckResolved(result)],
+        target.clone().or_else(|| choice.target.clone()),
+    ))
+}
+
 fn resolve_scene_choice_check(
     state: &GameState,
     choice: &SceneChoiceSelection,
@@ -14290,6 +14327,9 @@ fn resolve_scene_choice_check(
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<GameEvent>, Option<ContentId>), String> {
+    if check.stealth.is_some() && check.tags.contains(&crate::AbilityCheckTag::Passive) {
+        return Err("a stealth opening cannot use a passive approach".to_owned());
+    }
     let Some(stealth) = &check.stealth else {
         return resolve_scene_ability_check(state, choice, check, ruleset, regions, rng);
     };
@@ -14395,6 +14435,7 @@ fn investigate_secret(
             Err(reason) => return rejected_command(reason),
         };
         match events.as_slice() {
+            [GameEvent::PassiveAbilityCheckResolved(result)] => (None, result.success),
             [
                 GameEvent::DiceRolled { roll },
                 GameEvent::AbilityCheckRolled { success, .. },
@@ -14466,6 +14507,16 @@ fn scene_check_feature_modifier(
         .flat_map(|feature| &feature.effects)
     {
         match effect {
+            crate::AtomicEffect::AddPassiveSkillBonus {
+                ability,
+                skill,
+                bonus,
+            } if check.tags.contains(&crate::AbilityCheckTag::Passive)
+                && *ability == check.ability
+                && check.skill.as_ref() == Some(skill) =>
+            {
+                modifier = modifier.saturating_add(*bonus);
+            }
             crate::AtomicEffect::AddAbilityModifierToProficientSkillCheck {
                 skill: configured_skill,
                 ability,
@@ -23846,6 +23897,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
 
+            GameEvent::PassiveAbilityCheckResolved(result) => {
+                state.last_check = Some(result.clone());
+            }
             GameEvent::AbilityCheckRolled {
                 ability,
                 dc,
@@ -56939,6 +56993,92 @@ mod tests {
         }
         let events = engine.dispatch(wrong_tag);
         assert_eq!(scene_roll(&events).request.mode, RollMode::Normal);
+        Ok(())
+    }
+
+    #[test]
+    fn observant_bonuses_apply_only_to_matching_passive_checks() -> Result<(), crate::IdError> {
+        let mut engine =
+            ravenclaw_check_engine(42, true, false, false, false, false, false, false)?;
+        let feature = ContentId::new("test.feature.observant")?;
+        let perception = ContentId::new("ww.skill.perception")?;
+        let investigation = ContentId::new("ww.skill.investigation")?;
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Observant".to_owned(),
+            description: "Passive awareness.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![
+                AtomicEffect::AddPassiveSkillBonus {
+                    ability: Ability::Wisdom,
+                    skill: perception.clone(),
+                    bonus: 5,
+                },
+                AtomicEffect::AddPassiveSkillBonus {
+                    ability: Ability::Intelligence,
+                    skill: investigation.clone(),
+                    bonus: 5,
+                },
+            ],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        for (ability, skill, mode, expected_bonus) in [
+            (Ability::Wisdom, perception.clone(), RollMode::Normal, 5),
+            (
+                Ability::Intelligence,
+                investigation,
+                RollMode::Advantage,
+                10,
+            ),
+            (
+                Ability::Intelligence,
+                perception.clone(),
+                RollMode::Disadvantage,
+                -5,
+            ),
+        ] {
+            let mut command = ability_check_command(ability, Some(skill));
+            if let GameCommand::ChooseSceneChoice { choice } = &mut command {
+                let check = choice.check.as_mut().unwrap();
+                check.tags = vec![AbilityCheckTag::Passive];
+                check.mode = mode;
+            }
+            let before = engine.state().clone();
+            let events = engine.dispatch(command);
+            let Some(GameEvent::PassiveAbilityCheckResolved(result)) = events
+                .iter()
+                .find(|event| matches!(event, GameEvent::PassiveAbilityCheckResolved(_)))
+            else {
+                panic!("passive check was not resolved: {events:?}");
+            };
+            let base = if ability == Ability::Wisdom { 3 } else { 2 };
+            assert_eq!(result.total, 10 + base + 3 + expected_bonus);
+            assert!(result.dice.is_none());
+            assert_eq!(before.rng_counter, engine.state().rng_counter);
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.last_check, engine.state().last_check);
+        }
+        let active = engine.dispatch(ability_check_command(Ability::Wisdom, Some(perception)));
+        assert!(
+            !active
+                .iter()
+                .any(|event| matches!(event, GameEvent::PassiveAbilityCheckResolved(_)))
+        );
+        assert_eq!(scene_roll(&active).request.modifier, 6);
         Ok(())
     }
 

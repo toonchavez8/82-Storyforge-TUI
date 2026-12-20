@@ -409,6 +409,9 @@ pub enum GameEvent {
         dice: Option<Box<DiceRoll>>,
     },
 
+    /// A passive scene check used a fixed base of ten.
+    PassiveAbilityCheckResolved(CheckResult),
+
     /// An opposed stealth approach selected one of the three opening routes.
     StealthOpeningResolved {
         /// The approaching character's check total.
@@ -1222,6 +1225,8 @@ pub enum SceneEffect {
 /// without relying on choice text or other UI presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AbilityCheckTag {
+    /// Resolve the check using a passive score instead of rolling a d20.
+    Passive,
     /// The check is made to soothe or reduce someone's pain.
     EasePain,
     /// The check is made to help someone stay composed.

@@ -1345,6 +1345,9 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 }
                 if let Some(stealth) = &check.stealth
                     && (!(1..=30).contains(&check.dc)
+                        || check
+                            .tags
+                            .contains(&storyforge_core::AbilityCheckTag::Passive)
                         || check.success_target.is_none()
                         || check.failure_target.is_none()
                         || check.success_target == check.failure_target
@@ -1355,7 +1358,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                         severity: Severity::Error,
                         code: "scene.invalid-stealth-opening",
                         message: format!(
-                            "choice `{}` in scene `{}` needs a detection score from 1 to 30 and three distinct destinations",
+                            "choice `{}` in scene `{}` needs an active approach, a detection score from 1 to 30, and three distinct destinations",
                             choice.id, scene.id
                         ),
                         path: None,

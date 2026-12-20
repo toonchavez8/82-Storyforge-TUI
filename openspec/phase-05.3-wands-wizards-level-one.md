@@ -530,3 +530,17 @@ practice ring and attempt escape to trigger the balance ward. Choose **Stand up
 (5 ft)** when it appears. Disable the ward to prevent another fall. Quit and
 relaunch the same copy to verify the saved duel. The script preserves existing
 destinations.
+
+## Observant playtest — 2026-12-20
+
+Copy `campaigns/academy-demo` to a new directory such as
+`target/observant-playtest`. Start it with
+`cargo run -p storyforge-tui -- play --pack target/observant-playtest`.
+Choose Observant as the House Feat and assign the Intelligence or Wisdom increase.
+At the Rain Gate, choose **Watch the prefect for a silent signal**. Try the
+passive Perception or Investigation checks and inspect the result. Return to
+the gate, revisit the scene, and choose **Read the prefect's lips**. Quit and
+relaunch the same copy to verify the saved scene.
+
+Repeat in a separate copy with another feat to verify that lip-reading is
+unavailable. Passive checks still use the character's normal skill modifier.

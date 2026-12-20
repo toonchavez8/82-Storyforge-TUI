@@ -311,3 +311,10 @@ Phase 5.3 now offers Athlete with a constrained Strength or Dexterity increase
 and a five-foot standing cost in duels. Creation, replay, save migration, and
 terminal play cover the supported effects. Climbing and running jumps remain
 open pending traversal support.
+
+## Observant — 2026-12-20
+
+Phase 5.3 now offers Observant with a constrained ability increase and passive
+Perception and Investigation bonuses. The Academy signal scene exercises
+passive checks and lip-reading. The terminal and migration tests cover the
+new content and save compatibility.

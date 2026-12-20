@@ -89,6 +89,11 @@
             condition: Some(HasFeature("ww.feature.feat.actor")),
             target: Some("academy.scene.actor-rehearsal"),
         ),
+        (
+            id: "watch-prefect-signal",
+            label: "Watch the prefect for a silent signal.",
+            target: Some("academy.scene.observant-watch"),
+        ),
     ],
     terminal: false,
 )

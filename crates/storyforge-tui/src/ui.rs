@@ -5576,14 +5576,23 @@ fn render_story_actions(app: &App) -> String {
     for (index, choice) in app.visible_choices().iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
         let check = choice.check.as_ref().map_or(String::new(), |check| {
+            let passive = if check
+                .tags
+                .contains(&storyforge_core::AbilityCheckTag::Passive)
+            {
+                " passive"
+            } else {
+                ""
+            };
             let mode = match check.mode {
                 storyforge_core::RollMode::Normal => "",
                 storyforge_core::RollMode::Advantage => " ADV",
                 storyforge_core::RollMode::Disadvantage => " DIS",
             };
             format!(
-                " [{} DC {}{}]",
+                " [{}{} DC {}{}]",
                 ability_title(check.ability),
+                passive,
                 check.dc,
                 mode
             )
@@ -8276,6 +8285,13 @@ fn game_event_line(
             award.current
         ),
         GameEvent::FlagChanged { key, value } => format!("Flag {key} = {value}"),
+        GameEvent::PassiveAbilityCheckResolved(result) => format!(
+            "Passive {} check: {} vs DC {} ({})",
+            ability_title(result.ability),
+            result.total,
+            result.dc,
+            if result.success { "success" } else { "failure" }
+        ),
         GameEvent::AbilityCheckRolled {
             ability,
             total,

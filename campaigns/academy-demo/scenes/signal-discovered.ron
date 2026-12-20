@@ -1,0 +1,21 @@
+(
+    id: "academy.scene.signal-discovered",
+    title: "A Signal Understood",
+    body: [
+        "The prefect signals that the service stair is open.",
+        "The assistant repeats the signal to the students nearest the gate.",
+    ],
+    choices: [
+        (
+            id: "follow-signal",
+            label: "Follow the signal to the service stair.",
+            target: Some("academy.scene.route-found"),
+        ),
+        (
+            id: "return-to-gate",
+            label: "Return to the gate.",
+            target: Some("academy.scene.arrival"),
+        ),
+    ],
+    terminal: false,
+)
