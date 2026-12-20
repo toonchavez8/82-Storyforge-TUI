@@ -1,0 +1,289 @@
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    AiProfile, BattlefieldActor, BossDefinition, CombatState, ContentId, CounterDefinition,
+    MoraleDefinition, SurrenderStatus,
+};
+
+/// A visible hazard that acts at the start of each opposing turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HazardDefinition {
+    /// Stable encounter-local identifier.
+    pub id: ContentId,
+    /// Warning displayed before the hazard activates.
+    pub warning: String,
+    /// Inclusive starting coordinate on the battlefield axis.
+    pub start: i32,
+    /// Inclusive ending coordinate.
+    pub end: i32,
+    /// Number of rounds for which the hazard remains active.
+    pub duration_rounds: u16,
+    /// Ability used to resist the hazard.
+    pub save_ability: ContentId,
+    /// Difficulty of the saving throw.
+    pub save_dc: u8,
+    /// Damage on a failed save.
+    pub damage: u16,
+    /// Whether a successful save halves damage. Otherwise it avoids damage.
+    pub half_on_save: bool,
+    /// Interaction that disables this hazard.
+    pub disabled_by: ContentId,
+}
+
+impl HazardDefinition {
+    /// Whether the hazard affects a position in the given round.
+    #[must_use]
+    pub fn affects(&self, position: i32, round: u32) -> bool {
+        (self.start..=self.end).contains(&position)
+            && round > 0
+            && round <= u32::from(self.duration_rounds)
+    }
+}
+
+/// An object the player can use with an action while within range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InteractableDefinition {
+    /// Stable encounter-local identifier.
+    pub id: ContentId,
+    /// Name shown in the combat menu.
+    pub title: String,
+    /// Coordinate on the battlefield axis.
+    pub position: i32,
+    /// Maximum distance from the player.
+    pub range_feet: u16,
+}
+
+/// A supported way to complete a combat objective.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CombatObjectiveKind {
+    /// Disable the named interactable.
+    DisableInteractable(ContentId),
+    /// Reach an inclusive interval on the battlefield axis.
+    Reach {
+        /// Inclusive starting coordinate.
+        start: i32,
+        /// Inclusive ending coordinate.
+        end: i32,
+    },
+    /// Remain in the encounter for this many completed rounds.
+    SurviveRounds(u16),
+    /// Obtain and accept the opponent's surrender.
+    ForceSurrender,
+}
+
+/// An encounter objective evaluated after movement or interaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatObjectiveDefinition {
+    /// Stable encounter-local identifier.
+    pub id: ContentId,
+    /// Name shown in combat.
+    pub title: String,
+    /// Completion rule.
+    pub kind: CombatObjectiveKind,
+    /// Required for an objective-based victory.
+    pub required: bool,
+}
+
+/// Optional tactical content for a duel battlefield.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TacticalDefinition {
+    /// Optional temporary helpers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub summons: Vec<crate::SummonDefinition>,
+    /// Optional opposing objective with a round limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threat: Option<crate::TimedThreat>,
+    /// Optional named areas along the movement axis.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<crate::TacticalZone>,
+    /// Explicit sight and cover links between named areas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visibility: Vec<crate::ZoneVisibility>,
+    /// Counters available to prepare in this encounter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters: Vec<CounterDefinition>,
+    /// Optional ordered phases for the opponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boss: Option<BossDefinition>,
+    /// Optional morale and surrender rules for the opponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub morale: Option<MoraleDefinition>,
+    /// Optional policy for selecting the opponent's legal actions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai: Option<AiProfile>,
+    /// Hazards in stable initiative order.
+    pub hazards: Vec<HazardDefinition>,
+    /// Available battlefield interactions.
+    pub interactables: Vec<InteractableDefinition>,
+    /// Objectives that can be completed during the encounter.
+    pub objectives: Vec<CombatObjectiveDefinition>,
+}
+
+impl TacticalDefinition {
+    /// Checks identifiers, ranges, timing, and objective references.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let mut ids = BTreeSet::new();
+        let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
+        let interactions: BTreeSet<_> = self.interactables.iter().map(|item| &item.id).collect();
+        super::zones::valid_zones(&self.zones, &self.visibility)
+            && self.threat.as_ref().is_none_or(|threat| {
+                !threat.title.trim().is_empty()
+                    && (1..=1000).contains(&threat.rounds)
+                    && self
+                        .objectives
+                        .iter()
+                        .any(|objective| objective.id == threat.stopped_by)
+            })
+            && self.morale.as_ref().is_none_or(MoraleDefinition::is_valid)
+            && u16::try_from(self.counters.len()).is_ok()
+            && self.counters.iter().all(|counter| ids.insert(&counter.id))
+            && self
+                .boss
+                .as_ref()
+                .is_none_or(|boss| boss.is_valid(&self.objectives))
+            && (self.ai.is_some()
+                || self
+                    .boss
+                    .as_ref()
+                    .is_none_or(|boss| boss.phases.iter().all(|phase| phase.actions.is_none())))
+            && self.ai.is_none_or(AiProfile::is_valid)
+            && u16::try_from(self.interactables.len()).is_ok()
+            && self.interactables.iter().all(|item| {
+                ids.insert(&item.id)
+                    && !item.title.trim().is_empty()
+                    && valid_coordinate(item.position)
+            })
+            && self.summons.iter().all(|summon| {
+                ids.insert(&summon.id)
+                    && !summon.title.trim().is_empty()
+                    && (1..=1000).contains(&summon.rounds)
+                    && (1..=120).contains(&summon.range_feet)
+                    && !summon.interactions.is_empty()
+                    && summon
+                        .interactions
+                        .iter()
+                        .all(|id| interactions.contains(id))
+            })
+            && self.hazards.iter().all(|hazard| {
+                ids.insert(&hazard.id)
+                    && !hazard.warning.trim().is_empty()
+                    && hazard.start <= hazard.end
+                    && valid_coordinate(hazard.start)
+                    && valid_coordinate(hazard.end)
+                    && hazard.duration_rounds > 0
+                    && (1..=30).contains(&hazard.save_dc)
+                    && hazard.damage > 0
+                    && interactions.contains(&hazard.disabled_by)
+            })
+            && self.objectives.iter().all(|objective| {
+                ids.insert(&objective.id)
+                    && !objective.title.trim().is_empty()
+                    && match &objective.kind {
+                        CombatObjectiveKind::DisableInteractable(id) => interactions.contains(id),
+                        CombatObjectiveKind::Reach { start, end } => {
+                            start <= end && valid_coordinate(*start) && valid_coordinate(*end)
+                        }
+                        CombatObjectiveKind::SurviveRounds(rounds) => (1..=1000).contains(rounds),
+                        CombatObjectiveKind::ForceSurrender => self.morale.is_some(),
+                    }
+            })
+    }
+}
+
+impl CombatState {
+    /// Returns unused interactions currently within the player's reach.
+    #[must_use]
+    pub fn available_interactables(&self) -> Vec<(u16, &InteractableDefinition)> {
+        let Some(field) = self.battlefield.as_ref() else {
+            return Vec::new();
+        };
+        let Some(position) = field.positions.get(&BattlefieldActor::Player) else {
+            return Vec::new();
+        };
+        let Some(tactics) = self
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+        else {
+            return Vec::new();
+        };
+        tactics
+            .interactables
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                if field.disabled_interactables.contains(&item.id)
+                    || position.abs_diff(item.position) > u32::from(item.range_feet)
+                {
+                    return None;
+                }
+                Some((u16::try_from(index).ok()?, item))
+            })
+            .collect()
+    }
+
+    pub(crate) fn satisfied_objectives(&self) -> Vec<ContentId> {
+        let Some(field) = self.battlefield.as_ref() else {
+            return Vec::new();
+        };
+        let Some(tactics) = self
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+        else {
+            return Vec::new();
+        };
+        tactics
+            .objectives
+            .iter()
+            .filter(|objective| {
+                !field.completed_objectives.contains(&objective.id)
+                    && match &objective.kind {
+                        CombatObjectiveKind::DisableInteractable(id) => {
+                            field.disabled_interactables.contains(id)
+                        }
+                        CombatObjectiveKind::Reach { start, end } => field
+                            .positions
+                            .get(&BattlefieldActor::Player)
+                            .is_some_and(|position| (start..=end).contains(&position)),
+                        CombatObjectiveKind::SurviveRounds(rounds) => {
+                            self.round.saturating_sub(1) >= u32::from(*rounds)
+                        }
+                        CombatObjectiveKind::ForceSurrender => field
+                            .morale
+                            .as_ref()
+                            .is_some_and(|morale| morale.surrender == SurrenderStatus::Accepted),
+                    }
+            })
+            .map(|objective| objective.id.clone())
+            .collect()
+    }
+
+    pub(crate) fn objectives_complete(&self) -> bool {
+        let Some(field) = self.battlefield.as_ref() else {
+            return false;
+        };
+        let Some(tactics) = self
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+        else {
+            return false;
+        };
+        tactics
+            .objectives
+            .iter()
+            .any(|objective| objective.required)
+            && tactics
+                .objectives
+                .iter()
+                .filter(|objective| objective.required)
+                .all(|objective| field.completed_objectives.contains(&objective.id))
+    }
+}

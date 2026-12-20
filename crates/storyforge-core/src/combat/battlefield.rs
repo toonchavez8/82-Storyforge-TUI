@@ -1,0 +1,306 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    CombatActor, CombatTarget, CompanionStatus, ContentId, GameState, MoraleState,
+    TacticalDefinition,
+};
+
+/// An actor on the battlefield's one-dimensional duel axis.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum BattlefieldActor {
+    /// The player character.
+    Player,
+    /// The duel's primary opponent.
+    Opponent,
+    /// An identified companion.
+    Companion(ContentId),
+    /// Another identified combatant.
+    Other(ContentId),
+}
+
+impl From<CombatTarget> for BattlefieldActor {
+    fn from(target: CombatTarget) -> Self {
+        match target {
+            CombatTarget::Player => Self::Player,
+            CombatTarget::Enemy => Self::Opponent,
+        }
+    }
+}
+
+/// A read-only view of one participant in the active encounter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CombatantSnapshot {
+    /// Stable battlefield identity.
+    pub actor: BattlefieldActor,
+    /// Position on the encounter axis, when recorded.
+    pub position_feet: Option<i32>,
+    /// Current hit points, when the participant tracks them.
+    pub hit_points: Option<i32>,
+    /// Cover from the opposing side.
+    pub cover: Cover,
+    /// Whether the companion has acted this round, when tracked.
+    pub acted: Option<bool>,
+}
+
+impl GameState {
+    /// Returns the active combatants in stable player, opponent, and companion order.
+    #[must_use]
+    pub fn combatant_snapshots(&self) -> Vec<CombatantSnapshot> {
+        let Some(combat) = self
+            .combat
+            .as_ref()
+            .filter(|combat| combat.outcome.is_none())
+        else {
+            return Vec::new();
+        };
+        let position =
+            |actor: &BattlefieldActor| combat.battlefield.as_ref()?.positions.get(actor).copied();
+        let mut snapshots = vec![
+            CombatantSnapshot {
+                actor: BattlefieldActor::Player,
+                position_feet: position(&BattlefieldActor::Player),
+                hit_points: self.player_character.as_ref().map(|player| player.hp),
+                cover: combat.cover_against(CombatTarget::Player),
+                acted: None,
+            },
+            CombatantSnapshot {
+                actor: BattlefieldActor::Opponent,
+                position_feet: position(&BattlefieldActor::Opponent),
+                hit_points: Some(combat.enemy_hp),
+                cover: combat.cover_against(CombatTarget::Enemy),
+                acted: None,
+            },
+        ];
+        for (id, _) in self
+            .companions
+            .records
+            .iter()
+            .filter(|(_, record)| record.status == CompanionStatus::Active)
+        {
+            let acted = Some(self.companions.acted.contains(id));
+            let actor = BattlefieldActor::Companion(id.clone());
+            snapshots.push(CombatantSnapshot {
+                position_feet: position(&actor),
+                cover: combat.cover_between_actors(&BattlefieldActor::Opponent, &actor),
+                acted,
+                actor,
+                hit_points: None,
+            });
+        }
+        snapshots
+    }
+}
+
+/// Protection provided by an authored stretch of the battlefield.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Cover {
+    /// No cover.
+    None,
+    /// The target receives the ruleset's cover bonus.
+    Partial,
+    /// Direct targeting from outside the covered stretch is blocked.
+    Full,
+}
+
+/// A fixed stretch of cover, measured in feet from the initial player position.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoverArea {
+    /// Inclusive starting coordinate.
+    pub start: i32,
+    /// Inclusive ending coordinate.
+    pub end: i32,
+    /// Protection provided to an actor in this area.
+    pub cover: Cover,
+}
+
+/// Optional battlefield geometry for a duel.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BattlefieldDefinition {
+    /// Non-overlapping cover areas on the duel axis.
+    pub cover_areas: Vec<CoverArea>,
+    /// Optional hazards, interactions, and objectives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tactics: Option<TacticalDefinition>,
+}
+
+impl BattlefieldDefinition {
+    /// Checks bounds and overlap before a battlefield is installed.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.tactics
+            .as_ref()
+            .is_none_or(TacticalDefinition::is_valid)
+            && self.cover_areas.iter().enumerate().all(|(index, area)| {
+                area.start <= area.end
+                    && (-65_535..=65_535).contains(&area.start)
+                    && (-65_535..=65_535).contains(&area.end)
+                    && self.cover_areas[..index]
+                        .iter()
+                        .all(|other| area.end < other.start || other.end < area.start)
+            })
+    }
+}
+
+/// The active ruleset's protection for partial cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoverRules {
+    /// Bonus to armor class and Dexterity saving throws.
+    pub partial_bonus: u8,
+}
+
+impl CoverRules {
+    /// Whether this profile has a supported bonus.
+    #[must_use]
+    pub const fn is_valid(&self) -> bool {
+        self.partial_bonus > 0 && self.partial_bonus <= 10
+    }
+}
+
+/// Saved positions and fixed cover for an active battlefield.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BattlefieldState {
+    /// Called helpers, retained after expiry to prevent repeated calls.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub summons: BTreeMap<ContentId, crate::SummonedAlly>,
+    /// Completed rounds of the opposing timed threat.
+    #[serde(default)]
+    pub threat_progress: u16,
+    /// Most recently entered boss phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boss_phase: Option<ContentId>,
+    /// Optional saved morale for the opponent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub morale: Option<MoraleState>,
+    /// Positions in feet on the fixed encounter axis.
+    pub positions: BTreeMap<BattlefieldActor, i32>,
+    /// Fixed cover areas from the encounter definition.
+    pub cover_areas: Vec<CoverArea>,
+    /// Interactions already used in this encounter.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled_interactables: BTreeSet<ContentId>,
+    /// Objectives completed in this encounter.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub completed_objectives: BTreeSet<ContentId>,
+}
+
+impl BattlefieldState {
+    /// Creates the initial two-actor battlefield.
+    #[must_use]
+    pub fn new(definition: &BattlefieldDefinition, distance: u16) -> Self {
+        Self {
+            summons: BTreeMap::new(),
+            threat_progress: 0,
+            boss_phase: None,
+            morale: definition
+                .tactics
+                .as_ref()
+                .and_then(|tactics| tactics.morale.as_ref())
+                .map(MoraleState::new),
+            positions: [
+                (BattlefieldActor::Player, 0),
+                (BattlefieldActor::Opponent, i32::from(distance)),
+            ]
+            .into(),
+            cover_areas: definition.cover_areas.clone(),
+            disabled_interactables: BTreeSet::new(),
+            completed_objectives: BTreeSet::new(),
+        }
+    }
+
+    /// Returns the distance in feet between two known actors.
+    #[must_use]
+    pub fn distance(&self, from: &BattlefieldActor, to: &BattlefieldActor) -> Option<u32> {
+        Some(self.positions.get(from)?.abs_diff(*self.positions.get(to)?))
+    }
+
+    /// Returns cover protecting the target from the source's position.
+    #[must_use]
+    pub fn cover_between(&self, from: &BattlefieldActor, to: &BattlefieldActor) -> Cover {
+        let (Some(source), Some(target)) = (self.positions.get(from), self.positions.get(to))
+        else {
+            return Cover::None;
+        };
+        self.cover_areas
+            .iter()
+            .filter(|area| {
+                (area.start..=area.end).contains(target)
+                    && !(area.start..=area.end).contains(source)
+            })
+            .map(|area| area.cover)
+            .max()
+            .unwrap_or(Cover::None)
+    }
+
+    /// Updates positions after a validated duel movement event.
+    pub(crate) fn duel_moved(&mut self, actor: CombatActor, previous: u16, current: u16) {
+        let (actor, change) = match actor {
+            CombatActor::Player => (
+                BattlefieldActor::Player,
+                i32::from(previous) - i32::from(current),
+            ),
+            CombatActor::Enemy => (
+                BattlefieldActor::Opponent,
+                i32::from(current) - i32::from(previous),
+            ),
+        };
+        if let Some(position) = self.positions.get_mut(&actor) {
+            *position = position.saturating_add(change);
+        }
+    }
+
+    /// Returns the cover against the other duel participant.
+    #[must_use]
+    pub fn duel_cover(&self, target: CombatTarget) -> Cover {
+        let (from, to) = match target {
+            CombatTarget::Player => (BattlefieldActor::Opponent, BattlefieldActor::Player),
+            CombatTarget::Enemy => (BattlefieldActor::Player, BattlefieldActor::Opponent),
+        };
+        self.cover_between(&from, &to)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distances_cover_and_motion_use_fixed_coordinates() {
+        let definition = BattlefieldDefinition {
+            cover_areas: vec![CoverArea {
+                start: 20,
+                end: 35,
+                cover: Cover::Partial,
+            }],
+            ..BattlefieldDefinition::default()
+        };
+        assert!(definition.is_valid());
+        let mut field = BattlefieldState::new(&definition, 30);
+        let companion = BattlefieldActor::Companion(ContentId::new("test.actor.ally").unwrap());
+        field.positions.insert(companion.clone(), -10);
+        assert_eq!(
+            field.distance(&companion, &BattlefieldActor::Opponent),
+            Some(40)
+        );
+        assert_eq!(field.duel_cover(CombatTarget::Enemy), Cover::Partial);
+        field.duel_moved(CombatActor::Enemy, 30, 25);
+        assert_eq!(
+            field.distance(&BattlefieldActor::Player, &BattlefieldActor::Opponent),
+            Some(25)
+        );
+        field.duel_moved(CombatActor::Player, 25, 5);
+        assert_eq!(field.duel_cover(CombatTarget::Enemy), Cover::None);
+        assert_eq!(
+            field.distance(&BattlefieldActor::Player, &BattlefieldActor::Opponent),
+            Some(5)
+        );
+        let mut invalid = definition;
+        invalid.cover_areas.push(CoverArea {
+            start: 35,
+            end: 40,
+            cover: Cover::Full,
+        });
+        assert!(!invalid.is_valid());
+    }
+}

@@ -6,3 +6,76 @@
 - [ ] Add boss phases.
 - [ ] Add legal-action AI scoring and replay details.
 - [ ] Add multi-actor combat snapshots.
+
+## Fixed cover checkpoint — 2026-12-19
+
+- [x] Add opt-in fixed cover and actor coordinates to the duel battlefield.
+- [x] Test pairwise distances, movement, partial defense and Dexterity saves,
+  full-cover targeting, validation, and save replay.
+- [x] Validate the [public tactical fixture](../../campaigns/tactical-demo/README.md).
+- [x] Play the partial-cover drill at 80×24, move into cover, and resume with
+  the saved positions.
+- [x] Add hazards and interactables to the battlefield.
+
+## Reaction and objective checkpoints — 2026-12-20
+
+- [x] Give each reaction window a saved, increasing prompt ID. Validate the
+  trigger and selected command before resolving the existing spell reaction.
+- [x] Cover decline, spell interruption, resource use, stale prompts, and replay.
+- [x] Add timed, visible hazards, range-checked interactions, and required or
+  optional objectives for disabling an interaction or reaching a coordinate.
+- [x] Test hazard saves, one-use save penalties, conscious interaction, objective
+  victory, movement, replay, and save compatibility.
+- [x] Play the ward drill at 80×24 and resume the prior courtyard save.
+- [ ] Add prepared counters, surrender and morale, other objective kinds, boss
+  phases, legal-action scoring, and multi-actor snapshots.
+
+## Legal-action scoring checkpoint — 2026-12-20
+
+- [x] Score legal basic attacks and authored spells using a restricted view of
+  public battlefield facts, observed actions, and the opponent's own state.
+- [x] Provide six personality packages and bounded authored weights.
+- [x] Record scores, the selected index, and encounter RNG tie breaks. Test
+  replay, forged decisions, and resume.
+- [x] Include spell range and visibility in the legal candidate boundary.
+- [x] Add damage-based morale and a saved surrender offer with terms, acceptance,
+  and refusal. Test the threshold, blocked actions, and replay.
+- [ ] Expand legal candidates to objectives, movement, surrender, and support
+  across multiple actors.
+
+## Boss and prepared-counter checkpoint — 2026-12-20
+
+- [x] Add ordered boss phases triggered by hit points or completed objectives.
+  Apply one phase per event batch and save the active phase.
+- [x] Apply phase-specific attack bonuses and cover. Test validation, ordering,
+  replay, and resume.
+- [x] Add an action to prepare an encounter-authorized counter. Match its spell
+  and feature requirements, then resolve the reaction with a ruleset ability
+  check. A failed check allows the original spell to resolve.
+- [x] Test both counter outcomes and replay, including a save at the prompt.
+- [x] Play the sentinel through its Sheltered phase at 80×24 and resume with
+  its phase and partial cover intact.
+- [x] Play the prepared-counter drill at 80×24. Resume the open prompt and
+  verify that a failed check lets the original spell resolve.
+- [ ] Add remaining objective kinds, phase effects and action changes,
+  multi-actor snapshots, and resource-aware companion choices.
+
+## Companion position and resource checkpoint — 2026-12-20
+
+- [x] Expose stable combatant snapshots for the player, opponent, and active
+  companions. Record companion movement independently on the battlefield.
+- [x] Validate companion aid costs, spend and restore slots, and let Protect
+  Player conserve the last slot when a strike is available.
+- [x] Test movement, resource use, replay, save round trips, and older social
+  save migration. The [Lantern Council](../../campaigns/social-demo/README.md)
+  playtest moved Iona to 25 feet and resumed with her position and turn intact.
+- [ ] Add other objective kinds, additional boss effects, and legal choices
+  for a broader set of combatants.
+
+## Survival and surrender objectives — 2026-12-20
+
+- [x] Complete survival objectives after the specified number of full rounds.
+- [x] Complete surrender objectives after acceptance, with morale required in
+  the encounter definition.
+- [x] Test event replay and save round trips. Play both tactical drills,
+  including a resumed survival round and a migrated prior tactical save.

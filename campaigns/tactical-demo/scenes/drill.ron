@@ -1,0 +1,7 @@
+(
+    id: "tactics.scene.drill",
+    title: "Practice Drill",
+    body: ["The echo moves between the marked shelters."],
+    choices: [(id: "wait", label: "Continue the drill.", target: Some("tactics.scene.drill"), disabled: true)],
+    terminal: false,
+)

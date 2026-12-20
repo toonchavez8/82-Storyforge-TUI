@@ -1,0 +1,228 @@
+use rand::RngCore;
+
+use super::{
+    ChaCha8Rng, CombatAction, CombatState, CombatTarget, GameEvent, GameState, RulesetCatalog,
+    SpellEffect, duel_cover, hostile_spell_was_used_in_current_duel,
+};
+use crate::{
+    AiAction, AiCandidate, AiObservedAction, AiProfile, AiView, CombatActor, Cover, SpellTargets,
+    choose_ai_action,
+};
+
+// The player is the opposing living character. Size, footwear, and grounding
+// are unknown to this view, so spells requiring those facts are not candidates.
+fn can_target_player(targets: SpellTargets, distance: u16, slot: u8) -> bool {
+    match targets {
+        SpellTargets::AnyActor => true,
+        SpellTargets::VisibleLivingWithin { feet }
+        | SpellTargets::VisibleBeingWithin { feet }
+        | SpellTargets::VisibleCreatureWithin { feet }
+        | SpellTargets::OpponentWithin { feet }
+        | SpellTargets::BeingOrBeastWithin { feet, .. } => distance <= feet,
+        SpellTargets::VisibleCreatureWithinRangeBySlot {
+            base_feet,
+            base_slot_level,
+            feet_per_slot_above_base,
+        } => {
+            u32::from(distance)
+                <= u32::from(base_feet)
+                    + u32::from(feet_per_slot_above_base)
+                        * u32::from(slot.saturating_sub(base_slot_level))
+        }
+        SpellTargets::SelfOnly
+        | SpellTargets::VisibleCreatureWearingShoesWithin { .. }
+        | SpellTargets::VisibleCreatureWithinSizeBySlot { .. }
+        | SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { .. } => false,
+    }
+}
+
+fn observed_action(events: &[GameEvent], state: &GameState) -> AiObservedAction {
+    for event in events.iter().rev().chain(state.event_log.iter().rev()) {
+        match event {
+            GameEvent::CombatStarted { .. } => break,
+            GameEvent::TargetedSpellCast(_) => return AiObservedAction::Spell,
+            GameEvent::CombatActionDeclared { action } => {
+                return match action {
+                    CombatAction::CastCantrip | CombatAction::CastLeveledSpell => {
+                        AiObservedAction::Spell
+                    }
+                    CombatAction::MoveCloser | CombatAction::MoveAway => AiObservedAction::Movement,
+                    CombatAction::UnarmedStrike | CombatAction::WeaponStrike => {
+                        AiObservedAction::Attack
+                    }
+                    _ => AiObservedAction::Other,
+                };
+            }
+            _ => {}
+        }
+    }
+    AiObservedAction::Other
+}
+
+// Estimate only the opponent's authored spell effects. Player resources and
+// unobserved spells never enter the decision view.
+fn spell_values(effects: &[SpellEffect]) -> (u8, u8) {
+    let mut damage = 0_u8;
+    let mut support = 0_u8;
+    for effect in effects {
+        let (d, s) = match effect {
+            SpellEffect::Damage { .. } | SpellEffect::CastingAbilityDamage { .. } => (2, 0),
+            SpellEffect::RangedSpellAttack { on_hit, .. } => spell_values(on_hit),
+            SpellEffect::SavingThrow {
+                on_success,
+                on_failure,
+                ..
+            } => {
+                let (a, b) = spell_values(on_success);
+                let (c, d) = spell_values(on_failure);
+                (a.max(c), b.max(d))
+            }
+            SpellEffect::Area { effects, .. } => spell_values(effects),
+            SpellEffect::Healing { .. }
+            | SpellEffect::CastingAbilityHealing { .. }
+            | SpellEffect::ApplyCondition { .. }
+            | SpellEffect::RemoveCondition { .. }
+            | SpellEffect::RemoveOneCondition { .. } => (0, 2),
+            _ => (0, 0),
+        };
+        damage = damage.saturating_add(d).min(10);
+        support = support.saturating_add(s).min(10);
+    }
+    (damage, support)
+}
+
+/// Selects only actions the duel resolver can currently attempt.
+pub(super) fn select(
+    profile: AiProfile,
+    events: &mut Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<AiAction, String> {
+    let cover = duel_cover(combat, CombatTarget::Enemy);
+    let player_cover = duel_cover(combat, CombatTarget::Player);
+    let distance = combat
+        .setup
+        .opponent
+        .map_or(5, |opponent| opponent.distance_feet);
+    let objective_active = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .is_some_and(|tactics| !tactics.objectives.is_empty());
+    let view = AiView {
+        own_hp: combat.enemy_hp,
+        own_max_hp: combat.setup.enemy_hp,
+        distance_feet: distance,
+        cover,
+        objective_active,
+        observed: observed_action(events, state),
+    };
+    let mut candidates = Vec::new();
+    if combat.next_threat_step().is_some()
+        && combat.boss_allows(crate::BossAction::AdvanceObjective)
+    {
+        candidates.push(AiCandidate {
+            action: AiAction::AdvanceObjective,
+            objective: 10,
+            damage: 0,
+            support: 0,
+            resource_cost: 0,
+        });
+    }
+    if combat.boss_allows(crate::BossAction::BasicAttack)
+        && player_cover != Cover::Full
+        && super::within_basic_duel_range(combat, CombatActor::Enemy)
+        && !combat.area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player)
+    {
+        candidates.push(AiCandidate {
+            action: AiAction::BasicAttack,
+            objective: 0,
+            damage: 2,
+            support: 0,
+            resource_cost: 0,
+        });
+    }
+    if combat.boss_allows(crate::BossAction::CastSpell)
+        && let Some(action) = combat.setup.enemy_spell_action.as_deref()
+        && !hostile_spell_was_used_in_current_duel(state)
+        && (player_cover != Cover::Full || action.area_targets.contains(&CombatTarget::Player))
+        && (!combat.area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player)
+            || action.area_targets.contains(&CombatTarget::Player))
+        && let Some(spell) = catalog.spells.iter().find(|spell| spell.id == action.spell)
+        && can_target_player(spell.casting.targets, distance, action.cast_level)
+    {
+        let (damage, support) = spell_values(&spell.effects);
+        candidates.push(AiCandidate {
+            action: AiAction::CastSpell,
+            objective: 0,
+            damage,
+            support,
+            resource_cost: u8::from(spell.level > 0),
+        });
+    }
+    if candidates.is_empty() {
+        candidates.push(AiCandidate {
+            action: AiAction::Wait,
+            objective: 0,
+            damage: 0,
+            support: 0,
+            resource_cost: 0,
+        });
+    }
+    let decision = choose_ai_action(profile, view, &candidates, || rng.next_u32())
+        .ok_or_else(|| "the opponent's AI profile is invalid".to_owned())?;
+    let action = decision.scores[decision.winning_index].action;
+    log::debug!(
+        "combat AI: {:?}, scores {:?}, totals {:?}, selected {:?}",
+        profile.personality,
+        decision.scores,
+        decision
+            .scores
+            .iter()
+            .map(|score| score.total())
+            .collect::<Vec<_>>(),
+        action
+    );
+    if decision.tie_break.is_some() {
+        events.push(GameEvent::RandomValuesConsumed { count: 1 });
+    }
+    events.push(GameEvent::CombatAiDecision { decision });
+    Ok(action)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targeting_respects_range_and_omits_unknown_private_facts() {
+        assert!(can_target_player(
+            SpellTargets::VisibleCreatureWithin { feet: 30 },
+            30,
+            0
+        ));
+        assert!(!can_target_player(
+            SpellTargets::VisibleCreatureWithin { feet: 30 },
+            31,
+            0
+        ));
+        assert!(can_target_player(
+            SpellTargets::VisibleCreatureWithinRangeBySlot {
+                base_feet: 30,
+                base_slot_level: 1,
+                feet_per_slot_above_base: 10,
+            },
+            50,
+            3
+        ));
+        assert!(!can_target_player(
+            SpellTargets::VisibleCreatureWearingShoesWithin { feet: 60 },
+            5,
+            1
+        ));
+        assert!(!can_target_player(SpellTargets::SelfOnly, 5, 1));
+    }
+}

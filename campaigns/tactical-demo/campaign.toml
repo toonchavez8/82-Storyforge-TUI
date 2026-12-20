@@ -1,0 +1,9 @@
+id = "tactical-demo"
+name = "The Covered Courtyard"
+version = "0.1.6"
+schema-version = 1
+rules-profile = "storyforge.tactical-srd-demo"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "tactics.scene.courtyard"
+starting-arc = "tactics.arc.courtyard"

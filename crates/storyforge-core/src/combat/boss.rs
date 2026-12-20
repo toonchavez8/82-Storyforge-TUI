@@ -1,0 +1,241 @@
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    BattlefieldActor, CombatObjectiveDefinition, CombatState, CombatTarget, ContentId, Cover,
+    GameEvent,
+};
+
+/// Opponent actions that an authored boss phase can allow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum BossAction {
+    /// Advance the encounter's timed objective.
+    AdvanceObjective,
+    /// Make a basic attack.
+    BasicAttack,
+    /// Cast the opponent's authored spell.
+    CastSpell,
+}
+
+/// An explicit effect applied once when a boss enters a phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BossEntryEffect {
+    /// Restore this many hit points, up to the encounter's starting maximum.
+    RestoreHitPoints(u16),
+}
+
+/// A condition that starts a boss phase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BossPhaseTrigger {
+    /// Enter when the opponent's hit points reach this percentage or lower.
+    HitPointsAtMostPercent(u8),
+    /// Enter when the named encounter objective is complete.
+    ObjectiveCompleted(ContentId),
+}
+
+/// One ordered boss phase. Its effects last until the next phase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BossPhaseDefinition {
+    /// Stable encounter-local identifier.
+    pub id: ContentId,
+    /// Name displayed in the combat panel.
+    pub title: String,
+    /// Condition for entering this phase.
+    pub when: BossPhaseTrigger,
+    /// Optional replacement for the opponent's basic attack bonus.
+    pub attack_bonus: Option<i8>,
+    /// Optional cover protecting the opponent during this phase.
+    pub cover: Option<Cover>,
+    /// Optional actions available to the opponent's AI during this phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<BossAction>>,
+    /// Optional effect applied once on entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_effect: Option<BossEntryEffect>,
+    /// Optional public description of the opponent's current intent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<String>,
+    /// Optional ASCII art rows replacing the default opponent art.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub art: Vec<String>,
+}
+
+/// Ordered, one-time phases for a duel opponent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BossDefinition {
+    /// Phases entered in order after the initial encounter state.
+    pub phases: Vec<BossPhaseDefinition>,
+}
+
+impl BossDefinition {
+    pub(crate) fn is_valid(&self, objectives: &[CombatObjectiveDefinition]) -> bool {
+        let mut ids = BTreeSet::new();
+        !self.phases.is_empty()
+            && self.phases.iter().all(|phase| {
+                ids.insert(&phase.id)
+                    && !phase.title.trim().is_empty()
+                    && phase.actions.as_ref().is_none_or(|actions| {
+                        !actions.is_empty()
+                            && actions.iter().collect::<BTreeSet<_>>().len() == actions.len()
+                    })
+                    && phase.entry_effect.is_none_or(|effect| match effect {
+                        BossEntryEffect::RestoreHitPoints(amount) => (1..=1000).contains(&amount),
+                    })
+                    && phase
+                        .intent
+                        .as_ref()
+                        .is_none_or(|intent| !intent.trim().is_empty())
+                    && phase.art.len() <= 8
+                    && phase.art.iter().all(|line| {
+                        line.len() <= 24
+                            && line
+                                .bytes()
+                                .all(|byte| byte.is_ascii_graphic() || byte == b' ')
+                    })
+                    && match &phase.when {
+                        BossPhaseTrigger::HitPointsAtMostPercent(percent) => {
+                            (1..100).contains(percent)
+                        }
+                        BossPhaseTrigger::ObjectiveCompleted(id) => {
+                            objectives.iter().any(|objective| objective.id == *id)
+                        }
+                    }
+            })
+    }
+}
+
+impl CombatState {
+    /// Returns effective cover, including a boss phase's protection.
+    #[must_use]
+    pub fn cover_against(&self, target: CombatTarget) -> Cover {
+        let (from, to) = match target {
+            CombatTarget::Player => (BattlefieldActor::Opponent, BattlefieldActor::Player),
+            CombatTarget::Enemy => (BattlefieldActor::Player, BattlefieldActor::Opponent),
+        };
+        self.cover_between_actors(&from, &to)
+    }
+
+    /// Returns cover from one battlefield actor to another, including boss phases.
+    #[must_use]
+    pub fn cover_between_actors(&self, from: &BattlefieldActor, to: &BattlefieldActor) -> Cover {
+        let zone_cover = self
+            .zone_visibility(from, to)
+            .map_or(
+                Cover::None,
+                |(visible, cover)| {
+                    if visible { cover } else { Cover::Full }
+                },
+            );
+        if *to == BattlefieldActor::Opponent
+            && let Some(cover) = self.active_boss_phase().and_then(|phase| phase.cover)
+        {
+            return cover.max(zone_cover);
+        }
+        self.battlefield
+            .as_ref()
+            .map_or(Cover::None, |field| field.cover_between(from, to))
+            .max(zone_cover)
+    }
+
+    fn boss_definition(&self) -> Option<&BossDefinition> {
+        self.setup
+            .battlefield
+            .as_ref()?
+            .tactics
+            .as_ref()?
+            .boss
+            .as_ref()
+    }
+
+    /// Returns the active phase, if the encounter has entered one.
+    #[must_use]
+    pub fn active_boss_phase(&self) -> Option<&BossPhaseDefinition> {
+        let id = self.battlefield.as_ref()?.boss_phase.as_ref()?;
+        self.boss_definition()?
+            .phases
+            .iter()
+            .find(|phase| phase.id == *id)
+    }
+
+    pub(crate) fn boss_allows(&self, action: BossAction) -> bool {
+        self.active_boss_phase()
+            .and_then(|phase| phase.actions.as_ref())
+            .is_none_or(|actions| actions.contains(&action))
+    }
+
+    pub(crate) fn boss_healing(&self, previous: i32) -> Option<i32> {
+        let BossEntryEffect::RestoreHitPoints(amount) = self.active_boss_phase()?.entry_effect?;
+        let current = previous
+            .saturating_add(i32::from(amount))
+            .min(self.setup.enemy_hp);
+        (current > previous).then_some(current)
+    }
+
+    pub(crate) fn next_boss_phase(&self, hp: i32) -> Option<&BossPhaseDefinition> {
+        let field = self.battlefield.as_ref()?;
+        let phases = &self.boss_definition()?.phases;
+        let index = match &field.boss_phase {
+            Some(id) => phases
+                .iter()
+                .position(|phase| phase.id == *id)?
+                .checked_add(1)?,
+            None => 0,
+        };
+        let phase = phases.get(index)?;
+        let ready = hp > 0
+            && match &phase.when {
+                BossPhaseTrigger::HitPointsAtMostPercent(percent) => {
+                    i64::from(hp) * 100 <= i64::from(self.setup.enemy_hp) * i64::from(*percent)
+                }
+                BossPhaseTrigger::ObjectiveCompleted(id) => field.completed_objectives.contains(id),
+            };
+        ready.then_some(phase)
+    }
+}
+
+/// Enters at most one phase per event batch.
+pub(crate) fn advance_boss(events: &mut Vec<GameEvent>, combat: &mut CombatState) {
+    if events
+        .iter()
+        .any(|event| matches!(event, GameEvent::CombatBossPhaseChanged { .. }))
+    {
+        return;
+    }
+    let hp = events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::Enemy,
+                remaining_hp,
+                ..
+            } => Some(*remaining_hp),
+            _ => None,
+        })
+        .unwrap_or(combat.enemy_hp)
+        .min(combat.enemy_hp);
+    let Some(next) = combat.next_boss_phase(hp).map(|phase| phase.id.clone()) else {
+        return;
+    };
+    if let Some(field) = combat.battlefield.as_mut() {
+        events.push(GameEvent::CombatBossPhaseChanged {
+            previous: field.boss_phase.clone(),
+            current: next.clone(),
+        });
+        field.boss_phase = Some(next);
+    }
+    if let Some(current_hp) = combat.boss_healing(hp) {
+        let phase = combat
+            .active_boss_phase()
+            .expect("the phase was just entered")
+            .id
+            .clone();
+        events.push(GameEvent::CombatBossHealed {
+            phase,
+            previous_hp: hp,
+            current_hp,
+        });
+        combat.enemy_hp = current_hp;
+    }
+}
