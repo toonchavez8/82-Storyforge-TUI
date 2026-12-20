@@ -1,7 +1,157 @@
 # Review ledger
 
+## Living world and deeper tactics
+
+Guides 24–27 use the shared world clock. Regional effects are applied in core
+and validated against campaign references. Companion assignments retain their
+return time and deliver authored rewards after arrival. The regional and
+companion fixtures remain separate from the Academy baseline.
+
+Guide 28 adds named intervals with explicit visibility, a timed opposing
+objective, and temporary helpers. The Shattered Observatory combines these
+with the existing reaction, morale, and boss systems. Its simulation uses the
+same command handler as terminal play.
+
+The workspace suite covers calendar skips and resume, evidence-based rumor
+disproof, regional control and replay, and companion return after time skips.
+Terminal transcripts verify the living-world, regional, companion, and
+observatory fixtures, including observatory victory, ritual defeat, stealth,
+and helper resume. All 1,165 tests, formatting, locked checks, strict Clippy,
+strict fixture and ruleset validation, and the Academy doctor pass. The
+objective-first simulation won 1,000 of 1,000 runs in two rounds each. Its
+results apply to that policy. The surrender route and remaining boss and AI
+requirements remain open in [the tasklist](tasklists/guide-24-28.md).
+
+## 2024 Wizard Arcane Recovery — 2026-12-19
+
+SRD 5.2.1 page 78 allows a Wizard to recover expended slots after a short
+rest. The combined slot levels cannot exceed half the Wizard level, rounded
+up, and each slot must be level 5 or lower. The feature refreshes on a long
+rest. The ruleset declares the resource and budget, and core validates the
+selection and complete rest during execution and replay. The terminal stages
+the choice before spending the feature.
+
+The exact 2024 SRD 0.1.6 fingerprint migrates to 0.1.7. Existing Wizard saves
+receive the feature and its resource once, while an existing spent use stays
+spent. Save schema 11 remains current. The new ruleset fingerprint is
+`d593a85d2afe8798084e3686c0e9cdcc9dc02914629b064525f1a33f0bea62fa`.
+Focused tests cover budget limits, unavailable slots, unsafe rest, replay,
+terminal selection, validation, and migration. All 1,054 workspace tests pass.
+Formatting, locked check, strict Clippy, strict pack validations, and Academy
+doctor pass. An isolated 80x24 run migrated a 0.1.6 save, cast Magic Missile
+twice, recovered one slot during a short rest, and resumed with the feature
+spent and the recovered slot intact.
+
+## 2024 Wizard cantrip exchange — 2026-12-19
+
+SRD 5.2.1 permits a Wizard to exchange one class cantrip at the end of a
+long rest. The class profile enables this choice. Core validates both cantrips,
+the class grant, and the rest before recording the exchange and preparation
+as one replay-checked batch. Existing saves retain schema 11. The exact
+2024 SRD 0.1.5 fingerprint migrates to 0.1.6.
+
+The isolated 80x24 run resumed a 0.1.5 save, exchanged Fire Bolt for Ray of
+Frost, quit, and resumed with the new cantrip. Casting it in the practice
+circle recorded its speed-reduction condition. Focused tests cover rejected
+choices, incomplete replay, speed restrictions, and the terminal selection.
+All 1,049 workspace tests, formatting, locked checks, strict Clippy, strict
+campaign and ruleset validation, and all three doctors pass.
+
+The 0.1.6 ruleset fingerprint is
+`cde05e0bc7ae1ca9e5875c0d45e77c177a9d4dfa7f74e338e3663d03300b0f6e`.
+The full SRD catalogs and remaining Wizard features remain open.
+
+## SRD Wizard preparation and creation — 2026-12-19
+
+The 2014 and 2024 Wizard tables provide slot progression and preparation
+capacity. The 2014 profile adds a Human Acolyte Wizard creation route with a
+limited spell selection. A content test checks the embedded ruleset against
+the standalone fingerprint, character creation, serialization, and both
+preparation policies. A core test checks damage scaling within saving-throw
+branches at levels 1, 5, 11, and 17.
+
+An 80x24 terminal run created the Wizard, prepared three spells at a long
+rest, cast Magic Missile in the practice circle, and resumed the save. The
+character sheet now resolves class titles, and the SRD sheet names its actual
+background category. The 2014 fixture uses a single-opponent duel and a
+limited catalog. Both full SRD adapters remain open.
+
+The 2024 Human Criminal Wizard fixture now covers the background's selectable
+ability increases, class and Human skill choices, and the Skilled feat's
+skill choices. Alert adds proficiency to the derived Initiative value.
+The 80x24 run created a Small Human, prepared four spells, cast Magic Missile,
+and resumed with the prepared list intact. Focused tests check both ruleset
+copies, skill and ability totals, size, Initiative, and serialization.
+The fixture offers a limited spell list and a fixed origin feat. Heroic
+Inspiration use, initiative swaps, Arcane Recovery, and further progression
+remain open.
+
+## Bundled Academy school route — 2026-12-19
+
+Academy 0.1.148 connects the main and side quests to class attendance,
+cohort standings, training, four puzzle kinds, and the Charms exam. The
+grounds stall sells rune chalk. The scene offers notes and Iren's help.
+Save migration accepts the exact 0.1.147 fingerprints, preserves shop stock,
+adds the stall, and recognizes earlier practice-lane visits. Loading also
+evaluates newly installed quests and class invitations.
+
+An 80x24 playthrough migrated a 0.1.147 save, attended Charms, bought chalk,
+solved the logic grid and side passage, completed the exam with Iren's help,
+and entered the practice ring. Both quests completed and the duel resumed.
+An integrated terminal-action test checks the saved quest, puzzle, exam, and
+cohort results. All 1,039 workspace tests, formatting, locked check, strict
+Clippy, strict Academy and three standalone ruleset validations, and Academy
+doctor passed.
+
+The current campaign fingerprint is
+`a723993aab01e1e7705457650f5bc01a89b964c0f8f62d996771055f1c5b6876`.
+The embedded ruleset fingerprint is
+`76813e4aafccb086676ef31fa9a63b1aa44cf1cf4c9e9eeb8fa4d45e78f4e6a0`.
+
+## Matching, logic grids, and rune translation — 2026-12-19
+
+Authored puzzles support matching, a uniquely solvable logic grid, and
+translation from a supplied alphabet. Validation checks references, clue
+consistency, and glyphs. Preview and replay check saved solutions.
+
+An isolated 80x24 run solved all three kinds and resumed with the results.
+All 1,037 workspace tests, strict checks, pack validations, and Academy
+doctor passed. Bundled school content remains open.
+
+## Exam preparation and scoring — 2026-12-19
+
+Optional exams combine attendance, learned notes, one preparation, a
+ruleset-aware final check, and optional assistance. Consequential choices
+show their effect before confirmation. Replay regenerates the check and score.
+
+The isolated 80x24 run attended Charms, studied notes, practiced, and used a
+forbidden note after viewing its warning. The result showed 17 points and
+resumed with the same breakdown. Tests cover both check outcomes, invalid
+requirements, forged results, and save round trips. The full workspace checks,
+strict validations, and Academy doctor passed across 1,033 workspace tests.
+
+Other puzzle kinds and bundled school content remain open.
+
+## Rune sequences — 2026-12-19
+
+An optional puzzle catalog defines a seeded rune sequence, hints, item costs,
+pressure, and a success flag. Core validates each transition and its replay.
+The terminal shows the sequence, hints, bypasses, and current answer.
+
+An isolated 80x24 run failed a submission, requested hints, bought chalk,
+bypassed a position, solved the sequence, and resumed with the result saved.
+All 1,029 workspace tests and the required formatting, locked checks, strict
+Clippy, pack validations, and Academy doctor passed. Other puzzle kinds,
+exams, and bundled puzzle content remain open.
+
+## Earlier reviews
+
+
 | Date | Scope | Result | Evidence | Follow-up |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | Phase 5.3 deferred Potioneer recipes / Guides 07 and 13 | Verified | Rulesets explicitly opt recipe-only categories into deferred selection. Core verifies prerequisites, count, and the recipe on replay. A synthetic `.153` completed Potioneer migrated and selected both recipes through `E` in an isolated 80x24 run. The save retained both events and recipe IDs. All 976 workspace tests, formatting, locked check, strict Clippy, strict validation, and doctor pass. Current Academy fingerprints are ruleset `5bdb01bc275bb396c77d8d1fee2d69b156d0eb79c0f30283b13f3d2d9cd14077` and campaign `dcc41c948f387b87be99e857ae0fac6c6e35370d513d6ca24b55d72e3f87bde7`. | Recipes without source-backed formulas remain unavailable for brewing. |
+| 2026-12-19 | Phase 6 Regular Customer special stock / Guides 13 and 23 | Verified | Campaign-authored product requirements are checked in core purchase and replay, validated against source options, and filtered in the shop screen. The Academy example adds Concentrated Mending Tonic for Potioneers. An isolated 80x24 run migrated a `.154` save, bought the tonic at Lantern Row, and resumed with stock 1 and wallet 4. Exact migration fingerprints and preservation of existing stock are tested. All 973 workspace tests and required checks pass. | Older completed Potioneers still need a recipe-choice path. Unlisted formulas remain unavailable. |
+| 2026-12-19 | Phase 5.3 Regular Customer recipe choices / Guides 07 and 13 | Verified for new characters and draft migration | W&W PDF pages 34 and 42 support one common and one uncommon choice. Both packs validate. Core selection and replay tests, content gating tests, and exact Academy `.153` to `.154` draft migration tests pass. An isolated 80x24 run created Mira Wren, chose Antidote of Common Poisons and Aging Potion, entered the Arrival Hall, and resumed with both recipe IDs saved. All 970 workspace tests and the required checks pass. | Special shop stock access and a way for older completed Potioneers to choose recipes remain open. Unlisted formulas are still unavailable. |
 | 2026-12-18 | Phase 6 W&W potion-quality matrix / Guides 13 and 23 | Verified by core proficiency-matrix tests, engine replay/forgery tests, content-reference validation, TUI preview tests, and full workspace checks | W&W PDF page 89 leaves ingredient quality assessment to the HM and defines outcomes for Poor, Normal, or Superior ingredients with Wisdom (Potion-Making) and potioneer's-kit proficiency. RecipeDefinition can opt into that table by referencing configured skill/tool proficiency IDs. The crafting preview shows the assessed grade; the completion event records the grade and replay verifies the resulting tier. No W&W recipe currently uses the profile. Star Grass Salve's formula is absent, and page 91's star-grass ingredients belong to Wound-Cleaning Potion. Inventory grade tracking, harvesting, and mixed-grade stacks remain open. Save schema and content versions are unchanged. All 966 workspace tests, fmt, locked check, strict Clippy, strict pack validation, and Academy doctor pass; current doctor fingerprints are ruleset `308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f` / campaign `ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96`. | Continue Phase 6 / Guide 13 toward Phase 23 / Guide 23 / version `1.23.1`; keep npm/npx out of scope. |
 | 2026-12-18 | Phase 6 current-version character creation order and Potioneer sheet / Guides 07, 13, and 23 | Verified manually at 80x24; strict isolated fixture validation | A fresh Academy 0.1.141 / embedded W&W 1.4-storyforge.153 run created Mira Wren with Technique, Healing/Natural Remedies, and Potioneer. Wand preceded four cantrip and four known-spell choices; Review followed. In the Arrival Hall, c opened the configured sheet, which showed Herbology and Potion-making, Potioneer's Kit under Tool Proficiencies, and the kit/notebook in inventory. The save records those grants. A separate fresh Artist run confirms the same Wand-to-spells-to-Review order with that style's four cantrips and three known spells. Strict validation reported zero warnings and errors. No gameplay code or save schema changed. | Continue the open Phase 6 potion-quality and spell-effect work toward Phase 23 / Guide 23 / version 1.23.1; npm/npx remains out of scope. |
 | 2026-12-17 | Phase 5.3 Giant's Blood condition resistance / Guides 07 and 23 | Verified by core replay tests, TUI rendering/selection test, and manual 80x24 encounter | W&W PDF page 53 defines a once-per-long-rest reaction to resist one condition caused by a spell or other magical effect. Both W&W packs now grant a typed long-rest resource and feature effect. A live Rain Wraith encounter in disposable Academy `.137` / embedded W&W `.149` confirmed the hostile Incarcerous prompt; accepting removed the condition and changed the resource from 1 to 0. The save recorded `CombatConditionResisted`, retained the spent use, and had no active Incarcerous condition after relaunch. The first save exposed a movement-enabled replay gap: the event log advanced to round 2 while the snapshot stayed at round 1. Core now replays the complete ResistCombatCondition batch; a regression verifies round 2 and reaction reset. A clean TUI follow-up resumed in Round 2 with empty conditions and the resource still spent. Declining is covered by core replay tests. The reaction shares the per-round limit with modeled spell and hit reactions. Academy `.148` to `.149` migration accepts only exact prior fingerprints `4a5c5271b3e788a08eed538267aa0ff67199fa959c165c1a816084af4a41a1c3` / `6d638ad1de8f299ee4cdc6b9ff4845e164c1cb4423791c1403a2d93656060627`; standalone W&W `.142` to `.143` patch compatibility is covered. Save schema 11 remains. All 941 workspace tests pass; formatting, locked check, strict Clippy, strict Academy/W&W/D&D validation, and Academy doctor pass. The disposable fixture also passed strict validation and doctor. Size-based carrying and conditions from non-spell magical effects remain unsupported; the fixture stayed under `target` and production saves were untouched. | Continue Phase 5.3 / Phase 6 toward Phase 23 / Guide 23 / version `1.23.1`; npm/npx remains out of scope. |
@@ -320,3 +470,274 @@
 | 2026-12-17 | Phase 6 deterministic crafting / Guides 13 and 23 | Verified by core execution/replay, content validation, TUI preview regression, full workspace checks, and strict pack validation | RecipeDefinition.check = None now represents deterministic crafting. The root command enforces recipe knowledge, a character, authored location/tool requirements, and ingredients; it selects the standard result, emits CraftCompleted with no check result, advances only authored recipe time, and leaves RNG unchanged. Forged flawed/exceptional outcomes are rejected. The preview states that no roll is made; check-based recipes retain their existing check/result tiers. No persistent field, save schema, content pack, or content version changed. W&W Appendix A (PDF page 89) provides the no-roll lab/kit/known-recipe/ingredient requirements and says recipes without time restrictions brew instantly. Its proficiency and ingredient-quality matrix remains open because ingredient grades are not modeled. Star Grass Salve ingredients are not listed; page 91's star-grass formula is for Wound-Cleaning Potion, so the salve formula remains open. All 958 workspace tests pass (176 content, 402 core, 2 character math, 5 creation flow, 373 TUI), along with formatting, locked workspace check, strict Clippy, strict Academy, embedded/standalone W&W, D&D 2014/2024 validation, Academy doctor, and git diff --check. Current doctor fingerprints are ruleset 413fb7b7c88852a0e62fe3ee703487ccfcc12f01a8fb413651743183bcdd93c0 / campaign 0838e8730823c50c1d84dc9fa4d72d7b6edbd80132ac750baaa4a1f6554e661e. A TestBackend regression verifies the no-roll preview copy; a live TUI run awaits a source-backed W&W recipe. | Continue Phase 6 / Guide 13 toward Phase 23 / Guide 23 / version 1.23.1; npm/npx remains out of scope. |
 
 | 2026-12-18 | Phase 5.3 Potioneer source grants / Guides 07, 13, and 23 | Verified by cross-pack content, exact migration, and TestBackend sheet tests, 961 workspace tests, strict pack validation, and doctor | W&W PDF page 34 defines the Potioneer background grants. Both W&W packs grant Herbology, Potion-making, Potioneer's-kit Tool proficiency, the kit, and Muggle notebook, and rename the feature to Regular Customer. Academy .152 to .153 migration requires exact predecessor fingerprints 413fb7b7c88852a0e62fe3ee703487ccfcc12f01a8fb413651743183bcdd93c0 / 0838e8730823c50c1d84dc9fa4d72d7b6edbd80132ac750baaa4a1f6554e661e and backfills the kit/proficiency only for selected Potioneer backgrounds. Standalone W&W .146 to .147 patch compatibility passes; save schema 11 is unchanged. Current doctor fingerprints are 308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f / ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96. The source's shop/recipe-choice benefits, ingredient grades, and potion-quality table remain open. See Guide 07, Guide 13, and Guide 23. | Continue Phase 5.3 / Phase 6 toward Phase 23 / Guide 23 / version 1.23.1; npm/npx remains out of scope. |
+
+
+## Parseltongue scene interaction — 2026-12-19
+
+W&W PDF page 54 describes spoken communication with snakes and snake-like
+beasts. The Academy arrival scene now offers a conversation gated by the
+character's typed language proficiency. Core rejects unavailable choices and
+content validation rejects languages no option or feature grants. A fresh
+80x24 playthrough selected Parseltongue, answered the snake, took the service
+stair, and resumed with the scene and flag saved. Academy 0.1.144 / embedded W&W
+1.4-storyforge.156 accepts the exact .155 predecessor fingerprints. Save schema
+11 remains current. Other encounters require authored scenes.
+
+All 979 workspace tests, formatting, locked check, strict Clippy, strict
+Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor pass. Doctor
+fingerprints are ruleset 56107d2378ff89e5c9bcc7210df47320153f1166cf514bc10cfd1285dc7543a3
+and campaign dea73f7f311748283adf6695d840f23fd531900d09127757b2c3dda421a87820.
+
+
+## Metamorph Magic — 2026-12-19
+
+The W&W page 54 feat is selectable in both packs. A typed effect authorizes
+appearance changes and aquatic adaptation. Core spends a duel action,
+applies water movement costs, and revalidates the event batch on replay.
+The Academy adds a flooded practice lane after the existing route choices.
+
+The isolated 80x24 playthrough changed appearance, toggled adaptation in
+combat, moved 25 feet, and resumed with the saved transformation and
+distance. Core, content, TUI, and migration tests pass. All 984 workspace
+tests, formatting, locked check, strict Clippy, strict pack validations,
+and Academy doctor pass. Academy .156 to .157 checks the exact prior
+fingerprints. Save schema 11 remains current.
+
+Doctor fingerprints are ruleset
+98634fd1d36bb1b2c82e1c30a5880945fdff553315fcae0d2381991d2032cfc9 and campaign
+296bfb3f5e656678c1dbbd77027d593b61aa30c70196115663811163584d7256.
+Goblin Cunning's size and occupied-space movement and Giant's Blood's
+carrying benefit remain open.
+
+
+## Innate feat size and carrying — 2026-12-19
+
+W&W PDF page 53 defines Small size for Goblin Cunning and Medium size with
+one larger carrying category for Giant's Blood. Both W&W packs grant typed
+effects. Core derives size and fifth-edition carrying limits, rejects
+conflicting sizes, and uses active size for grapple eligibility. The
+[2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores)
+provide the carrying calculation.
+
+An isolated 80x24 Giant's Blood creation showed Strength 16, Medium size,
+480 lb carrying, and 960 lb push/drag/lift after resume. Inventory weight
+enforcement and occupied-space movement remain open. Academy .157 to .158
+checks exact prior fingerprints. Save schema 11 remains current.
+
+All 989 workspace tests, formatting, locked check, strict Clippy, strict
+pack validations, and Academy doctor pass. Doctor fingerprints are ruleset
+`718d3aee2a6583c1c173f33174d8dc8342febec7853f2db91be5304d3a3d40f5` and
+campaign `0fe4fb985c1fab4307b6b090334a9f031c1d26cc51403d353cf672a1b3798321`.
+
+## Guide 14 timed quests — 2026-12-19
+
+The isolated fixture validates a region and absolute deadline. Core tests
+cover completion before expiry, failure at the exact minute, missing clocks,
+legacy event replay, and resumed waiting. The TUI displays time risks and the
+journal's last update. An 80x24 run waited one hour and resumed the failed
+quest. All 996 workspace tests and the verification suite pass. The bundled
+campaign remains unchanged. Class attendance, points, puzzles, exams, and
+bundled quest migration remain open.
+
+## Guide 14 school sessions — 2026-12-19
+
+The school catalog validates time windows, intentional overlaps, locations,
+scenes, and typed effects. Core checks attendance, grace, skip, excuse, and
+missed transitions. Replayed attendance validates its scene and clock events.
+
+The 80x24 fixture attended Charms, previewed a 30-minute wait, skipped Field
+study, and resumed with both results. All 1,003 workspace tests, formatting,
+locked check, strict Clippy, strict pack validation, and Academy doctor pass.
+Training, cohort points, puzzles, exams, and bundled school content remain open.
+
+## Cohort ledger — 2026-12-19
+
+Guide 14 records signed, attributable point changes when a class is resolved.
+The standings are derived from the ledger, with stable ID ordering for ties.
+The H screen shows rankings and recent reasons with their source events.
+
+An isolated 80x24 run attended Charms, displayed Ember at 5 points and River
+at 0, and resumed with the same entry. All 1,007 workspace tests, formatting,
+locked check, strict Clippy, strict validations, and Academy doctor pass.
+Save schema 11 and the bundled campaign fingerprints remain unchanged.
+Training, puzzles, exams, and bundled school content remain open.
+
+
+## Training progress — 2026-12-19
+
+Guide 14 classes can award points toward a validated training subject.
+Crossing its threshold applies a typed ruleset feature once. Definitions
+control whether excess points are retained. Replay checks the transitions.
+The K screen shows the subject and current progress.
+
+An isolated 80x24 run attended two sessions, waited 30 minutes between them,
+unlocked Metamorph Magic, and resumed with its action available. All 1,011
+workspace tests, formatting, locked check, strict Clippy, strict validations,
+and Academy doctor pass. Save schema 11 and bundled fingerprints are unchanged.
+Puzzles, exams, and bundled school content remain open.
+
+
+## Lumos and Nox — 2026-12-19
+
+The W&W source describes a persistent narrow cone with 15 feet of bright
+light and 15 feet of dim extension. Nox ends it as a bonus action. Both
+catalogs use the same typed condition. Tests cover persistence, bonus-action
+replay, invalid light profiles, unknown scene conditions, and Academy save
+migration. The 80x24 playthrough cast the spell, read the gate inscription,
+resumed, and dismissed the light.
+
+The dimensions are visible on the sheet. Directed visibility and opaque
+coverings remain open.
+
+All 1,015 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and standalone ruleset validations, and Academy doctor pass.
+
+
+## Laboratory permission — 2026-12-19
+
+The W&W brewing source allows a laboratory to require permission. The optional
+recipe field connects that permission to a story flag. Tests cover invalid
+permission definitions, blocked previews and commands, authorized replay, and
+rejection of forged replay. The isolated 80x24 run obtained permission,
+bought supplies, brewed, and resumed. The fixture uses an Academy tonic.
+
+All 1,017 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validations, and Academy doctor pass.
+
+## Potion analysis — 2026-12-19
+
+The source describes a Potion-Making check after casting Specialis Revelio.
+An optional recipe profile supplies the unspecified difficulty. Tests cover
+access, slot expenditure, both outcomes, and forged or incomplete replay.
+An isolated 80x24 run failed at DC 12. A second run used DC 1, learned the
+recipe, and resumed with the spell slot spent. The bundled recipes remain
+unchanged.
+
+All 1,021 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validations, and Academy doctor pass.
+
+## Magic consumable identification — 2026-12-19
+
+The source describes identifying carried magic items with Specialis Revelio.
+An optional ruleset profile reveals authored details for unique consumables.
+Validation checks item and spell references. Core verifies the spell cast and
+applies identification and slot expenditure together during replay.
+The isolated 80x24 run rejected an unavailable slot, identified the tonic,
+and resumed with its details and the slot spent. Area scanning and dynamic
+spell provenance remain open. Existing saves default to no identified items.
+## Wizard Arcane Recovery — 2026-12-19
+
+The 2024 profile recovers selected slots during a short rest once per long
+rest. The 2014 profile uses its daily allowance, which resets at the world
+day boundary. Both profiles validate the recovery budget and preserve spent
+resources when migrating the preceding catalog fingerprint.
+
+The isolated 80×24 2014 run created a Wizard, cast Magic Missile twice,
+recovered one first-level slot, and saved the recovery event. The 2024 run
+also resumed with the recovered slot and spent allowance. Exact fingerprint
+migrations are covered by automated tests. An unrelated older 2014 save was
+correctly rejected because its fingerprint did not match the migration.
+
+All 1,056 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validations, and Academy doctor pass.
+
+## Lantern Council social systems — 2026-12-20
+
+Guide 15 now has a public two-NPC, two-faction fixture. Relationship actions
+record individual memories. Faction actions update a reputation ledger and
+leadership. Quest conditions respond to memories, membership, reputation, and
+leadership. Companions retain their resources in reserve and use direct,
+suggested, or autonomous control in the existing duel. Authored approval and
+departure conditions determine when a companion leaves.
+
+Investigations retain each source's knowledge and confidence in the journal.
+The content validator checks social references and companion capabilities.
+New save fields default empty for existing saves. Focused tests cover capacity,
+replay validation, rejected commands, confidence, quest progress, and resume.
+
+The isolated 80×24 Lantern Council run recruited Iona, confirmed a suggested
+action, used direct and autonomous control, saved and resumed during the duel,
+completed the personal quest, and reached the departure scene. The journal
+retained both sources' accounts. Faction leadership was also changed in play.
+The [fixture guide](../campaigns/social-demo/README.md) contains the steps.
+
+All 1,076 workspace tests, formatting, locked checks, strict Clippy, strict
+campaign and ruleset validation, and Academy and social doctor checks pass.
+Resource-aware companion tactics and additional conversation windows remain open.
+
+## Dialogue and conversation windows — 2026-12-20
+
+Dialogue can require a memory count, emotional context, discussion, or an
+authored attitude band. The same evaluation governs choices, recruitment,
+departure, and investigations. Companion offers are recorded at hubs, safe
+short rests, major scenes, and personal quest updates. Offers and started
+conversations survive saves. Rest offers expire when the clock advances.
+Arc-transition offers and resource-aware tactics remain open.
+
+An isolated 80×24 run opened and resumed the Lantern Council fixture after
+starting all four conversation types. The menu showed generic offers and
+suppressed started conversations after resume. See the fixture README for
+manual steps. All 1,080 workspace tests, formatting, locked checks, strict
+Clippy, strict validations, and both doctor checks pass.
+
+## Tactical cover, reactions, and ward objectives — 2026-12-20
+
+The public tactical fixture supports fixed cover, movement, visible ward
+hazards, and a switch that completes a required objective. Reaction prompts
+carry a saved identifier and validate the chosen trigger. Hazard saves consume
+one-use penalties and preserve concentration checks through the existing damage
+rules. The prior courtyard fingerprint migrates to the ward release.
+
+An isolated 80×24 run moved into cover, resumed the earlier courtyard save,
+observed a ward activation, and ended the encounter by using the switch.
+Another run confirmed repeated hazard damage can defeat the player. The
+[fixture guide](../campaigns/tactical-demo/README.md) records the play steps.
+All 1,089 workspace tests, formatting, locked checks, strict Clippy, strict
+campaign and ruleset validation, and Academy, social, and tactical doctor
+checks pass. Prepared counters, surrender, boss phases, and multi-actor combat
+remain open.
+
+
+## Tactical scoring, surrender, counters, and boss phases — 2026-12-20
+
+The tactical fixture scores legal attacks and spells from a limited view of
+the battlefield. The combat log records the selected action. Damage can lower
+morale and open a surrender offer with terms, acceptance, and refusal.
+A prepared counter spends an action and can interrupt a matching spell with
+a ruleset ability check. A failed check resolves the original spell. Boss
+phases enter in order and can change attack bonuses and cover.
+
+Isolated 80x24 runs resumed an open surrender offer, requested terms, and
+accepted. The sentinel entered Sheltered at 12/20 hit points and resumed with
+partial cover. The counter drill resumed at the reaction prompt; its failed
+check allowed Fire Bolt to resolve. Focused tests cover successful counters,
+replay, invalid definitions, and one-time phase transitions.
+
+All 1,098 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy, Wands & Wizards, social and tactical validation, and the corresponding
+doctor checks pass. Multi-actor play, additional objective kinds, and richer
+boss effects remain open.
+
+## Companion movement and resources — 2026-12-20
+
+The [Lantern Council](../campaigns/social-demo/README.md) records independent
+companion movement and action use. Aid spends an authored slot, and Protect
+Player can conserve the last slot. Long rest restores active companion slots.
+Focused tests cover legality, replay, resource restoration, save round trips,
+and migration of the previous social release.
+
+An isolated terminal run migrated the old save, moved Iona to 25 feet, and
+resumed with her position and turn intact. All 1,101 workspace tests,
+formatting, locked checks, strict Clippy, strict validations, and Academy,
+social, and tactical doctor checks pass. Additional objectives and broader
+multi-actor actions remain open.
+
+## Survival and surrender objectives — 2026-12-20
+
+The tactical fixture adds a two-round holding drill and an objective for
+accepting surrender. The core checks objective timing and requires morale for
+the surrender objective. Tests cover replay and save round trips.
+
+The terminal run migrated the previous tactical save, resumed after the first
+holding round, and completed both drills. All 1,103 workspace tests, formatting,
+locked checks, strict Clippy, tactical validation, and tactical doctor pass.

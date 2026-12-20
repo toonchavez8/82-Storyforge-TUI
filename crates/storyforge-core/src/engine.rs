@@ -19,6 +19,24 @@ use crate::{
     roll_dice,
 };
 
+#[path = "potion_deconstruction.rs"]
+mod potion_deconstruction;
+
+#[path = "magic_item_identification.rs"]
+mod magic_item_identification;
+
+#[path = "long_rest_cantrip.rs"]
+mod long_rest_cantrip;
+
+#[path = "short_rest_slot_recovery.rs"]
+mod short_rest_slot_recovery;
+
+#[path = "companion_combat.rs"]
+mod companion_combat;
+
+#[path = "combat_ai.rs"]
+mod combat_ai;
+
 /// Owns the authoritative game state and processes player commands.
 ///
 /// The engine follows a simple command → event → state flow:
@@ -57,8 +75,15 @@ pub struct GameEngine {
     /// Validated campaign quest definitions used by root commands.
     quest_rules: QuestRules,
 
+    /// Campaign-authored NPC relationship rules.
+    social_rules: crate::SocialRules,
+
+    /// Optional campaign progression rules.
+    campaign_rules: crate::CampaignRules,
+
     /// Validated runtime shop locations, when the campaign supplied them.
     shop_locations: Option<BTreeMap<crate::ContentId, crate::ContentId>>,
+    living_world: crate::simulation::LivingWorldDefinition,
 }
 
 /// Spell Deflection choices available for an incoming hostile spell.
@@ -271,6 +296,9 @@ struct RuntimeRules<'a> {
     magic: &'a MagicRules,
     crafting: &'a CraftingRules,
     quests: &'a QuestRules,
+    social: &'a crate::SocialRules,
+    campaign: &'a crate::CampaignRules,
+    living_world: Option<&'a crate::simulation::LivingWorldDefinition>,
     shop_locations: Option<&'a BTreeMap<crate::ContentId, crate::ContentId>>,
 }
 
@@ -395,7 +423,10 @@ impl GameEngine {
             magic_rules,
             crafting_rules,
             quest_rules: QuestRules::default(),
+            social_rules: crate::SocialRules::default(),
+            campaign_rules: crate::CampaignRules::default(),
             shop_locations: None,
+            living_world: crate::simulation::LivingWorldDefinition::default(),
         }
     }
 
@@ -404,6 +435,65 @@ impl GameEngine {
     pub fn with_quest_rules(mut self, quest_rules: QuestRules) -> Self {
         self.quest_rules = quest_rules;
         self
+    }
+
+    /// Installs the campaign's validated living-world definitions.
+    #[must_use]
+    pub fn with_living_world(
+        mut self,
+        definitions: crate::simulation::LivingWorldDefinition,
+    ) -> Self {
+        self.social_rules.companion_world.set_world(&definitions);
+        self.living_world = definitions;
+        self
+    }
+
+    /// Installs the campaign's validated relationship definitions.
+    #[must_use]
+    pub fn with_relationship_rules(mut self, rules: crate::RelationshipRules) -> Self {
+        self.social_rules.relationships = rules;
+        self
+    }
+
+    /// Installs the campaign's validated NPC and faction rules.
+    #[must_use]
+    pub fn with_social_rules(mut self, mut rules: crate::SocialRules) -> Self {
+        rules.factions.initialize(&mut self.state);
+        rules.companion_world.set_world(&self.living_world);
+        self.social_rules = rules;
+        self
+    }
+
+    /// Installs validated arc rules and initializes progress for a new game.
+    #[must_use]
+    pub fn with_campaign_rules(mut self, rules: crate::CampaignRules) -> Self {
+        rules.initialize(&mut self.state);
+        self.campaign_rules = rules;
+        self
+    }
+
+    /// Returns the active campaign progression rules.
+    #[must_use]
+    pub fn campaign_rules(&self) -> &crate::CampaignRules {
+        &self.campaign_rules
+    }
+
+    /// Returns the active campaign's social rules.
+    #[must_use]
+    pub fn social_rules(&self) -> &crate::SocialRules {
+        &self.social_rules
+    }
+
+    /// Returns the active campaign's relationship definitions.
+    #[must_use]
+    pub fn relationship_rules(&self) -> &crate::RelationshipRules {
+        &self.social_rules.relationships
+    }
+
+    /// Returns the inventory rules used to validate item transfers.
+    #[must_use]
+    pub const fn inventory_rules(&self) -> &InventoryRules {
+        &self.inventory_rules
     }
 
     /// Restricts root shop transactions to the campaign-authored world locations.
@@ -506,11 +596,21 @@ impl GameEngine {
             .map(|change| change.current)
     }
 
+    /// Whether direct targeting of the duel opponent is blocked by cover.
+    #[must_use]
+    pub fn duel_opponent_has_full_cover(&self) -> bool {
+        self.state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full)
+    }
+
     /// Whether an unarmed strike is available at the opponent's authored distance.
     #[must_use]
     pub fn duel_unarmed_strike_available(&self) -> bool {
         self.state.combat.as_ref().is_some_and(|combat| {
             combat.outcome.is_none()
+                && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
                 && combat.enemy_hp > 0
                 && combat.pending_enemy_attack.is_none()
                 && combat.pending_enemy_spell.is_none()
@@ -527,19 +627,28 @@ impl GameEngine {
     /// Whether an active ruleset charm action has an eligible duel target and use.
     #[must_use]
     pub fn duel_charm_action_available(&self) -> bool {
-        charm_action_available(&self.state, &self.ruleset_catalog)
+        !self.duel_opponent_has_full_cover()
+            && charm_action_available(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Whether the character can currently use its transformation feature.
+    #[must_use]
+    pub fn metamorph_magic_available(&self) -> bool {
+        validate_metamorph_state(&self.state, &self.ruleset_catalog).is_ok()
     }
 
     /// Whether the player can start a supported grapple in the active duel.
     #[must_use]
     pub fn duel_grapple_available(&self) -> bool {
-        grapple_action_available(&self.state, &self.ruleset_catalog)
+        !self.duel_opponent_has_full_cover()
+            && grapple_action_available(&self.state, &self.ruleset_catalog)
     }
 
     /// Whether one opponent-held object can be selected for a disarm attempt.
     #[must_use]
     pub fn duel_disarm_available(&self, object_index: u16) -> bool {
-        disarm_action_available(&self.state, &self.ruleset_catalog, object_index)
+        !self.duel_opponent_has_full_cover()
+            && disarm_action_available(&self.state, &self.ruleset_catalog, object_index)
     }
 
     /// Whether the equipped weapon can strike the current duel opponent.
@@ -552,6 +661,7 @@ impl GameEngine {
             return false;
         };
         combat.outcome.is_none()
+            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
             && combat.enemy_hp > 0
             && combat.pending_enemy_attack.is_none()
             && combat.pending_enemy_spell.is_none()
@@ -595,7 +705,23 @@ impl GameEngine {
         })
     }
 
-    /// Returns finite world conditions the player can end with an action.
+    /// Returns conditions the player can dismiss with an available bonus action.
+    #[must_use]
+    pub fn player_bonus_removable_conditions(&self) -> Vec<ContentId> {
+        self.state.combat.as_ref().map_or_else(Vec::new, |combat| {
+            if combat.bonus_action_used {
+                return Vec::new();
+            }
+            removable_conditions(
+                combat,
+                &self.ruleset_catalog,
+                CombatTarget::Player,
+                crate::ConditionTag::BonusActionRemovable,
+            )
+        })
+    }
+
+    /// Returns world conditions the player can dismiss.
     ///
     /// Active duels use their combat action list instead. The returned IDs are
     /// in the same order as their instances in `WorldState`.
@@ -616,11 +742,7 @@ impl GameEngine {
                 .filter(|active| {
                     active.target == CombatTarget::Player
                         && active.rounds_remaining > 0
-                        && condition_has_tag(
-                            &self.ruleset_catalog,
-                            &active.condition,
-                            crate::ConditionTag::ActionRemovable,
-                        )
+                        && condition_is_removable(&self.ruleset_catalog, &active.condition)
                 })
                 .map(|active| active.condition.clone())
                 .collect()
@@ -653,6 +775,84 @@ impl GameEngine {
         condition_has_tag(&self.ruleset_catalog, condition, crate::ConditionTag::Prone)
     }
 
+    /// Lists active quests whose deadlines would be reached by advancing the clock.
+    /// The preview leaves the clock, quest progress, and random state unchanged.
+    #[must_use]
+    pub fn quest_deadlines_crossed_by(&self, minutes: u64) -> Vec<&crate::QuestDefinition> {
+        let Some(world) = self.state.world.as_ref() else {
+            return Vec::new();
+        };
+        let now = world.clock.total_minutes;
+        let end = now.saturating_add(minutes);
+        self.quest_rules
+            .iter()
+            .filter(|quest| {
+                self.state
+                    .quests
+                    .get(&quest.id)
+                    .is_some_and(|progress| progress.state == crate::QuestState::Active)
+                    && quest
+                        .deadline_minute
+                        .is_some_and(|due| now < due && due <= end)
+            })
+            .collect()
+    }
+
+    /// Returns classes in start-time order, with stable identifiers breaking ties.
+    pub fn class_schedule(&self) -> impl Iterator<Item = &crate::ClassSessionDefinition> {
+        let mut sessions = self.quest_rules.school().iter().collect::<Vec<_>>();
+        sessions.sort_by(|left, right| {
+            (left.start_minute, &left.id).cmp(&(right.start_minute, &right.id))
+        });
+        sessions.into_iter()
+    }
+
+    /// Iterates the campaign's validated puzzles in stable ID order.
+    pub fn puzzle_definitions(&self) -> impl Iterator<Item = &crate::PuzzleDefinition> {
+        self.quest_rules.puzzles()
+    }
+
+    /// Checks a puzzle action without modifying progress or spending items.
+    ///
+    /// # Errors
+    /// Returns the first unmet requirement for the action.
+    pub fn puzzle_preview(&self, command: &crate::PuzzleCommand) -> Result<(), String> {
+        crate::puzzle::plan(
+            &self.state,
+            &self.quest_rules,
+            &self.inventory_rules,
+            command,
+        )
+        .map(|_| ())
+    }
+
+    /// Iterates the campaign's validated exams in stable ID order.
+    pub fn exam_definitions(&self) -> impl Iterator<Item = &crate::ExamDefinition> {
+        self.quest_rules.exams()
+    }
+
+    /// Checks an exam action without rolling or changing progress.
+    ///
+    /// # Errors
+    /// Returns the first unmet requirement for the action.
+    pub fn exam_preview(&self, command: &crate::ExamCommand) -> Result<(), String> {
+        crate::exam::validate_action(&self.state, &self.quest_rules, command).map(|_| ())
+    }
+
+    /// Returns cohort rankings calculated from the persistent point ledger.
+    #[must_use]
+    pub fn cohort_standings(&self) -> Vec<crate::CohortStanding> {
+        self.quest_rules
+            .school()
+            .standings(&self.state.cohort_points)
+    }
+
+    /// Looks up a subject awarded by the campaign's school schedule.
+    #[must_use]
+    pub fn training_subject(&self, id: &ContentId) -> Option<&crate::TrainingDefinition> {
+        self.quest_rules.school().training(id)
+    }
+
     /// Previews a learned recipe without rolling or changing game state.
     ///
     /// The result includes check details when configured, ingredient
@@ -670,6 +870,98 @@ impl GameEngine {
             .as_ref()
             .map(|_| crate::IngredientQuality::Normal);
         self.crafting_preview_for_ingredient_quality(recipe_id, grade)
+    }
+
+    /// Returns carried items that can teach a recipe through deconstruction.
+    #[must_use]
+    pub fn potion_deconstruction_items(&self) -> Vec<crate::ItemInstance> {
+        self.state
+            .inventory
+            .unique_items()
+            .values()
+            .filter(|item| {
+                self.crafting_rules
+                    .deconstruction_for_item(&item.definition_id)
+                    .is_some_and(|recipe| !self.state.known_recipes.contains(&recipe.id))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Returns the analysis requirements without revealing the recipe.
+    #[must_use]
+    pub fn potion_deconstruction_profile(
+        &self,
+        item: crate::ItemInstanceId,
+    ) -> Option<&crate::PotionDeconstruction> {
+        let instance = self.state.inventory.unique_items().get(&item)?;
+        self.crafting_rules
+            .deconstruction_for_item(&instance.definition_id)?
+            .deconstruction
+            .as_ref()
+    }
+
+    /// Checks an analysis without spending a slot, destroying an item, or rolling.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first unmet requirement for this item and slot.
+    pub fn potion_deconstruction_preview(
+        &self,
+        item: crate::ItemInstanceId,
+        slot_level: u8,
+    ) -> Result<i16, String> {
+        let rules = RuntimeRules {
+            inventory: &self.inventory_rules,
+            ruleset: &self.ruleset_catalog,
+            loot: &self.loot_rules,
+            magic: &self.magic_rules,
+            crafting: &self.crafting_rules,
+            quests: &self.quest_rules,
+            social: &self.social_rules,
+            campaign: &self.campaign_rules,
+            living_world: Some(&self.living_world),
+            shop_locations: self.shop_locations.as_ref(),
+        };
+        potion_deconstruction::analysis_context(&self.state, &rules, item, slot_level)
+            .map(|context| context.modifier)
+    }
+
+    /// Returns the identification profile for a carried consumable.
+    #[must_use]
+    pub fn magic_item_identification_profile(
+        &self,
+        item: crate::ItemInstanceId,
+    ) -> Option<&crate::MagicItemIdentification> {
+        let instance = self.state.inventory.unique_items().get(&item)?;
+        self.ruleset_catalog
+            .magic_item_identifications
+            .iter()
+            .find(|profile| profile.item == instance.definition_id)
+    }
+
+    /// Checks whether an identification spell can be cast without spending a slot.
+    ///
+    /// # Errors
+    /// Returns the first unmet requirement for this item and slot.
+    pub fn magic_item_identification_preview(
+        &self,
+        item: crate::ItemInstanceId,
+        slot_level: u8,
+    ) -> Result<(), String> {
+        let rules = RuntimeRules {
+            inventory: &self.inventory_rules,
+            ruleset: &self.ruleset_catalog,
+            loot: &self.loot_rules,
+            magic: &self.magic_rules,
+            crafting: &self.crafting_rules,
+            quests: &self.quest_rules,
+            social: &self.social_rules,
+            campaign: &self.campaign_rules,
+            living_world: Some(&self.living_world),
+            shop_locations: self.shop_locations.as_ref(),
+        };
+        magic_item_identification::cast(&self.state, &rules, item, slot_level).map(|_| ())
     }
 
     /// Previews a matrix-based recipe using an explicit GM-assessed ingredient grade.
@@ -798,6 +1090,81 @@ impl GameEngine {
         .map(|_| ())
     }
 
+    /// Lists legal class-cantrip exchanges for the active character.
+    #[must_use]
+    pub fn long_rest_cantrip_exchanges(&self) -> Vec<crate::LongRestCantripExchange> {
+        long_rest_cantrip::options(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Checks a long rest with a cantrip exchange without changing state.
+    ///
+    /// # Errors
+    /// Returns the rejection reason when the rest or exchange is unavailable.
+    pub fn preview_long_rest_cantrip_exchange(
+        &self,
+        spells: Option<&[ContentId]>,
+        exchange: &crate::LongRestCantripExchange,
+    ) -> Result<(), String> {
+        long_rest_cantrip::resolve(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.inventory_rules,
+            &self.magic_rules,
+            spells,
+            exchange,
+        )
+        .map(|_| ())
+    }
+
+    /// Lists the expended slots an active short-rest recovery feature can restore.
+    #[must_use]
+    pub fn short_rest_slot_recovery_options(&self) -> Option<crate::ShortRestSlotRecoveryOptions> {
+        short_rest_slot_recovery::options(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Returns the current suggested duel action for a companion.
+    ///
+    /// # Errors
+    /// Returns the reason no action can currently be proposed.
+    pub fn companion_proposal(
+        &self,
+        actor: &ContentId,
+    ) -> Result<crate::CompanionProposal, String> {
+        companion_combat::proposal(
+            &self.state,
+            &self.social_rules.companions,
+            &self.ruleset_catalog,
+            actor,
+        )
+    }
+
+    /// Lists the legal direct actions for a companion in the current duel.
+    ///
+    /// # Errors
+    /// Returns the reason no action is available.
+    pub fn companion_actions(
+        &self,
+        actor: &ContentId,
+    ) -> Result<Vec<crate::CompanionAction>, String> {
+        companion_combat::available(
+            &self.state,
+            &self.social_rules.companions,
+            &self.ruleset_catalog,
+            actor,
+        )
+    }
+
+    /// Checks a proposed short-rest slot recovery without spending the feature.
+    ///
+    /// # Errors
+    /// Returns a reason when the feature or selected slots are unavailable.
+    pub fn preview_short_rest_slot_recovery(
+        &self,
+        slots: &std::collections::BTreeMap<u8, u8>,
+    ) -> Result<(), String> {
+        short_rest_slot_recovery::preview(&self.state, &self.ruleset_catalog, slots)
+    }
+
     /// Executes a player command.
     ///
     /// The command itself never modifies the game state directly. Instead it is
@@ -812,15 +1179,42 @@ impl GameEngine {
     ///
     /// The list of events produced while handling the command.
     #[allow(clippy::needless_pass_by_value)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "dispatch coordinates event application and automatic story transitions"
+    )]
     pub fn dispatch(&mut self, command: GameCommand) -> Vec<GameEvent> {
+        let command_kind = command.kind();
+        tracing::debug!(command = command_kind, "game command received");
+        let installs_world = matches!(&command, GameCommand::InstallWorld { .. });
+        let living_from = self.state.world.as_ref().map(|world| world.clock);
         // The aggregate is installed after character creation. Evaluate then
         // and after changes to the story facts that quest predicates can read.
         let installs_character = matches!(command, GameCommand::InstallCharacterAggregate { .. });
+        let is_quest_command = matches!(&command, GameCommand::QuestSchool(command)
+            if matches!(command.as_ref(), QuestSchoolCommand::StartQuest { .. } | QuestSchoolCommand::ReevaluateQuests));
+        let school_clock_before = self.quest_rules.school().iter().next().and_then(|_| {
+            self.state
+                .world
+                .as_ref()
+                .map(|world| world.clock.total_minutes)
+        });
         let quest_facts_before = (self.quest_rules.iter().next().is_some()
             && (installs_character || self.state.character.is_some())
-            && !matches!(command, GameCommand::QuestSchool(_)))
-        .then(|| (self.state.flags.clone(), self.state.scene_history.len()));
+            && !is_quest_command)
+            .then(|| {
+                (
+                    self.state.flags.clone(),
+                    self.state.scene_history.len(),
+                    self.state
+                        .world
+                        .as_ref()
+                        .map(|world| world.clock.total_minutes),
+                )
+            });
 
+        // Rejected commands must leave the random stream untouched as well.
+        let previous_rng = self.rng.clone();
         // Determine what should happen.
         let mut events = handle_command_with_rng(
             &self.state,
@@ -832,13 +1226,22 @@ impl GameEngine {
                 magic: &self.magic_rules,
                 crafting: &self.crafting_rules,
                 quests: &self.quest_rules,
+                social: &self.social_rules,
+                campaign: &self.campaign_rules,
+                living_world: Some(&self.living_world),
                 shop_locations: self.shop_locations.as_ref(),
             },
             &mut self.rng,
         );
+        if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+            tracing::warn!(command = command_kind, "game command rejected");
+            self.rng = previous_rng;
+            self.state.event_log.extend(events.iter().cloned());
+            return events;
+        }
 
         // Apply the resulting events to the game state.
-        apply_events_with_crafting_and_shop_locations(
+        apply_events_with_campaign_rules(
             &mut self.state,
             &events,
             &self.inventory_rules,
@@ -848,22 +1251,113 @@ impl GameEngine {
             &self.crafting_rules,
             self.shop_locations.as_ref(),
             &self.quest_rules,
+            &self.social_rules,
+            &self.campaign_rules,
         );
 
+        let living_to = self.state.world.as_ref().map(|world| world.clock);
+        let mut living_events = Vec::new();
+        if installs_world {
+            if let Some(clock) = living_to {
+                for activity in &self.living_world.calendar {
+                    if let Ok(Some(occurrence)) = activity.occurrence_on(clock.total_minutes / 1440)
+                        && occurrence.begins <= clock.total_minutes
+                        && clock.total_minutes < occurrence.ends
+                    {
+                        living_events.push(
+                            crate::simulation::LivingWorldEvent::CalendarActivityBegan(occurrence),
+                        );
+                    }
+                }
+            }
+        } else if let (Some(from), Some(to)) = (living_from, living_to)
+            && from != to
+        {
+            match self.living_world.plan(&self.state, from, to) {
+                Ok(planned) => living_events = planned,
+                Err(error) => tracing::warn!(%error, "living-world boundary processing failed"),
+            }
+        }
+        for event in living_events {
+            crate::simulation::apply_event(&mut self.state, &event, &self.inventory_rules);
+            events.push(GameEvent::LivingWorld(event));
+        }
+
+        if self.state.world.is_some()
+            && (!self.social_rules.companion_world.catalog().goals.is_empty()
+                || !self
+                    .social_rules
+                    .companion_world
+                    .catalog()
+                    .activities
+                    .is_empty())
+        {
+            match self
+                .social_rules
+                .companion_world
+                .due(&self.state, &self.social_rules.relationships)
+            {
+                Ok(due) => {
+                    for event in due {
+                        if self.social_rules.companion_world.apply(
+                            &mut self.state,
+                            &self.social_rules.relationships,
+                            &event,
+                        ) {
+                            events.push(GameEvent::CompanionWorld(Box::new(event)));
+                        }
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "companion transitions could not be reconciled");
+                }
+            }
+        }
+
+        let clock_changed = self
+            .state
+            .world
+            .as_ref()
+            .map(|world| world.clock.total_minutes)
+            != school_clock_before;
         if self.state.character.is_some()
-            && quest_facts_before.is_some_and(|(flags, scene_count)| {
+            && self.quest_rules.school().iter().next().is_some()
+            && (installs_character || clock_changed)
+        {
+            events.extend(self.update_school_schedule());
+        }
+
+        if self.state.character.is_some()
+            && quest_facts_before.is_some_and(|(flags, scene_count, minute)| {
                 (installs_character
                     && events.iter().any(|event| {
                         matches!(event, GameEvent::CharacterAggregateInstalled { .. })
                     }))
                     || self.state.scene_history.len() != scene_count
                     || self.state.flags != flags
+                    || events.iter().any(|event| {
+                        matches!(
+                            event,
+                            GameEvent::Relationship(_)
+                                | GameEvent::Faction(_)
+                                | GameEvent::Region(_)
+                                | GameEvent::Companion(_)
+                                | GameEvent::CompanionWorld(_)
+                        )
+                    })
+                    || self
+                        .state
+                        .world
+                        .as_ref()
+                        .map(|world| world.clock.total_minutes)
+                        != minute
             })
         {
             let quest_events = handle_game_quest_command(
                 &self.state,
                 &self.ruleset_catalog,
                 &self.quest_rules,
+                &self.social_rules.regions,
                 &QuestSchoolCommand::ReevaluateQuests,
             );
             for event in &quest_events {
@@ -879,9 +1373,75 @@ impl GameEngine {
             events.extend(quest_events);
         }
 
+        // Conversation windows depend on the resulting scene, rest, and quest transitions.
+        for offer in self
+            .social_rules
+            .companions
+            .conversation_offers(&self.state, &events)
+        {
+            self.social_rules.companions.apply(
+                &mut self.state,
+                &self.social_rules.relationships,
+                &offer,
+            );
+            events.push(GameEvent::Companion(Box::new(offer)));
+        }
+
         // Preserve a history of everything that happened.
         self.state.event_log.extend(events.iter().cloned());
 
+        if events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatStarted { .. } | GameEvent::CombatRoundAdvanced { .. }
+            )
+        }) {
+            let actors: Vec<_> = self
+                .state
+                .companions
+                .records
+                .iter()
+                .filter(|(_, record)| {
+                    record.status == crate::CompanionStatus::Active
+                        && record.control == crate::CompanionControl::Autonomous
+                })
+                .map(|(actor, _)| actor.clone())
+                .collect();
+            for actor in actors {
+                if self.companion_proposal(&actor).is_ok() {
+                    events.extend(self.dispatch(GameCommand::Companion(Box::new(
+                        crate::CompanionCommand::ActAutonomous { actor },
+                    ))));
+                }
+            }
+        }
+
+        for event in &events {
+            if let GameEvent::SceneEntered { from, to } = event {
+                tracing::info!(previous_scene = %from, scene = %to, "scene changed");
+            }
+        }
+        events
+    }
+
+    fn update_school_schedule(&mut self) -> Vec<GameEvent> {
+        let events = handle_game_quest_command(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.quest_rules,
+            &self.social_rules.regions,
+            &QuestSchoolCommand::UpdateClasses,
+        );
+        for event in &events {
+            if let GameEvent::QuestSchool(event) = event {
+                let _ = apply_quest_school_event(
+                    &mut self.state,
+                    event,
+                    &self.ruleset_catalog,
+                    &self.quest_rules,
+                );
+            }
+        }
         events
     }
 
@@ -930,10 +1490,47 @@ pub fn handle_command_with_inventory_rules(
             magic: &MagicRules::default(),
             crafting: &CraftingRules::default(),
             quests: &QuestRules::default(),
+            social: &crate::SocialRules::default(),
+            campaign: &crate::CampaignRules::default(),
+            living_world: None,
             shop_locations: None,
         },
         &mut rng,
     )
+}
+
+/// Converts a command into events while enforcing campaign pack access.
+fn handle_command_with_rng(
+    state: &GameState,
+    command: &GameCommand,
+    runtime_rules: &RuntimeRules<'_>,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    if let GameCommand::StartTravel { journey } = command
+        && !runtime_rules.campaign.content_available(state, &journey.to)
+    {
+        return rejected_command("the destination's campaign pack is locked".into());
+    }
+    let mut candidate_rng = rng.clone();
+    let events = handle_command_inner(state, command, runtime_rules, &mut candidate_rng);
+    let transitioning = matches!(command, GameCommand::Campaign(command)
+        if matches!(command.as_ref(), crate::CampaignCommand::ConfirmTransition));
+    if !transitioning
+        && events.iter().any(|event| {
+            let destination = match event {
+                GameEvent::SceneEntered { to, .. } => Some(to),
+                GameEvent::TravelCompleted { location, .. } => Some(location),
+                _ => None,
+            };
+            destination.is_some_and(|id| !runtime_rules.campaign.content_available(state, id))
+        })
+    {
+        return rejected_command("the destination's campaign pack is locked".into());
+    }
+    if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+        *rng = candidate_rng;
+    }
+    events
 }
 
 /// Converts a command into events using the engine-owned random stream.
@@ -942,12 +1539,33 @@ pub fn handle_command_with_inventory_rules(
     clippy::too_many_lines,
     reason = "root command routing keeps the public command surface auditable"
 )]
-fn handle_command_with_rng(
+fn handle_command_inner(
     state: &GameState,
     command: &GameCommand,
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if let GameCommand::ResolveCombatReaction { prompt, command } = command {
+        let Some(active) = state.combat_reaction_prompt() else {
+            return rejected_command("there is no pending combat reaction".to_owned());
+        };
+        if active.id != *prompt || !crate::combat::reaction_accepts(active.trigger, command) {
+            return rejected_command(
+                "the combat reaction prompt or choice is no longer valid".to_owned(),
+            );
+        }
+        let mut events = handle_command_with_rng(state, command, runtime_rules, rng);
+        if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+            events.insert(
+                0,
+                GameEvent::CombatReactionChosen {
+                    prompt: *prompt,
+                    command: command.clone(),
+                },
+            );
+        }
+        return events;
+    }
     if state.character.as_ref().is_some_and(|character| {
         runtime_rules
             .ruleset
@@ -959,7 +1577,9 @@ fn handle_command_with_rng(
     }
     let reaction_choice = matches!(
         command,
-        GameCommand::DeclineCombatReaction | GameCommand::ResistCombatCondition { .. }
+        GameCommand::DeclineCombatReaction
+            | GameCommand::UsePreparedCounter
+            | GameCommand::ResistCombatCondition { .. }
     ) || matches!(
         command,
         GameCommand::CastSpellAtTarget {
@@ -1003,6 +1623,28 @@ fn handle_command_with_rng(
     if state
         .combat
         .as_ref()
+        .and_then(CombatState::surrender_status)
+        .is_some_and(|status| {
+            matches!(
+                status,
+                crate::SurrenderStatus::Pending | crate::SurrenderStatus::TermsRequested
+            )
+        })
+        && !matches!(
+            command,
+            GameCommand::CombatAction {
+                action: CombatAction::RespondToSurrender { .. }
+            } | GameCommand::SelectNextChoice { .. }
+                | GameCommand::SelectPreviousChoice { .. }
+        )
+    {
+        return rejected_command(
+            "respond to the opponent's surrender before taking another action".to_owned(),
+        );
+    }
+    if state
+        .combat
+        .as_ref()
         .is_some_and(|combat| combat.pending_enemy_attack.is_some())
         && !reaction_choice
     {
@@ -1018,6 +1660,7 @@ fn handle_command_with_rng(
         && !matches!(
             command,
             GameCommand::DeclineCombatReaction
+                | GameCommand::UsePreparedCounter
                 | GameCommand::DeflectHostileSpell { .. }
                 | GameCommand::SelectNextChoice { .. }
                 | GameCommand::SelectPreviousChoice { .. }
@@ -1069,6 +1712,19 @@ fn handle_command_with_rng(
         );
     }
     let mut events = match command {
+        GameCommand::Campaign(command) => match runtime_rules.campaign.plan(state, command) {
+            Ok(events) => events,
+            Err(reason) => rejected_command(reason),
+        },
+        GameCommand::UseMetamorphMagic { change } => {
+            let mut candidate_rng = rng.clone();
+            let events =
+                resolve_metamorph_magic(state, runtime_rules.ruleset, change, &mut candidate_rng);
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
         GameCommand::SelectNextChoice { choice_count }
         | GameCommand::SelectPreviousChoice { choice_count } => {
             handle_choice_navigation(state, command, *choice_count)
@@ -1095,6 +1751,17 @@ fn handle_command_with_rng(
                 }]
             }
         }
+        GameCommand::ChooseDeferredRecipe { category, option } => {
+            match crate::recipe_choices::plan_choice(state, runtime_rules.ruleset, category, option)
+            {
+                Ok((_, recipe)) => vec![GameEvent::CharacterRecipeChoiceSelected {
+                    category: category.clone(),
+                    option: option.clone(),
+                    recipe,
+                }],
+                Err(reason) => rejected_command(reason),
+            }
+        }
         GameCommand::InstallWorld { world } => {
             if state.world.is_some() {
                 vec![GameEvent::CommandRejected {
@@ -1106,11 +1773,16 @@ fn handle_command_with_rng(
                 }]
             }
         }
-        GameCommand::ChooseSceneChoice { choice } => {
-            resolve_scene_choice(state, choice, runtime_rules.ruleset, rng)
-        }
+        GameCommand::ChooseSceneChoice { choice } => resolve_scene_choice(
+            state,
+            choice,
+            runtime_rules.ruleset,
+            &runtime_rules.social.relationships,
+            &runtime_rules.social.regions,
+            rng,
+        ),
         GameCommand::RollDice { request } => roll_request(request, rng),
-        GameCommand::StartDuel { setup } => start_duel(state, setup),
+        GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset),
         GameCommand::CombatAction { action } => {
             let mut candidate_rng = rng.clone();
             let events =
@@ -1128,6 +1800,17 @@ fn handle_command_with_rng(
             }
             events
         }
+        GameCommand::UsePreparedCounter => {
+            let mut candidate_rng = rng.clone();
+            let events = resolve_prepared_counter(state, runtime_rules.ruleset, &mut candidate_rng);
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
+        GameCommand::ResolveCombatReaction { .. } => {
+            unreachable!("reaction commands are handled before normal command dispatch")
+        }
         GameCommand::DeflectHostileSpell { redirect_target } => {
             let mut candidate_rng = rng.clone();
             let events = deflect_pending_hostile_spell(
@@ -1144,8 +1827,27 @@ fn handle_command_with_rng(
         GameCommand::ResistCombatCondition { condition } => {
             resist_pending_combat_condition(state, condition, runtime_rules.ruleset, rng)
         }
-        GameCommand::StartTravel { journey } => start_travel(state, journey, rng),
+        GameCommand::StartTravel { journey } => {
+            start_travel(state, journey, &runtime_rules.social.regions, rng)
+        }
         GameCommand::AdvanceJourney => advance_journey(state),
+        GameCommand::Wait { minutes } => wait_at_location(state, *minutes),
+        GameCommand::GatherResource { node } => {
+            let Some(definition) = runtime_rules.living_world.and_then(|world| {
+                world
+                    .resources
+                    .iter()
+                    .find(|definition| &definition.id == node)
+            }) else {
+                return rejected_command("unknown resource node".into());
+            };
+            match crate::simulation::plan_gather(state, definition, runtime_rules.inventory) {
+                Ok(event) => vec![GameEvent::LivingWorld(
+                    crate::simulation::LivingWorldEvent::Resource(Box::new(event)),
+                )],
+                Err(reason) => rejected_command(reason),
+            }
+        }
         GameCommand::DismissWorldCondition { condition } => {
             dismiss_world_condition(state, runtime_rules.ruleset, condition)
         }
@@ -1158,7 +1860,20 @@ fn handle_command_with_rng(
             spells,
         )
         .unwrap_or_else(rejected_command),
+        GameCommand::RestWithCantripExchange { spells, exchange } => long_rest_cantrip::resolve(
+            state,
+            runtime_rules.ruleset,
+            runtime_rules.inventory,
+            runtime_rules.magic,
+            spells.as_deref(),
+            exchange,
+        )
+        .unwrap_or_else(rejected_command),
         GameCommand::ShortRest => short_rest(state, runtime_rules.ruleset),
+        GameCommand::ShortRestWithSlotRecovery { slots } => {
+            short_rest_slot_recovery::resolve(state, runtime_rules.ruleset, slots)
+                .unwrap_or_else(rejected_command)
+        }
         GameCommand::UseMagicalAdrenaline => {
             use_magical_adrenaline(state, runtime_rules.ruleset, rng)
         }
@@ -1221,9 +1936,239 @@ fn handle_command_with_rng(
             Some(*ingredient_quality),
             rng,
         ),
-        GameCommand::QuestSchool(command) => {
-            handle_game_quest_command(state, runtime_rules.ruleset, runtime_rules.quests, command)
+        GameCommand::DeconstructPotion { item, slot_level } => {
+            potion_deconstruction::handle(state, runtime_rules, *item, *slot_level, rng)
         }
+        GameCommand::IdentifyMagicItem { item, slot_level } => {
+            magic_item_identification::handle(state, runtime_rules, *item, *slot_level)
+        }
+        GameCommand::InvestigateSecret { source } => investigate_secret(
+            state,
+            &runtime_rules.social.secrets,
+            &runtime_rules.social.relationships,
+            &runtime_rules.social.regions,
+            runtime_rules.ruleset,
+            source,
+            rng,
+        ),
+        GameCommand::Companion(command) => {
+            if let crate::CompanionCommand::Recruit { actor } = command.as_ref()
+                && state.companion_world.is_away(actor)
+            {
+                return rejected_command(
+                    "recall the companion and wait for their return first".into(),
+                );
+            }
+            if matches!(
+                command.as_ref(),
+                crate::CompanionCommand::ActDirect { .. }
+                    | crate::CompanionCommand::ConfirmSuggested { .. }
+                    | crate::CompanionCommand::ActAutonomous { .. }
+            ) {
+                return companion_combat::handle(
+                    state,
+                    &runtime_rules.social.companions,
+                    runtime_rules.ruleset,
+                    command,
+                    rng,
+                );
+            }
+            match runtime_rules.social.companions.plan(
+                state,
+                &runtime_rules.social.relationships,
+                command,
+            ) {
+                Ok(event) => {
+                    let mut events = vec![GameEvent::Companion(Box::new(event.clone()))];
+                    if let crate::CompanionEvent::Departed { scene, .. }
+                    | crate::CompanionEvent::ConversationStarted { scene, .. } = event
+                    {
+                        events.push(GameEvent::SceneEntered {
+                            from: state.active_scene.clone(),
+                            to: scene,
+                        });
+                    }
+                    events
+                }
+                Err(reason) => rejected_command(reason),
+            }
+        }
+        GameCommand::CompanionWorld(command) => {
+            match runtime_rules.social.companion_world.plan(
+                state,
+                &runtime_rules.social.relationships,
+                command,
+            ) {
+                Ok(event) => {
+                    let scene = event.changes.scene.clone();
+                    let mut events = vec![GameEvent::CompanionWorld(Box::new(event))];
+                    if let Some(to) = scene {
+                        events.push(GameEvent::SceneEntered {
+                            from: state.active_scene.clone(),
+                            to,
+                        });
+                    }
+                    events
+                }
+                Err(reason) => rejected_command(reason),
+            }
+        }
+        GameCommand::Region(command) => {
+            match runtime_rules
+                .social
+                .regions
+                .plan(state, &runtime_rules.social.factions, command)
+            {
+                Ok(events) => events
+                    .into_iter()
+                    .map(|event| GameEvent::Region(Box::new(event)))
+                    .collect(),
+                Err(reason) => rejected_command(reason),
+            }
+        }
+        GameCommand::Faction(command) => {
+            let mut projected = state.clone();
+            let sync = match runtime_rules.social.regions.sync(&projected) {
+                Ok(events) => events,
+                Err(reason) => return rejected_command(reason),
+            };
+            let mut events = Vec::new();
+            for event in sync {
+                if !runtime_rules.social.regions.apply(
+                    &mut projected,
+                    &runtime_rules.social.factions,
+                    &event,
+                ) {
+                    return rejected_command("regional income could not be synchronized".into());
+                }
+                events.push(GameEvent::Region(Box::new(event)));
+            }
+            let event = match runtime_rules.social.factions.plan(&projected, command) {
+                Ok(event) => event,
+                Err(reason) => return rejected_command(reason),
+            };
+            crate::FactionRules::apply(&mut projected, &event);
+            events.push(GameEvent::Faction(Box::new(event)));
+            match runtime_rules.social.regions.sync(&projected) {
+                Ok(sync) => events.extend(
+                    sync.into_iter()
+                        .map(|event| GameEvent::Region(Box::new(event))),
+                ),
+                Err(reason) => return rejected_command(reason),
+            }
+            events
+        }
+        GameCommand::Relationship(command) => {
+            if matches!(
+                command.as_ref(),
+                crate::RelationshipCommand::ListenRumor { .. }
+                    | crate::RelationshipCommand::DisproveRumor { .. }
+            ) {
+                let Some(world) = runtime_rules.living_world else {
+                    return rejected_command("the living-world catalog is unavailable".into());
+                };
+                let result = match command.as_ref() {
+                    crate::RelationshipCommand::ListenRumor { actor, rumor } => {
+                        world.rumors.plan_hear(world, state, actor, rumor)
+                    }
+                    crate::RelationshipCommand::DisproveRumor {
+                        actor,
+                        rumor,
+                        evidence,
+                    } => world
+                        .rumors
+                        .plan_disprove(world, state, actor, rumor, evidence),
+                    _ => unreachable!(),
+                };
+                return match result {
+                    Ok(event) => vec![GameEvent::LivingWorld(
+                        crate::simulation::LivingWorldEvent::Rumor(Box::new(event)),
+                    )],
+                    Err(reason) => rejected_command(reason),
+                };
+            }
+            let relationships = &runtime_rules.social.relationships;
+            let actor = match command.as_ref() {
+                crate::RelationshipCommand::GiveGift { actor, .. }
+                | crate::RelationshipCommand::MarkMemoryDiscussed { actor, .. } => Some(actor),
+                crate::RelationshipCommand::Interact { action } => relationships
+                    .actions()
+                    .find(|entry| &entry.id == action)
+                    .map(|entry| &entry.actor),
+                crate::RelationshipCommand::ClaimMilestone { milestone } => {
+                    relationships.milestone(milestone).map(|entry| &entry.actor)
+                }
+                crate::RelationshipCommand::ListenRumor { .. }
+                | crate::RelationshipCommand::DisproveRumor { .. } => None,
+            };
+            if let (Some(world), Some(actor)) = (runtime_rules.living_world, actor)
+                && !world.actor_present(state, actor)
+            {
+                return rejected_command("this actor is unavailable here".into());
+            }
+            if matches!(command.as_ref(), crate::RelationshipCommand::Interact { action } if runtime_rules.social.companions.is_approval(action))
+            {
+                return rejected_command("use the companion approval action".into());
+            }
+            match runtime_rules.social.relationships.plan_with_inventory(
+                state,
+                command,
+                runtime_rules.inventory,
+            ) {
+                Ok(event) => {
+                    let milestone = if let crate::RelationshipEvent::MilestoneReached {
+                        milestone,
+                        ..
+                    } = &event
+                    {
+                        runtime_rules.social.relationships.milestone(milestone)
+                    } else {
+                        None
+                    };
+                    let mut events = vec![GameEvent::Relationship(Box::new(event))];
+                    if let Some(milestone) = milestone {
+                        match scene_effect_events(
+                            state,
+                            &milestone.effects,
+                            &runtime_rules.ruleset.experience,
+                        ) {
+                            Ok(effects) => events.extend(effects),
+                            Err(reason) => return rejected_command(reason),
+                        }
+                        events.push(GameEvent::SceneEntered {
+                            from: state.active_scene.clone(),
+                            to: milestone.scene.clone(),
+                        });
+                    }
+                    events
+                }
+                Err(reason) => rejected_command(reason),
+            }
+        }
+        GameCommand::Puzzle(command) => match crate::puzzle::plan(
+            state,
+            runtime_rules.quests,
+            runtime_rules.inventory,
+            command,
+        ) {
+            Ok(transition) => vec![GameEvent::PuzzleChanged(Box::new(transition))],
+            Err(reason) => rejected_command(reason),
+        },
+        GameCommand::Exam(command) => handle_exam_command(
+            state,
+            runtime_rules.quests,
+            runtime_rules.ruleset,
+            &runtime_rules.social.regions,
+            command,
+            rng,
+        ),
+        GameCommand::QuestSchool(command) => handle_game_quest_command(
+            state,
+            runtime_rules.ruleset,
+            runtime_rules.quests,
+            &runtime_rules.social.regions,
+            command,
+        ),
     };
     append_character_recipe_events(state, runtime_rules.ruleset, &mut events);
     append_harm_ended_condition_events(state, runtime_rules.ruleset, &mut events);
@@ -1523,6 +2468,27 @@ fn handle_game_item_command(
         ))];
     }
 
+    if let crate::ItemCommand::BuyItem { quote } = command
+        && let Some(reason) = crate::commerce::purchase_access_rejection(state, quote)
+    {
+        return vec![GameEvent::Item(Box::new(
+            crate::ItemEvent::ItemCommandRejected { reason },
+        ))];
+    }
+    if let crate::ItemCommand::BuyItem { quote } = command
+        && quote.regional_adjustment()
+            != runtime_rules
+                .social
+                .regions
+                .shop_adjustment(state, quote.shop())
+    {
+        return vec![GameEvent::Item(Box::new(
+            crate::ItemEvent::ItemCommandRejected {
+                reason: "regional shop prices have changed; request a new quote".into(),
+            },
+        ))];
+    }
+
     let item_events = match command {
         crate::ItemCommand::TakeLoot { container } => vec![crate::loot::handle_loot_claim(
             state,
@@ -1577,6 +2543,19 @@ fn shop_location_rejection(
     shop_id: &crate::ContentId,
     locations: Option<&BTreeMap<crate::ContentId, crate::ContentId>>,
 ) -> Option<String> {
+    if let Some(shop) = state.shops.get(shop_id)
+        && !shop.opening_hours().is_empty()
+    {
+        let Some(world) = state.world.as_ref() else {
+            return Some("shop transactions require an initialized world".to_owned());
+        };
+        if !shop.is_open(world.clock) {
+            let next = shop
+                .next_open(world.clock)
+                .map_or_else(|| "unknown".to_owned(), crate::WorldClock::display);
+            return Some(format!("shop `{shop_id}` is closed; next opening: {next}"));
+        }
+    }
     let locations = locations?;
     let Some(required_location) = locations.get(shop_id) else {
         return Some(format!(
@@ -1595,6 +2574,34 @@ fn shop_location_rejection(
         ));
     }
     None
+}
+
+#[cfg(test)]
+mod shop_hours_tests {
+    use super::shop_location_rejection;
+    use crate::{
+        ContentId, GameState, Shop, WorldClock, WorldState,
+        simulation::{Weekday, WeeklyHours},
+    };
+
+    #[test]
+    fn transactions_are_rejected_outside_opening_hours() {
+        let id = |value| ContentId::new(value).unwrap();
+        let shop_id = id("test.shop");
+        let mut state = GameState::new(id("test.scene"));
+        state.world = Some(WorldState::new(id("test.hall"), true, vec![]));
+        state.shops.insert(
+            shop_id.clone(),
+            Shop::new(shop_id.clone()).with_opening_hours(vec![WeeklyHours {
+                weekdays: vec![Weekday::Monday],
+                opens: 480,
+                closes: 1080,
+            }]),
+        );
+        assert!(shop_location_rejection(&state, &shop_id, None).is_some());
+        state.world.as_mut().unwrap().clock = WorldClock { total_minutes: 480 };
+        assert!(shop_location_rejection(&state, &shop_id, None).is_none());
+    }
 }
 
 fn handle_game_magic_command(
@@ -2150,6 +3157,15 @@ fn handle_game_targeted_spell_cast(
         return rejected_command("the spell did not produce a cast resolution".to_owned());
     };
     let resolved_spell_id = resolution.spell.clone();
+    if request.target == CombatTarget::Enemy
+        && request.area_center_feet_from_player.is_none()
+        && state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full)
+    {
+        return rejected_command("the opponent has full cover from the player".to_owned());
+    }
     if let Err(reason) = validate_condition_cure_selection(
         state,
         ruleset_catalog,
@@ -2814,7 +3830,9 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
         || definition.tags.iter().any(|tag| {
             matches!(
                 tag,
-                crate::ConditionTag::BreathesUnderwater | crate::ConditionTag::BreathesInVacuum
+                crate::ConditionTag::BreathesUnderwater
+                    | crate::ConditionTag::BreathesInVacuum
+                    | crate::ConditionTag::EmitsLight { .. }
             )
         });
     let no_duel_behavior = !definition.prevents_actions
@@ -2835,6 +3853,9 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
             matches!(
                 tag,
                 crate::ConditionTag::ActionRemovable
+                    | crate::ConditionTag::BonusActionRemovable
+                    | crate::ConditionTag::UntilDispelled
+                    | crate::ConditionTag::EmitsLight { .. }
                     | crate::ConditionTag::BreathesUnderwater
                     | crate::ConditionTag::BreathesInVacuum
             )
@@ -2842,9 +3863,19 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
     has_world_behavior && no_duel_behavior
 }
 
-fn decrement_timed_conditions(conditions: &mut Vec<CombatCondition>, elapsed_rounds: u16) {
+fn decrement_timed_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    elapsed_rounds: u16,
+    ruleset: &RulesetCatalog,
+) {
     for condition in conditions.iter_mut() {
-        condition.rounds_remaining = condition.rounds_remaining.saturating_sub(elapsed_rounds);
+        if !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::UntilDispelled,
+        ) {
+            condition.rounds_remaining = condition.rounds_remaining.saturating_sub(elapsed_rounds);
+        }
     }
     conditions.retain(|condition| condition.rounds_remaining > 0);
 }
@@ -3987,8 +5018,13 @@ fn resolve_spell_saving_throw_roll(
             ),
         });
     }
-    let (base_modifier, auto_failed) =
-        target_saving_throw_state(state, context.ruleset_catalog, context.target, ability)?;
+    let (base_modifier, auto_failed) = spell_saving_throw_state(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        ability,
+        context.use_player_casting_features,
+    )?;
     let penalty_condition = pending_saving_throw_penalty(
         combat_conditions(state),
         context.ruleset_catalog,
@@ -4405,6 +5441,39 @@ fn target_saving_throw_state(
     )
 }
 
+fn spell_saving_throw_state(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+    player_cast: bool,
+) -> Result<(i16, bool), String> {
+    let (modifier, auto_failed) = target_saving_throw_state(state, ruleset, target, ability)?;
+    let opposing_target = matches!(
+        (player_cast, target),
+        (true, CombatTarget::Enemy) | (false, CombatTarget::Player)
+    );
+    if !opposing_target
+        || saving_throw_ability(ability) != Some(Ability::Dexterity)
+        || state
+            .combat
+            .as_ref()
+            .is_none_or(|combat| duel_cover(combat, target) != crate::Cover::Partial)
+    {
+        return Ok((modifier, auto_failed));
+    }
+    let bonus = ruleset
+        .cover
+        .as_ref()
+        .filter(|rules| rules.is_valid())
+        .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
+        .partial_bonus;
+    let modifier = modifier
+        .checked_add(i16::from(bonus))
+        .ok_or_else(|| "cover-adjusted saving throw exceeds the supported range".to_owned())?;
+    Ok((modifier, auto_failed))
+}
+
 fn target_saving_throw_state_with_conditions(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -4485,6 +5554,15 @@ fn grapple_action_available(state: &GameState, ruleset: &RulesetCatalog) -> bool
     let Some(opponent) = combat.setup.opponent else {
         return false;
     };
+    let Ok(player_size) = state
+        .character
+        .as_ref()
+        .map_or(Ok(crate::CreatureSize::Medium), |character| {
+            crate::physical::character_size(character, ruleset)
+        })
+    else {
+        return false;
+    };
     combat.outcome.is_none()
         && combat.enemy_hp > 0
         && combat.pending_enemy_attack.is_none()
@@ -4492,7 +5570,7 @@ fn grapple_action_available(state: &GameState, ruleset: &RulesetCatalog) -> bool
         && within_melee_duel_range(combat)
         && opponent
             .size
-            .is_some_and(|size| size <= crate::CreatureSize::Large)
+            .is_some_and(|size| size <= player_size.increased_by(1))
         && !combat.conditions.iter().any(|active| {
             active.target == CombatTarget::Enemy
                 && active.rounds_remaining > 0
@@ -4809,6 +5887,30 @@ fn armor_class_with_conditions(
     adjusted
         .try_into()
         .map_err(|_| "condition-adjusted armor class exceeds the supported range".to_owned())
+}
+
+fn duel_cover(combat: &CombatState, target: CombatTarget) -> crate::Cover {
+    combat.cover_against(target)
+}
+
+fn duel_armor_class(
+    base: u8,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> Result<u8, String> {
+    let base = armor_class_with_conditions(base, &combat.conditions, ruleset, target)?;
+    if duel_cover(combat, target) != crate::Cover::Partial {
+        return Ok(base);
+    }
+    let bonus = ruleset
+        .cover
+        .as_ref()
+        .filter(|rules| rules.is_valid())
+        .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
+        .partial_bonus;
+    base.checked_add(bonus)
+        .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())
 }
 
 fn condition_save_roll_mode(
@@ -5687,12 +6789,7 @@ fn spell_target_armor_class(
                 .combat
                 .as_ref()
                 .ok_or_else(|| "a spell attack requires an active duel opponent".to_owned())?;
-            armor_class_with_conditions(
-                combat.setup.enemy_ac,
-                &combat.conditions,
-                ruleset,
-                CombatTarget::Enemy,
-            )
+            duel_armor_class(combat.setup.enemy_ac, combat, ruleset, CombatTarget::Enemy)
         }
         CombatTarget::Player => {
             let player = state
@@ -5708,12 +6805,11 @@ fn spell_target_armor_class(
                     .unwrap_or_else(|| 10 + i32::from(dexterity_modifier))
                     .try_into()
                     .map_err(|_| "derived armor class exceeds the supported range".to_owned())?;
-            Ok(armor_class_with_conditions(
-                armor_class,
-                combat_conditions(state),
-                ruleset,
-                CombatTarget::Player,
-            )?)
+            if let Some(combat) = state.combat.as_ref() {
+                duel_armor_class(armor_class, combat, ruleset, CombatTarget::Player)
+            } else {
+                armor_class_with_conditions(armor_class, &[], ruleset, CombatTarget::Player)
+            }
         }
     }
 }
@@ -5772,6 +6868,83 @@ fn spell_attack_on_hit_effects(
             _ => effect.clone(),
         })
         .collect()
+}
+
+fn counter_ability_modifier(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    counter: &crate::CounterDefinition,
+) -> Result<i16, String> {
+    let derived = derive_current_character(state, ruleset)?
+        .ok_or_else(|| "a ruleset-aware character is required to counter".to_owned())?;
+    let modifier = derived
+        .ability_modifiers
+        .get(&counter.ability)
+        .ok_or_else(|| "the counter ability is unavailable".to_owned())?;
+    i16::try_from(*modifier).map_err(|_| "the counter modifier is out of range".to_owned())
+}
+
+fn resolve_prepared_counter(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some(combat) = state.combat.as_ref() else {
+        return rejected_command("there is no active duel".to_owned());
+    };
+    if condition_prevents_actions(combat, CombatTarget::Player, ruleset) {
+        return rejected_command("an incapacitated player cannot counter a spell".to_owned());
+    }
+    let Some(counter) = combat
+        .pending_counter()
+        .filter(|counter| counter.known_by(state.character.as_ref()))
+    else {
+        return rejected_command("no prepared counter matches the pending spell".to_owned());
+    };
+    let modifier = match counter_ability_modifier(state, ruleset, counter) {
+        Ok(modifier) => modifier,
+        Err(reason) => return rejected_command(reason),
+    };
+    let Some(roll) =
+        roll_attack_with_mode(rng, "Prepared counter", modifier, crate::RollMode::Normal)
+    else {
+        return rejected_command("the counter check could not be rolled".to_owned());
+    };
+    let spell = combat
+        .pending_enemy_spell
+        .as_ref()
+        .unwrap()
+        .action
+        .spell
+        .clone();
+    let success = roll.total >= i16::from(counter.difficulty);
+    let events = vec![
+        GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        },
+        GameEvent::CombatCounterResolved {
+            counter: counter.id.clone(),
+            spell,
+            roll: Box::new(roll),
+            success,
+        },
+    ];
+    if success {
+        match append_pending_hostile_spell_turn_resolution(events, state, ruleset, rng) {
+            Ok(events) => events,
+            Err(reason) => rejected_command(reason),
+        }
+    } else {
+        let mut events = events;
+        events.extend(decline_combat_reaction(state, ruleset, rng));
+        if events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        {
+            return rejected_command("the hostile spell could not be resolved".to_owned());
+        }
+        events
+    }
 }
 
 fn decline_combat_reaction(
@@ -5893,7 +7066,7 @@ fn append_pending_hostile_spell_turn_resolution(
             state,
         ));
     }
-    let (mut events, ended) = append_condition_turn_end(
+    let (events, ended) = append_condition_turn_end(
         events,
         state,
         combat,
@@ -5904,10 +7077,7 @@ fn append_pending_hostile_spell_turn_resolution(
     if ended {
         return Ok(events);
     }
-    events.push(GameEvent::CombatRoundAdvanced {
-        round: combat.round.saturating_add(1),
-    });
-    Ok(events)
+    Ok(append_round_advance(events, combat, state))
 }
 
 fn resist_pending_combat_condition(
@@ -5989,7 +7159,16 @@ fn append_enemy_spell_reaction_offer(
         return false;
     };
     combat.pending_enemy_spell = Some(Box::new(pending.clone()));
-    if spell_deflection_options(&pending_state, ruleset_catalog).is_none()
+    if pending_state
+        .combat
+        .as_ref()
+        .and_then(CombatState::pending_counter)
+        .is_none_or(|counter| {
+            condition_prevents_actions(turn_combat, CombatTarget::Player, ruleset_catalog)
+                || !counter.known_by(pending_state.character.as_ref())
+                || counter_ability_modifier(&pending_state, ruleset_catalog, counter).is_err()
+        })
+        && spell_deflection_options(&pending_state, ruleset_catalog).is_none()
         && hostile_spell_interruption_options(&pending_state, ruleset_catalog).is_none()
     {
         return false;
@@ -6047,7 +7226,7 @@ fn append_pending_enemy_attack_resolution(
             ));
         }
     }
-    let (mut events, ended) = append_condition_turn_end(
+    let (events, ended) = append_condition_turn_end(
         events,
         state,
         combat,
@@ -6058,10 +7237,7 @@ fn append_pending_enemy_attack_resolution(
     if ended {
         return Ok(events);
     }
-    events.push(GameEvent::CombatRoundAdvanced {
-        round: combat.round.saturating_add(1),
-    });
-    Ok(events)
+    Ok(append_round_advance(events, combat, state))
 }
 
 fn append_combat_response(
@@ -9215,8 +10391,13 @@ fn apply_spell_effect_application_with_damage_override(
                 effects,
             },
         ) => {
-            let (base_modifier, expected_auto_failed) =
-                target_saving_throw_state(state, ruleset_catalog, target, ability)?;
+            let (base_modifier, expected_auto_failed) = spell_saving_throw_state(
+                state,
+                ruleset_catalog,
+                target,
+                ability,
+                cast_source.use_player_casting_features,
+            )?;
             let (penalty_condition, penalty_total) = validate_saving_throw_penalty_roll(
                 combat_conditions(state),
                 ruleset_catalog,
@@ -11896,6 +13077,13 @@ fn validate_crafting_context(
     if !state.known_recipes.contains(recipe_id) {
         return Err(format!("recipe `{recipe_id}` is not known"));
     }
+    validate_crafting_environment(state, recipe)
+}
+
+fn validate_crafting_environment(
+    state: &GameState,
+    recipe: &crate::RecipeDefinition,
+) -> Result<(), String> {
     let Some(world) = &state.world else {
         return Err("the world has not been initialized".to_owned());
     };
@@ -11911,6 +13099,11 @@ fn validate_crafting_context(
         .is_some_and(|location| location != &world.current_location)
     {
         return Err("the character is not at the required crafting location".to_owned());
+    }
+    if let Some(permission) = &recipe.required_permission
+        && state.flags.get(&permission.flag) != Some(&1)
+    {
+        return Err(format!("Required permission: {}", permission.description));
     }
     if recipe.required_tool.as_ref().is_some_and(|tool| {
         !state
@@ -12273,11 +13466,108 @@ fn proficient_ability_check_d20_floor(
         .max()
 }
 
+fn handle_exam_command(
+    state: &GameState,
+    quests: &QuestRules,
+    ruleset: &RulesetCatalog,
+    regions: &crate::RegionRules,
+    command: &crate::ExamCommand,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let definition = match crate::exam::validate_action(state, quests, command) {
+        Ok(definition) => definition,
+        Err(reason) => return rejected_command(reason),
+    };
+    let check = if matches!(command, crate::ExamCommand::Take { .. }) {
+        let choice = SceneChoiceSelection {
+            choice_id: definition.id.to_string(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target: None,
+            effects: Vec::new(),
+            check: None,
+        };
+        let events = match resolve_scene_ability_check(
+            state,
+            &choice,
+            &definition.check,
+            ruleset,
+            regions,
+            rng,
+        ) {
+            Ok((events, _)) => events,
+            Err(reason) => return rejected_command(reason),
+        };
+        let [
+            _,
+            GameEvent::AbilityCheckRolled {
+                ability,
+                dc,
+                roll,
+                modifier,
+                total,
+                success,
+                dice,
+            },
+        ] = events.as_slice()
+        else {
+            return rejected_command("the final exam check could not be resolved".to_owned());
+        };
+        Some(crate::CheckResult {
+            ability: *ability,
+            dc: *dc,
+            roll: *roll,
+            modifier: *modifier,
+            total: *total,
+            success: *success,
+            dice: dice.as_deref().cloned(),
+        })
+    } else {
+        None
+    };
+    match crate::exam::transition(state, definition, command, check) {
+        Ok(transition) => vec![GameEvent::ExamChanged(Box::new(transition))],
+        Err(reason) => rejected_command(reason),
+    }
+}
+
+fn regional_check_modifiers(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    check: &crate::AbilityCheckDefinition,
+    regions: &crate::RegionRules,
+) -> (i16, String) {
+    let modifiers = check
+        .skill
+        .as_ref()
+        .map_or_else(Vec::new, |skill| regions.skill_modifiers(state, skill));
+    let amount = modifiers
+        .iter()
+        .fold(0_i16, |total, entry| total.saturating_add(entry.amount));
+    let label = if modifiers.is_empty() {
+        format!("{} check", choice.choice_id)
+    } else {
+        format!(
+            "{} check ({})",
+            choice.choice_id,
+            modifiers
+                .iter()
+                .map(|entry| entry.description.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    };
+    (amount, label)
+}
+
 fn resolve_scene_ability_check(
     state: &GameState,
     choice: &SceneChoiceSelection,
     check: &crate::AbilityCheckDefinition,
     ruleset_catalog: &RulesetCatalog,
+    regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<GameEvent>, Option<crate::ContentId>), String> {
     let derived = derive_current_character(state, ruleset_catalog)?;
@@ -12295,10 +13585,12 @@ fn resolve_scene_ability_check(
     )?;
     let feature_modifier =
         scene_check_feature_modifier(state, check, derived.as_ref(), ruleset_catalog)?;
+    let (regional_modifier, check_label) = regional_check_modifiers(state, choice, check, regions);
     let exhaustion = exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player);
     let modifier = base_modifier
         .saturating_add(skill_modifier)
         .saturating_add(feature_modifier)
+        .saturating_add(regional_modifier)
         .saturating_add(check.modifier);
     let modifier = apply_exhaustion_d20_penalty(modifier, exhaustion)?;
     let d20_floor = proficient_ability_check_d20_floor(
@@ -12318,7 +13610,7 @@ fn resolve_scene_ability_check(
     };
     let mode = apply_exhaustion_roll_mode(mode, exhaustion, true);
     let request = DiceRollRequest {
-        label: format!("{} check", choice.choice_id),
+        label: check_label,
         dice: vec![crate::DiceGroup {
             count: 1,
             sides: 20,
@@ -12365,6 +13657,58 @@ fn resolve_scene_ability_check(
             .or_else(|| choice.target.clone())
     };
     Ok((events, target))
+}
+
+fn investigate_secret(
+    state: &GameState,
+    rules: &crate::SecretRules,
+    relationships: &crate::RelationshipRules,
+    regions: &crate::RegionRules,
+    catalog: &RulesetCatalog,
+    source: &ContentId,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let source = match rules.available(state, relationships, source) {
+        Ok(source) => source,
+        Err(reason) => return rejected_command(reason),
+    };
+    let mut candidate = rng.clone();
+    let (roll, success) = if let Some(check) = &source.check {
+        let choice = SceneChoiceSelection {
+            choice_id: source.id.to_string(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target: None,
+            effects: Vec::new(),
+            check: None,
+        };
+        let (events, _) = match resolve_scene_ability_check(
+            state,
+            &choice,
+            check,
+            catalog,
+            regions,
+            &mut candidate,
+        ) {
+            Ok(result) => result,
+            Err(reason) => return rejected_command(reason),
+        };
+        match events.as_slice() {
+            [
+                GameEvent::DiceRolled { roll },
+                GameEvent::AbilityCheckRolled { success, .. },
+            ] => (Some((**roll).clone()), *success),
+            _ => return rejected_command("the investigation check could not be resolved".into()),
+        }
+    } else {
+        (None, true)
+    };
+    *rng = candidate;
+    vec![GameEvent::Secret(Box::new(crate::SecretRules::event(
+        source, roll, success,
+    )))]
 }
 
 fn scene_check_feature_advantage(
@@ -12444,21 +13788,20 @@ fn resolve_scene_choice(
     state: &GameState,
     choice: &SceneChoiceSelection,
     ruleset_catalog: &RulesetCatalog,
+    relationships: &crate::RelationshipRules,
+    regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    if choice
-        .combat
-        .as_ref()
-        .is_some_and(|setup| !setup.has_valid_movement())
-    {
+    if choice.combat.as_ref().is_some_and(|setup| {
+        !setup.has_valid_movement() || !setup.has_valid_battlefield(ruleset_catalog)
+    }) {
         return rejected_command("the duel setup defines invalid movement".to_owned());
     }
     if choice.hidden
         || choice.disabled
-        || choice
-            .condition
-            .as_ref()
-            .is_some_and(|condition| !scene_condition_matches(state, condition))
+        || choice.condition.as_ref().is_some_and(|condition| {
+            !scene_condition_matches_with_relationships(state, condition, relationships)
+        })
     {
         return vec![GameEvent::CommandRejected {
             reason: "that choice is not currently available".to_owned(),
@@ -12473,7 +13816,7 @@ fn resolve_scene_choice(
     }
 
     let target = if let Some(check) = &choice.check {
-        match resolve_scene_ability_check(state, choice, check, ruleset_catalog, rng) {
+        match resolve_scene_ability_check(state, choice, check, ruleset_catalog, regions, rng) {
             Ok((check_events, target)) => {
                 events.extend(check_events);
                 target
@@ -12611,10 +13954,16 @@ fn handle_game_quest_command(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     quest_rules: &QuestRules,
+    regions: &crate::RegionRules,
     command: &QuestSchoolCommand,
 ) -> Vec<GameEvent> {
     let definitions = match command {
         QuestSchoolCommand::StartQuest { quest } => {
+            if !regions.mission_available(state, quest) {
+                return rejected_command(
+                    "the region has not granted access to this mission".into(),
+                );
+            }
             let Some(definition) = quest_rules.definition(quest) else {
                 return rejected_command(format!(
                     "quest `{quest}` is not defined by this campaign"
@@ -12630,6 +13979,7 @@ fn handle_game_quest_command(
             vec![definition]
         }
         QuestSchoolCommand::ReevaluateQuests => quest_rules.iter().collect(),
+        _ => return handle_school_command(state, ruleset_catalog, quest_rules, command),
     };
     if definitions.is_empty() {
         return Vec::new();
@@ -12644,10 +13994,12 @@ fn handle_game_quest_command(
         for definition in &definitions {
             let previous = projected.quests.get(&definition.id).cloned();
             let progress = previous.clone().unwrap_or_default();
-            let facts = QuestFacts {
-                flags: projected.flags.clone(),
-                scene_history: projected.scene_history.clone(),
-            };
+            if progress.state == crate::QuestState::Hidden
+                && !regions.mission_available(&projected, &definition.id)
+            {
+                continue;
+            }
+            let facts = QuestFacts::from_state(&projected);
             let evaluation = match crate::evaluate_quest(definition, &progress, &facts) {
                 Ok(evaluation) => evaluation,
                 Err(error) => {
@@ -12682,6 +14034,154 @@ fn handle_game_quest_command(
     events
 }
 
+fn handle_school_command(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    rules: &QuestRules,
+    command: &QuestSchoolCommand,
+) -> Vec<GameEvent> {
+    let Some(world) = state.world.as_ref() else {
+        return rejected_command("school sessions require a world clock".to_owned());
+    };
+    if state.character.is_none() {
+        return rejected_command("a character is required for school sessions".to_owned());
+    }
+    let now = world.clock.total_minutes;
+    let mut projected = state.clone();
+    let mut events = Vec::new();
+    if matches!(command, QuestSchoolCommand::UpdateClasses) {
+        loop {
+            let next = rules
+                .school()
+                .iter()
+                .filter_map(|session| {
+                    crate::school::scheduled_class_transition(
+                        session,
+                        projected.class_sessions.get(&session.id).copied(),
+                        now,
+                    )
+                    .map(|current| (session, current))
+                })
+                .min_by_key(|(session, current)| (current.at_minute, session.id.clone()));
+            let Some((session, current)) = next else {
+                break;
+            };
+            let event = class_changed_event(&projected, rules.school(), session, current);
+            if !apply_quest_school_event(&mut projected, &event, ruleset_catalog, rules) {
+                return rejected_command("class schedule could not be applied".to_owned());
+            }
+            events.push(GameEvent::QuestSchool(Box::new(event)));
+        }
+        return events;
+    }
+    if world.journey.is_some() || state.combat.is_some() {
+        return rejected_command(
+            "class actions are unavailable during travel or a duel".to_owned(),
+        );
+    }
+    let (id, status) = match command {
+        QuestSchoolCommand::AttendClass { session } => (
+            session,
+            if rules
+                .school()
+                .session(session)
+                .is_some_and(|definition| now == definition.start_minute)
+            {
+                crate::ClassStatus::Attended
+            } else {
+                crate::ClassStatus::Late
+            },
+        ),
+        QuestSchoolCommand::SkipClass { session } => (session, crate::ClassStatus::Skipped),
+        QuestSchoolCommand::ExcuseClass { session } => (session, crate::ClassStatus::Excused),
+        _ => return rejected_command("invalid school command".to_owned()),
+    };
+    let Some(session) = rules.school().session(id) else {
+        return rejected_command(format!("unknown class session `{id}`"));
+    };
+    let event = class_changed_event(
+        state,
+        rules.school(),
+        session,
+        crate::ClassProgress {
+            status,
+            at_minute: now,
+        },
+    );
+    if !apply_quest_school_event(&mut projected, &event, ruleset_catalog, rules) {
+        return rejected_command("class action is unavailable at this time or location".to_owned());
+    }
+    events.push(GameEvent::QuestSchool(Box::new(event)));
+    events
+}
+
+fn next_class_event_sequence(state: &GameState) -> u64 {
+    state
+        .class_sessions
+        .values()
+        .fold(1_u64, |sequence, progress| {
+            sequence.saturating_add(if progress.status == crate::ClassStatus::Invited {
+                1
+            } else {
+                2
+            })
+        })
+}
+
+fn class_changed_event(
+    state: &GameState,
+    rules: &crate::SchoolRules,
+    session: &crate::ClassSessionDefinition,
+    current: crate::ClassProgress,
+) -> QuestSchoolEvent {
+    let source_event = next_class_event_sequence(state);
+    QuestSchoolEvent::ClassChanged {
+        session: session.id.clone(),
+        previous: state.class_sessions.get(&session.id).copied(),
+        current,
+        scene_and_clock_events: class_scene_and_clock_events(state, session, current.status),
+        source_event,
+        points: crate::school::class_point_entries(session, current, source_event),
+        training: crate::school::class_training_changes(
+            rules,
+            session,
+            current.status,
+            &state.training,
+        ),
+    }
+}
+
+fn class_scene_and_clock_events(
+    state: &GameState,
+    session: &crate::ClassSessionDefinition,
+    status: crate::ClassStatus,
+) -> Vec<GameEvent> {
+    if !matches!(
+        status,
+        crate::ClassStatus::Attended | crate::ClassStatus::Late
+    ) {
+        return Vec::new();
+    }
+    let Some(world) = state.world.as_ref() else {
+        return Vec::new();
+    };
+    let mut projected = state.clone();
+    projected.active_scene = session.scene.clone();
+    let Ok(remaining) = u32::try_from(
+        session
+            .end_minute()
+            .saturating_sub(world.clock.total_minutes),
+    ) else {
+        return Vec::new();
+    };
+    let mut events = vec![GameEvent::SceneEntered {
+        from: state.active_scene.clone(),
+        to: session.scene.clone(),
+    }];
+    events.extend(advance_clock_events(&projected, remaining));
+    events
+}
+
 fn apply_quest_school_event(
     state: &mut GameState,
     event: &QuestSchoolEvent,
@@ -12693,7 +14193,10 @@ fn apply_quest_school_event(
         previous,
         current,
         transitions,
-    } = event;
+    } = event
+    else {
+        return apply_class_event(state, event, ruleset_catalog, quest_rules);
+    };
     if state.quests.get(quest) != previous.as_ref() || transitions.is_empty() {
         return false;
     }
@@ -12702,13 +14205,15 @@ fn apply_quest_school_event(
         return false;
     };
     let prior_progress = previous.clone().unwrap_or_default();
-    let facts = QuestFacts {
-        flags: state.flags.clone(),
-        scene_history: state.scene_history.clone(),
-    };
-    let Ok(expected) = crate::evaluate_quest(definition, &prior_progress, &facts) else {
+    let facts = QuestFacts::from_state(state);
+    let Ok(mut expected) = crate::evaluate_quest(definition, &prior_progress, &facts) else {
         return false;
     };
+    // Earlier quest events did not record journal timestamps. Their gameplay
+    // transitions remain replayable when the quest has no deadline.
+    if definition.deadline_minute.is_none() && current.last_updated_minute.is_none() {
+        expected.progress.last_updated_minute = None;
+    }
     if expected.progress != *current || expected.events != *transitions {
         return false;
     }
@@ -12729,6 +14234,106 @@ fn apply_quest_school_event(
         }
     }
     projected.quests.insert(quest.clone(), current.clone());
+    *state = projected;
+    true
+}
+
+fn apply_class_event(
+    state: &mut GameState,
+    event: &QuestSchoolEvent,
+    ruleset_catalog: &RulesetCatalog,
+    rules: &QuestRules,
+) -> bool {
+    if state.character.is_none() {
+        return false;
+    }
+    let QuestSchoolEvent::ClassChanged {
+        session,
+        previous,
+        current,
+        scene_and_clock_events,
+        source_event,
+        points,
+        training,
+    } = event
+    else {
+        return false;
+    };
+    let Some(definition) = rules.school().session(session) else {
+        return false;
+    };
+    let Some(world) = state.world.as_ref() else {
+        return false;
+    };
+    let expected_sequence = next_class_event_sequence(state);
+    let expected_points =
+        crate::school::class_point_entries(definition, *current, expected_sequence);
+    let expected_training = crate::school::class_training_changes(
+        rules.school(),
+        definition,
+        current.status,
+        &state.training,
+    );
+    if state.class_sessions.get(session).copied() != *previous
+        || !crate::school::valid_class_transition(
+            definition,
+            *previous,
+            *current,
+            world.clock.total_minutes,
+            &world.current_location,
+            &state.flags,
+        )
+        || (!matches!(
+            current.status,
+            crate::ClassStatus::Invited | crate::ClassStatus::Missed
+        ) && (world.journey.is_some() || state.combat.is_some()))
+        || *scene_and_clock_events
+            != class_scene_and_clock_events(state, definition, current.status)
+        || (*source_event != expected_sequence
+            && !(*source_event == 0 && expected_points.is_empty() && expected_training.is_empty()))
+        || *points != expected_points
+        || *training != expected_training
+    {
+        return false;
+    }
+    let Ok(effects) = scene_effect_events(
+        state,
+        crate::school::class_effects(definition, current.status),
+        &ruleset_catalog.experience,
+    ) else {
+        return false;
+    };
+    let mut projected = state.clone();
+    if !apply_quest_reward_events(&mut projected, &effects, ruleset_catalog) {
+        return false;
+    }
+    for change in training {
+        if let Some(feature) = &change.learned_feature {
+            let Some(character) = projected.character.as_mut() else {
+                return false;
+            };
+            if crate::character_model::apply_trained_feature(character, feature, ruleset_catalog)
+                .is_err()
+            {
+                return false;
+            }
+        }
+        projected
+            .training
+            .insert(change.subject.clone(), change.current);
+    }
+    projected.class_sessions.insert(session.clone(), *current);
+    projected.cohort_points.extend(points.iter().cloned());
+    apply_events_with_crafting_and_quest_rules(
+        &mut projected,
+        scene_and_clock_events,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        ruleset_catalog,
+        &MagicRules::default(),
+        &CraftingRules::default(),
+        rules,
+    );
     *state = projected;
     true
 }
@@ -12791,7 +14396,7 @@ fn roll_request(request: &DiceRollRequest, rng: &mut ChaCha8Rng) -> Vec<GameEven
 }
 
 /// Validates and starts a content-authored duel.
-fn start_duel(state: &GameState, setup: &DuelSetup) -> Vec<GameEvent> {
+fn start_duel(state: &GameState, setup: &DuelSetup, ruleset: &RulesetCatalog) -> Vec<GameEvent> {
     if state
         .player_character
         .as_ref()
@@ -12812,6 +14417,7 @@ fn start_duel(state: &GameState, setup: &DuelSetup) -> Vec<GameEvent> {
         || setup.item_name.trim().is_empty()
         || !setup.enemy_damage.is_valid()
         || !setup.has_valid_movement()
+        || !setup.has_valid_battlefield(ruleset)
     {
         return vec![GameEvent::CommandRejected {
             reason: "the duel setup is invalid".to_owned(),
@@ -12823,7 +14429,16 @@ fn start_duel(state: &GameState, setup: &DuelSetup) -> Vec<GameEvent> {
 }
 
 /// Installs a journey and rolls each populated event slot exactly once.
-fn start_travel(state: &GameState, setup: &JourneySetup, rng: &mut ChaCha8Rng) -> Vec<GameEvent> {
+fn start_travel(
+    state: &GameState,
+    setup: &JourneySetup,
+    regions: &crate::RegionRules,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let regional = regions.travel_view(state, &setup.route_id);
+    if let Some(reason) = regional.as_ref().and_then(|view| view.blocked.clone()) {
+        return rejected_command(reason);
+    }
     let Some(world) = &state.world else {
         return vec![GameEvent::CommandRejected {
             reason: "the world has not been initialized".to_owned(),
@@ -12849,6 +14464,18 @@ fn start_travel(state: &GameState, setup: &JourneySetup, rng: &mut ChaCha8Rng) -
     let mut random_values = 0_u64;
     for (segment, candidates) in setup.event_slots.iter().enumerate() {
         if !candidates.is_empty() {
+            if let Some(view) = &regional {
+                if view.danger == 0 {
+                    continue;
+                }
+                if view.danger < 10 {
+                    let roll = rng.next_u32() % 10;
+                    random_values = random_values.saturating_add(1);
+                    if roll >= u32::from(view.danger) {
+                        continue;
+                    }
+                }
+            }
             let index = (rng.next_u32() as usize) % candidates.len();
             planned_events[segment] = Some(candidates[index].clone());
             random_values = random_values.saturating_add(1);
@@ -12856,6 +14483,10 @@ fn start_travel(state: &GameState, setup: &JourneySetup, rng: &mut ChaCha8Rng) -
     }
     let journey = crate::JourneyState {
         setup: setup.clone(),
+        minutes_per_segment: regional
+            .as_ref()
+            .filter(|view| view.time_percent != 100)
+            .map(|view| 60 * view.time_percent / 100),
         progress: 0,
         planned_events,
         triggered_events: std::collections::BTreeSet::new(),
@@ -12870,6 +14501,22 @@ fn start_travel(state: &GameState, setup: &JourneySetup, rng: &mut ChaCha8Rng) -
         journey: Box::new(journey),
     });
     events
+}
+
+fn wait_at_location(state: &GameState, minutes: u32) -> Vec<GameEvent> {
+    if !(1..=1_440).contains(&minutes) {
+        return rejected_command("wait duration must be between 1 and 1440 minutes".to_owned());
+    }
+    let Some(world) = state.world.as_ref() else {
+        return rejected_command("the world has not been initialized".to_owned());
+    };
+    if world.journey.is_some() || state.combat.is_some() {
+        return rejected_command("waiting is unavailable during travel or a duel".to_owned());
+    }
+    if state.character.is_none() && state.player_character.is_none() {
+        return rejected_command("a player character is required before waiting".to_owned());
+    }
+    advance_clock_events(state, minutes)
 }
 
 /// Advances one segment, resolves its planned event, and completes arrival.
@@ -12892,7 +14539,8 @@ fn advance_journey(state: &GameState) -> Vec<GameEvent> {
 
     let segment = journey.progress;
     let progress = segment.saturating_add(1);
-    let mut events = advance_clock_events(state, 60);
+    let mut events =
+        advance_clock_events(state, u32::from(journey.minutes_per_segment.unwrap_or(60)));
     events.push(GameEvent::JourneyAdvanced {
         progress,
         distance: journey.setup.distance,
@@ -12940,11 +14588,7 @@ fn dismiss_world_condition(
         return rejected_command("campaign world state is not installed".to_owned());
     };
     if !condition_can_live_in_world(ruleset_catalog, condition)
-        || !condition_has_tag(
-            ruleset_catalog,
-            condition,
-            crate::ConditionTag::ActionRemovable,
-        )
+        || !condition_is_removable(ruleset_catalog, condition)
     {
         return rejected_command(
             "the selected condition is not action-removable in the world".to_owned(),
@@ -13665,6 +15309,103 @@ fn advance_clock_events(state: &GameState, minutes: u32) -> Vec<GameEvent> {
     events
 }
 
+/// Restores owned daily resources when the world clock enters a new day.
+fn recover_daily_resources(state: &mut GameState, catalog: &RulesetCatalog) {
+    let Some(character) = state.character.as_mut() else {
+        return;
+    };
+    for definition in &catalog.resources {
+        if definition.recovery.as_deref() == Some("daily")
+            && let Some(resource) = character.resources.get_mut(&definition.id)
+        {
+            resource.current = resource.maximum;
+        }
+    }
+}
+
+fn validate_metamorph_state(state: &GameState, ruleset: &RulesetCatalog) -> Result<(), String> {
+    let character = state
+        .character
+        .as_ref()
+        .ok_or_else(|| "a ruleset-aware character is required".to_owned())?;
+    if !crate::metamorph::has_feature(character, ruleset) {
+        return Err("the character does not have Metamorph Magic".to_owned());
+    }
+    if state
+        .player_character
+        .as_ref()
+        .is_none_or(|player| player.hp <= 0)
+    {
+        return Err("a conscious character is required".to_owned());
+    }
+    if state
+        .world
+        .as_ref()
+        .is_some_and(|world| world.journey.is_some())
+    {
+        return Err("Metamorph Magic is unavailable during travel".to_owned());
+    }
+    if let Some(combat) = &state.combat
+        && (combat.outcome.is_some()
+            || combat.pending_enemy_attack.is_some()
+            || combat.pending_enemy_spell.is_some()
+            || combat.pending_condition_resistance.is_some()
+            || condition_prevents_actions(combat, CombatTarget::Player, ruleset))
+    {
+        return Err("the character cannot take a transformation action now".to_owned());
+    }
+    Ok(())
+}
+
+fn resolve_metamorph_magic(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    change: &crate::MetamorphChange,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    if let Err(reason) = validate_metamorph_state(state, ruleset) {
+        return rejected_command(reason);
+    }
+    let Some(character) = state.character.as_ref() else {
+        return rejected_command("a ruleset-aware character is required".to_owned());
+    };
+    if let Err(reason) = crate::metamorph::validate(character, ruleset, change) {
+        return rejected_command(reason);
+    }
+    let mut events = Vec::new();
+    let mut projected = state.clone();
+    if let Some(combat) = state.combat.as_ref() {
+        events.push(GameEvent::CombatActionDeclared {
+            action: CombatAction::UseMetamorphMagic,
+        });
+        if combat.dedication_upkeep_due {
+            let spells = active_dedications(combat, ruleset);
+            if !spells.is_empty() {
+                if let Some(projected_combat) = projected.combat.as_mut() {
+                    projected_combat.conditions.retain(|condition| {
+                        condition
+                            .source_spell
+                            .as_ref()
+                            .is_none_or(|spell| !spells.contains(spell))
+                    });
+                    projected_combat.dedication_upkeep_due = false;
+                }
+                events.push(GameEvent::DedicationEnded { spells });
+            }
+        }
+    }
+    events.push(GameEvent::CharacterMetamorphosed {
+        change: change.clone(),
+    });
+    if let Some(character) = projected.character.as_mut() {
+        crate::metamorph::apply(character, change);
+    }
+    match append_combat_response(events, &projected, ruleset, rng, true) {
+        Ok(events) => events,
+        Err(reason) => rejected_command(reason),
+    }
+}
+
 fn active_charm_action<'a>(
     state: &'a GameState,
     ruleset: &'a RulesetCatalog,
@@ -13892,6 +15633,64 @@ fn resolve_charm_action(
     }
 }
 
+fn resolve_surrender_response(
+    state: &GameState,
+    combat: &CombatState,
+    response: crate::SurrenderResponse,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let status = combat.surrender_status();
+    if !matches!(
+        status,
+        Some(crate::SurrenderStatus::Pending | crate::SurrenderStatus::TermsRequested)
+    ) || (response == crate::SurrenderResponse::DemandTerms
+        && status != Some(crate::SurrenderStatus::Pending))
+    {
+        return rejected_command("there is no matching surrender response".to_owned());
+    }
+    let mut events = vec![GameEvent::CombatActionDeclared {
+        action: CombatAction::RespondToSurrender { response },
+    }];
+    if response == crate::SurrenderResponse::DemandTerms {
+        let Some(terms) = combat
+            .morale_definition()
+            .map(|definition| definition.terms.clone())
+        else {
+            return rejected_command("the opponent has no surrender terms".to_owned());
+        };
+        events.push(GameEvent::CombatSurrenderTermsRequested { terms });
+        return events;
+    }
+    events.push(GameEvent::CombatSurrenderResolved { response });
+    let mut projected = combat.clone();
+    if let Some(morale) = projected
+        .battlefield
+        .as_mut()
+        .and_then(|field| field.morale.as_mut())
+    {
+        morale.surrender = if response == crate::SurrenderResponse::Accept {
+            crate::SurrenderStatus::Accepted
+        } else {
+            crate::SurrenderStatus::Refused
+        };
+    }
+    if response == crate::SurrenderResponse::Accept {
+        append_tactical_objectives(&mut events, &mut projected);
+        return append_combat_end(events, &projected, CombatOutcome::Victory, state);
+    }
+    let mut projected_state = state.clone();
+    projected_state.combat = Some(projected.clone());
+    let Some(hp) = state.player_character.as_ref().map(|player| player.hp) else {
+        return rejected_command("a player character is required for combat".to_owned());
+    };
+    let ac = match spell_target_armor_class(&projected_state, ruleset, CombatTarget::Player) {
+        Ok(ac) => i16::from(ac),
+        Err(reason) => return rejected_command(reason),
+    };
+    append_enemy_turn(events, &projected_state, &projected, hp, ac, ruleset, rng)
+}
+
 /// Resolves one player combat action and, when needed, the enemy response.
 #[expect(
     clippy::too_many_lines,
@@ -13912,6 +15711,23 @@ fn resolve_combat_action(
         return vec![GameEvent::CommandRejected {
             reason: "the duel has already ended".to_owned(),
         }];
+    }
+    if let CombatAction::RespondToSurrender { response } = action {
+        return resolve_surrender_response(state, combat, response, ruleset_catalog, rng);
+    }
+    if let CombatAction::DismissBonusCondition { condition_index } = action {
+        return bonus_condition_removal_event(combat, ruleset_catalog, condition_index)
+            .map_or_else(
+                || {
+                    rejected_command(
+                        "the selected bonus-action condition cannot be dismissed".to_owned(),
+                    )
+                },
+                |event| vec![GameEvent::CombatActionDeclared { action }, event],
+            );
+    }
+    if action == CombatAction::UseMetamorphMagic {
+        return rejected_command("use the transformation command to select a change".to_owned());
     }
     if action == CombatAction::AttemptStabilization {
         return resolve_stabilization_action(state, ruleset_catalog, rng);
@@ -13996,10 +15812,21 @@ fn resolve_combat_action(
         }
         CombatAction::MoveCloser | CombatAction::MoveAway => {
             return match player_duel_move(state, ruleset_catalog, action) {
-                Ok(change) => vec![
-                    GameEvent::CombatActionDeclared { action },
-                    change.event(CombatActor::Player),
-                ],
+                Ok(change) => {
+                    let mut projected = combat.clone();
+                    if let Some(field) = projected.battlefield.as_mut() {
+                        field.duel_moved(CombatActor::Player, change.previous, change.current);
+                    }
+                    let mut events = vec![
+                        GameEvent::CombatActionDeclared { action },
+                        change.event(CombatActor::Player),
+                    ];
+                    if append_tactical_objectives(&mut events, &mut projected) {
+                        append_combat_end(events, &projected, CombatOutcome::Victory, state)
+                    } else {
+                        events
+                    }
+                }
                 Err(reason) => rejected_command(reason),
             };
         }
@@ -14058,6 +15885,176 @@ fn resolve_combat_action(
     let Some(combat) = state.combat.as_ref() else {
         return rejected_command("there is no active duel".to_owned());
     };
+    if let CombatAction::PrepareCounter { index } = action {
+        if state
+            .player_character
+            .as_ref()
+            .is_none_or(|player| player.hp <= 0)
+            || condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
+        {
+            return rejected_command(
+                "a conscious player who can act is required to prepare a counter".to_owned(),
+            );
+        }
+        let Some(counter) = combat
+            .counters()
+            .get(usize::from(index))
+            .filter(|counter| counter.known_by(state.character.as_ref()))
+        else {
+            return rejected_command("the selected counter is unknown".to_owned());
+        };
+        if let Err(reason) = counter_ability_modifier(state, ruleset_catalog, counter) {
+            return rejected_command(reason);
+        }
+        let mut events = vec![GameEvent::CombatActionDeclared { action }];
+        if !ending_dedications.is_empty() {
+            events.push(GameEvent::DedicationEnded {
+                spells: ending_dedications,
+            });
+        }
+        events.push(GameEvent::CombatCounterPrepared {
+            counter: counter.id.clone(),
+        });
+        let mut response_combat = combat.clone();
+        response_combat.prepared_counter = Some(counter.id.clone());
+        let hp = state
+            .player_character
+            .as_ref()
+            .map_or(0, |player| player.hp);
+        let ac = match spell_target_armor_class(state, ruleset_catalog, CombatTarget::Player) {
+            Ok(ac) => ac,
+            Err(reason) => return rejected_command(reason),
+        };
+        return append_enemy_turn(
+            events,
+            state,
+            &response_combat,
+            hp,
+            i16::from(ac),
+            ruleset_catalog,
+            rng,
+        );
+    }
+    if matches!(
+        action,
+        CombatAction::UseInteractable { .. }
+            | CombatAction::CallSummon { .. }
+            | CombatAction::UseSummon { .. }
+    ) {
+        if state
+            .player_character
+            .as_ref()
+            .is_none_or(|player| player.hp <= 0)
+        {
+            return rejected_command(
+                "a conscious player is required for an interaction".to_owned(),
+            );
+        }
+        if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
+            return rejected_command(
+                "an incapacitated player cannot use an interaction".to_owned(),
+            );
+        }
+        let mut events = vec![GameEvent::CombatActionDeclared { action }];
+        if !ending_dedications.is_empty() {
+            events.push(GameEvent::DedicationEnded {
+                spells: ending_dedications,
+            });
+        }
+        let mut response_combat = combat.clone();
+        let Some(field) = response_combat.battlefield.as_mut() else {
+            return rejected_command("there is no tactical battlefield".to_owned());
+        };
+        match action {
+            CombatAction::CallSummon { index } => {
+                let Some((summon, ally)) = combat.summon_call(index) else {
+                    return rejected_command("the helper cannot be called".to_owned());
+                };
+                field.summons.insert(summon.clone(), ally.clone());
+                events.push(GameEvent::CombatSummonCalled { summon, ally });
+            }
+            CombatAction::UseInteractable { index } => {
+                let Some((_, item)) = combat
+                    .available_interactables()
+                    .into_iter()
+                    .find(|(i, _)| *i == index)
+                else {
+                    return rejected_command(
+                        "the interaction is unavailable or out of range".to_owned(),
+                    );
+                };
+                field.disabled_interactables.insert(item.id.clone());
+                events.push(GameEvent::CombatInteractableUsed {
+                    interactable: item.id.clone(),
+                });
+            }
+            CombatAction::UseSummon {
+                summon_index,
+                interaction_index,
+            } => {
+                let Some((_, _, item)) = combat
+                    .available_summon_interactions()
+                    .into_iter()
+                    .find(|(s, i, _)| *s == summon_index && *i == interaction_index)
+                else {
+                    return rejected_command("the helper cannot reach that interaction".to_owned());
+                };
+                let summon = &combat
+                    .setup
+                    .battlefield
+                    .as_ref()
+                    .and_then(|map| map.tactics.as_ref())
+                    .expect("available summon has tactics")
+                    .summons[usize::from(summon_index)]
+                .id;
+                field.disabled_interactables.insert(item.id.clone());
+                events.push(GameEvent::CombatSummonInteraction {
+                    summon: summon.clone(),
+                    interactable: item.id.clone(),
+                });
+            }
+            _ => unreachable!(),
+        }
+        if append_tactical_objectives(&mut events, &mut response_combat) {
+            return append_combat_end(events, &response_combat, CombatOutcome::Victory, state);
+        }
+        let mut response_state = state.clone();
+        response_state.combat = Some(response_combat.clone());
+        let hp = response_state
+            .player_character
+            .as_ref()
+            .map_or(0, |player| player.hp);
+        let ac = match spell_target_armor_class(
+            &response_state,
+            ruleset_catalog,
+            CombatTarget::Player,
+        ) {
+            Ok(ac) => ac,
+            Err(reason) => return rejected_command(reason),
+        };
+        return append_enemy_turn(
+            events,
+            &response_state,
+            &response_combat,
+            hp,
+            i16::from(ac),
+            ruleset_catalog,
+            rng,
+        );
+    }
+    if matches!(
+        action,
+        CombatAction::UnarmedStrike
+            | CombatAction::WeaponStrike
+            | CombatAction::CastCantrip
+            | CombatAction::CastLeveledSpell
+            | CombatAction::Grapple
+            | CombatAction::Disarm { .. }
+            | CombatAction::UseCharmAction
+    ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
+    {
+        return rejected_command("the opponent has full cover from the player".to_owned());
+    }
     if action == CombatAction::UseCharmAction {
         let mut events = resolve_charm_action(state, ruleset_catalog, rng);
         if !matches!(events.first(), Some(GameEvent::CommandRejected { .. }))
@@ -14402,6 +16399,11 @@ fn resolve_combat_action(
                     )
                 }
                 CombatAction::UseItem
+                | CombatAction::RespondToSurrender { .. }
+                | CombatAction::PrepareCounter { .. }
+                | CombatAction::UseInteractable { .. }
+                | CombatAction::CallSummon { .. }
+                | CombatAction::UseSummon { .. }
                 | CombatAction::AttemptEscape
                 | CombatAction::AttemptStabilization
                 | CombatAction::MaintainDedication
@@ -14414,7 +16416,9 @@ fn resolve_combat_action(
                 | CombatAction::Grapple
                 | CombatAction::Disarm { .. }
                 | CombatAction::UseCharmAction
+                | CombatAction::UseMetamorphMagic
                 | CombatAction::StandUp
+                | CombatAction::DismissBonusCondition { .. }
                 | CombatAction::RemoveActionRemovableCondition { .. } => unreachable!(),
             };
             if let Some(level) = slot_level {
@@ -14438,9 +16442,9 @@ fn resolve_combat_action(
                     reason: "the attack dice could not be rolled".to_owned(),
                 }];
             };
-            let enemy_ac = match armor_class_with_conditions(
+            let enemy_ac = match duel_armor_class(
                 combat.setup.enemy_ac,
-                &combat.conditions,
+                combat,
                 ruleset_catalog,
                 CombatTarget::Enemy,
             ) {
@@ -14539,9 +16543,9 @@ fn resolve_combat_action(
                         "the unarmed strike attack could not be rolled".to_owned(),
                     );
                 };
-                let enemy_ac = match armor_class_with_conditions(
+                let enemy_ac = match duel_armor_class(
                     combat.setup.enemy_ac,
-                    &combat.conditions,
+                    combat,
                     ruleset_catalog,
                     CombatTarget::Enemy,
                 ) {
@@ -14643,9 +16647,9 @@ fn resolve_combat_action(
                 ) else {
                     return rejected_command("the weapon attack could not be rolled".to_owned());
                 };
-                let enemy_ac = match armor_class_with_conditions(
+                let enemy_ac = match duel_armor_class(
                     combat.setup.enemy_ac,
-                    &combat.conditions,
+                    combat,
                     ruleset_catalog,
                     CombatTarget::Enemy,
                 ) {
@@ -14821,13 +16825,20 @@ fn resolve_combat_action(
                 rng,
             );
         }
-        CombatAction::UseSustainedSpell
+        CombatAction::PrepareCounter { .. }
+        | CombatAction::RespondToSurrender { .. }
+        | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
+        | CombatAction::UseMetamorphMagic
         | CombatAction::AttemptStabilization
         | CombatAction::ReleaseConcentration
         | CombatAction::MoveCloser
         | CombatAction::MoveAway
-        | CombatAction::StandUp => unreachable!(),
+        | CombatAction::UseInteractable { .. }
+        | CombatAction::CallSummon { .. }
+        | CombatAction::UseSummon { .. }
+        | CombatAction::StandUp
+        | CombatAction::DismissBonusCondition { .. } => unreachable!(),
     }
 
     append_enemy_turn(
@@ -15142,9 +17153,9 @@ fn unarmed_strike_damage_is_valid(
         CombatTarget::Enemy,
         ruleset_catalog,
     );
-    let Ok(enemy_ac) = armor_class_with_conditions(
+    let Ok(enemy_ac) = duel_armor_class(
         combat.setup.enemy_ac,
-        &combat.conditions,
+        combat,
         ruleset_catalog,
         CombatTarget::Enemy,
     ) else {
@@ -15222,9 +17233,9 @@ fn weapon_strike_replay_context<'rules>(
         CombatTarget::Enemy,
         ruleset_catalog,
     );
-    let enemy_ac = armor_class_with_conditions(
+    let enemy_ac = duel_armor_class(
         combat.setup.enemy_ac,
-        &combat.conditions,
+        combat,
         ruleset_catalog,
         CombatTarget::Enemy,
     )
@@ -15528,6 +17539,200 @@ fn unarmed_strike_attack_roll_is_valid(
     resolution == Some((roll.total, enemy_ac, true))
 }
 
+fn append_tactical_objectives(events: &mut Vec<GameEvent>, combat: &mut CombatState) -> bool {
+    let satisfied = combat.satisfied_objectives();
+    if let Some(field) = combat.battlefield.as_mut() {
+        for objective in satisfied {
+            field.completed_objectives.insert(objective.clone());
+            events.push(GameEvent::CombatObjectiveCompleted { objective });
+        }
+    }
+    crate::combat::advance_boss(events, combat);
+    combat.objectives_complete()
+}
+
+fn append_round_advance(
+    mut events: Vec<GameEvent>,
+    combat: &CombatState,
+    state: &GameState,
+) -> Vec<GameEvent> {
+    let round = combat.round.saturating_add(1);
+    events.push(GameEvent::CombatRoundAdvanced { round });
+    if combat.battlefield.is_none() {
+        return events;
+    }
+    let mut projected = combat.clone();
+    projected.round = round;
+    if append_tactical_objectives(&mut events, &mut projected) {
+        append_combat_end(events, &projected, CombatOutcome::Victory, state)
+    } else {
+        let ai_controls_threat = projected
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+            .and_then(|tactics| tactics.ai)
+            .is_some();
+        let advanced_by_ai = events.iter().any(|event| match event {
+            GameEvent::CombatAiDecision { decision } => decision
+                .scores
+                .get(decision.winning_index)
+                .is_some_and(|score| score.action == crate::AiAction::AdvanceObjective),
+            _ => false,
+        });
+        if (!ai_controls_threat || advanced_by_ai)
+            && let Some((threat, step)) = projected.next_threat_step()
+        {
+            let complete = step == threat.rounds;
+            events.push(GameEvent::CombatThreatAdvanced {
+                threat: threat.id.clone(),
+                step,
+            });
+            if complete {
+                return append_combat_end(events, &projected, CombatOutcome::Defeat, state);
+            }
+        }
+        events
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "hazard saves and their effects resolve in authored order"
+)]
+fn prepare_tactical_turn(
+    events: &mut Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    player_hp: i32,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<GameState, String> {
+    let mut projected = state.clone();
+    projected.combat = Some(combat.clone());
+    set_player_hit_points(&mut projected, player_hp);
+    let hazards = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .map_or(&[][..], |tactics| tactics.hazards.as_slice());
+    for hazard in hazards {
+        let Some(field) = projected
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.battlefield.as_ref())
+        else {
+            break;
+        };
+        let Some(position) = field.positions.get(&crate::BattlefieldActor::Player) else {
+            break;
+        };
+        if field.disabled_interactables.contains(&hazard.disabled_by)
+            || !hazard.affects(*position, combat.round)
+        {
+            continue;
+        }
+        let (modifier, auto_failed) = target_saving_throw_state(
+            &projected,
+            ruleset,
+            CombatTarget::Player,
+            &hazard.save_ability,
+        )?;
+        let mode = combat_save_roll_mode(
+            &projected,
+            combat_conditions(&projected),
+            ruleset,
+            CombatTarget::Player,
+            &hazard.save_ability,
+        );
+        let penalty = pending_saving_throw_penalty(
+            combat_conditions(&projected),
+            ruleset,
+            CombatTarget::Player,
+        );
+        let penalty_roll = penalty
+            .as_ref()
+            .map(|(_, sides)| {
+                roll_saving_throw_penalty(
+                    rng,
+                    &format!("{}: saving throw penalty", hazard.warning),
+                    *sides,
+                )
+                .map(Box::new)
+            })
+            .transpose()?;
+        let modifier = modifier
+            .checked_sub(penalty_roll.as_ref().map_or(0, |roll| roll.total))
+            .ok_or_else(|| {
+                "the hazard saving throw penalty exceeds the supported modifier".to_owned()
+            })?;
+        if let Some(roll) = penalty_roll.as_ref() {
+            events.push(GameEvent::DiceRolled { roll: roll.clone() });
+        }
+        let roll = roll_attack_with_mode(rng, &hazard.warning, modifier, mode)
+            .ok_or_else(|| "the hazard saving throw could not be rolled".to_owned())?;
+        let saved = !auto_failed && roll.total >= i16::from(hazard.save_dc);
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        });
+        events.push(GameEvent::CombatHazardActivated {
+            hazard: hazard.id.clone(),
+            saved,
+            penalty_condition: penalty.as_ref().map(|(condition, _)| condition.clone()),
+            penalty_roll,
+        });
+        if let Some((condition, _)) = penalty {
+            consume_saving_throw_penalty(&mut projected, CombatTarget::Player, &condition);
+        }
+        let damage = if saved {
+            if hazard.half_on_save {
+                hazard.damage / 2
+            } else {
+                0
+            }
+        } else {
+            hazard.damage
+        };
+        let hp = projected
+            .player_character
+            .as_ref()
+            .map_or(0, |player| player.hp);
+        let amount = i32::from(damage).min(hp.max(0));
+        if amount > 0 {
+            let remaining_hp = hp - amount;
+            let index = events.len();
+            append_combat_damage_event(
+                events,
+                &projected,
+                ruleset,
+                CombatTarget::Player,
+                amount,
+                remaining_hp,
+                rng,
+            )?;
+            let Some(GameEvent::CombatDamageApplied {
+                concentration_save, ..
+            }) = events.get(index)
+            else {
+                return Err("the hazard damage event is missing".to_owned());
+            };
+            apply_combat_damage(
+                &mut projected,
+                ruleset,
+                CombatTarget::Player,
+                amount,
+                remaining_hp,
+                concentration_save.as_deref(),
+            )?;
+            if remaining_hp == 0 {
+                break;
+            }
+        }
+    }
+    Ok(projected)
+}
+
 /// Resolves the opponent's response and advances the duel round when alive.
 #[expect(
     clippy::too_many_lines,
@@ -15542,6 +17747,54 @@ fn append_enemy_turn(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    let tactical_state;
+    let (state, combat, player_hp, player_ac) = if combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .is_some()
+    {
+        let mut projected = combat.clone();
+        if append_tactical_objectives(&mut events, &mut projected) {
+            return append_combat_end(events, &projected, CombatOutcome::Victory, state);
+        }
+        if crate::combat::advance_morale(&mut events, &mut projected) {
+            return events;
+        }
+        tactical_state = match prepare_tactical_turn(
+            &mut events,
+            state,
+            &projected,
+            player_hp,
+            ruleset_catalog,
+            rng,
+        ) {
+            Ok(state) => state,
+            Err(reason) => return rejected_command(reason),
+        };
+        let hp = tactical_state
+            .player_character
+            .as_ref()
+            .map_or(0, |player| player.hp);
+        if hp <= 0 {
+            return append_combat_end(events, &projected, CombatOutcome::Defeat, &tactical_state);
+        }
+        let ac = if hp == player_hp {
+            player_ac
+        } else {
+            match spell_target_armor_class(&tactical_state, ruleset_catalog, CombatTarget::Player) {
+                Ok(ac) => i16::from(ac),
+                Err(reason) => return rejected_command(reason),
+            }
+        };
+        let Some(combat) = tactical_state.combat.as_ref() else {
+            return rejected_command("there is no active duel".to_owned());
+        };
+        (&tactical_state, combat, hp, ac)
+    } else {
+        (state, combat, player_hp, player_ac)
+    };
     if state.player_character.is_none() {
         return events;
     }
@@ -15651,10 +17904,7 @@ fn append_enemy_turn(
     if ended {
         return events;
     }
-    events.push(GameEvent::CombatRoundAdvanced {
-        round: combat.round.saturating_add(1),
-    });
-    events
+    append_round_advance(events, combat, state)
 }
 
 fn append_downed_enemy_turn(
@@ -15672,7 +17922,7 @@ fn append_downed_enemy_turn(
         ruleset_catalog,
         rng,
     )?;
-    let (mut events, ended) = append_condition_turn_end(
+    let (events, ended) = append_condition_turn_end(
         events,
         state,
         &turn_combat,
@@ -15680,14 +17930,17 @@ fn append_downed_enemy_turn(
         ruleset_catalog,
         rng,
     )?;
-    if !ended {
-        events.push(GameEvent::CombatRoundAdvanced {
-            round: combat.round.saturating_add(1),
-        });
-    }
-    Ok(events)
+    Ok(if ended {
+        events
+    } else {
+        append_round_advance(events, combat, state)
+    })
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "enemy actions resolve conditions, spells, and basic attacks in order"
+)]
 fn append_enemy_action(
     events: Vec<GameEvent>,
     state: &GameState,
@@ -15721,14 +17974,48 @@ fn append_enemy_action(
     {
         return Ok((events, None, false));
     }
+    let player_has_full_cover = duel_cover(turn_combat, CombatTarget::Player) == crate::Cover::Full;
+    let player_ac = if duel_cover(turn_combat, CombatTarget::Player) == crate::Cover::Partial {
+        let bonus = ruleset_catalog
+            .cover
+            .as_ref()
+            .filter(|rules| rules.is_valid())
+            .ok_or_else(|| "the ruleset does not define partial cover".to_owned())?
+            .partial_bonus;
+        player_ac
+            .checked_add(i16::from(bonus))
+            .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())?
+    } else {
+        player_ac
+    };
     if let Some(event) =
         condition_action_removal_event(turn_combat, ruleset_catalog, CombatTarget::Enemy, None)
     {
         events.push(event);
         return Ok((events, None, false));
     }
+    let ai_action = if let Some(profile) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .and_then(|tactics| tactics.ai)
+    {
+        Some(combat_ai::select(
+            profile,
+            &mut events,
+            state,
+            turn_combat,
+            ruleset_catalog,
+            rng,
+        )?)
+    } else {
+        None
+    };
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
+        && ai_action.is_none_or(|choice| choice == crate::AiAction::CastSpell)
         && !hostile_spell_was_used_in_current_duel(state)
+        && (!player_has_full_cover || action.area_targets.contains(&CombatTarget::Player))
     {
         let mut cast_state = state.clone();
         cast_state.combat = Some(turn_combat.clone());
@@ -15781,7 +18068,12 @@ fn append_enemy_action(
         }));
         return Ok((events, None, pending_condition_resistance));
     }
-    if !within_basic_duel_range(turn_combat, CombatActor::Enemy) {
+    if matches!(
+        ai_action,
+        Some(crate::AiAction::Wait | crate::AiAction::AdvanceObjective)
+    ) || player_has_full_cover
+        || !within_basic_duel_range(turn_combat, CombatActor::Enemy)
+    {
         return Ok((events, None, false));
     }
     let (events, attack) = append_enemy_attack_roll(
@@ -15800,7 +18092,9 @@ fn hostile_spell_was_used_in_current_duel(state: &GameState) -> bool {
     for event in state.event_log.iter().rev() {
         match event {
             GameEvent::CombatStarted { .. } => return false,
-            GameEvent::CombatHostileSpellCast(_) | GameEvent::CombatHostileSpellDeflected(_) => {
+            GameEvent::CombatHostileSpellCast(_)
+            | GameEvent::CombatHostileSpellDeflected(_)
+            | GameEvent::CombatCounterResolved { success: true, .. } => {
                 return true;
             }
             _ => {}
@@ -16223,6 +18517,22 @@ fn condition_action_removal_event(
     target: CombatTarget,
     selected_condition: Option<&ContentId>,
 ) -> Option<GameEvent> {
+    condition_removal_event(
+        combat,
+        ruleset_catalog,
+        target,
+        selected_condition,
+        crate::ConditionTag::ActionRemovable,
+    )
+}
+
+fn condition_removal_event(
+    combat: &CombatState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    selected_condition: Option<&ContentId>,
+    tag: crate::ConditionTag,
+) -> Option<GameEvent> {
     if condition_prevents_actions(combat, target, ruleset_catalog) {
         return None;
     }
@@ -16242,9 +18552,7 @@ fn condition_action_removal_event(
                     .conditions
                     .iter()
                     .find(|definition| definition.id == active.condition)?;
-                (definition
-                    .tags
-                    .contains(&crate::ConditionTag::ActionRemovable)
+                (definition.tags.contains(&tag)
                     && (target == CombatTarget::Enemy
                         || definition.action_escape_ability.is_none()))
                 .then(|| (index, active.condition.clone(), definition.title.clone()))
@@ -16265,6 +18573,57 @@ fn action_removable_conditions(
     ruleset_catalog: &RulesetCatalog,
     target: CombatTarget,
 ) -> Vec<ContentId> {
+    removable_conditions(
+        combat,
+        ruleset_catalog,
+        target,
+        crate::ConditionTag::ActionRemovable,
+    )
+}
+
+fn condition_is_removable(ruleset: &RulesetCatalog, condition: &ContentId) -> bool {
+    condition_has_tag(ruleset, condition, crate::ConditionTag::ActionRemovable)
+        || condition_has_tag(
+            ruleset,
+            condition,
+            crate::ConditionTag::BonusActionRemovable,
+        )
+}
+
+fn bonus_condition_removal_event(
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    index: u16,
+) -> Option<GameEvent> {
+    if combat.bonus_action_used
+        || combat.pending_enemy_attack.is_some()
+        || combat.pending_enemy_spell.is_some()
+        || combat.pending_condition_resistance.is_some()
+    {
+        return None;
+    }
+    let available = removable_conditions(
+        combat,
+        ruleset,
+        CombatTarget::Player,
+        crate::ConditionTag::BonusActionRemovable,
+    );
+    let condition = available.get(usize::from(index))?;
+    condition_removal_event(
+        combat,
+        ruleset,
+        CombatTarget::Player,
+        Some(condition),
+        crate::ConditionTag::BonusActionRemovable,
+    )
+}
+
+fn removable_conditions(
+    combat: &CombatState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    tag: crate::ConditionTag,
+) -> Vec<ContentId> {
     if combat.outcome.is_some() || condition_prevents_actions(combat, target, ruleset_catalog) {
         return Vec::new();
     }
@@ -16280,9 +18639,7 @@ fn action_removable_conditions(
         else {
             continue;
         };
-        if !definition
-            .tags
-            .contains(&crate::ConditionTag::ActionRemovable)
+        if !definition.tags.contains(&tag)
             || definition.action_escape_ability.is_some()
             || conditions.contains(&active.condition)
         {
@@ -16307,6 +18664,9 @@ fn append_enemy_movement(
         return Ok(false);
     };
     opponent.distance_feet = change.current;
+    if let Some(field) = combat.battlefield.as_mut() {
+        field.duel_moved(CombatActor::Enemy, change.previous, change.current);
+    }
     events.push(change.event(CombatActor::Enemy));
     append_movement_condition_saves(events, state, combat, CombatTarget::Enemy, ruleset, rng)?;
     Ok(combat.enemy_hp <= 0)
@@ -16647,7 +19007,12 @@ fn append_enemy_attack_roll(
         ruleset_catalog,
     );
     let attack_modifier = apply_exhaustion_d20_penalty(
-        i16::from(combat.setup.enemy_attack_bonus),
+        i16::from(
+            turn_combat
+                .active_boss_phase()
+                .and_then(|phase| phase.attack_bonus)
+                .unwrap_or(combat.setup.enemy_attack_bonus),
+        ),
         exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Enemy),
     )?;
     let attack = roll_attack_with_mode(
@@ -17311,14 +19676,17 @@ fn restricted_movement_speed(
     base_speed: u16,
 ) -> u16 {
     let mut halved = false;
+    let mut reduction = 0;
     for definition in active_condition_definitions(conditions, ruleset, target) {
         match definition.movement_restriction {
             Some(crate::MovementRestriction::Stopped) => return 0,
             Some(crate::MovementRestriction::Halved) => halved = true,
+            Some(crate::MovementRestriction::ReducedBy(feet)) => reduction = reduction.max(feet),
             None => {}
         }
     }
-    if halved { base_speed / 2 } else { base_speed }
+    let speed = base_speed.saturating_sub(reduction);
+    if halved { speed / 2 } else { speed }
 }
 
 fn player_duel_move(
@@ -17370,11 +19738,20 @@ fn player_duel_move(
     if movement_remaining == 0 {
         return Err("no movement remains this turn".to_owned());
     }
-    let feet_per_distance_foot = if is_prone(&combat.conditions, ruleset, CombatTarget::Player) {
+    let posture_cost = if is_prone(&combat.conditions, ruleset, CombatTarget::Player) {
         2
     } else {
         1
     };
+    let swimming_cost = if movement.environment == crate::DuelMovementEnvironment::Water
+        && !state.character.as_ref().is_some_and(|character| {
+            character.aquatic_adaptation && crate::metamorph::has_feature(character, ruleset)
+        }) {
+        2
+    } else {
+        1
+    };
+    let feet_per_distance_foot = posture_cost * swimming_cost;
     let distance_available = movement_remaining / feet_per_distance_foot;
     if distance_available == 0 {
         return Err("no movement remains this turn".to_owned());
@@ -17688,9 +20065,113 @@ fn append_combat_end(
 #[must_use]
 pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondition) -> bool {
     match condition {
+        crate::SceneCondition::Time(condition) => {
+            let Some(world) = &state.world else {
+                return false;
+            };
+            let active = match condition {
+                crate::simulation::DialogueTimeCondition::DuringActivity(id) => state
+                    .living_world
+                    .active
+                    .get(id)
+                    .map(|entry| &entry.definition),
+                _ => None,
+            };
+            let completed = match condition {
+                crate::simulation::DialogueTimeCondition::ActivityCompleted(id)
+                    if state.living_world.completed.contains(id) =>
+                {
+                    std::slice::from_ref(id)
+                }
+                _ => &[],
+            };
+            condition.matches(world.clock, active, completed)
+        }
+        crate::SceneCondition::HasMemory {
+            actor,
+            memory,
+            discussed,
+        } => state.relationships.actors.get(actor).is_some_and(|entry| {
+            entry
+                .memories
+                .iter()
+                .any(|occurrence| &occurrence.id == memory && (!discussed || occurrence.discussed))
+        }),
+        crate::SceneCondition::MemoryCountAtLeast {
+            actor,
+            memory,
+            minimum,
+        } => {
+            state.relationships.actors.get(actor).map_or(0, |entry| {
+                entry
+                    .memories
+                    .iter()
+                    .filter(|occurrence| &occurrence.id == memory)
+                    .count()
+            }) >= usize::from(*minimum)
+        }
+        crate::SceneCondition::MemoryEmotion { actor, emotion } => {
+            state.relationships.actors.get(actor).is_some_and(|entry| {
+                entry
+                    .memories
+                    .iter()
+                    .any(|memory| memory.emotion == *emotion)
+            })
+        }
+        // Attitude depends on the actor's authored profile.
+        crate::SceneCondition::AttitudeAtLeast { .. } => false,
+        crate::SceneCondition::FactionReputationAtLeast { faction, minimum } => {
+            crate::FactionRules::reputation(state, faction) >= *minimum
+        }
+        crate::SceneCondition::FactionLeader { faction, group } => {
+            state.factions.leaders.get(faction) == Some(group)
+        }
+        crate::SceneCondition::ConditionActive(id) => state
+            .combat
+            .as_ref()
+            .filter(|combat| combat.outcome.is_none())
+            .map_or_else(
+                || {
+                    state
+                        .world
+                        .as_ref()
+                        .map_or(&[][..], |world| world.timed_conditions.as_slice())
+                },
+                |combat| combat.conditions.as_slice(),
+            )
+            .iter()
+            .any(|active| {
+                active.target == CombatTarget::Player
+                    && active.condition == *id
+                    && active.rounds_remaining > 0
+            }),
+        crate::SceneCondition::SpeaksLanguage(language) => state
+            .character
+            .as_ref()
+            .and_then(|character| {
+                character
+                    .proficiencies
+                    .get(&crate::ProficiencyDomain::Language)
+            })
+            .is_some_and(|languages| languages.contains(language)),
         crate::SceneCondition::FlagEquals { key, value } => {
             state.flags.get(key).copied().unwrap_or_default() == *value
         }
+    }
+}
+
+/// Evaluates a scene condition using the campaign's relationship profiles.
+#[must_use]
+pub fn scene_condition_matches_with_relationships(
+    state: &GameState,
+    condition: &crate::SceneCondition,
+    relationships: &crate::RelationshipRules,
+) -> bool {
+    match condition {
+        crate::SceneCondition::AttitudeAtLeast { actor, band } => relationships
+            .attitude(state, actor)
+            .is_some_and(|current| current >= *band),
+        _ => scene_condition_matches(state, condition),
     }
 }
 
@@ -17861,10 +20342,6 @@ pub fn apply_events_with_crafting_rules_and_shop_locations(
     clippy::too_many_arguments,
     reason = "replay must receive every catalog needed to regenerate and validate event batches"
 )]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the event applier keeps every validated state transition in one auditable match"
-)]
 fn apply_events_with_crafting_and_shop_locations(
     state: &mut GameState,
     events: &[GameEvent],
@@ -17876,6 +20353,76 @@ fn apply_events_with_crafting_and_shop_locations(
     shop_locations: Option<&BTreeMap<crate::ContentId, crate::ContentId>>,
     quest_rules: &QuestRules,
 ) {
+    apply_events_with_social_rules(
+        state,
+        events,
+        inventory_rules,
+        loot_rules,
+        ruleset_catalog,
+        magic_rules,
+        crafting_rules,
+        shop_locations,
+        quest_rules,
+        &crate::SocialRules::default(),
+    );
+}
+
+/// Replays a batch using the same social catalogs as the producing engine.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "replay requires the active campaign catalogs"
+)]
+pub fn apply_events_with_social_rules(
+    state: &mut GameState,
+    events: &[GameEvent],
+    inventory_rules: &InventoryRules,
+    loot_rules: &LootRules,
+    ruleset_catalog: &RulesetCatalog,
+    magic_rules: &MagicRules,
+    crafting_rules: &CraftingRules,
+    shop_locations: Option<&BTreeMap<crate::ContentId, crate::ContentId>>,
+    quest_rules: &QuestRules,
+    social_rules: &crate::SocialRules,
+) {
+    apply_events_with_campaign_rules(
+        state,
+        events,
+        inventory_rules,
+        loot_rules,
+        ruleset_catalog,
+        magic_rules,
+        crafting_rules,
+        shop_locations,
+        quest_rules,
+        social_rules,
+        &crate::CampaignRules::default(),
+    );
+}
+
+/// Replays a batch with the campaign's progression and social catalogs.
+///
+/// Invalid or altered commands stop replay at their first event.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "replay requires the active campaign catalogs"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "replay checks complete command batches in order"
+)]
+pub fn apply_events_with_campaign_rules(
+    state: &mut GameState,
+    events: &[GameEvent],
+    inventory_rules: &InventoryRules,
+    loot_rules: &LootRules,
+    ruleset_catalog: &RulesetCatalog,
+    magic_rules: &MagicRules,
+    crafting_rules: &CraftingRules,
+    shop_locations: Option<&BTreeMap<crate::ContentId, crate::ContentId>>,
+    quest_rules: &QuestRules,
+    social_rules: &crate::SocialRules,
+    campaign_rules: &crate::CampaignRules,
+) {
     let mut index = 0;
     let runtime_rules = RuntimeRules {
         inventory: inventory_rules,
@@ -17884,9 +20431,220 @@ fn apply_events_with_crafting_and_shop_locations(
         magic: magic_rules,
         crafting: crafting_rules,
         quests: quest_rules,
+        social: social_rules,
+        campaign: campaign_rules,
+        living_world: None,
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::Campaign(event)) = events.get(index) {
+            let Ok(expected) = campaign_rules.plan(state, &event.command) else {
+                return;
+            };
+            if events.get(index..index.saturating_add(expected.len())) != Some(expected.as_slice())
+            {
+                return;
+            }
+            crate::CampaignRules::apply(state, event);
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::CombatReactionChosen { prompt, command }) = events.get(index) {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::ResolveCombatReaction {
+                    prompt: *prompt,
+                    command: command.clone(),
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if let Some(GameEvent::Secret(event)) = events.get(index) {
+            let expected = handle_command_with_rng(
+                state,
+                &GameCommand::InvestigateSecret {
+                    source: event.source.clone(),
+                },
+                &runtime_rules,
+                &mut rng_from_state(state),
+            );
+            if expected.first() != events.get(index) {
+                return;
+            }
+            crate::SecretRules::apply(state, event);
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::Companion(event)) = events.get(index) {
+            if matches!(
+                event.as_ref(),
+                crate::CompanionEvent::ConversationOffered { .. }
+            ) {
+                if !social_rules
+                    .companions
+                    .conversation_offers(state, &events[..index])
+                    .contains(event)
+                {
+                    return;
+                }
+                social_rules
+                    .companions
+                    .apply(state, &social_rules.relationships, event);
+                index += 1;
+                continue;
+            }
+            if let crate::CompanionEvent::TurnResolved(turn) = event.as_ref() {
+                let command = GameCommand::Companion(turn.command.clone());
+                let expected = handle_command_with_rng(
+                    state,
+                    &command,
+                    &runtime_rules,
+                    &mut rng_from_state(state),
+                );
+                if expected.is_empty()
+                    || events.get(index..index.saturating_add(expected.len()))
+                        != Some(expected.as_slice())
+                {
+                    return;
+                }
+                social_rules
+                    .companions
+                    .apply(state, &social_rules.relationships, event);
+                apply_events_with_magic_rules_and_shop_locations(
+                    state,
+                    &expected[1..],
+                    inventory_rules,
+                    loot_rules,
+                    ruleset_catalog,
+                    magic_rules,
+                    shop_locations,
+                    quest_rules,
+                    &social_rules.regions,
+                );
+                index += expected.len();
+                continue;
+            }
+            if social_rules
+                .companions
+                .plan(state, &social_rules.relationships, &event.command())
+                .as_ref()
+                != Ok(event.as_ref())
+            {
+                return;
+            }
+            if let crate::CompanionEvent::Departed { scene, .. }
+            | crate::CompanionEvent::ConversationStarted { scene, .. } = event.as_ref()
+                && events.get(index + 1)
+                    != Some(&GameEvent::SceneEntered {
+                        from: state.active_scene.clone(),
+                        to: scene.clone(),
+                    })
+            {
+                return;
+            }
+            social_rules
+                .companions
+                .apply(state, &social_rules.relationships, event);
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::Relationship(event)) = events.get(index) {
+            if matches!(event.as_ref(), crate::RelationshipEvent::InteractionResolved { action, .. } if social_rules.companions.is_approval(action))
+            {
+                return;
+            }
+            if social_rules
+                .relationships
+                .plan_with_inventory(state, &event.command(), inventory_rules)
+                .as_ref()
+                != Ok(event.as_ref())
+            {
+                return;
+            }
+            if let crate::RelationshipEvent::GiftGiven(gift) = event.as_ref() {
+                social_rules
+                    .relationships
+                    .apply_gift(state, gift, inventory_rules);
+            } else {
+                social_rules.relationships.apply(state, event);
+            }
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::CompanionWorld(event)) = events.get(index) {
+            if let Some(scene) = &event.changes.scene
+                && events.get(index + 1)
+                    != Some(&GameEvent::SceneEntered {
+                        from: state.active_scene.clone(),
+                        to: scene.clone(),
+                    })
+            {
+                return;
+            }
+            if !social_rules
+                .companion_world
+                .apply(state, &social_rules.relationships, event)
+            {
+                return;
+            }
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::Region(event)) = events.get(index) {
+            if !social_rules
+                .regions
+                .apply(state, &social_rules.factions, event)
+            {
+                return;
+            }
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::Faction(event)) = events.get(index) {
+            let command = crate::FactionCommand::Apply {
+                action: event.action.clone(),
+            };
+            if social_rules.factions.plan(state, &command).as_ref() != Ok(event.as_ref()) {
+                return;
+            }
+            crate::FactionRules::apply(state, event);
+            index += 1;
+            continue;
+        }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::CombatActionDeclared {
+                action: CombatAction::UseMetamorphMagic
+            })
+        ) {
+            let change = events[index + 1..]
+                .iter()
+                .take(2)
+                .find_map(|event| match event {
+                    GameEvent::CharacterMetamorphosed { change } => Some(change.clone()),
+                    _ => None,
+                });
+            let Some(change) = change else {
+                return;
+            };
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::UseMetamorphMagic { change },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         if let Some(GameEvent::CombatConditionResisted { condition, .. }) = events.get(index) {
             let Some(applied_count) = replay_command_batch(
                 state,
@@ -17909,6 +20667,37 @@ fn apply_events_with_crafting_and_shop_locations(
                 index,
                 &runtime_rules,
                 &GameCommand::DeclineCombatReaction,
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if let Some(GameEvent::ShortRestSlotRecovery { slots, .. }) = events.get(index) {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::ShortRestWithSlotRecovery {
+                    slots: slots.clone(),
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if let Some(GameEvent::LongRestCantripExchange { spells, exchange }) = events.get(index) {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::RestWithCantripExchange {
+                    spells: spells.clone(),
+                    exchange: exchange.clone(),
+                },
             ) else {
                 return;
             };
@@ -17940,6 +20729,7 @@ fn apply_events_with_crafting_and_shop_locations(
                     | CombatAction::ReleaseConcentration
                     | CombatAction::AttemptStabilization
                     | CombatAction::RemoveActionRemovableCondition { .. }
+                    | CombatAction::DismissBonusCondition { .. }
                     | CombatAction::UseCharmAction
             ) || events[index..].iter().any(|candidate| {
                 matches!(candidate, GameEvent::CombatConditionsEndedByDamage { .. })
@@ -18010,6 +20800,27 @@ fn apply_events_with_crafting_and_shop_locations(
             index += applied_count;
             continue;
         }
+        if matches!(events.get(index), Some(GameEvent::PotionDeconstructed(_))) {
+            let Some(applied_count) =
+                potion_deconstruction::replay(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::MagicItemIdentified { .. })
+        ) {
+            let Some(applied_count) =
+                magic_item_identification::replay(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         apply_events_with_magic_rules_and_shop_locations(
             state,
             &events[index..=index],
@@ -18019,6 +20830,7 @@ fn apply_events_with_crafting_and_shop_locations(
             magic_rules,
             shop_locations,
             quest_rules,
+            &social_rules.regions,
         );
         index += 1;
     }
@@ -18072,6 +20884,7 @@ fn replay_craft_completion(
         runtime_rules.magic,
         runtime_rules.shop_locations,
         runtime_rules.quests,
+        &runtime_rules.social.regions,
     );
     Some(expected.len())
 }
@@ -18119,6 +20932,7 @@ fn replay_item_use(
         runtime_rules.magic,
         runtime_rules.shop_locations,
         runtime_rules.quests,
+        &runtime_rules.social.regions,
     );
     *state = projected;
     Some(expected.len())
@@ -18299,6 +21113,7 @@ fn replay_ritual_targeted_spell_cast(
         runtime_rules.magic,
         runtime_rules.shop_locations,
         runtime_rules.quests,
+        &runtime_rules.social.regions,
     );
     Some(expected.len())
 }
@@ -18327,6 +21142,7 @@ fn replay_command_batch(
         runtime_rules.magic,
         runtime_rules.shop_locations,
         runtime_rules.quests,
+        &runtime_rules.social.regions,
     );
     Some(expected.len())
 }
@@ -18607,6 +21423,9 @@ fn apply_hostile_spell_cast_event(
             .pending_condition_resistance
             .clone_from(&cast.condition_resistance);
     }
+    if cast.condition_resistance.is_some() {
+        projected.advance_combat_reaction_sequence();
+    }
     *state = projected;
     Ok(())
 }
@@ -18846,10 +21665,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
     magic_rules: &MagicRules,
     shop_locations: Option<&BTreeMap<crate::ContentId, crate::ContentId>>,
     quest_rules: &QuestRules,
+    regions: &crate::RegionRules,
 ) {
     // Events must be applied in the order they were generated.
     for (event_index, event) in events.iter().enumerate() {
         match event {
+            GameEvent::LivingWorld(event) => {
+                crate::simulation::apply_event(state, event, inventory_rules);
+            }
             // Update the selected choice.
             GameEvent::ChoiceSelectionChanged { current, .. } => {
                 state.selected_choice = *current;
@@ -18868,6 +21691,36 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 state.character = Some((**character).clone());
             }
 
+            GameEvent::CharacterMetamorphosed { change } => {
+                let declared = state.combat.is_none()
+                    || matches!(
+                        events.first(),
+                        Some(GameEvent::CombatActionDeclared {
+                            action: CombatAction::UseMetamorphMagic
+                        })
+                    );
+                if declared
+                    && validate_metamorph_state(state, ruleset_catalog).is_ok()
+                    && let Some(character) = state.character.as_mut()
+                    && crate::metamorph::validate(character, ruleset_catalog, change).is_ok()
+                {
+                    crate::metamorph::apply(character, change);
+                }
+            }
+
+            GameEvent::CharacterRecipeChoiceSelected {
+                category,
+                option,
+                recipe,
+            } => {
+                if let Ok((character, expected_recipe)) =
+                    crate::recipe_choices::plan_choice(state, ruleset_catalog, category, option)
+                    && &expected_recipe == recipe
+                {
+                    state.character = Some(character);
+                    state.known_recipes.insert(recipe.clone());
+                }
+            }
             GameEvent::CharacterLeveledUp { .. } => {
                 crate::level_up::apply_level_up_event(state, event, ruleset_catalog);
             }
@@ -18939,12 +21792,31 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 // A scene transition ends the prior encounter before a choice
                 // can optionally install a new one in the same event batch.
                 state.combat = None;
+                state.companions.acted.clear();
             }
 
             // These events do not currently modify state. Future implementations
             // could increment statistics or write additional diagnostics here.
             GameEvent::CombatStarted { combat } => {
+                state.companions.acted.clear();
                 let mut started = (**combat).clone();
+                if let Some(field) = started.battlefield.as_mut()
+                    && let Some(position) = field
+                        .positions
+                        .get(&crate::BattlefieldActor::Player)
+                        .copied()
+                {
+                    for (actor, _) in state
+                        .companions
+                        .records
+                        .iter()
+                        .filter(|(_, record)| record.status == crate::CompanionStatus::Active)
+                    {
+                        field
+                            .positions
+                            .insert(crate::BattlefieldActor::Companion(actor.clone()), position);
+                    }
+                }
                 if let Some(world) = state.world.as_mut() {
                     for condition in std::mem::take(&mut world.timed_conditions) {
                         if condition.rounds_remaining > 0
@@ -19145,6 +22017,17 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 temporary_spell_slots,
             } => {
                 set_player_hit_points(state, *hp);
+                for companion in state
+                    .companions
+                    .records
+                    .values_mut()
+                    .filter(|record| record.status == crate::CompanionStatus::Active)
+                {
+                    for slot in companion.spellcasting.slots.values_mut() {
+                        slot.current = slot.maximum;
+                    }
+                    companion.spellcasting.temporary_slots.clear();
+                }
                 if rest_exhaustion_event_matches(
                     state,
                     ruleset_catalog,
@@ -19181,6 +22064,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 if let Some(character) = state.character.as_mut() {
                     character.resources.extend(resources.clone());
                 }
+            }
+            GameEvent::ShortRestSlotRecovery { slots, .. } => {
+                short_rest_slot_recovery::apply(state, ruleset_catalog, slots, event);
             }
             GameEvent::CombatConditionSaveResolved {
                 target,
@@ -19634,12 +22520,27 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             Some(condition),
                         )
                     }
-                    CombatTarget::Player => None,
+                    CombatTarget::Player => match events.first() {
+                        Some(GameEvent::CombatActionDeclared {
+                            action: CombatAction::DismissBonusCondition { condition_index },
+                        }) => {
+                            bonus_condition_removal_event(combat, ruleset_catalog, *condition_index)
+                        }
+                        _ => None,
+                    },
                 });
                 if expected.is_some_and(|expected| expected == *event)
                     && let Some(combat) = state.combat.as_mut()
                 {
                     combat.conditions.clone_from(remaining_conditions);
+                    if matches!(
+                        events.first(),
+                        Some(GameEvent::CombatActionDeclared {
+                            action: CombatAction::DismissBonusCondition { .. }
+                        })
+                    ) {
+                        combat.bonus_action_used = true;
+                    }
                     reconcile_temporary_exhaustion(combat);
                 }
             }
@@ -19723,6 +22624,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     && let Some(opponent) = combat.setup.opponent.as_mut()
                 {
                     opponent.distance_feet = *current_distance_feet;
+                    if let Some(field) = combat.battlefield.as_mut() {
+                        field.duel_moved(*actor, *previous_distance_feet, *current_distance_feet);
+                    }
                     if *actor == CombatActor::Player {
                         for area in &mut combat.areas {
                             area.follow_player_distance_change(
@@ -19785,12 +22689,16 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             Some(
                                 GameEvent::CombatActionDeclared { .. }
                                     | GameEvent::TargetedSpellCast(_)
+                                    | GameEvent::CombatReactionChosen { .. }
                                     | GameEvent::CombatHostileSpellDeflected(_)
                                     | GameEvent::CombatConditionResisted { .. }
                                     | GameEvent::CombatReactionDeclined
                             )
                         ))
                 {
+                    if *round > combat.round {
+                        state.companions.acted.clear();
+                    }
                     let elapsed = round.saturating_sub(combat.round);
                     let elapsed = u16::try_from(elapsed).unwrap_or(u16::MAX);
                     for condition in &mut combat.conditions {
@@ -19829,7 +22737,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.player_movement_used = false;
                     combat.player_movement_spent_feet = 0;
                     if let Some(world) = state.world.as_mut() {
-                        decrement_timed_conditions(&mut world.timed_conditions, elapsed);
+                        decrement_timed_conditions(
+                            &mut world.timed_conditions,
+                            elapsed,
+                            ruleset_catalog,
+                        );
                     }
                 }
             }
@@ -19887,6 +22799,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     magic_rules,
                     shop_locations,
                     quest_rules,
+                    regions,
                 );
                 if projected
                     .world
@@ -19898,13 +22811,21 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::ClockAdvanced { minutes } => {
                 if let Some(world) = state.world.as_mut() {
+                    let previous_day = world.clock.day();
                     world.clock.total_minutes = world
                         .clock
                         .total_minutes
                         .saturating_add(u64::from(*minutes));
                     let elapsed_rounds =
                         u16::try_from(minutes.saturating_mul(10)).unwrap_or(u16::MAX);
-                    decrement_timed_conditions(&mut world.timed_conditions, elapsed_rounds);
+                    decrement_timed_conditions(
+                        &mut world.timed_conditions,
+                        elapsed_rounds,
+                        ruleset_catalog,
+                    );
+                    if world.clock.day() > previous_day {
+                        recover_daily_resources(state, ruleset_catalog);
+                    }
                 }
             }
             GameEvent::WorldConditionDismissed {
@@ -19921,11 +22842,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     .is_some_and(|combat| combat.outcome.is_none())
                     || world.timed_conditions != *previous_conditions
                     || !condition_can_live_in_world(ruleset_catalog, condition)
-                    || !condition_has_tag(
-                        ruleset_catalog,
-                        condition,
-                        crate::ConditionTag::ActionRemovable,
-                    )
+                    || !condition_is_removable(ruleset_catalog, condition)
                 {
                     continue;
                 }
@@ -19979,7 +22896,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::Item(item_event) => match item_event.as_ref() {
                 crate::ItemEvent::ItemPurchased { quote, .. } => {
-                    if shop_location_rejection(state, quote.shop(), shop_locations).is_none() {
+                    if shop_location_rejection(state, quote.shop(), shop_locations).is_none()
+                        && quote.regional_adjustment()
+                            == regions.shop_adjustment(state, quote.shop())
+                    {
                         crate::commerce::apply_purchase_event(state, inventory_rules, item_event);
                     }
                 }
@@ -20025,9 +22945,20 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     continue;
                 }
                 let active_rules = magic_rules_for_state(magic_rules, ruleset_catalog, state);
-                if let (Some(character), Ok(active_rules)) =
+                if let (Some(character), Ok(mut active_rules)) =
                     (state.character.as_ref(), active_rules)
                 {
+                    if let Some(GameEvent::LongRestCantripExchange { exchange, .. }) =
+                        events.first()
+                        && matches!(
+                            magic_events.as_slice(),
+                            [crate::MagicEvent::SpellReplaced { previous, replacement, .. }]
+                                if previous == &exchange.previous && replacement == &exchange.replacement
+                        )
+                    {
+                        // The outer replay path has already verified the complete rest batch.
+                        active_rules.set_learning_window_open(true);
+                    }
                     let mut spellcasting = character.spellcasting.clone();
                     if active_rules
                         .apply_events(&mut spellcasting, magic_events, &ruleset_catalog.spells)
@@ -20060,6 +22991,26 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         crate::MagicEvent::SpellCastResolved { resolution } => Some(resolution),
                         _ => None,
                     }) else {
+                        if let [
+                            crate::MagicEvent::SpellReplaced {
+                                previous,
+                                replacement,
+                                ..
+                            },
+                        ] = magic_events.as_slice()
+                            && let Some(legacy) = state.player_character.as_mut()
+                        {
+                            for spell in legacy
+                                .spellcasting
+                                .known_cantrips
+                                .iter_mut()
+                                .chain(&mut legacy.spellcasting.known_spells)
+                            {
+                                if spell == previous {
+                                    spell.clone_from(replacement);
+                                }
+                            }
+                        }
                         if matches!(
                             magic_events.as_slice(),
                             [crate::MagicEvent::PreparedSpellsChanged { .. }]
@@ -20279,9 +23230,62 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let _ = apply_hostile_spell_deflection_event(state, deflection, ruleset_catalog);
             }
             GameEvent::QuestSchool(quest_event) => {
+                if let QuestSchoolEvent::ProgressChanged {
+                    quest, previous, ..
+                } = quest_event.as_ref()
+                    && previous
+                        .as_ref()
+                        .is_none_or(|progress| progress.state == crate::QuestState::Hidden)
+                    && !regions.mission_available(state, quest)
+                {
+                    return;
+                }
                 let _ = apply_quest_school_event(state, quest_event, ruleset_catalog, quest_rules);
             }
-            GameEvent::LongRestPreparation { .. }
+            GameEvent::PuzzleChanged(transition) => {
+                let _ = crate::puzzle::apply(state, transition, quest_rules, inventory_rules);
+            }
+            GameEvent::ExamChanged(transition) => {
+                let expected = handle_exam_command(
+                    state,
+                    quest_rules,
+                    ruleset_catalog,
+                    regions,
+                    &transition.command,
+                    &mut rng_from_state(state),
+                );
+                if matches!(expected.as_slice(), [GameEvent::ExamChanged(event)] if event == transition)
+                {
+                    if let Some(result) = &transition.current.result {
+                        if let Some(dice) = &result.check.dice {
+                            state.rng_counter = state
+                                .rng_counter
+                                .saturating_add(u64::try_from(dice.dice.len()).unwrap_or(u64::MAX));
+                        }
+                        state.last_check = Some(result.check.clone());
+                    }
+                    if let Some(flag) = &transition.consequence_flag {
+                        state.flags.insert(flag.clone(), 1);
+                    }
+                    state.exams.insert(
+                        transition.command.exam().clone(),
+                        transition.current.clone(),
+                    );
+                }
+            }
+            // Deconstruction requires the full crafting catalog and its paired
+            // spell event. The outer replay path validates and applies both.
+            GameEvent::PotionDeconstructed(_)
+            | GameEvent::MagicItemIdentified { .. }
+            | GameEvent::Campaign(_)
+            | GameEvent::Relationship(_)
+            | GameEvent::Faction(_)
+            | GameEvent::Region(_)
+            | GameEvent::CompanionWorld(_)
+            | GameEvent::Companion(_)
+            | GameEvent::Secret(_) => return,
+            GameEvent::LongRestCantripExchange { .. }
+            | GameEvent::LongRestPreparation { .. }
             | GameEvent::Crafting(_)
             | GameEvent::CombatActionDeclared { .. }
             | GameEvent::SustainedSpellActionResolved { .. }
@@ -20291,16 +23295,260 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 ..
             }
             | GameEvent::CombatEscapeResolved { .. }
+            | GameEvent::CombatReactionChosen { .. }
+            | GameEvent::CombatAiDecision { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
+            GameEvent::CombatCounterPrepared { counter } => {
+                let valid = state.combat.as_ref().is_some_and(|combat| {
+                    combat.counters().iter().any(|definition| {
+                        definition.id == *counter
+                            && definition.known_by(state.character.as_ref())
+                            && counter_ability_modifier(state, ruleset_catalog, definition).is_ok()
+                    })
+                });
+                if valid && let Some(combat) = state.combat.as_mut() {
+                    combat.prepared_counter = Some(counter.clone());
+                }
+            }
+            GameEvent::CombatCounterResolved {
+                counter,
+                spell,
+                roll,
+                success,
+            } => {
+                let valid = state
+                    .combat
+                    .as_ref()
+                    .and_then(CombatState::pending_counter)
+                    .is_some_and(|definition| {
+                        definition.id == *counter
+                            && definition.known_by(state.character.as_ref())
+                            && state
+                                .combat
+                                .as_ref()
+                                .and_then(|combat| combat.pending_enemy_spell.as_ref())
+                                .is_some_and(|pending| pending.action.spell == *spell)
+                            && counter_ability_modifier(state, ruleset_catalog, definition)
+                                .is_ok_and(|modifier| {
+                                    validate_effect_roll(
+                                        roll,
+                                        &[DiceGroup {
+                                            count: 1,
+                                            sides: 20,
+                                        }],
+                                        modifier,
+                                    )
+                                    .is_ok()
+                                        && *success
+                                            == (roll.total >= i16::from(definition.difficulty))
+                                })
+                    });
+                if valid && let Some(combat) = state.combat.as_mut() {
+                    combat.prepared_counter = None;
+                    combat.player_reaction_used = true;
+                    if *success {
+                        combat.pending_enemy_spell = None;
+                    }
+                }
+            }
+            GameEvent::CombatBossPhaseChanged { previous, current } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat
+                        .battlefield
+                        .as_ref()
+                        .and_then(|field| field.boss_phase.as_ref())
+                        == previous.as_ref()
+                    && combat
+                        .next_boss_phase(combat.enemy_hp)
+                        .is_some_and(|phase| phase.id == *current)
+                    && let Some(field) = combat.battlefield.as_mut()
+                {
+                    field.boss_phase = Some(current.clone());
+                }
+            }
+            GameEvent::CombatBossHealed {
+                phase,
+                previous_hp,
+                current_hp,
+            } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat.enemy_hp == *previous_hp
+                    && combat
+                        .active_boss_phase()
+                        .is_some_and(|active| active.id == *phase)
+                    && combat.boss_healing(*previous_hp) == Some(*current_hp)
+                    && matches!(events[..event_index].iter().rev().find(|event| matches!(event,
+                        GameEvent::CombatBossPhaseChanged { .. } | GameEvent::CombatBossHealed { .. }
+                    )), Some(GameEvent::CombatBossPhaseChanged { current, .. }) if current == phase)
+                {
+                    combat.enemy_hp = *current_hp;
+                }
+            }
+            GameEvent::CombatMoraleChanged {
+                previous,
+                current,
+                hit_points,
+            } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat.enemy_hp == *hit_points
+                    && combat.next_morale(*hit_points) == Some(*current)
+                    && let Some(morale) = combat
+                        .battlefield
+                        .as_mut()
+                        .and_then(|field| field.morale.as_mut())
+                    && morale.current == *previous
+                {
+                    morale.current = *current;
+                    morale.last_hit_points = Some(*hit_points);
+                }
+            }
+            GameEvent::CombatSurrenderOffered => {
+                if let Some(combat) = state.combat.as_mut()
+                    && let Some(threshold) = combat
+                        .morale_definition()
+                        .map(|definition| definition.surrender_threshold)
+                    && let Some(morale) = combat
+                        .battlefield
+                        .as_mut()
+                        .and_then(|field| field.morale.as_mut())
+                    && morale.current <= threshold
+                    && morale.surrender == crate::SurrenderStatus::Unoffered
+                {
+                    morale.surrender = crate::SurrenderStatus::Pending;
+                    state.selected_choice = 0;
+                }
+            }
+            GameEvent::CombatSurrenderTermsRequested { terms } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat
+                        .morale_definition()
+                        .is_some_and(|definition| definition.terms == *terms)
+                    && let Some(morale) = combat
+                        .battlefield
+                        .as_mut()
+                        .and_then(|field| field.morale.as_mut())
+                    && morale.surrender == crate::SurrenderStatus::Pending
+                {
+                    morale.surrender = crate::SurrenderStatus::TermsRequested;
+                    state.selected_choice = 0;
+                }
+            }
+            GameEvent::CombatSurrenderResolved { response } => {
+                if let Some(morale) = state
+                    .combat
+                    .as_mut()
+                    .and_then(|combat| combat.battlefield.as_mut())
+                    .and_then(|field| field.morale.as_mut())
+                    && matches!(
+                        morale.surrender,
+                        crate::SurrenderStatus::Pending | crate::SurrenderStatus::TermsRequested
+                    )
+                {
+                    match response {
+                        crate::SurrenderResponse::Accept => {
+                            morale.surrender = crate::SurrenderStatus::Accepted;
+                        }
+                        crate::SurrenderResponse::Refuse => {
+                            morale.surrender = crate::SurrenderStatus::Refused;
+                        }
+                        crate::SurrenderResponse::DemandTerms => {}
+                    }
+                }
+            }
+            GameEvent::CombatHazardActivated {
+                penalty_condition,
+                penalty_roll,
+                ..
+            } => {
+                if let Ok((condition, _)) = validate_saving_throw_penalty_roll(
+                    combat_conditions(state),
+                    ruleset_catalog,
+                    CombatTarget::Player,
+                    penalty_roll.as_deref(),
+                ) && condition.as_ref() == penalty_condition.as_ref()
+                    && let Some(condition) = condition
+                {
+                    consume_saving_throw_penalty(state, CombatTarget::Player, &condition);
+                }
+            }
+            GameEvent::CombatInteractableUsed { interactable } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat
+                        .available_interactables()
+                        .iter()
+                        .any(|(_, item)| item.id == *interactable)
+                    && let Some(field) = combat.battlefield.as_mut()
+                {
+                    field.disabled_interactables.insert(interactable.clone());
+                }
+            }
+            GameEvent::CombatSummonCalled { summon, ally } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    let valid = combat
+                        .available_summon_calls()
+                        .into_iter()
+                        .find(|(_, definition)| definition.id == *summon)
+                        .and_then(|(index, _)| combat.summon_call(index))
+                        .is_some_and(|(id, expected)| id == *summon && expected == *ally);
+                    if valid && let Some(field) = combat.battlefield.as_mut() {
+                        field.summons.insert(summon.clone(), ally.clone());
+                    }
+                }
+            }
+            GameEvent::CombatSummonInteraction {
+                summon,
+                interactable,
+            } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    let valid =
+                        combat
+                            .available_summon_interactions()
+                            .iter()
+                            .any(|(index, _, item)| {
+                                combat
+                                    .setup
+                                    .battlefield
+                                    .as_ref()
+                                    .and_then(|map| map.tactics.as_ref())
+                                    .and_then(|tactics| tactics.summons.get(usize::from(*index)))
+                                    .is_some_and(|definition| {
+                                        definition.id == *summon && item.id == *interactable
+                                    })
+                            });
+                    if valid && let Some(field) = combat.battlefield.as_mut() {
+                        field.disabled_interactables.insert(interactable.clone());
+                    }
+                }
+            }
+            GameEvent::CombatObjectiveCompleted { objective } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat.satisfied_objectives().contains(objective)
+                    && let Some(field) = combat.battlefield.as_mut()
+                {
+                    field.completed_objectives.insert(objective.clone());
+                }
+            }
+            GameEvent::CombatThreatAdvanced { threat, step } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && combat
+                        .next_threat_step()
+                        .is_some_and(|(definition, next)| definition.id == *threat && next == *step)
+                    && let Some(field) = combat.battlefield.as_mut()
+                {
+                    field.threat_progress = *step;
+                }
+            }
             GameEvent::CombatReactionOffered { pending } => {
                 if let Some(combat) = state.combat.as_mut() {
                     combat.pending_enemy_attack = Some((**pending).clone());
+                    state.advance_combat_reaction_sequence();
                 }
             }
             GameEvent::CombatHostileSpellReactionOffered { pending } => {
                 if let Some(combat) = state.combat.as_mut() {
                     combat.pending_enemy_spell = Some(Box::new((**pending).clone()));
+                    state.advance_combat_reaction_sequence();
                 }
             }
             GameEvent::CombatReactionDeclined => {
@@ -20342,16 +23590,1285 @@ mod tests {
         ItemCommand, ItemDefinition, ItemEvent, ItemInstanceId, ItemKind, ItemQuality,
         LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, LootContainer, LootEntry,
         LootReward, LootRules, LootTable, MagicCommand, MagicEvent, MagicRules, Money,
-        PlayerCharacter, RecipeDefinition, ResourceDefinition, RollMode, RuleFormula,
-        RulePredicate, RulesetCatalog, SceneChoiceSelection, SceneEffect, ScheduleHookSetup,
-        SkillDefinition, SpellDefinition, SpellEffect, SpellEffectApplication, SpellGrant,
-        SpellPreparation, SpellSlotProgression, SpellSlotState, SpellcastingState,
-        TravelEventSetup, WorldState, apply_events_with_magic_rules,
+        PlayerCharacter, QuestSchoolCommand, QuestSchoolEvent, RecipeDefinition,
+        ResourceDefinition, RollMode, RuleFormula, RulePredicate, RulesetCatalog,
+        SceneChoiceSelection, SceneEffect, ScheduleHookSetup, SkillDefinition, SpellDefinition,
+        SpellEffect, SpellEffectApplication, SpellGrant, SpellPreparation, SpellSlotProgression,
+        SpellSlotState, SpellcastingState, TravelEventSetup, WorldState,
+        apply_events_with_crafting_and_quest_rules, apply_events_with_magic_rules,
     };
 
     fn engine() -> Result<GameEngine, crate::IdError> {
         let scene = ContentId::new("academy.scene.arrival")?;
         Ok(GameEngine::new(GameState::new(scene), 42))
+    }
+
+    #[test]
+    fn resource_gather_replay_and_restock_are_atomic() {
+        use crate::simulation::{LivingWorldDefinition, ResourceNodeDefinition, RestockPolicy};
+
+        let id = |name| ContentId::new(name).unwrap();
+        let item = id("test.item");
+        let node = ResourceNodeDefinition {
+            id: id("test.node"),
+            title: "Roots".into(),
+            location: id("test.garden"),
+            item: item.clone(),
+            capacity: 3,
+            initial_quantity: 1,
+            harvest_quantity: 1,
+            restock_amount: 1,
+            policy: RestockPolicy::DailyAt { minute: 480 },
+        };
+        let mut inventory_rules = InventoryRules::new();
+        inventory_rules
+            .insert(
+                item.clone(),
+                InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit: Some(10),
+                    quest_item: false,
+                    equipment_slot: None,
+                    equipment_requirements: vec![],
+                    requires_attunement: false,
+                    attunement_requirements: vec![],
+                    incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        let mut state = GameState::new(id("test.scene"));
+        state.world = Some(WorldState::new(id("test.garden"), true, vec![]));
+        state.player_character = Some(combat_character(20, 0));
+        state.inventory = Inventory::new(10);
+        let mut engine = GameEngine::new_with_inventory_rules(state, 1, inventory_rules.clone())
+            .with_living_world(LivingWorldDefinition {
+                resources: vec![node.clone()],
+                ..Default::default()
+            });
+        let mut replay = engine.state().clone();
+        let command = GameCommand::GatherResource {
+            node: node.id.clone(),
+        };
+        let events = engine.dispatch(command.clone());
+        super::apply_events_with_inventory_rules(&mut replay, &events, &inventory_rules);
+        assert_eq!(replay.inventory, engine.state().inventory);
+        assert_eq!(replay.living_world, engine.state().living_world);
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine.dispatch(command).first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().inventory, before.inventory);
+        assert_eq!(engine.state().living_world, before.living_world);
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored = ron::from_str(&saved).unwrap();
+        let mut resumed = GameEngine::new_with_inventory_rules(restored, 1, inventory_rules)
+            .with_living_world(LivingWorldDefinition {
+                resources: vec![node.clone()],
+                ..Default::default()
+            });
+        assert_eq!(
+            engine.dispatch(GameCommand::Wait { minutes: 480 }),
+            resumed.dispatch(GameCommand::Wait { minutes: 480 })
+        );
+        assert_eq!(node.stock(engine.state()).remaining, 1);
+        assert_eq!(engine.state().inventory.stacks().get(&item), Some(&1));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks cover, movement, replay, and rejection together"
+    )]
+    fn battlefield_cover_changes_rolls_and_survives_movement_and_replay() {
+        let mut setup = duel_setup();
+        setup.enemy_hp = 20;
+        setup.enemy_ac = 11;
+        setup
+            .enemy_saving_throw_modifiers
+            .insert(ContentId::new("core.ability.dexterity").unwrap(), 3);
+        setup.opponent = Some(crate::DuelOpponent {
+            kind: crate::DuelCreatureKind::Construct,
+            distance_feet: 30,
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 120,
+            enemy_speed_feet: 5,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        setup.battlefield = Some(crate::BattlefieldDefinition {
+            cover_areas: vec![crate::CoverArea {
+                start: 20,
+                end: 35,
+                cover: crate::Cover::Partial,
+            }],
+            ..crate::BattlefieldDefinition::default()
+        });
+        let catalog = RulesetCatalog {
+            cover: Some(crate::CoverRules { partial_bonus: 2 }),
+            ..RulesetCatalog::default()
+        };
+        let mut initial = GameState::new(ContentId::new("test.scene").unwrap());
+        initial.rng_seed = 42;
+        initial.player_character = Some(combat_character(20, 1));
+        let mut engine = GameEngine::new_with_ruleset(
+            initial.clone(),
+            42,
+            InventoryRules::default(),
+            catalog.clone(),
+        );
+        let start = engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup.clone()),
+        });
+        assert_eq!(
+            super::duel_armor_class(
+                11,
+                engine.state().combat.as_ref().unwrap(),
+                &catalog,
+                CombatTarget::Enemy
+            ),
+            Ok(13)
+        );
+        assert_eq!(
+            super::spell_saving_throw_state(
+                engine.state(),
+                &catalog,
+                CombatTarget::Enemy,
+                &ContentId::new("core.ability.dexterity").unwrap(),
+                true
+            ),
+            Ok((5, false))
+        );
+        let attack = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CastCantrip,
+        });
+        assert!(attack.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Player,
+                target_ac: 13,
+                ..
+            }
+        )));
+        let encoded = ron::to_string(engine.state()).unwrap();
+        let resumed: GameState = ron::from_str(&encoded).unwrap();
+        assert_eq!(resumed.combat, engine.state().combat);
+        let mut replayed = initial.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &start,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &MagicRules::default(),
+        );
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &attack,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+
+        setup.battlefield.as_mut().unwrap().cover_areas[0].cover = crate::Cover::Full;
+        let mut full =
+            GameEngine::new_with_ruleset(initial, 42, InventoryRules::default(), catalog);
+        full.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        let before = full.state().rng_counter;
+        assert!(matches!(
+            full.dispatch(GameCommand::CombatAction {
+                action: CombatAction::CastCantrip
+            })
+            .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(full.state().rng_counter, before);
+        full.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveCloser,
+        });
+        assert_eq!(
+            full.state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .battlefield
+                .as_ref()
+                .unwrap()
+                .duel_cover(CombatTarget::Enemy),
+            crate::Cover::None
+        );
+        assert!(full.duel_unarmed_strike_available());
+    }
+
+    fn ward_objective_engine() -> GameEngine {
+        let mut engine = duel_movement_engine(30, 0);
+        let dexterity = ContentId::new("core.ability.dexterity").unwrap();
+        engine
+            .ruleset_catalog
+            .abilities
+            .push(crate::AbilityDefinition {
+                id: dexterity.clone(),
+                title: "Dexterity".to_owned(),
+                abbreviation: "DEX".to_owned(),
+                minimum: 3,
+                maximum: 20,
+            });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(dexterity.clone(), 10);
+        let switch = ContentId::new("test.interaction.switch").unwrap();
+        let definition = crate::BattlefieldDefinition {
+            cover_areas: Vec::new(),
+            tactics: Some(crate::TacticalDefinition {
+                counters: Vec::new(),
+                boss: None,
+                ai: None,
+                morale: None,
+                hazards: vec![crate::HazardDefinition {
+                    id: ContentId::new("test.hazard.ward").unwrap(),
+                    warning: "Ward crackles".to_owned(),
+                    start: 0,
+                    end: 5,
+                    duration_rounds: 5,
+                    save_ability: dexterity,
+                    save_dc: 30,
+                    damage: 2,
+                    half_on_save: true,
+                    disabled_by: switch.clone(),
+                }],
+                interactables: vec![crate::InteractableDefinition {
+                    id: switch.clone(),
+                    title: "Ward switch".to_owned(),
+                    position: 0,
+                    range_feet: 5,
+                }],
+                objectives: vec![crate::CombatObjectiveDefinition {
+                    id: ContentId::new("test.objective.ward").unwrap(),
+                    title: "Disable ward".to_owned(),
+                    kind: crate::CombatObjectiveKind::DisableInteractable(switch),
+                    required: true,
+                }],
+                ..crate::TacticalDefinition::default()
+            }),
+        };
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions.clear();
+        combat.setup.enemy_attack_bonus = -128;
+        combat.battlefield = Some(crate::BattlefieldState::new(&definition, 30));
+        combat.setup.battlefield = Some(definition);
+        engine
+    }
+
+    #[test]
+    fn named_zones_apply_directional_visibility_and_cover() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        let first = ContentId::new("test.zone.first").unwrap();
+        let second = ContentId::new("test.zone.second").unwrap();
+        tactics.zones = vec![
+            crate::TacticalZone {
+                id: first.clone(),
+                title: "Entry".into(),
+                start: -120,
+                end: 14,
+            },
+            crate::TacticalZone {
+                id: second.clone(),
+                title: "Dais".into(),
+                start: 15,
+                end: 120,
+            },
+        ];
+        tactics.visibility = vec![crate::ZoneVisibility {
+            from: first,
+            to: second,
+            cover: crate::Cover::Partial,
+            blocks_sight: false,
+            bidirectional: false,
+        }];
+        assert!(tactics.is_valid());
+        assert_eq!(
+            combat
+                .zone_for(&crate::BattlefieldActor::Player)
+                .unwrap()
+                .title,
+            "Entry"
+        );
+        assert_eq!(
+            combat.cover_against(CombatTarget::Enemy),
+            crate::Cover::Partial
+        );
+        assert!(!combat.area_blocks_sight_between(CombatTarget::Player, CombatTarget::Enemy));
+        assert!(combat.area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player));
+        let mut invalid = combat
+            .setup
+            .battlefield
+            .as_ref()
+            .unwrap()
+            .tactics
+            .as_ref()
+            .unwrap()
+            .clone();
+        invalid.zones[1].start = 14;
+        assert!(!invalid.is_valid());
+    }
+
+    #[test]
+    fn summoned_helper_obeys_range_and_cannot_be_called_twice() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.summons.push(crate::SummonDefinition {
+            id: ContentId::new("test.summon.mote").unwrap(),
+            title: "Mote".into(),
+            rounds: 3,
+            range_feet: 5,
+            interactions: vec![tactics.interactables[0].id.clone()],
+        });
+        let called = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 0 },
+        });
+        assert!(
+            called
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSummonCalled { .. }))
+        );
+        let saved = ron::to_string(engine.state()).unwrap();
+        let resumed: GameState = ron::from_str(&saved).unwrap();
+        let combat = resumed.combat.as_ref().unwrap();
+        assert!(combat.available_summon_calls().is_empty());
+        assert_eq!(combat.available_summon_interactions().len(), 1);
+        let used = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseSummon {
+                summon_index: 0,
+                interaction_index: 0,
+            },
+        });
+        assert!(
+            used.iter()
+                .any(|event| matches!(event, GameEvent::CombatSummonInteraction { .. }))
+        );
+        assert!(used.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn timed_threat_survives_resume_and_ends_at_the_boundary() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.threat = Some(crate::TimedThreat {
+            id: ContentId::new("test.threat.ritual").unwrap(),
+            title: "Ritual".into(),
+            rounds: 2,
+            stopped_by: tactics.objectives[0].id.clone(),
+        });
+        combat.setup.escape_dc = 30;
+        let first = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            first
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatThreatAdvanced { step: 1, .. }))
+        );
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(
+            restored
+                .combat
+                .as_ref()
+                .unwrap()
+                .battlefield
+                .as_ref()
+                .unwrap()
+                .threat_progress,
+            1
+        );
+        let second = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            second
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatThreatAdvanced { step: 2, .. }))
+        );
+        assert!(second.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Defeat,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn boss_entry_effect_and_action_list_apply_once_and_replay() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_hp = 10;
+        combat.setup.escape_dc = 30;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.threat = Some(crate::TimedThreat {
+            id: ContentId::new("test.threat.ritual").unwrap(),
+            title: "Ritual".into(),
+            rounds: 3,
+            stopped_by: tactics.objectives[0].id.clone(),
+        });
+        let phase = ContentId::new("test.boss.recover").unwrap();
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![crate::BossPhaseDefinition {
+                id: phase.clone(),
+                title: "Recover".into(),
+                when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+                attack_bonus: None,
+                cover: None,
+                actions: Some(vec![crate::BossAction::AdvanceObjective]),
+                entry_effect: Some(crate::BossEntryEffect::RestoreHitPoints(3)),
+                intent: Some("Continue the ritual".into()),
+                art: vec!["[ * ]".into()],
+            }],
+        });
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatBossHealed { phase: id, previous_hp: 10, current_hp: 13 } if *id == phase)));
+        let decision = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatAiDecision { decision } => Some(decision),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(decision.scores.len(), 1);
+        assert_eq!(decision.scores[0].action, crate::AiAction::AdvanceObjective);
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let forged = GameEvent::CombatBossHealed {
+            phase,
+            previous_hp: 13,
+            current_hp: 16,
+        };
+        let before = replayed.combat.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &[forged],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, before);
+    }
+
+    #[test]
+    fn ward_hazard_and_objective_replay_once_and_reject_unavailable_interactions() {
+        let mut engine = ward_objective_engine();
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatHazardActivated { saved: false, .. }
+            ))
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::Player,
+                amount: 2,
+                ..
+            }
+        )));
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 1 },
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 0 },
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHazardActivated { .. }))
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let saved = ron::ser::to_string(&replayed).unwrap();
+        let resumed: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(resumed.combat, engine.state().combat);
+    }
+
+    #[test]
+    fn ward_interactions_require_consciousness_and_reach_can_end_the_duel() {
+        let mut engine = ward_objective_engine();
+        engine.state.player_character.as_mut().unwrap().hp = 0;
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 0 },
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().player_character, before.player_character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+        let mut engine = ward_objective_engine();
+        let objective = &mut engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .objectives[0];
+        objective.kind = crate::CombatObjectiveKind::Reach {
+            start: -30,
+            end: -30,
+        };
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        assert_eq!(replayed.active_scene, engine.state().active_scene);
+    }
+
+    #[test]
+    fn ward_saving_throw_consumes_a_penalty_once_on_replay() {
+        let mut engine = ward_objective_engine();
+        let penalty = ContentId::new("test.condition.ward-penalty").unwrap();
+        engine
+            .ruleset_catalog
+            .conditions
+            .push(crate::ConditionDefinition {
+                id: penalty.clone(),
+                title: "Ward penalty".into(),
+                description: "Next save loses a d4.".into(),
+                prevents_actions: false,
+                prevents_hostile_actions: false,
+                ends_when_harmed_by_player: false,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: vec![crate::ConditionTag::SavingThrowPenaltyDie { sides: 4 }],
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                movement_restriction: None,
+                armor_class_modifier: None,
+                saving_throw_modifiers: std::collections::BTreeMap::new(),
+                movement_trigger: None,
+                action_escape_ability: None,
+                stabilization_check: None,
+            });
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(CombatCondition {
+                target: CombatTarget::Player,
+                condition: penalty.clone(),
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 3,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHazardActivated {
+            penalty_condition: Some(id), penalty_roll: Some(_), ..
+        } if *id == penalty))
+        );
+        assert!(
+            !engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.condition == penalty)
+        );
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn tactical_ai_records_legal_scores_ties_and_replays_after_resume() {
+        let mut engine = ward_objective_engine();
+        let spell = ContentId::new("test.spell.ai-bolt").unwrap();
+        let mut catalog = spell_catalog(spell.clone());
+        catalog.spells[0].level = 0;
+        catalog.spells[0].effects = vec![SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 1, sides: 4 }],
+            damage_type: ContentId::new("core.damage.force").unwrap(),
+            double_damage_to_magic_resistance: false,
+        }];
+        engine.ruleset_catalog.spells = catalog.spells;
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Chaotic,
+            weights: None,
+        });
+        combat.setup.enemy_spell_action = Some(Box::new(crate::DuelHostileSpellAction {
+            spell,
+            cast_level: 0,
+            caster_level: 1,
+            save_dc: 12,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        }));
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        let decision = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatAiDecision { decision } => Some(decision),
+                _ => None,
+            })
+            .expect("the opponent scored its legal actions");
+        assert_eq!(decision.scores.len(), 2);
+        assert!(decision.tie_break.is_some());
+        assert_eq!(decision.scores[0].total(), decision.scores[1].total());
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let mut forged = events.clone();
+        if let Some(GameEvent::CombatAiDecision { decision }) = forged
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::CombatAiDecision { .. }))
+        {
+            decision.winning_index = 100;
+        }
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(rejected.combat, before.combat);
+        assert_eq!(rejected.rng_counter, before.rng_counter);
+
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_loot_rules(
+            saved,
+            before.rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        let command = GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        assert_eq!(engine.dispatch(command.clone()), resumed.dispatch(command));
+        assert_eq!(engine.state().rng_counter, resumed.state().rng_counter);
+    }
+
+    fn morale_engine() -> GameEngine {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_hp = 20;
+        combat.setup.enemy_hp = 20;
+        combat.setup.enemy_ac = 1;
+        combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
+        combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .morale = Some(crate::MoraleDefinition {
+            maximum: 10,
+            surrender_threshold: 9,
+            loss_per_hit_point: 1,
+            terms: "The echo will stand down if its ward is spared.".into(),
+        });
+        let field = combat.battlefield.as_mut().unwrap();
+        field.positions.insert(crate::BattlefieldActor::Opponent, 5);
+        field.morale = Some(crate::MoraleState {
+            current: 10,
+            last_hit_points: None,
+            surrender: crate::SurrenderStatus::Unoffered,
+        });
+        engine
+    }
+
+    #[test]
+    fn survival_objective_completes_after_full_rounds_and_replays() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 100;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::SurviveRounds(2);
+        assert!(tactics.is_valid());
+        let first = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            first
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { round: 2 }))
+        );
+        assert!(
+            !first
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let second = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            second
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(second.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        let mut replayed = saved;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &second,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn surrender_objective_requires_morale_and_acceptance() {
+        let mut engine = morale_engine();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::ForceSurrender;
+        assert!(tactics.is_valid());
+        let morale = tactics.morale.take();
+        assert!(!tactics.is_valid());
+        tactics.morale = morale;
+        let offer = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        });
+        assert!(
+            offer
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSurrenderOffered))
+        );
+        assert!(
+            !offer
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        let before = engine.state().clone();
+        let accepted = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::RespondToSurrender {
+                response: crate::SurrenderResponse::Accept,
+            },
+        });
+        assert!(
+            accepted
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &accepted,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+    }
+
+    #[test]
+    fn morale_surrender_terms_acceptance_and_refusal_replay_once() {
+        let mut engine = morale_engine();
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSurrenderOffered))
+        );
+        assert_eq!(
+            engine.state().combat.as_ref().unwrap().surrender_status(),
+            Some(crate::SurrenderStatus::Pending)
+        );
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+        let terms = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::RespondToSurrender {
+                response: crate::SurrenderResponse::DemandTerms,
+            },
+        });
+        assert!(
+            terms
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSurrenderTermsRequested { .. }))
+        );
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut refused = GameEngine::new_with_loot_rules(
+            saved.clone(),
+            saved.rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        let accept = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::RespondToSurrender {
+                response: crate::SurrenderResponse::Accept,
+            },
+        });
+        assert!(accept.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        let refusal = refused.dispatch(GameCommand::CombatAction {
+            action: CombatAction::RespondToSurrender {
+                response: crate::SurrenderResponse::Refuse,
+            },
+        });
+        assert!(refusal.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatSurrenderResolved {
+                response: crate::SurrenderResponse::Refuse
+            }
+        )));
+        assert!(
+            !refusal
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSurrenderOffered))
+        );
+        assert_eq!(
+            refused.state().combat.as_ref().unwrap().surrender_status(),
+            Some(crate::SurrenderStatus::Refused)
+        );
+        let mut replayed = saved;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &refusal,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &refused.ruleset_catalog,
+            &refused.magic_rules,
+        );
+        assert_eq!(replayed.combat, refused.state().combat);
+        assert_eq!(replayed.player_character, refused.state().player_character);
+        assert_eq!(replayed.rng_counter, refused.state().rng_counter);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test follows both ordered phases through replay and resume"
+    )]
+    fn boss_phases_enter_once_in_order_and_resume() {
+        let mut engine = morale_engine();
+        engine.ruleset_catalog.cover = Some(crate::CoverRules { partial_bonus: 2 });
+        let combat = engine.state.combat.as_mut().unwrap();
+        let field = combat.battlefield.as_mut().unwrap();
+        field.morale = None;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.morale = None;
+        tactics.hazards.clear();
+        let first = ContentId::new("test.boss.first").unwrap();
+        let second = ContentId::new("test.boss.second").unwrap();
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![
+                crate::BossPhaseDefinition {
+                    id: first.clone(),
+                    title: "Sheltered".into(),
+                    when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+                    attack_bonus: Some(7),
+                    cover: Some(crate::Cover::Partial),
+                    actions: None,
+                    entry_effect: None,
+                    intent: None,
+                    art: Vec::new(),
+                },
+                crate::BossPhaseDefinition {
+                    id: second.clone(),
+                    title: "Final stand".into(),
+                    when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+                    attack_bonus: None,
+                    cover: Some(crate::Cover::Full),
+                    actions: None,
+                    entry_effect: None,
+                    intent: None,
+                    art: Vec::new(),
+                },
+            ],
+        });
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        });
+        let changes: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CombatBossPhaseChanged { current, .. } => Some(current),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changes, vec![&first]);
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.active_boss_phase().unwrap().attack_bonus, Some(7));
+        assert_eq!(
+            combat.cover_against(CombatTarget::Enemy),
+            crate::Cover::Partial
+        );
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_loot_rules(
+            saved.clone(),
+            saved.rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        let events = resumed.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::CombatBossPhaseChanged { .. }))
+                .count(),
+            1
+        );
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatBossPhaseChanged { previous: Some(previous), current }
+                if *previous == first && *current == second)));
+        assert_eq!(
+            resumed
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .cover_against(CombatTarget::Enemy),
+            crate::Cover::Full
+        );
+        let mut replayed = saved;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &resumed.ruleset_catalog,
+            &resumed.magic_rules,
+        );
+        assert_eq!(replayed.combat, resumed.state().combat);
+        assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
+        let events = resumed.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatBossPhaseChanged { .. }))
+        );
+    }
+
+    #[test]
+    fn boss_validation_rejects_duplicate_ids_and_unknown_objectives() {
+        let mut engine = ward_objective_engine();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        let phase = crate::BossPhaseDefinition {
+            id: ContentId::new("test.boss.phase").unwrap(),
+            title: "Phase".into(),
+            when: crate::BossPhaseTrigger::ObjectiveCompleted(
+                ContentId::new("test.objective.missing").unwrap(),
+            ),
+            attack_bonus: None,
+            cover: None,
+            actions: None,
+            entry_effect: None,
+            intent: None,
+            art: Vec::new(),
+        };
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![phase.clone()],
+        });
+        assert!(!tactics.is_valid());
+        let mut valid = phase;
+        valid.when = crate::BossPhaseTrigger::HitPointsAtMostPercent(60);
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![valid.clone()],
+        });
+        assert!(tactics.is_valid());
+        tactics.boss.as_mut().unwrap().phases.push(valid);
+        assert!(!tactics.is_valid());
     }
 
     fn magical_adrenaline_engine(seed: u64) -> Result<GameEngine, crate::IdError> {
@@ -22192,6 +26709,479 @@ mod tests {
             .expect("scene check should emit a dice result")
     }
 
+    fn school_test_engine() -> (GameEngine, crate::QuestRules) {
+        let (mut state, _) = ritual_casting_fixture().unwrap();
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.school").unwrap(),
+            true,
+            vec![crate::ScheduleHookSetup {
+                id: ContentId::new("test.schedule.bell").unwrap(),
+                at_minute: 15,
+                flag_key: Some("bell".to_owned()),
+                flag_value: Some(1),
+                target_scene: None,
+            }],
+        ));
+        state.flags.insert("excuse".to_owned(), 1);
+        let classes = [
+            ("first", 0),
+            ("second", 60),
+            ("third", 120),
+            ("fourth", 180),
+        ]
+        .map(|(name, start)| crate::ClassSessionDefinition {
+            id: ContentId::new(format!("test.class.{name}")).unwrap(),
+            course: ContentId::new("test.course.charms").unwrap(),
+            title: "Charms".to_owned(),
+            start_minute: start,
+            duration_minutes: 30,
+            late_grace_minutes: 5,
+            location: ContentId::new("test.location.school").unwrap(),
+            scene: ContentId::new("test.scene.lesson").unwrap(),
+            attendance_effects: vec![SceneEffect::SetFlag {
+                key: "attended".to_owned(),
+                value: 1,
+            }],
+            absence_effects: vec![SceneEffect::AddFlag {
+                key: "absences".to_owned(),
+                amount: 1,
+            }],
+            attendance_points: Vec::new(),
+            absence_points: Vec::new(),
+            training_awards: Vec::new(),
+            excuse_flag: Some("excuse".to_owned()),
+            allow_overlap: false,
+        });
+        let rules = crate::QuestRules::default().with_classes(classes).unwrap();
+        let mut engine = GameEngine::new(state, 7).with_quest_rules(rules.clone());
+        engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::UpdateClasses,
+        )));
+        (engine, rules)
+    }
+
+    #[test]
+    fn class_attendance_advances_time_and_rejects_forged_replay() {
+        let (mut engine, rules) = school_test_engine();
+        let first = ContentId::new("test.class.first").unwrap();
+        assert_eq!(
+            engine.state().class_sessions[&first].status,
+            crate::ClassStatus::Invited
+        );
+        engine.dispatch(GameCommand::Wait { minutes: 5 });
+        let saved = engine.state().clone();
+        let events = engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::AttendClass {
+                session: first.clone(),
+            },
+        )));
+        assert_eq!(
+            engine.state().class_sessions[&first].status,
+            crate::ClassStatus::Late
+        );
+        assert_eq!(
+            engine.state().world.as_ref().unwrap().clock.total_minutes,
+            30
+        );
+        assert_eq!(engine.state().flags.get("attended"), Some(&1));
+        assert_eq!(engine.state().flags.get("bell"), Some(&1));
+        assert_eq!(engine.state().active_scene.as_str(), "test.scene.lesson");
+        let mut forged = events.clone();
+        let GameEvent::QuestSchool(event) = &mut forged[0] else {
+            panic!("expected class event");
+        };
+        let QuestSchoolEvent::ClassChanged {
+            scene_and_clock_events,
+            ..
+        } = event.as_mut()
+        else {
+            panic!("expected class change");
+        };
+        scene_and_clock_events.clear();
+        let mut rejected = saved.clone();
+        let apply = |state: &mut GameState, events: &[GameEvent]| {
+            apply_events_with_crafting_and_quest_rules(
+                state,
+                events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &RulesetCatalog::default(),
+                &MagicRules::default(),
+                &CraftingRules::default(),
+                &rules,
+            );
+        };
+        apply(&mut rejected, &forged);
+        assert_eq!(rejected.class_sessions, saved.class_sessions);
+        assert_eq!(rejected.world, saved.world);
+        assert_eq!(rejected.flags, saved.flags);
+        let mut replayed: GameState = ron::from_str(&ron::to_string(&saved).unwrap()).unwrap();
+        apply(&mut replayed, &events);
+        assert_eq!(replayed.class_sessions, engine.state().class_sessions);
+        assert_eq!(replayed.world, engine.state().world);
+        assert_eq!(replayed.flags, engine.state().flags);
+    }
+
+    #[test]
+    fn classes_skip_miss_and_excuse_once() {
+        let (mut engine, _) = school_test_engine();
+        let command = |command| GameCommand::QuestSchool(Box::new(command));
+        let second = ContentId::new("test.class.second").unwrap();
+        let third = ContentId::new("test.class.third").unwrap();
+        let fourth = ContentId::new("test.class.fourth").unwrap();
+        assert!(matches!(
+            engine
+                .dispatch(command(QuestSchoolCommand::SkipClass {
+                    session: second.clone()
+                }))
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine.dispatch(command(QuestSchoolCommand::ExcuseClass {
+            session: ContentId::new("test.class.first").unwrap(),
+        }));
+        engine.dispatch(GameCommand::Wait { minutes: 60 });
+        engine.dispatch(command(QuestSchoolCommand::SkipClass {
+            session: second.clone(),
+        }));
+        assert_eq!(
+            engine.state().class_sessions[&second].status,
+            crate::ClassStatus::Skipped
+        );
+        engine.dispatch(GameCommand::Wait { minutes: 66 });
+        assert_eq!(
+            engine.state().class_sessions[&third].status,
+            crate::ClassStatus::Missed
+        );
+        assert_eq!(engine.state().flags.get("absences"), Some(&2));
+        engine.dispatch(GameCommand::Wait { minutes: 54 });
+        engine.dispatch(command(QuestSchoolCommand::ExcuseClass {
+            session: fourth.clone(),
+        }));
+        assert_eq!(
+            engine.state().class_sessions[&fourth].status,
+            crate::ClassStatus::Excused
+        );
+        assert_eq!(engine.state().flags.get("absences"), Some(&2));
+        assert!(matches!(
+            engine
+                .dispatch(command(QuestSchoolCommand::ExcuseClass { session: fourth }))
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+    }
+
+    #[test]
+    fn cohort_points_are_derived_from_replay_checked_class_events() {
+        let (engine, original_rules) = school_test_engine();
+        let cohort = ContentId::new("test.cohort.ember").unwrap();
+        let mut classes = original_rules.school().iter().cloned().collect::<Vec<_>>();
+        for class in &mut classes {
+            class.attendance_points = vec![crate::CohortPointAward {
+                cohort: cohort.clone(),
+                amount: 5,
+                reason: "Attended class".to_owned(),
+            }];
+            class.absence_points = vec![crate::CohortPointAward {
+                cohort: cohort.clone(),
+                amount: -2,
+                reason: "Skipped class".to_owned(),
+            }];
+        }
+        let rules = crate::QuestRules::default()
+            .with_school(
+                classes,
+                [crate::CohortDefinition {
+                    id: cohort,
+                    title: "Ember".to_owned(),
+                }],
+            )
+            .unwrap();
+        let initial = engine.state().clone();
+        let mut engine = GameEngine::new(initial.clone(), 7).with_quest_rules(rules.clone());
+        let events = engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::AttendClass {
+                session: ContentId::new("test.class.first").unwrap(),
+            },
+        )));
+        assert_eq!(engine.cohort_standings()[0].points, 5);
+        assert_eq!(engine.state().cohort_points[0].source_event, 2);
+        assert_eq!(engine.state().cohort_points[0].day, 1);
+        let mut forged = events.clone();
+        let GameEvent::QuestSchool(event) = &mut forged[0] else {
+            panic!("expected class event");
+        };
+        let QuestSchoolEvent::ClassChanged { points, .. } = event.as_mut() else {
+            panic!("expected class change");
+        };
+        points[0].amount = 99;
+        let mut replayed = initial.clone();
+        let apply = |state: &mut GameState, events: &[GameEvent]| {
+            apply_events_with_crafting_and_quest_rules(
+                state,
+                events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &RulesetCatalog::default(),
+                &MagicRules::default(),
+                &CraftingRules::default(),
+                &rules,
+            );
+        };
+        apply(&mut replayed, &forged);
+        assert_eq!(replayed.cohort_points, initial.cohort_points);
+        assert_eq!(replayed.world, initial.world);
+        apply(&mut replayed, &events);
+        assert_eq!(replayed.cohort_points, engine.state().cohort_points);
+        engine.dispatch(GameCommand::Wait { minutes: 30 });
+        engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::SkipClass {
+                session: ContentId::new("test.class.second").unwrap(),
+            },
+        )));
+        assert_eq!(engine.cohort_standings()[0].points, 3);
+        assert_eq!(engine.state().cohort_points[1].amount, -2);
+        assert!(engine.state().cohort_points[1].source_event > 2);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        assert_eq!(rules.school().standings(&saved.cohort_points)[0].points, 3);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test follows training through unlock, replay, and resume"
+    )]
+    fn training_unlocks_once_and_rejects_forged_replay() {
+        let (base, original_rules) = school_test_engine();
+        let subject = ContentId::new("test.training.charms").unwrap();
+        let feature = ContentId::new("test.feature.charms").unwrap();
+        let skill = ContentId::new("test.skill.charms").unwrap();
+        let mut classes = original_rules.school().iter().cloned().collect::<Vec<_>>();
+        classes.sort_by_key(|class| class.start_minute);
+        classes[0].training_awards.push(crate::TrainingAward {
+            subject: subject.clone(),
+            points: 3,
+        });
+        classes[1].training_awards.push(crate::TrainingAward {
+            subject: subject.clone(),
+            points: 4,
+        });
+        classes[2].training_awards.push(crate::TrainingAward {
+            subject: subject.clone(),
+            points: 9,
+        });
+        let rules = crate::QuestRules::default()
+            .with_school_catalog(
+                classes,
+                [],
+                [crate::TrainingDefinition {
+                    id: subject.clone(),
+                    title: "Charms".to_owned(),
+                    threshold: 5,
+                    carry_excess: true,
+                    feature: feature.clone(),
+                }],
+            )
+            .unwrap();
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(crate::FeatureDefinition {
+            id: feature.clone(),
+            title: "Charms training".to_owned(),
+            description: "Practice grants a skill.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![crate::AtomicEffect::GrantProficiency {
+                domain: crate::ProficiencyDomain::Skill,
+                id: skill.clone(),
+            }],
+        });
+        let mut engine = GameEngine::new_with_ruleset(
+            base.state().clone(),
+            7,
+            InventoryRules::default(),
+            catalog.clone(),
+        )
+        .with_quest_rules(rules.clone());
+        let attend = |name: &str| {
+            GameCommand::QuestSchool(Box::new(QuestSchoolCommand::AttendClass {
+                session: ContentId::new(format!("test.class.{name}")).unwrap(),
+            }))
+        };
+        engine.dispatch(attend("first"));
+        assert_eq!(engine.state().training[&subject].points, 3);
+        assert!(!engine.state().training[&subject].learned);
+        engine.dispatch(GameCommand::Wait { minutes: 30 });
+        let before = engine.state().clone();
+        let events = engine.dispatch(attend("second"));
+        assert_eq!(
+            engine.state().training[&subject],
+            crate::TrainingProgress {
+                points: 2,
+                learned: true
+            }
+        );
+        let character = engine.state().character.as_ref().unwrap();
+        assert!(character.features.contains(&feature));
+        assert!(character.proficiencies[&crate::ProficiencyDomain::Skill].contains(&skill));
+        let mut forged = events.clone();
+        let GameEvent::QuestSchool(event) = &mut forged[0] else {
+            panic!("expected class event")
+        };
+        let QuestSchoolEvent::ClassChanged { training, .. } = event.as_mut() else {
+            panic!("expected class change")
+        };
+        training[0].current.points = 99;
+        let mut replay = before.clone();
+        let apply = |state: &mut GameState, batch: &[GameEvent]| {
+            apply_events_with_crafting_and_quest_rules(
+                state,
+                batch,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &catalog,
+                &MagicRules::default(),
+                &CraftingRules::default(),
+                &rules,
+            );
+        };
+        apply(&mut replay, &forged);
+        assert_eq!(replay.training, before.training);
+        apply(&mut replay, &events);
+        assert_eq!(replay.training, engine.state().training);
+        assert_eq!(replay.character, engine.state().character);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed =
+            GameEngine::new_with_ruleset(saved, 7, InventoryRules::default(), catalog)
+                .with_quest_rules(rules);
+        resumed.dispatch(GameCommand::Wait { minutes: 30 });
+        resumed.dispatch(attend("third"));
+        assert_eq!(resumed.state().training[&subject].points, 2);
+        assert!(resumed.state().training[&subject].learned);
+    }
+
+    fn assert_legacy_quest_timestamp_replays(
+        initial: &GameState,
+        definition: &crate::QuestDefinition,
+    ) {
+        let mut legacy_definition = definition.clone();
+        legacy_definition.deadline_minute = None;
+        let quest_id = legacy_definition.id.clone();
+        let legacy_rules = crate::QuestRules::new([legacy_definition]).unwrap();
+        let mut legacy_replay = initial.clone();
+        let mut legacy_engine =
+            GameEngine::new(initial.clone(), 7).with_quest_rules(legacy_rules.clone());
+        let mut legacy_events = legacy_engine.dispatch(GameCommand::QuestSchool(Box::new(
+            crate::QuestSchoolCommand::StartQuest {
+                quest: quest_id.clone(),
+            },
+        )));
+        let Some(GameEvent::QuestSchool(event)) = legacy_events.first_mut() else {
+            panic!("quest should start");
+        };
+        let crate::QuestSchoolEvent::ProgressChanged { current, .. } = event.as_mut() else {
+            panic!("quest should emit progress");
+        };
+        current.last_updated_minute = None;
+        crate::apply_events_with_crafting_and_quest_rules(
+            &mut legacy_replay,
+            &legacy_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &RulesetCatalog::default(),
+            &MagicRules::default(),
+            &CraftingRules::default(),
+            &legacy_rules,
+        );
+        assert_eq!(
+            legacy_replay.quests[&quest_id].state,
+            crate::QuestState::Active
+        );
+        assert_eq!(legacy_replay.quests[&quest_id].last_updated_minute, None);
+    }
+
+    #[test]
+    fn waiting_expires_timed_quests_at_the_boundary_and_replays_after_resume()
+    -> Result<(), crate::IdError> {
+        let scene = ContentId::new("test.scene.waiting")?;
+        let quest_id = ContentId::new("test.quest.deadline")?;
+        let definition = crate::QuestDefinition {
+            id: quest_id.clone(),
+            category: crate::QuestCategory::Side,
+            title: "Deliver the letter".to_owned(),
+            summary: "Deliver it within an hour.".to_owned(),
+            arc: ContentId::new("test.arc.letter")?,
+            region: Some("Academy grounds".to_owned()),
+            deadline_minute: Some(60),
+            start_when: Vec::new(),
+            objectives: vec![crate::ObjectiveDefinition {
+                id: "deliver".to_owned(),
+                text: "Deliver the letter.".to_owned(),
+                optional: false,
+                activate_when: Vec::new(),
+                complete_when: vec![crate::QuestCondition::FlagEquals {
+                    key: "letter_delivered".to_owned(),
+                    value: 1,
+                }],
+                fail_when: Vec::new(),
+            }],
+            fail_when: Vec::new(),
+            rewards: vec![SceneEffect::SetFlag {
+                key: "letter_reward".to_owned(),
+                value: 1,
+            }],
+        };
+        let rules = crate::QuestRules::new([definition.clone()]).unwrap();
+        let mut initial = GameState::new(scene);
+        initial.character = ritual_casting_fixture()?.0.character;
+        initial.world = Some(WorldState::new(
+            ContentId::new("test.location.academy")?,
+            true,
+            Vec::new(),
+        ));
+        assert_legacy_quest_timestamp_replays(&initial, &definition);
+        let mut engine = GameEngine::new(initial, 7).with_quest_rules(rules.clone());
+        engine.dispatch(GameCommand::QuestSchool(Box::new(
+            crate::QuestSchoolCommand::StartQuest {
+                quest: quest_id.clone(),
+            },
+        )));
+        assert!(engine.quest_deadlines_crossed_by(59).is_empty());
+        assert_eq!(engine.quest_deadlines_crossed_by(60).len(), 1);
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine.dispatch(GameCommand::Wait { minutes: 0 }).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().world, before.world);
+        assert_eq!(engine.state().quests, before.quests);
+        engine.dispatch(GameCommand::Wait { minutes: 59 });
+        let saved = engine.state().clone();
+        let mut resumed = GameEngine::new(saved.clone(), 99).with_quest_rules(rules.clone());
+        let events = resumed.dispatch(GameCommand::Wait { minutes: 1 });
+        assert_eq!(
+            resumed.state().quests[&quest_id].state,
+            crate::QuestState::Failed
+        );
+        assert_eq!(
+            resumed.state().quests[&quest_id].last_updated_minute,
+            Some(60)
+        );
+        assert!(!resumed.state().flags.contains_key("letter_reward"));
+        let mut replay = saved;
+        crate::apply_events_with_crafting_and_quest_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &RulesetCatalog::default(),
+            &MagicRules::default(),
+            &CraftingRules::default(),
+            &rules,
+        );
+        assert_eq!(replay.world, resumed.state().world);
+        assert_eq!(replay.quests, resumed.state().quests);
+        Ok(())
+    }
+
     #[test]
     fn quest_commands_replay_authored_rewards_and_reject_forged_transitions()
     -> Result<(), crate::IdError> {
@@ -22203,6 +27193,8 @@ mod tests {
             title: "Attend the first lesson".to_owned(),
             summary: "Meet the instructor and stay for class.".to_owned(),
             arc: ContentId::new("test.arc.school-year")?,
+            region: None,
+            deadline_minute: None,
             start_when: Vec::new(),
             objectives: vec![crate::ObjectiveDefinition {
                 id: "attend-lesson".to_owned(),
@@ -22261,7 +27253,9 @@ mod tests {
         let GameEvent::QuestSchool(event) = &mut forged[0] else {
             panic!("quest dispatch should return a quest event");
         };
-        let crate::QuestSchoolEvent::ProgressChanged { transitions, .. } = event.as_mut();
+        let crate::QuestSchoolEvent::ProgressChanged { transitions, .. } = event.as_mut() else {
+            panic!("quest should emit progress");
+        };
         let reward = transitions
             .iter_mut()
             .find_map(|transition| match transition {
@@ -22302,6 +27296,8 @@ mod tests {
             title: "Enter the lesson".to_owned(),
             summary: "Wait for permission to enter.".to_owned(),
             arc: ContentId::new("test.arc.school-year")?,
+            region: None,
+            deadline_minute: None,
             start_when: vec![crate::QuestCondition::FlagEquals {
                 key: "entry_permitted".to_owned(),
                 value: 1,
@@ -22467,7 +27463,10 @@ mod tests {
             class_id: class_id.clone(),
             maximum_spell_level: 9,
             preparation: SpellPreparation::KnownSpells,
+            preparation_capacity: None,
             allow_cantrip_replacements: false,
+            allow_cantrip_exchange_on_long_rest: false,
+            short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: Some(FlexibleCastingProfile {
                 minimum_class_level: 2,
@@ -23119,6 +28118,8 @@ mod tests {
             duration_minutes: if quality_matrix { 0 } else { 30 },
             required_location: Some(location),
             required_tool: Some(tool),
+            required_permission: None,
+            deconstruction: None,
             ingredient_quality: quality_matrix.then(|| crate::IngredientQualityProfile {
                 skill_proficiency: ContentId::new("test.skill.potion-making")
                     .expect("skill ID is valid"),
@@ -24989,6 +29990,7 @@ mod tests {
             &MagicRules::default(),
             None,
             &crate::QuestRules::default(),
+            &crate::RegionRules::default(),
         );
         replay
     }
@@ -25006,6 +30008,7 @@ mod tests {
         setup.enemy_damage_resistances.push(bludgeoning.clone());
         setup.enemy_damage_vulnerabilities.push(bludgeoning.clone());
         setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 120,
             enemy_speed_feet: 30,
             enemy_attack_range_feet: 30,
@@ -26245,6 +31248,92 @@ mod tests {
             .expect("a seed should produce an attack between the base and Protego AC")
     }
 
+    #[test]
+    fn reaction_prompt_rejects_stale_choices_and_replays_a_counter() {
+        let mut engine = protego_reaction_engine(protego_reaction_seed());
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseItem,
+        });
+        let prompt = engine
+            .state()
+            .combat_reaction_prompt()
+            .expect("hit prompts");
+        assert_eq!(prompt.trigger, crate::CombatReactionTrigger::HitByAttack);
+        assert_eq!(prompt.id, 1);
+
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::ResolveCombatReaction {
+            prompt: prompt.id + 1,
+            command: Box::new(GameCommand::DeclineCombatReaction),
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+        let saved = ron::ser::to_string(engine.state()).expect("prompt serializes");
+        let restored: GameState = ron::from_str(&saved).expect("prompt resumes");
+        assert_eq!(restored.combat_reaction_prompt(), Some(prompt));
+        let events = engine.dispatch(GameCommand::ResolveCombatReaction {
+            prompt: prompt.id,
+            command: Box::new(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.protego").unwrap(),
+                slot_level: Some(1),
+                character_level: 1,
+                target: CombatTarget::Player,
+            }),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::CombatReactionChosen { .. })
+        ));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+        );
+        assert!(engine.state().combat_reaction_prompt().is_none());
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::ResolveCombatReaction {
+                    prompt: prompt.id,
+                    command: Box::new(GameCommand::DeclineCombatReaction),
+                })
+                .first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+
+        let mut replayed = restored.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let mut forged = events;
+        if let Some(GameEvent::CombatReactionChosen { prompt, .. }) = forged.first_mut() {
+            *prompt += 1;
+        }
+        let mut unchanged = restored.clone();
+        apply_events_with_magic_rules(
+            &mut unchanged,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(unchanged, restored);
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the test covers reaction availability, pause persistence, decline, and replay end to end"
@@ -26516,6 +31605,132 @@ mod tests {
         ))
     }
 
+    fn prepared_counter_engine(difficulty: u8) -> GameEngine {
+        let mut engine = spell_deflection_engine(
+            781,
+            vec![hostile_damage_effect()],
+            vec![CombatTarget::Player],
+            Vec::new(),
+            10,
+        )
+        .unwrap();
+        let ability = ContentId::new("test.ability.intelligence").unwrap();
+        engine.ruleset_catalog.abilities.push(AbilityDefinition {
+            id: ability.clone(),
+            title: "Intelligence".into(),
+            abbreviation: "INT".into(),
+            minimum: 3,
+            maximum: 20,
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(ability.clone(), 14);
+        let combat = engine.state.combat.as_mut().unwrap();
+        let definition = crate::BattlefieldDefinition {
+            cover_areas: Vec::new(),
+            tactics: Some(crate::TacticalDefinition {
+                counters: vec![crate::CounterDefinition {
+                    id: ContentId::new("test.counter.focus").unwrap(),
+                    title: "Focus".into(),
+                    spells: vec![ContentId::new("test.spell.protego").unwrap()],
+                    ability,
+                    difficulty,
+                    required_feature: None,
+                }],
+                ..crate::TacticalDefinition::default()
+            }),
+        };
+        combat.battlefield = Some(crate::BattlefieldState::new(&definition, 10));
+        combat.setup.battlefield = Some(definition);
+        engine
+    }
+
+    #[test]
+    fn prepared_counter_spends_action_and_reaction_and_replays_both_outcomes() {
+        for (difficulty, success) in [(1, true), (30, false)] {
+            let mut engine = prepared_counter_engine(difficulty);
+            let initial = engine.state().clone();
+            let prepared = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::PrepareCounter { index: 0 },
+            });
+            assert!(
+                prepared
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatCounterPrepared { .. }))
+            );
+            assert!(
+                prepared.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatHostileSpellReactionOffered { .. }
+                ))
+            );
+            assert!(
+                engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .pending_counter()
+                    .is_some()
+            );
+            let mut replayed = initial;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &prepared,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+            let mut resumed = GameEngine::new_with_loot_rules(
+                saved.clone(),
+                saved.rng_seed,
+                InventoryRules::default(),
+                engine.ruleset_catalog.clone(),
+                LootRules::default(),
+            );
+            let prompt = resumed.state().combat_reaction_prompt().unwrap();
+            let events = resumed.dispatch(GameCommand::ResolveCombatReaction {
+                prompt: prompt.id,
+                command: Box::new(GameCommand::UsePreparedCounter),
+            });
+            assert!(events.iter().any(|event| matches!(event, GameEvent::CombatCounterResolved { success: result, .. } if *result == success)));
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_))),
+                !success
+            );
+            assert!(
+                resumed
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .prepared_counter
+                    .is_none()
+            );
+            let mut replayed = saved;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &resumed.ruleset_catalog,
+                &resumed.magic_rules,
+            );
+            assert_eq!(replayed.combat, resumed.state().combat);
+            assert_eq!(replayed.player_character, resumed.state().player_character);
+            assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
+        }
+    }
+
     fn giants_blood_condition_engine(seed: u64) -> Result<GameEngine, crate::IdError> {
         let condition_id = ContentId::new("test.condition.giants-blood")?;
         let feature_id = ContentId::new("ww.feature.feat.giants-blood")?;
@@ -26743,6 +31958,7 @@ mod tests {
             .expect("fixture includes a duel")
             .setup
             .movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 120,
             enemy_speed_feet: 30,
             enemy_attack_range_feet: 30,
@@ -29237,7 +34453,10 @@ mod tests {
             class_id: class_id.clone(),
             maximum_spell_level: 9,
             preparation: SpellPreparation::KnownSpells,
+            preparation_capacity: None,
             allow_cantrip_replacements: false,
+            allow_cantrip_exchange_on_long_rest: false,
+            short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
             fierce_spell: None,
@@ -29424,6 +34643,8 @@ mod tests {
             .map(|spell| spell.id.clone())
             .collect::<Vec<_>>();
         let category = CreationCategoryDefinition {
+            deferred_recipe_choice: false,
+            prerequisites: Vec::new(),
             id: category_id.clone(),
             title: "Signature Spells".to_owned(),
             kind: CharacterChoiceKind::Spell,
@@ -29489,7 +34710,10 @@ mod tests {
             class_id: class_id.clone(),
             maximum_spell_level: 9,
             preparation: SpellPreparation::KnownSpells,
+            preparation_capacity: None,
             allow_cantrip_replacements: false,
+            allow_cantrip_exchange_on_long_rest: false,
+            short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
             fierce_spell: None,
@@ -30570,6 +35794,8 @@ mod tests {
         ruleset
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "School of Magic".to_owned(),
                 kind: CharacterChoiceKind::Subclass,
@@ -30580,6 +35806,8 @@ mod tests {
         ruleset
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: dependent_category_id.clone(),
                 title: "School Feature Skills".to_owned(),
                 kind: CharacterChoiceKind::Skill,
@@ -30746,6 +35974,8 @@ mod tests {
         ruleset
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),
                 kind: CharacterChoiceKind::Metamagic,
@@ -30886,6 +36116,8 @@ mod tests {
         ruleset
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),
                 kind: CharacterChoiceKind::Metamagic,
@@ -31089,6 +36321,8 @@ mod tests {
         ruleset
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),
                 kind: CharacterChoiceKind::Metamagic,
@@ -32578,7 +37812,10 @@ mod tests {
             class_id: class.clone(),
             maximum_spell_level: 9,
             preparation: SpellPreparation::KnownSpells,
+            preparation_capacity: None,
             allow_cantrip_replacements: false,
+            allow_cantrip_exchange_on_long_rest: false,
+            short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
             fierce_spell: None,
@@ -33205,7 +38442,7 @@ mod tests {
         Ok(())
     }
 
-    fn combat_character(hp: i32, first_level_slots: u8) -> PlayerCharacter {
+    pub(super) fn combat_character(hp: i32, first_level_slots: u8) -> PlayerCharacter {
         let mut slots = [SpellSlotState {
             remaining: 0,
             maximum: 0,
@@ -33250,8 +38487,9 @@ mod tests {
         }
     }
 
-    fn duel_setup() -> DuelSetup {
+    pub(super) fn duel_setup() -> DuelSetup {
         DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter").unwrap(),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 1,
@@ -33406,6 +38644,7 @@ mod tests {
         setup.enemy_ac = 1;
         setup.enemy_attack_bonus = -20;
         setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 60,
             enemy_speed_feet: 0,
             enemy_attack_range_feet: 5,
@@ -34883,6 +40122,90 @@ mod tests {
             [GameEvent::CommandRejected { .. }]
         ));
         assert_eq!(in_duel.state().world, world_before);
+        Ok(())
+    }
+
+    #[test]
+    fn light_persists_until_nox_and_dismisses_as_a_bonus_action() -> Result<(), crate::IdError> {
+        let (before, mut ruleset) = ritual_casting_fixture()?;
+        let spell = ContentId::new("test.spell.ritual-resource")?;
+        let condition = ContentId::new("test.condition.light")?;
+        ruleset.spells[0].level = 0;
+        ruleset.spells[0].ritual = false;
+        ruleset.spells[0].effects = vec![SpellEffect::ApplyCondition {
+            condition: condition.clone(),
+            rounds: u16::MAX,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        }];
+        let light: crate::ConditionDefinition = ron::from_str(
+            r#"(id: "test.condition.light", title: "Light", description: "A cone of light.", tags: [until_dispelled, bonus_action_removable, emits_light(bright_cone_feet: 15, dim_extension_feet: 15)])"#,
+        ).unwrap();
+        ruleset.conditions.push(light);
+        let mut engine = GameEngine::new_with_magic_rules(
+            before,
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            MagicRules::new(3, SpellPreparation::KnownSpells).unwrap(),
+        );
+        let cast = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell,
+            slot_level: None,
+            character_level: 3,
+            target: CombatTarget::Player,
+        });
+        assert!(
+            !matches!(cast.first(), Some(GameEvent::CommandRejected { .. })),
+            "{cast:?}"
+        );
+        for _ in 0..5 {
+            engine.dispatch(GameCommand::Wait { minutes: 1_440 });
+        }
+        assert!(crate::scene_condition_matches(
+            engine.state(),
+            &crate::SceneCondition::ConditionActive(condition.clone())
+        ));
+        assert_eq!(
+            engine.state().world.as_ref().unwrap().timed_conditions[0].rounds_remaining,
+            u16::MAX
+        );
+        let mut duel = engine.state().clone();
+        let mut combat = CombatState::from_setup(duel_setup());
+        combat.conditions = std::mem::take(&mut duel.world.as_mut().unwrap().timed_conditions);
+        duel.combat = Some(combat);
+        let initial = duel.clone();
+        let mut engine =
+            GameEngine::new_with_ruleset(duel, 42, InventoryRules::default(), ruleset.clone());
+        let round = engine.state().combat.as_ref().unwrap().round;
+        assert_eq!(engine.player_bonus_removable_conditions(), vec![condition]);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::DismissBonusCondition { condition_index: 0 },
+        });
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.round, round);
+        assert!(combat.bonus_action_used && combat.conditions.is_empty());
+        let mut replay = initial;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &MagicRules::default(),
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::DismissBonusCondition { condition_index: 0 }
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
         Ok(())
     }
 
@@ -37597,16 +42920,14 @@ mod tests {
             }
         }
 
-        for (expected_prone, case) in [
-            (
-                false,
-                near_failure.expect("a failed save should miss by less than five"),
-            ),
-            (
-                true,
-                broad_failure.expect("a failed save should miss by at least five"),
-            ),
-        ] {
+        for (expected_prone, case) in std::iter::once((
+            false,
+            near_failure.expect("a failed save should miss by less than five"),
+        ))
+        .chain(std::iter::once((
+            true,
+            broad_failure.expect("a failed save should miss by at least five"),
+        ))) {
             let (before, events, engine, effects, cast_event, margin) = case;
             let restraint = ContentId::new("test.condition.colloshoo").unwrap();
             let prone = ContentId::new("test.condition.prone").unwrap();
@@ -37702,6 +43023,7 @@ mod tests {
         combat.setup.enemy_attack_bonus = 120;
         combat.setup.opponent.as_mut().unwrap().distance_feet = distance_feet;
         combat.setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 120,
             enemy_speed_feet,
             enemy_attack_range_feet: 30,
@@ -37710,12 +43032,160 @@ mod tests {
         engine
     }
 
+    fn metamorph_engine() -> GameEngine {
+        let mut engine = duel_movement_engine(60, 0);
+        let feature = ContentId::new("test.feature.metamorph").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Metamorph Magic".to_owned(),
+            description: "Test transformation".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantMetamorphMagic],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .movement
+            .as_mut()
+            .unwrap()
+            .environment = crate::DuelMovementEnvironment::Water;
+        engine
+    }
+
+    #[test]
+    fn metamorph_magic_changes_appearance_and_restores_without_stat_changes() {
+        let mut engine = metamorph_engine();
+        engine.state.combat = None;
+        let before = engine.state().clone();
+        let change =
+            crate::MetamorphChange::Appearance(Some("Silver hair and a low voice".to_owned()));
+        let events = engine.dispatch(GameCommand::UseMetamorphMagic { change });
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CharacterMetamorphosed { .. }]
+        ));
+        let character = engine.state().character.as_ref().unwrap();
+        assert_eq!(
+            character.transformed_appearance.as_deref(),
+            Some("Silver hair and a low voice")
+        );
+        assert_eq!(
+            character.abilities,
+            before.character.as_ref().unwrap().abilities
+        );
+        let replay = replay_movement_trigger_test_events(&before, &events, &engine.ruleset_catalog);
+        assert_eq!(replay.character, engine.state().character);
+        let saved = ron_roundtrip_character(character);
+        assert_eq!(&saved, character);
+        let invalid = engine.dispatch(GameCommand::UseMetamorphMagic {
+            change: crate::MetamorphChange::Appearance(Some("\n".to_owned())),
+        });
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::UseMetamorphMagic {
+                    change: crate::MetamorphChange::Appearance(None),
+                })
+                .as_slice(),
+            [GameEvent::CharacterMetamorphosed { .. }]
+        ));
+        assert!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .transformed_appearance
+                .is_none()
+        );
+    }
+
+    fn ron_roundtrip_character(character: &CharacterAggregate) -> CharacterAggregate {
+        let encoded = ron::ser::to_string(character).unwrap();
+        ron::de::from_str(&encoded).unwrap()
+    }
+
+    #[test]
+    fn metamorph_magic_spends_a_duel_action_and_improves_water_movement() {
+        let mut engine = metamorph_engine();
+        let before = engine.state().clone();
+        let unadapted =
+            super::player_duel_move(&before, &engine.ruleset_catalog, CombatAction::MoveCloser)
+                .unwrap();
+        assert_eq!(unadapted.current, 45);
+        let events = engine.dispatch(GameCommand::UseMetamorphMagic {
+            change: crate::MetamorphChange::Aquatic(true),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::CombatActionDeclared {
+                action: CombatAction::UseMetamorphMagic
+            })
+        ));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
+        );
+        assert!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .aquatic_adaptation
+        );
+        let adapted = super::player_duel_move(
+            engine.state(),
+            &engine.ruleset_catalog,
+            CombatAction::MoveCloser,
+        )
+        .unwrap();
+        assert_eq!(adapted.current, 30);
+        let replay = replay_movement_trigger_test_events(&before, &events, &engine.ruleset_catalog);
+        assert_eq!(replay.character, engine.state().character);
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::UseMetamorphMagic
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine.state.character.as_mut().unwrap().features.clear();
+        assert!(!engine.metamorph_magic_available());
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::UseMetamorphMagic {
+                    change: crate::MetamorphChange::Aquatic(false)
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+    }
+
     fn unarmed_strike_engine(distance_feet: u16, seed: u64, resisted: bool) -> GameEngine {
         let mut setup = duel_setup();
         setup.enemy_hp = 20;
         setup.enemy_ac = 5;
         setup.enemy_attack_bonus = i8::MIN;
         setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 120,
             enemy_speed_feet: 30,
             enemy_attack_range_feet: 30,
@@ -38026,7 +43496,10 @@ mod tests {
                 class_id: class_id.clone(),
                 maximum_spell_level: 0,
                 preparation: SpellPreparation::KnownSpells,
+                preparation_capacity: None,
                 allow_cantrip_replacements: false,
+                allow_cantrip_exchange_on_long_rest: false,
+                short_rest_slot_recovery: None,
                 metamagic_category: None,
                 flexible_casting: None,
                 fierce_spell: None,
@@ -38189,6 +43662,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the grapple regression checks the contest, escape response, and replay together"
+    )]
     fn grapple_uses_athletics_and_dueling_bonus_then_opponent_spends_response_to_escape() {
         let mut engine = grapple_engine(17);
         assert!(engine.duel_grapple_available());
@@ -38265,6 +43742,9 @@ mod tests {
                 magic: &engine.magic_rules,
                 crafting: &engine.crafting_rules,
                 quests: &engine.quest_rules,
+                social: &engine.social_rules,
+                campaign: &engine.campaign_rules,
+                living_world: Some(&engine.living_world),
                 shop_locations: engine.shop_locations.as_ref(),
             },
             &mut replay_rng,
@@ -38317,6 +43797,9 @@ mod tests {
                 magic: &engine.magic_rules,
                 crafting: &engine.crafting_rules,
                 quests: &engine.quest_rules,
+                social: &engine.social_rules,
+                campaign: &engine.campaign_rules,
+                living_world: Some(&engine.living_world),
                 shop_locations: engine.shop_locations.as_ref(),
             },
             &mut replay_rng,
@@ -38596,7 +44079,11 @@ mod tests {
             .tags
             .retain(|tag| *tag != crate::ConditionTag::GrappleContest);
 
-        for mut engine in [out_of_range, too_large, unconfigured_rules] {
+        for mut engine in [
+            Box::new(out_of_range),
+            Box::new(too_large),
+            Box::new(unconfigured_rules),
+        ] {
             assert!(!engine.duel_grapple_available());
             let before = engine.state().clone();
             let events = engine.dispatch(GameCommand::CombatAction {
@@ -38609,6 +44096,55 @@ mod tests {
             assert_eq!(engine.state().combat, before.combat);
             assert_eq!(engine.state().rng_counter, before.rng_counter);
         }
+    }
+
+    #[test]
+    fn grapple_respects_the_grapplers_active_size() {
+        let mut engine = grapple_engine(17);
+        let feature = ContentId::new("test.feature.small").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Small size".to_owned(),
+            description: "The character is Small.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::SetCreatureSize(crate::CreatureSize::Small)],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        for (size, available) in [
+            (crate::CreatureSize::Small, true),
+            (crate::CreatureSize::Medium, true),
+            (crate::CreatureSize::Large, false),
+        ] {
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .opponent
+                .as_mut()
+                .unwrap()
+                .size = Some(size);
+            assert_eq!(engine.duel_grapple_available(), available);
+        }
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::Grapple
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
     }
 
     #[test]
@@ -44450,6 +49986,60 @@ mod tests {
     }
 
     #[test]
+    fn installed_character_records_selected_recipe_options_and_replays()
+    -> Result<(), crate::IdError> {
+        let scene = ContentId::new("test.scene.start")?;
+        let category = ContentId::new("test.category.recipes")?;
+        let option = ContentId::new("test.option.recipe")?;
+        let recipe = ContentId::new("test.recipe.tonic")?;
+        let ruleset = RulesetCatalog {
+            options: vec![crate::CharacterOptionDefinition {
+                id: option.clone(),
+                category: category.clone(),
+                title: "Tonic".to_owned(),
+                description: String::new(),
+                details: Vec::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::LearnRecipe(recipe.clone())],
+                features: Vec::new(),
+                values: std::collections::BTreeMap::new(),
+                metamagic: None,
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut character = CharacterAggregate::new(
+            ContentId::new("test.ruleset")?,
+            "test-fingerprint".to_owned(),
+        );
+        character.selections.insert(category, vec![option]);
+        let mut engine = GameEngine::new_with_ruleset(
+            GameState::new(scene.clone()),
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+        );
+        let events = engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        assert!(
+            matches!(events.as_slice(), [GameEvent::CharacterAggregateInstalled { .. },
+            GameEvent::RecipeLearned { recipe: learned }] if learned == &recipe)
+        );
+        let mut replayed = GameState::new(scene);
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.known_recipes, engine.state().known_recipes);
+        assert!(replayed.known_recipes.contains(&recipe));
+        Ok(())
+    }
+
+    #[test]
     fn installed_character_records_feature_recipe_grants_and_replays() -> Result<(), crate::IdError>
     {
         let scene = ContentId::new("test.scene.start")?;
@@ -44818,6 +50408,94 @@ mod tests {
     }
 
     #[test]
+    fn crafting_permission_is_checked_on_preview_command_and_replay() {
+        let (engine, inventory_rules, original_rules, recipe) = crafting_engine(true, false);
+        let mut definition = original_rules.recipe(&recipe).unwrap().clone();
+        definition.required_permission = Some(crate::CraftingPermission {
+            flag: "test.lab-permission".to_owned(),
+            description: "access to the laboratory".to_owned(),
+        });
+        let mut rules = CraftingRules::new();
+        rules.add_recipe(definition).unwrap();
+        let mut engine = GameEngine::new_with_crafting_rules(
+            engine.state().clone(),
+            42,
+            inventory_rules.clone(),
+            RulesetCatalog::default(),
+            LootRules::default(),
+            MagicRules::default(),
+            rules.clone(),
+        );
+        let before = engine.state().clone();
+        assert!(
+            engine
+                .crafting_preview(&recipe)
+                .unwrap()
+                .blocked_reason
+                .unwrap()
+                .contains("access to the laboratory")
+        );
+        let rejected = engine.dispatch(GameCommand::CraftRecipe {
+            recipe: recipe.clone(),
+        });
+        assert!(matches!(rejected.as_slice(), [GameEvent::Crafting(event)]
+            if matches!(event.as_ref(), CraftingEvent::CraftCommandRejected { .. })));
+        assert_eq!(engine.state().inventory, before.inventory);
+        assert_eq!(engine.state().world, before.world);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+        engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "grant-lab-access".to_owned(),
+                hidden: false,
+                disabled: false,
+                condition: None,
+                target: None,
+                check: None,
+                combat: None,
+                effects: vec![SceneEffect::SetFlag {
+                    key: "test.lab-permission".to_owned(),
+                    value: 1,
+                }],
+            }),
+        });
+        assert!(
+            engine
+                .crafting_preview(&recipe)
+                .unwrap()
+                .blocked_reason
+                .is_none()
+        );
+        let authorized = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CraftRecipe { recipe });
+        assert!(matches!(events.first(), Some(GameEvent::Crafting(event))
+            if matches!(event.as_ref(), CraftingEvent::CraftCompleted { .. })));
+        let mut replay = authorized;
+        crate::apply_events_with_crafting_rules(
+            &mut replay,
+            &events,
+            &inventory_rules,
+            &LootRules::default(),
+            &RulesetCatalog::default(),
+            &MagicRules::default(),
+            &rules,
+        );
+        assert_eq!(replay.inventory, engine.state().inventory);
+        let mut unauthorized_replay = before.clone();
+        crate::apply_events_with_crafting_rules(
+            &mut unauthorized_replay,
+            &events,
+            &inventory_rules,
+            &LootRules::default(),
+            &RulesetCatalog::default(),
+            &MagicRules::default(),
+            &rules,
+        );
+        assert_eq!(unauthorized_replay.inventory, before.inventory);
+        assert_eq!(unauthorized_replay.rng_counter, before.rng_counter);
+    }
+
+    #[test]
     fn root_crafting_rejects_unknown_recipes_without_consuming_time_or_randomness() {
         let (mut engine, _, _, recipe) = crafting_engine(false, false);
         let before = engine.state().clone();
@@ -44843,6 +50521,319 @@ mod tests {
         assert_eq!(engine.state().inventory, before.inventory);
         assert_eq!(engine.state().world, before.world);
         assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+
+    fn potion_analysis_engine(dc: u8) -> (GameEngine, ItemInstanceId) {
+        let (mut engine, inventory_rules, recipes, recipe_id) = crafting_engine(false, true);
+        let spell = ContentId::new("test.spell.analysis").unwrap();
+        let skill = ContentId::new("test.skill.potion-making").unwrap();
+        let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+        let mut recipe = recipes.recipe(&recipe_id).unwrap().clone();
+        let potion = recipe.standard[0].definition.clone();
+        recipe.deconstruction = Some(crate::PotionDeconstruction {
+            spell: spell.clone(),
+            skill: skill.clone(),
+            ability: Ability::Wisdom,
+            dc,
+        });
+        recipe.required_permission = Some(crate::CraftingPermission {
+            flag: "test.lab-access".to_owned(),
+            description: "laboratory access".to_owned(),
+        });
+        let mut crafting = CraftingRules::new();
+        crafting.add_recipe(recipe).unwrap();
+        let item = engine
+            .state
+            .inventory
+            .add_unique_item(potion, None, ItemQuality::Standard, None, &inventory_rules)
+            .unwrap();
+        let mut character = character_with_known_spell(spell.clone()).unwrap();
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("test.class.caster").unwrap(),
+            level: 1,
+            hit_die: 8,
+        });
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character
+            .proficiencies
+            .entry(crate::ProficiencyDomain::Skill)
+            .or_default()
+            .insert(skill.clone());
+        character.abilities.insert(wisdom.clone(), 12);
+        engine.state.character = Some(character);
+        let mut catalog = spell_catalog(spell);
+        catalog.abilities.push(AbilityDefinition {
+            id: wisdom.clone(),
+            title: "Wisdom".to_owned(),
+            abbreviation: "WIS".to_owned(),
+            minimum: 3,
+            maximum: 20,
+        });
+        catalog.skills.push(SkillDefinition {
+            id: skill,
+            title: "Potion-Making".to_owned(),
+            ability: wisdom,
+            aliases: Vec::new(),
+            description: String::new(),
+        });
+        engine.ruleset_catalog = catalog;
+        engine.magic_rules = MagicRules::new(9, SpellPreparation::KnownSpells).unwrap();
+        engine.crafting_rules = crafting;
+        (engine, item)
+    }
+
+    #[test]
+    fn magic_consumable_identification_spends_a_slot_and_replays_atomically() {
+        let (mut engine, item) = potion_analysis_engine(1);
+        let definition_id = engine.state.inventory.unique_items()[&item]
+            .definition_id
+            .clone();
+        let spell = engine.ruleset_catalog.spells[0].id.clone();
+        engine.ruleset_catalog.items.push(crate::ItemDefinition {
+            id: definition_id.clone(),
+            title: "Test tonic".to_owned(),
+            kind: crate::ItemKind::Consumable,
+            description: String::new(),
+            tags: std::collections::BTreeSet::default(),
+            modifiers: std::collections::BTreeMap::default(),
+            inventory: engine.inventory_rules.get(&definition_id).cloned(),
+            use_effects: std::collections::BTreeMap::default(),
+            weapon_profile: None,
+        });
+        engine
+            .ruleset_catalog
+            .magic_item_identifications
+            .push(crate::MagicItemIdentification {
+                item: definition_id,
+                spell,
+                properties: vec!["Restores health".to_owned()],
+                usage: "Drink one dose".to_owned(),
+                created_by: None,
+                affecting_spells: Vec::new(),
+            });
+        let before = engine.state.clone();
+        assert!(engine.magic_item_identification_preview(item, 1).is_ok());
+        assert!(engine.magic_item_identification_preview(item, 2).is_err());
+        assert_eq!(engine.state, before);
+        let rejected = engine.dispatch(GameCommand::IdentifyMagicItem {
+            item,
+            slot_level: 2,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let mut after_rejection = engine.state.clone();
+        after_rejection.event_log.clone_from(&before.event_log);
+        assert_eq!(after_rejection, before);
+
+        let events = engine.dispatch(GameCommand::IdentifyMagicItem {
+            item,
+            slot_level: 1,
+        });
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::MagicItemIdentified { .. }, GameEvent::Magic(_)]
+        ));
+        assert!(engine.state.identified_magic_items.contains(&item));
+        assert_eq!(
+            engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            0
+        );
+        assert_eq!(engine.state.inventory, before.inventory);
+        let saved: GameState = ron::from_str(&ron::to_string(&engine.state).unwrap()).unwrap();
+        assert_eq!(
+            saved.identified_magic_items,
+            engine.state.identified_magic_items
+        );
+
+        let replay = |events: &[GameEvent]| {
+            let mut state = before.clone();
+            crate::apply_events_with_crafting_rules(
+                &mut state,
+                events,
+                &engine.inventory_rules,
+                &engine.loot_rules,
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+                &engine.crafting_rules,
+            );
+            state
+        };
+        let mut expected = engine.state.clone();
+        expected.event_log.clone_from(&before.event_log);
+        assert_eq!(replay(&events), expected);
+        assert_eq!(replay(&events[..1]), before);
+        let mut forged = events;
+        if let GameEvent::MagicItemIdentified { slot_level, .. } = &mut forged[0] {
+            *slot_level = 2;
+        }
+        assert_eq!(replay(&forged), before);
+        assert!(engine.magic_item_identification_preview(item, 1).is_err());
+    }
+
+    #[test]
+    fn potion_analysis_requires_access_and_replays_spell_item_and_recipe_atomically() {
+        let (mut engine, item) = potion_analysis_engine(1);
+        let before = engine.state.clone();
+        assert!(
+            engine
+                .potion_deconstruction_preview(item, 1)
+                .unwrap_err()
+                .contains("permission")
+        );
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::DeconstructPotion {
+                    item,
+                    slot_level: 1
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state.inventory, before.inventory);
+        assert_eq!(engine.state.rng_counter, before.rng_counter);
+        engine.state.flags.insert("test.lab-access".to_owned(), 1);
+        let authorized = engine.state.clone();
+        assert!(engine.potion_deconstruction_preview(item, 1).is_ok());
+        assert!(engine.potion_deconstruction_preview(item, 2).is_err());
+        let events = engine.dispatch(GameCommand::DeconstructPotion {
+            item,
+            slot_level: 1,
+        });
+        assert!(
+            matches!(events.as_slice(), [GameEvent::PotionDeconstructed(result), GameEvent::Magic(_)]
+            if result.learned_recipe.is_some())
+        );
+        assert!(!engine.state.inventory.unique_items().contains_key(&item));
+        assert_eq!(engine.state.known_recipes.len(), 1);
+        assert_eq!(engine.state.rng_counter, authorized.rng_counter + 1);
+        assert_eq!(
+            engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            0
+        );
+        let mut replay = authorized.clone();
+        crate::apply_events_with_crafting_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &engine.loot_rules,
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+            &engine.crafting_rules,
+        );
+        assert_eq!(replay.inventory, engine.state.inventory);
+        assert_eq!(replay.character, engine.state.character);
+        assert_eq!(replay.known_recipes, engine.state.known_recipes);
+        assert_eq!(replay.rng_counter, engine.state.rng_counter);
+        let mut forged = events.clone();
+        if let GameEvent::PotionDeconstructed(result) = &mut forged[0] {
+            result.check.total += 1;
+        }
+        let mut rejected = authorized.clone();
+        crate::apply_events_with_crafting_rules(
+            &mut rejected,
+            &forged,
+            &engine.inventory_rules,
+            &engine.loot_rules,
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+            &engine.crafting_rules,
+        );
+        assert_eq!(rejected, authorized);
+        let mut incomplete = authorized.clone();
+        crate::apply_events_with_crafting_rules(
+            &mut incomplete,
+            &events[..1],
+            &engine.inventory_rules,
+            &engine.loot_rules,
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+            &engine.crafting_rules,
+        );
+        assert_eq!(incomplete, authorized);
+    }
+
+    #[test]
+    fn failed_potion_analysis_spends_the_potion_and_slot_without_learning() {
+        let (mut engine, item) = potion_analysis_engine(30);
+        engine.state.flags.insert("test.lab-access".to_owned(), 1);
+        let events = engine.dispatch(GameCommand::DeconstructPotion {
+            item,
+            slot_level: 1,
+        });
+        assert!(
+            matches!(events.as_slice(), [GameEvent::PotionDeconstructed(result), GameEvent::Magic(_)]
+            if result.learned_recipe.is_none())
+        );
+        assert!(!engine.state.inventory.unique_items().contains_key(&item));
+        assert!(engine.state.known_recipes.is_empty());
+        assert_eq!(
+            engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            0
+        );
+    }
+
+    #[test]
+    fn spoken_language_gates_scene_choices_without_changing_state_on_rejection()
+    -> Result<(), crate::IdError> {
+        let mut engine = engine()?;
+        let language = ContentId::new("ww.language.parseltongue")?;
+        let condition = crate::SceneCondition::SpeaksLanguage(language.clone());
+        let choice = SceneChoiceSelection {
+            choice_id: "speak-to-the-snake".to_owned(),
+            hidden: false,
+            disabled: false,
+            condition: Some(condition.clone()),
+            target: Some(ContentId::new("academy.scene.gate-snake")?),
+            effects: vec![SceneEffect::SetFlag {
+                key: "spoke".to_owned(),
+                value: 1,
+            }],
+            check: None,
+            combat: None,
+        };
+        assert!(!crate::scene_condition_matches(engine.state(), &condition));
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::ChooseSceneChoice {
+                    choice: Box::new(choice.clone()),
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().flags, before.flags);
+        assert_eq!(engine.state().active_scene, before.active_scene);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+        let mut character = CharacterAggregate::new(ContentId::new("test.ruleset")?, String::new());
+        character
+            .proficiencies
+            .entry(crate::ProficiencyDomain::Language)
+            .or_default()
+            .insert(language);
+        engine.state.character = Some(character);
+        assert!(crate::scene_condition_matches(engine.state(), &condition));
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(choice),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::SceneChoiceResolved { .. })
+        ));
+        assert_eq!(engine.state().flags.get("spoke"), Some(&1));
+        assert_eq!(
+            engine.state().active_scene.as_str(),
+            "academy.scene.gate-snake"
+        );
+        Ok(())
     }
 
     #[test]

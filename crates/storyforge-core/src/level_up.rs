@@ -252,8 +252,10 @@ fn apply_level_up_spells(
     ruleset: &RulesetCatalog,
     selection: &LevelUpSelection,
 ) -> Result<(CharacterSpellcasting, Vec<MagicEvent>), String> {
-    let mut magic =
-        MagicRules::from_class_profile(context.profile).map_err(|error| error.to_string())?;
+    let mut magic = ruleset
+        .magic_rules_for_character(context.character)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "the character has no casting profile".to_owned())?;
     magic.set_learning_window_open(true);
     let mut spellcasting = context.character.spellcasting.clone();
     let mut magic_events = Vec::new();
@@ -367,7 +369,7 @@ fn plan_level_up(
         &selection.new_feature_choices,
         ruleset,
     )?;
-    apply_eligible_bonus_spell_grants(&mut character, context.profile, ruleset, &mut magic_events)?;
+    apply_eligible_bonus_spell_grants(&mut character, ruleset, &mut magic_events)?;
     let spellcasting = character.spellcasting.clone();
     let hit_die = ruleset.level_up_hit_die(&selection.class_id);
     let hit_point_roll = if selection.roll_hit_points {
@@ -816,7 +818,6 @@ fn count_known_spells(
 
 fn apply_eligible_bonus_spell_grants(
     character: &mut CharacterAggregate,
-    profile: &ClassMagicProfile,
     ruleset: &RulesetCatalog,
     magic_events: &mut Vec<MagicEvent>,
 ) -> Result<(), String> {
@@ -825,7 +826,10 @@ fn apply_eligible_bonus_spell_grants(
         return Ok(());
     }
 
-    let mut magic = MagicRules::from_class_profile(profile).map_err(|error| error.to_string())?;
+    let mut magic = ruleset
+        .magic_rules_for_character(character)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "the character has no casting profile".to_owned())?;
     magic.set_learning_window_open(true);
     for (source, spell) in grants {
         // A legacy save cannot identify whether an already-known spell was

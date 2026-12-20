@@ -1401,6 +1401,13 @@ fn handle_configured_command(
             if &definition.id != category || !definition.options.contains(option) {
                 return rejected("That option is not part of the active creation step.");
             }
+            if !definition
+                .prerequisites
+                .iter()
+                .all(|predicate| creation_predicate_matches(creation, predicate, catalog.options))
+            {
+                return rejected("This choice category's prerequisites are not satisfied.");
+            }
             let Some(option_definition) = catalog
                 .options
                 .iter()
@@ -2180,6 +2187,9 @@ pub fn complete_configured_character(
         .iter()
         .find(|option| option.id == class_id)
         .map_or("", |option| option.title.as_str());
+    if let Some(RuleValue::Id(ability)) = aggregate.extensions.get("core.casting_ability") {
+        aggregate.spellcasting.casting_ability = Some(ability.clone());
+    }
     let casting_style = if class_title.eq_ignore_ascii_case("Willpower") {
         CastingStyle::Willpower
     } else if class_title.eq_ignore_ascii_case("Technique") {
@@ -2187,20 +2197,33 @@ pub fn complete_configured_character(
     } else if class_title.eq_ignore_ascii_case("Intellect") {
         CastingStyle::Intellect
     } else {
-        return Err(CharacterError::MissingField("supported casting style"));
+        let ability = aggregate
+            .spellcasting
+            .casting_ability
+            .as_ref()
+            .and_then(|id| match id.as_str() {
+                "core.ability.strength" => Some(Ability::Strength),
+                "core.ability.dexterity" => Some(Ability::Dexterity),
+                "core.ability.constitution" => Some(Ability::Constitution),
+                "core.ability.intelligence" => Some(Ability::Intelligence),
+                "core.ability.wisdom" => Some(Ability::Wisdom),
+                "core.ability.charisma" => Some(Ability::Charisma),
+                _ => None,
+            });
+        CastingStyle::Configured(ability)
     };
-    let background = selection(CharacterChoiceKind::Background)
-        .ok_or(CharacterError::MissingField("background"))?;
-    let study_interest =
-        selection(CharacterChoiceKind::Subclass).ok_or(CharacterError::MissingField("subclass"))?;
+    // The compatibility projection has required IDs for fields absent from many
+    // rulesets. The generic aggregate retains the actual selections.
+    let absent = content_id("core.selection.none")?;
+    let background = selection(CharacterChoiceKind::Background).unwrap_or_else(|| absent.clone());
+    let study_interest = selection(CharacterChoiceKind::Subclass).unwrap_or_else(|| absent.clone());
     let affiliation = selection(CharacterChoiceKind::House)
         .or_else(|| selection(CharacterChoiceKind::Species))
-        .ok_or(CharacterError::MissingField("house or species"))?;
-    let equipment_package = selection(CharacterChoiceKind::Equipment)
-        .ok_or(CharacterError::MissingField("equipment"))?;
-    let wand = selection(CharacterChoiceKind::Wand).ok_or(CharacterError::MissingField("wand"))?;
-    let companion =
-        selection(CharacterChoiceKind::Familiar).ok_or(CharacterError::MissingField("familiar"))?;
+        .unwrap_or_else(|| absent.clone());
+    let equipment_package =
+        selection(CharacterChoiceKind::Equipment).unwrap_or_else(|| absent.clone());
+    let wand = selection(CharacterChoiceKind::Wand).unwrap_or_else(|| absent.clone());
+    let companion = selection(CharacterChoiceKind::Familiar).unwrap_or(absent);
     let traits = catalog
         .creation_categories
         .iter()
@@ -2291,9 +2314,6 @@ pub fn complete_configured_character(
         },
     };
 
-    if let Some(RuleValue::Id(ability)) = aggregate.extensions.get("core.casting_ability") {
-        aggregate.spellcasting.casting_ability = Some(ability.clone());
-    }
     aggregate.spellcasting.known_spells = character
         .spellcasting
         .known_cantrips
@@ -2423,6 +2443,8 @@ mod tests {
         );
         let categories = [
             CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: feat_category.clone(),
                 title: "Feat".to_owned(),
                 kind: CharacterChoiceKind::Feat,
@@ -2431,6 +2453,8 @@ mod tests {
                 options: vec![feat_id.clone()],
             },
             CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: skill_category.clone(),
                 title: "Veela Charm Skill".to_owned(),
                 kind: CharacterChoiceKind::Skill,
@@ -2510,6 +2534,8 @@ mod tests {
         );
         let categories = [
             CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: feat_category.clone(),
                 title: "Feat".to_owned(),
                 kind: CharacterChoiceKind::Feat,
@@ -2518,6 +2544,8 @@ mod tests {
                 options: vec![feat_id.clone()],
             },
             CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: prior_category.clone(),
                 title: "Prior Skill".to_owned(),
                 kind: CharacterChoiceKind::Skill,
@@ -2526,6 +2554,8 @@ mod tests {
                 options: vec![prior_option.id.clone()],
             },
             CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: skill_category.clone(),
                 title: "Veela Charm Skill".to_owned(),
                 kind: CharacterChoiceKind::Skill,

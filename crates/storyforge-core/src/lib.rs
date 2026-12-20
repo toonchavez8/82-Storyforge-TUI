@@ -5,28 +5,49 @@
 //! engine by dispatching `GameCommand`s and rendering the resulting
 //! `GameState`.
 
+mod campaign_progress;
 mod character;
 mod character_model;
 mod combat;
 mod command;
 mod commerce;
+mod companion;
+mod companion_world;
 mod consumable;
 mod crafting;
 mod creation;
 mod dice;
 mod economy;
+mod ending;
 mod engine;
+mod exam;
+mod faction;
 mod id;
 mod inventory;
 mod item_command;
 mod level_up;
 mod loot;
 mod magic;
+mod metamorph;
+mod physical;
+mod puzzle;
+mod puzzle_kind;
 mod quest;
+mod recipe_choices;
+mod regions;
+mod relationship;
 mod rules;
+mod school;
+mod secret;
 mod state;
 mod world;
 
+pub use campaign_progress::{
+    ArcFactionVariant, ArcTransitionPreview, CampaignArc, CampaignChange, CampaignCommand,
+    CampaignCondition, CampaignDefinition, CampaignEvent, CampaignLocationPack, CampaignProgress,
+    CampaignRules, DecisionDefinition, DecisionRecord, PressureDefinition, PressureEffect,
+    PressureThreshold,
+};
 pub use character::{
     Ability, AbilityScores, CastingStyle, CharacterError, PlayerCharacter, SpellSlotState,
     SpellcastingState, ability_modifier, proficiency_bonus,
@@ -37,26 +58,43 @@ pub use character_model::{
     derive_character, derive_character_with_equipment, eligible_bonus_spells,
 };
 pub use combat::{
-    CombatAction, CombatActor, CombatArea, CombatAreaKind, CombatCondition, CombatLifeState,
-    CombatOutcome, CombatState, CombatTarget, ConcentrationSave, CreatureSize, DroppedDuelObject,
-    DuelCreatureKind, DuelHostileSpellAction, DuelMovement, DuelObjectDirection, DuelOpponent,
-    DuelSetup, HeldDuelObject, HostileSpellCast, HostileSpellDeflection, HostileSpellcastingSave,
-    PendingCombatDamage, PendingConditionResistance, PendingEnemyAttack, PendingEnemySpell,
-    SustainedCast, TemporaryExhaustionState, hostile_spell_effects_need_attack_bonus,
+    AiAction, AiActionScore, AiCandidate, AiDecision, AiObservedAction, AiPersonality, AiProfile,
+    AiView, AiWeights, BattlefieldActor, BattlefieldDefinition, BattlefieldState, BossAction,
+    BossDefinition, BossEntryEffect, BossPhaseDefinition, BossPhaseTrigger, CombatAction,
+    CombatActor, CombatArea, CombatAreaKind, CombatCondition, CombatLifeState,
+    CombatObjectiveDefinition, CombatObjectiveKind, CombatOutcome, CombatReactionPrompt,
+    CombatReactionTrigger, CombatState, CombatTarget, CombatantSnapshot, ConcentrationSave,
+    CounterDefinition, Cover, CoverArea, CoverRules, CreatureSize, DroppedDuelObject,
+    DuelCreatureKind, DuelHostileSpellAction, DuelMovement, DuelMovementEnvironment,
+    DuelObjectDirection, DuelOpponent, DuelSetup, HazardDefinition, HeldDuelObject,
+    HostileSpellCast, HostileSpellDeflection, HostileSpellcastingSave, InteractableDefinition,
+    MoraleDefinition, MoraleState, PendingCombatDamage, PendingConditionResistance,
+    PendingEnemyAttack, PendingEnemySpell, SummonDefinition, SummonedAlly, SurrenderResponse,
+    SurrenderStatus, SustainedCast, TacticalDefinition, TacticalZone, TemporaryExhaustionState,
+    TimedThreat, ZoneVisibility, choose_ai_action, hostile_spell_effects_need_attack_bonus,
     hostile_spell_effects_need_casting_ability_modifier, hostile_spell_effects_supported,
     hostile_spell_effects_supported_with_attack_bonus,
     hostile_spell_effects_supported_with_caster_stats,
 };
 pub use command::{
     FlexibleCastingAction, GameCommand, LevelUpSelection, LevelUpSpellReplacement,
-    SceneChoiceSelection,
+    LongRestCantripExchange, SceneChoiceSelection,
 };
+pub use companion::{
+    CompanionAction, CompanionAid, CompanionApproval, CompanionCommand, CompanionControl,
+    CompanionConversation, CompanionDefinition, CompanionEvent, CompanionProposal,
+    CompanionQuestRequirement, CompanionRecord, CompanionRules, CompanionState, CompanionStatus,
+    CompanionStrike, CompanionTactic, CompanionTurn, ConversationOffer, ConversationTrigger,
+    DeparturePolicy,
+};
+pub use companion_world::*;
 pub use consumable::ItemUseResolution;
 pub use crafting::{
     CraftOutcome, CraftedItemDefinition, CraftingCheckDefinition, CraftingCheckResult,
-    CraftingCommand, CraftingError, CraftingEvent, CraftingIngredientPreview, CraftingPreview,
-    CraftingRules, IngredientQuality, IngredientQualityProfile, IngredientRequirement,
-    RecipeDefinition, apply_crafting_events, potion_quality_outcome,
+    CraftingCommand, CraftingError, CraftingEvent, CraftingIngredientPreview, CraftingPermission,
+    CraftingPreview, CraftingRules, IngredientQuality, IngredientQualityProfile,
+    IngredientRequirement, PotionDeconstruction, PotionDeconstructionResolution, RecipeDefinition,
+    apply_crafting_events, potion_quality_outcome,
 };
 pub use creation::{
     AbilityGenerationMethod, CharacterCreationState, CharacterDraft, CharacterProblem,
@@ -71,14 +109,27 @@ pub use economy::{
     EconomyError, Money, PriceModifiers, PurchaseQuote, PurchaseReceipt, SaleQuote, SaleReceipt,
     Shop,
 };
+pub use ending::{
+    CompanionEpilogue, CompanionEpilogueVariant, EndingDefinition, Epilogue, FactionEpilogue,
+    FactionEpilogueVariant, ResolvedEnding,
+};
 pub use engine::{
     GameEngine, HostileSpellInterruptionOptions, SpellDeflectionOptions, apply_events,
-    apply_events_with_crafting_and_quest_rules,
+    apply_events_with_campaign_rules, apply_events_with_crafting_and_quest_rules,
     apply_events_with_crafting_quest_rules_and_shop_locations, apply_events_with_crafting_rules,
     apply_events_with_crafting_rules_and_shop_locations, apply_events_with_game_rules,
-    apply_events_with_inventory_rules, apply_events_with_magic_rules, handle_command,
-    handle_command_with_inventory_rules, hostile_spell_interruption_options,
-    scene_condition_matches, spell_deflection_options,
+    apply_events_with_inventory_rules, apply_events_with_magic_rules,
+    apply_events_with_social_rules, handle_command, handle_command_with_inventory_rules,
+    hostile_spell_interruption_options, scene_condition_matches,
+    scene_condition_matches_with_relationships, spell_deflection_options,
+};
+pub use exam::{
+    ExamAttendance, ExamCommand, ExamDefinition, ExamNotes, ExamOption, ExamProgress, ExamResult,
+    ExamScore, ExamTransition,
+};
+pub use faction::{
+    FactionAction, FactionCommand, FactionDefinition, FactionEvent, FactionGroup, FactionRules,
+    FactionState, ReputationChange, ReputationEntry, ReputationRank, SocialRules,
 };
 pub use id::{ContentId, IdError};
 pub use inventory::{
@@ -98,10 +149,26 @@ pub use magic::{
     SpellCastResolution, SpellEffectApplication, SpellPreparation, TargetedSpellCast,
     apply_magic_events, spell_effects_for_cast_level,
 };
+pub use metamorph::MetamorphChange;
+pub use physical::{CarryingLimits, CarryingRules};
+pub use puzzle::{
+    PuzzleCommand, PuzzleDefinition, PuzzleFlagChange, PuzzleHint, PuzzleItemCost, PuzzleProgress,
+    PuzzleRune, PuzzleTransition,
+};
+pub use puzzle_kind::{LogicClue, PuzzleKind, PuzzlePair, PuzzleTranslation};
 pub use quest::{
     ObjectiveDefinition, ObjectiveState, QuestCategory, QuestCondition, QuestDefinition,
     QuestError, QuestEvaluation, QuestEvent, QuestFacts, QuestProgress, QuestRules,
     QuestSchoolCommand, QuestSchoolEvent, QuestState, evaluate_quest,
+};
+pub use recipe_choices::available_deferred_recipe_choices;
+pub use regions::*;
+pub use relationship::{
+    ActorDefinition, ActorState, AttitudeBand, AttitudeProfile, AttitudeThreshold, AttitudeWeight,
+    GiftImpact, GiftPreference, GiftProfile, GiftReaction, GiftRecord, GiftResolution, Memory,
+    MemoryDefinition, MemoryEmotion, MemoryRepeat, RelationshipAction, RelationshipAxis,
+    RelationshipCommand, RelationshipEvent, RelationshipMilestone, RelationshipMilestoneKind,
+    RelationshipRules, RelationshipState,
 };
 pub use rules::{
     AbilityAdjustmentGrant, AbilityDefinition, AtomicEffect, BonusSpellGrant, BonusSpellSourceKind,
@@ -112,15 +179,26 @@ pub use rules::{
     CreationCategoryDefinition, CreationStepDefinition, CreationStepKind, DerivedDefinition,
     ExhaustionEffects, ExhaustionPenalty, ExhaustionPenaltyEffect, ExhaustionRules,
     ExperienceRules, FeatureDefinition, FierceSpellProfile, FlexibleCastingProfile, ItemDefinition,
-    ItemKind, ItemUseEffect, LevelUpChoiceGrant, MetamagicOptionRules, MetamagicPointCost,
-    MetamagicTransformation, MovementRestriction, OptionDetailBlock, ProficiencyDomain, PullMode,
-    ResistantSpellProfile, ResourceDefinition, RuleFormula, RulePredicate, RuleValue, RulesEdition,
-    RulesetCapabilities, RulesetCatalog, SaveDamageOutcome, SavingThrowDamageAdjustment,
-    SceneStatus, SheetFieldDefinition, SheetFieldKind, ShortRestResourceRecovery, SkillDefinition,
-    SpellAttackUpcastStep, SpellCasting, SpellCastingTime, SpellConditionDurationOverride,
-    SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant, SpellReactionTrigger,
-    SpellSlotProgression, SpellTargets, SpellUpcastStep, StabilizationCheck, SustainedAction,
-    TemporaryExhaustionUpcast, WeaponProfile,
+    ItemKind, ItemUseEffect, LevelUpChoiceGrant, MagicItemIdentification, MetamagicOptionRules,
+    MetamagicPointCost, MetamagicTransformation, MovementRestriction, OptionDetailBlock,
+    PreparedSpellCapacity, ProficiencyDomain, PullMode, ResistantSpellProfile, ResourceDefinition,
+    RuleFormula, RulePredicate, RuleValue, RulesEdition, RulesetCapabilities, RulesetCatalog,
+    SaveDamageOutcome, SavingThrowDamageAdjustment, SceneStatus, SheetFieldDefinition,
+    SheetFieldKind, ShortRestResourceRecovery, ShortRestSlotRecoveryOptions,
+    ShortRestSlotRecoveryProfile, SkillDefinition, SlotRecoveryBudget, SpellAttackUpcastStep,
+    SpellCasting, SpellCastingTime, SpellConditionDurationOverride, SpellDefinition,
+    SpellDelayedDamage, SpellEffect, SpellGrant, SpellReactionTrigger, SpellSlotProgression,
+    SpellTargets, SpellUpcastStep, StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast,
+    WeaponProfile,
+};
+pub use school::{
+    ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,
+    CohortStanding, PointEntry, SchoolRules, TrainingAward, TrainingChange, TrainingDefinition,
+    TrainingProgress,
+};
+pub use secret::{
+    SecretConfidence, SecretDefinition, SecretEvent, SecretJournalEntry, SecretKnowledge,
+    SecretRules, SecretSource, SecretState, SecretTestimony,
 };
 pub use state::{
     AbilityCheckDefinition, AbilityCheckTag, CheckResult, CombatDamageAdjustment, ExperienceAward,
@@ -129,3 +207,4 @@ pub use state::{
 pub use world::{
     JourneySetup, JourneyState, ScheduleHookSetup, TravelEventSetup, WorldClock, WorldState,
 };
+pub mod simulation;

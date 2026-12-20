@@ -58,6 +58,9 @@ pub struct JourneySetup {
 pub struct JourneyState {
     /// Authored route setup.
     pub setup: JourneySetup,
+    /// Regional duration captured at departure. Older journeys use sixty minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes_per_segment: Option<u16>,
     /// Completed segment count.
     pub progress: u32,
     /// Persisted event selections.

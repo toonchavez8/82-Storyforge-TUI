@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ContentId;
+use crate::{
+    ContentId, WorldClock,
+    simulation::{Weekday, WeeklyHours},
+};
 
 const BASIS_POINTS: u128 = 10_000;
 
@@ -164,9 +167,24 @@ pub struct PurchaseQuote {
     quantity: u32,
     total: Money,
     revision: u64,
+    #[serde(default, skip_serializing_if = "is_zero_adjustment")]
+    regional_adjustment: i16,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes fields by reference"
+)]
+const fn is_zero_adjustment(value: &i16) -> bool {
+    *value == 0
 }
 
 impl PurchaseQuote {
+    /// Returns the regional price adjustment included in this quote.
+    #[must_use]
+    pub const fn regional_adjustment(&self) -> i16 {
+        self.regional_adjustment
+    }
     /// Returns the quoted shop identifier.
     #[must_use]
     pub const fn shop(&self) -> &ContentId {
@@ -276,6 +294,8 @@ struct ShopProduct {
     modifiers: PriceModifiers,
     #[serde(default)]
     buyback: Option<BuybackPrice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    required_option: Option<ContentId>,
 }
 
 /// Serializable shop stock and its monotonically increasing revision.
@@ -288,6 +308,8 @@ pub struct Shop {
     id: ContentId,
     revision: u64,
     products: BTreeMap<ContentId, ShopProduct>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    opening_hours: Vec<WeeklyHours>,
 }
 
 impl Shop {
@@ -298,7 +320,55 @@ impl Shop {
             id,
             revision: 0,
             products: BTreeMap::new(),
+            opening_hours: Vec::new(),
         }
+    }
+
+    /// Sets the authored opening windows while building a shop.
+    #[must_use]
+    pub fn with_opening_hours(mut self, hours: Vec<WeeklyHours>) -> Self {
+        self.opening_hours = hours;
+        self
+    }
+
+    /// Returns the authored opening windows. An empty list means always open.
+    #[must_use]
+    pub fn opening_hours(&self) -> &[WeeklyHours] {
+        &self.opening_hours
+    }
+
+    /// Tests whether transactions are available at this world time.
+    #[must_use]
+    pub fn is_open(&self, clock: WorldClock) -> bool {
+        self.opening_hours.is_empty()
+            || self
+                .opening_hours
+                .iter()
+                .any(|window| window.includes(clock))
+    }
+
+    /// Finds the next opening within one week, including the current minute.
+    #[must_use]
+    pub fn next_open(&self, clock: WorldClock) -> Option<WorldClock> {
+        if self.is_open(clock) {
+            return Some(clock);
+        }
+        let day = clock.total_minutes / 1440;
+        (0..=7)
+            .filter_map(|offset| day.checked_add(offset))
+            .flat_map(|day| {
+                self.opening_hours.iter().filter_map(move |window| {
+                    if !window.weekdays.contains(&Weekday::from_day(day)) {
+                        return None;
+                    }
+                    let minute = day
+                        .checked_mul(1440)?
+                        .checked_add(u64::from(window.opens))?;
+                    (minute > clock.total_minutes).then_some(minute)
+                })
+            })
+            .min()
+            .map(|total_minutes| WorldClock { total_minutes })
     }
 
     /// Returns this shop's stable content identifier.
@@ -343,8 +413,36 @@ impl Shop {
                 base_unit_price,
                 modifiers,
                 buyback: None,
+                required_option: None,
             },
         );
+        self.revision = next_revision;
+        Ok(())
+    }
+
+    /// Returns the source choice required to purchase a product, if any.
+    #[must_use]
+    pub fn purchase_requirement(&self, item: &ContentId) -> Option<&ContentId> {
+        self.products.get(item)?.required_option.as_ref()
+    }
+
+    /// Restricts purchases of a product to characters with the given source choice.
+    ///
+    /// Changing access advances the revision and invalidates outstanding quotes.
+    ///
+    /// # Errors
+    /// Returns an error for an unknown product or an exhausted revision.
+    pub fn set_purchase_requirement(
+        &mut self,
+        item: &ContentId,
+        required_option: ContentId,
+    ) -> Result<(), EconomyError> {
+        let next_revision = self.next_revision()?;
+        let product = self
+            .products
+            .get_mut(item)
+            .ok_or_else(|| EconomyError::ProductNotFound(item.clone()))?;
+        product.required_option = Some(required_option);
         self.revision = next_revision;
         Ok(())
     }
@@ -363,6 +461,26 @@ impl Shop {
             .ok_or_else(|| EconomyError::ProductNotFound(item.clone()))?;
         product.quantity = quantity;
         self.revision = next_revision;
+        Ok(())
+    }
+
+    /// Preserves the revision count when several replenishments are coalesced.
+    pub(crate) fn replenish_stock(
+        &mut self,
+        item: &ContentId,
+        quantity: u32,
+        revisions: u64,
+    ) -> Result<(), EconomyError> {
+        let next = self
+            .revision
+            .checked_add(revisions)
+            .ok_or(EconomyError::RevisionExhausted)?;
+        let product = self
+            .products
+            .get_mut(item)
+            .ok_or_else(|| EconomyError::ProductNotFound(item.clone()))?;
+        product.quantity = quantity;
+        self.revision = next;
         Ok(())
     }
 
@@ -429,6 +547,22 @@ impl Shop {
         item: &ContentId,
         quantity: u32,
     ) -> Result<PurchaseQuote, EconomyError> {
+        self.quote_buy_with_adjustment(item, quantity, 0)
+    }
+
+    /// Quotes a purchase with a regional faction adjustment in basis points.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid adjustment, unavailable stock, or overflow.
+    pub fn quote_buy_with_adjustment(
+        &self,
+        item: &ContentId,
+        quantity: u32,
+        regional_adjustment: i16,
+    ) -> Result<PurchaseQuote, EconomyError> {
+        if !(-9000..=20000).contains(&regional_adjustment) {
+            return Err(EconomyError::StaleQuote);
+        }
         if quantity == 0 {
             return Err(EconomyError::InvalidQuantity);
         }
@@ -443,7 +577,11 @@ impl Shop {
                 requested: quantity,
             });
         }
-        let unit_price = product.modifiers.apply(product.base_unit_price)?;
+        let mut modifiers = product.modifiers;
+        modifiers.faction =
+            u32::try_from(i64::from(modifiers.faction) + i64::from(regional_adjustment))
+                .map_err(|_| EconomyError::ArithmeticOverflow)?;
+        let unit_price = modifiers.apply(product.base_unit_price)?;
         let total = unit_price.checked_mul(quantity)?;
         Ok(PurchaseQuote {
             shop: self.id.clone(),
@@ -451,6 +589,7 @@ impl Shop {
             quantity,
             total,
             revision: self.revision,
+            regional_adjustment,
         })
     }
 
@@ -498,7 +637,8 @@ impl Shop {
         if quote.shop != self.id || quote.revision != self.revision {
             return Err(EconomyError::StaleQuote);
         }
-        let current_quote = self.quote_buy(&quote.item, quote.quantity)?;
+        let current_quote =
+            self.quote_buy_with_adjustment(&quote.item, quote.quantity, quote.regional_adjustment)?;
         if current_quote != *quote {
             return Err(EconomyError::StaleQuote);
         }

@@ -241,14 +241,41 @@ mod tests {
                 .as_path(),
         )
         .expect("bundled ruleset should load");
-        let mut character = storyforge_core::CharacterAggregate::new(
+        let abilities = ruleset
+            .catalog
+            .abilities
+            .iter()
+            .map(|ability| (ability.id.clone(), 10))
+            .collect();
+        let selections = ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .map(|category| {
+                (
+                    category.id.clone(),
+                    category
+                        .options
+                        .iter()
+                        .take(usize::from(category.minimum))
+                        .cloned()
+                        .collect(),
+                )
+            })
+            .collect();
+        let character = storyforge_core::CharacterAggregate::from_configured_selections(
             ruleset.manifest.id.clone(),
             ruleset.fingerprint.clone(),
-        );
-        character.identity.name = "Ada".to_owned();
-        for ability in &ruleset.catalog.abilities {
-            character.abilities.insert(ability.id.clone(), 10);
-        }
+            storyforge_core::CharacterIdentity {
+                name: "Ada".to_owned(),
+                pronouns: "she/her".to_owned(),
+            },
+            abilities,
+            selections,
+            &ruleset.catalog,
+            &ruleset.manifest.capabilities,
+        )
+        .expect("the configured character should be valid");
 
         assert_eq!(validate_character(&character, &ruleset), Vec::new());
     }

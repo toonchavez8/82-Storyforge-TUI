@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -6,9 +7,11 @@ use std::{
 use sha2::{Digest, Sha256};
 
 use crate::{
-    CampaignManifest, ContentError, CreationCatalog, CreationMarketDefinition, LoadedRuleset,
-    LootCatalog, QuestCatalog, RecipeCatalog, RuntimeShopError, SceneDefinition, ShopCatalog,
-    WorldDefinition, build_crafting_rules, build_shop_states, load_ruleset,
+    ArtAsset, CampaignManifest, CompanionCatalog, ContentError, CreationCatalog,
+    CreationMarketDefinition, ExamCatalog, FactionCatalog, LoadedRuleset, LootCatalog,
+    PuzzleCatalog, QuestCatalog, RecipeCatalog, RelationshipCatalog, RuntimeShopError,
+    SceneDefinition, SchoolCatalog, SecretCatalog, ShopCatalog, WorldDefinition,
+    build_crafting_rules, build_shop_states, load_ruleset,
 };
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -26,8 +29,14 @@ pub struct LoadedCampaign {
     /// Campaign metadata parsed from `campaign.toml`.
     pub manifest: CampaignManifest,
 
+    /// Enabled mods in dependency order, without local filesystem paths.
+    pub mods: Vec<crate::PackIdentity>,
+
     /// Every scene discovered inside the campaign's `scenes` directory.
     pub scenes: Vec<SceneDefinition>,
+
+    /// Validated optional terminal art, indexed by its campaign-local ID.
+    pub art: BTreeMap<storyforge_core::ContentId, ArtAsset>,
 
     /// Data-driven choices used by the character-creation prologue.
     pub creation: CreationCatalog,
@@ -37,6 +46,9 @@ pub struct LoadedCampaign {
 
     /// World map and travel content.
     pub world: WorldDefinition,
+
+    /// Optional recurring schedules, calendar, and replenishment rules.
+    pub living_world: storyforge_core::simulation::LivingWorldDefinition,
 
     /// Optional campaign-authored loot content.
     pub loot: LootCatalog,
@@ -50,6 +62,29 @@ pub struct LoadedCampaign {
     /// Optional campaign quests and their authored objectives.
     pub quests: QuestCatalog,
 
+    /// Optional scheduled school sessions.
+    pub school: SchoolCatalog,
+
+    /// Optional location-bound sequence puzzles.
+    pub puzzles: PuzzleCatalog,
+    /// Optional campaign exams.
+    pub exams: ExamCatalog,
+
+    /// Optional NPC relationship definitions.
+    pub relationships: RelationshipCatalog,
+
+    /// Optional campaign factions and their actions.
+    pub factions: FactionCatalog,
+
+    /// Optional recruitable companions and approval actions.
+    pub companions: CompanionCatalog,
+
+    /// Optional secret definitions and investigation sources.
+    pub secrets: SecretCatalog,
+
+    /// Optional three-arc progression definitions.
+    pub progression: Option<storyforge_core::CampaignDefinition>,
+
     /// Versioned character and rules configuration selected by the campaign.
     pub ruleset: LoadedRuleset,
 
@@ -59,6 +94,64 @@ pub struct LoadedCampaign {
 }
 
 impl LoadedCampaign {
+    /// Builds the optional, validated campaign progression rules.
+    ///
+    /// # Errors
+    /// Returns a diagnostic for invalid progression definitions.
+    pub fn campaign_rules(&self) -> Result<storyforge_core::CampaignRules, String> {
+        self.progression.clone().map_or_else(
+            || Ok(storyforge_core::CampaignRules::default()),
+            storyforge_core::CampaignRules::new,
+        )
+    }
+    /// Builds the validated NPC and faction rules used during play and replay.
+    ///
+    /// # Errors
+    /// Returns a diagnostic for invalid social definitions.
+    pub fn social_rules(&self) -> Result<storyforge_core::SocialRules, String> {
+        let relationships = self.relationship_rules()?;
+        let companions = storyforge_core::CompanionRules::new(
+            self.companions.definitions.clone(),
+            self.companions.approvals.clone(),
+            &relationships,
+        )?
+        .with_conversations(self.companions.conversations.clone())?;
+        let secrets = storyforge_core::SecretRules::new(
+            self.secrets.definitions.clone(),
+            self.secrets.sources.clone(),
+            &relationships,
+        )?;
+        let factions = storyforge_core::FactionRules::new(
+            self.factions.factions.clone(),
+            self.factions.actions.clone(),
+        )?;
+        let regions = storyforge_core::RegionRules::new(self.factions.regional.clone(), &factions)?;
+        let companion_world =
+            storyforge_core::CompanionWorldRules::new(self.companions.world.clone(), &companions)?;
+        Ok(storyforge_core::SocialRules {
+            companion_world,
+            regions,
+            relationships,
+            companions,
+            secrets,
+            factions,
+        })
+    }
+
+    /// Builds the core relationship catalog.
+    ///
+    /// # Errors
+    /// Returns a diagnostic when definitions or references are invalid.
+    pub fn relationship_rules(&self) -> Result<storyforge_core::RelationshipRules, String> {
+        storyforge_core::RelationshipRules::new(
+            self.relationships.actors.clone(),
+            self.relationships.memories.clone(),
+            self.relationships.actions.clone(),
+        )?
+        .with_gifts(self.relationships.gifts.clone())
+        .and_then(|rules| rules.with_milestones(self.relationships.milestones.clone()))
+    }
+
     /// Calculates a combined fingerprint for unchanged campaign files and a specified ruleset revision.
     #[must_use]
     pub fn fingerprint_with_ruleset(&self, ruleset_fingerprint: &str) -> String {
@@ -91,7 +184,18 @@ impl LoadedCampaign {
     /// Returns [`RuntimeShopError`] when IDs repeat or the core commerce rules
     /// reject a product definition.
     pub fn runtime_shops(&self) -> Result<Vec<storyforge_core::Shop>, RuntimeShopError> {
-        build_shop_states(&self.shops)
+        Ok(build_shop_states(&self.shops)?
+            .into_iter()
+            .map(|shop| {
+                let hours = self
+                    .living_world
+                    .shop_hours
+                    .iter()
+                    .find(|definition| &definition.shop == shop.id())
+                    .map_or_else(Vec::new, |definition| definition.windows.clone());
+                shop.with_opening_hours(hours)
+            })
+            .collect())
     }
 
     /// Builds core crafting rules from the optional campaign recipe catalog.
@@ -111,7 +215,14 @@ impl LoadedCampaign {
     ///
     /// Returns a quest error for invalid definitions or duplicate quest IDs.
     pub fn quest_rules(&self) -> Result<storyforge_core::QuestRules, storyforge_core::QuestError> {
-        storyforge_core::QuestRules::new(self.quests.quests.clone())
+        storyforge_core::QuestRules::new(self.quests.quests.clone())?
+            .with_school_catalog(
+                self.school.classes.clone(),
+                self.school.cohorts.clone(),
+                self.school.training.clone(),
+            )?
+            .with_puzzles(self.puzzles.puzzles.clone())?
+            .with_exams(self.exams.exams.clone())
     }
 }
 
@@ -132,7 +243,12 @@ impl LoadedCampaign {
 ///
 /// Returns [`ContentError`] if any required file cannot be read
 /// or if the manifest/scene data contains invalid syntax.
+#[expect(
+    clippy::too_many_lines,
+    reason = "campaign loading keeps source discovery and fingerprint inputs together"
+)]
 pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
+    crate::pack_path::check_pack(root)?;
     // Every campaign starts with its manifest.
     let manifest_path = root.join("campaign.toml");
 
@@ -166,6 +282,7 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         .iter()
         .map(|path| load_scene(path))
         .collect::<Result<Vec<_>, _>>()?;
+    let (art, art_sources) = crate::art::load_art(root)?;
 
     let creation_path = root.join("creation.ron");
     let creation_text =
@@ -178,10 +295,14 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
         source: Box::new(source),
     })?;
 
-    let ruleset_root = manifest.ruleset_path.as_ref().map_or_else(
-        || root.join("rulesets").join(manifest.rules_profile.as_str()),
-        |path| root.join(path),
-    );
+    let ruleset_root = if let Some(path) = &manifest.ruleset_path {
+        crate::pack_path::relative_path(root, path)?
+    } else {
+        crate::pack_path::relative_path(
+            &root.join("rulesets"),
+            Path::new(manifest.rules_profile.as_str()),
+        )?
+    };
     let ruleset = load_ruleset(&ruleset_root)?;
 
     let world_path = root.join("world.ron");
@@ -197,10 +318,78 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     } else {
         WorldDefinition::default()
     };
+    let living_path = root.join("living-world.ron");
+    let living_world = if living_path.is_file() {
+        let text = fs::read_to_string(&living_path).map_err(|source| ContentError::Read {
+            path: living_path.clone(),
+            source,
+        })?;
+        ron::from_str(&text).map_err(|source| ContentError::Scene {
+            path: living_path.clone(),
+            source: Box::new(source),
+        })?
+    } else {
+        storyforge_core::simulation::LivingWorldDefinition::default()
+    };
 
     let (loot, shops, recipes, catalog_paths) = load_optional_runtime_catalogs(root)?;
-    let quest_path = root.join("quests.ron");
+    let [
+        quest_path,
+        school_path,
+        puzzle_path,
+        exam_path,
+        relationship_path,
+        faction_path,
+        companion_path,
+        secret_path,
+    ] = [
+        "quests.ron",
+        "school.ron",
+        "puzzles.ron",
+        "exams.ron",
+        "relationships.ron",
+        "factions.ron",
+        "companions.ron",
+        "secrets.ron",
+    ]
+    .map(|name| root.join(name));
     let quests = load_quests(&quest_path)?;
+    let school = load_school(&school_path)?;
+    let puzzles = load_puzzles(&puzzle_path)?;
+    let exams = load_exams(&exam_path)?;
+    let relationships = load_relationships(&relationship_path)?;
+    let factions = load_factions(&faction_path)?;
+    let companions = load_companions(&companion_path)?;
+    let secrets = load_secrets(&secret_path)?;
+    let progression_path = root.join("arcs.ron");
+    let mut progression = load_campaign_progression(&progression_path)?;
+    if let Some(definition) = &mut progression {
+        for pack in &mut definition.location_packs {
+            let mut pack_paths = vec![progression_path.clone()];
+            if scenes
+                .iter()
+                .any(|scene| pack.scenes.contains(&scene.id) && scene.art.is_some())
+            {
+                pack_paths.extend(art_sources.iter().cloned());
+            }
+            pack_paths.extend(
+                paths
+                    .iter()
+                    .zip(&scenes)
+                    .filter(|(_, scene)| pack.scenes.contains(&scene.id))
+                    .map(|(path, _)| path.clone()),
+            );
+            if !pack.locations.is_empty() && world_path.is_file() {
+                pack_paths.push(world_path.clone());
+            }
+            pack_paths.sort();
+            let sources = fingerprint_sources(root, &pack_paths)?;
+            pack.fingerprint = combine_fingerprints(
+                &combine_fingerprints(pack.id.as_str(), &sources),
+                &ruleset.fingerprint,
+            );
+        }
+    }
 
     let locations_dir = root.join("locations");
     let market_paths = if locations_dir.is_dir() {
@@ -208,22 +397,30 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     } else {
         Vec::new()
     };
-    let markets = if market_paths.is_empty() {
-        Vec::new()
-    } else {
-        market_paths
-            .iter()
-            .map(|path| load_market(path))
-            .collect::<Result<Vec<_>, _>>()?
-    };
+    let markets = market_paths
+        .iter()
+        .map(|path| load_market(path))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut source_paths = vec![manifest_path, creation_path];
-    if world_path.is_file() {
-        source_paths.push(world_path);
-    }
     source_paths.extend(catalog_paths);
-    if quests.is_some() {
-        source_paths.push(quest_path);
-    }
+    source_paths.extend(art_sources);
+    source_paths.extend(
+        [
+            (world_path.is_file(), world_path),
+            (living_path.is_file(), living_path),
+            (quests.is_some(), quest_path),
+            (school.is_some(), school_path),
+            (puzzles.is_some(), puzzle_path),
+            (exams.is_some(), exam_path),
+            (relationships.is_some(), relationship_path),
+            (factions.is_some(), faction_path),
+            (companions.is_some(), companion_path),
+            (secrets.is_some(), secret_path),
+            (progression.is_some(), progression_path),
+        ]
+        .into_iter()
+        .filter_map(|(present, path)| present.then_some(path)),
+    );
     source_paths.extend(paths);
     source_paths.extend(market_paths);
     source_paths.sort();
@@ -233,18 +430,126 @@ pub fn load_campaign(root: &Path) -> Result<LoadedCampaign, ContentError> {
     Ok(LoadedCampaign {
         root: root.to_path_buf(),
         manifest,
+        mods: Vec::new(),
         scenes,
+        art,
         creation,
         markets,
         world,
+        living_world,
         loot,
         shops,
         recipes,
         quests: quests.unwrap_or_default(),
+        school: school.unwrap_or_default(),
+        puzzles: puzzles.unwrap_or_default(),
+        exams: exams.unwrap_or_default(),
+        relationships: relationships.unwrap_or_default(),
+        factions: factions.unwrap_or_default(),
+        companions: companions.unwrap_or_default(),
+        secrets: secrets.unwrap_or_default(),
+        progression,
         ruleset,
         fingerprint,
         source_fingerprint: campaign_fingerprint,
     })
+}
+
+fn load_campaign_progression(
+    path: &Path,
+) -> Result<Option<storyforge_core::CampaignDefinition>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::CampaignData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_secrets(path: &Path) -> Result<Option<SecretCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::SecretData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_companions(path: &Path) -> Result<Option<CompanionCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::CompanionData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_factions(path: &Path) -> Result<Option<FactionCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::FactionData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_relationships(path: &Path) -> Result<Option<RelationshipCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::RelationshipData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
 }
 
 fn load_quests(path: &Path) -> Result<Option<QuestCatalog>, ContentError> {
@@ -261,6 +566,63 @@ fn load_quests(path: &Path) -> Result<Option<QuestCatalog>, ContentError> {
     ron::from_str(&text)
         .map(Some)
         .map_err(|source| ContentError::QuestData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_school(path: &Path) -> Result<Option<SchoolCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::SchoolData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_puzzles(path: &Path) -> Result<Option<PuzzleCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::PuzzleData {
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })
+}
+
+fn load_exams(path: &Path) -> Result<Option<ExamCatalog>, ContentError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(ContentError::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    ron::from_str(&text)
+        .map(Some)
+        .map_err(|source| ContentError::ExamData {
             path: path.to_path_buf(),
             source: Box::new(source),
         })
@@ -320,7 +682,7 @@ fn load_optional_runtime_catalogs(
 }
 
 /// Combines campaign and ruleset compatibility hashes without path coupling.
-fn combine_fingerprints(campaign: &str, ruleset: &str) -> String {
+pub(crate) fn combine_fingerprints(campaign: &str, ruleset: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(campaign.as_bytes());
     hasher.update([0]);
@@ -457,6 +819,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn optional_relationship_file_changes_fingerprint_and_reports_parse_errors() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let original = load_campaign(&source).unwrap();
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let destination = std::env::temp_dir().join(format!(
+            "storyforge-relationships-loader-{}-{timestamp}",
+            std::process::id()
+        ));
+        copy_tree(&source, &destination);
+        let path = destination.join("relationships.ron");
+        fs::write(&path, "(actors: [], memories: [], actions: [])").unwrap();
+        let loaded = load_campaign(&destination).unwrap();
+        assert_ne!(loaded.fingerprint, original.fingerprint);
+        assert!(
+            loaded
+                .relationship_rules()
+                .unwrap()
+                .actors()
+                .next()
+                .is_none()
+        );
+        fs::write(&path, "(actors: [").unwrap();
+        assert!(matches!(
+            load_campaign(&destination),
+            Err(crate::ContentError::RelationshipData { .. })
+        ));
+        fs::remove_dir_all(destination).unwrap();
+    }
+
     /// Basic integration test that verifies the demo campaign
     /// bundled with the repository can be loaded successfully.
     ///
@@ -474,7 +869,11 @@ mod tests {
         assert_eq!(campaign.markets[0].shops.len(), 3);
         assert_eq!(campaign.manifest.starting_money.minor_units(), 12);
         assert_eq!(campaign.manifest.inventory_capacity, 12);
-        assert_eq!(campaign.runtime_shops().unwrap().len(), 1);
+        assert_eq!(campaign.runtime_shops().unwrap().len(), 2);
+        assert_eq!(campaign.quests.quests.len(), 2);
+        assert_eq!(campaign.school.classes.len(), 3);
+        assert_eq!(campaign.puzzles.puzzles.len(), 4);
+        assert_eq!(campaign.exams.exams.len(), 1);
         assert_eq!(
             campaign.ruleset.manifest.id.as_str(),
             "storyforge.wands-wizards"
@@ -519,10 +918,38 @@ mod tests {
     }
 
     #[test]
+    fn optional_school_file_loads_and_contributes_to_the_fingerprint() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let original = load_campaign(&source).unwrap();
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let destination = std::env::temp_dir().join(format!(
+            "storyforge-school-loader-{}-{timestamp}",
+            std::process::id()
+        ));
+        copy_tree(&source, &destination);
+        let path = destination.join("school.ron");
+        fs::write(&path, include_str!("../tests/fixtures/academy-school.ron")).unwrap();
+        let loaded = load_campaign(&destination).unwrap();
+        assert_ne!(loaded.fingerprint, original.fingerprint);
+        assert_eq!(loaded.ruleset.fingerprint, original.ruleset.fingerprint);
+        assert_eq!(loaded.quest_rules().unwrap().school().iter().count(), 2);
+        assert!(crate::validate_campaign(&loaded).is_empty());
+        fs::write(&path, "(classes: [").unwrap();
+        assert!(matches!(
+            load_campaign(&destination),
+            Err(crate::ContentError::SchoolData { .. })
+        ));
+        fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
     fn optional_quest_file_loads_and_contributes_to_the_fingerprint() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
         let original = load_campaign(&source).unwrap();
-        assert_eq!(original.quest_rules().unwrap().iter().count(), 0);
+        assert_eq!(original.quest_rules().unwrap().iter().count(), 2);
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -533,10 +960,15 @@ mod tests {
         ));
         copy_tree(&source, &destination);
         let path = destination.join("quests.ron");
+        fs::remove_file(&path).unwrap();
+        let without_quests = load_campaign(&destination).unwrap();
+        assert_eq!(without_quests.quest_rules().unwrap().iter().count(), 0);
+        assert_ne!(without_quests.fingerprint, original.fingerprint);
         fs::write(&path, include_str!("../tests/fixtures/academy-quests.ron")).unwrap();
 
         let loaded = load_campaign(&destination).unwrap();
         assert_ne!(loaded.fingerprint, original.fingerprint);
+        assert_ne!(loaded.fingerprint, without_quests.fingerprint);
         assert_eq!(loaded.ruleset.fingerprint, original.ruleset.fingerprint);
         assert_eq!(loaded.quest_rules().unwrap().iter().count(), 2);
         assert!(crate::validate_campaign(&loaded).is_empty());
@@ -627,6 +1059,7 @@ mod tests {
                 location: ContentId::new("academy.location.fixture").expect("valid location ID"),
                 products: vec![ShopProductDefinition {
                     item: item_id.clone(),
+                    required_option: None,
                     stock: 4,
                     base_unit_price: Money::new(5).expect("price is nonnegative"),
                     modifiers: PriceModifiers::default(),
@@ -675,6 +1108,8 @@ mod tests {
                 duration_minutes: 30,
                 required_location: None,
                 required_tool: None,
+                required_permission: None,
+                deconstruction: None,
                 ingredient_quality: None,
             }],
         };

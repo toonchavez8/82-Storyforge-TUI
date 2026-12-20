@@ -7,10 +7,12 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+log = "0.4"
 rand = "0.9"
 rand_chacha = { version = "0.9", features = ["serde"] }
 serde.workspace = true
 thiserror.workspace = true
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 ron = "0.12.2"

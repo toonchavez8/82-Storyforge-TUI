@@ -4,9 +4,69 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ContentId, DiceRollRequest, SpellDelayedDamage};
 
+mod ai;
+mod battlefield;
+mod boss;
+mod counter;
+mod morale;
+mod objective;
+mod reaction;
+mod zones;
+pub use ai::{
+    AiAction, AiActionScore, AiCandidate, AiDecision, AiObservedAction, AiPersonality, AiProfile,
+    AiView, AiWeights, choose_ai_action,
+};
+pub use battlefield::{
+    BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatantSnapshot, Cover, CoverArea,
+    CoverRules,
+};
+pub(crate) use boss::advance_boss;
+pub use boss::{
+    BossAction, BossDefinition, BossEntryEffect, BossPhaseDefinition, BossPhaseTrigger,
+};
+pub use counter::CounterDefinition;
+pub(crate) use morale::advance_morale;
+pub use morale::{MoraleDefinition, MoraleState, SurrenderResponse, SurrenderStatus};
+pub use objective::{
+    CombatObjectiveDefinition, CombatObjectiveKind, HazardDefinition, InteractableDefinition,
+    TacticalDefinition,
+};
+pub(crate) use reaction::reaction_accepts;
+pub use reaction::{CombatReactionPrompt, CombatReactionTrigger};
+pub use zones::{SummonDefinition, SummonedAlly, TacticalZone, TimedThreat, ZoneVisibility};
+
 /// A player action available during the minimal duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatAction {
+    /// Call a temporary helper using the player's action.
+    CallSummon {
+        /// Index into the authored summons.
+        index: u16,
+    },
+    /// Direct a called helper to operate an interaction.
+    UseSummon {
+        /// Index into the authored summons.
+        summon_index: u16,
+        /// Index into the authored interactions.
+        interaction_index: u16,
+    },
+    /// Spend an action to prepare the selected counter.
+    PrepareCounter {
+        /// Index in the encounter's counter list.
+        index: u16,
+    },
+    /// Respond to the opponent's pending surrender offer.
+    RespondToSurrender {
+        /// The player's response.
+        response: SurrenderResponse,
+    },
+    /// Spend an action to use a nearby battlefield interaction.
+    UseInteractable {
+        /// Index in the encounter's authored interaction list.
+        index: u16,
+    },
+    /// The action used when a character changes shape through Metamorph Magic.
+    UseMetamorphMagic,
     /// Attempt a Strength (Athletics) grapple against the duel opponent.
     Grapple,
     /// Attempt to disarm one encounter-authored object held by the opponent.
@@ -31,6 +91,11 @@ pub enum CombatAction {
     ///
     RemoveActionRemovableCondition {
         /// Index into [`crate::GameEngine::player_action_removable_conditions`].
+        condition_index: u16,
+    },
+    /// End a condition that can be dismissed with a bonus action.
+    DismissBonusCondition {
+        /// Index in the available bonus-action conditions.
         condition_index: u16,
     },
     /// Make a Dexterity escape check.
@@ -83,13 +148,14 @@ pub enum CombatLifeState {
 }
 
 /// Ordered creature sizes used by rules that constrain their targets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum CreatureSize {
     /// Tiny creatures, such as a small bird.
     Tiny,
     /// Small creatures, such as a house cat.
     Small,
     /// Medium creatures, such as most humanoids.
+    #[default]
     Medium,
     /// Large creatures, such as a horse.
     Large,
@@ -219,6 +285,9 @@ pub struct DroppedDuelObject {
 /// Content-authored setup for one one-versus-one duel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelSetup {
+    /// Optional fixed cover and positions for this encounter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battlefield: Option<BattlefieldDefinition>,
     /// Stable encounter identifier.
     pub encounter_id: ContentId,
     /// Enemy name shown in the combat panel.
@@ -361,6 +430,9 @@ const fn legacy_hostile_spell_caster_level() -> u8 {
 /// Authored movement limits for a duel that tracks exact separation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelMovement {
+    /// The movement environment for the player in this encounter.
+    #[serde(default, skip_serializing_if = "DuelMovementEnvironment::is_ground")]
+    pub environment: DuelMovementEnvironment,
     /// Maximum separation the player can reach by moving away.
     pub retreat_limit_feet: u16,
     /// Opponent's walking speed before conditions apply.
@@ -371,7 +443,58 @@ pub struct DuelMovement {
     pub player_basic_range_feet: u16,
 }
 
+/// The surface through which the player moves in a duel.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DuelMovementEnvironment {
+    /// Ordinary ground movement.
+    #[default]
+    Ground,
+    /// Swimming movement, which costs extra without a swimming speed.
+    Water,
+}
+
+impl DuelMovementEnvironment {
+    // Serde's skip predicate requires a borrowed value.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn is_ground(&self) -> bool {
+        *self == Self::Ground
+    }
+}
+
 impl DuelSetup {
+    /// Checks the optional battlefield against movement and the active ruleset.
+    #[must_use]
+    pub fn has_valid_battlefield(&self, rules: &crate::RulesetCatalog) -> bool {
+        self.battlefield.as_ref().is_none_or(|field| {
+            field.is_valid()
+                && self.movement.is_some()
+                && self.opponent.is_some()
+                && (field
+                    .cover_areas
+                    .iter()
+                    .all(|area| area.cover != Cover::Partial)
+                    || rules.cover.as_ref().is_some_and(CoverRules::is_valid))
+                && field.tactics.as_ref().is_none_or(|tactics| {
+                    let valid_boss_cover =
+                        tactics.boss.as_ref().is_none_or(|boss| {
+                            boss.phases
+                                .iter()
+                                .all(|phase| phase.cover != Some(Cover::Partial))
+                        }) || rules.cover.as_ref().is_some_and(CoverRules::is_valid);
+                    valid_boss_cover
+                        && tactics
+                            .counters
+                            .iter()
+                            .all(|counter| counter.valid_for(rules))
+                        && tactics.hazards.iter().all(|hazard| {
+                            rules
+                                .abilities
+                                .iter()
+                                .any(|ability| ability.id == hazard.save_ability)
+                        })
+                })
+        })
+    }
     /// Whether each authored enemy spell-damage resistance appears only once.
     #[must_use]
     pub fn has_unique_enemy_damage_resistances(&self) -> bool {
@@ -503,6 +626,12 @@ impl CombatArea {
 )]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombatState {
+    /// Counter prepared for a later spell reaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepared_counter: Option<ContentId>,
+    /// Saved positions for an encounter that uses fixed cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battlefield: Option<BattlefieldState>,
     /// Content setup that defines the encounter.
     pub setup: DuelSetup,
     /// Objects still held by the opponent during this duel.
@@ -973,7 +1102,14 @@ impl CombatState {
     #[must_use]
     pub fn from_setup(setup: DuelSetup) -> Self {
         let enemy_held_objects = setup.enemy_held_objects.clone();
+        let battlefield = setup
+            .battlefield
+            .as_ref()
+            .zip(setup.opponent)
+            .map(|(field, opponent)| BattlefieldState::new(field, opponent.distance_feet));
         Self {
+            prepared_counter: None,
+            battlefield,
             enemy_held_objects,
             dropped_objects: Vec::new(),
             enemy_hp: setup.enemy_hp,
@@ -1026,6 +1162,12 @@ impl CombatState {
     /// between two combatants in this duel.
     #[must_use]
     pub fn area_blocks_sight_between(&self, from: CombatTarget, to: CombatTarget) -> bool {
+        if self
+            .zone_visibility(&from.into(), &to.into())
+            .is_some_and(|(visible, _)| !visible)
+        {
+            return true;
+        }
         let Some(opponent) = self.setup.opponent else {
             return false;
         };
@@ -1174,6 +1316,7 @@ mod tests {
     #[test]
     fn pre_bonus_action_combat_payload_defaults_to_unused() {
         let setup = DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter").expect("valid encounter ID"),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 4,

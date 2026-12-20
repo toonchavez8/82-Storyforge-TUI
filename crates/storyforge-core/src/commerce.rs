@@ -5,6 +5,26 @@ use crate::{
     ItemEvent, ItemQuality, Money, PurchaseQuote, PurchaseReceipt, SaleQuote, SaleReceipt, Shop,
 };
 
+/// Checks the character's source choices before a purchase or its replay.
+pub(crate) fn purchase_access_rejection(
+    state: &GameState,
+    quote: &PurchaseQuote,
+) -> Option<String> {
+    let required = state
+        .shops
+        .get(quote.shop())?
+        .purchase_requirement(quote.item())?;
+    if state
+        .character
+        .as_ref()
+        .is_some_and(|character| character.has_option(required))
+    {
+        None
+    } else {
+        Some(format!("purchase requires character choice `{required}`"))
+    }
+}
+
 /// Produces one replayable, atomic purchase event from the current game state.
 pub(crate) fn handle_buy_item(
     inventory: &Inventory,
@@ -62,6 +82,9 @@ pub(crate) fn apply_purchase_event(
         return;
     };
 
+    if purchase_access_rejection(state, quote).is_some() {
+        return;
+    }
     let Some(current_shop_state) = state.shops.get(quote.shop()) else {
         return;
     };
@@ -414,6 +437,51 @@ mod tests {
         let quote = shop.quote_buy(&item, 2).expect("stock should suffice");
         state.shops.insert(shop.id().clone(), shop);
         (state, rules, quote)
+    }
+
+    #[test]
+    fn restricted_purchases_require_the_source_choice_on_command_and_replay() {
+        let (mut state, rules, _) = fixture();
+        let shop_id = id("academy.shop.apothecary");
+        let item = id("academy.item.potion");
+        let option = id("ww.background.potioneer");
+        let shop = state.shops.get_mut(&shop_id).unwrap();
+        shop.set_purchase_requirement(&item, option.clone())
+            .unwrap();
+        let quote = shop.quote_buy(&item, 1).unwrap();
+        let before = state.clone();
+        let mut denied = GameEngine::new_with_inventory_rules(state.clone(), 1, rules.clone());
+        let rejected = denied.dispatch(GameCommand::Item(Box::new(ItemCommand::BuyItem {
+            quote: quote.clone(),
+        })));
+        assert!(matches!(rejected.as_slice(), [GameEvent::Item(event)]
+            if matches!(event.as_ref(), ItemEvent::ItemCommandRejected { reason } if reason.contains("ww.background.potioneer"))));
+        assert_eq!(denied.state().money, before.money);
+        assert_eq!(denied.state().inventory, before.inventory);
+        assert_eq!(denied.state().shops, before.shops);
+
+        let mut character =
+            crate::CharacterAggregate::new(id("storyforge.wands-wizards"), "test".to_owned());
+        character
+            .selections
+            .insert(id("ww.category.background"), vec![option]);
+        state.character = Some(character);
+        let mut allowed = GameEngine::new_with_inventory_rules(state.clone(), 1, rules.clone());
+        let events = allowed.dispatch(GameCommand::Item(Box::new(ItemCommand::BuyItem { quote })));
+        let [GameEvent::Item(event)] = events.as_slice() else {
+            panic!("expected purchase event")
+        };
+        assert!(matches!(event.as_ref(), ItemEvent::ItemPurchased { .. }));
+        let mut replayed = state;
+        apply_purchase_event(&mut replayed, &rules, event);
+        assert_eq!(replayed.money, allowed.state().money);
+        assert_eq!(replayed.inventory, allowed.state().inventory);
+        assert_eq!(replayed.shops, allowed.state().shops);
+        let mut ineligible = before.clone();
+        apply_purchase_event(&mut ineligible, &rules, event);
+        assert_eq!(ineligible.money, before.money);
+        assert_eq!(ineligible.inventory, before.inventory);
+        assert_eq!(ineligible.shops, before.shops);
     }
 
     #[test]

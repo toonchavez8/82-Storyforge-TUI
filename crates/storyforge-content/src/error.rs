@@ -6,6 +6,119 @@ use std::{io, path::PathBuf};
 /// to quickly identify which file caused the problem and why.
 #[derive(Debug, thiserror::Error)]
 pub enum ContentError {
+    /// A new pack file or directory could not be created.
+    #[error("could not create `{path}`: {source}")]
+    Create {
+        /// Destination that could not be created.
+        path: PathBuf,
+        /// Original filesystem error.
+        #[source]
+        source: io::Error,
+    },
+    /// A mod manifest or its requested changes are invalid.
+    #[error("invalid mod `{path}`: {reason}")]
+    InvalidMod {
+        /// Mod directory or manifest.
+        path: PathBuf,
+        /// Validation failure.
+        reason: String,
+    },
+    /// A manifest path is unsafe or resolves outside its pack.
+    #[error("invalid pack path `{path}`: {reason}")]
+    InvalidPackPath {
+        /// Path as supplied by the pack.
+        path: PathBuf,
+        /// Reason the path was rejected.
+        reason: &'static str,
+    },
+    /// A pack exceeded a loader resource limit.
+    #[error("pack limit exceeded at `{path}`: {reason}")]
+    PackLimit {
+        /// File or directory that exceeded the limit.
+        path: PathBuf,
+        /// Limit that was exceeded.
+        reason: &'static str,
+    },
+    /// An art catalog or its referenced files failed validation.
+    #[error("invalid art at `{path}`: {reason}")]
+    InvalidArt {
+        /// Metadata or asset path.
+        path: PathBuf,
+        /// Explanation of the problem.
+        reason: String,
+    },
+    /// A campaign progression catalog contains invalid RON data.
+    #[error("invalid campaign progression catalog `{path}`: {source}")]
+    CampaignData {
+        /// Catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign secret catalog contains invalid RON syntax or schema data.
+    #[error("invalid secret catalog `{path}`: {source}")]
+    SecretData {
+        /// Secret catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign companion catalog contains invalid RON syntax or schema data.
+    #[error("invalid companion catalog `{path}`: {source}")]
+    CompanionData {
+        /// Companion catalog file that could not be parsed.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign faction catalog contains invalid RON data.
+    #[error("invalid faction catalog `{path}`: {source}")]
+    FactionData {
+        /// Faction catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign relationship catalog contains invalid RON data.
+    #[error("invalid relationship catalog `{path}`: {source}")]
+    RelationshipData {
+        /// Relationship catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign exam catalog contains invalid RON data.
+    #[error("invalid exam catalog `{path}`: {source}")]
+    ExamData {
+        /// Exam catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign puzzle catalog contains invalid RON data.
+    #[error("invalid puzzle catalog `{path}`: {source}")]
+    PuzzleData {
+        /// Puzzle catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
+    /// A campaign school catalog contains invalid RON or schema data.
+    #[error("invalid school catalog `{path}`: {source}")]
+    SchoolData {
+        /// School catalog file that failed to parse.
+        path: PathBuf,
+        /// Detailed parser error.
+        #[source]
+        source: Box<ron::error::SpannedError>,
+    },
     /// A file could not be read from disk.
     /// This usually indicates a missing file or a filesystem permission issue.
     #[error("could not read `{path}`: {source}")]

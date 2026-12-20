@@ -1,12 +1,216 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use storyforge_core::{
-    CombatTarget, DuelHostileSpellAction, QuestCondition, SceneEffect, SpellDefinition, SpellEffect,
+    AtomicEffect, CombatTarget, DuelHostileSpellAction, ProficiencyDomain, QuestCondition,
+    SceneCondition, SceneEffect, SpellDefinition, SpellEffect,
 };
 
 use crate::{
     CreationShopKind, Diagnostic, LoadedCampaign, Severity, schema_version, validate_ruleset,
 };
+
+fn campaign_condition_error(
+    campaign: &LoadedCampaign,
+    condition: &storyforge_core::CampaignCondition,
+) -> Option<String> {
+    use storyforge_core::CampaignCondition;
+    match condition {
+        CampaignCondition::QuestState { quest, .. }
+            if !campaign
+                .quests
+                .quests
+                .iter()
+                .any(|entry| entry.id == *quest) =>
+        {
+            Some(format!("unknown quest `{quest}`"))
+        }
+        CampaignCondition::CompanionStatus { actor, .. }
+            if !campaign
+                .companions
+                .definitions
+                .iter()
+                .any(|entry| entry.actor == *actor) =>
+        {
+            Some(format!("unknown companion `{actor}`"))
+        }
+        CampaignCondition::ConversationStarted(id)
+            if !campaign
+                .companions
+                .conversations
+                .iter()
+                .any(|entry| entry.id == *id) =>
+        {
+            Some(format!("unknown companion conversation `{id}`"))
+        }
+        _ => None,
+    }
+}
+
+fn validate_campaign_progression(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
+    let Some(definition) = &campaign.progression else {
+        return Vec::new();
+    };
+    let path = Some(campaign.root.join("arcs.ron"));
+    let mut diagnostics = Vec::new();
+    let mut report = |message: String| {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "campaign.invalid-progression",
+            message,
+            path: path.clone(),
+        });
+    };
+    if let Err(reason) = storyforge_core::CampaignRules::new(definition.clone()) {
+        report(reason);
+    }
+    if definition
+        .arcs
+        .first()
+        .is_none_or(|arc| arc.id.as_str() != campaign.manifest.starting_arc)
+    {
+        report("the first arc must match the manifest's starting arc".into());
+    }
+    let mut unlocked = BTreeSet::new();
+    for arc in &definition.arcs {
+        unlocked.extend(arc.location_packs.iter());
+        for scene in std::iter::once(&arc.entry_scene).chain(&arc.safe_scenes) {
+            if campaign.scene(scene).is_none() {
+                report(format!(
+                    "arc `{}` references unknown scene `{scene}`",
+                    arc.id
+                ));
+            }
+            if let Some(pack) = definition
+                .location_packs
+                .iter()
+                .find(|pack| pack.scenes.contains(scene))
+                && !unlocked.contains(&pack.id)
+            {
+                report(format!("arc `{}` requires locked scene `{scene}`", arc.id));
+            }
+        }
+        for condition in arc.enter_when.iter().chain(&arc.complete_when).chain(
+            arc.faction_variants
+                .iter()
+                .flat_map(|variant| &variant.when),
+        ) {
+            if let Some(error) = campaign_condition_error(campaign, condition) {
+                report(format!("arc `{}`: {error}", arc.id));
+            }
+        }
+        for error in arc_faction_errors(campaign, arc) {
+            report(error);
+        }
+    }
+    for pack in &definition.location_packs {
+        for scene in &pack.scenes {
+            if campaign.scene(scene).is_none() {
+                report(format!(
+                    "pack `{}` references unknown scene `{scene}`",
+                    pack.id
+                ));
+            }
+        }
+        for location in &pack.locations {
+            if !campaign
+                .world
+                .locations
+                .iter()
+                .any(|entry| entry.id == *location)
+            {
+                report(format!(
+                    "pack `{}` references unknown location `{location}`",
+                    pack.id
+                ));
+            }
+        }
+    }
+    for decision in &definition.decisions {
+        if campaign.scene(&decision.scene).is_none() {
+            report(format!(
+                "decision `{}` references unknown scene `{}`",
+                decision.id, decision.scene
+            ));
+        }
+    }
+    for ending in &definition.endings {
+        for error in ending_reference_errors(campaign, ending) {
+            report(error);
+        }
+    }
+    diagnostics
+}
+
+fn arc_faction_errors(
+    campaign: &LoadedCampaign,
+    arc: &storyforge_core::CampaignArc,
+) -> Vec<String> {
+    arc.faction_variants
+        .iter()
+        .filter(|variant| {
+            !campaign.factions.factions.iter().any(|faction| {
+                faction.id == variant.faction
+                    && faction
+                        .groups
+                        .iter()
+                        .any(|group| group.id == variant.leader)
+            })
+        })
+        .map(|variant| {
+            format!(
+                "arc `{}` references unknown faction leadership `{} / {}`",
+                arc.id, variant.faction, variant.leader
+            )
+        })
+        .collect()
+}
+
+fn ending_reference_errors(
+    campaign: &LoadedCampaign,
+    ending: &storyforge_core::EndingDefinition,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for scene in [&ending.scene, &ending.final_scene] {
+        if campaign.scene(scene).is_none() {
+            errors.push(format!(
+                "ending `{}` references unknown scene `{scene}`",
+                ending.id
+            ));
+        }
+    }
+    for entry in &ending.companion_epilogues {
+        if !campaign
+            .companions
+            .definitions
+            .iter()
+            .any(|companion| companion.actor == entry.actor)
+        {
+            errors.push(format!(
+                "ending `{}` references unknown companion `{}`",
+                ending.id, entry.actor
+            ));
+        }
+    }
+    for entry in &ending.faction_epilogues {
+        if !campaign
+            .factions
+            .factions
+            .iter()
+            .any(|faction| faction.id == entry.faction)
+        {
+            errors.push(format!(
+                "ending `{}` references unknown faction `{}`",
+                ending.id, entry.faction
+            ));
+        }
+    }
+    for condition in &ending.eligible_when {
+        if let Some(error) = campaign_condition_error(campaign, condition) {
+            errors.push(format!("ending `{}`: {error}", ending.id));
+        }
+    }
+    errors
+}
 
 /// Validates a fully loaded campaign and returns every issue that was found.
 ///
@@ -22,6 +226,8 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     diagnostics.extend(validate_ruleset(&campaign.ruleset));
+    diagnostics.extend(crate::living_validation::validate(campaign));
+    diagnostics.extend(validate_campaign_progression(campaign));
     if campaign.manifest.rules_profile != campaign.ruleset.manifest.id {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
@@ -51,8 +257,72 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     // Count how many times each scene ID appears so duplicate
     // identifiers can be reported later.
     let mut scene_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut content_tags = BTreeSet::new();
+    for tag in &campaign.manifest.content_tags {
+        if !content_tags.insert(&tag.id)
+            || tag.title.trim().is_empty()
+            || tag.description.trim().is_empty()
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "content.invalid-tag",
+                message: format!(
+                    "content tag `{}` must have a unique ID, title, and description",
+                    tag.id
+                ),
+                path: Some(campaign.root.join("campaign.toml")),
+            });
+        }
+    }
     for scene in &campaign.scenes {
         *scene_counts.entry(scene.id.as_str()).or_default() += 1;
+        if let Some(art) = &scene.art
+            && !campaign.art.contains_key(art)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.unknown-art",
+                message: format!("scene `{}` references unknown art `{art}`", scene.id),
+                path: None,
+            });
+        }
+        for tag in &scene.content_tags {
+            if !content_tags.contains(tag) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.unknown-content-tag",
+                    message: format!(
+                        "scene `{}` references unknown content tag `{tag}`",
+                        scene.id
+                    ),
+                    path: None,
+                });
+            }
+        }
+        if scene
+            .reduced_body
+            .as_ref()
+            .is_some_and(|body| body.iter().all(|line| line.trim().is_empty()))
+            || scene.skip_choice.as_ref().is_some_and(|id| {
+                !scene.choices.iter().any(|choice| {
+                    choice.id == *id
+                        && !choice.hidden
+                        && !choice.disabled
+                        && choice.condition.is_none()
+                        && choice.target.is_some()
+                })
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-content-alternate",
+                message: format!(
+                    "scene `{}` needs nonempty reduced prose and an unconditional skip destination",
+                    scene.id
+                ),
+                path: None,
+            });
+        }
     }
 
     // Every scene ID should be unique.
@@ -70,6 +340,15 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     // Build a lookup set to make existence checks inexpensive.
     let scene_ids = scene_counts.keys().copied().collect::<BTreeSet<_>>();
     validate_quests(campaign, &scene_ids, &mut diagnostics);
+    validate_school(campaign, &scene_ids, &mut diagnostics);
+    validate_puzzles(campaign, &mut diagnostics);
+    validate_exams(campaign, &mut diagnostics);
+    validate_relationships(campaign, &scene_ids, &mut diagnostics);
+    validate_factions(campaign, &scene_ids, &mut diagnostics);
+    diagnostics.extend(crate::region_validation::validate(campaign));
+    validate_companions(campaign, &scene_ids, &mut diagnostics);
+    validate_companion_world(campaign, &scene_ids, &mut diagnostics);
+    validate_secrets(campaign, &scene_ids, &mut diagnostics);
 
     // Loot definitions are optional, but every declared source must resolve
     // to real scenes, tables, and inventory-configured item definitions.
@@ -219,6 +498,24 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
 
         let mut products = BTreeSet::new();
         for product in &shop.products {
+            if let Some(option) = &product.required_option
+                && !campaign
+                    .ruleset
+                    .catalog
+                    .options
+                    .iter()
+                    .any(|entry| &entry.id == option)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "shop.missing-required-option",
+                    message: format!(
+                        "runtime shop `{}` product `{}` references missing option `{option}`",
+                        shop.id, product.item
+                    ),
+                    path: shop_path.clone(),
+                });
+            }
             if !products.insert(product.item.as_str()) {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
@@ -280,6 +577,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     // core owns structural recipe rules; the content crate owns references.
     let recipe_path = Some(campaign.root.join("recipes.ron"));
     let mut recipe_ids = BTreeSet::new();
+    let mut deconstruction_items = BTreeSet::new();
     for recipe in &campaign.recipes.recipes {
         if !recipe_ids.insert(recipe.id.as_str()) {
             diagnostics.push(Diagnostic {
@@ -288,6 +586,58 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 message: format!("recipe ID `{}` appears more than once", recipe.id),
                 path: recipe_path.clone(),
             });
+        }
+        if let Some(profile) = &recipe.deconstruction {
+            if let Some(output) = recipe.standard.first()
+                && !deconstruction_items.insert(output.definition.clone())
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.duplicate-deconstruction-item",
+                    message: format!("multiple recipes analyze item `{}`", output.definition),
+                    path: recipe_path.clone(),
+                });
+            }
+            let valid_spell = campaign.ruleset.catalog.spells.iter().any(|spell| {
+                spell.id == profile.spell
+                    && spell.level > 0
+                    && spell.effects.is_empty()
+                    && spell.upcast.is_empty()
+                    && spell.cantrip_scaling.is_empty()
+            });
+            if !valid_spell {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.invalid-deconstruction-spell",
+                    message: format!("recipe `{}` requires a defined leveled analysis spell without other effects: `{}`", recipe.id, profile.spell),
+                    path: recipe_path.clone(),
+                });
+            }
+            let ability_id = match profile.ability {
+                storyforge_core::Ability::Strength => "core.ability.strength",
+                storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                storyforge_core::Ability::Constitution => "core.ability.constitution",
+                storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                storyforge_core::Ability::Charisma => "core.ability.charisma",
+            };
+            if !campaign
+                .ruleset
+                .catalog
+                .skills
+                .iter()
+                .any(|skill| skill.id == profile.skill && skill.ability.as_str() == ability_id)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "recipe.invalid-deconstruction-skill",
+                    message: format!(
+                        "recipe `{}` requires skill `{}` using `{ability_id}`",
+                        recipe.id, profile.skill
+                    ),
+                    path: recipe_path.clone(),
+                });
+            }
         }
         if let Some(check) = &recipe.check
             && let Some(skill_id) = &check.skill
@@ -735,6 +1085,55 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
         let mut choice_ids = BTreeSet::new();
 
         for choice in &scene.choices {
+            if let Some(SceneCondition::ConditionActive(condition)) = &choice.condition
+                && !campaign
+                    .ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .any(|entry| entry.id == *condition)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.missing-condition",
+                    message: format!(
+                        "choice `{}` in scene `{}` references unknown condition `{condition}`",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(SceneCondition::SpeaksLanguage(language)) = &choice.condition
+                && !campaign
+                    .ruleset
+                    .catalog
+                    .options
+                    .iter()
+                    .flat_map(|option| &option.effects)
+                    .chain(
+                        campaign
+                            .ruleset
+                            .catalog
+                            .features
+                            .iter()
+                            .flat_map(|feature| &feature.effects),
+                    )
+                    .any(|effect| {
+                        matches!(effect, AtomicEffect::GrantProficiency {
+                        domain: ProficiencyDomain::Language, id
+                    } if id == language)
+                    })
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.unknown-language",
+                    message: format!(
+                        "choice `{}` in scene `{}` requires language `{language}` which no ruleset option or feature grants",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
             if let Some(duel) = &choice.combat
                 && !duel.has_valid_movement()
             {
@@ -745,6 +1144,16 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                         "choice `{}` in scene `{}` defines invalid duel movement or separation",
                         choice.id, scene.id
                     ),
+                    path: None,
+                });
+            }
+            if let Some(duel) = &choice.combat
+                && !duel.has_valid_battlefield(&campaign.ruleset.catalog)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.invalid-battlefield",
+                    message: format!("choice `{}` in scene `{}` has invalid battlefield areas, tactics, or ruleset references", choice.id, scene.id),
                     path: None,
                 });
             }
@@ -1255,6 +1664,894 @@ fn collect_hostile_spell_rules(
     }
 }
 
+fn validate_quest_social_conditions(campaign: &LoadedCampaign, diagnostics: &mut Vec<Diagnostic>) {
+    for quest in &campaign.quests.quests {
+        for condition in quest.conditions() {
+            let invalid_faction = match condition {
+                QuestCondition::FactionReputationAtLeast { faction, .. } => !campaign
+                    .factions
+                    .factions
+                    .iter()
+                    .any(|entry| &entry.id == faction),
+                QuestCondition::FactionLeader { faction, group } => {
+                    !campaign.factions.factions.iter().any(|entry| {
+                        &entry.id == faction
+                            && entry.groups.iter().any(|member| &member.id == group)
+                    })
+                }
+                _ => false,
+            };
+            if invalid_faction {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "quest.unknown-faction",
+                    message: format!(
+                        "quest `{}` references an invalid faction or subgroup",
+                        quest.id
+                    ),
+                    path: Some(campaign.root.join("quests.ron")),
+                });
+            }
+            if let QuestCondition::CompanionStatus { actor, .. } = condition
+                && !campaign
+                    .companions
+                    .definitions
+                    .iter()
+                    .any(|entry| &entry.actor == actor)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "quest.unknown-companion",
+                    message: format!("quest `{}` references an unknown companion", quest.id),
+                    path: Some(campaign.root.join("quests.ron")),
+                });
+            }
+            if let QuestCondition::HasMemory { actor, memory, .. } = condition
+                && !campaign
+                    .relationships
+                    .actions
+                    .iter()
+                    .any(|action| &action.actor == actor && &action.memory == memory)
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "quest.unknown-memory",
+                    message: format!(
+                        "quest `{}` references an unavailable actor memory",
+                        quest.id
+                    ),
+                    path: Some(campaign.root.join("quests.ron")),
+                });
+            }
+        }
+    }
+}
+
+fn validate_factions(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    validate_quest_social_conditions(campaign, diagnostics);
+    let path = Some(campaign.root.join("factions.ron"));
+    if let Err(message) = storyforge_core::FactionRules::new(
+        campaign.factions.factions.clone(),
+        campaign.factions.actions.clone(),
+    ) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "faction.invalid",
+            message,
+            path: path.clone(),
+        });
+    }
+    for action in &campaign.factions.actions {
+        if !scene_ids.contains(action.scene.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "faction.missing-scene",
+                message: format!(
+                    "faction action `{}` references unknown scene `{}`",
+                    action.id, action.scene
+                ),
+                path: path.clone(),
+            });
+        }
+    }
+    for faction in &campaign.factions.factions {
+        if faction.quests.iter().any(|id| {
+            !campaign.quests.quests.iter().any(|quest| {
+                &quest.id == id && quest.category == storyforge_core::QuestCategory::Faction
+            })
+        }) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "faction.invalid-quest",
+                message: format!(
+                    "faction `{}` references an unknown or non-faction quest",
+                    faction.id
+                ),
+                path: path.clone(),
+            });
+        }
+    }
+    for scene in &campaign.scenes {
+        for choice in &scene.choices {
+            let valid = choice
+                .condition
+                .as_ref()
+                .is_none_or(|condition| valid_social_condition(campaign, condition));
+            if !valid {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "social.invalid-condition",
+                    message: format!(
+                        "choice `{}` in scene `{}` references an invalid social condition",
+                        choice.id, scene.id
+                    ),
+                    path: None,
+                });
+            }
+        }
+    }
+}
+
+fn valid_social_condition(campaign: &LoadedCampaign, condition: &SceneCondition) -> bool {
+    match condition {
+        SceneCondition::HasMemory { actor, memory, .. }
+        | SceneCondition::MemoryCountAtLeast { actor, memory, .. } => {
+            campaign
+                .relationships
+                .actions
+                .iter()
+                .any(|action| &action.actor == actor && &action.memory == memory)
+                && !matches!(
+                    condition,
+                    SceneCondition::MemoryCountAtLeast { minimum: 0, .. }
+                )
+        }
+        SceneCondition::MemoryEmotion { actor, emotion } => {
+            campaign.relationships.actions.iter().any(|action| {
+                &action.actor == actor
+                    && campaign
+                        .relationships
+                        .memories
+                        .iter()
+                        .any(|memory| memory.id == action.memory && memory.emotion == *emotion)
+            })
+        }
+        SceneCondition::AttitudeAtLeast { actor, band } => {
+            campaign.relationships.actors.iter().any(|entry| {
+                &entry.id == actor
+                    && entry
+                        .attitude
+                        .thresholds
+                        .iter()
+                        .any(|threshold| threshold.band == *band)
+            })
+        }
+        SceneCondition::FactionReputationAtLeast { faction, minimum } => {
+            (-100..=100).contains(minimum)
+                && campaign
+                    .factions
+                    .factions
+                    .iter()
+                    .any(|entry| &entry.id == faction)
+        }
+        SceneCondition::FactionLeader { faction, group } => {
+            campaign.factions.factions.iter().any(|entry| {
+                &entry.id == faction && entry.groups.iter().any(|member| &member.id == group)
+            })
+        }
+        _ => true,
+    }
+}
+
+fn validate_secrets(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let path = Some(campaign.root.join("secrets.ron"));
+    for source in &campaign.secrets.sources {
+        if !scene_ids.contains(source.scene.as_str())
+            || !source
+                .when
+                .iter()
+                .all(|condition| valid_social_condition(campaign, condition))
+            || source
+                .check
+                .as_ref()
+                .and_then(|check| check.skill.as_ref())
+                .is_some_and(|skill| {
+                    !campaign
+                        .ruleset
+                        .catalog
+                        .skills
+                        .iter()
+                        .any(|entry| &entry.id == skill)
+                })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "secret.invalid-source-reference",
+                message: format!(
+                    "secret source `{}` references an invalid scene, condition, or skill",
+                    source.id
+                ),
+                path: path.clone(),
+            });
+        }
+    }
+    let rules = campaign.relationship_rules().and_then(|relationships| {
+        storyforge_core::SecretRules::new(
+            campaign.secrets.definitions.clone(),
+            campaign.secrets.sources.clone(),
+            &relationships,
+        )
+    });
+    if let Err(message) = rules {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "secret.invalid-catalog",
+            message,
+            path,
+        });
+    }
+}
+
+fn validate_companion_conversations(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for conversation in &campaign.companions.conversations {
+        let trigger_valid = match &conversation.trigger {
+            storyforge_core::ConversationTrigger::Hub { scene }
+            | storyforge_core::ConversationTrigger::AfterScene { scene } => {
+                scene_ids.contains(scene.as_str())
+            }
+            storyforge_core::ConversationTrigger::SafeShortRest => true,
+            storyforge_core::ConversationTrigger::PersonalQuestUpdate { quest } => campaign
+                .quests
+                .quests
+                .iter()
+                .any(|entry| &entry.id == quest),
+        };
+        if !scene_ids.contains(conversation.scene.as_str()) || !trigger_valid {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "companion.invalid-conversation",
+                message: format!(
+                    "conversation `{}` references an unknown scene or quest",
+                    conversation.id
+                ),
+                path: Some(campaign.root.join("companions.ron")),
+            });
+        }
+    }
+}
+
+fn validate_companions(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let path = Some(campaign.root.join("companions.ron"));
+    let rules = campaign.relationship_rules().and_then(|relationships| {
+        storyforge_core::CompanionRules::new(
+            campaign.companions.definitions.clone(),
+            campaign.companions.approvals.clone(),
+            &relationships,
+        )?
+        .with_conversations(campaign.companions.conversations.clone())
+    });
+    if let Err(message) = rules {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "companion.invalid",
+            message,
+            path: path.clone(),
+        });
+    }
+    validate_companion_conversations(campaign, scene_ids, diagnostics);
+    let catalog = &campaign.ruleset.catalog;
+    for companion in &campaign.companions.definitions {
+        let valid = scene_ids.contains(companion.recruit_scene.as_str())
+            && companion
+                .recruit_when
+                .iter()
+                .all(|condition| valid_social_condition(campaign, condition))
+            && companion.personal_quest.as_ref().is_none_or(|quest| {
+                campaign
+                    .quests
+                    .quests
+                    .iter()
+                    .any(|entry| &entry.id == quest)
+            })
+            && companion.departure.as_ref().is_none_or(|policy| {
+                scene_ids.contains(policy.scene.as_str())
+                    && policy
+                        .when
+                        .iter()
+                        .all(|condition| valid_social_condition(campaign, condition))
+                    && policy.required_memory.as_ref().is_none_or(|memory| {
+                        campaign.relationships.actions.iter().any(|action| {
+                            action.actor == companion.actor && &action.memory == memory
+                        })
+                    })
+                    && policy.required_quest.as_ref().is_none_or(|quest| {
+                        campaign
+                            .quests
+                            .quests
+                            .iter()
+                            .any(|entry| entry.id == quest.quest)
+                    })
+            })
+            && companion
+                .inventory
+                .stacks()
+                .keys()
+                .all(|id| catalog.items.iter().any(|item| &item.id == id))
+            && companion.inventory.unique_items().values().all(|instance| {
+                catalog
+                    .items
+                    .iter()
+                    .any(|item| item.id == instance.definition_id)
+            })
+            && companion
+                .equipment
+                .equipped_instances()
+                .all(|id| companion.inventory.unique_items().contains_key(&id))
+            && companion
+                .spellcasting
+                .known_spells
+                .iter()
+                .all(|id| catalog.spells.iter().any(|spell| &spell.id == id))
+            && companion
+                .spellcasting
+                .prepared_spells
+                .iter()
+                .all(|id| companion.spellcasting.known_spells.contains(id))
+            && companion
+                .spellcasting
+                .slots
+                .values()
+                .all(|slot| slot.current <= slot.maximum);
+        if !valid {
+            diagnostics.push(Diagnostic { severity: Severity::Error, code: "companion.invalid-reference",
+                message: format!("companion `{}` references an invalid scene, quest, memory, condition, item, or spell", companion.actor), path: path.clone() });
+        }
+    }
+}
+
+fn validate_companion_world(
+    campaign: &LoadedCampaign,
+    scenes: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let catalog = &campaign.companions.world;
+    let mut report = |message: String| {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "companion-world.invalid",
+            message,
+            path: Some(campaign.root.join("companions.ron")),
+        });
+    };
+    if let Err(message) = campaign.social_rules()
+        && (!catalog.goals.is_empty()
+            || !catalog.activities.is_empty()
+            || !catalog.arc_rules.is_empty())
+    {
+        report(message);
+    }
+    let location_exists = |id: &storyforge_core::ContentId| {
+        campaign.world.locations.iter().any(|entry| &entry.id == id)
+    };
+    for goal in &catalog.goals {
+        if !valid_companion_rumors(campaign, &goal.completion)
+            || !valid_companion_rumors(campaign, &goal.failure)
+        {
+            report(format!(
+                "goal `{}` references an unknown rumor version",
+                goal.id
+            ));
+        }
+        if !goal
+            .conditions
+            .iter()
+            .all(|condition| valid_social_condition(campaign, condition))
+        {
+            report(format!("goal `{}` has an invalid start condition", goal.id));
+        }
+        for stage in &goal.stages {
+            if !valid_companion_rumors(campaign, &stage.success)
+                || !valid_companion_rumors(campaign, &stage.failure)
+            {
+                report(format!(
+                    "goal stage `{}` references an unknown rumor version",
+                    stage.id
+                ));
+            }
+            if stage
+                .help_scene
+                .as_ref()
+                .is_some_and(|scene| !scenes.contains(scene.as_str()))
+            {
+                report(format!(
+                    "goal stage `{}` references an unknown scene",
+                    stage.id
+                ));
+            }
+            if !catalog.activities.iter().any(|activity| {
+                (activity.actors.is_empty() || activity.actors.contains(&goal.actor))
+                    && !activity.tags.is_disjoint(&stage.tags)
+            }) {
+                report(format!(
+                    "goal stage `{}` has no matching activity",
+                    stage.id
+                ));
+            }
+        }
+    }
+    for activity in &catalog.activities {
+        let permission = activity.conditions.iter().any(|condition| {
+            matches!(
+                condition,
+                SceneCondition::FlagEquals { .. }
+                    | SceneCondition::FactionReputationAtLeast { .. }
+                    | SceneCondition::FactionLeader { .. }
+            )
+        });
+        if !location_exists(&activity.location)
+            || !valid_companion_rumors(campaign, &activity.success)
+            || !valid_companion_rumors(campaign, &activity.failure)
+            || !activity
+                .conditions
+                .iter()
+                .all(|condition| valid_social_condition(campaign, condition))
+            || (activity.risky && !permission)
+        {
+            report(format!(
+                "downtime activity `{}` has an invalid location or permission",
+                activity.id
+            ));
+        }
+    }
+    for link in &catalog.travel {
+        if !location_exists(&link.from) || !location_exists(&link.to) {
+            report("companion travel link references an unknown location".into());
+        }
+    }
+    for message in invalid_companion_arc_rules(campaign, scenes) {
+        report(message);
+    }
+}
+
+fn valid_companion_rumors(
+    campaign: &LoadedCampaign,
+    effects: &[storyforge_core::CompanionWorldEffect],
+) -> bool {
+    effects.iter().all(|effect| match effect {
+        storyforge_core::CompanionWorldEffect::Rumor { rumor, variant } => {
+            campaign.living_world.rumors.text(rumor, variant).is_some()
+        }
+        _ => true,
+    })
+}
+
+fn invalid_companion_arc_rules(campaign: &LoadedCampaign, scenes: &BTreeSet<&str>) -> Vec<String> {
+    let mut errors = Vec::new();
+    for rule in &campaign.companions.world.arc_rules {
+        let known_arc = |id: &storyforge_core::ContentId| {
+            campaign
+                .progression
+                .as_ref()
+                .is_some_and(|progression| progression.arcs.iter().any(|arc| &arc.id == id))
+        };
+        if !known_arc(&rule.from)
+            || !known_arc(&rule.to)
+            || rule.effects.iter().any(|effect| {
+                matches!(effect,
+                storyforge_core::CompanionWorldEffect::Rumor { rumor, variant }
+                    if campaign.living_world.rumors.text(rumor, variant).is_none())
+            })
+            || rule
+                .replacement_scene
+                .as_ref()
+                .is_some_and(|scene| !scenes.contains(scene.as_str()))
+        {
+            errors.push(format!(
+                "goal arc rule for `{}` has an unknown arc or scene",
+                rule.goal
+            ));
+        }
+    }
+    errors
+}
+
+fn validate_relationships(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let path = Some(campaign.root.join("relationships.ron"));
+    if let Err(message) = campaign.relationship_rules() {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "relationship.invalid",
+            message,
+            path: path.clone(),
+        });
+    }
+    for action in &campaign.relationships.actions {
+        if !scene_ids.contains(action.scene.as_str()) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "relationship.missing-scene",
+                message: format!(
+                    "relationship action `{}` references unknown scene `{}`",
+                    action.id, action.scene
+                ),
+                path: path.clone(),
+            });
+        }
+    }
+    for profile in &campaign.relationships.gifts {
+        if !scene_ids.contains(profile.scene.as_str())
+            || campaign.world.starting_location.is_none()
+            || profile.location.as_ref().is_some_and(|location| {
+                !campaign
+                    .world
+                    .locations
+                    .iter()
+                    .any(|entry| &entry.id == location)
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "relationship.invalid-gift-scene",
+                message: format!(
+                    "gift profile for `{}` needs a valid scene, world clock, and optional location",
+                    profile.actor
+                ),
+                path: path.clone(),
+            });
+        }
+    }
+    validate_relationship_milestones(campaign, scene_ids, diagnostics, path.as_ref());
+    if campaign.world.starting_location.is_none()
+        && campaign.relationships.memories.iter().any(|memory| {
+            matches!(
+                memory.repeat,
+                storyforge_core::MemoryRepeat::AfterMinutes(_)
+            ) || memory.expires_after_minutes.is_some()
+        })
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "relationship.missing-clock",
+            message: "time-based memories require a campaign world clock".into(),
+            path,
+        });
+    }
+}
+
+fn validate_relationship_milestones(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+    path: Option<&std::path::PathBuf>,
+) {
+    for milestone in &campaign.relationships.milestones {
+        let scene = campaign
+            .scenes
+            .iter()
+            .find(|scene| scene.id == milestone.scene);
+        let valid_fallback = milestone.fallback_scene.as_ref().is_none_or(|fallback| {
+            scene.is_some_and(|scene| {
+                scene.choices.iter().any(|choice| {
+                    choice.target.as_ref() == Some(fallback)
+                        && !choice.hidden
+                        && !choice.disabled
+                        && choice.condition.is_none()
+                        && choice.check.is_none()
+                        && choice.combat.is_none()
+                })
+            }) && scene_ids.contains(fallback.as_str())
+        });
+        if !scene_ids.contains(milestone.source_scene.as_str())
+            || scene.is_none()
+            || !valid_fallback
+            || milestone.location.as_ref().is_some_and(|location| {
+                !campaign
+                    .world
+                    .locations
+                    .iter()
+                    .any(|entry| &entry.id == location)
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "relationship.invalid-milestone-scene",
+                message: format!("milestone `{}` needs valid scenes, location, and an unconditional fallback route", milestone.id),
+                path: path.cloned(),
+            });
+        }
+        for effect in &milestone.effects {
+            let valid = match effect {
+                SceneEffect::SetFlag { key, .. } | SceneEffect::AddFlag { key, .. } => {
+                    !key.trim().is_empty()
+                }
+                SceneEffect::LearnRecipe { recipe } => campaign
+                    .recipes
+                    .recipes
+                    .iter()
+                    .any(|entry| &entry.id == recipe),
+                SceneEffect::AwardExperience { reward } => campaign
+                    .ruleset
+                    .catalog
+                    .experience
+                    .awards
+                    .contains_key(reward),
+            };
+            if !valid {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "relationship.invalid-milestone-effect",
+                    message: format!("milestone `{}` has an invalid effect", milestone.id),
+                    path: path.cloned(),
+                });
+            }
+        }
+    }
+}
+
+fn validate_exams(campaign: &LoadedCampaign, diagnostics: &mut Vec<Diagnostic>) {
+    let path = Some(campaign.root.join("exams.ron"));
+    let mut report = |code, message: String| {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code,
+            message,
+            path: path.clone(),
+        });
+    };
+    if !campaign.exams.exams.is_empty()
+        && let Err(error) = campaign.quest_rules()
+    {
+        report("exam.invalid", error.to_string());
+    }
+    for exam in &campaign.exams.exams {
+        if !campaign
+            .world
+            .locations
+            .iter()
+            .any(|location| location.id == exam.location)
+        {
+            report(
+                "exam.missing-location",
+                format!(
+                    "exam `{}` references unknown location `{}`",
+                    exam.id, exam.location
+                ),
+            );
+        }
+        if let Some(skill) = &exam.check.skill
+            && !campaign
+                .ruleset
+                .catalog
+                .skills
+                .iter()
+                .any(|definition| &definition.id == skill)
+        {
+            report(
+                "exam.missing-skill",
+                format!("exam `{}` references unknown skill `{skill}`", exam.id),
+            );
+        }
+    }
+}
+
+fn validate_puzzles(campaign: &LoadedCampaign, diagnostics: &mut Vec<Diagnostic>) {
+    let path = Some(campaign.root.join("puzzles.ron"));
+    let mut report = |code, message: String| {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code,
+            message,
+            path: path.clone(),
+        });
+    };
+    if let Err(error) =
+        storyforge_core::QuestRules::default().with_puzzles(campaign.puzzles.puzzles.clone())
+    {
+        report("puzzle.invalid", error.to_string());
+    }
+    if !campaign.puzzles.puzzles.is_empty() && campaign.world.starting_location.is_none() {
+        report(
+            "puzzle.missing-world",
+            "puzzles require a world starting location".to_owned(),
+        );
+    }
+    let catalog = &campaign.ruleset.catalog;
+    for puzzle in &campaign.puzzles.puzzles {
+        if !campaign
+            .world
+            .locations
+            .iter()
+            .any(|location| location.id == puzzle.location)
+        {
+            report(
+                "puzzle.missing-location",
+                format!(
+                    "puzzle `{}` references unknown location `{}`",
+                    puzzle.id, puzzle.location
+                ),
+            );
+        }
+        for skill in puzzle
+            .hints
+            .iter()
+            .filter_map(|hint| hint.required_skill.as_ref())
+        {
+            if !catalog
+                .skills
+                .iter()
+                .any(|definition| &definition.id == skill)
+            {
+                report(
+                    "puzzle.missing-skill",
+                    format!("puzzle `{}` references unknown skill `{skill}`", puzzle.id),
+                );
+            }
+        }
+        for cost in puzzle
+            .hints
+            .iter()
+            .filter_map(|hint| hint.cost.as_ref())
+            .chain(puzzle.bypass_cost.iter())
+            .chain(puzzle.reset_cost.iter())
+        {
+            if !catalog.items.iter().any(|item| {
+                item.id == cost.item
+                    && item
+                        .inventory
+                        .as_ref()
+                        .is_some_and(|profile| profile.stack_limit.is_some() && !profile.quest_item)
+            }) {
+                report(
+                    "puzzle.invalid-cost-item",
+                    format!(
+                        "puzzle `{}` requires a removable stackable item `{}`",
+                        puzzle.id, cost.item
+                    ),
+                );
+            }
+        }
+    }
+}
+
+fn validate_school_training(campaign: &LoadedCampaign, diagnostics: &mut Vec<Diagnostic>) {
+    for subject in &campaign.school.training {
+        if !campaign
+            .ruleset
+            .catalog
+            .features
+            .iter()
+            .any(|feature| feature.id == subject.feature)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "school.missing-feature",
+                message: format!(
+                    "training `{}` grants unknown feature `{}`",
+                    subject.id, subject.feature
+                ),
+                path: Some(campaign.root.join("school.ron")),
+            });
+        }
+    }
+}
+
+fn validate_school(
+    campaign: &LoadedCampaign,
+    scene_ids: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    validate_school_training(campaign, diagnostics);
+    let path = Some(campaign.root.join("school.ron"));
+    let mut report = |code, message: String| {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code,
+            message,
+            path: path.clone(),
+        });
+    };
+    if let Err(error) = storyforge_core::SchoolRules::with_catalog(
+        campaign.school.classes.clone(),
+        campaign.school.cohorts.clone(),
+        campaign.school.training.clone(),
+    ) {
+        report("school.invalid", error);
+    }
+    if !campaign.school.classes.is_empty() && campaign.world.starting_location.is_none() {
+        report(
+            "school.missing-clock",
+            "school sessions require a world starting location".to_owned(),
+        );
+    }
+    for session in &campaign.school.classes {
+        if !scene_ids.contains(session.scene.as_str()) {
+            report(
+                "school.missing-scene",
+                format!(
+                    "class `{}` references unknown scene `{}`",
+                    session.id, session.scene
+                ),
+            );
+        }
+        if !campaign
+            .world
+            .locations
+            .iter()
+            .any(|location| location.id == session.location)
+        {
+            report(
+                "school.missing-location",
+                format!(
+                    "class `{}` references unknown location `{}`",
+                    session.id, session.location
+                ),
+            );
+        }
+        for effect in session
+            .attendance_effects
+            .iter()
+            .chain(&session.absence_effects)
+        {
+            match effect {
+                SceneEffect::SetFlag { key, .. } | SceneEffect::AddFlag { key, .. }
+                    if key.trim().is_empty() =>
+                {
+                    report(
+                        "school.invalid-effect",
+                        format!("class `{}` has an empty flag key", session.id),
+                    );
+                }
+                SceneEffect::LearnRecipe { recipe }
+                    if !campaign
+                        .recipes
+                        .recipes
+                        .iter()
+                        .any(|entry| entry.id == *recipe) =>
+                {
+                    report(
+                        "school.missing-recipe",
+                        format!("class `{}` teaches unknown recipe `{recipe}`", session.id),
+                    );
+                }
+                SceneEffect::AwardExperience { reward }
+                    if !campaign
+                        .ruleset
+                        .catalog
+                        .experience
+                        .awards
+                        .contains_key(reward) =>
+                {
+                    report(
+                        "school.missing-experience-award",
+                        format!("class `{}` grants unknown XP award `{reward}`", session.id),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 fn validate_quests(
     campaign: &LoadedCampaign,
     scene_ids: &BTreeSet<&str>,
@@ -1282,6 +2579,12 @@ fn validate_quests(
         }
         if let Err(error) = quest.validate() {
             report("quest.invalid", error.to_string());
+        }
+        if quest.deadline_minute.is_some() && campaign.world.starting_location.is_none() {
+            report(
+                "quest.missing-clock",
+                "timed quests require a world starting location".to_owned(),
+            );
         }
         for condition in quest.conditions() {
             if let QuestCondition::SceneVisited { scene } = condition
@@ -1329,7 +2632,7 @@ mod tests {
         Ability, CantripScale, CombatTarget, ContentId, CraftedItemDefinition,
         CraftingCheckDefinition, DuelHostileSpellAction, IngredientRequirement, InventoryItemRules,
         ItemQuality, LootContainer, LootEntry, LootReward, LootTable, Money, PriceModifiers,
-        RecipeDefinition, RollMode, SpellEffect, SpellUpcastStep,
+        RecipeDefinition, RollMode, SceneCondition, SpellEffect, SpellUpcastStep,
     };
 
     use crate::{
@@ -1341,6 +2644,428 @@ mod tests {
         HostileSpellActionValidation, collect_hostile_spell_definition_rules, validate_campaign,
         validate_hostile_spell_action,
     };
+
+    #[test]
+    fn arc_fixture_validates_and_reports_dangling_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/arc-demo");
+        let mut campaign = load_campaign(&root).expect("arc fixture should load");
+        let diagnostics = validate_campaign(&campaign);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let progression = campaign.progression.as_mut().expect("arc definitions");
+        progression.arcs[0].entry_scene = ContentId::new("test.scene.missing").unwrap();
+        progression.decisions[0].scene = ContentId::new("test.scene.unknown").unwrap();
+        let diagnostics = validate_campaign(&campaign);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "campaign.invalid-progression"
+                && diagnostic.message.contains("test.scene.missing")
+        }));
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "campaign.invalid-progression"
+                && diagnostic.message.contains("test.scene.unknown")
+        }));
+    }
+
+    #[test]
+    fn relationship_catalog_rejects_bad_profiles_references_and_clock() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/relationship-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.relationships.actors[0]
+            .relationship
+            .insert(storyforge_core::RelationshipAxis::Trust, 6);
+        campaign.relationships.actions[0].scene = ContentId::new("test.scene.missing").unwrap();
+        campaign.world.starting_location = None;
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "relationship.invalid",
+            "relationship.missing-scene",
+            "relationship.missing-clock",
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+        campaign.relationships.actors[0]
+            .relationship
+            .insert(storyforge_core::RelationshipAxis::Trust, 2);
+        campaign.relationships.actions[0].actor = ContentId::new("test.actor.missing").unwrap();
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "relationship.invalid")
+        );
+    }
+
+    #[test]
+    fn social_catalog_validates_factions_and_memory_conditions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.factions.factions[0].ranks.remove(0);
+        campaign.factions.actions[0].scene = ContentId::new("test.scene.missing").unwrap();
+        campaign.quests.quests[0].objectives[0].complete_when =
+            vec![storyforge_core::QuestCondition::HasMemory {
+                actor: ContentId::new("test.actor.missing").unwrap(),
+                memory: ContentId::new("test.memory.missing").unwrap(),
+                discussed: true,
+            }];
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "faction.invalid",
+            "faction.missing-scene",
+            "quest.unknown-memory",
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn social_dialogue_rejects_impossible_memory_and_attitude_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let scene = campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "lantern.scene.hall")
+            .unwrap();
+        let actor = ContentId::new("lantern.actor.keeper").unwrap();
+        scene.choices[0].condition = Some(SceneCondition::MemoryCountAtLeast {
+            actor: actor.clone(),
+            memory: ContentId::new("lantern.memory.trimmed").unwrap(),
+            minimum: 0,
+        });
+        scene.choices[1].condition = Some(SceneCondition::MemoryEmotion {
+            actor,
+            emotion: storyforge_core::MemoryEmotion::Fear,
+        });
+        scene.choices[2].condition = Some(SceneCondition::AttitudeAtLeast {
+            actor: ContentId::new("test.actor.missing").unwrap(),
+            band: storyforge_core::AttitudeBand::Warm,
+        });
+        assert_eq!(
+            validate_campaign(&campaign)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "social.invalid-condition")
+                .count(),
+            3
+        );
+    }
+
+    #[test]
+    fn tactical_fixture_rejects_invalid_hazard_and_objective_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let tactics = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .filter_map(|choice| choice.combat.as_mut())
+            .filter_map(|duel| duel.battlefield.as_mut())
+            .find_map(|field| field.tactics.as_mut())
+            .unwrap();
+        tactics.hazards[0].disabled_by = ContentId::new("test.interaction.missing").unwrap();
+        tactics.objectives[0].kind = storyforge_core::CombatObjectiveKind::DisableInteractable(
+            ContentId::new("test.interaction.missing").unwrap(),
+        );
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-battlefield")
+        );
+    }
+
+    #[test]
+    fn tactical_fixture_rejects_overlapping_cover_and_invalid_profiles() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        duel.battlefield
+            .as_mut()
+            .unwrap()
+            .cover_areas
+            .push(storyforge_core::CoverArea {
+                start: 30,
+                end: 40,
+                cover: storyforge_core::Cover::Full,
+            });
+        campaign
+            .ruleset
+            .catalog
+            .cover
+            .as_mut()
+            .unwrap()
+            .partial_bonus = 0;
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["scene.invalid-battlefield", "ruleset.invalid-cover-profile"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn companion_catalog_checks_recruitment_quests_and_departure_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.companions.definitions[0].recruit_scene =
+            ContentId::new("test.scene.missing").unwrap();
+        campaign.companions.definitions[0].personal_quest =
+            Some(ContentId::new("test.quest.missing").unwrap());
+        campaign.companions.definitions[0]
+            .departure
+            .as_mut()
+            .unwrap()
+            .required_memory = Some(ContentId::new("test.memory.missing").unwrap());
+        campaign.companions.approvals[0].action = ContentId::new("test.action.missing").unwrap();
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["companion.invalid", "companion.invalid-reference"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn companion_conversations_validate_scene_and_personal_quest_ownership() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.companions.conversations[0].scene = ContentId::new("test.scene.missing").unwrap();
+        campaign.companions.conversations[1].trigger =
+            storyforge_core::ConversationTrigger::PersonalQuestUpdate {
+                quest: ContentId::new("test.quest.missing").unwrap(),
+            };
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["companion.invalid", "companion.invalid-conversation"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn secret_catalog_checks_sources_and_confidence() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.secrets.sources[0].scene = ContentId::new("test.scene.missing").unwrap();
+        campaign.secrets.sources[0].confidence = storyforge_core::SecretConfidence::Confirmed;
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["secret.invalid-source-reference", "secret.invalid-catalog"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn authored_puzzle_kinds_validate_from_campaign_content() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.puzzles =
+            ron::from_str(include_str!("../tests/fixtures/academy-puzzle-kinds.ron")).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        assert_eq!(campaign.puzzles.puzzles.len(), 3);
+        let storyforge_core::PuzzleKind::LogicGrid { clues, .. } =
+            &mut campaign.puzzles.puzzles[1].kind
+        else {
+            panic!("expected logic grid")
+        };
+        clues.clear();
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "puzzle.invalid")
+        );
+    }
+
+    #[test]
+    fn exam_fixture_validates_and_reports_invalid_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.school =
+            ron::from_str(include_str!("../tests/fixtures/academy-exam-school.ron")).unwrap();
+        campaign.exams =
+            ron::from_str(include_str!("../tests/fixtures/academy-exams.ron")).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let exam = &mut campaign.exams.exams[0];
+        exam.location = ContentId::new("test.location.missing").unwrap();
+        exam.check.skill = Some(ContentId::new("test.skill.missing").unwrap());
+        exam.attendance[0].session = ContentId::new("test.class.missing").unwrap();
+        exam.passing_score = 1000;
+        let codes = validate_campaign(&campaign)
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<BTreeSet<_>>();
+        for expected in [
+            "exam.invalid",
+            "exam.missing-location",
+            "exam.missing-skill",
+        ] {
+            assert!(codes.contains(expected), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn puzzle_fixture_validates_and_reports_invalid_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.puzzles =
+            ron::from_str(include_str!("../tests/fixtures/academy-puzzles.ron")).unwrap();
+        assert!(
+            campaign
+                .ruleset
+                .catalog
+                .items
+                .iter()
+                .any(|item| item.id.as_str() == "academy.item.rune-chalk")
+        );
+        assert!(validate_campaign(&campaign).is_empty());
+        let puzzle = &mut campaign.puzzles.puzzles[0];
+        puzzle.location = ContentId::new("test.location.missing").unwrap();
+        puzzle.hints[0].required_skill = Some(ContentId::new("test.skill.missing").unwrap());
+        puzzle.bypass_cost.as_mut().unwrap().item = ContentId::new("test.item.missing").unwrap();
+        puzzle.length = 0;
+        let codes = validate_campaign(&campaign)
+            .into_iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<BTreeSet<_>>();
+        for expected in [
+            "puzzle.invalid",
+            "puzzle.missing-location",
+            "puzzle.missing-skill",
+            "puzzle.invalid-cost-item",
+        ] {
+            assert!(codes.contains(expected), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn brewing_permission_fixture_validates_and_rejects_empty_permissions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.recipes = ron::from_str(include_str!(
+            "../tests/fixtures/academy-brewing-permission.ron"
+        ))
+        .unwrap();
+        let arrival = campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "academy.scene.arrival")
+            .unwrap();
+        *arrival = ron::from_str(include_str!(
+            "../tests/fixtures/academy-brewing-arrival.ron"
+        ))
+        .unwrap();
+        let diagnostics = validate_campaign(&campaign);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        campaign.recipes.recipes[0]
+            .required_permission
+            .as_mut()
+            .unwrap()
+            .flag
+            .clear();
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "recipe.invalid" && diagnostic.message.contains("permission")
+        }));
+    }
+
+    #[test]
+    fn potion_analysis_fixture_validates_and_checks_references() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.recipes = ron::from_str(include_str!(
+            "../tests/fixtures/academy-potion-analysis.ron"
+        ))
+        .unwrap();
+        campaign.shops =
+            ron::from_str(include_str!("../tests/fixtures/academy-analysis-shops.ron")).unwrap();
+        *campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "academy.scene.arrival")
+            .unwrap() = ron::from_str(include_str!(
+            "../tests/fixtures/academy-analysis-arrival.ron"
+        ))
+        .unwrap();
+        let diagnostics = validate_campaign(&campaign);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let profile = campaign.recipes.recipes[0].deconstruction.as_mut().unwrap();
+        profile.spell = ContentId::new("test.spell.missing").unwrap();
+        profile.skill = ContentId::new("test.skill.missing").unwrap();
+        let mut duplicate = campaign.recipes.recipes[0].clone();
+        duplicate.id = ContentId::new("test.recipe.duplicate").unwrap();
+        campaign.recipes.recipes.push(duplicate);
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "recipe.invalid-deconstruction-spell",
+            "recipe.invalid-deconstruction-skill",
+            "recipe.duplicate-deconstruction-item",
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scene_condition_must_reference_a_defined_condition() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "read-gate-inscription")
+            .unwrap();
+        choice.condition = Some(storyforge_core::SceneCondition::ConditionActive(
+            ContentId::new("test.condition.missing").unwrap(),
+        ));
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.missing-condition"
+                && diagnostic.message.contains("test.condition.missing")
+        }));
+    }
+
+    #[test]
+    fn scene_language_must_be_granted_by_the_ruleset() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(
+            !validate_campaign(&campaign)
+                .iter()
+                .any(|d| d.code == "scene.unknown-language")
+        );
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "speak-to-the-snake")
+            .unwrap();
+        choice.condition = Some(storyforge_core::SceneCondition::SpeaksLanguage(
+            ContentId::new("test.language.missing").unwrap(),
+        ));
+        assert!(validate_campaign(&campaign).iter().any(|d| {
+            d.code == "scene.unknown-language" && d.message.contains("test.language.missing")
+        }));
+    }
 
     fn hostile_spell_context<'a>(
         enemy_saving_throw_modifiers: &'a BTreeMap<ContentId, i8>,
@@ -1358,6 +3083,95 @@ mod tests {
             scene_id,
             choice_id,
         }
+    }
+
+    #[test]
+    fn school_validation_reports_bad_references_and_overlapping_sessions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.school =
+            ron::from_str(include_str!("../tests/fixtures/academy-school.ron")).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let first = &mut campaign.school.classes[0];
+        first.scene = ContentId::new("test.scene.missing").unwrap();
+        first.location = ContentId::new("test.location.missing").unwrap();
+        first.attendance_effects = vec![storyforge_core::SceneEffect::LearnRecipe {
+            recipe: ContentId::new("test.recipe.missing").unwrap(),
+        }];
+        campaign.school.classes[1].start_minute = 1;
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "school.invalid",
+            "school.missing-scene",
+            "school.missing-location",
+            "school.missing-recipe",
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "missing {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn cohort_fixture_validates_and_rejects_unattributed_points() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.exams.exams.clear();
+        campaign.school =
+            ron::from_str(include_str!("../tests/fixtures/academy-cohorts.ron")).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.school.classes[0].attendance_points[0]
+            .reason
+            .clear();
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "school.invalid")
+        );
+    }
+
+    #[test]
+    fn training_fixture_validates_features_thresholds_and_awards() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.exams.exams.clear();
+        campaign.school =
+            ron::from_str(include_str!("../tests/fixtures/academy-training.ron")).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        campaign.school.training[0].threshold = 0;
+        campaign.school.training[0].feature = ContentId::new("test.feature.missing").unwrap();
+        campaign.school.classes[0].training_awards[0].points = 0;
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["school.invalid", "school.missing-feature"] {
+            assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == code));
+        }
+    }
+
+    #[test]
+    fn timed_quest_fixture_requires_a_world_clock_and_valid_metadata() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.quests =
+            ron::from_str(include_str!("../tests/fixtures/academy-timed-quests.ron")).unwrap();
+        assert!(
+            !validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code.starts_with("quest."))
+        );
+        campaign.world.starting_location = None;
+        campaign.quests.quests[0].deadline_minute = Some(0);
+        let diagnostics = validate_campaign(&campaign);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "quest.missing-clock")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "quest.invalid")
+        );
     }
 
     #[test]
@@ -2033,6 +3847,8 @@ mod tests {
             duration_minutes: 0,
             required_location: None,
             required_tool: None,
+            required_permission: None,
+            deconstruction: None,
             ingredient_quality: None,
         }
     }
@@ -2175,6 +3991,9 @@ mod tests {
             ContentId::new("academy.location.missing").expect("valid location ID");
         let product = ShopProductDefinition {
             item: item_without_profile.clone(),
+            required_option: Some(
+                ContentId::new("academy.option.missing").expect("valid option ID"),
+            ),
             stock: 3,
             base_unit_price: Money::new(5).expect("test price is nonnegative"),
             modifiers: PriceModifiers::default(),
@@ -2191,6 +4010,7 @@ mod tests {
                 products: vec![
                     ShopProductDefinition {
                         item: missing_item.clone(),
+                        required_option: None,
                         ..product.clone()
                     },
                     product.clone(),
@@ -2225,6 +4045,8 @@ mod tests {
                 required_tool: Some(
                     ContentId::new("academy.item.missing-tool").expect("valid missing tool ID"),
                 ),
+                required_permission: None,
+                deconstruction: None,
                 ingredient_quality: Some(storyforge_core::IngredientQualityProfile {
                     skill_proficiency: ContentId::new("academy.skill.missing-quality")
                         .expect("valid missing quality skill ID"),
@@ -2243,6 +4065,7 @@ mod tests {
             "shop.empty-title",
             "shop.missing-location",
             "shop.duplicate-product",
+            "shop.missing-required-option",
             "shop.missing-item",
             "shop.item-without-inventory-profile",
             "recipe.missing-item",
@@ -2295,6 +4118,7 @@ mod tests {
                 location,
                 products: vec![ShopProductDefinition {
                     item: item_ids[0].clone(),
+                    required_option: None,
                     stock: 4,
                     base_unit_price: Money::new(7).expect("price is nonnegative"),
                     modifiers: PriceModifiers::default(),
@@ -2317,6 +4141,8 @@ mod tests {
                     duration_minutes: 30,
                     required_location: None,
                     required_tool: None,
+                    required_permission: None,
+                    deconstruction: None,
                     ingredient_quality: None,
                 },
                 no_check_recipe(item_ids[0].clone(), item_ids[2].clone()),

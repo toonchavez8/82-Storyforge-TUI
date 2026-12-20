@@ -9,9 +9,9 @@ use storyforge_core::{
     Ability, AtomicEffect, BonusSpellSourceKind, CharacterChoiceKind, CharacterSheetDefinition,
     ClassMagicProfile, ClassMagicProgression, ConditionTag, ContentId, CreationCategoryDefinition,
     ExhaustionPenaltyEffect, ExhaustionRules, InventoryError, InventoryRules, LevelUpChoiceGrant,
-    MetamagicPointCost, MetamagicTransformation, RollMode, RuleFormula, RulePredicate,
-    RulesEdition, RulesetCapabilities, RulesetCatalog, SpellEffect, SpellReactionTrigger,
-    SpellTargets,
+    MetamagicPointCost, MetamagicTransformation, PreparedSpellCapacity, RollMode, RuleFormula,
+    RulePredicate, RulesEdition, RulesetCapabilities, RulesetCatalog, SpellEffect,
+    SpellReactionTrigger, SpellTargets,
 };
 
 use crate::{ContentError, Diagnostic, Severity, loader::fingerprint_sources};
@@ -415,6 +415,7 @@ impl LoadedRuleset {
 /// Returns a contextual content error when a required file cannot be read or
 /// parsed.
 pub fn load_ruleset(root: &Path) -> Result<LoadedRuleset, ContentError> {
+    crate::pack_path::check_pack(root)?;
     let manifest_path = root.join("ruleset.ron");
     let manifest_text =
         fs::read_to_string(&manifest_path).map_err(|source| ContentError::Read {
@@ -427,9 +428,9 @@ pub fn load_ruleset(root: &Path) -> Result<LoadedRuleset, ContentError> {
             source: Box::new(source),
         })?;
 
-    let catalog_path = root.join(&manifest.files.catalog);
+    let catalog_path = crate::pack_path::relative_path(root, &manifest.files.catalog)?;
     let catalog = load_ruleset_data(&catalog_path)?;
-    let sheet_path = root.join(&manifest.files.sheet);
+    let sheet_path = crate::pack_path::relative_path(root, &manifest.files.sheet)?;
     let sheet = load_ruleset_data(&sheet_path)?;
     let fingerprint = fingerprint_sources(root, &[manifest_path, catalog_path, sheet_path])?;
 
@@ -476,6 +477,19 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             code: "ruleset.invalid-attunement-limit",
             message: "attunement capacity must be greater than zero when configured".to_owned(),
             path,
+        });
+    }
+    if ruleset
+        .catalog
+        .cover
+        .as_ref()
+        .is_some_and(|profile| !profile.is_valid())
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-cover-profile",
+            message: "partial cover bonus must be between 1 and 10".to_owned(),
+            path: Some(ruleset.root.join("catalog.ron")),
         });
     }
     if ruleset
@@ -527,6 +541,32 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "ability",
         &mut diagnostics,
     );
+    if let Some(carrying) = &ruleset.catalog.carrying {
+        if !ability_ids.contains(carrying.strength_ability.as_str())
+            || carrying.pounds_per_strength == 0
+            || carrying.push_drag_lift_multiplier == 0
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-carrying-rules",
+                message: "carrying rules require a known ability and positive multipliers"
+                    .to_owned(),
+                path: Some(ruleset.root.join("catalog.ron")),
+            });
+        }
+    } else if ruleset.catalog.features.iter().any(|feature| {
+        feature
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, AtomicEffect::IncreaseCarryingSize(_)))
+    }) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.missing-carrying-rules",
+            message: "carrying size features require carrying rules".to_owned(),
+            path: Some(ruleset.root.join("catalog.ron")),
+        });
+    }
     for ability in &ruleset.catalog.abilities {
         if ability.minimum > ability.maximum || ability.abbreviation.trim().is_empty() {
             diagnostics.push(Diagnostic {
@@ -789,6 +829,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "spell",
         &mut diagnostics,
     );
+    validate_magic_item_identifications(&ruleset.catalog, &mut diagnostics);
     let condition_tags = ruleset
         .catalog
         .conditions
@@ -902,6 +943,21 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             || saving_throw_penalty_dice
                 .iter()
                 .any(|sides| !(2..=100).contains(sides));
+        let light_profiles = condition
+            .tags
+            .iter()
+            .filter_map(|tag| match tag {
+                storyforge_core::ConditionTag::EmitsLight {
+                    bright_cone_feet,
+                    dim_extension_feet,
+                } => Some((*bright_cone_feet, *dim_extension_feet)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let invalid_light_profile = light_profiles.len() > 1
+            || light_profiles
+                .iter()
+                .any(|(bright, dim)| *bright == 0 || *dim == 0);
         let invalid_grapple_contest = condition
             .tags
             .contains(&storyforge_core::ConditionTag::GrappleContest)
@@ -973,11 +1029,14 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         if condition.title.trim().is_empty()
             || condition.description.trim().is_empty()
+            || condition.movement_restriction
+                == Some(storyforge_core::MovementRestriction::ReducedBy(0))
             || condition.attack_rolls_against == Some(RollMode::Normal)
             || invalid_save_ability
             || invalid_save_damage_adjustment
             || duplicate_tag
             || invalid_saving_throw_penalty
+            || invalid_light_profile
             || invalid_grapple_contest
             || invalid_saving_throw_advantage_tag
             || invalid_sustained_action
@@ -1368,6 +1427,62 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 path: None,
             });
         }
+        validate_short_rest_slot_recovery(
+            profile,
+            &ruleset.catalog,
+            ruleset.manifest.capabilities.maximum_level,
+            &mut diagnostics,
+        );
+        if let Some(capacity) = &profile.preparation_capacity {
+            let valid = matches!(
+                profile.preparation,
+                storyforge_core::SpellPreparation::Prepared { .. }
+            );
+            if !valid {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-preparation-capacity",
+                    message: format!(
+                        "magic profile for `{}` configures capacity without preparing spells",
+                        profile.class_id
+                    ),
+                    path: None,
+                });
+            }
+            match capacity {
+                PreparedSpellCapacity::Formula(formula) => {
+                    validate_formula(
+                        formula,
+                        &ability_ids,
+                        &class_ids,
+                        &magic_profile_class_ids,
+                        &derived_ids,
+                        &mut diagnostics,
+                    );
+                    if matches!(formula, RuleFormula::Constant(value) if !(1..=255).contains(value))
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.invalid-preparation-capacity",
+                            message: format!("magic profile for `{}` has a nonpositive or excessive preparation capacity", profile.class_id),
+                            path: None,
+                        });
+                    }
+                }
+                PreparedSpellCapacity::ClassLevelTable(table) => {
+                    if table.len() != usize::from(ruleset.manifest.capabilities.maximum_level)
+                        || table.contains(&0)
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.invalid-preparation-capacity",
+                            message: format!("magic profile for `{}` must define a positive preparation capacity for every class level", profile.class_id),
+                            path: None,
+                        });
+                    }
+                }
+            }
+        }
         if let Some(flexible) = &profile.flexible_casting {
             if flexible.minimum_class_level == 0
                 || !profile.class_progression.iter().any(|row| {
@@ -1749,6 +1864,38 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
     }
 
     for category in &ruleset.catalog.creation_categories {
+        validate_predicates(
+            &category.prerequisites,
+            &ability_ids,
+            &option_ids,
+            &feature_ids,
+            &skill_ids,
+            &mut diagnostics,
+        );
+        if category.deferred_recipe_choice
+            && (category.kind != storyforge_core::CharacterChoiceKind::Custom
+                || category.minimum == 0
+                || category.minimum != category.maximum
+                || category.options.iter().any(|id| {
+                    !ruleset.catalog.options.iter().any(|option| {
+                        &option.id == id
+                            && option.category == category.id
+                            && option.features.is_empty()
+                            && option.values.is_empty()
+                            && matches!(
+                                option.effects.as_slice(),
+                                [storyforge_core::AtomicEffect::LearnRecipe(_)]
+                            )
+                    })
+                }))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-deferred-recipe-choice",
+                message: format!("category `{}` must contain only recipe grants with a fixed positive choice count", category.id),
+                path: None,
+            });
+        }
         if category.minimum > category.maximum {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -1975,6 +2122,63 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
     diagnostics
 }
 
+fn validate_magic_item_identifications(
+    catalog: &RulesetCatalog,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut seen = BTreeSet::new();
+    for profile in &catalog.magic_item_identifications {
+        let item_valid = catalog.items.iter().any(|item| {
+            item.id == profile.item
+                && item.kind == storyforge_core::ItemKind::Consumable
+                && item.weapon_profile.is_none()
+                && item
+                    .inventory
+                    .as_ref()
+                    .is_some_and(|inventory| inventory.stack_limit.is_none())
+        });
+        let spell_valid = catalog.spells.iter().any(|spell| {
+            spell.id == profile.spell
+                && spell.level > 0
+                && spell.effects.is_empty()
+                && spell.upcast.is_empty()
+                && spell.cantrip_scaling.is_empty()
+        });
+        let provenance_valid = profile
+            .created_by
+            .iter()
+            .chain(&profile.affecting_spells)
+            .all(|id| catalog.spells.iter().any(|spell| &spell.id == id));
+        let mut affecting = BTreeSet::new();
+        let unique_spells = profile
+            .affecting_spells
+            .iter()
+            .all(|id| affecting.insert(id));
+        if !seen.insert(&profile.item)
+            || !item_valid
+            || !spell_valid
+            || !provenance_valid
+            || !unique_spells
+            || profile.properties.is_empty()
+            || profile
+                .properties
+                .iter()
+                .any(|property| property.trim().is_empty())
+            || profile.usage.trim().is_empty()
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-magic-item-identification",
+                message: format!(
+                    "identification for `{}` requires a unique consumable, a leveled spell without other effects, and valid property and spell details",
+                    profile.item
+                ),
+                path: None,
+            });
+        }
+    }
+}
+
 fn valid_exhaustion_profile(profile: &ExhaustionRules) -> bool {
     if profile.maximum_level == 0
         || profile.death_level == 0
@@ -2168,6 +2372,43 @@ fn validate_metamagic_option_metadata(catalog: &RulesetCatalog, diagnostics: &mu
             }
             (None, false) => {}
         }
+    }
+}
+
+fn validate_short_rest_slot_recovery(
+    profile: &ClassMagicProfile,
+    catalog: &RulesetCatalog,
+    maximum_class_level: u8,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(recovery) = &profile.short_rest_slot_recovery else {
+        return;
+    };
+    let resource_valid = catalog.resources.iter().any(|resource| {
+        resource.id == recovery.resource
+            && resource.maximum == RuleFormula::Constant(1)
+            && matches!(resource.recovery.as_deref(), Some("long-rest" | "daily"))
+    });
+    let budget_valid = !matches!(
+        recovery.budget,
+        storyforge_core::SlotRecoveryBudget::Fixed(0)
+    );
+    if !resource_valid
+        || !budget_valid
+        || recovery.minimum_class_level == 0
+        || recovery.minimum_class_level > maximum_class_level
+        || recovery.maximum_slot_level == 0
+        || recovery.maximum_slot_level > profile.maximum_spell_level
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-short-rest-slot-recovery",
+            message: format!(
+                "magic profile for `{}` has an invalid short-rest slot recovery",
+                profile.class_id
+            ),
+            path: None,
+        });
     }
 }
 
@@ -2508,6 +2749,25 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::SetCreatureSize(_) | AtomicEffect::IncreaseCarryingSize(_) => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "size effects must be declared on a feature".to_owned(),
+                        path: None,
+                    });
+                }
+                if matches!(effect, AtomicEffect::IncreaseCarryingSize(0 | 5..)) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-carrying-size-increase",
+                        message: "carrying size increases must be between one and four categories"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::AdjustAbility { ability, .. }
             | AtomicEffect::SetCastingAbility(ability)
                 if !abilities.contains(ability.as_str()) =>
@@ -3162,7 +3422,8 @@ fn validate_effects(
                 message: "hit die must have at least two sides".to_owned(),
                 path: None,
             }),
-            AtomicEffect::AdjustAbility { .. }
+            AtomicEffect::GrantMetamorphMagic
+            | AtomicEffect::AdjustAbility { .. }
             | AtomicEffect::GrantProficiency { .. }
             | AtomicEffect::GrantFeature(_)
             | AtomicEffect::GrantMetamagicOption(_)
@@ -3490,12 +3751,13 @@ mod tests {
     fn is_conditional_wands_wizards_category(
         category: &storyforge_core::CreationCategoryDefinition,
     ) -> bool {
-        matches!(
-            category.id.as_str(),
-            "ww.category.school_feature"
-                | "ww.category.auror-training-skills"
-                | "ww.category.natural-remedies-skill"
-        )
+        !category.prerequisites.is_empty()
+            || matches!(
+                category.id.as_str(),
+                "ww.category.school_feature"
+                    | "ww.category.auror-training-skills"
+                    | "ww.category.natural-remedies-skill"
+            )
     }
 
     fn add_first_school_feature(
@@ -3519,6 +3781,33 @@ mod tests {
             let ruleset = load_ruleset(&ruleset_path(name)).expect("bundled ruleset should load");
             assert_eq!(validate_ruleset(&ruleset), Vec::new(), "ruleset {name}");
         }
+    }
+
+    #[test]
+    fn magic_item_identifications_validate_item_and_spell_references() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).unwrap();
+        ruleset.catalog.magic_item_identifications = ron::from_str(include_str!(
+            "../tests/fixtures/academy-magic-item-identifications.ron"
+        ))
+        .unwrap();
+        assert!(validate_ruleset(&ruleset).is_empty());
+        let mut invalid = ruleset.catalog.magic_item_identifications[0].clone();
+        invalid.spell = ContentId::new("test.spell.missing").unwrap();
+        invalid.created_by = Some(ContentId::new("test.spell.missing").unwrap());
+        ruleset.catalog.magic_item_identifications.push(invalid);
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-magic-item-identification"
+            })
+        );
+        ruleset.catalog.magic_item_identifications.remove(0);
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-magic-item-identification"
+            })
+        );
     }
 
     #[test]
@@ -3618,6 +3907,72 @@ mod tests {
     }
 
     #[test]
+    fn carrying_rules_reject_invalid_references_and_size_increases() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let carrying = ruleset.catalog.carrying.as_mut().unwrap();
+        carrying.strength_ability = ContentId::new("test.ability.missing").unwrap();
+        carrying.pounds_per_strength = 0;
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.feat.giants-blood")
+            .unwrap();
+        feature.effects.push(AtomicEffect::IncreaseCarryingSize(0));
+        let diagnostics = super::validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-carrying-rules")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-carrying-size-increase")
+        );
+        ruleset.catalog.carrying = None;
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.missing-carrying-rules")
+        );
+    }
+
+    #[test]
+    fn metamorph_magic_is_selectable_in_both_wands_packs() {
+        for root in [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&root).unwrap();
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.metamorph-magic")
+                .unwrap();
+            let category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "ww.category.feat")
+                .unwrap();
+            assert!(category.options.contains(&option.id));
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            apply_option(&mut character, option, &ruleset.catalog).unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.metamorph-magic")
+                .unwrap();
+            assert!(character.features.contains(&feature.id));
+            assert_eq!(feature.effects, [AtomicEffect::GrantMetamorphMagic]);
+        }
+    }
+
+    #[test]
     fn goblin_cunning_grants_magic_save_advantage_and_gobbledegook_in_both_packs() {
         let roots = [
             ruleset_path("wands-wizards"),
@@ -3654,6 +4009,7 @@ mod tests {
             assert_eq!(
                 feature.effects,
                 [
+                    AtomicEffect::SetCreatureSize(storyforge_core::CreatureSize::Small),
                     AtomicEffect::GrantProficiency {
                         domain: ProficiencyDomain::Language,
                         id: ContentId::new("ww.language.gobbledegook").unwrap(),
@@ -3669,9 +4025,15 @@ mod tests {
 
             let mut character =
                 CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            character
+                .abilities
+                .insert(ContentId::new("core.ability.strength").unwrap(), 10);
             apply_option(&mut character, option, &ruleset.catalog)
                 .expect("the feat should apply through the standard effect path");
             assert!(character.features.contains(&feature_id));
+            let derived = storyforge_core::derive_character(&character, &ruleset.catalog).unwrap();
+            assert_eq!(derived.size, storyforge_core::CreatureSize::Small);
+            assert_eq!(derived.carrying.unwrap().carry_half_pounds, 300);
             assert!(
                 character
                     .proficiencies
@@ -3726,6 +4088,8 @@ mod tests {
             assert_eq!(
                 feature.effects,
                 [
+                    AtomicEffect::SetCreatureSize(storyforge_core::CreatureSize::Medium),
+                    AtomicEffect::IncreaseCarryingSize(1),
                     AtomicEffect::AdjustAbility {
                         ability: strength.clone(),
                         amount: 1,
@@ -3759,6 +4123,10 @@ mod tests {
                     .expect("the feat should apply through the standard effect path");
                 assert_eq!(character.abilities.get(&strength), Some(&expected));
                 assert!(character.features.contains(&feature_id));
+                let derived =
+                    storyforge_core::derive_character(&character, &ruleset.catalog).unwrap();
+                assert_eq!(derived.size, storyforge_core::CreatureSize::Medium);
+                assert_eq!(derived.carrying.unwrap().carry_half_pounds, 1200);
             }
         }
     }
@@ -4170,6 +4538,27 @@ mod tests {
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-condition"
                 && diagnostic.message.contains("ww.condition.locomotor-mortis")
+        }));
+    }
+
+    #[test]
+    fn ruleset_validation_rejects_invalid_light_profiles() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let light = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.lumos")
+            .expect("Lumos should configure a light condition");
+        light.tags.push(storyforge_core::ConditionTag::EmitsLight {
+            bright_cone_feet: 0,
+            dim_extension_feet: 10,
+        });
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.lumos")
         }));
     }
 
@@ -5569,6 +5958,43 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_ray_of_frost_and_long_rest_exchange_are_configured() {
+        let ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let profile = ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .unwrap();
+        assert!(profile.allow_cantrip_exchange_on_long_rest);
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.ray-of-frost")
+            .unwrap();
+        assert_eq!(spell.level, 0);
+        assert!(
+            profile.spell_grants.iter().any(|grant| {
+                grant.source == profile.class_id && grant.spells.contains(&spell.id)
+            })
+        );
+        assert!(matches!(
+            spell.effects.as_slice(),
+            [storyforge_core::SpellEffect::RangedSpellAttack { on_hit, on_hit_cantrip_scaling, .. }]
+                if matches!(on_hit.as_slice(), [
+                    storyforge_core::SpellEffect::Damage { .. },
+                    storyforge_core::SpellEffect::ApplyCondition { rounds: 1, .. }
+                ]) && on_hit_cantrip_scaling.len() == 3
+        ));
+        assert!(ruleset.catalog.conditions.iter().any(|condition| {
+            condition.id.as_str() == "srd2024.condition.ray-of-frost"
+                && condition.movement_restriction
+                    == Some(storyforge_core::MovementRestriction::ReducedBy(10))
+        }));
+    }
+
+    #[test]
     #[expect(
         clippy::too_many_lines,
         reason = "checks both casting-style spell grants and the complete signature pool"
@@ -6696,6 +7122,35 @@ mod tests {
     }
 
     #[test]
+    fn preparation_capacity_validates_policy_formulas_and_full_tables() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        ruleset.catalog.magic_profiles[0].preparation_capacity = Some(
+            storyforge_core::PreparedSpellCapacity::ClassLevelTable(vec![4, 0]),
+        );
+        let has_invalid = |ruleset: &_| {
+            validate_ruleset(ruleset)
+                .iter()
+                .any(|d| d.code == "ruleset.invalid-preparation-capacity")
+        };
+        assert!(has_invalid(&ruleset));
+        ruleset.catalog.magic_profiles[0].preparation = SpellPreparation::Prepared { capacity: 1 };
+        assert!(has_invalid(&ruleset));
+        ruleset.catalog.magic_profiles[0].preparation_capacity =
+            Some(storyforge_core::PreparedSpellCapacity::Formula(
+                RuleFormula::AbilityModifier(ContentId::new("missing.ability").unwrap()),
+            ));
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|d| d.code == "ruleset.missing-reference")
+        );
+        ruleset.catalog.magic_profiles[0].preparation_capacity = Some(
+            storyforge_core::PreparedSpellCapacity::ClassLevelTable(vec![4; 20]),
+        );
+        assert!(validate_ruleset(&ruleset).is_empty());
+    }
+
+    #[test]
     fn level_up_exchange_limit_counts_cantrips_only_when_the_profile_allows_them() {
         let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
         let profile = &mut ruleset.catalog.magic_profiles[0];
@@ -7275,6 +7730,165 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn deferred_recipe_categories_reject_non_recipe_effects() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&root).expect("Academy ruleset should load");
+        let option = ruleset
+            .catalog
+            .options
+            .iter_mut()
+            .find(|option| {
+                option.id.as_str() == "ww.recipe-choice.common.antidote-of-common-poisons"
+            })
+            .unwrap();
+        option.effects.clear();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-deferred-recipe-choice")
+        );
+    }
+
+    #[test]
+    fn potioneer_recipe_choices_follow_the_background_and_record_recipe_ids() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let mut draft = CharacterCreationState::new(42);
+            for (category_id, sample_recipe) in [
+                (
+                    "ww.category.common-potion-recipe",
+                    "ww.recipe.star-grass-salve",
+                ),
+                (
+                    "ww.category.uncommon-potion-recipe",
+                    "ww.recipe.wiggenweld-potion",
+                ),
+            ] {
+                let category = ruleset
+                    .catalog
+                    .creation_categories
+                    .iter()
+                    .find(|category| category.id.as_str() == category_id)
+                    .expect("recipe category should exist");
+                assert_eq!((category.minimum, category.maximum), (1, 1));
+                let mut found_sample = false;
+                for id in &category.options {
+                    let option = ruleset
+                        .catalog
+                        .options
+                        .iter()
+                        .find(|option| &option.id == id)
+                        .expect("recipe choice should exist");
+                    assert_eq!(option.category, category.id);
+                    assert!(!creation_predicate_matches(
+                        &draft,
+                        &option.prerequisites[0],
+                        &ruleset.catalog.options
+                    ));
+                    let [AtomicEffect::LearnRecipe(recipe)] = option.effects.as_slice() else {
+                        panic!("recipe choice must grant exactly one recipe");
+                    };
+                    found_sample |= recipe.as_str() == sample_recipe;
+                }
+                assert!(found_sample, "missing {sample_recipe}");
+            }
+            draft.draft.selections.insert(
+                ContentId::new("ww.category.background").unwrap(),
+                vec![ContentId::new("ww.background.potioneer").unwrap()],
+            );
+            assert!(creation_predicate_matches(
+                &draft,
+                &RulePredicate::HasOption(ContentId::new("ww.background.potioneer").unwrap()),
+                &ruleset.catalog.options
+            ));
+            for step in ruleset.catalog.creation_steps.iter().filter(|step| {
+                matches!(&step.kind, CreationStepKind::Category(id) if id.as_str().ends_with("-potion-recipe"))
+            }) {
+                assert!(creation_step_is_available(&draft, step, &ruleset.catalog.options));
+            }
+        }
+    }
+
+    #[test]
+    fn changing_background_removes_potioneer_recipe_choices() {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let ruleset = load_ruleset(&path).expect("Academy ruleset should load");
+        let catalog = CreationCatalog {
+            steps: &ruleset.catalog.creation_steps,
+            categories: &ruleset.catalog.creation_categories,
+            options: &ruleset.catalog.options,
+            abilities: &ruleset.catalog.abilities,
+            features: &ruleset.catalog.features,
+            ..CreationCatalog::default()
+        };
+        let mut draft = CharacterCreationState::new(42);
+        draft.stage = CreationStage::Configured;
+        draft.draft.selections.insert(
+            ContentId::new("ww.category.background").unwrap(),
+            vec![ContentId::new("ww.background.potioneer").unwrap()],
+        );
+        for (step_id, category_id, option_id) in [
+            (
+                "ww.step.common-potion-recipe",
+                "ww.category.common-potion-recipe",
+                "ww.recipe-choice.common.star-grass-salve",
+            ),
+            (
+                "ww.step.uncommon-potion-recipe",
+                "ww.category.uncommon-potion-recipe",
+                "ww.recipe-choice.uncommon.wiggenweld-potion",
+            ),
+        ] {
+            draft.configured_step = catalog
+                .steps
+                .iter()
+                .position(|step| step.id.as_str() == step_id)
+                .unwrap();
+            let command = CreationCommand::ChooseConfiguredOption {
+                category: ContentId::new(category_id).unwrap(),
+                option: ContentId::new(option_id).unwrap(),
+            };
+            let events = handle_creation_command_with_catalog(&draft, &command, catalog);
+            assert!(matches!(
+                events.as_slice(),
+                [CreationEvent::ConfiguredOptionSelected { .. }]
+            ));
+            apply_creation_events(&mut draft, &events);
+        }
+        draft.configured_step = catalog
+            .steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.background")
+            .unwrap();
+        let events = handle_creation_command_with_catalog(
+            &draft,
+            &CreationCommand::ChooseConfiguredOption {
+                category: ContentId::new("ww.category.background").unwrap(),
+                option: ContentId::new("ww.background.artist").unwrap(),
+            },
+            catalog,
+        );
+        apply_creation_events(&mut draft, &events);
+        assert!(
+            draft
+                .draft
+                .selections
+                .get(&ContentId::new("ww.category.common-potion-recipe").unwrap())
+                .is_none_or(Vec::is_empty)
+        );
+        assert!(
+            draft.draft.selections[&ContentId::new("ww.category.uncommon-potion-recipe").unwrap()]
+                .is_empty()
+        );
     }
 
     #[test]
@@ -9172,6 +9786,244 @@ mod tests {
                 })
             }));
         }
+    }
+
+    #[test]
+    fn srd_wizard_creation_uses_edition_rules_and_round_trips() {
+        let ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let embedded_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset");
+        let embedded = load_ruleset(&embedded_path).unwrap();
+        assert_eq!(ruleset.fingerprint, embedded.fingerprint);
+        assert!(validate_ruleset(&ruleset).is_empty());
+
+        let catalog = CreationCatalog {
+            steps: &ruleset.catalog.creation_steps,
+            categories: &ruleset.catalog.creation_categories,
+            options: &ruleset.catalog.options,
+            abilities: &ruleset.catalog.abilities,
+            features: &ruleset.catalog.features,
+            ..CreationCatalog::default()
+        };
+        let mut state = CharacterCreationState::new(42);
+        state.stage = CreationStage::Configured;
+        state.draft.name = "Mira".to_owned();
+        state.draft.pronouns = "she/her".to_owned();
+        state.draft.ability_scores = Some(storyforge_core::AbilityScores {
+            strength: 12,
+            dexterity: 15,
+            constitution: 13,
+            intelligence: 14,
+            wisdom: 10,
+            charisma: 8,
+        });
+        for category in &ruleset.catalog.creation_categories {
+            state.draft.selections.insert(
+                category.id.clone(),
+                category
+                    .options
+                    .iter()
+                    .take(usize::from(category.minimum))
+                    .cloned()
+                    .collect(),
+            );
+        }
+        assert!(configured_creation_problems(&state, catalog).is_empty());
+        state.stage = CreationStage::Complete;
+        let outcome = complete_configured_character(
+            &state,
+            ruleset.manifest.id.clone(),
+            ruleset.fingerprint.clone(),
+            &ruleset.catalog,
+            &ruleset.manifest.capabilities,
+            ContentId::new("observatory.scene.arrival").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcome.character.casting_style,
+            storyforge_core::CastingStyle::Configured(Some(Ability::Intelligence))
+        );
+        assert_eq!(outcome.character.spellcasting.known_cantrips.len(), 3);
+        assert_eq!(outcome.character.spellcasting.known_spells.len(), 6);
+        assert!(outcome.character.spellcasting.prepared_spells.is_empty());
+        assert_eq!(outcome.character.spellcasting.slots[0].maximum, 2);
+        let rules = ruleset
+            .catalog
+            .magic_rules_for_character(&outcome.aggregate)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            rules.preparation_policy(),
+            SpellPreparation::Prepared { capacity: 3 }
+        );
+        let saved = ron::to_string(&(outcome.character, outcome.aggregate.clone())).unwrap();
+        let (_, restored): (storyforge_core::PlayerCharacter, CharacterAggregate) =
+            ron::from_str(&saved).unwrap();
+        assert_eq!(restored, outcome.aggregate);
+
+        let next = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let mut next_character = restored;
+        next_character.classes[0].class_id = ContentId::new("srd2024.class.wizard").unwrap();
+        for (level, capacity, first_level_slots) in [(1, 4, 2), (5, 9, 4), (20, 25, 4)] {
+            next_character.classes[0].level = level;
+            let rules = next
+                .catalog
+                .magic_rules_for_character(&next_character)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                rules.preparation_policy(),
+                SpellPreparation::Prepared { capacity }
+            );
+            let row = next
+                .catalog
+                .magic_profiles
+                .iter()
+                .find(|profile| profile.class_id == next_character.classes[0].class_id)
+                .unwrap()
+                .class_progression
+                .iter()
+                .find(|row| row.class_level == level)
+                .unwrap();
+            assert_eq!(row.slot_maxima[0], first_level_slots);
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture verifies the configured creation choices and their derived values together"
+    )]
+    fn srd_2024_human_wizard_creation_preserves_background_and_feat_choices() {
+        let ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let embedded_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset");
+        assert_eq!(
+            ruleset.fingerprint,
+            load_ruleset(&embedded_path).unwrap().fingerprint
+        );
+        assert!(validate_ruleset(&ruleset).is_empty());
+        let catalog = CreationCatalog {
+            steps: &ruleset.catalog.creation_steps,
+            categories: &ruleset.catalog.creation_categories,
+            options: &ruleset.catalog.options,
+            abilities: &ruleset.catalog.abilities,
+            features: &ruleset.catalog.features,
+            ..CreationCatalog::default()
+        };
+        let mut state = CharacterCreationState::new(42);
+        state.stage = CreationStage::Configured;
+        state.draft.name = "Ada".to_owned();
+        state.draft.pronouns = "she/her".to_owned();
+        state.draft.ability_scores = Some(storyforge_core::AbilityScores {
+            strength: 8,
+            dexterity: 14,
+            constitution: 13,
+            intelligence: 15,
+            wisdom: 12,
+            charisma: 10,
+        });
+        for (category, options) in [
+            ("species", vec!["srd2024.option.human-small"]),
+            ("background", vec!["srd2024.option.criminal"]),
+            ("class", vec!["srd2024.class.wizard"]),
+            (
+                "boosts",
+                vec!["srd2024.option.boost-intelligence-constitution"],
+            ),
+            (
+                "wizard-skills",
+                vec![
+                    "srd2024.option.wizard-skill-arcana",
+                    "srd2024.option.wizard-skill-history",
+                ],
+            ),
+            ("human-skill", vec!["srd2024.option.human-skill-insight"]),
+            (
+                "skilled",
+                vec![
+                    "srd2024.option.skilled-athletics",
+                    "srd2024.option.skilled-perception",
+                    "srd2024.option.skilled-religion",
+                ],
+            ),
+            (
+                "languages",
+                vec![
+                    "srd2024.option.language-dwarvish",
+                    "srd2024.option.language-elvish",
+                ],
+            ),
+            (
+                "cantrips",
+                vec![
+                    "srd2024.option.spell-fire-bolt",
+                    "srd2024.option.spell-acid-splash",
+                    "srd2024.option.spell-poison-spray",
+                ],
+            ),
+            (
+                "spellbook",
+                vec![
+                    "srd2024.option.spell-magic-missile",
+                    "srd2024.option.spell-mage-armor",
+                    "srd2024.option.spell-shield",
+                    "srd2024.option.spell-burning-hands",
+                    "srd2024.option.spell-thunderwave",
+                    "srd2024.option.spell-ray-of-sickness",
+                ],
+            ),
+        ] {
+            state.draft.selections.insert(
+                ContentId::new(format!("srd2024.category.{category}")).unwrap(),
+                options
+                    .into_iter()
+                    .map(|option| ContentId::new(option).unwrap())
+                    .collect(),
+            );
+        }
+        assert!(configured_creation_problems(&state, catalog).is_empty());
+        state.stage = CreationStage::Complete;
+        let outcome = complete_configured_character(
+            &state,
+            ruleset.manifest.id.clone(),
+            ruleset.fingerprint.clone(),
+            &ruleset.catalog,
+            &ruleset.manifest.capabilities,
+            ContentId::new("glass.scene.arrival").unwrap(),
+        )
+        .unwrap();
+        let character = &outcome.aggregate;
+        assert!(super::super::character::validate_character(character, &ruleset).is_empty());
+        assert_eq!(
+            character.abilities[&ContentId::new("core.ability.intelligence").unwrap()],
+            17
+        );
+        assert_eq!(character.proficiencies[&ProficiencyDomain::Skill].len(), 8);
+        assert_eq!(
+            character.classes[0].class_id.as_str(),
+            "srd2024.class.wizard"
+        );
+        assert_eq!(outcome.character.spellcasting.known_cantrips.len(), 3);
+        assert_eq!(outcome.character.spellcasting.known_spells.len(), 6);
+        let rules = ruleset
+            .catalog
+            .magic_rules_for_character(character)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            rules.preparation_policy(),
+            SpellPreparation::Prepared { capacity: 4 }
+        );
+        let derived = derive_character(character, &ruleset.catalog).unwrap();
+        assert_eq!(derived.size, storyforge_core::CreatureSize::Small);
+        assert_eq!(
+            derived.values[&ContentId::new("core.derived.initiative").unwrap()],
+            4
+        );
+        let saved = ron::to_string(character).unwrap();
+        let restored: CharacterAggregate = ron::from_str(&saved).unwrap();
+        assert_eq!(&restored, character);
     }
 
     #[test]
@@ -11763,6 +12615,75 @@ mod metamagic_metadata_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn short_rest_slot_recovery_requires_a_valid_single_use_resource() {
+        let root_2014 =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2014-srd");
+        let ruleset_2014 = load_ruleset(&root_2014).expect("2014 ruleset should load");
+        let profile_2014 = ruleset_2014
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2014.class.wizard")
+            .unwrap();
+        let recovery_2014 = profile_2014.short_rest_slot_recovery.as_ref().unwrap();
+        assert!(ruleset_2014.catalog.resources.iter().any(|resource| {
+            resource.id == recovery_2014.resource && resource.recovery.as_deref() == Some("daily")
+        }));
+        let mut diagnostics_2014 = Vec::new();
+        super::validate_short_rest_slot_recovery(
+            profile_2014,
+            &ruleset_2014.catalog,
+            20,
+            &mut diagnostics_2014,
+        );
+        assert!(diagnostics_2014.is_empty());
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
+        let ruleset = load_ruleset(&root).expect("2024 ruleset should load");
+        let profile = ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .unwrap();
+        let mut diagnostics = Vec::new();
+        super::validate_short_rest_slot_recovery(profile, &ruleset.catalog, 20, &mut diagnostics);
+        assert!(diagnostics.is_empty());
+        let recovery = profile.short_rest_slot_recovery.as_ref().unwrap();
+        assert!(ruleset.catalog.features.iter().any(|feature| {
+            feature.effects.iter().any(|effect| {
+                matches!(effect,
+                AtomicEffect::GrantResource { resource, .. } if resource == &recovery.resource)
+            })
+        }));
+
+        let mut invalid = profile.clone();
+        for case in 0..5 {
+            let recovery = invalid.short_rest_slot_recovery.as_mut().unwrap();
+            match case {
+                0 => recovery.resource = ContentId::new("test.resource.missing").unwrap(),
+                1 => recovery.minimum_class_level = 0,
+                2 => recovery.maximum_slot_level = 10,
+                3 => recovery.budget = storyforge_core::SlotRecoveryBudget::Fixed(0),
+                _ => recovery.minimum_class_level = 21,
+            }
+            let mut errors = Vec::new();
+            super::validate_short_rest_slot_recovery(&invalid, &ruleset.catalog, 20, &mut errors);
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].code, "ruleset.invalid-short-rest-slot-recovery");
+            invalid = profile.clone();
+        }
+        let mut catalog = ruleset.catalog.clone();
+        catalog
+            .resources
+            .iter_mut()
+            .find(|resource| resource.id == recovery.resource)
+            .unwrap()
+            .recovery = Some("short-rest".to_owned());
+        super::validate_short_rest_slot_recovery(profile, &catalog, 20, &mut diagnostics);
+        assert_eq!(diagnostics.len(), 1);
     }
 
     #[test]

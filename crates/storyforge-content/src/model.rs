@@ -44,6 +44,9 @@ pub struct ShopProductDefinition {
     /// Optional price this shop pays to buy the product back.
     #[serde(default)]
     pub buyback: Option<BuybackDefinition>,
+    /// Source choice a character must have to purchase this product.
+    #[serde(default)]
+    pub required_option: Option<ContentId>,
 }
 
 /// Optional buyback price data for a shop product.
@@ -87,6 +90,98 @@ pub struct QuestCatalog {
     pub quests: Vec<QuestDefinition>,
 }
 
+/// Optional campaign NPCs and relationship interactions stored in `relationships.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelationshipCatalog {
+    /// NPC definitions.
+    #[serde(default)]
+    pub actors: Vec<storyforge_core::ActorDefinition>,
+    /// Reusable memory definitions.
+    #[serde(default)]
+    pub memories: Vec<storyforge_core::MemoryDefinition>,
+    /// Scene-bound interactions.
+    #[serde(default)]
+    pub actions: Vec<storyforge_core::RelationshipAction>,
+    /// Optional item-gifting preferences for actors.
+    #[serde(default)]
+    pub gifts: Vec<storyforge_core::GiftProfile>,
+    /// Once-only relationship scenes.
+    #[serde(default)]
+    pub milestones: Vec<storyforge_core::RelationshipMilestone>,
+}
+
+/// Optional faction definitions and authored actions stored in `factions.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactionCatalog {
+    /// Optional regional influence and travel rules.
+    #[serde(default)]
+    pub regional: storyforge_core::RegionalCatalog,
+    /// Public factions, their ranks, and internal groups.
+    #[serde(default)]
+    pub factions: Vec<storyforge_core::FactionDefinition>,
+    /// One-time reputation or leadership changes.
+    #[serde(default)]
+    pub actions: Vec<storyforge_core::FactionAction>,
+}
+
+/// Optional companion definitions and approval actions stored in `companions.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompanionCatalog {
+    /// Optional goals, activities, and travel links.
+    #[serde(default)]
+    pub world: storyforge_core::CompanionWorldCatalog,
+    /// Recruitable actors and their capabilities.
+    #[serde(default)]
+    pub definitions: Vec<storyforge_core::CompanionDefinition>,
+    /// Relationship actions that change companion approval.
+    #[serde(default)]
+    pub approvals: Vec<storyforge_core::CompanionApproval>,
+    /// Conversations offered at authored story moments.
+    #[serde(default)]
+    pub conversations: Vec<storyforge_core::CompanionConversation>,
+}
+
+/// Optional authored secrets and investigation sources stored in `secrets.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretCatalog {
+    /// Secret identifiers and journal titles.
+    #[serde(default)]
+    pub definitions: Vec<storyforge_core::SecretDefinition>,
+    /// Scene-bound sources of testimony.
+    #[serde(default)]
+    pub sources: Vec<storyforge_core::SecretSource>,
+}
+
+/// Optional campaign class sessions stored in `school.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SchoolCatalog {
+    /// Scheduled class meetings.
+    #[serde(default)]
+    pub classes: Vec<storyforge_core::ClassSessionDefinition>,
+    /// Cohorts participating in the school competition.
+    #[serde(default)]
+    pub cohorts: Vec<storyforge_core::CohortDefinition>,
+    /// Subjects learned through scheduled classes.
+    #[serde(default)]
+    pub training: Vec<storyforge_core::TrainingDefinition>,
+}
+
+/// Optional campaign sequence puzzles stored in `puzzles.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PuzzleCatalog {
+    /// Location-bound sequence puzzles.
+    #[serde(default)]
+    pub puzzles: Vec<storyforge_core::PuzzleDefinition>,
+}
+
+/// Optional campaign exams stored in `exams.ron`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExamCatalog {
+    /// Authored exams.
+    #[serde(default)]
+    pub exams: Vec<storyforge_core::ExamDefinition>,
+}
+
 /// Builds the validated core recipe table from loaded campaign records.
 ///
 /// # Errors
@@ -121,6 +216,9 @@ pub fn build_shop_states(catalog: &ShopCatalog) -> Result<Vec<Shop>, RuntimeShop
                 product.base_unit_price,
                 product.modifiers,
             )?;
+            if let Some(option) = &product.required_option {
+                shop.set_purchase_requirement(&product.item, option.clone())?;
+            }
             if let Some(buyback) = product.buyback {
                 shop.set_buyback_price(&product.item, buyback.base_unit_price, buyback.modifiers)?;
             }
@@ -184,6 +282,21 @@ pub struct CampaignManifest {
     /// on the character sheet is independent of this capacity.
     #[serde(default)]
     pub inventory_capacity: u16,
+
+    /// Content notices available to player accessibility preferences.
+    #[serde(default)]
+    pub content_tags: Vec<ContentTagDefinition>,
+}
+
+/// A campaign's description of a potentially sensitive theme.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ContentTagDefinition {
+    /// Stable identifier used in player preferences.
+    pub id: ContentId,
+    /// Name shown before play.
+    pub title: String,
+    /// Description of the content covered by this tag.
+    pub description: String,
 }
 
 /// Represents a single scene in the story.
@@ -200,6 +313,22 @@ pub struct SceneDefinition {
 
     /// Narrative text split into paragraphs.
     pub body: Vec<String>,
+
+    /// Optional hand-authored art from this campaign's art catalog.
+    #[serde(default)]
+    pub art: Option<ContentId>,
+
+    /// Content notices applying to this scene.
+    #[serde(default)]
+    pub content_tags: Vec<ContentId>,
+
+    /// Alternate prose with reduced detail, preserving the scene's choices.
+    #[serde(default)]
+    pub reduced_body: Option<Vec<String>>,
+
+    /// Unconditional authored choice that leaves an optional scene.
+    #[serde(default)]
+    pub skip_choice: Option<String>,
 
     /// Choices the player can select from this scene.
     pub choices: Vec<ChoiceDefinition>,

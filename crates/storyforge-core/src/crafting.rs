@@ -29,6 +29,41 @@ pub struct CraftedItemDefinition {
     pub custom_name: Option<String>,
 }
 
+/// A story permission that must be granted before a recipe can be crafted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CraftingPermission {
+    /// Story flag that must equal one.
+    pub flag: String,
+    /// Player-facing explanation of the required permission.
+    pub description: String,
+}
+
+/// An optional way to learn a recipe by destroying one finished item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PotionDeconstruction {
+    /// Spell that must be cast during the analysis.
+    pub spell: ContentId,
+    /// Ruleset skill used for the analysis check.
+    pub skill: ContentId,
+    /// Ability associated with the configured skill.
+    pub ability: Ability,
+    /// Authored difficulty for learning the recipe.
+    pub dc: u8,
+}
+
+/// The results of analyzing a finished potion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PotionDeconstructionResolution {
+    /// The unique item destroyed by the analysis.
+    pub item: ItemInstance,
+    /// Slot used for the accompanying spell cast.
+    pub slot_level: u8,
+    /// Check used to determine whether the recipe was learned.
+    pub check: CraftingCheckResult,
+    /// Recipe learned on success.
+    pub learned_recipe: Option<ContentId>,
+}
+
 /// Ingredients and results supplied by a content pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecipeDefinition {
@@ -54,6 +89,12 @@ pub struct RecipeDefinition {
     /// Optional unique tool item required in the inventory.
     #[serde(default)]
     pub required_tool: Option<ContentId>,
+    /// Optional story permission required to use the crafting location.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_permission: Option<CraftingPermission>,
+    /// Enables deconstruction of this recipe's single standard output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deconstruction: Option<PotionDeconstruction>,
     /// Optional source-defined quality rule driven by an assessed input grade.
     #[serde(default)]
     pub ingredient_quality: Option<IngredientQualityProfile>,
@@ -220,6 +261,15 @@ impl CraftingRules {
         if self.recipes.contains_key(&recipe.id) {
             return Err(CraftingError::DuplicateRecipe(recipe.id));
         }
+        if recipe.deconstruction.is_some()
+            && self
+                .deconstruction_for_item(&recipe.standard[0].definition)
+                .is_some()
+        {
+            return Err(CraftingError::DuplicateDeconstructionItem(
+                recipe.standard[0].definition.clone(),
+            ));
+        }
         self.recipes.insert(recipe.id.clone(), recipe);
         Ok(())
     }
@@ -228,6 +278,18 @@ impl CraftingRules {
     #[must_use]
     pub fn recipe(&self, id: &ContentId) -> Option<&RecipeDefinition> {
         self.recipes.get(id)
+    }
+
+    /// Finds the recipe that can be learned by analyzing this item's definition.
+    #[must_use]
+    pub fn deconstruction_for_item(&self, item: &ContentId) -> Option<&RecipeDefinition> {
+        self.recipes.values().find(|recipe| {
+            recipe.deconstruction.is_some()
+                && recipe
+                    .standard
+                    .first()
+                    .is_some_and(|output| &output.definition == item)
+        })
     }
 
     /// Converts a craft request into one completed or rejected event.
@@ -471,6 +533,15 @@ fn create_outputs(
 /// Failures from recipe registration, execution, or event application.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CraftingError {
+    /// Deconstruction needs a single standard output and a valid difficulty.
+    #[error("recipe '{0}' has an invalid deconstruction profile")]
+    InvalidDeconstruction(ContentId),
+    /// Two recipes cannot be learned from the same item definition.
+    #[error("item '{0}' has multiple deconstruction recipes")]
+    DuplicateDeconstructionItem(ContentId),
+    /// A recipe permission has an empty flag or description.
+    #[error("recipe '{0}' has an invalid permission requirement")]
+    InvalidPermission(ContentId),
     /// A recipe has no ingredients.
     #[error("recipe '{0}' must consume at least one ingredient")]
     EmptyIngredients(ContentId),
@@ -568,6 +639,20 @@ fn outputs_for(recipe: &RecipeDefinition, outcome: CraftOutcome) -> &[CraftedIte
 }
 
 fn validate_recipe(recipe: &RecipeDefinition) -> Result<(), CraftingError> {
+    if let Some(profile) = &recipe.deconstruction
+        && (!(1..=30).contains(&profile.dc) || recipe.standard.len() != 1)
+    {
+        return Err(CraftingError::InvalidDeconstruction(recipe.id.clone()));
+    }
+    if recipe
+        .required_permission
+        .as_ref()
+        .is_some_and(|permission| {
+            permission.flag.trim().is_empty() || permission.description.trim().is_empty()
+        })
+    {
+        return Err(CraftingError::InvalidPermission(recipe.id.clone()));
+    }
     if recipe.check.is_some() && recipe.ingredient_quality.is_some() {
         return Err(CraftingError::ConflictingIngredientQualityCheck(
             recipe.id.clone(),
@@ -697,6 +782,8 @@ mod tests {
             duration_minutes: 30,
             required_location: None,
             required_tool: None,
+            required_permission: None,
+            deconstruction: None,
             ingredient_quality: None,
         }
     }

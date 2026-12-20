@@ -32,11 +32,20 @@ pub enum UiAction {
     /// Open or close the dice tray overlay.
     ToggleDiceTray,
 
+    /// Open missing ruleset-authorized recipe choices.
+    OpenDeferredRecipes,
+
+    /// Open the active character's transformation controls.
+    OpenMetamorphMagic,
+
     /// Open the known-recipe crafting screen.
     OpenCrafting,
 
     /// Open the full inventory and starting-kit screen.
     OpenInventory,
+
+    /// Preview identification of the selected magic consumable.
+    IdentifyMagicItem,
 
     /// Open the runtime shop screen.
     OpenShop,
@@ -90,6 +99,37 @@ pub enum UiAction {
     OpenMap,
     /// Advance the active journey by one segment.
     AdvanceJourney,
+    /// Open the wait preview at the current map location.
+    Wait,
+    /// Open the scheduled class list.
+    OpenSchool,
+    /// Open the known calendar and NPC schedule planner.
+    OpenPlanner,
+    /// Open resources that can be gathered at the current location.
+    OpenResources,
+
+    /// Open the campaign puzzle screen.
+    OpenPuzzles,
+    /// Open exam preparation and results.
+    OpenExams,
+    /// Open the cohort standings and point ledger.
+    OpenCohorts,
+    /// Open NPC relationships and memories.
+    OpenRelationships,
+    /// Open faction reputation and leadership.
+    OpenFactions,
+    /// Open regional control, income, and travel permissions.
+    OpenRegions,
+    /// Open companion management and duel controls.
+    OpenCompanions,
+    /// Open companion goals and downtime planning.
+    OpenCompanionPlanner,
+    /// Open campaign arc progress and decisions.
+    OpenCampaign,
+    /// Open information-gathering opportunities and testimony.
+    OpenInvestigations,
+    /// Request an authorized excuse for the selected class.
+    ExcuseClass,
     /// Rest at the current location.
     Rest,
     /// Take a one-hour short rest at the current location.
@@ -125,11 +165,15 @@ impl From<KeyEvent> for UiAction {
             // i key toggles inventory normally and the creation details drawer during setup.
             KeyCode::Char('i') => Self::ToggleInventory,
 
+            KeyCode::Char('E') => Self::OpenDeferredRecipes,
+            KeyCode::Char('A') => Self::OpenMetamorphMagic,
+
             // b opens recipe preview and confirmation.
             KeyCode::Char('b') => Self::OpenCrafting,
 
             // Shift+i opens the full inventory screen; lowercase i keeps the compact sidebar.
             KeyCode::Char('I') => Self::OpenInventory,
+            KeyCode::Char('Y') => Self::IdentifyMagicItem,
 
             // Shift+s opens runtime commerce; Tab changes the active selection mode.
             KeyCode::Char('S') => Self::OpenShop,
@@ -161,6 +205,21 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('l') => Self::OpenJournal,
             KeyCode::Char('m') => Self::OpenMap,
             KeyCode::Char('n') => Self::AdvanceJourney,
+            KeyCode::Char('W') => Self::Wait,
+            KeyCode::Char('K') => Self::OpenSchool,
+            KeyCode::Char('D') => Self::OpenPlanner,
+            KeyCode::Char('J') => Self::OpenResources,
+            KeyCode::Char('P') => Self::OpenPuzzles,
+            KeyCode::Char('X') => Self::OpenExams,
+            KeyCode::Char('H') => Self::OpenCohorts,
+            KeyCode::Char('O') => Self::OpenRelationships,
+            KeyCode::Char('F') => Self::OpenFactions,
+            KeyCode::Char('N') => Self::OpenRegions,
+            KeyCode::Char('U') => Self::OpenCompanions,
+            KeyCode::Char('Z') => Self::OpenCompanionPlanner,
+            KeyCode::Char('G') => Self::OpenCampaign,
+            KeyCode::Char('V') => Self::OpenInvestigations,
+            KeyCode::Char('e') => Self::ExcuseClass,
             KeyCode::Char('r') => Self::Rest,
             KeyCode::Char('R') => Self::ShortRest,
             KeyCode::Char('M') => Self::UseMagicalAdrenaline,
@@ -208,6 +267,12 @@ mod tests {
         let short_rest = KeyEvent::new(KeyCode::Char('R'), KeyModifiers::SHIFT);
 
         assert_eq!(UiAction::from(short_rest), UiAction::ShortRest);
+    }
+
+    #[test]
+    fn uppercase_w_should_wait_on_the_map() {
+        let wait = KeyEvent::new(KeyCode::Char('W'), KeyModifiers::SHIFT);
+        assert_eq!(UiAction::from(wait), UiAction::Wait);
     }
 
     #[test]

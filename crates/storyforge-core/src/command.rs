@@ -30,6 +30,15 @@ pub struct LevelUpSpellReplacement {
     pub replacement: ContentId,
 }
 
+/// One class cantrip exchanged at the end of an authorized long rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LongRestCantripExchange {
+    /// Known class cantrip to replace.
+    pub previous: ContentId,
+    /// New cantrip granted by the active casting class.
+    pub replacement: ContentId,
+}
+
 /// Choices made as part of one atomic class level-up command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LevelUpSelection {
@@ -67,6 +76,37 @@ pub struct LevelUpSelection {
 /// selection will change if there are no available choices.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameCommand {
+    /// Manage a companion's goals or downtime.
+    CompanionWorld(Box<crate::CompanionWorldCommand>),
+    /// Resolve a regional action, income claim or travel asset request.
+    Region(Box<crate::RegionCommand>),
+    /// Manage decisions and arc transitions in an opted-in campaign.
+    Campaign(Box<crate::CampaignCommand>),
+    /// Gather testimony from one authored source.
+    InvestigateSecret {
+        /// Investigation source to consult.
+        source: ContentId,
+    },
+    /// Gather from an authored resource at the current location.
+    GatherResource {
+        /// Resource node to gather.
+        node: ContentId,
+    },
+    /// Manage or direct a recruited companion.
+    Companion(Box<crate::CompanionCommand>),
+    /// Resolve an authored faction action.
+    Faction(Box<crate::FactionCommand>),
+    /// Resolve a campaign-authored relationship interaction or discussion.
+    Relationship(Box<crate::RelationshipCommand>),
+    /// Operate a campaign puzzle.
+    Puzzle(Box<crate::PuzzleCommand>),
+    /// Prepare for or take a scheduled exam.
+    Exam(Box<crate::ExamCommand>),
+    /// Change appearance or aquatic adaptation using an active feature.
+    UseMetamorphMagic {
+        /// Requested transformation.
+        change: crate::MetamorphChange,
+    },
     /// Requests that the selection move to the next available choice.
     ///
     /// # Fields
@@ -102,6 +142,14 @@ pub enum GameCommand {
         character: Box<CharacterAggregate>,
     },
 
+    /// Selects a missing, ruleset-authorized recipe choice during play.
+    ChooseDeferredRecipe {
+        /// Category that permits deferred recipe selection.
+        category: ContentId,
+        /// Recipe option selected from the category.
+        option: ContentId,
+    },
+
     /// Installs campaign world data when a new save is created.
     InstallWorld {
         /// Initial world aggregate.
@@ -135,6 +183,17 @@ pub enum GameCommand {
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
 
+    /// Spend the prepared counter against the pending hostile spell.
+    UsePreparedCounter,
+
+    /// Resolves a specific reaction window, rejecting stale input.
+    ResolveCombatReaction {
+        /// ID from the displayed reaction prompt.
+        prompt: u64,
+        /// A decline, eligible spell cast, deflection, or condition resistance.
+        command: Box<GameCommand>,
+    },
+
     /// Uses Spell Deflection against a pending hostile spell.
     DeflectHostileSpell {
         /// Other combatant to receive the spell, or `None` to keep it on the caster.
@@ -156,6 +215,12 @@ pub enum GameCommand {
     /// Advances one hour of an active journey.
     AdvanceJourney,
 
+    /// Advances the world clock while the character waits at the current location.
+    Wait {
+        /// Number of minutes to wait, from 1 through 1,440.
+        minutes: u32,
+    },
+
     /// Ends an active finite world condition whose ruleset permits action dismissal.
     DismissWorldCondition {
         /// Player condition to dismiss.
@@ -171,8 +236,22 @@ pub enum GameCommand {
         spells: Vec<ContentId>,
     },
 
+    /// Complete a long rest and exchange one class cantrip.
+    RestWithCantripExchange {
+        /// Prepared spells for a prepared caster, or none for a known-spell caster.
+        spells: Option<Vec<ContentId>>,
+        /// Cantrip exchange authorized by the active class profile.
+        exchange: LongRestCantripExchange,
+    },
+
     /// Rests for one hour and recovers resources configured for a short rest.
     ShortRest,
+
+    /// Complete a short rest and recover the selected expended spell slots.
+    ShortRestWithSlotRecovery {
+        /// Number of slots to recover at each spell level.
+        slots: std::collections::BTreeMap<u8, u8>,
+    },
 
     /// Uses Magical Adrenaline as a bonus action during a duel.
     UseMagicalAdrenaline,
@@ -343,8 +422,85 @@ pub enum GameCommand {
         ingredient_quality: crate::IngredientQuality,
     },
 
+    /// Destroys a potion to attempt to learn its recipe.
+    DeconstructPotion {
+        /// Unique potion instance to analyze.
+        item: crate::ItemInstanceId,
+        /// Spell slot used for the required analysis spell.
+        slot_level: u8,
+    },
+
+    /// Identifies a carried magic consumable using its configured spell.
+    IdentifyMagicItem {
+        /// Unique item to touch with the wand.
+        item: crate::ItemInstanceId,
+        /// Spell slot selected for the cast.
+        slot_level: u8,
+    },
+
     /// Advances campaign quest progress using loaded quest definitions.
     QuestSchool(Box<QuestSchoolCommand>),
+}
+
+impl GameCommand {
+    /// Returns the command's kind without including player input or content.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::Campaign(_) => "campaign",
+            Self::InvestigateSecret { .. } => "investigate-secret",
+            Self::Companion(_) => "companion",
+            Self::CompanionWorld(_) => "companion-world",
+            Self::Region(_) => "region",
+            Self::Faction(_) => "faction",
+            Self::Relationship(_) => "relationship",
+            Self::GatherResource { .. } => "gather-resource",
+            Self::Puzzle(_) => "puzzle",
+            Self::Exam(_) => "exam",
+            Self::UseMetamorphMagic { .. } => "metamorph-magic",
+            Self::SelectNextChoice { .. } => "next-choice",
+            Self::SelectPreviousChoice { .. } => "previous-choice",
+            Self::InstallCharacter { .. } | Self::InstallCharacterAggregate { .. } => {
+                "install-character"
+            }
+            Self::ChooseDeferredRecipe { .. } => "deferred-recipe",
+            Self::InstallWorld { .. } => "install-world",
+            Self::ChooseSceneChoice { .. } => "scene-choice",
+            Self::RollDice { .. } => "roll-dice",
+            Self::StartDuel { .. } => "start-duel",
+            Self::CombatAction { .. } => "combat-action",
+            Self::DeclineCombatReaction
+            | Self::UsePreparedCounter
+            | Self::ResolveCombatReaction { .. }
+            | Self::DeflectHostileSpell { .. }
+            | Self::ResistCombatCondition { .. } => "combat-reaction",
+            Self::StartTravel { .. } | Self::AdvanceJourney => "travel",
+            Self::Wait { .. } => "wait",
+            Self::DismissWorldCondition { .. } => "dismiss-condition",
+            Self::Rest
+            | Self::RestWithPreparation { .. }
+            | Self::RestWithCantripExchange { .. }
+            | Self::ShortRest
+            | Self::ShortRestWithSlotRecovery { .. } => "rest",
+            Self::UseMagicalAdrenaline => "magical-adrenaline",
+            Self::Item(_) => "item",
+            Self::Magic(_)
+            | Self::FlexibleCasting { .. }
+            | Self::CastSpellAtTarget { .. }
+            | Self::CastRitualSpellAtTarget { .. }
+            | Self::CastFreeSpellAtTarget { .. }
+            | Self::CastSpellAtTargetWithMetamagic { .. }
+            | Self::CastFreeSpellAtTargetWithMetamagic { .. }
+            | Self::CastSpellAtTargetWithAdjustments { .. }
+            | Self::CastSpellAtAreaPoint { .. } => "magic",
+            Self::LevelUp(_) => "level-up",
+            Self::CraftRecipe { .. }
+            | Self::CraftRecipeWithIngredientQuality { .. }
+            | Self::DeconstructPotion { .. } => "craft",
+            Self::IdentifyMagicItem { .. } => "identify-item",
+            Self::QuestSchool(_) => "quest-school",
+        }
+    }
 }
 
 /// Content-independent scene choice data passed to the game engine.

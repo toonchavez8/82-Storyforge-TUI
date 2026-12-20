@@ -93,6 +93,12 @@ pub struct CharacterAggregate {
     /// Older saves omit this field and therefore load without exhaustion.
     #[serde(default)]
     pub exhaustion_levels: u8,
+    /// Descriptive appearance chosen through an active transformation feature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transformed_appearance: Option<String>,
+    /// Whether an active transformation grants a swimming speed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aquatic_adaptation: bool,
     /// Ability scores by ruleset-defined ID.
     pub abilities: BTreeMap<ContentId, i16>,
     /// Ruleset-defined selections grouped by category ID.
@@ -177,6 +183,8 @@ impl CharacterAggregate {
             },
             experience: 0,
             exhaustion_levels: 0,
+            transformed_appearance: None,
+            aquatic_adaptation: false,
             abilities: BTreeMap::new(),
             selections: BTreeMap::new(),
             classes: Vec::new(),
@@ -281,7 +289,11 @@ impl CharacterAggregate {
                     step.prerequisites
                         .iter()
                         .all(|predicate| aggregate.satisfies(predicate))
-                });
+                })
+                && category
+                    .prerequisites
+                    .iter()
+                    .all(|predicate| aggregate.satisfies(predicate));
             if !step_is_active && actual > 0 {
                 return Err(CharacterError::InvalidChoiceCount {
                     category: category.id.clone(),
@@ -434,6 +446,9 @@ impl CharacterAggregate {
         ruleset_id: ContentId,
         ruleset_fingerprint: String,
     ) -> Result<Self, CharacterError> {
+        if matches!(character.casting_style, crate::CastingStyle::Configured(_)) {
+            return Err(CharacterError::MissingField("legacy casting style"));
+        }
         let mut aggregate = Self::new(ruleset_id, ruleset_fingerprint);
         aggregate.origin = CharacterOrigin::MigratedLegacy;
         aggregate.identity = CharacterIdentity {
@@ -475,6 +490,9 @@ impl CharacterAggregate {
                 crate::CastingStyle::Willpower => "legacy.casting_style.willpower",
                 crate::CastingStyle::Technique => "legacy.casting_style.technique",
                 crate::CastingStyle::Intellect => "legacy.casting_style.intellect",
+                crate::CastingStyle::Configured(_) => {
+                    return Err(CharacterError::MissingField("legacy casting style"));
+                }
             })?],
         )?;
         aggregate.classes.push(ClassLevel {
@@ -482,12 +500,18 @@ impl CharacterAggregate {
                 crate::CastingStyle::Willpower => "legacy.class.willpower",
                 crate::CastingStyle::Technique => "legacy.class.technique",
                 crate::CastingStyle::Intellect => "legacy.class.intellect",
+                crate::CastingStyle::Configured(_) => {
+                    return Err(CharacterError::MissingField("legacy casting style"));
+                }
             })?,
             level: character.level,
             hit_die: match character.casting_style {
                 crate::CastingStyle::Willpower => 10,
                 crate::CastingStyle::Technique => 6,
                 crate::CastingStyle::Intellect => 8,
+                crate::CastingStyle::Configured(_) => {
+                    return Err(CharacterError::MissingField("legacy casting style"));
+                }
             },
         });
         aggregate.proficiencies.insert(
@@ -598,6 +622,9 @@ impl CharacterAggregate {
             crate::CastingStyle::Willpower => "Willpower",
             crate::CastingStyle::Technique => "Technique",
             crate::CastingStyle::Intellect => "Intellect",
+            crate::CastingStyle::Configured(_) => {
+                return Err(CharacterError::MissingField("legacy casting style"));
+            }
         };
         for category in &catalog.creation_categories {
             if category.kind != crate::CharacterChoiceKind::Class {
@@ -645,6 +672,12 @@ impl CharacterAggregate {
 /// The rebuildable mechanical projection of a character aggregate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DerivedCharacter {
+    /// Physical size derived from active features, defaulting to Medium.
+    pub size: crate::CreatureSize,
+    /// Weight limits when the ruleset configures carrying rules.
+    pub carrying: Option<crate::CarryingLimits>,
+    /// Swimming speed granted by an active transformation, in feet per turn.
+    pub swimming_speed: Option<u16>,
     /// Named derived values from the active ruleset.
     pub values: BTreeMap<ContentId, i32>,
     /// Ability modifiers keyed by ability ID.
@@ -843,11 +876,25 @@ pub fn apply_option(
     for feature in &option.features {
         apply_feature(&mut candidate, feature, catalog, &mut active_features)?;
     }
+    crate::physical::character_size(&candidate, catalog)?;
     candidate
         .provenance
         .entry(option.id.as_str().to_owned())
         .or_default()
         .push(option.id.clone());
+    *character = candidate;
+    Ok(())
+}
+
+/// Applies a learned feature transactionally using the active ruleset.
+pub(crate) fn apply_trained_feature(
+    character: &mut CharacterAggregate,
+    feature: &ContentId,
+    catalog: &RulesetCatalog,
+) -> Result<(), CharacterError> {
+    let mut candidate = character.clone();
+    apply_feature(&mut candidate, feature, catalog, &mut Vec::new())?;
+    crate::physical::character_size(&candidate, catalog)?;
     *character = candidate;
     Ok(())
 }
@@ -936,7 +983,10 @@ fn apply_effects(
             AtomicEffect::GrantFeature(feature) => {
                 apply_feature(character, feature, catalog, active_features)?;
             }
-            AtomicEffect::GrantMetamagicOption(_)
+            AtomicEffect::SetCreatureSize(_)
+            | AtomicEffect::IncreaseCarryingSize(_)
+            | AtomicEffect::GrantMetamorphMagic
+            | AtomicEffect::GrantMetamagicOption(_)
             | AtomicEffect::AllowLeveledActionSpellAfterQuickened
             | AtomicEffect::ResistOneConditionOncePerLongRest { .. }
             | AtomicEffect::CharmHumanoid { .. }
@@ -1093,7 +1143,12 @@ pub fn derive_character(
     character: &CharacterAggregate,
     catalog: &RulesetCatalog,
 ) -> Result<DerivedCharacter, CharacterError> {
-    let mut derived = DerivedCharacter::default();
+    let size = crate::physical::character_size(character, catalog)?;
+    let mut derived = DerivedCharacter {
+        size,
+        carrying: crate::physical::carrying_limits(character, catalog, size)?,
+        ..DerivedCharacter::default()
+    };
     let mut cache = BTreeMap::new();
     let mut active = Vec::new();
     let mut ids: BTreeSet<ContentId> = catalog
@@ -1164,6 +1219,15 @@ pub fn derive_character(
             .or_insert(*resource);
     }
     derived.spell_slots = character.spellcasting.slots.clone();
+    if character.aquatic_adaptation && crate::metamorph::has_feature(character, catalog) {
+        let walking_speed = derived
+            .values
+            .iter()
+            .find(|(id, _)| id.as_str() == "core.derived.speed")
+            .map_or(30, |(_, value)| *value);
+        derived.swimming_speed =
+            Some(u16::try_from(walking_speed.max(0)).map_err(|_| CharacterError::FormulaOverflow)?);
+    }
     Ok(derived)
 }
 
@@ -1949,6 +2013,8 @@ mod tests {
         let class_id = id("class.scholar");
         let catalog = RulesetCatalog {
             creation_categories: vec![CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Class".to_owned(),
                 kind: CharacterChoiceKind::Class,

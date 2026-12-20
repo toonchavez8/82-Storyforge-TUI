@@ -6,21 +6,27 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.141, embedded W&W 1.4-storyforge.153,
-standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema 11
+Current content versions are Academy 0.1.148, embedded W&W 1.4-storyforge.160,
+standalone W&W 1.4-storyforge.151, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
-The Potioneer background now grants the source-named Potioneer's Kit and its
-typed Tool proficiency, which appears by catalog name on the generic character sheet. The Regular Customer shop and recipe-choice benefits
-remain open. Natural Remedies now records the Star Grass Salve recipe as known when its
+The 2024 Wizard can recover expended spell slots during a short rest. Press
+`R` after casting a leveled spell, select slots with Enter, and press `R` to
+finish. A long rest refreshes the 2024 feature. The 2014 version refreshes
+when the world clock enters a new day. The [2024](campaigns/srd-2024-wizard/README.md)
+and [2014](campaigns/srd-2014-wizard/README.md) playtests have steps.
+
+The Potioneer background grants the source-named Potioneer's Kit and its typed
+Tool proficiency. Regular Customer offers recipe choices and access to the
+Academy's special stock. Natural Remedies records the Star Grass Salve recipe as known when its
 feature is gained during creation or level-up. Core also supports deterministic
 recipes: it checks the authored recipe, location, tool, and ingredients, then
 produces the standard result without a roll or RNG use. A zero-minute recipe
 completes instantly; authored positive durations advance the world clock. The
 preview explains the no-roll rule. W&W Appendix A also defines potion quality
 from Potion-Making and potioneer's-kit proficiency plus ingredient quality;
-that matrix and ingredient grades are not modeled. The source still omits Star
+that matrix is available for authored recipes. The source still omits Star
 Grass Salve's ingredients, so its specific recipe cannot be authored yet. Its
 page-91 star-grass formula belongs to Wound-Cleaning Potion. Academy `.151`
 saves with Natural Remedies active backfill the recipe ID and replayable event
@@ -30,8 +36,14 @@ Giant's Blood now grants Strength +1, capped at 20, and a once-per-long-rest
 reaction to resist one condition inflicted by a modeled hostile spell. The
 combat event spends a typed resource, removes only the selected condition from
 that spell, and replays from validated snapshots. This does not yet cover
-conditions from non-spell magical effects or the feat's size-based carrying
-benefit. The feat backlog remains open in Phase 5.3.
+conditions from non-spell magical effects. Its carrying limits are derived
+from the ruleset and shown on the character sheet. Goblin Cunning sets Small
+size and limits grapple targets accordingly. Occupied-space movement and
+inventory weight enforcement remain open in Phase 5.3 and Phase 6.
+
+Metamorph Magic opens with A for a character who has the feat. Appearance
+changes and aquatic adaptation spend a duel action. The Academy's optional
+flooded lane demonstrates swimming speed and saves the transformation.
 
 Melofors records Blinded and Deafened as separate typed conditions in both W&W
 packs; hearing-dependent checks and extra targets from higher slots remain
@@ -171,6 +183,11 @@ cargo run -p storyforge-tui -- play --pack campaigns/academy-demo
 ```
 
 Running without a subcommand remains an alias for the bundled demo campaign.
+
+The [Quiet Observatory](campaigns/srd-2014-wizard/README.md) provides a
+2014 Wizard creation and spell-preparation playtest. Its catalog is limited
+to the documented selections. The [Glass Observatory](campaigns/srd-2024-wizard/README.md)
+provides a 2024 Human Criminal Wizard playtest.
 
 ## Dev loop
 
@@ -320,6 +337,19 @@ The engine should support a full three-arc campaign without hard-coding one plot
 
 The detailed plot belongs in campaign data. The engine should model arcs, conditions, effects, world variables, and ending rules.
 
+| Capability | Reconstruction | Fracture | Convergence |
+| --- | --- | --- | --- |
+| Locations | School and grounds | Regions and first planes | Endgame and epilogue packs |
+| Factions | Introductions and internal groups | Alliances and leadership | Final coalition |
+| Companions | Recruitment and bonds | Loyalty and departure | Final commitment and epilogues |
+| Pressure | Early warnings | World changes | Ending eligibility |
+| Combat | Duels and local threats | Group objectives | Multi-stage encounters |
+| Choices | Personal and local | Political and strategic | World-defining |
+
+The [three-watch fixture](campaigns/arc-demo/README.md) exercises the engine
+with short level ranges, persistent decisions, faction continuity, protected
+transition saves, and three ending families.
+
 ## Verification
 
 Run these before milestone commits:
@@ -348,3 +378,137 @@ the clock and restores HP at a rest-enabled location.
 ## License
 
 This workspace currently declares `Apache-2.0` in `Cargo.toml`.
+
+
+## Playtest Lumos and Nox — 2026-12-19
+
+Run `cargo run -p storyforge-tui -- play --pack campaigns/academy-demo`.
+During creation, select a Casting Style cantrip named Lumos/Nox. At the
+Rain Gate, press `p`, select Lumos/Nox, press `z`, then `Enter` to cast.
+Return with `Esc` and choose the gate inscription. Press `c` to inspect the
+active light. In the story, press `x` and `Enter` to dismiss it with Nox.
+Quit with `q` and relaunch to check the saved state.
+
+The sheet reports the bright cone and dim extension. Directed visibility and
+opaque coverings still require a spatial lighting model.
+
+
+## Playtest laboratory permission — 2026-12-19
+
+From the workspace, make an isolated Academy copy and install the two fixtures.
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+$pack = Join-Path (Resolve-Path target).Path ('lab-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $pack | Out-Null
+Get-ChildItem -LiteralPath campaigns/academy-demo -Force |
+    Where-Object Name -NotLike '.storyforge-save.ron*' |
+    Copy-Item -Destination $pack -Recurse
+Copy-Item crates/storyforge-content/tests/fixtures/academy-brewing-permission.ron (Join-Path $pack 'recipes.ron') -Force
+Copy-Item crates/storyforge-content/tests/fixtures/academy-brewing-arrival.ron (Join-Path $pack 'scenes/arrival.ron') -Force
+cargo run -p storyforge-tui -- validate --pack $pack --strict
+cargo run -p storyforge-tui -- play --pack $pack
+```
+
+Copy the recipe at the laboratory, then press `b` to preview it. Brewing
+requires permission, the kit, and ingredients. Return with `Esc` and ask Iren
+for access. Use `m` to travel to Lantern Row, advancing each hour with `n`.
+Press `S` to buy a Brewing Kit, Clean Water, and Common Herb. Return to Academy
+Grounds through the map. Press `b`, choose an assessed grade with Left/Right,
+and press Enter to brew. Quit with `q` and relaunch to verify the permission
+and finished tonic remain saved.
+
+## Playtest potion analysis
+
+Make an isolated copy of the Academy pack and install the analysis fixtures.
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+$pack = Join-Path (Resolve-Path target).Path ('analysis-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $pack | Out-Null
+Get-ChildItem -LiteralPath campaigns/academy-demo -Force |
+    Where-Object Name -NotLike '.storyforge-save.ron*' |
+    Copy-Item -Destination $pack -Recurse
+Copy-Item crates/storyforge-content/tests/fixtures/academy-potion-analysis.ron (Join-Path $pack 'recipes.ron') -Force
+Copy-Item crates/storyforge-content/tests/fixtures/academy-analysis-arrival.ron (Join-Path $pack 'scenes/arrival.ron') -Force
+Copy-Item crates/storyforge-content/tests/fixtures/academy-analysis-shops.ron (Join-Path $pack 'shops.ron') -Force
+cargo run -p storyforge-tui -- validate --pack $pack --strict
+cargo run -p storyforge-tui -- play --pack $pack
+```
+
+Choose Willpower and learn Specialis Revelio during creation. Ask Iren for
+laboratory access. Travel through the map to Lantern Row. Close the map with
+`Esc`, press `S`, and buy a Brewing Kit and Mending Tonic. Return to Academy
+Grounds through the map. Open `b`, then press `x` to analyze. The preview
+shows the spell slot and Potion-Making check.
+Press Enter to confirm. The potion and slot are spent on either outcome.
+Success adds the recipe to the `b` list. Quit with `q` and relaunch to verify
+the saved result. A long rest restores spell slots for another attempt.
+
+The fixture uses an authored DC of 12. The source leaves the DC unspecified.
+The isolated success playtest used DC 1 to make the result deterministic.
+
+## Playtest magic consumable identification
+
+Create an isolated Academy copy and install the identification profile. The
+shop fixture makes a Mending Tonic available for purchase.
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+$pack = Join-Path (Resolve-Path target).Path ('identification-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $pack | Out-Null
+Get-ChildItem -LiteralPath campaigns/academy-demo -Force |
+    Where-Object Name -NotLike '.storyforge-save.ron*' |
+    Copy-Item -Destination $pack -Recurse
+Copy-Item crates/storyforge-content/tests/fixtures/academy-analysis-shops.ron (Join-Path $pack 'shops.ron') -Force
+$catalog = Join-Path $pack 'ruleset/catalog.ron'
+$source = [IO.File]::ReadAllText($catalog)
+$profile = [IO.File]::ReadAllText((Resolve-Path crates/storyforge-content/tests/fixtures/academy-magic-item-identifications.ron).Path).Trim()
+[IO.File]::WriteAllText($catalog, $source.Insert(1, "`n    magic_item_identifications: $profile,`n"), [Text.UTF8Encoding]::new($false))
+cargo run -p storyforge-tui -- validate --pack $pack --strict
+cargo run -p storyforge-tui -- play --pack $pack
+```
+
+Choose Willpower and learn Specialis Revelio during creation. Travel to Lantern
+Row from `m`, advancing the journey with `n`. Close the map, open `S`, and buy
+a Mending Tonic. Close the shop and open `I`. Select the carried tonic and press
+`Y` to preview identification. Use left and right to choose the slot and Enter
+to cast. An unavailable slot leaves the character and item unchanged. The
+identified properties and usage appear in the details panel. Quit and relaunch
+with the same pack to verify the identification and spent slot persist.
+
+The fixture covers unique consumables. Area scanning and dynamic spell provenance
+remain outside this slice.
+
+## Playtest the Academy school route
+
+Create an isolated copy to keep your existing save untouched.
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+$pack = Join-Path (Resolve-Path target).Path ('school-route-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $pack | Out-Null
+Get-ChildItem -LiteralPath campaigns/academy-demo -Force |
+    Where-Object Name -NotLike '.storyforge-save.ron*' |
+    Copy-Item -Destination $pack -Recurse
+cargo run -p storyforge-tui --locked -- validate --pack $pack --strict
+cargo run -p storyforge-tui --locked -- play --pack $pack
+```
+
+After creation, focus the actions with `j`. Study the Charms notes and ask Iren
+about the runes at the Rain Gate. Open `K` and attend Charms before the
+grace period ends. The class moves the clock to 00:30. Take the service stair
+to the grounds. Open `S` to buy rune chalk and `P` to start a puzzle.
+Use Left and Right to change puzzles, and choose answers, hints, or a paid
+bypass. The side-passage puzzle completes the side quest.
+
+Open `X`, choose a preparation, and take the exam with Iren's help or on your
+own. Press `H` to inspect cohort points and `l` to inspect quest progress.
+Enter either practice lane to complete the main quest. The `K` screen also
+offers Metamorphosis sessions at 01:00 and 02:00. Wait on the map with `m` and
+`W` to reach each session. Attending both unlocks the training feature.
+
+Quit with `q` and relaunch the same pack. Check `l`, `K`, `H`, `P`, and
+`X` for the saved results. To exercise a missed class, start a fresh copy and
+wait past its attendance window. The timed-quest and alternate schedule
+fixtures remain available under `crates/storyforge-content/tests/fixtures`.

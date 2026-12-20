@@ -1,18 +1,30 @@
 # Storyforge implementation plan
 
-Status (2026-12-18): Phase 6 / Guide 13 is active, advancing sequentially
+Current Academy content is 0.1.148 with embedded W&W
+1.4-storyforge.160. Guide 14's bundled route connects quests, school sessions,
+training, cohort standings, puzzles, and an exam. Exact prior-release save
+migration and terminal resume are covered in the Phase 7 tasklist and review
+ledger. The remaining Phase 5 and 6 items below stay open.
+
+Status (2026-12-19): Phase 6 / Guide 13 is active, advancing sequentially
 toward Phase 23 / Guide 23 / version `1.23.1`. Earlier phases and remaining
 5.2.5/5.3 data-adapter work stay tracked at their recorded completion states.
-Current content versions are Academy 0.1.141, embedded W&W 1.4-storyforge.153,
-standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema 11
-remains current. Phase 5.3 now implements Goblin Cunning's Gobbledegook and
+Current content versions are Academy 0.1.148, embedded W&W 1.4-storyforge.160,
+standalone W&W 1.4-storyforge.151, D&D 2014 SRD 0.1.6, and D&D 2024 SRD
+0.1.7. Save schema 11 remains current. The 2024 Wizard supports a class
+cantrip exchange at long rest and Arcane Recovery at short rest. The 2014
+feature refreshes at the world-day boundary. Phase 5.3 implements Goblin Cunning's Gobbledegook and
 magic-save effects plus Giant's Blood's capped Strength increase and
-once-per-long-rest reaction against hostile-spell conditions. Size-based
-movement/carrying and non-spell magical condition sources remain open. Ne Ustio
+once-per-long-rest reaction against hostile-spell conditions. Size and carrying
+limits now support these feats. Occupied-space movement, inventory weight
+enforcement, and non-spell magical condition sources remain open. Metamorph
+Magic supports appearance and aquatic adaptation. Ne Ustio
 (W&W PDF page 81) waives concentration at slots 8–9. The Potioneer background
 grants the page 34 kit and Tool proficiency in both packs; Academy migration
-backfills saved Potioneer selections. Regular Customer shop access and recipe-
-choice effects remain open.
+backfills saved Potioneer selections. Regular Customer now offers a common and an uncommon recipe choice at
+creation. Academy special stock checks the selected background in core purchase
+and replay, with a terminal visibility check. Older completed Potioneers can
+choose missing recipes in the story view.
 Natural Remedies now records its Star Grass Salve recipe as known when its
 feature is acquired. Root crafting supports recipes with no check: it enforces
 authored location, tool, and ingredient requirements, emits a standard result

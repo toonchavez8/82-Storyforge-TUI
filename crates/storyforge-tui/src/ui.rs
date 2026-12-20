@@ -17,17 +17,18 @@ use tui_checkbox::Checkbox;
 
 use storyforge_core::{
     Ability, AbilityScores, CharacterAggregate, CharacterSheetDefinition, CombatAction,
-    CombatActor, CombatOutcome, CombatTarget, CreationStage, CreationStepKind, DerivedCharacter,
-    GameEvent, GameState, ObjectiveState, OptionDetailBlock, PlayerCharacter, ProficiencyDomain,
-    QuestState, RecipeDefinition, SheetFieldDefinition, SheetFieldKind, SpellDefinition,
-    SpellEffectApplication, SpellPreparation, WorldClock, derive_character,
+    CombatActor, CombatOutcome, CombatTarget, ContentId, CreationStage, CreationStepKind,
+    DerivedCharacter, GameEvent, GameState, ObjectiveState, OptionDetailBlock, PlayerCharacter,
+    ProficiencyDomain, QuestState, RecipeDefinition, SheetFieldDefinition, SheetFieldKind,
+    SpellDefinition, SpellEffectApplication, SpellPreparation, WorldClock, derive_character,
     derive_character_with_equipment,
 };
 
 // file imports using crate
 use crate::{
     app::{
-        App, Focus, InventoryEntrySource, JournalTab, LevelUpMode, Screen, ShopMode, StartMenuPage,
+        App, Focus, InventoryEntrySource, JournalTab, LevelUpMode, LongRestMode, Screen, ShopMode,
+        StartMenuPage,
     },
     layout::{LayoutMode, mode_for},
     theme::Theme,
@@ -38,19 +39,347 @@ const BAR_HEIGHT: u16 = 3;
 /// Minimum height left for the body after the header and footer are drawn.
 const MIN_BODY_HEIGHT: u16 = 10;
 
+/// Produces unwrapped text and choices for the line-oriented interface.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the screen dispatch keeps transcript coverage visible in one place"
+)]
+pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
+    use crate::transcript::View;
+
+    if let Some(message) = &app.recovery_message {
+        return View {
+            key: "save-recovery".into(),
+            heading: "Save recovery".into(),
+            body: message.clone(),
+            actions: vec!["Quit and restore the matching pack".into()],
+        };
+    }
+    if let Some(notice) = &app.content_notice {
+        return View {
+            key: "content-notice".into(),
+            heading: "Campaign content notice".into(),
+            body: notice.join("\n"),
+            actions: vec!["Acknowledge and continue".into()],
+        };
+    }
+    match app.screen {
+        Screen::Creation => {
+            let key = format!(
+                "creation:{:?}:{}",
+                app.creation.stage, app.creation.configured_step
+            );
+            let actions = if app.creation_step_is(CreationStepKind::Identity)
+                || app.creation_step_is(CreationStepKind::Review)
+            {
+                vec!["Confirm".into()]
+            } else if app.creation_step_is(CreationStepKind::AbilityScores) {
+                transcript_ability_choices(app)
+            } else {
+                app.creation_options()
+                    .iter()
+                    .map(|option| format!("{} — {}", option.title, option.description))
+                    .collect()
+            };
+            View {
+                key,
+                heading: "Character creation".into(),
+                body: render_creation_story(app),
+                actions,
+            }
+        }
+        Screen::Story => {
+            if let Some(combat) = &app.engine.state().combat {
+                let actions = if combat.pending_enemy_attack.is_some()
+                    || combat.pending_enemy_spell.is_some()
+                    || combat.pending_condition_resistance.is_some()
+                {
+                    Vec::new()
+                } else {
+                    app.combat_actions()
+                        .iter()
+                        .map(|action| render_combat_action_label(app, combat, *action))
+                        .collect()
+                };
+                return View {
+                    key: format!("combat:{}", combat.round),
+                    heading: format!("Duel, round {}", combat.round),
+                    body: render_combat_battle(app, combat, 100),
+                    actions,
+                };
+            }
+            let scene = app.active_scene();
+            View {
+                key: scene.map_or_else(
+                    || "story:empty".into(),
+                    |scene| format!("story:{}", scene.id),
+                ),
+                heading: scene.map_or_else(|| "Story".into(), |scene| scene.title.clone()),
+                body: scene.map_or_else(String::new, |scene| app.scene_body(scene)),
+                actions: app
+                    .visible_choices()
+                    .iter()
+                    .map(|choice| choice.label.clone())
+                    .collect(),
+            }
+        }
+        Screen::Relationships => {
+            let options = app.relationship_options();
+            let mut lines = known_rumor_lines(app);
+            if let Some((id, _, _)) = options.get(app.relationship_selected)
+                && let Some(actor) = app.engine.relationship_rules().actor(id)
+            {
+                let band = app
+                    .engine
+                    .relationship_rules()
+                    .attitude(app.engine.state(), id);
+                lines.push(format!("{} · {band:?}", actor.name));
+            }
+            View {
+                key: format!("relationships:{lines:?}"),
+                heading: "Relationships".into(),
+                body: lines.join("\n"),
+                actions: options.into_iter().map(|(_, label, _)| label).collect(),
+            }
+        }
+        Screen::Regions => {
+            let body = regional_details(app);
+            View {
+                key: format!("regions:{body}"),
+                heading: "Regional control".into(),
+                body,
+                actions: app
+                    .regional_options()
+                    .into_iter()
+                    .map(|(label, _)| label)
+                    .collect(),
+            }
+        }
+        Screen::Companions => {
+            let name = app
+                .visible_companions()
+                .get(app.companion_selected)
+                .map(|definition| {
+                    app.engine
+                        .relationship_rules()
+                        .actor(&definition.actor)
+                        .map_or(definition.actor.as_str(), |actor| actor.name.as_str())
+                });
+            View {
+                key: format!("companions:{:?}:{:?}", name, app.companion_action_selected),
+                heading: "Companions".into(),
+                body: name.map_or_else(
+                    || "No companions are known here.".into(),
+                    |name| companion_action_lines(app, name, app.visible_companions().len()),
+                ),
+                actions: app
+                    .companion_options()
+                    .into_iter()
+                    .map(|(label, _)| label)
+                    .collect(),
+            }
+        }
+        Screen::CompanionPlanner => {
+            let body = companion_planner_details(app);
+            View {
+                key: format!("companion-planner:{body}"),
+                heading: "Companion planner".into(),
+                body,
+                actions: app
+                    .companion_world_options()
+                    .into_iter()
+                    .map(|(label, _)| label)
+                    .collect(),
+            }
+        }
+        Screen::Campaign => {
+            let body = transcript_campaign_progress(app);
+            View {
+                key: format!("campaign:{body}"),
+                heading: "Campaign progress".into(),
+                body,
+                actions: app
+                    .campaign_options()
+                    .into_iter()
+                    .map(|(label, _)| label)
+                    .collect(),
+            }
+        }
+        Screen::LevelUp => transcript_level_up(app),
+        _ => {
+            let body = match app.screen {
+                Screen::Map => render_world_map(app),
+                Screen::Journal => journal_text(app),
+                Screen::School => format!("{}\n{}", render_school_details(app), render_school_actions(app)),
+                Screen::Planner => planner_text(app),
+                Screen::Resources => format!("{}\n{}", resource_details(app), resource_actions(app)),
+                Screen::Puzzles => format!("{}\n{}", render_puzzle_details(app), render_puzzle_actions(app)),
+                Screen::Exams => format!("{}\n{}", render_exam_details(app), render_exam_actions(app)),
+                Screen::Wait => format!("{}\n{}", render_wait_details(app), render_wait_actions(app)),
+                Screen::Crafting => format!("{}\n{}", render_crafting_preview(app), render_crafting_actions(app)),
+                Screen::Inventory => inventory_list_text(app, &app.inventory_entries()),
+                Screen::Shop => shop_list_text(app),
+                Screen::Spellbook => spellbook_list_text(app),
+                Screen::MetamorphMagic => render_metamorph_actions(app),
+                Screen::RecipeChoices => render_deferred_recipe_actions(app),
+                Screen::WorldConditions => render_world_conditions_actions(app),
+                Screen::Help => "Use :keys followed by key names or letters. Examples include :keys c and :keys Esc.".into(),
+                _ => "Use :keys Up, :keys Down, :confirm, or :back to navigate this screen.".into(),
+            };
+            View {
+                key: format!("{:?}:{body}", app.screen),
+                heading: format!("{:?}", app.screen),
+                body,
+                actions: Vec::new(),
+            }
+        }
+    }
+}
+
+fn transcript_ability_choices(app: &App) -> Vec<String> {
+    if app.creation.draft.ability_generation.is_none() {
+        return vec!["Digital Roll".into(), "Point Buy".into()];
+    }
+    if app.creation.draft.ability_scores.is_some() {
+        let mut actions = vec!["Accept these scores".into()];
+        if app.next_ability_method().is_some() {
+            actions.push("Switch ability method".into());
+        }
+        return actions;
+    }
+    let mut actions = AbilityScores::abilities()
+        .iter()
+        .enumerate()
+        .map(|(index, ability)| {
+            if app.creation.draft.ability_generation
+                == Some(storyforge_core::AbilityGenerationMethod::DigitalRoll)
+            {
+                let score = app.creation.assigned_rolls[index]
+                    .and_then(|roll| app.creation.ability_rolls.get(roll))
+                    .map_or_else(|| "unassigned".to_owned(), ToString::to_string);
+                format!(
+                    "Assign {ability:?}: {score}. Pool {:?}, selected {} (use :keys Left or Right)",
+                    app.creation.ability_rolls,
+                    app.ability_pool_selected + 1
+                )
+            } else {
+                format!(
+                    "{ability:?}: {} (use :keys Left or Right to adjust)",
+                    app.creation.point_buy_scores.get(*ability)
+                )
+            }
+        })
+        .collect::<Vec<_>>();
+    actions.push("Confirm ability scores".into());
+    if app.next_ability_method().is_some() {
+        actions.push("Switch ability method".into());
+    }
+    actions
+}
+
+fn transcript_campaign_progress(app: &App) -> String {
+    let Some(progress) = &app.engine.state().campaign else {
+        return "This campaign has no arc rules.".into();
+    };
+    let mut lines = vec![
+        format!("Arc: {}", progress.active_arc),
+        format!("World phase: {}", progress.world_phase),
+    ];
+    for (pressure, value) in &progress.pressures {
+        lines.push(format!("{pressure}: {value}"));
+    }
+    for decision in &progress.decisions {
+        lines.push(format!("Decision: {}", decision.summary));
+    }
+    if let Some(preview) = &progress.pending {
+        lines.push(format!("Next arc: {}", preview.destination));
+        lines.extend(
+            preview
+                .blockers
+                .iter()
+                .map(|blocker| format!("Blocked: {blocker}")),
+        );
+        lines.extend(preview.packs.iter().map(|pack| format!("Unlock: {pack}")));
+    }
+    if let Some(ending) = &progress.ending {
+        lines.push(ending.world.text.clone());
+    }
+    lines.join("\n")
+}
+
+fn transcript_level_up(app: &App) -> crate::transcript::View {
+    use crate::transcript::View;
+
+    let Some(workflow) = &app.level_up else {
+        return View {
+            key: "level:unavailable".into(),
+            heading: "Level up".into(),
+            body: "No level-up draft.".into(),
+            actions: Vec::new(),
+        };
+    };
+    let actions = match workflow.mode {
+        LevelUpMode::Review => vec!["Confirm level-up".into()],
+        LevelUpMode::Metamagic => app
+            .level_up_metamagic_candidates()
+            .iter()
+            .map(|option| option.title.clone())
+            .collect(),
+        LevelUpMode::FeatureChoices(_) => app
+            .level_up_feature_choice_candidates()
+            .iter()
+            .map(|option| option.title.clone())
+            .collect(),
+        _ => app
+            .level_up_candidates()
+            .iter()
+            .map(|spell| format!("Level {}: {}", spell.level, spell.title))
+            .collect(),
+    };
+    View {
+        key: format!("level:{:?}:{}", workflow.mode, workflow.next_level),
+        heading: format!("Level up to {}", workflow.next_level),
+        body: level_up_details_text(app),
+        actions,
+    }
+}
+
 /// Draws a frame with the start-menu placeholder or the active campaign UI.
 pub(crate) fn render(frame: &mut Frame, app: &App) {
-    if app.screen == Screen::StartMenu {
-        render_start_menu(frame, app);
+    if let Some(message) = &app.recovery_message {
+        frame.render_widget(
+            Paragraph::new(format!("{message}\n\nEnter or Esc to quit."))
+                .style(Style::default().fg(app.theme.text).bg(app.theme.background))
+                .block(Block::bordered().title("Save recovery"))
+                .wrap(Wrap { trim: false }),
+            frame.area(),
+        );
+        app.settings.apply(frame.buffer_mut());
         return;
     }
-    // Choose the layout mode from the live terminal size. Caching the mode or
-    // any rectangles inside `App` would make them stale after a resize.
-    match mode_for(frame.area()) {
-        LayoutMode::TooSmall => render_size_warning(frame, app.theme),
-        LayoutMode::Compact => render_compact(frame, app),
-        LayoutMode::Standard => render_standard(frame, app),
+    if let Some(notice) = &app.content_notice {
+        let text = format!(
+            "{}\n\nEnter to acknowledge. Esc to quit.",
+            notice.join("\n\n")
+        );
+        frame.render_widget(
+            Paragraph::new(text)
+                .style(Style::default().fg(app.theme.text).bg(app.theme.background))
+                .block(Block::bordered().title("Campaign content notice"))
+                .wrap(Wrap { trim: false }),
+            frame.area(),
+        );
+    } else if app.screen == Screen::StartMenu {
+        render_start_menu(frame, app);
+    } else {
+        // The live terminal size determines the layout after every resize.
+        match mode_for(frame.area()) {
+            LayoutMode::TooSmall => render_size_warning(frame, app.theme),
+            LayoutMode::Compact => render_compact(frame, app),
+            LayoutMode::Standard => render_standard(frame, app),
+        }
     }
+    app.settings.apply(frame.buffer_mut());
 }
 
 /// Renders a full-screen warning when the terminal is too small to play.
@@ -385,7 +714,23 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         spans.push(Span::raw(
             "↑/↓ select   Enter toggle spell   r confirm rest   Esc cancel",
         ));
+    } else if app.screen == Screen::ShortRest {
+        spans.push(Span::raw(
+            "↑/↓ select   Enter add slot   Backspace remove   R rest   Esc cancel",
+        ));
+    } else if app.screen == Screen::Puzzles {
+        spans.push(Span::raw(
+            "←/→ puzzle  ↑/↓ action  j/k scroll  Enter select  Backspace undo  Esc back",
+        ));
+    } else if app.screen == Screen::Exams {
+        spans.push(Span::raw(
+            "←/→ exam  ↑/↓ action  j/k scroll  Enter select  Esc back",
+        ));
     } else if app.screen == Screen::Inventory {
+        if app.identification_pending.is_some() {
+            spans.push(Span::raw("←/→ slot   Enter identify   Esc cancel"));
+            return;
+        }
         spans.push(Span::styled("↑/↓", Style::default().fg(theme.focus)));
         spans.push(Span::styled(" select  ", Style::default().fg(theme.muted)));
         spans.push(Span::styled("Enter", Style::default().fg(theme.focus)));
@@ -398,12 +743,23 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
             " unattune  ",
             Style::default().fg(theme.muted),
         ));
+        spans.push(Span::styled("Y", Style::default().fg(theme.focus)));
+        spans.push(Span::styled(
+            " identify  ",
+            Style::default().fg(theme.muted),
+        ));
         spans.push(Span::styled("Esc", Style::default().fg(theme.focus)));
         spans.push(Span::styled(" return", Style::default().fg(theme.muted)));
+    } else if app.screen == Screen::RecipeChoices {
+        spans.push(Span::raw("↑/↓ choose   Enter select recipe   Esc back"));
+    } else if app.screen == Screen::MetamorphMagic {
+        spans.push(Span::raw(if app.metamorph_editing {
+            "Type appearance   Enter confirm   Esc cancel"
+        } else {
+            "↑/↓ choose   Enter use action   Esc back"
+        }));
     } else if app.screen == Screen::WorldConditions {
-        spans.push(Span::raw(
-            "↑/↓ choose   Enter dismiss with action   Esc back",
-        ));
+        spans.push(Span::raw("↑/↓ choose   Enter dismiss   Esc back"));
     } else {
         spans.extend(render_character_footer(app, theme));
     }
@@ -487,15 +843,17 @@ fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
     {
         spans.push(Span::styled("--", Style::default().fg(theme.muted)));
     }
-    spans.extend([
-        Span::styled(" | ", Style::default().fg(theme.muted)),
-        Span::styled("j/k", Style::default().fg(theme.focus)),
-        Span::styled(" focus  ", Style::default().fg(theme.muted)),
-        Span::styled("w/a/s/d", Style::default().fg(theme.focus)),
-        Span::styled(" move  ", Style::default().fg(theme.muted)),
-        Span::styled("t", Style::default().fg(theme.focus)),
-        Span::styled(" theme", Style::default().fg(theme.muted)),
-    ]);
+    if app.settings.persistent_hints {
+        spans.extend([
+            Span::styled(" | ", Style::default().fg(theme.muted)),
+            Span::styled("j/k", Style::default().fg(theme.focus)),
+            Span::styled(" focus  ", Style::default().fg(theme.muted)),
+            Span::styled("w/a/s/d", Style::default().fg(theme.focus)),
+            Span::styled(" move  ", Style::default().fg(theme.muted)),
+            Span::styled("t", Style::default().fg(theme.focus)),
+            Span::styled(" theme", Style::default().fg(theme.muted)),
+        ]);
+    }
     spans
 }
 
@@ -626,28 +984,7 @@ fn render_level_up_footer_controls(spans: &mut Vec<Span>, app: &App, theme: Them
 /// A small actions preview is rendered between them unless the selected tab
 /// itself is already showing Actions, so the same content never appears twice.
 fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.screen == Screen::LongRest {
-        render_long_rest_screen(frame, area, app);
-        return;
-    }
-    if app.screen == Screen::Journal {
-        render_journal_screen(frame, area, app);
-        return;
-    }
-    if app.screen == Screen::Shop {
-        render_shop_screen(frame, area, app);
-        return;
-    }
-    if app.screen == Screen::Inventory {
-        render_inventory_screen(frame, area, app);
-        return;
-    }
-    if app.screen == Screen::Spellbook {
-        render_spellbook_screen(frame, area, app);
-        return;
-    }
-    if app.screen == Screen::LevelUp {
-        render_level_up_screen(frame, area, app);
+    if render_focused_screen(frame, area, app) {
         return;
     }
 
@@ -697,19 +1034,10 @@ fn render_compact_body(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Standard body: large story panel on top, four-column detail grid below.
 fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
-    if app.screen == Screen::LongRest {
-        render_long_rest_screen(frame, area, app);
-    } else if app.screen == Screen::Journal {
-        render_journal_screen(frame, area, app);
-    } else if app.screen == Screen::Shop {
-        render_shop_screen(frame, area, app);
-    } else if app.screen == Screen::Inventory {
-        render_inventory_screen(frame, area, app);
-    } else if app.screen == Screen::Spellbook {
-        render_spellbook_screen(frame, area, app);
-    } else if app.screen == Screen::LevelUp {
-        render_level_up_screen(frame, area, app);
-    } else if app.character_open {
+    if render_focused_screen(frame, area, app) {
+        return;
+    }
+    if app.character_open {
         let [sidebar_area, main_area] = character_split(area, mode_for(frame.area()));
         let [story_area, detail_area]: [Rect; 2] =
             Layout::vertical([Constraint::Percentage(45), Constraint::Percentage(55)])
@@ -742,6 +1070,826 @@ fn render_standard_body(frame: &mut Frame, area: Rect, app: &App) {
         render_story_panel(frame, story_area, app);
         render_detail_grid(frame, detail_area, app);
     }
+}
+
+fn render_focused_screen(frame: &mut Frame, area: Rect, app: &App) -> bool {
+    match app.screen {
+        Screen::Campaign => render_campaign_screen(frame, area, app),
+        Screen::Investigations => render_investigations_screen(frame, area, app),
+        Screen::Companions => render_companions_screen(frame, area, app),
+        Screen::Factions => render_factions_screen(frame, area, app),
+        Screen::Regions => render_regions_screen(frame, area, app),
+        Screen::CompanionPlanner => render_companion_planner(frame, area, app),
+        Screen::Relationships => render_relationships_screen(frame, area, app),
+        Screen::Planner => render_planner_screen(frame, area, app),
+        Screen::Cohorts => render_cohorts_screen(frame, area, app),
+        Screen::School | Screen::Resources | Screen::Wait | Screen::Puzzles | Screen::Exams => {
+            render_time_action_screen(frame, area, app);
+        }
+        Screen::LongRest => render_long_rest_screen(frame, area, app),
+        Screen::ShortRest => render_short_rest_screen(frame, area, app),
+        Screen::Journal => render_journal_screen(frame, area, app),
+        Screen::Shop => render_shop_screen(frame, area, app),
+        Screen::Inventory => render_inventory_screen(frame, area, app),
+        Screen::Spellbook => render_spellbook_screen(frame, area, app),
+        Screen::LevelUp => render_level_up_screen(frame, area, app),
+        _ => return false,
+    }
+    true
+}
+
+fn render_time_action_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let action_height = match app.screen {
+        Screen::Wait => 10,
+        _ => 8,
+    };
+    let [details, actions] =
+        Layout::vertical([Constraint::Min(8), Constraint::Length(action_height)]).areas(area);
+    render_story_panel(frame, details, app);
+    render_actions_panel(frame, actions, app);
+}
+
+fn render_planner_screen(frame: &mut Frame, area: Rect, app: &App) {
+    render_pane(
+        frame,
+        area,
+        "World planner",
+        planner_text(app),
+        app.theme,
+        true,
+        app.scroll.story,
+    );
+}
+
+fn render_cohorts_screen(frame: &mut Frame, area: Rect, app: &App) {
+    render_pane(
+        frame,
+        area,
+        "Cohort standings",
+        cohort_text(app),
+        app.theme,
+        true,
+        app.scroll.story,
+    );
+}
+
+fn render_relationships_screen(frame: &mut Frame, area: Rect, app: &App) {
+    use storyforge_core::RelationshipAxis;
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let options = app.relationship_options();
+    let mut lines = Vec::new();
+    let start = app.relationship_selected.saturating_sub(3);
+    for (index, (_, label, _)) in options.iter().enumerate().skip(start).take(4) {
+        lines.push(format!(
+            "{} {label}",
+            if index == app.relationship_selected {
+                ">"
+            } else {
+                " "
+            }
+        ));
+    }
+    if lines.is_empty() {
+        lines.push("No conversations are available here.".into());
+    }
+    lines.push("↑/↓ select  Enter confirm  j/k scroll  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Relationships",
+        lines.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+
+    let mut text = Vec::new();
+    if let Some(message) = &app.creation_message {
+        text.push(message.clone());
+    }
+    if let Some((id, _, command)) = options.get(app.relationship_selected) {
+        let rules = app.engine.relationship_rules();
+        if let Some(actor) = rules.actor(id) {
+            let axes = rules
+                .relationship(app.engine.state(), id)
+                .unwrap_or_default();
+            let score = actor.attitude.score(&axes);
+            let band = score.and_then(|score| actor.attitude.band(score));
+            let attitude = band.map_or_else(|| "Unknown".to_owned(), |band| format!("{band:?}"));
+            text.push(format!("{} ({}) · {attitude}", actor.name, actor.pronouns));
+            for axis in [
+                RelationshipAxis::Trust,
+                RelationshipAxis::Respect,
+                RelationshipAxis::Fear,
+                RelationshipAxis::Affection,
+                RelationshipAxis::Rivalry,
+                RelationshipAxis::Obligation,
+            ] {
+                text.push(format!(
+                    "{axis:?} {:+}",
+                    axes.get(&axis).copied().unwrap_or_default()
+                ));
+            }
+            if let Some(entry) = app.engine.state().relationships.actors.get(id) {
+                for memory in entry.memories.iter().rev() {
+                    text.push(format!(
+                        "{}{}",
+                        memory.summary,
+                        if memory.discussed { " (discussed)" } else { "" }
+                    ));
+                }
+            }
+            if !matches!(
+                command,
+                storyforge_core::RelationshipCommand::ListenRumor { .. }
+                    | storyforge_core::RelationshipCommand::DisproveRumor { .. }
+            ) && let Err(reason) =
+                rules.plan_with_inventory(app.engine.state(), command, app.engine.inventory_rules())
+            {
+                text.push(reason);
+            }
+        }
+    }
+    text.extend(known_rumor_lines(app));
+    render_pane(
+        frame,
+        details,
+        "NPC details",
+        text.join("\n"),
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn known_rumor_lines(app: &App) -> Vec<String> {
+    let Some(campaign) = &app.campaign else {
+        return Vec::new();
+    };
+    app.engine
+        .state()
+        .living_world
+        .rumors
+        .player_known
+        .values()
+        .filter_map(|knowledge| {
+            let text = campaign
+                .living_world
+                .rumors
+                .text(&knowledge.rumor, &knowledge.variant)?;
+            Some(format!("Report ({:?}) · {text}", knowledge.confidence))
+        })
+        .collect()
+}
+
+fn companion_planner_details(app: &App) -> String {
+    let state = app.engine.state();
+    let catalog = app.engine.social_rules().companion_world.catalog();
+    let mut lines = Vec::new();
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    for goal in &catalog.goals {
+        if let Some(progress) = state.companion_world.goals.get(&goal.id) {
+            lines.push(format!("{} · {:?}", goal.title, progress.status));
+            if let Some(stage) = goal.stages.get(progress.stage) {
+                lines.push(format!(
+                    "  {} ({}/{})",
+                    stage.text, progress.progress, stage.required
+                ));
+                if let Some(day) = stage.deadline_day {
+                    lines.push(format!("  Deadline at day {}", day.saturating_add(1)));
+                }
+            }
+        }
+    }
+    for assignment in state.companion_world.assignments.values() {
+        let activity = catalog
+            .activities
+            .iter()
+            .find(|entry| entry.id == assignment.activity)
+            .map_or_else(
+                || assignment.activity.to_string(),
+                |entry| entry.title.clone(),
+            );
+        let time = storyforge_core::WorldClock {
+            total_minutes: assignment.return_at.unwrap_or(assignment.ends),
+        }
+        .display();
+        lines.push(format!(
+            "{activity} · {:?} · return {time}",
+            assignment.status
+        ));
+        if let Some(summary) = state.companion_world.summaries.get(&assignment.id) {
+            let result = if summary.success {
+                "Succeeded"
+            } else if assignment.interrupted {
+                "Recalled"
+            } else {
+                "Failed"
+            };
+            let roll = summary
+                .roll
+                .map_or_else(String::new, |roll| format!(" · d20 {roll}"));
+            lines.push(format!(
+                "  {result}{roll}{}",
+                if summary.acknowledged { " · read" } else { "" }
+            ));
+        }
+    }
+    if lines.is_empty() {
+        lines.push("Start a goal or reserve a companion to plan downtime.".into());
+    }
+    lines.join("\n")
+}
+
+fn render_companion_planner(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let options = app.companion_world_options();
+    let mut lines: Vec<_> = options
+        .iter()
+        .enumerate()
+        .skip(app.companion_world_selected.saturating_sub(3))
+        .take(4)
+        .map(|(index, (label, _))| {
+            format!(
+                "{} {label}",
+                if index == app.companion_world_selected {
+                    ">"
+                } else {
+                    " "
+                }
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        lines.push("No companion actions are available.".into());
+    }
+    lines.push("↑/↓ select  Enter confirm  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Companion plans",
+        lines.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+    render_pane(
+        frame,
+        details,
+        "Goals and returns",
+        companion_planner_details(app),
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn regional_details(app: &App) -> String {
+    let social = app.engine.social_rules();
+    let state = app.engine.state();
+    let mut lines = Vec::new();
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    for region in &social.regions.catalog().regions {
+        let control = match social.regions.control(state, &region.id) {
+            Some(storyforge_core::RegionControl::Controlled(faction)) => social
+                .factions
+                .factions()
+                .find(|entry| entry.id == faction)
+                .map_or_else(|| faction.to_string(), |entry| entry.name.clone()),
+            Some(storyforge_core::RegionControl::Contested) => "Contested".into(),
+            _ => "Uncontrolled".into(),
+        };
+        lines.push(format!("{} · {control}", region.name));
+        let influence = state
+            .regions
+            .influence
+            .get(&region.id)
+            .unwrap_or(&region.initial_influence);
+        for (faction, value) in influence {
+            let name = social
+                .factions
+                .factions()
+                .find(|entry| &entry.id == faction)
+                .map_or_else(|| faction.to_string(), |entry| entry.name.clone());
+            lines.push(format!("  {name} · {value}"));
+        }
+        for effect in social.regions.active_effects(state, &region.id) {
+            lines.push(format!("  {}", effect.description));
+        }
+    }
+    if lines.is_empty() {
+        lines.push("No regions are configured.".into());
+    }
+    lines.join("\n")
+}
+
+fn render_regions_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let options = app.regional_options();
+    let mut lines: Vec<_> = options
+        .iter()
+        .enumerate()
+        .skip(app.region_selected.saturating_sub(3))
+        .take(4)
+        .map(|(index, (label, _))| {
+            format!(
+                "{} {label}",
+                if index == app.region_selected {
+                    ">"
+                } else {
+                    " "
+                }
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        lines.push("No regional actions are available here.".into());
+    }
+    lines.push("↑/↓ select  Enter confirm  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Regional actions",
+        lines.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+    render_pane(
+        frame,
+        details,
+        "Regional control",
+        regional_details(app),
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn render_factions_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let Some(faction) = app.selected_faction() else {
+        render_pane(
+            frame,
+            area,
+            "Factions",
+            "No factions are configured.",
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    };
+    let options = app.faction_actions();
+    let mut lines = vec![faction.name.clone()];
+    for (index, action) in options
+        .iter()
+        .enumerate()
+        .skip(app.faction_action_selected.saturating_sub(2))
+        .take(3)
+    {
+        lines.push(format!(
+            "{} {}{}",
+            if index == app.faction_action_selected {
+                ">"
+            } else {
+                " "
+            },
+            action.label,
+            if app
+                .engine
+                .state()
+                .factions
+                .completed_actions
+                .contains(&action.id)
+            {
+                " (completed)"
+            } else {
+                ""
+            }
+        ));
+    }
+    if options.is_empty() {
+        lines.push("No actions available in this scene.".into());
+    }
+    lines.push("←/→ faction  ↑/↓ select  Enter confirm  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Factions",
+        lines.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+    render_pane(
+        frame,
+        details,
+        "Reputation history",
+        faction_details(app, faction),
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn faction_details(app: &App, faction: &storyforge_core::FactionDefinition) -> String {
+    let rules = &app.engine.social_rules().factions;
+    let state = app.engine.state();
+    let mut text = Vec::new();
+    if let Some(message) = &app.creation_message {
+        text.push(message.clone());
+    }
+    if let Some(rank) = rules.rank(state, &faction.id) {
+        let reputation = storyforge_core::FactionRules::reputation(state, &faction.id);
+        let filled = usize::try_from((reputation + 100) / 10)
+            .unwrap_or(0)
+            .min(20);
+        text.push(format!("{} · Reputation {reputation:+}", rank.name));
+        text.push(format!(
+            "[{}{}]",
+            "#".repeat(filled),
+            "-".repeat(20 - filled)
+        ));
+    }
+    if let Some(leader) = rules.leader(state, &faction.id) {
+        let name = faction
+            .groups
+            .iter()
+            .find(|group| &group.id == leader)
+            .map_or(leader.as_str(), |group| group.name.as_str());
+        text.push(format!("Leadership · {name}"));
+    }
+    for goal in &faction.known_goals {
+        text.push(format!("Known goal · {goal}"));
+    }
+    for group in &faction.groups {
+        text.push(format!("Subgroup · {}", group.name));
+    }
+    for (label, related) in [("Ally", &faction.allies), ("Rival", &faction.rivals)] {
+        for id in related {
+            let name = rules
+                .factions()
+                .find(|entry| &entry.id == id)
+                .map_or(id.as_str(), |entry| entry.name.as_str());
+            text.push(format!("{label} · {name}"));
+        }
+    }
+    for (quest, progress) in app
+        .tracked_quests()
+        .filter(|(quest, _)| faction.quests.contains(&quest.id))
+    {
+        text.push(format!("Quest · {} · {:?}", quest.title, progress.state));
+    }
+    for entry in state
+        .factions
+        .ledger
+        .iter()
+        .rev()
+        .filter(|entry| entry.faction == faction.id)
+    {
+        let reason = rules
+            .actions()
+            .find(|action| action.id == entry.reason)
+            .map_or(entry.reason.as_str(), |action| action.label.as_str());
+        text.push(format!("{:+} · {reason}", entry.change.applied));
+    }
+    text.join("\n")
+}
+
+fn secret_journal_text(app: &App) -> String {
+    let rules = &app.engine.social_rules().secrets;
+    let entries: Vec<_> = app
+        .engine
+        .state()
+        .secrets
+        .entries
+        .iter()
+        .map(|entry| {
+            let title = rules
+                .definition(&entry.secret)
+                .map_or(entry.secret.as_str(), |secret| secret.title.as_str());
+            let actor = app
+                .engine
+                .relationship_rules()
+                .actor(&entry.actor)
+                .map_or(entry.actor.as_str(), |actor| actor.name.as_str());
+            format!(
+                "{title} · {:?}\n{actor} · {:?}\n{}",
+                entry.confidence, entry.knowledge, entry.testimony
+            )
+        })
+        .collect();
+    if entries.is_empty() {
+        "No testimony recorded yet.".into()
+    } else {
+        entries.join("\n\n")
+    }
+}
+
+fn render_investigations_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let sources = app.investigation_sources();
+    let mut lines = Vec::new();
+    for (index, source) in sources
+        .iter()
+        .enumerate()
+        .skip(app.secret_selected.saturating_sub(3))
+        .take(4)
+    {
+        lines.push(format!(
+            "{} {}",
+            if index == app.secret_selected {
+                ">"
+            } else {
+                " "
+            },
+            source.label
+        ));
+    }
+    if lines.is_empty() {
+        lines.push("No investigations available here.".into());
+    }
+    lines.push("↑/↓ select  Enter investigate  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Investigations",
+        lines.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+    let mut details_text = secret_journal_text(app);
+    if let Some(message) = &app.creation_message {
+        details_text = format!("{message}\n\n{details_text}");
+    }
+    render_pane(
+        frame,
+        details,
+        "Recorded testimony",
+        details_text,
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn render_campaign_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(9), Constraint::Min(3)]).areas(area);
+    let options = app.campaign_options();
+    let mut actions_text = Vec::new();
+    for (index, (label, _)) in options
+        .iter()
+        .enumerate()
+        .skip(app.campaign_progress_selected.saturating_sub(3))
+        .take(4)
+    {
+        actions_text.push(format!(
+            "{} {label}",
+            if index == app.campaign_progress_selected {
+                ">"
+            } else {
+                " "
+            }
+        ));
+    }
+    if options.is_empty() {
+        actions_text.push("No campaign actions are available here.".into());
+    }
+    actions_text.push("↑/↓ select  Enter confirm  Esc return".into());
+    render_pane(
+        frame,
+        actions,
+        "Campaign actions",
+        actions_text.join("\n"),
+        app.theme,
+        true,
+        0,
+    );
+    let Some(progress) = &app.engine.state().campaign else {
+        render_pane(
+            frame,
+            details,
+            "Campaign",
+            "This campaign has no arc rules.",
+            app.theme,
+            false,
+            0,
+        );
+        return;
+    };
+    let mut text = vec![
+        format!("Arc · {}", progress.active_arc),
+        format!("World phase · {}", progress.world_phase),
+    ];
+    if let Some(message) = &app.creation_message {
+        text.push(message.clone());
+    }
+    if let Some(definition) = app.engine.campaign_rules().definition() {
+        for pressure in &definition.pressures {
+            if let Some(value) = progress.pressures.get(&pressure.id) {
+                text.push(format!("{} · {value}", pressure.title));
+            }
+        }
+    }
+    if let Some(preview) = &progress.pending {
+        text.push(format!("Next arc · {}", preview.destination));
+        for blocker in &preview.blockers {
+            text.push(format!("Blocked · {blocker}"));
+        }
+        for pack in &preview.packs {
+            text.push(format!("Unlock · {pack}"));
+        }
+        for conversation in &preview.companion_conversations {
+            text.push(format!("Conversation · {conversation}"));
+        }
+        for variant in &preview.faction_leaders {
+            text.push(format!(
+                "Leadership · {} → {}",
+                variant.faction, variant.leader
+            ));
+        }
+    }
+    for decision in &progress.decisions {
+        text.push(format!("Decision · {}", decision.summary));
+    }
+    if let Some(ending) = &progress.ending {
+        text.push(format!("Ending · {}", ending.ending));
+        text.push(ending.world.text.clone());
+        for passage in ending.companions.values().chain(ending.factions.values()) {
+            text.push(passage.text.clone());
+        }
+    } else if !progress.ending_candidates.is_empty() {
+        for candidate in &progress.ending_candidates {
+            text.push(format!("Eligible ending · {candidate}"));
+        }
+    }
+    render_pane(
+        frame,
+        details,
+        "Campaign progress",
+        text.join("\n"),
+        app.theme,
+        false,
+        app.scroll.story,
+    );
+}
+
+fn companion_action_lines(app: &App, name: &str, count: usize) -> String {
+    let options = app.companion_options();
+    let mut lines = vec![format!(
+        "{name}  ·  {}/{}",
+        app.companion_selected + 1,
+        count
+    )];
+    for (index, (label, _)) in options
+        .iter()
+        .enumerate()
+        .skip(app.companion_action_selected.saturating_sub(2))
+        .take(3)
+    {
+        lines.push(format!(
+            "{} {label}",
+            if index == app.companion_action_selected {
+                ">"
+            } else {
+                " "
+            }
+        ));
+    }
+    if options.is_empty() {
+        lines.push("No actions available now.".into());
+    }
+    lines.push("←/→ companion  ↑/↓ select  Enter confirm  Esc return".into());
+    lines.join("\n")
+}
+
+fn render_companions_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let [actions, details] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+    let companions = app.visible_companions();
+    let Some(definition) = companions.get(app.companion_selected) else {
+        render_pane(
+            frame,
+            area,
+            "Companions",
+            "No companions are known here.",
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    };
+    let name = app
+        .engine
+        .relationship_rules()
+        .actor(&definition.actor)
+        .map_or(definition.actor.as_str(), |actor| actor.name.as_str());
+    render_pane(
+        frame,
+        actions,
+        "Companions",
+        companion_action_lines(app, name, companions.len()),
+        app.theme,
+        true,
+        0,
+    );
+    let mut text = Vec::new();
+    if let Some(message) = &app.creation_message {
+        text.push(message.clone());
+    }
+    if let Some(record) = app.engine.state().companions.records.get(&definition.actor) {
+        if app.has_companion_conversation(&definition.actor) {
+            text.push("New conversation available.".into());
+        }
+        text.push(format!(
+            "{:?} · Loyalty {:+} · Stress {}",
+            record.status, record.loyalty, record.stress
+        ));
+        text.push(format!(
+            "Control {:?} · Tactic {:?}",
+            record.control, record.tactic
+        ));
+        if definition
+            .aid
+            .as_ref()
+            .and_then(|aid| aid.slot_level)
+            .is_some()
+        {
+            for (level, slot) in &record.spellcasting.slots {
+                text.push(format!(
+                    "Level {level} slots {}/{}",
+                    slot.current, slot.maximum
+                ));
+            }
+        }
+        if record.warned {
+            text.push("Departure warning given.".into());
+        }
+        if let Ok(proposal) = app.engine.companion_proposal(&definition.actor) {
+            text.push(format!(
+                "Suggestion · {:?} · {}",
+                proposal.action, proposal.reason
+            ));
+        }
+    } else {
+        text.push("Available for recruitment when the story conditions are met.".into());
+    }
+    if let Some(quest) = &definition.personal_quest {
+        text.push(format!("Personal quest · {quest}"));
+    }
+    render_pane(
+        frame,
+        details,
+        "Companion details",
+        text.join("\n"),
+        app.theme,
+        false,
+        0,
+    );
+}
+
+fn cohort_text(app: &App) -> String {
+    let standings = app.engine.cohort_standings();
+    if standings.is_empty() {
+        return "No cohorts are configured for this campaign.".to_owned();
+    }
+    let mut lines = vec!["Standings".to_owned()];
+    for (index, standing) in standings.iter().enumerate() {
+        lines.push(format!(
+            "{}. {}  {} points",
+            index + 1,
+            standing.title,
+            standing.points
+        ));
+    }
+    lines.extend([String::new(), "Recent changes".to_owned()]);
+    let ledger = &app.engine.state().cohort_points;
+    if ledger.is_empty() {
+        lines.push("No points have been recorded.".to_owned());
+    }
+    for entry in ledger.iter().rev() {
+        let title = standings
+            .iter()
+            .find(|standing| standing.cohort == entry.cohort)
+            .map_or(entry.cohort.as_str(), |standing| standing.title.as_str());
+        lines.push(format!(
+            "Day {}  {title} {:+}  {} (event {})",
+            entry.day, entry.amount, entry.reason, entry.source_event
+        ));
+    }
+    lines.join("\n")
 }
 
 /// Splits a body area into a main region and an inventory sidebar.
@@ -899,12 +2047,69 @@ fn render_spellbook_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
+    let (Some(draft), Some(options)) = (
+        &app.short_rest,
+        app.engine.short_rest_slot_recovery_options(),
+    ) else {
+        return;
+    };
+    let [list_area, details_area] =
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
+    let list = options
+        .available
+        .iter()
+        .enumerate()
+        .map(|(index, (&level, &available))| {
+            let cursor = if index == draft.selected { '>' } else { ' ' };
+            let selected = draft.slots.get(&level).copied().unwrap_or_default();
+            format!("{cursor} Level {level}  {selected}/{available} selected")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    render_pane_with_selected_line(
+        frame,
+        list_area,
+        "Expended Slots",
+        list,
+        PaneRenderOptions {
+            theme: app.theme,
+            focused: true,
+            scroll_offset: 0,
+            selected_line: Some(draft.selected),
+        },
+    );
+    let mut details = vec![
+        format!("Recovery budget {}", options.budget),
+        "Enter  Add one slot".to_owned(),
+        "Backspace  Remove one slot".to_owned(),
+        "R  Finish short rest".to_owned(),
+        "Esc  Cancel".to_owned(),
+    ];
+    if let Some(message) = &app.creation_message {
+        details.push(message.clone());
+    }
+    render_pane(
+        frame,
+        details_area,
+        "Short Rest",
+        details.join("\n"),
+        app.theme,
+        false,
+        0,
+    );
+}
+
 fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     let Some(draft) = &app.long_rest else {
         return;
     };
     let [list_area, details_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
+    if draft.mode != LongRestMode::Preparation {
+        render_long_rest_cantrips(frame, list_area, details_area, app, draft);
+        return;
+    }
     let options = app.long_rest_spell_options();
     let list = if options.is_empty() {
         "No leveled spells available to prepare.".to_owned()
@@ -941,6 +2146,19 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
         details.push(format!("Prepared spells {}/{capacity}", draft.spells.len()));
     }
     details.push("Rest duration 8 hours".to_owned());
+    if app.long_rest_cantrip_available() {
+        details.push("x  Exchange one cantrip".to_owned());
+    }
+    if let Some(exchange) = &draft.exchange {
+        details.push(format!(
+            "Exchange {} for {}",
+            app.long_rest_spell_title(&exchange.previous),
+            app.long_rest_spell_title(&exchange.replacement)
+        ));
+        details.push("Backspace  Clear exchange".to_owned());
+    }
+    details.push("Enter  Toggle spell · r  Finish · Esc  Cancel".to_owned());
+    details.extend(quest_deadline_warnings(app, 480));
     if let Some(message) = &app.creation_message {
         details.push(message.clone());
     }
@@ -955,6 +2173,59 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
         frame,
         details_area,
         "Long Rest",
+        details.join("\n"),
+        app.theme,
+        false,
+        0,
+    );
+}
+
+fn render_long_rest_cantrips(
+    frame: &mut Frame,
+    list_area: Rect,
+    details_area: Rect,
+    app: &App,
+    draft: &crate::app::LongRestDraft,
+) {
+    let options = app.long_rest_cantrip_options();
+    let list = options
+        .iter()
+        .enumerate()
+        .map(|(index, spell)| {
+            let cursor = if index == draft.selected { '>' } else { ' ' };
+            format!("{cursor} {}", spell.title)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let title = if draft.mode == LongRestMode::PreviousCantrip {
+        "Cantrip to Replace"
+    } else {
+        "New Cantrip"
+    };
+    render_pane_with_selected_line(
+        frame,
+        list_area,
+        title,
+        list,
+        PaneRenderOptions {
+            theme: app.theme,
+            focused: true,
+            scroll_offset: 0,
+            selected_line: Some(draft.selected),
+        },
+    );
+    let mut details = vec!["Enter  Select · Esc  Return".to_owned()];
+    if let Some(spell) = options.get(draft.selected) {
+        details.extend([
+            String::new(),
+            spell.title.clone(),
+            spell.description.clone(),
+        ]);
+    }
+    render_pane(
+        frame,
+        details_area,
+        "Cantrip Exchange",
         details.join("\n"),
         app.theme,
         false,
@@ -1737,6 +3008,7 @@ fn shop_list_text(app: &App) -> String {
         .to_owned(),
     );
     lines.push(String::new());
+    lines.extend(closed_shop_lines(app, world));
     let entries = app.shop_entries();
     for (index, entry) in entries.iter().enumerate() {
         let marker = if index == app.shop_selected { ">" } else { " " };
@@ -1753,22 +3025,67 @@ fn shop_list_text(app: &App) -> String {
     }
     if entries.is_empty() {
         let has_shop_here = app.campaign.as_ref().is_some_and(|campaign| {
-            campaign
-                .shops
-                .shops
-                .iter()
-                .any(|shop| shop.location == current_location)
+            campaign.shops.shops.iter().any(|shop| {
+                shop.location == current_location
+                    && state
+                        .shops
+                        .get(&shop.id)
+                        .is_some_and(|shop| shop.is_open(world.clock))
+            })
         });
         if has_shop_here {
             lines.push(match app.shop_mode {
                 ShopMode::Buy => "This shop has no products to sell.".to_owned(),
                 ShopMode::Sell => "No eligible owned items have a buyback offer.".to_owned(),
             });
-        } else {
+        } else if !app.campaign.as_ref().is_some_and(|campaign| {
+            campaign
+                .shops
+                .shops
+                .iter()
+                .any(|shop| shop.location == current_location)
+        }) {
             lines.push("No runtime shop is authored at this location.".to_owned());
         }
     }
     lines.join("\n")
+}
+
+fn closed_shop_lines(app: &App, world: &storyforge_core::WorldState) -> Vec<String> {
+    let state = app.engine.state();
+    let mut lines = Vec::new();
+    for shop in app
+        .campaign
+        .iter()
+        .flat_map(|campaign| &campaign.shops.shops)
+        .filter(|shop| shop.location == world.current_location)
+    {
+        if let Some(runtime) = state.shops.get(&shop.id)
+            && !runtime.is_open(world.clock)
+        {
+            lines.push(format!("{} is closed.", shop.title));
+            for window in runtime.opening_hours() {
+                let days = window
+                    .weekdays
+                    .iter()
+                    .map(|day| format!("{day:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                lines.push(format!(
+                    "{days} {:02}:{:02}–{:02}:{:02}",
+                    window.opens / 60,
+                    window.opens % 60,
+                    window.closes / 60,
+                    window.closes % 60
+                ));
+            }
+            if let Some(next) = runtime.next_open(world.clock) {
+                lines.push(format!("Next opening: {}", next.display()));
+            }
+            lines.push("[x] Preview a wait for opening.".into());
+        }
+    }
+    lines
 }
 
 fn shop_entry_details(app: &App) -> String {
@@ -1876,10 +3193,99 @@ fn inventory_list_text(app: &App, entries: &[crate::app::InventoryEntry]) -> Str
     lines.join("\n")
 }
 
+fn magic_item_identification_notice(
+    app: &App,
+    entry: &crate::app::InventoryEntry,
+) -> Option<String> {
+    let instance = entry.unique_instance?;
+    let profile = app.engine.magic_item_identification_profile(instance)?;
+    if app.identification_pending == Some(instance) {
+        let status = app
+            .engine
+            .magic_item_identification_preview(instance, app.identification_slot)
+            .map_or_else(
+                |reason| reason,
+                |()| "Enter to cast and identify this item.".to_owned(),
+            );
+        return Some(format!(
+            "\n{}\nIdentify with {}\nSpell slot: {}\n\n{}",
+            entry.title, profile.spell, app.identification_slot, status
+        ));
+    }
+    if app
+        .engine
+        .state()
+        .identified_magic_items
+        .contains(&instance)
+    {
+        return None;
+    }
+    let mut text = format!(
+        "\n{}\nUnidentified magic consumable\n\n[Y] Identify with a spell",
+        entry.title
+    );
+    if let Some(message) = &app.creation_message {
+        text.push_str("\n\n");
+        text.push_str(message);
+    }
+    Some(text)
+}
+
+fn append_identified_magic_item_details(
+    app: &App,
+    entry: &crate::app::InventoryEntry,
+    lines: &mut Vec<String>,
+) {
+    let Some(profile) = entry
+        .unique_instance
+        .and_then(|id| app.engine.magic_item_identification_profile(id))
+    else {
+        return;
+    };
+    lines.push("Identified properties:".to_owned());
+    lines.extend(
+        profile
+            .properties
+            .iter()
+            .map(|property| format!("  {property}")),
+    );
+    lines.push(format!("Usage: {}", profile.usage));
+    let spell_title = |id: &ContentId| {
+        app.campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| &spell.id == id)
+            })
+            .map_or_else(|| id.to_string(), |spell| spell.title.clone())
+    };
+    if let Some(spell) = &profile.created_by {
+        lines.push(format!("Created by: {}", spell_title(spell)));
+    }
+    if !profile.affecting_spells.is_empty() {
+        lines.push(format!(
+            "Affecting spells: {}",
+            profile
+                .affecting_spells
+                .iter()
+                .map(spell_title)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+}
+
 fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>) -> String {
     let Some(entry) = entry else {
         return "\nChoose a starting-kit or carried item to inspect it.".to_owned();
     };
+    if let Some(notice) = magic_item_identification_notice(app, entry) {
+        return notice;
+    }
     let source = match entry.source {
         InventoryEntrySource::StartingKit => "Starting kit (character creation)",
         InventoryEntrySource::Carried => "Runtime inventory",
@@ -1923,6 +3329,7 @@ fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>
             "Attunement: required".to_owned()
         });
     }
+    append_identified_magic_item_details(app, entry, &mut lines);
     lines.extend(
         entry
             .effects
@@ -1933,6 +3340,17 @@ fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>
         lines.push(format!("Tags: {}", entry.tags.join(", ")));
     }
     lines.push(String::new());
+    append_inventory_item_actions(entry, &mut lines);
+    if let Some(message) = &app.creation_message {
+        lines.push(String::new());
+        lines.push(message.clone());
+    }
+    lines.push(String::new());
+    lines.push("[Esc] Return".to_owned());
+    lines.join("\n")
+}
+
+fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut Vec<String>) {
     if entry.unique_instance.is_some() {
         if let Some(effect) = &entry.use_effect {
             let dice = effect
@@ -1968,13 +3386,6 @@ fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>
     } else {
         lines.push("No direct action is configured for this stack.".to_owned());
     }
-    if let Some(message) = &app.creation_message {
-        lines.push(String::new());
-        lines.push(message.clone());
-    }
-    lines.push(String::new());
-    lines.push("[Esc] Return".to_owned());
-    lines.join("\n")
 }
 
 fn equipment_slot_title(slot: storyforge_core::EquipmentSlot) -> &'static str {
@@ -2202,6 +3613,11 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Story;
+    let area = if app.screen == Screen::Story && app.engine.state().combat.is_none() {
+        render_scene_art(frame, area, app)
+    } else {
+        area
+    };
 
     let text = match app.screen {
         Screen::Story => app.engine.state().combat.as_ref().map_or_else(
@@ -2209,7 +3625,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
                 app.active_scene().map_or_else(
                     || "No active scene loaded.".to_owned(),
                     |scene| {
-                        let mut text = scene.body.join("\n\n");
+                        let mut text = app.visible_scene_text(scene);
                         if let Some(check) = &app.engine.state().last_check {
                             text.push_str("\n\n");
                             let _ = write!(
@@ -2228,8 +3644,27 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
             |combat| render_combat_battle(app, combat, area.width.saturating_sub(2)),
         ),
         Screen::Journal => journal_text(app),
-        Screen::LongRest => "Choose the spells to prepare during this rest.".to_owned(),
+        Screen::LongRest => "Prepare spells, or use x to exchange a cantrip when available.".to_owned(),
+        Screen::ShortRest => "Choose expended spell slots to recover during the rest.".to_owned(),
         Screen::Map => render_world_map(app),
+        Screen::School => render_school_details(app),
+        Screen::Planner => planner_text(app),
+        Screen::Resources => resource_details(app),
+        Screen::Puzzles => render_puzzle_details(app),
+        Screen::Exams => render_exam_details(app),
+        Screen::Wait => render_wait_details(app),
+        Screen::Cohorts => cohort_text(app),
+        Screen::Relationships => "Choose an NPC interaction or discuss a remembered action.".to_owned(),
+        Screen::Factions => "Inspect public reputation and leadership.".to_owned(),
+        Screen::Regions => regional_details(app),
+        Screen::CompanionPlanner => companion_planner_details(app),
+        Screen::Companions => "Manage companions and their duel actions.".to_owned(),
+        Screen::Campaign => "Review arc progress and campaign decisions.".to_owned(),
+        Screen::Investigations => "Investigate available sources and review testimony.".to_owned(),
+        Screen::RecipeChoices => {
+            "Select the recipes your character is entitled to learn.".to_owned()
+        }
+        Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
         Screen::Crafting => render_crafting_preview(app),
         Screen::Inventory => {
             "Starting kit and carried items are shown in the inventory screen.".to_owned()
@@ -2237,7 +3672,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Shop => "Shop offers and buyback quotes are shown here.".to_owned(),
         Screen::Spellbook => "Known and prepared spells are shown here.".to_owned(),
         Screen::WorldConditions => {
-            "Choose an active finite condition that its ruleset allows you to end with an action."
+            "Choose an active condition to end with its listed action or bonus action."
                 .to_owned()
         }
         Screen::LevelUp => level_up_details_text(app),
@@ -2247,16 +3682,74 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     };
 
     let title = match app.screen {
+        Screen::RecipeChoices => "Recipe Choices",
+        Screen::MetamorphMagic => "Metamorph Magic",
         Screen::Crafting => "Crafting Preview",
         Screen::Inventory => "Inventory",
         Screen::Shop => "Shop",
         Screen::Spellbook => "Spellbook",
         Screen::WorldConditions => "World Conditions",
         Screen::LevelUp => "Level Up",
+        Screen::School => "School Schedule",
+        Screen::Planner => "World planner",
+        Screen::Resources => "Gathering",
+        Screen::Puzzles => "Puzzle Details",
+        Screen::Exams => "Exam Details",
+        Screen::Wait => "Wait Preview",
+        Screen::Cohorts => "Cohort Standings",
+        Screen::Relationships => "Relationships",
+        Screen::Factions => "Factions",
+        Screen::Regions => "Regional control",
+        Screen::CompanionPlanner => "Companion planner",
+        Screen::Companions => "Companions",
+        Screen::Campaign => "Campaign",
+        Screen::Investigations => "Investigations",
         _ if app.engine.state().combat.is_some() => "Battle",
         _ => "Story",
     };
     render_pane(frame, area, title, text, theme, focused, app.scroll.story);
+}
+
+fn render_scene_art(frame: &mut Frame, area: Rect, app: &App) -> Rect {
+    if app.active_scene().is_some_and(|scene| {
+        app.settings.preference(&scene.content_tags)
+            != crate::accessibility::ContentPreference::Allow
+    }) {
+        return area;
+    }
+    let Some(art) = app.active_scene().and_then(|scene| app.scene_art(scene)) else {
+        return area;
+    };
+    let width = area.width.saturating_sub(2);
+    let height = area.height.saturating_sub(8);
+    let Some(variant) = art.variant(width, height) else {
+        return area;
+    };
+    let animated = art.animation.as_ref().and_then(|animation| {
+        if animation.width <= usize::from(width) && animation.height <= usize::from(height) {
+            app.art_frame.and_then(|index| animation.frames.get(index))
+        } else {
+            None
+        }
+    });
+    let text = animated.unwrap_or(&variant.text).trim_end_matches('\n');
+    let rows = u16::try_from(text.lines().count()).unwrap_or(u16::MAX);
+    let [art_area, story_area] = Layout::vertical([
+        Constraint::Length(rows.saturating_add(2)),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    frame.render_widget(
+        Paragraph::new(text)
+            .style(Style::default().fg(app.theme.text).bg(app.theme.background))
+            .block(
+                Block::bordered()
+                    .title("Scene art")
+                    .border_style(Style::default().fg(app.theme.accent)),
+            ),
+        art_area,
+    );
+    story_area
 }
 
 fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
@@ -2290,6 +3783,9 @@ fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn journal_text(app: &App) -> String {
+    if app.journal_tab == JournalTab::Secrets {
+        return secret_journal_text(app);
+    }
     let mut entries = Vec::new();
     for (quest, progress) in app.tracked_quests() {
         if !app.journal_tab.shows(quest.category, progress.state) {
@@ -2306,6 +3802,23 @@ fn journal_text(app: &App) -> String {
             format!("{} [{}]", quest.title, state),
             quest.summary.clone(),
         ];
+        if let Some(region) = &quest.region {
+            lines.push(format!("Region: {region}"));
+        }
+        if let Some(due) = quest.deadline_minute {
+            lines.push(format!("Due: {}", quest_clock_display(due)));
+            if progress.state == QuestState::Active
+                && let Some(world) = &app.engine.state().world
+            {
+                lines.push(format!(
+                    "Time remaining: {}",
+                    quest_time_remaining(due.saturating_sub(world.clock.total_minutes))
+                ));
+            }
+        }
+        if let Some(minute) = progress.last_updated_minute {
+            lines.push(format!("Last update: {}", quest_clock_display(minute)));
+        }
         for objective in &quest.objectives {
             let state = match progress.objectives.get(&objective.id) {
                 None | Some(ObjectiveState::Locked) => continue,
@@ -2330,6 +3843,584 @@ fn journal_text(app: &App) -> String {
     }
 }
 
+fn quest_clock_display(minute: u64) -> String {
+    let clock = storyforge_core::WorldClock {
+        total_minutes: minute,
+    };
+    let time = clock.minute_of_day();
+    format!("Day {} at {:02}:{:02}", clock.day(), time / 60, time % 60)
+}
+
+fn quest_time_remaining(minutes: u64) -> String {
+    let mut parts = Vec::new();
+    for (value, unit) in [
+        (minutes / 1_440, "day"),
+        (minutes % 1_440 / 60, "hour"),
+        (minutes % 60, "minute"),
+    ] {
+        if value > 0 {
+            parts.push(format!(
+                "{value} {unit}{}",
+                if value == 1 { "" } else { "s" }
+            ));
+        }
+    }
+    if parts.is_empty() {
+        "0 minutes".to_owned()
+    } else {
+        parts.join(", ")
+    }
+}
+
+fn quest_deadline_warnings(app: &App, minutes: u64) -> Vec<String> {
+    app.engine
+        .quest_deadlines_crossed_by(minutes)
+        .into_iter()
+        .map(|quest| {
+            format!(
+                "Warning: {} is due {}.",
+                quest.title,
+                quest_clock_display(
+                    quest
+                        .deadline_minute
+                        .expect("preview includes timed quests")
+                )
+            )
+        })
+        .collect()
+}
+
+fn class_status_title(status: storyforge_core::ClassStatus) -> &'static str {
+    use storyforge_core::ClassStatus;
+    match status {
+        ClassStatus::Invited => "Invited",
+        ClassStatus::Attended => "Attended",
+        ClassStatus::Late => "Late",
+        ClassStatus::Skipped => "Skipped",
+        ClassStatus::Excused => "Excused",
+        ClassStatus::Missed => "Missed",
+    }
+}
+
+fn resource_details(app: &App) -> String {
+    let Some(node) = app.resources_here().get(app.resource_selected).copied() else {
+        return "No gatherable resources are available here.".into();
+    };
+    let stock = node.stock(app.engine.state());
+    let mut lines = vec![
+        node.title.clone(),
+        format!("Item: {}", node.item),
+        format!("Available: {}/{}", stock.remaining, node.capacity),
+        format!("Gather per action: {}", node.harvest_quantity),
+    ];
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn resource_actions(app: &App) -> String {
+    let mut lines = Vec::new();
+    for (index, node) in app.resources_here().iter().enumerate() {
+        let marker = if index == app.resource_selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!("{marker} {}", node.title));
+    }
+    lines.push("[Up/Down] Choose  [Enter] Gather  [Esc] Return".into());
+    lines.join("\n")
+}
+
+fn render_school_details(app: &App) -> String {
+    let Some(session) = app.engine.class_schedule().nth(app.school_selected) else {
+        return "No classes are scheduled for this campaign.".to_owned();
+    };
+    let status = app
+        .engine
+        .state()
+        .class_sessions
+        .get(&session.id)
+        .map_or("Upcoming", |progress| class_status_title(progress.status));
+    let mut lines = vec![
+        format!("Course: {}", session.title),
+        format!("Status: {status}"),
+        format!("Starts: {}", quest_clock_display(session.start_minute)),
+        format!("Ends: {}", quest_clock_display(session.end_minute())),
+        format!(
+            "Attend before: {}",
+            quest_clock_display(session.attendance_cutoff())
+        ),
+        format!("Location: {}", app.location_title(&session.location)),
+    ];
+    for award in &session.training_awards {
+        if let Some(subject) = app.engine.training_subject(&award.subject) {
+            let progress = app.engine.state().training.get(&award.subject);
+            let points = progress.map_or(0, |value| value.points);
+            let status = if progress.is_some_and(|value| value.learned) {
+                if subject.carry_excess {
+                    format!("learned, {points} excess")
+                } else {
+                    "learned".to_owned()
+                }
+            } else {
+                format!("{points}/{}", subject.threshold)
+            };
+            lines.push(format!(
+                "{}: {status} (+{} practice)",
+                subject.title, award.points
+            ));
+        }
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+/// Shows discovered activities and schedules using the shared world clock.
+fn planner_text(app: &App) -> String {
+    let (Some(campaign), Some(world)) = (&app.campaign, &app.engine.state().world) else {
+        return "No world planner is available for this campaign.".into();
+    };
+    let state = app.engine.state();
+    let mut lines = vec![format!("World planner — {}", world.clock.display())];
+    if let Ok(occurrences) = campaign.living_world.upcoming(world.clock, 7 * 1440) {
+        for occurrence in occurrences {
+            if let Some(activity) =
+                campaign.living_world.calendar.iter().find(|activity| {
+                    activity.id == occurrence.definition && activity.is_known(state)
+                })
+            {
+                lines.push(format!(
+                    "{}  {}  ({})",
+                    storyforge_core::WorldClock {
+                        total_minutes: occurrence.begins
+                    }
+                    .display(),
+                    activity.title,
+                    app.location_title(&activity.location)
+                ));
+            }
+        }
+    }
+    lines.push(String::new());
+    for schedule in campaign
+        .living_world
+        .schedules
+        .iter()
+        .filter(|entry| entry.is_known(state))
+    {
+        let name = campaign
+            .relationships
+            .actors
+            .iter()
+            .find(|actor| actor.id == schedule.actor)
+            .map_or_else(|| schedule.actor.to_string(), |actor| actor.name.clone());
+        let override_ = state.living_world.overrides.get(&schedule.actor);
+        let location =
+            storyforge_core::simulation::resolve_npc_location(schedule, override_, state);
+        lines.push(format!("{name} — now at {}", app.location_title(&location)));
+        if let Some((clock, next)) = storyforge_core::simulation::next_npc_location_change(
+            schedule,
+            override_,
+            state,
+            world.clock,
+        ) {
+            lines.push(format!(
+                "  Next {} at {}",
+                app.location_title(&next),
+                clock.display()
+            ));
+        }
+    }
+    lines.push("[Esc] Return".into());
+    lines.join("\n")
+}
+
+fn render_school_actions(app: &App) -> String {
+    let mut lines = vec![String::new()];
+    for (index, session) in app.engine.class_schedule().enumerate() {
+        let marker = if index == app.school_selected {
+            ">"
+        } else {
+            " "
+        };
+        let status = app
+            .engine
+            .state()
+            .class_sessions
+            .get(&session.id)
+            .map_or("Upcoming", |progress| class_status_title(progress.status));
+        lines.push(format!("{marker} {} [{status}]", session.title));
+    }
+    lines.extend([
+        String::new(),
+        "[Enter] Attend  [x] Skip  [e] Excuse".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+fn render_exam_details(app: &App) -> String {
+    let Some(exam) = app.selected_exam() else {
+        return "No exams are configured for this campaign.".to_owned();
+    };
+    let mut lines = vec![
+        format!(
+            "{}  ({}/{})",
+            exam.title,
+            app.exam_selected + 1,
+            app.engine.exam_definitions().count()
+        ),
+        format!("Location: {}", app.location_title(&exam.location)),
+        format!(
+            "Final available: {}  Pass: {} points",
+            quest_clock_display(exam.available_at),
+            exam.passing_score
+        ),
+    ];
+    if let Some(progress) = app.engine.state().exams.get(&exam.id) {
+        let preparation = exam
+            .preparations
+            .iter()
+            .find(|option| option.id == progress.preparation)
+            .map_or(progress.preparation.as_str(), |option| {
+                option.title.as_str()
+            });
+        lines.push(format!("Preparation: {preparation}"));
+        if let Some(result) = &progress.result {
+            let score = &result.score;
+            lines.extend([
+                format!(
+                    "{}  Score: {}",
+                    if score.passed { "Passed" } else { "Failed" },
+                    score.total
+                ),
+                format!(
+                    "Attendance {}  Notes {}  Preparation {}",
+                    score.attendance, score.notes, score.preparation
+                ),
+                format!(
+                    "Final check {}  Assistance {}",
+                    score.check, score.assistance
+                ),
+                format!(
+                    "Check: {} vs {} ({})",
+                    result.check.total,
+                    result.check.dc,
+                    if result.check.success {
+                        "success"
+                    } else {
+                        "failure"
+                    }
+                ),
+            ]);
+        }
+    } else {
+        lines.push("Choose one preparation before taking the exam.".to_owned());
+    }
+    if app
+        .engine
+        .state()
+        .exams
+        .get(&exam.id)
+        .is_none_or(|progress| progress.result.is_none())
+    {
+        lines.extend(exam_learning_lines(app, exam));
+    }
+    lines.push(format!(
+        "Final check: {} DC {}",
+        ability_title(exam.check.ability),
+        exam.check.dc
+    ));
+    if let Some((_, command)) = app.exam_actions().get(app.exam_action_selected) {
+        let selected = match command {
+            storyforge_core::ExamCommand::Prepare { option, .. } => {
+                exam.preparations.iter().find(|entry| &entry.id == option)
+            }
+            storyforge_core::ExamCommand::Take { assistance, .. } => assistance
+                .as_ref()
+                .and_then(|id| exam.assistance.iter().find(|entry| &entry.id == id)),
+        };
+        if let Some(text) = selected.and_then(|option| option.consequence_text.as_ref()) {
+            lines.insert(3, text.clone());
+        }
+        if let Err(reason) = app.engine.exam_preview(command) {
+            lines.push(reason);
+        }
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn exam_learning_lines(app: &App, exam: &storyforge_core::ExamDefinition) -> Vec<String> {
+    let mut lines = Vec::new();
+    for entry in &exam.attendance {
+        let attended = app
+            .engine
+            .state()
+            .class_sessions
+            .get(&entry.session)
+            .is_some_and(|progress| {
+                matches!(
+                    progress.status,
+                    storyforge_core::ClassStatus::Attended | storyforge_core::ClassStatus::Late
+                )
+            });
+        lines.push(format!(
+            "Attendance {}: {} / {}",
+            entry.session,
+            if attended { entry.points } else { 0 },
+            entry.points
+        ));
+    }
+    for note in &exam.notes {
+        let learned = app.engine.state().flags.get(&note.flag) == Some(&1);
+        lines.push(format!(
+            "{}: {} / {}",
+            note.title,
+            if learned { note.points } else { 0 },
+            note.points
+        ));
+    }
+    lines
+}
+
+fn render_exam_actions(app: &App) -> String {
+    let actions = app.exam_actions();
+    if actions.is_empty() {
+        return "No actions available.".to_owned();
+    }
+    actions
+        .iter()
+        .enumerate()
+        .skip(app.exam_action_selected.saturating_sub(4))
+        .take(6)
+        .map(|(index, (title, _))| {
+            format!(
+                "{} {title}",
+                if index == app.exam_action_selected {
+                    ">"
+                } else {
+                    " "
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn render_puzzle_details(app: &App) -> String {
+    let Some(puzzle) = app.selected_puzzle() else {
+        return "No puzzles are configured for this campaign.".to_owned();
+    };
+    let mut lines = vec![
+        format!(
+            "{}  ({}/{})",
+            puzzle.title,
+            app.puzzle_selected + 1,
+            app.engine.puzzle_definitions().count()
+        ),
+        puzzle.description.clone(),
+        format!("Location: {}", app.location_title(&puzzle.location)),
+    ];
+    if let Some(progress) = app.engine.state().puzzles.get(&puzzle.id) {
+        lines.push(format!(
+            "{}  Attempts: {}  Pressure: {}",
+            if progress.solved { "Solved" } else { "Active" },
+            progress.attempts,
+            app.engine
+                .state()
+                .flags
+                .get(&puzzle.pressure_flag)
+                .copied()
+                .unwrap_or(0)
+        ));
+        let rune_title = |id: &ContentId| {
+            puzzle
+                .runes
+                .iter()
+                .find(|rune| &rune.id == id)
+                .map_or_else(|| id.to_string(), |rune| rune.title.clone())
+        };
+        let answer = if progress.solved {
+            &progress.solution
+        } else {
+            &app.puzzle_draft
+        };
+        lines.push(format!(
+            "Answer: {}",
+            answer
+                .iter()
+                .map(rune_title)
+                .collect::<Vec<_>>()
+                .join(" → ")
+        ));
+        if !progress.solved
+            && let Some(position) = (0..puzzle.length)
+                .filter(|position| !progress.bypassed.contains(position))
+                .nth(app.puzzle_draft.len())
+            && let Some(prompt) = puzzle.prompt_at(position)
+        {
+            lines.push(format!("Position {}: {prompt}", position + 1));
+        }
+        for position in &progress.bypassed {
+            if let Some(rune) = progress.solution.get(*position) {
+                lines.push(format!(
+                    "Position {} bypassed with {}",
+                    position + 1,
+                    rune_title(rune)
+                ));
+            }
+        }
+        for hint in puzzle
+            .hints
+            .iter()
+            .filter(|hint| progress.revealed_hints.contains(&hint.id))
+        {
+            let position = hint
+                .position
+                .and_then(|index| progress.solution.get(index).map(|rune| (index, rune)));
+            let suffix = position.map_or_else(String::new, |(index, rune)| {
+                format!(" Position {} is {}.", index + 1, rune_title(rune))
+            });
+            lines.push(format!("{}{}", hint.text, suffix));
+        }
+    } else {
+        lines.push("Start to open the puzzle.".to_owned());
+    }
+    lines.extend(puzzle.clue_texts());
+    if let Some((_, action)) = app.puzzle_actions().get(app.puzzle_action_selected)
+        && let Some(command) = app.puzzle_action_command(action)
+        && let Err(reason) = app.engine.puzzle_preview(&command)
+    {
+        lines.push(reason);
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn render_puzzle_actions(app: &App) -> String {
+    let actions = app.puzzle_actions();
+    if actions.is_empty() {
+        return "No actions available.".to_owned();
+    }
+    let start = app.puzzle_action_selected.saturating_sub(4);
+    actions
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(6)
+        .map(|(index, (title, _))| {
+            format!(
+                "{} {title}",
+                if index == app.puzzle_action_selected {
+                    ">"
+                } else {
+                    " "
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn render_wait_details(app: &App) -> String {
+    let Some(world) = app.engine.state().world.as_ref() else {
+        return "The world clock is unavailable.".to_owned();
+    };
+    let minutes = app.selected_wait_minutes();
+    let mut lines = vec![
+        format!(
+            "Current time: {}",
+            quest_clock_display(world.clock.total_minutes)
+        ),
+        format!(
+            "After waiting: {}",
+            quest_clock_display(world.clock.total_minutes.saturating_add(u64::from(minutes)))
+        ),
+    ];
+    lines.extend(quest_deadline_warnings(app, u64::from(minutes)));
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn render_wait_actions(app: &App) -> String {
+    if let Some(minutes) = app.wait_custom_minutes {
+        return format!(
+            "\nWait {}\n[Enter] Wait  [Esc] Cancel",
+            quest_time_remaining(u64::from(minutes))
+        );
+    }
+    let mut lines = vec![String::new()];
+    for (index, minutes) in crate::app::WAIT_DURATIONS.iter().enumerate() {
+        let marker = if index == app.wait_selected { ">" } else { " " };
+        lines.push(format!(
+            "{marker} {}",
+            quest_time_remaining(u64::from(*minutes))
+        ));
+    }
+    lines.push("[Enter] Wait  [Esc] Cancel".to_owned());
+    lines.join("\n")
+}
+
+fn map_deadline_warnings(app: &App, world: &storyforge_core::WorldState) -> Vec<String> {
+    let mut actions = Vec::new();
+    if world.journey.is_some() {
+        let minutes = world
+            .journey
+            .as_ref()
+            .and_then(|journey| journey.minutes_per_segment)
+            .unwrap_or(60);
+        actions.push(("advance", u64::from(minutes)));
+    } else {
+        if let Some(route) = app.available_routes().get(app.world_route_selected) {
+            let percent = app
+                .engine
+                .social_rules()
+                .regions
+                .travel_view(app.engine.state(), &route.id)
+                .map_or(100, |view| u64::from(view.time_percent));
+            actions.push(("travel", u64::from(route.distance) * 60 * percent / 100));
+        }
+        if world.can_rest {
+            actions.extend([("long rest", 480), ("short rest", 60)]);
+        }
+        actions.push(("wait", 60));
+    }
+    let horizon = actions
+        .iter()
+        .map(|(_, minutes)| *minutes)
+        .max()
+        .unwrap_or(0);
+    app.engine
+        .quest_deadlines_crossed_by(horizon)
+        .into_iter()
+        .filter_map(|quest| {
+            let due = quest.deadline_minute?;
+            let remaining = due.saturating_sub(world.clock.total_minutes);
+            let affected = actions
+                .iter()
+                .filter(|(_, minutes)| *minutes >= remaining)
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>();
+            Some(format!(
+                "Deadline risk ({}): {} due {}",
+                affected.join(", "),
+                quest.title,
+                quest_clock_display(due)
+            ))
+        })
+        .collect()
+}
+
 /// Renders the current location, clock, and deterministic journey progress.
 fn render_world_map(app: &App) -> String {
     let Some(world) = &app.engine.state().world else {
@@ -2340,6 +4431,58 @@ fn render_world_map(app: &App) -> String {
         format!("Location: {}", app.location_title(&world.current_location)),
         format!("Clock: {}", world.clock.display()),
     ];
+    if let Some(campaign) = &app.campaign {
+        let state = app.engine.state();
+        let present: Vec<_> = campaign
+            .living_world
+            .schedules
+            .iter()
+            .filter_map(|schedule| {
+                let override_ = state.living_world.overrides.get(&schedule.actor);
+                let location =
+                    storyforge_core::simulation::resolve_npc_location(schedule, override_, state);
+                (location == world.current_location).then(|| {
+                    campaign
+                        .relationships
+                        .actors
+                        .iter()
+                        .find(|actor| actor.id == schedule.actor)
+                        .map_or_else(|| schedule.actor.to_string(), |actor| actor.name.clone())
+                })
+            })
+            .collect();
+        if !present.is_empty() {
+            lines.push(format!("People here: {}", present.join(", ")));
+        }
+        if let Ok(activities) = campaign.living_world.upcoming(world.clock, 1440) {
+            let known: Vec<_> = activities
+                .iter()
+                .filter_map(|occurrence| {
+                    campaign
+                        .living_world
+                        .calendar
+                        .iter()
+                        .find(|entry| entry.id == occurrence.definition && entry.is_known(state))
+                        .map(|activity| (occurrence, activity))
+                })
+                .take(4)
+                .collect();
+            if !known.is_empty() {
+                lines.push("Upcoming activities:".to_owned());
+            }
+            for (occurrence, activity) in known {
+                lines.push(format!(
+                    "  {} at {} ({})",
+                    activity.title,
+                    storyforge_core::WorldClock {
+                        total_minutes: occurrence.begins
+                    }
+                    .display(),
+                    app.location_title(&activity.location)
+                ));
+            }
+        }
+    }
     if let Some(journey) = &world.journey {
         lines.push(format!(
             "Journey: {} -> {}",
@@ -2356,16 +4499,57 @@ fn render_world_map(app: &App) -> String {
         }
     } else {
         lines.push("Journey: none".to_owned());
+        if let Some(route) = app.available_routes().get(app.world_route_selected)
+            && let Some(view) = app
+                .engine
+                .social_rules()
+                .regions
+                .travel_view(app.engine.state(), &route.id)
+        {
+            lines.push(format!(
+                "Route danger {}/10 · time {}%",
+                view.danger, view.time_percent
+            ));
+            if let Some(reason) = view.blocked {
+                lines.push(reason);
+            }
+            for source in view.sources {
+                lines.push(format!("  {} ({:+})", source.description, source.amount));
+            }
+        }
     }
+    lines.extend(map_deadline_warnings(app, world));
     lines.push(String::new());
     lines.push("Select a route or inspect the actions panel.".to_owned());
     lines.join("\n")
 }
 
 fn render_crafting_actions(app: &App) -> String {
+    if app.crafting_deconstruction {
+        let mut lines = vec![String::new(), "Potions to analyze".to_owned()];
+        for (index, item) in app.engine.potion_deconstruction_items().iter().enumerate() {
+            let marker = if index == app.crafting_selected {
+                ">"
+            } else {
+                " "
+            };
+            let title = item
+                .custom_name
+                .clone()
+                .unwrap_or_else(|| crafting_item_title(app, &item.definition_id));
+            lines.push(format!("{marker} {title} #{}", item.instance_id.0));
+        }
+        lines.extend([
+            String::new(),
+            "[Up/Down] Choose  [Enter] Analyze".to_owned(),
+            "[Left/Right] Spell slot".to_owned(),
+            "[x] Recipes  [Esc] Back".to_owned(),
+        ]);
+        return lines.join("\n");
+    }
     let recipes = app.known_crafting_recipes();
     if recipes.is_empty() {
-        return "\nNo recipes have been learned.\n\n\n[Esc] Back".to_owned();
+        return "\nNo recipes have been learned.\n\n[x] Analyze potions\n[Esc] Back".to_owned();
     }
 
     let mut lines = vec![String::new()];
@@ -2380,6 +4564,7 @@ fn render_crafting_actions(app: &App) -> String {
     lines.extend([
         String::new(),
         "[Up/Down] Choose  [Enter] Brew".to_owned(),
+        "[x] Analyze potions".to_owned(),
         "[Esc] Back".to_owned(),
     ]);
     if recipes
@@ -2458,6 +4643,9 @@ fn craft_outcome_title(outcome: storyforge_core::CraftOutcome) -> &'static str {
 }
 
 fn render_crafting_preview(app: &App) -> String {
+    if app.crafting_deconstruction {
+        return render_potion_deconstruction_preview(app);
+    }
     let recipes = app.known_crafting_recipes();
     let Some(recipe) = recipes.get(app.crafting_selected).copied() else {
         return "\nNo known recipes are available.\n\nLearn a recipe through the story to see its preview here.".to_owned();
@@ -2490,6 +4678,10 @@ fn render_crafting_preview(app: &App) -> String {
             WorldClock { total_minutes: end }.display()
         ));
     }
+    lines.extend(quest_deadline_warnings(
+        app,
+        u64::from(preview.duration_minutes),
+    ));
 
     lines.push(String::new());
     lines.extend(crafting_outcome_lines(app, &preview));
@@ -2510,6 +4702,9 @@ fn render_crafting_preview(app: &App) -> String {
     if let Some(location) = &recipe.required_location {
         lines.push(format!("Location: {}", app.location_title(location)));
     }
+    if let Some(permission) = &recipe.required_permission {
+        lines.push(format!("Permission: {}", permission.description));
+    }
     if !preview.due_schedules.is_empty() {
         lines.push(format!(
             "Schedule hooks due: {}",
@@ -2528,6 +4723,63 @@ fn render_crafting_preview(app: &App) -> String {
     } else {
         lines.push("Inventory capacity is checked again when you brew.".to_owned());
         lines.push("Press Enter to brew; Esc returns without spending anything.".to_owned());
+    }
+    lines.join("\n")
+}
+
+fn render_potion_deconstruction_preview(app: &App) -> String {
+    let mut lines = vec![String::new()];
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+        lines.push(String::new());
+    }
+    let Some(item) = app
+        .engine
+        .potion_deconstruction_items()
+        .get(app.crafting_selected)
+        .cloned()
+    else {
+        lines.push("No carried potions can teach an unknown recipe.".to_owned());
+        return lines.join("\n");
+    };
+    let Some(profile) = app.engine.potion_deconstruction_profile(item.instance_id) else {
+        return lines.join("\n");
+    };
+    let spell = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == profile.spell)
+        })
+        .map_or_else(|| profile.spell.to_string(), |spell| spell.title.clone());
+    lines.push(format!(
+        "Potion: {}",
+        crafting_item_title(app, &item.definition_id)
+    ));
+    lines.push(format!(
+        "Spell: {spell}  (slot {})",
+        app.deconstruction_slot
+    ));
+    lines.push(format!(
+        "Check: {} vs DC {}",
+        crafting_skill_title(app, &profile.skill),
+        profile.dc
+    ));
+    match app
+        .engine
+        .potion_deconstruction_preview(item.instance_id, app.deconstruction_slot)
+    {
+        Ok(modifier) => {
+            lines.push(format!("Modifier: {modifier:+}"));
+            lines.push("Analysis destroys the potion and spends the spell slot.".to_owned());
+            lines.push("Press Enter to analyze.".to_owned());
+        }
+        Err(reason) => lines.push(format!("Unavailable: {reason}")),
     }
     lines.join("\n")
 }
@@ -2624,7 +4876,7 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
         "          /\\".to_owned(),
         "         /__\\".to_owned(),
     ];
-    let enemy = [
+    let mut enemy = [
         "ENEMY 01 / 01 // WRAITH".to_owned(),
         combat.setup.enemy_name.clone(),
         hp_bar(combat.enemy_hp, combat.setup.enemy_hp),
@@ -2638,6 +4890,7 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
         "     '._/||||\\_.'".to_owned(),
         "        /_||_\\".to_owned(),
     ];
+    apply_boss_art(combat, &mut enemy[4..]);
     let inner_width = usize::from(width);
     let gap = 4;
     let column_width = inner_width.saturating_sub(gap) / 2;
@@ -2668,6 +4921,16 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
         lines.extend(updates.into_iter().map(|update| format!("> {update}")));
     }
     lines.join("\n")
+}
+
+fn apply_boss_art(combat: &storyforge_core::CombatState, rows: &mut [String]) {
+    if let Some(phase) = combat.active_boss_phase()
+        && !phase.art.is_empty()
+    {
+        for (index, row) in rows.iter_mut().enumerate() {
+            *row = phase.art.get(index).cloned().unwrap_or_default();
+        }
+    }
 }
 
 fn combat_player_role_label_for_app(app: &App, character: Option<&CharacterAggregate>) -> String {
@@ -3125,35 +5388,22 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         render_creation_actions(app)
     } else if app.screen == Screen::Crafting {
         render_crafting_actions(app)
+    } else if app.screen == Screen::School {
+        render_school_actions(app)
+    } else if app.screen == Screen::Resources {
+        resource_actions(app)
+    } else if app.screen == Screen::Puzzles {
+        render_puzzle_actions(app)
+    } else if app.screen == Screen::Exams {
+        render_exam_actions(app)
+    } else if app.screen == Screen::Wait {
+        render_wait_actions(app)
     } else if app.screen == Screen::Map {
-        if let Some(world) = &app.engine.state().world {
-            if world.journey.is_some() {
-                "\nJourney active.\n[n] Advance one hour\n[r/R] Rest is unavailable while traveling"
-                    .to_owned()
-            } else {
-                let routes = app.available_routes();
-                let mut lines = vec![String::new()];
-                for (index, route) in routes.iter().enumerate() {
-                    let marker = if index == app.world_route_selected {
-                        ">"
-                    } else {
-                        " "
-                    };
-                    lines.push(format!(
-                        "{marker} {}  ({}h)",
-                        app.location_title(&route.to),
-                        route.distance
-                    ));
-                }
-                lines.push(String::new());
-                lines.push("[Up/Down] Choose  [Enter] Travel".to_owned());
-                lines.push("[r] Rest at current location".to_owned());
-                lines.push("[R] Short rest (one hour)".to_owned());
-                lines.join("\n")
-            }
-        } else {
-            "\nNo world map loaded.".to_owned()
-        }
+        render_map_actions(app)
+    } else if app.screen == Screen::RecipeChoices {
+        render_deferred_recipe_actions(app)
+    } else if app.screen == Screen::MetamorphMagic {
+        render_metamorph_actions(app)
     } else if app.screen == Screen::WorldConditions {
         render_world_conditions_actions(app)
     } else if app.screen == Screen::Story {
@@ -3177,6 +5427,61 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_map_actions(app: &App) -> String {
+    if let Some(world) = &app.engine.state().world {
+        if world.journey.is_some() {
+            let lines = [
+                String::new(),
+                "Journey active.".to_owned(),
+                "[n] Advance one segment".to_owned(),
+                "[r/R] Rest is unavailable while traveling".to_owned(),
+            ];
+            lines.join("\n")
+        } else {
+            let routes = app.available_routes();
+            let mut lines = vec![String::new()];
+            for (index, route) in routes.iter().enumerate() {
+                let marker = if index == app.world_route_selected {
+                    ">"
+                } else {
+                    " "
+                };
+                let regional = app
+                    .engine
+                    .social_rules()
+                    .regions
+                    .travel_view(app.engine.state(), &route.id);
+                let label = regional.map_or_else(
+                    || format!("{}h", route.distance),
+                    |view| {
+                        if view.blocked.is_some() {
+                            "blocked".into()
+                        } else {
+                            format!(
+                                "{}m · danger {}/10",
+                                u64::from(route.distance) * 60 * u64::from(view.time_percent) / 100,
+                                view.danger
+                            )
+                        }
+                    },
+                );
+                lines.push(format!(
+                    "{marker} {}  ({label})",
+                    app.location_title(&route.to)
+                ));
+            }
+            lines.push(String::new());
+            lines.push("[Up/Down] Choose  [Enter] Travel".to_owned());
+            lines.push("[r] Rest at current location".to_owned());
+            lines.push("[R] Short rest (one hour)".to_owned());
+            lines.push("[W] Preview waiting".to_owned());
+            lines.join("\n")
+        }
+    } else {
+        "\nNo world map loaded.".to_owned()
+    }
+}
+
 fn render_story_actions(app: &App) -> String {
     if let Some(combat) = &app.engine.state().combat {
         return render_combat_actions(app, combat);
@@ -3186,6 +5491,11 @@ fn render_story_actions(app: &App) -> String {
     };
     let selected = app.engine.state().selected_choice;
     let mut lines = vec![String::new()];
+    let warnings = quest_deadline_warnings(app, 480);
+    if !warnings.is_empty() {
+        lines.push("Long rest may reach a deadline".to_owned());
+        lines.extend(warnings);
+    }
     for (index, choice) in app.visible_choices().iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
         let check = choice.check.as_ref().map_or(String::new(), |check| {
@@ -3213,9 +5523,166 @@ fn render_story_actions(app: &App) -> String {
         "[Up/Down] Choose  [Enter] Confirm".to_owned(),
         "[r] Long rest  [R] Short rest (one hour)".to_owned(),
     ]);
+    append_story_hints(app, &mut lines);
+    lines.join("\n")
+}
+
+fn append_story_hints(app: &App, lines: &mut Vec<String>) {
     if !app.world_action_removable_conditions().is_empty() {
-        lines.push("[x] Dismiss a world condition with an action".to_owned());
+        lines.push("[x] Dismiss a world condition".to_owned());
     }
+    if !app.deferred_recipe_choices().is_empty() {
+        lines.push("[E] Choose your remaining recipes".to_owned());
+    }
+    if app.engine.class_schedule().next().is_some() {
+        lines.push("[K] School schedule".to_owned());
+    }
+    if app.campaign.as_ref().is_some_and(|campaign| {
+        !campaign.living_world.calendar.is_empty() || !campaign.living_world.schedules.is_empty()
+    }) {
+        lines.push("[D] World planner".to_owned());
+    }
+    if !app.resources_here().is_empty() {
+        lines.push("[J] Gather resources".into());
+    }
+    if app.engine.exam_definitions().next().is_some() {
+        lines.push("[X] Exams".to_owned());
+    }
+    if app.engine.puzzle_definitions().next().is_some() {
+        lines.push("[P] Puzzles".to_owned());
+    }
+    if !app.engine.cohort_standings().is_empty() {
+        lines.push("[H] Cohort standings".to_owned());
+    }
+    if app.engine.relationship_rules().actions().next().is_some() {
+        lines.push("[O] Relationships".to_owned());
+    }
+    if app
+        .engine
+        .social_rules()
+        .companions
+        .definitions()
+        .next()
+        .is_some()
+    {
+        lines.push("[U] Companions".to_owned());
+    }
+    if app.engine.social_rules().secrets.sources().next().is_some() {
+        lines.push("[V] Investigations".to_owned());
+    }
+    if app
+        .engine
+        .social_rules()
+        .factions
+        .factions()
+        .next()
+        .is_some()
+    {
+        lines.push("[F] Faction reputation".to_owned());
+    }
+    if !app
+        .engine
+        .social_rules()
+        .regions
+        .catalog()
+        .regions
+        .is_empty()
+    {
+        lines.push("[N] Regional control".into());
+    }
+    if !app
+        .engine
+        .social_rules()
+        .companion_world
+        .catalog()
+        .goals
+        .is_empty()
+        || !app
+            .engine
+            .social_rules()
+            .companion_world
+            .catalog()
+            .activities
+            .is_empty()
+    {
+        lines.push("[Z] Companion planner".into());
+    }
+    if app.engine.metamorph_magic_available() {
+        lines.push("[A] Metamorph Magic".to_owned());
+    }
+}
+
+fn render_metamorph_actions(app: &App) -> String {
+    if app.metamorph_editing {
+        return format!(
+            "\nDescribe height, weight, face, voice, hair, or distinguishing marks.\n\n> {}\n\n[Enter] Apply  [Esc] Cancel",
+            app.metamorph_input
+        );
+    }
+    let character = app.engine.state().character.as_ref();
+    let aquatic = character.is_some_and(|character| character.aquatic_adaptation);
+    let appearance = character
+        .and_then(|character| character.transformed_appearance.as_deref())
+        .unwrap_or("Original");
+    let choices = [
+        "Describe a new appearance",
+        "Restore original appearance",
+        if aquatic {
+            "Remove aquatic adaptation"
+        } else {
+            "Adapt to water"
+        },
+    ];
+    let mut lines = vec![
+        format!("Appearance: {appearance}"),
+        format!(
+            "Aquatic adaptation: {}",
+            if aquatic { "Active" } else { "Inactive" }
+        ),
+        String::new(),
+    ];
+    for (index, choice) in choices.iter().enumerate() {
+        let marker = if index == app.metamorph_selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!("{marker} {choice}"));
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn render_deferred_recipe_actions(app: &App) -> String {
+    let mut lines = vec![String::new()];
+    let Some(campaign) = app.campaign.as_ref() else {
+        return lines.join("\n");
+    };
+    for (index, (category, option)) in app.deferred_recipe_choices().iter().enumerate() {
+        let catalog = &campaign.ruleset.catalog;
+        let category_title = catalog
+            .creation_categories
+            .iter()
+            .find(|entry| &entry.id == category)
+            .map_or(category.as_str(), |entry| entry.title.as_str());
+        let option_title = catalog
+            .options
+            .iter()
+            .find(|entry| &entry.id == option)
+            .map_or(option.as_str(), |entry| entry.title.as_str());
+        let marker = if index == app.recipe_choice_selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!("{marker} {category_title} — {option_title}"));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Select  [Esc] Back".to_owned(),
+    ]);
     lines.join("\n")
 }
 
@@ -3243,10 +5710,31 @@ fn render_world_conditions_actions(app: &App) -> String {
                 || condition.to_string(),
                 |definition| definition.title.clone(),
             );
-        lines.push(format!("{marker} Dismiss {title} with an action"));
+        let cost = app
+            .campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|definition| definition.id == *condition)
+            })
+            .map_or("action", |definition| {
+                if definition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::BonusActionRemovable)
+                {
+                    "a bonus action"
+                } else {
+                    "an action"
+                }
+            });
+        lines.push(format!("{marker} Dismiss {title} with {cost}"));
     }
     if conditions.is_empty() {
-        lines.push("No action-removable world conditions are active.".to_owned());
+        lines.push("No dismissible world conditions are active.".to_owned());
     }
     lines.extend([
         String::new(),
@@ -3258,7 +5746,15 @@ fn render_world_conditions_actions(app: &App) -> String {
 fn selected_action_line(app: &App, content: &str, focused: bool) -> Option<usize> {
     if !matches!(
         app.screen,
-        Screen::Creation | Screen::Story | Screen::WorldConditions
+        Screen::Creation
+            | Screen::Story
+            | Screen::WorldConditions
+            | Screen::RecipeChoices
+            | Screen::School
+            | Screen::Resources
+            | Screen::Puzzles
+            | Screen::Exams
+            | Screen::Wait
     ) || !focused
     {
         return None;
@@ -3279,6 +5775,11 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
         format!("Round {}", combat.round),
         String::new(),
     ];
+    if let Some(message) = &app.creation_message
+        && app.pending_combat_action.is_some()
+    {
+        lines.push(message.clone());
+    }
     append_combat_exhaustion_status(
         &mut lines,
         combat,
@@ -3299,6 +5800,27 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
         return render_pending_hostile_spell_reaction(app, combat, pending, lines);
     }
     append_combat_separation_status(&mut lines, combat);
+    for snapshot in app.engine.state().combatant_snapshots() {
+        if let storyforge_core::BattlefieldActor::Companion(id) = snapshot.actor {
+            let name = app
+                .engine
+                .relationship_rules()
+                .actor(&id)
+                .map_or(id.as_str(), |actor| actor.name.as_str());
+            let position = snapshot.position_feet.map_or_else(
+                || "position unknown".to_owned(),
+                |feet| format!("{feet} ft"),
+            );
+            lines.push(format!(
+                "{name}: {position}, {}",
+                if snapshot.acted == Some(true) {
+                    "acted"
+                } else {
+                    "ready"
+                }
+            ));
+        }
+    }
     for (index, action) in actions.iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
         let label = render_combat_action_label(app, combat, *action);
@@ -3334,6 +5856,9 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
     {
         lines.push("[M] Use Magical Adrenaline bonus action".to_owned());
     }
+    if app.engine.metamorph_magic_available() {
+        lines.push("[A] Metamorph Magic".to_owned());
+    }
     lines.extend([
         String::new(),
         "[Up/Down] Choose  [Enter] Resolve".to_owned(),
@@ -3347,28 +5872,49 @@ fn render_combat_action_label(
     action: CombatAction,
 ) -> String {
     match action {
-        CombatAction::Grapple => "Grapple (contest)".to_owned(),
-        CombatAction::Disarm { object_index } => app
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .and_then(|combat| combat.enemy_held_objects.get(usize::from(object_index)))
+        CombatAction::CallSummon { index } => combat
+            .available_summon_calls()
+            .into_iter()
+            .find(|(i, _)| *i == index)
             .map_or_else(
-                || "Disarm held object".to_owned(),
-                |object| {
-                    if object
-                        .disarm_advantage_expires_after_round
-                        .is_some_and(|expires_after_round| combat.round < expires_after_round)
-                    {
-                        format!("Disarm {} (opponent Advantage)", object.title)
-                    } else {
-                        format!("Disarm {}", object.title)
-                    }
-                },
+                || "Call helper".into(),
+                |(_, summon)| format!("Call {}", summon.title),
             ),
+        CombatAction::UseSummon {
+            summon_index,
+            interaction_index,
+        } => combat
+            .available_summon_interactions()
+            .into_iter()
+            .find(|(s, i, _)| *s == summon_index && *i == interaction_index)
+            .map_or_else(
+                || "Direct helper".into(),
+                |(_, _, item)| format!("Direct helper: {}", item.title),
+            ),
+        CombatAction::PrepareCounter { index } => {
+            combat.counters().get(usize::from(index)).map_or_else(
+                || "Prepare counter".to_owned(),
+                |counter| format!("Prepare {}", counter.title),
+            )
+        }
+        CombatAction::RespondToSurrender { response } => match response {
+            storyforge_core::SurrenderResponse::Accept => "Accept surrender".to_owned(),
+            storyforge_core::SurrenderResponse::Refuse => "Refuse surrender".to_owned(),
+            storyforge_core::SurrenderResponse::DemandTerms => "Request surrender terms".to_owned(),
+        },
+        CombatAction::UseInteractable { index } => combat
+            .available_interactables()
+            .iter()
+            .find(|(i, _)| *i == index)
+            .map_or_else(
+                || "Use interaction".to_owned(),
+                |(_, item)| format!("Use {}", item.title),
+            ),
+        CombatAction::Grapple => "Grapple (contest)".to_owned(),
+        CombatAction::Disarm { object_index } => render_disarm_label(app, combat, object_index),
         CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
+        CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
@@ -3403,7 +5949,40 @@ fn render_combat_action_label(
         CombatAction::RemoveActionRemovableCondition { condition_index } => {
             render_action_removable_condition(app, condition_index)
         }
+        CombatAction::DismissBonusCondition { condition_index } => app
+            .engine
+            .player_bonus_removable_conditions()
+            .get(usize::from(condition_index))
+            .map_or_else(
+                || "Dismiss condition (bonus action)".to_owned(),
+                |id| format!("Dismiss {id} (bonus action)"),
+            ),
     }
+}
+
+fn render_disarm_label(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    object_index: u16,
+) -> String {
+    app.engine
+        .state()
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.enemy_held_objects.get(usize::from(object_index)))
+        .map_or_else(
+            || "Disarm held object".to_owned(),
+            |object| {
+                if object
+                    .disarm_advantage_expires_after_round
+                    .is_some_and(|expires_after_round| combat.round < expires_after_round)
+                {
+                    format!("Disarm {} (opponent Advantage)", object.title)
+                } else {
+                    format!("Disarm {}", object.title)
+                }
+            },
+        )
 }
 
 fn attack_action_label(app: &App, title: &str) -> String {
@@ -3435,6 +6014,31 @@ fn render_action_removable_condition(app: &App, condition_index: u16) -> String 
 }
 
 fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_core::CombatState) {
+    if let Some(morale) = combat
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.morale.as_ref())
+    {
+        lines.push(format!("Opponent morale: {}", morale.current));
+        if matches!(
+            morale.surrender,
+            storyforge_core::SurrenderStatus::Pending
+                | storyforge_core::SurrenderStatus::TermsRequested
+        ) {
+            lines.push("The opponent offers to surrender.".to_owned());
+            if morale.surrender == storyforge_core::SurrenderStatus::TermsRequested
+                && let Some(terms) = combat
+                    .setup
+                    .battlefield
+                    .as_ref()
+                    .and_then(|field| field.tactics.as_ref())
+                    .and_then(|tactics| tactics.morale.as_ref())
+                    .map(|definition| &definition.terms)
+            {
+                lines.push(format!("Terms: {terms}"));
+            }
+        }
+    }
     if combat.setup.movement.is_some()
         && let Some(opponent) = combat.setup.opponent
     {
@@ -3446,6 +6050,62 @@ fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_
             ));
         } else if combat.player_movement_used {
             lines.push("Movement used this turn".to_owned());
+        }
+    }
+    if let Some(field) = &combat.battlefield {
+        for (name, target) in [
+            ("You", storyforge_core::CombatTarget::Player),
+            ("Opponent", storyforge_core::CombatTarget::Enemy),
+        ] {
+            let cover = combat.cover_against(target);
+            if cover != storyforge_core::Cover::None {
+                lines.push(format!("{name}: {cover:?} cover"));
+            }
+        }
+        if let Some(tactics) = combat
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+        {
+            for (label, actor) in [
+                ("You", storyforge_core::BattlefieldActor::Player),
+                ("Opponent", storyforge_core::BattlefieldActor::Opponent),
+            ] {
+                if let Some(zone) = combat.zone_for(&actor) {
+                    lines.push(format!("{label} zone: {}", zone.title));
+                }
+            }
+            if let Some(threat) = &tactics.threat {
+                lines.push(format!(
+                    "{}: {}/{}",
+                    threat.title, field.threat_progress, threat.rounds
+                ));
+            }
+            if let Some(phase) = combat.active_boss_phase() {
+                lines.push(format!("Opponent phase: {}", phase.title));
+                if let Some(intent) = &phase.intent {
+                    lines.push(format!("Opponent intent: {intent}"));
+                }
+            }
+            for hazard in &tactics.hazards {
+                if !field.disabled_interactables.contains(&hazard.disabled_by)
+                    && combat.round <= u32::from(hazard.duration_rounds)
+                {
+                    lines.push(format!(
+                        "Warning: {} ({} to {} ft)",
+                        hazard.warning, hazard.start, hazard.end
+                    ));
+                }
+            }
+            for objective in &tactics.objectives {
+                let status = if field.completed_objectives.contains(&objective.id) {
+                    "complete"
+                } else {
+                    "active"
+                };
+                lines.push(format!("Objective: {} ({status})", objective.title));
+            }
         }
     }
 }
@@ -3511,6 +6171,9 @@ fn render_pending_hostile_spell_reaction(
         for slot_level in &options.slot_levels {
             choices.push(format!("Cast {title} at level {slot_level}"));
         }
+    }
+    if let Some(counter) = app.pending_prepared_counter() {
+        choices.push(format!("Use {} (DC {})", counter.title, counter.difficulty));
     }
     choices.push("Allow the spell to resolve".to_owned());
     let selected = app.engine.state().selected_choice % choices.len();
@@ -3982,6 +6645,7 @@ fn casting_style_title(style: storyforge_core::CastingStyle) -> &'static str {
         storyforge_core::CastingStyle::Willpower => "Willpower",
         storyforge_core::CastingStyle::Technique => "Technique",
         storyforge_core::CastingStyle::Intellect => "Intellect",
+        storyforge_core::CastingStyle::Configured(_) => "Ruleset configured",
     }
 }
 
@@ -4348,15 +7012,34 @@ fn render_sheet_canvas(
             condition.target == CombatTarget::Player && condition.rounds_remaining > 0
         })
         .map(|condition| {
-            let title = catalog
+            let definition = catalog
                 .conditions
                 .iter()
-                .find(|definition| definition.id == condition.condition)
-                .map_or_else(
-                    || condition.condition.to_string(),
-                    |definition| definition.title.clone(),
-                );
-            format!("{title} ({} rounds)", condition.rounds_remaining)
+                .find(|definition| definition.id == condition.condition);
+            let title = definition.map_or_else(
+                || condition.condition.to_string(),
+                |definition| definition.title.clone(),
+            );
+            if let Some((bright, dim)) = definition.and_then(|definition| {
+                definition.tags.iter().find_map(|tag| match tag {
+                    storyforge_core::ConditionTag::EmitsLight {
+                        bright_cone_feet,
+                        dim_extension_feet,
+                    } => Some((*bright_cone_feet, *dim_extension_feet)),
+                    _ => None,
+                })
+            }) {
+                return format!("{title} ({bright} ft bright cone, {dim} ft dim beyond)");
+            }
+            if definition.is_some_and(|definition| {
+                definition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::UntilDispelled)
+            }) {
+                format!("{title} (until dispelled)")
+            } else {
+                format!("{title} ({} rounds)", condition.rounds_remaining)
+            }
         })
         .collect();
     let context = SheetRenderContext {
@@ -4959,7 +7642,13 @@ fn dynamic_field_lines(
                 character
                     .classes
                     .iter()
-                    .map(|class| format!("{} {}", class.class_id, class.level))
+                    .map(|class| {
+                        format!(
+                            "{} {}",
+                            content_title(&class.class_id, catalog),
+                            class.level
+                        )
+                    })
                     .collect::<Vec<_>>()
             } else {
                 character
@@ -5081,6 +7770,37 @@ fn resolve_source(
     if source == "identity.pronouns" {
         return character.identity.pronouns.clone();
     }
+    if source == "identity.appearance" {
+        return character
+            .transformed_appearance
+            .clone()
+            .unwrap_or_else(|| "Original".to_owned());
+    }
+    if source == "identity.size" {
+        return format!("{:?}", derived.size);
+    }
+    if source == "capacity.carry" || source == "capacity.push_drag_lift" {
+        return derived.carrying.map_or_else(
+            || "Not configured".to_owned(),
+            |limits| {
+                let half_pounds = if source == "capacity.carry" {
+                    limits.carry_half_pounds
+                } else {
+                    limits.push_drag_lift_half_pounds
+                };
+                if half_pounds % 2 == 0 {
+                    format!("{} lb", half_pounds / 2)
+                } else {
+                    format!("{}.5 lb", half_pounds / 2)
+                }
+            },
+        );
+    }
+    if source == "movement.swimming_speed" {
+        return derived
+            .swimming_speed
+            .map_or_else(|| "None".to_owned(), |speed| format!("{speed} ft"));
+    }
     if source == "progression.experience" {
         let next_threshold = character
             .total_level()
@@ -5155,6 +7875,13 @@ fn content_title(
                 .iter()
                 .find(|feature| &feature.id == id)
                 .map(|feature| feature.title.clone())
+        })
+        .or_else(|| {
+            catalog
+                .classes
+                .iter()
+                .find(|class| &class.id == id)
+                .map(|class| class.title.clone())
         })
         .unwrap_or_else(|| id.to_string())
 }
@@ -5320,6 +8047,19 @@ fn game_event_line(
             if *success { "success" } else { "failure" }
         ),
         GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
+        GameEvent::QuestSchool(event) => match event.as_ref() {
+            storyforge_core::QuestSchoolEvent::ClassChanged { session, current, training, .. } => {
+                let learned = training.iter().filter_map(|change| change.learned_feature.as_ref())
+                    .fold(String::new(), |mut text, feature| {
+                        text.push_str(" Learned ");
+                        text.push_str(feature.as_str());
+                        text.push('.');
+                        text
+                    });
+                format!("Class {session}: {}{learned}", class_status_title(current.status))
+            }
+            storyforge_core::QuestSchoolEvent::ProgressChanged { .. } => String::new(),
+        },
         GameEvent::TargetedSpellCast(cast) => {
             spell_held_object_knockback_event_line(&cast.applications)
                 .or_else(|| spell_condition_event_line(&cast.applications, condition_definitions))
@@ -5539,10 +8279,16 @@ fn spell_held_object_knockback_event_line(
 
 fn combat_action_event_label(action: CombatAction) -> &'static str {
     match action {
+        CombatAction::PrepareCounter { .. } => "Prepared counter",
+        CombatAction::RespondToSurrender { .. } => "Responded to surrender",
+        CombatAction::UseInteractable { .. } => "Used battlefield interaction",
+        CombatAction::CallSummon { .. } => "Called a helper",
+        CombatAction::UseSummon { .. } => "Directed a helper",
         CombatAction::Grapple => "Attempted grapple",
         CombatAction::Disarm { .. } => "Attempted disarm",
         CombatAction::UnarmedStrike => "Attempted unarmed strike",
         CombatAction::UseCharmAction => "Used charm feature",
+        CombatAction::UseMetamorphMagic => "Used Metamorph Magic",
         CombatAction::WeaponStrike => "Attempted weapon strike",
         CombatAction::CastCantrip => "Cast cantrip",
         CombatAction::CastLeveledSpell => "Cast leveled spell",
@@ -5556,6 +8302,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::MoveAway => "Moved away",
         CombatAction::StandUp => "Stood up",
         CombatAction::RemoveActionRemovableCondition { .. } => "Removed a condition",
+        CombatAction::DismissBonusCondition { .. } => "Dismissed a condition as a bonus action",
     }
 }
 
@@ -5651,6 +8398,50 @@ fn combat_event_line(event: &GameEvent) -> String {
             )
         ),
         GameEvent::CombatReactionDeclined => "Reaction declined".to_owned(),
+        GameEvent::CombatReactionChosen { .. } => "Combat reaction chosen".to_owned(),
+        GameEvent::CombatMoraleChanged { current, .. } => format!("Opponent morale: {current}"),
+        GameEvent::CombatSurrenderOffered => "The opponent offered surrender".to_owned(),
+        GameEvent::CombatSurrenderTermsRequested { terms } => format!("Surrender terms: {terms}"),
+        GameEvent::CombatSurrenderResolved { response } => {
+            format!("Surrender response: {response:?}")
+        }
+        GameEvent::CombatAiDecision { decision } => {
+            decision.scores.get(decision.winning_index).map_or_else(
+                || "Opponent decision".to_owned(),
+                |score| format!("Opponent chose {:?}", score.action),
+            )
+        }
+        GameEvent::CombatCounterPrepared { counter } => format!("Prepared counter {counter}"),
+        GameEvent::CombatCounterResolved { spell, success, .. } => format!(
+            "Counter against {spell} {}",
+            if *success { "succeeded" } else { "failed" }
+        ),
+        GameEvent::CombatBossPhaseChanged { current, .. } => {
+            format!("Opponent entered phase {current}")
+        }
+        GameEvent::CombatBossHealed {
+            phase, current_hp, ..
+        } => {
+            format!("Phase {phase} restored the opponent to {current_hp} HP")
+        }
+        GameEvent::CombatHazardActivated { hazard, saved, .. } => format!(
+            "Hazard {hazard} activated (save {})",
+            if *saved { "passed" } else { "failed" }
+        ),
+        GameEvent::CombatInteractableUsed { interactable } => format!("Used {interactable}"),
+        GameEvent::CombatSummonCalled { summon, .. } => format!("Called {summon}"),
+        GameEvent::CombatSummonInteraction {
+            summon,
+            interactable,
+        } => {
+            format!("{summon} used {interactable}")
+        }
+        GameEvent::CombatThreatAdvanced { threat, step } => {
+            format!("{threat} advanced to step {step}")
+        }
+        GameEvent::CombatObjectiveCompleted { objective } => {
+            format!("Objective completed: {objective}")
+        }
         GameEvent::CombatMoved {
             actor,
             previous_distance_feet,
@@ -5978,6 +8769,146 @@ mod tests {
     };
     use crate::app::{App, Focus, Screen};
     use crate::theme::Theme;
+
+    #[test]
+    fn accessibility_layout_snapshots() {
+        use crate::accessibility::{AccessibilitySettings, BorderMode, ColorMode};
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = root.join("../../campaigns/arc-demo");
+        let snapshot_dir = root.join("tests/snapshots");
+        let cases = [
+            (
+                "compact-unicode",
+                80,
+                24,
+                BorderMode::Unicode,
+                ColorMode::TrueColor,
+                false,
+            ),
+            (
+                "compact-ascii",
+                80,
+                24,
+                BorderMode::Ascii,
+                ColorMode::NoColor,
+                false,
+            ),
+            (
+                "standard-color",
+                120,
+                36,
+                BorderMode::Unicode,
+                ColorMode::TrueColor,
+                false,
+            ),
+            (
+                "standard-no-color",
+                120,
+                36,
+                BorderMode::Unicode,
+                ColorMode::NoColor,
+                false,
+            ),
+            (
+                "reduced-motion",
+                120,
+                36,
+                BorderMode::Unicode,
+                ColorMode::Ansi16,
+                true,
+            ),
+            (
+                "too-small",
+                40,
+                12,
+                BorderMode::Ascii,
+                ColorMode::NoColor,
+                true,
+            ),
+        ];
+        for (name, width, height, border_mode, color_mode, reduced_motion) in cases {
+            let mut app = App::load_new_pack(&pack).expect("load public fixture");
+            app.screen = Screen::Story;
+            app.settings = AccessibilitySettings {
+                color_mode,
+                border_mode,
+                reduced_motion,
+                ..AccessibilitySettings::default()
+            };
+            if reduced_motion {
+                app.art_frame = Some(2);
+            }
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| super::render(frame, &app)).unwrap();
+            let buffer = terminal.backend().buffer();
+            if border_mode == BorderMode::Ascii {
+                assert!(buffer.content.iter().all(|cell| cell.symbol().is_ascii()));
+            }
+            if color_mode == ColorMode::NoColor {
+                assert!(buffer.content.iter().all(|cell| {
+                    cell.fg == ratatui::style::Color::Reset
+                        && cell.bg == ratatui::style::Color::Reset
+                }));
+            }
+            let rendered = (0..height)
+                .map(|row| {
+                    (0..width)
+                        .map(|column| buffer[(column, row)].symbol())
+                        .collect::<String>()
+                        .trim_end()
+                        .to_owned()
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let snapshot = snapshot_dir.join(format!("{name}.txt"));
+            if std::env::var_os("UPDATE_STORYFORGE_SNAPSHOTS").is_some() {
+                std::fs::create_dir_all(&snapshot_dir).unwrap();
+                std::fs::write(&snapshot, format!("{rendered}\n")).unwrap();
+            }
+            let expected = std::fs::read_to_string(&snapshot).expect("read reviewed snapshot");
+            assert_eq!(rendered, expected.trim_end_matches(['\r', '\n']), "{name}");
+        }
+    }
+
+    #[test]
+    fn content_preferences_use_authored_alternatives() {
+        use crate::accessibility::ContentPreference;
+
+        let pack =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/arc-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let mut scene = app.active_scene().unwrap().clone();
+        let tag = ContentId::new("test.tag.fear").unwrap();
+        scene.content_tags = vec![tag.clone()];
+        scene.reduced_body = Some(vec!["A quiet alternative.".into()]);
+        scene.skip_choice = Some("train".into());
+        let original = app.scene_body(&scene);
+        app.settings
+            .content
+            .insert(tag.to_string(), ContentPreference::Reduce);
+        assert_eq!(app.scene_body(&scene), "A quiet alternative.");
+        app.settings
+            .content
+            .insert(tag.to_string(), ContentPreference::Skip);
+        assert!(app.scene_body(&scene).contains("skip action"));
+        scene.skip_choice = None;
+        scene.reduced_body = None;
+        assert_eq!(app.scene_body(&scene), original);
+    }
+
+    #[test]
+    fn quest_clock_and_remaining_time_use_world_days() {
+        assert_eq!(
+            super::quest_clock_display(1_440 + 18 * 60),
+            "Day 2 at 18:00"
+        );
+        assert_eq!(
+            super::quest_time_remaining(1_440 + 4 * 60 + 1),
+            "1 day, 4 hours, 1 minute"
+        );
+        assert_eq!(super::quest_time_remaining(0), "0 minutes");
+    }
 
     #[test]
     fn selected_action_remains_visible_when_panel_content_overflows() {

@@ -10,12 +10,32 @@ use crate::{
     WorldState,
 };
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes fields by reference"
+)]
+const fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
 /// Represents the current state of an active game session.
 ///
 /// This structure contains the gameplay state needed to resume or save a run,
 /// including character aggregates, inventory, equipment, combat, and world time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
+    /// Persistent companion goals and downtime assignments.
+    #[serde(default, skip_serializing_if = "crate::CompanionWorldState::is_empty")]
+    pub companion_world: crate::CompanionWorldState,
+    /// Persistent regional influence, income and travel assets.
+    #[serde(default, skip_serializing_if = "crate::RegionalState::is_empty")]
+    pub regions: crate::RegionalState,
+    /// Optional living-world progress, omitted for campaigns without it.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::simulation::LivingWorldState::is_empty"
+    )]
+    pub living_world: crate::simulation::LivingWorldState,
     /// Identifier of the scene currently being shown to the player.
     pub active_scene: ContentId,
 
@@ -54,6 +74,10 @@ pub struct GameState {
     #[serde(default)]
     pub flags: BTreeMap<String, i32>,
 
+    /// Optional arc progress for campaigns that define progression rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign: Option<Box<crate::CampaignProgress>>,
+
     /// Scenes entered in order, including the starting scene.
     #[serde(default)]
     pub scene_history: Vec<ContentId>,
@@ -65,6 +89,10 @@ pub struct GameState {
     /// Active or most recently completed duel state.
     #[serde(default)]
     pub combat: Option<CombatState>,
+
+    /// Last issued reaction ID. Older saves begin at zero.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub combat_reaction_sequence: u64,
 
     /// Stack and unique-item inventory owned during gameplay.
     #[serde(default)]
@@ -94,9 +122,48 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub quests: BTreeMap<ContentId, crate::QuestProgress>,
 
+    /// Scheduled class invitations and attendance results.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub class_sessions: BTreeMap<ContentId, crate::ClassProgress>,
+
+    /// Immutable changes to school cohort scores.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cohort_points: Vec<crate::PointEntry>,
+
+    /// Progress toward school training features.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub training: BTreeMap<ContentId, crate::TrainingProgress>,
+
+    /// Saved puzzle instances, including their generated solutions.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub puzzles: BTreeMap<ContentId, crate::PuzzleProgress>,
+
+    /// Saved preparation choices and completed exam results.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exams: BTreeMap<ContentId, crate::ExamProgress>,
+
+    /// Persistent NPC relationships and memory occurrences. Older saves start empty.
+    #[serde(default, skip_serializing_if = "crate::RelationshipState::is_empty")]
+    pub relationships: crate::RelationshipState,
+
+    /// Persistent faction reputation and leadership. Older saves start with no history.
+    #[serde(default, skip_serializing_if = "crate::FactionState::is_empty")]
+    pub factions: crate::FactionState,
+
+    /// Party membership and companion resources. Older saves start empty.
+    #[serde(default, skip_serializing_if = "crate::CompanionState::is_empty")]
+    pub companions: crate::CompanionState,
+    /// Investigations and source-specific testimony. Older saves start empty.
+    #[serde(default, skip_serializing_if = "crate::SecretState::is_empty")]
+    pub secrets: crate::SecretState,
+
     /// Recipes the character has learned through campaign content.
     #[serde(default)]
     pub known_recipes: BTreeSet<ContentId>,
+
+    /// Identified item instances. Older saves begin with no identified items.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub identified_magic_items: BTreeSet<crate::ItemInstanceId>,
 
     /// Conditions that expire on the next scene entry.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -127,6 +194,9 @@ impl GameState {
     pub fn new(active_scene: ContentId) -> Self {
         let scene_history = vec![active_scene.clone()];
         Self {
+            companion_world: crate::CompanionWorldState::default(),
+            regions: crate::RegionalState::default(),
+            living_world: crate::simulation::LivingWorldState::default(),
             active_scene,
 
             // Start by highlighting the first available choice.
@@ -146,9 +216,11 @@ impl GameState {
             rng_seed: 0,
             rng_counter: 0,
             flags: BTreeMap::new(),
+            campaign: None,
             scene_history,
             last_check: None,
             combat: None,
+            combat_reaction_sequence: 0,
             inventory: Inventory::default(),
             equipment: Equipment::default(),
             money: Money::ZERO,
@@ -156,7 +228,17 @@ impl GameState {
             claimed_loot_containers: BTreeSet::new(),
             claimed_experience_awards: BTreeSet::new(),
             quests: BTreeMap::new(),
+            class_sessions: BTreeMap::new(),
+            cohort_points: Vec::new(),
+            training: BTreeMap::new(),
+            puzzles: BTreeMap::new(),
+            exams: BTreeMap::new(),
+            relationships: crate::RelationshipState::default(),
+            factions: crate::FactionState::default(),
+            companions: crate::CompanionState::default(),
+            secrets: crate::SecretState::default(),
             known_recipes: BTreeSet::new(),
+            identified_magic_items: BTreeSet::new(),
             scene_conditions: BTreeMap::new(),
             world: None,
         }
@@ -193,6 +275,27 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// A validated companion goal or downtime transition.
+    CompanionWorld(Box<crate::CompanionWorldEvent>),
+    /// A validated regional transition.
+    Region(Box<crate::RegionEvent>),
+    /// A replayable change driven by the living-world clock.
+    LivingWorld(crate::simulation::LivingWorldEvent),
+    /// A validated campaign command changed progression state.
+    Campaign(Box<crate::CampaignEvent>),
+    /// An authored investigation recorded its result.
+    Secret(Box<crate::SecretEvent>),
+    /// A validated companion transition.
+    Companion(Box<crate::CompanionEvent>),
+    /// A validated reputation or leadership change.
+    Faction(Box<crate::FactionEvent>),
+    /// A validated relationship interaction or memory discussion.
+    Relationship(Box<crate::RelationshipEvent>),
+    /// A transformation feature changed the character's presentation or movement.
+    CharacterMetamorphosed {
+        /// Validated transformation to apply.
+        change: crate::MetamorphChange,
+    },
     /// The player moved the cursor to a different choice.
     ///
     /// Stores the previously selected choice index.
@@ -242,6 +345,16 @@ pub enum GameEvent {
         /// The recorded hit die roll when the player chose to roll.
         #[serde(default)]
         hit_point_roll: Option<Box<DiceRoll>>,
+    },
+
+    /// A deferred recipe choice was recorded on the character.
+    CharacterRecipeChoiceSelected {
+        /// Category that authorized this selection.
+        category: ContentId,
+        /// Selected ruleset option.
+        option: ContentId,
+        /// Recipe granted by the selected option.
+        recipe: ContentId,
     },
 
     /// Campaign world data entered the game aggregate.
@@ -466,6 +579,115 @@ pub enum GameEvent {
     },
     /// The player declined the current combat reaction window.
     CombatReactionDeclined,
+    /// A specific reaction prompt was answered.
+    CombatReactionChosen {
+        /// ID of the answered prompt.
+        prompt: u64,
+        /// The validated reaction command.
+        command: Box<crate::GameCommand>,
+    },
+    /// A battlefield hazard affected the player at its initiative entry.
+    CombatHazardActivated {
+        /// Authored hazard ID.
+        hazard: ContentId,
+        /// Whether the saving throw succeeded.
+        saved: bool,
+        /// One-use saving throw penalty consumed by this hazard, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_condition: Option<ContentId>,
+        /// Roll for the consumed saving throw penalty, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_roll: Option<Box<DiceRoll>>,
+    },
+    /// The opponent selected a legal action using its authored policy.
+    CombatAiDecision {
+        /// Scores, selected index, and any random tie break.
+        decision: crate::AiDecision,
+    },
+    /// The opponent entered the next authored boss phase.
+    CombatBossPhaseChanged {
+        /// Previously active phase, if any.
+        previous: Option<ContentId>,
+        /// Newly active phase.
+        current: ContentId,
+    },
+    /// An explicit boss phase entry effect restored hit points.
+    CombatBossHealed {
+        /// Phase that supplied the effect.
+        phase: ContentId,
+        /// Hit points before entry healing.
+        previous_hp: i32,
+        /// Hit points after entry healing.
+        current_hp: i32,
+    },
+    /// The player prepared a counter with an action.
+    CombatCounterPrepared {
+        /// Authored counter tag.
+        counter: ContentId,
+    },
+    /// A prepared counter was used against a hostile cast.
+    CombatCounterResolved {
+        /// Authored counter tag.
+        counter: ContentId,
+        /// Spell that triggered the reaction.
+        spell: ContentId,
+        /// Ability check roll.
+        roll: Box<DiceRoll>,
+        /// Whether the spell was interrupted.
+        success: bool,
+    },
+    /// Damage changed the opponent's morale.
+    CombatMoraleChanged {
+        /// Previous morale.
+        previous: u16,
+        /// Current morale.
+        current: u16,
+        /// Opponent hit points used for this evaluation.
+        hit_points: i32,
+    },
+    /// The opponent offered to surrender.
+    CombatSurrenderOffered,
+    /// The player requested the opponent's terms.
+    CombatSurrenderTermsRequested {
+        /// Authored terms.
+        terms: String,
+    },
+    /// The player accepted or refused the offer.
+    CombatSurrenderResolved {
+        /// The player's response.
+        response: crate::SurrenderResponse,
+    },
+    /// The player disabled a nearby interaction.
+    CombatInteractableUsed {
+        /// Authored interaction ID.
+        interactable: ContentId,
+    },
+    /// A temporary helper was called.
+    CombatSummonCalled {
+        /// Authored helper identifier.
+        summon: ContentId,
+        /// Position and expiry at the time of the call.
+        ally: crate::SummonedAlly,
+    },
+    /// A called helper operated a nearby interaction.
+    CombatSummonInteraction {
+        /// Authored helper identifier.
+        summon: ContentId,
+        /// Interaction operated by the helper.
+        interactable: ContentId,
+    },
+    /// An encounter objective was completed.
+    CombatObjectiveCompleted {
+        /// Authored objective ID.
+        objective: ContentId,
+    },
+    /// The opposing timed objective advanced one step.
+    CombatThreatAdvanced {
+        /// Authored threat identifier.
+        threat: ContentId,
+        /// Completed steps.
+        step: u16,
+    },
     /// Damage was applied to a combatant.
     CombatDamageApplied {
         /// Damaged combatant.
@@ -649,7 +871,7 @@ pub enum GameEvent {
         /// Number of random values consumed.
         count: u64,
     },
-    /// The world clock advanced.
+    /// The world clock advanced, refreshing daily resources at day boundaries.
     ClockAdvanced {
         /// Elapsed minutes.
         minutes: u32,
@@ -714,6 +936,13 @@ pub enum GameEvent {
         /// The prepared spell list selected for this rest.
         spells: Vec<ContentId>,
     },
+    /// Begins a replay-checked long rest with a class cantrip exchange.
+    LongRestCantripExchange {
+        /// Prepared spells, when the class uses preparation.
+        spells: Option<Vec<ContentId>>,
+        /// The requested class cantrip exchange.
+        exchange: crate::LongRestCantripExchange,
+    },
     /// The player completed a rest action.
     Rested {
         /// Recovered player hit points.
@@ -743,6 +972,21 @@ pub enum GameEvent {
         #[serde(default)]
         resources: BTreeMap<ContentId, crate::CharacterResource>,
     },
+    /// Begins a replay-checked short rest and records the slot recovery.
+    ShortRestSlotRecovery {
+        /// Number of slots recovered at each level.
+        slots: BTreeMap<u8, u8>,
+        /// Single-use recovery resource.
+        resource: ContentId,
+        /// Resource before recovery.
+        previous_resource: crate::CharacterResource,
+        /// Resource after recovery.
+        current_resource: crate::CharacterResource,
+        /// Permanent slots before recovery.
+        previous_slots: BTreeMap<u8, crate::CharacterResource>,
+        /// Permanent slots after recovery.
+        current_slots: BTreeMap<u8, crate::CharacterResource>,
+    },
 
     /// A stack inventory command was resolved or rejected.
     Item(Box<ItemEvent>),
@@ -758,6 +1002,22 @@ pub enum GameEvent {
 
     /// A recipe was completed or rejected by the crafting rules.
     Crafting(Box<CraftingEvent>),
+
+    /// A potion was destroyed and its recipe may have been learned.
+    PotionDeconstructed(Box<crate::PotionDeconstructionResolution>),
+
+    /// A carried magic item was identified by the accompanying spell cast.
+    MagicItemIdentified {
+        /// Identified instance.
+        item: crate::ItemInstanceId,
+        /// Spell slot used to identify it.
+        slot_level: u8,
+    },
+
+    /// A puzzle action changed its instance and any associated costs or flags.
+    PuzzleChanged(Box<crate::PuzzleTransition>),
+    /// A verified exam preparation or final result.
+    ExamChanged(Box<crate::ExamTransition>),
 
     /// Quest progress changed through a replay-checked root command.
     QuestSchool(Box<crate::QuestSchoolEvent>),
@@ -783,6 +1043,58 @@ pub struct CombatDamageAdjustment {
 /// Condition that controls whether a choice is available.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneCondition {
+    /// Requires an authored time or calendar condition.
+    Time(crate::simulation::DialogueTimeCondition),
+    /// Requires a remembered action, optionally discussed.
+    HasMemory {
+        /// Actor holding the memory.
+        actor: ContentId,
+        /// Memory meaning.
+        memory: ContentId,
+        /// When true, at least one occurrence must have been discussed.
+        discussed: bool,
+    },
+    /// Requires a number of occurrences of a remembered action.
+    MemoryCountAtLeast {
+        /// Actor holding the memories.
+        actor: ContentId,
+        /// Memory meaning to count.
+        memory: ContentId,
+        /// Minimum number of occurrences, including discussed memories.
+        minimum: u16,
+    },
+    /// Requires a remembered action with the given emotional context.
+    MemoryEmotion {
+        /// Actor holding the memory.
+        actor: ContentId,
+        /// Emotional context to match.
+        emotion: crate::MemoryEmotion,
+    },
+    /// Requires the actor's derived attitude to meet an inclusive band.
+    AttitudeAtLeast {
+        /// Actor whose attitude is evaluated.
+        actor: ContentId,
+        /// Lowest acceptable attitude.
+        band: crate::AttitudeBand,
+    },
+    /// Requires a faction's public reputation to meet an inclusive threshold.
+    FactionReputationAtLeast {
+        /// Faction to inspect.
+        faction: ContentId,
+        /// Required reputation.
+        minimum: i16,
+    },
+    /// Requires a subgroup to hold an explicitly selected leadership position.
+    FactionLeader {
+        /// Parent faction.
+        faction: ContentId,
+        /// Required leadership group.
+        group: ContentId,
+    },
+    /// Requires the character to speak a ruleset-defined language.
+    SpeaksLanguage(ContentId),
+    /// Requires a named condition on the player.
+    ConditionActive(ContentId),
     /// Requires a story flag to equal a value.
     FlagEquals {
         /// Flag key.

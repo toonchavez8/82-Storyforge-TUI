@@ -40,16 +40,27 @@ pub enum CastingStyle {
 
     /// Analytical understanding and arcane theory.
     Intellect,
+
+    /// Compatibility projection for a ruleset-defined casting ability.
+    /// The authoritative ability remains on the generic character aggregate.
+    Configured(Option<Ability>),
 }
 
 impl CastingStyle {
     /// Returns the ability that drives this casting style.
+    ///
+    /// A noncasting compatibility projection uses Intelligence as its unused
+    /// legacy spellcasting value. The aggregate records the absence of casting.
     #[must_use]
     pub const fn casting_ability(self) -> Ability {
         match self {
             Self::Willpower => Ability::Charisma,
             Self::Technique => Ability::Wisdom,
             Self::Intellect => Ability::Intelligence,
+            Self::Configured(ability) => match ability {
+                Some(ability) => ability,
+                None => Ability::Intelligence,
+            },
         }
     }
 }
@@ -273,6 +284,9 @@ pub struct PlayerCharacter {
 /// Things that can go wrong when building or validating a character.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CharacterError {
+    /// Active features specify incompatible physical sizes.
+    #[error("active features specify conflicting creature sizes")]
+    ConflictingCreatureSizes,
     /// Name was empty or too long.
     #[error("character name must contain between 1 and 32 visible characters")]
     InvalidName,

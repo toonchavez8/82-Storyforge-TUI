@@ -4,6 +4,9 @@ This directory is the implementation contract for Storyforge. The phase plan
 defines scope, tasklists record completion, and the guides below freeze the
 cross-cutting runtime decisions used by completed and active phases.
 
+The [guide continuation](guide-continuation-00-28.md) maps the updated vault to
+the active tasklists and records the current goal and release gates.
+
 ## Guides
 
 - [Guide 05b: runtime contract](guide-05b-runtime-contract.md)
@@ -13,6 +16,9 @@ cross-cutting runtime decisions used by completed and active phases.
 - [Guide 05f: generic character playtest](guide-05f-generic-character-playtest.md)
 - [Phase 5.2: ruleset and character platform](phase-05.2-ruleset-and-character-platform.md)
 - [Phase 0-13 implementation plan](storyforge-phases-0-13.md)
+- [Phase 23 handoff](phase23-handoff-2026-12-18.md)
+- [Guide continuation through Chapter 28](guide-continuation-00-28.md)
+- [Growth and documentation gates](growth-and-review-gates.md)
 - [Review ledger](review-ledger.md)
 
 ## Completed tasklists

@@ -244,6 +244,12 @@ pub struct CreationCategoryDefinition {
     pub maximum: u8,
     /// Options that belong to this category.
     pub options: Vec<ContentId>,
+    /// Requirements for selecting this category. Ordered steps can also gate visibility.
+    #[serde(default)]
+    pub prerequisites: Vec<RulePredicate>,
+    /// Allow a completed character to make missing recipe-only choices in play.
+    #[serde(default)]
+    pub deferred_recipe_choice: bool,
 }
 
 /// One pack-granted group of ability increases that must be assigned by the
@@ -517,6 +523,12 @@ impl ItemUseEffect {
 /// One safe, declarative state change granted by rules content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AtomicEffect {
+    /// Set the character's physical size while this feature is active.
+    SetCreatureSize(crate::CreatureSize),
+    /// Count as additional size categories for carrying and lifting only.
+    IncreaseCarryingSize(u8),
+    /// Allow the character to change appearance and adapt to water as an action.
+    GrantMetamorphMagic,
     /// Adjust an ability score and optionally its cap.
     AdjustAbility {
         /// Ability to change.
@@ -884,6 +896,7 @@ pub struct SpellDefinition {
     #[serde(default)]
     pub effects: Vec<SpellEffect>,
     /// Additional effects gained by a cantrip at a character-level threshold.
+    /// For a single saving-throw effect, damage scales within its outcome branches.
     #[serde(default)]
     pub cantrip_scaling: Vec<CantripScale>,
     /// Additional effects gained when a leveled spell uses a higher slot.
@@ -2370,6 +2383,8 @@ pub enum MovementRestriction {
     Halved,
     /// Reduce speed to zero, including bonuses.
     Stopped,
+    /// Reduce speed by this many feet. Multiple reductions use the largest value.
+    ReducedBy(u16),
 }
 
 /// A damage action granted by a sustained spell condition in a duel.
@@ -2420,6 +2435,15 @@ pub enum ConditionTag {
     ///
     /// Action-removable conditions can be ended by spending an action.
     ActionRemovable,
+    /// The affected creature can end this condition with a bonus action.
+    BonusActionRemovable,
+    /// Light emitted in a cone, with a further dim-light extension.
+    EmitsLight {
+        /// Length of the bright cone in feet.
+        bright_cone_feet: u16,
+        /// Additional length of dim light in feet.
+        dim_extension_feet: u16,
+    },
     /// The affected creature can breathe underwater while this condition lasts.
     BreathesUnderwater,
     /// The affected creature can breathe in a vacuum while this condition lasts.
@@ -2465,9 +2489,20 @@ pub struct ClassMagicProfile {
     pub maximum_spell_level: u8,
     /// Whether the class uses known spells or prepares known spells.
     pub preparation: SpellPreparation,
+    /// Optional character-dependent limit for prepared spells.
+    ///
+    /// When absent, the fixed capacity in `preparation` remains in effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preparation_capacity: Option<PreparedSpellCapacity>,
     /// Whether the class's level-up exchanges may include cantrips.
     #[serde(default)]
     pub allow_cantrip_replacements: bool,
+    /// Whether the class can exchange one cantrip at the end of a long rest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_cantrip_exchange_on_long_rest: bool,
+    /// Optional feature that restores selected permanent slots after a short rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_rest_slot_recovery: Option<ShortRestSlotRecoveryProfile>,
     /// Choice category containing options that may be learned as Metamagic.
     ///
     /// A progression table with nonzero Metamagic counts must reference a
@@ -2503,6 +2538,46 @@ pub struct ClassMagicProfile {
     /// `class_progression`.
     #[serde(default)]
     pub slot_progression: Vec<SpellSlotProgression>,
+}
+
+/// Source-defined capacity for a class that prepares spells.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PreparedSpellCapacity {
+    /// Evaluate a ruleset formula using the current character.
+    Formula(RuleFormula),
+    /// Capacity by class level, starting at level one.
+    ClassLevelTable(Vec<u8>),
+}
+
+/// Budget for recovering spell slots during a short rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotRecoveryBudget {
+    /// Half the casting class level, rounded up.
+    HalfClassLevelRoundedUp,
+    /// A fixed number of combined slot levels.
+    Fixed(u8),
+}
+
+/// A once-per-long-rest feature that recovers expended spell slots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShortRestSlotRecoveryProfile {
+    /// Single-use resource consumed when the recovery is used.
+    pub resource: ContentId,
+    /// Minimum level in the casting class.
+    pub minimum_class_level: u8,
+    /// Highest slot level this feature can recover.
+    pub maximum_slot_level: u8,
+    /// Maximum sum of the recovered slot levels.
+    pub budget: SlotRecoveryBudget,
+}
+
+/// Available slot choices for one short-rest recovery.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShortRestSlotRecoveryOptions {
+    /// Maximum sum of the selected slot levels.
+    pub budget: u8,
+    /// Expended permanent slots available to recover, by level.
+    pub available: BTreeMap<u8, u8>,
 }
 
 /// Class-profile rules for converting Sorcery Points into temporary slots.
@@ -2804,9 +2879,36 @@ pub struct ShortRestResourceRecovery {
     pub amount: u16,
 }
 
+/// Authored information revealed when a carried magic consumable is identified.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MagicItemIdentification {
+    /// Unique consumable definition covered by this profile.
+    pub item: ContentId,
+    /// Spell used to identify the item.
+    pub spell: ContentId,
+    /// Properties revealed to the player.
+    pub properties: Vec<String>,
+    /// Instructions for using the item's properties.
+    pub usage: String,
+    /// Spell that created the item, when known.
+    pub created_by: Option<ContentId>,
+    /// Spells currently affecting the item in the authored scenario.
+    #[serde(default)]
+    pub affecting_spells: Vec<ContentId>,
+}
+
 /// All atomic character content loaded from a ruleset catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesetCatalog {
+    /// Optional cover bonuses for tactical battlefields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<crate::CoverRules>,
+    /// Optional identification details for unique magic consumables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub magic_item_identifications: Vec<MagicItemIdentification>,
+    /// Optional fifth-edition carrying calculation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrying: Option<crate::CarryingRules>,
     /// Ability definitions.
     #[serde(default)]
     pub abilities: Vec<AbilityDefinition>,

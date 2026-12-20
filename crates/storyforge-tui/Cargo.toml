@@ -11,12 +11,16 @@ clap = { version = "4.6.6", features = ["derive"] }
 color-eyre = "0.6.5"
 crossterm = "0.29.0"
 ron = "0.12"
+serde_json = "1"
 ratatui = "0.30.2"
 serde.workspace = true
 storyforge-content = { path = "../storyforge-content" }
 storyforge-core = { path = "../storyforge-core" }
+storyforge-sim = { path = "../../tools/storyforge-sim" }
 textwrap = "0.16"
 tui-checkbox = "0.4.6"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

@@ -1,10 +1,11 @@
 use std::{
+    collections::BTreeMap,
     fmt::Write as FmtWrite,
     fs,
     fs::OpenOptions,
     io::{self, Write},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 use color_eyre::Result;
@@ -16,7 +17,11 @@ use storyforge_content::{
     validate_campaign,
 };
 
-use crate::dice_tray::DiceTray;
+use crate::{
+    accessibility::{AccessibilitySettings, BorderMode, ContentPreference},
+    animation::{ArtPlayback, TextReveal},
+    dice_tray::DiceTray,
+};
 use crate::{action::UiAction, theme::Theme, theme::ThemeId, ui};
 use storyforge_core::{
     AbilityAdjustmentGrant, AbilityGenerationMethod, AbilityScores, AtomicEffect, CastingStyle,
@@ -27,19 +32,21 @@ use storyforge_core::{
     EquipmentSlot, FlexibleCastingAction, FlexibleCastingProfile, GameCommand, GameEngine,
     GameEvent, GameState, HostileSpellInterruptionOptions, IngredientQuality, InventoryRules,
     ItemCommand, ItemEvent, ItemInstance, ItemInstanceId, ItemQuality, ItemUseEffect,
-    LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, LootRules, MagicCommand,
-    MagicEvent, MagicRules, Money, PlayerCharacter, PriceModifiers, ProficiencyDomain,
-    RulesetCatalog, SceneChoiceSelection, SpellCastResolution, SpellDefinition,
-    SpellDeflectionOptions, SpellEffect, SpellEffectApplication, SpellPreparation,
-    ability_adjustment_grants, apply_creation_events, apply_option, complete_character,
-    complete_configured_character, creation_option_prerequisites_match, creation_step_is_available,
-    eligible_bonus_spells, handle_creation_command_with_catalog,
-    hostile_spell_interruption_options, scene_condition_matches, spell_deflection_options,
+    LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, LongRestCantripExchange,
+    LootRules, MagicCommand, MagicEvent, MagicRules, Money, PlayerCharacter, PriceModifiers,
+    ProficiencyDomain, PuzzleCommand, QuestSchoolCommand, RulesetCatalog, SceneChoiceSelection,
+    SpellCastResolution, SpellDefinition, SpellDeflectionOptions, SpellEffect,
+    SpellEffectApplication, SpellPreparation, ability_adjustment_grants, apply_creation_events,
+    apply_option, complete_character, complete_configured_character,
+    creation_option_prerequisites_match, creation_step_is_available, eligible_bonus_spells,
+    handle_creation_command_with_catalog, hostile_spell_interruption_options,
+    scene_condition_matches_with_relationships, spell_deflection_options,
 };
 
 /// Current on-disk save schema.
 const SAVE_SCHEMA_VERSION: u32 = 11;
 const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 10;
+pub(crate) const WAIT_DURATIONS: [u32; 5] = [5, 15, 30, 60, 120];
 const SCHEMA_NINE_SAVE_SCHEMA_VERSION: u32 = 9;
 const SCHEMA_EIGHT_SAVE_SCHEMA_VERSION: u32 = 8;
 const SCHEMA_SEVEN_SAVE_SCHEMA_VERSION: u32 = 7;
@@ -132,6 +139,18 @@ pub struct App {
     /// screens to modify it without changing the renderer.
     pub(crate) theme: Theme,
 
+    /// Terminal preferences apply before a campaign is loaded.
+    pub(crate) settings: AccessibilitySettings,
+    pub(crate) recovery_message: Option<String>,
+    pub(crate) content_notice: Option<Vec<String>>,
+    pub(crate) content_warning_declined: bool,
+
+    pub(crate) text_reveal: Option<TextReveal>,
+    pub(crate) revealed_scene: Option<ContentId>,
+    pub(crate) art_frame: Option<usize>,
+    pub(crate) art_playback: Option<ArtPlayback>,
+    pub(crate) pending_combat_action: Option<CombatAction>,
+
     /// Which house palette is currently active.
     ///
     /// The full palette is recomputed from this id whenever it changes. The id
@@ -148,8 +167,16 @@ pub struct App {
     /// Index of the currently selected item in the inventory grid.
     pub(crate) inventory_selected: usize,
 
+    /// Item and slot staged for an identification cast.
+    pub(crate) identification_pending: Option<ItemInstanceId>,
+    pub(crate) identification_slot: u8,
+
     /// Index of the currently selected learned recipe.
     pub(crate) crafting_selected: usize,
+    /// Whether the crafting screen is showing potion analysis.
+    pub(crate) crafting_deconstruction: bool,
+    /// Slot selected for the analysis spell.
+    pub(crate) deconstruction_slot: u8,
     /// Transient GM-assessed grade selected for a matrix-based recipe.
     pub(crate) crafting_ingredient_quality: IngredientQuality,
 
@@ -266,14 +293,59 @@ pub struct App {
     /// Transient route cursor used by the map screen.
     pub(crate) world_route_selected: usize,
 
-    /// Transient cursor used to choose an action-removable world condition.
+    /// Transient cursor for scheduled classes.
+    pub(crate) school_selected: usize,
+    /// Transient cursor for local gathering nodes.
+    pub(crate) resource_selected: usize,
+
+    /// Transient puzzle and action cursors and the unsubmitted rune sequence.
+    pub(crate) puzzle_selected: usize,
+    pub(crate) puzzle_action_selected: usize,
+    pub(crate) puzzle_draft: Vec<ContentId>,
+    /// Transient cursor for NPC interactions and discussions.
+    pub(crate) relationship_selected: usize,
+    /// Transient faction and action cursors.
+    pub(crate) faction_selected: usize,
+    pub(crate) faction_action_selected: usize,
+    /// Cursor for available regional actions.
+    pub(crate) region_selected: usize,
+    /// Cursor for companion goal and downtime actions.
+    pub(crate) companion_world_selected: usize,
+    /// Transient companion and action cursors.
+    pub(crate) companion_selected: usize,
+    pub(crate) companion_action_selected: usize,
+    /// Transient cursor for campaign progression actions.
+    pub(crate) campaign_progress_selected: usize,
+    /// Transient cursor for investigation opportunities.
+    pub(crate) secret_selected: usize,
+    /// Transient exam and action cursors.
+    pub(crate) exam_selected: usize,
+    pub(crate) exam_action_selected: usize,
+    /// Selected duration in the wait preview.
+    pub(crate) wait_selected: usize,
+    /// Exact duration for a shop-opening preview, capped at one day.
+    pub(crate) wait_custom_minutes: Option<u32>,
+
+    /// Transient cursor used to choose a dismissible world condition.
     pub(crate) world_condition_selected: usize,
+
+    /// Transient cursor for a deferred recipe choice.
+    pub(crate) recipe_choice_selected: usize,
+    /// Selected transformation control.
+    pub(crate) metamorph_selected: usize,
+    /// Whether the appearance description is being edited.
+    pub(crate) metamorph_editing: bool,
+    /// Transient appearance description while editing.
+    pub(crate) metamorph_input: String,
 
     /// Active journal category.
     pub(crate) journal_tab: JournalTab,
 
     /// Pending prepared spell list for a long rest.
     pub(crate) long_rest: Option<LongRestDraft>,
+
+    /// Pending spell-slot recovery for a short rest.
+    pub(crate) short_rest: Option<ShortRestDraft>,
 }
 
 /// One campaign available from the start menu.
@@ -312,6 +384,10 @@ pub(crate) enum StartMenuPage {
 struct SaveEnvelope {
     schema_version: u32,
     campaign_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    campaign_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    campaign_schema_version: Option<u32>,
     #[serde(default)]
     ruleset_id: String,
     #[serde(default)]
@@ -322,6 +398,8 @@ struct SaveEnvelope {
     slot: SaveSlot,
     #[serde(default)]
     content_fingerprint: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mods: Vec<storyforge_content::PackIdentity>,
     payload: SavePayload,
 }
 
@@ -416,8 +494,43 @@ impl CreationCatalogIds {
 }
 
 /// Returns the campaign-local save path used by the current vertical slice.
+fn validate_saved_campaign_packs(campaign: &LoadedCampaign, state: &GameState) -> Result<()> {
+    campaign
+        .campaign_rules()
+        .map_err(color_eyre::eyre::Report::msg)?
+        .validate_saved_packs(state)
+        .map_err(|pack| {
+            color_eyre::eyre::eyre!(
+                "Campaign pack `{pack}` is missing or changed. The save was left in place."
+            )
+        })
+}
+
 fn save_path(campaign: &LoadedCampaign) -> PathBuf {
     campaign.root.join(".storyforge-save.ron")
+}
+
+/// Summarizes save metadata without including the character or story payload.
+pub(crate) fn save_summary(path: &Path) -> Result<String> {
+    let metadata = fs::metadata(path)?;
+    if metadata.len() > 64 * 1024 * 1024 {
+        color_eyre::eyre::bail!("save exceeds the diagnostic size limit");
+    }
+    let envelope: SaveEnvelope = ron::from_str(&fs::read_to_string(path)?)?;
+    Ok(format!(
+        "save schema: {}\nsave campaign: {}\nsave ruleset: {} {}\nsave fingerprint: {}\nsave mods: {}",
+        envelope.schema_version,
+        envelope.campaign_id,
+        envelope.ruleset_id,
+        envelope.ruleset_version,
+        envelope.content_fingerprint,
+        envelope
+            .mods
+            .iter()
+            .map(|item| format!("{} {}", item.id, item.version))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
 }
 
 fn campaign_runtime_rules(
@@ -450,11 +563,26 @@ fn campaign_engine(state: GameState, campaign: &LoadedCampaign) -> Result<GameEn
         crafting_rules,
     )
     .with_shop_locations(shop_locations)
-    .with_quest_rules(campaign.quest_rules()?))
+    .with_living_world(campaign.living_world.clone())
+    .with_quest_rules(campaign.quest_rules()?)
+    .with_campaign_rules(
+        campaign
+            .campaign_rules()
+            .map_err(color_eyre::eyre::Report::msg)?,
+    )
+    .with_social_rules(
+        campaign
+            .social_rules()
+            .map_err(color_eyre::eyre::Report::msg)?,
+    ))
 }
 
 pub(crate) fn initial_game_state(campaign: &LoadedCampaign) -> Result<GameState> {
     let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+    campaign
+        .campaign_rules()
+        .map_err(color_eyre::eyre::Report::msg)?
+        .initialize(&mut state);
     state.money = campaign.manifest.starting_money;
     state.inventory = storyforge_core::Inventory::new(campaign.manifest.inventory_capacity);
     state.shops.extend(
@@ -606,6 +734,13 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.151"
                 | "1.4-storyforge.152"
                 | "1.4-storyforge.153"
+                | "1.4-storyforge.154"
+                | "1.4-storyforge.155"
+                | "1.4-storyforge.156"
+                | "1.4-storyforge.157"
+                | "1.4-storyforge.158"
+                | "1.4-storyforge.159"
+                | "1.4-storyforge.160"
         )
     {
         return Ok(());
@@ -630,76 +765,92 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
     Ok(())
 }
 
+// Add the new product without resetting stock or balances in an existing save.
+fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaign) -> Result<()> {
+    if campaign.manifest.id != "academy-demo"
+        || !matches!(
+            campaign.ruleset.manifest.version.as_str(),
+            "1.4-storyforge.155"
+                | "1.4-storyforge.156"
+                | "1.4-storyforge.157"
+                | "1.4-storyforge.158"
+                | "1.4-storyforge.159"
+                | "1.4-storyforge.160"
+        )
+    {
+        return Ok(());
+    }
+    let shop_id = ContentId::new("academy.shop.lantern-apothecary")?;
+    let item_id = ContentId::new("academy.item.concentrated-mending-tonic")?;
+    let Some(shop) = state.shops.get_mut(&shop_id) else {
+        return Ok(());
+    };
+    if shop.stock(&item_id).is_some() {
+        return Ok(());
+    }
+    let Some(product) = campaign
+        .shops
+        .shops
+        .iter()
+        .find(|entry| entry.id == shop_id)
+        .and_then(|entry| {
+            entry
+                .products
+                .iter()
+                .find(|product| product.item == item_id)
+        })
+    else {
+        return Ok(());
+    };
+    shop.define_product(
+        product.item.clone(),
+        product.stock,
+        product.base_unit_price,
+        product.modifiers,
+    )?;
+    if let Some(option) = &product.required_option {
+        shop.set_purchase_requirement(&product.item, option.clone())?;
+    }
+    Ok(())
+}
+
+// Older Academy saves predate the inscription stall. Preserve existing shops.
+fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign) -> Result<()> {
+    if campaign.manifest.id != "academy-demo"
+        || campaign.ruleset.manifest.version != "1.4-storyforge.160"
+    {
+        return Ok(());
+    }
+    let shop_id = ContentId::new("academy.shop.inscription-supplies")?;
+    if !state.shops.contains_key(&shop_id)
+        && let Some(shop) = campaign
+            .runtime_shops()?
+            .into_iter()
+            .find(|shop| shop.id() == &shop_id)
+    {
+        state.shops.insert(shop_id, shop);
+    }
+    Ok(())
+}
+
 fn apply_academy_experience_upgrade(
     state: &mut GameState,
     campaign: &LoadedCampaign,
 ) -> Result<()> {
+    let supported_version = campaign
+        .ruleset
+        .manifest
+        .version
+        .strip_prefix("1.4-storyforge.")
+        .is_some_and(|suffix| {
+            !suffix.starts_with('0')
+                && suffix.bytes().all(|byte| byte.is_ascii_digit())
+                && suffix
+                    .parse::<u16>()
+                    .is_ok_and(|number| (27..=160).contains(&number))
+        });
     if campaign.manifest.id != "academy-demo"
-        || (campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.112"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.113"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.114"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.115"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.116"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.117"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.118"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.119"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.120"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.121"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.122"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.123"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.124"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.125"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.126"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.127"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.128"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.129"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.130"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.131"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.132"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.133"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.134"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.135"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.136"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.137"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.138"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.139"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.140"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.141"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.142"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.143"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.144"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.145"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.146"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.147"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.148"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.149"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.150"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.151"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.152"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.153"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.111"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.110"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.109"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.108"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.107"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.106"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.105"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.104"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.103"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.102"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.101"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.100"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.99"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.98"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.97"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.96"
-            && campaign.ruleset.manifest.version.as_str() != "1.4-storyforge.95"
-            && !matches!(
-            campaign.ruleset.manifest.version.as_str(),
-            "1.4-storyforge.27" | "1.4-storyforge.28" | "1.4-storyforge.29" | "1.4-storyforge.30"
-                | "1.4-storyforge.31" | "1.4-storyforge.32" | "1.4-storyforge.33" | "1.4-storyforge.34" | "1.4-storyforge.35" | "1.4-storyforge.36" | "1.4-storyforge.37" | "1.4-storyforge.38" | "1.4-storyforge.39" | "1.4-storyforge.40" | "1.4-storyforge.41" | "1.4-storyforge.42" | "1.4-storyforge.43" | "1.4-storyforge.44" | "1.4-storyforge.45" | "1.4-storyforge.46" | "1.4-storyforge.47" | "1.4-storyforge.48" | "1.4-storyforge.49" | "1.4-storyforge.50" | "1.4-storyforge.51" | "1.4-storyforge.52" | "1.4-storyforge.53" | "1.4-storyforge.54" | "1.4-storyforge.55" | "1.4-storyforge.56" | "1.4-storyforge.57" | "1.4-storyforge.58" | "1.4-storyforge.59" | "1.4-storyforge.60" | "1.4-storyforge.61" | "1.4-storyforge.62" | "1.4-storyforge.63" | "1.4-storyforge.64" | "1.4-storyforge.65" | "1.4-storyforge.66" | "1.4-storyforge.67" | "1.4-storyforge.68" | "1.4-storyforge.69" | "1.4-storyforge.70" | "1.4-storyforge.71" | "1.4-storyforge.72" | "1.4-storyforge.73" | "1.4-storyforge.74" | "1.4-storyforge.75" | "1.4-storyforge.76" | "1.4-storyforge.77" | "1.4-storyforge.78" | "1.4-storyforge.79" | "1.4-storyforge.80" | "1.4-storyforge.81" | "1.4-storyforge.82" | "1.4-storyforge.83" | "1.4-storyforge.84" | "1.4-storyforge.85" | "1.4-storyforge.86" | "1.4-storyforge.87" | "1.4-storyforge.88" | "1.4-storyforge.89" | "1.4-storyforge.90" | "1.4-storyforge.91" | "1.4-storyforge.92" | "1.4-storyforge.93" | "1.4-storyforge.94"
-            )
-        )
+        || !supported_version
         || !state.scene_history.iter().any(|scene| scene.as_str() == "academy.scene.duel-victory")
         || !state.event_log.iter().any(|event| matches!(
             event, GameEvent::SceneChoiceResolved { choice_id } if choice_id == "victory-continue"
@@ -884,11 +1035,13 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.144", "1.4-storyforge.145")
                     | ("1.4-storyforge.145", "1.4-storyforge.146")
                     | ("1.4-storyforge.146", "1.4-storyforge.147")
+                | ("1.4-storyforge.147", "1.4-storyforge.148")
                     | ("1.4-storyforge.148", "1.4-storyforge.149")
                     | ("1.4-storyforge.149", "1.4-storyforge.150")
                     | ("1.4-storyforge.150", "1.4-storyforge.151")
                     | ("1.4-storyforge.151", "1.4-storyforge.152")
                     | ("1.4-storyforge.152", "1.4-storyforge.153")
+                    | ("1.4-storyforge.153", "1.4-storyforge.154")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -934,6 +1087,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.151"
                         | "1.4-storyforge.152"
                         | "1.4-storyforge.153"
+                        | "1.4-storyforge.154"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1043,6 +1197,7 @@ fn backfill_academy_rain_wraith_setup(game: &mut GameState) -> bool {
     }
     if combat.setup.opponent.is_some() && combat.setup.movement.is_none() {
         combat.setup.movement = Some(storyforge_core::DuelMovement {
+            environment: storyforge_core::DuelMovementEnvironment::Ground,
             retreat_limit_feet: 120,
             enemy_speed_feet: 30,
             enemy_attack_range_feet: 30,
@@ -1228,11 +1383,14 @@ fn decode_unversioned_legacy_save(
         SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign_id.to_owned(),
+            campaign_version: String::new(),
+            campaign_schema_version: None,
             ruleset_id: ruleset_id.to_owned(),
             ruleset_version: ruleset_version.to_owned(),
             ruleset_fingerprint: ruleset_fingerprint.to_owned(),
             slot: SaveSlot::Autosave,
             content_fingerprint: content_fingerprint.to_owned(),
+            mods: Vec::new(),
             payload: SavePayload {
                 creation: legacy.creation,
                 game: legacy.game,
@@ -1244,10 +1402,91 @@ fn decode_unversioned_legacy_save(
     ))
 }
 
+fn is_compatible_tactical_release(
+    envelope: &SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+) -> bool {
+    compatibility.campaign_id == "tactical-demo"
+        && compatibility.ruleset_id == "storyforge.tactical-srd-demo"
+        && envelope.ruleset_version == "0.1.0"
+        && compatibility.ruleset_version == "0.1.0"
+        && compatibility.ruleset_fingerprint
+            == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
+        && compatibility.content_fingerprint
+            == "5005c120e01345064d2675927e9d9f5c3a3fd271d1fff3411885942f72905025"
+        && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
+        && matches!(
+            envelope.content_fingerprint.as_str(),
+            "58901252c0d21bd81227e169ba0ef3a491df6394c26ad1bbb508d3ec8a58c03c"
+                | "3cf51bafba2326a1630892d1baf4f2fc26c590f6323c106889ed19af4eedaca2"
+                | "e8894b9a87cfd2267cbab187ab71243f7044c089dfbbb102f21589b0fc5be7cc"
+                | "3d6a6f9e5835b00689ac21024395727476fb6e65de4e05cedbcdffcacd3e1195"
+                | "b7162ba592d614459fee8b11408f0e4f043040656e6c86aca936044edbcc0259"
+                | "36e996d7fdff6b678ac9655035ce2dcae7d0174b555b6e0b10dcb0c5fe1522c7"
+        )
+}
+
+fn is_compatible_social_release(
+    envelope: &SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+) -> bool {
+    compatibility.campaign_id == "social-demo"
+        && compatibility.ruleset_id == "storyforge.dnd5e-2014-srd"
+        && compatibility.ruleset_fingerprint
+            == "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d"
+        && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
+        && compatibility.content_fingerprint
+            == "a7474b0804ec5c17e11a848d5153a3b0fda1bc7b011cd49f726f04a4101de030"
+        && envelope.content_fingerprint
+            == "bd94a6b965f8897a450944459e71838c79cc7e071d2f37b1a7c957fc0245ea53"
+}
+
+fn is_compatible_embedded_ruleset(
+    envelope: &SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+) -> bool {
+    let fingerprints = match compatibility.campaign_id {
+        "social-demo" => (
+            "11831b1441fdb89b901d5a7b73526af9f6c2fbe9fbff857e1226dd7161e7ec21",
+            "a7474b0804ec5c17e11a848d5153a3b0fda1bc7b011cd49f726f04a4101de030",
+        ),
+        "relationship-demo" => (
+            "c342c1fde9a6bf78a39e4e92535ee3ae42aa40a614ba61de38c477d93750090d",
+            "9f0bc1463d7b631cd14efe68cc22768c41d307fab64245b186fd54d4361754bc",
+        ),
+        _ => return false,
+    };
+    compatibility.ruleset_id == "storyforge.dnd5e-2014-srd"
+        && compatibility.ruleset_fingerprint
+            == "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d"
+        && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
+        && envelope.ruleset_version == compatibility.ruleset_version
+        && envelope.content_fingerprint == fingerprints.0
+        && compatibility.content_fingerprint == fingerprints.1
+}
+
+fn backfill_social_companion_slots(game: &mut GameState) {
+    if let Ok(actor) = ContentId::new("lantern.actor.keeper")
+        && let Some(companion) = game.companions.records.get_mut(&actor)
+    {
+        companion
+            .spellcasting
+            .slots
+            .entry(1)
+            .or_insert(storyforge_core::CharacterResource {
+                current: 2,
+                maximum: 2,
+            });
+    }
+}
+
 fn migrate_published_save_if_needed(
     envelope: &mut SaveEnvelope,
     compatibility: SaveCompatibility<'_>,
 ) -> bool {
+    let tactical_upgrade = is_compatible_tactical_release(envelope, compatibility);
+    let social_upgrade = is_compatible_social_release(envelope, compatibility);
+    let embedded_ruleset_upgrade = is_compatible_embedded_ruleset(envelope, compatibility);
     let SaveCompatibility {
         campaign_id,
         ruleset_id,
@@ -1262,12 +1501,23 @@ fn migrate_published_save_if_needed(
         && ruleset_id == "storyforge.wands-wizards"
         && is_compatible_academy_release(envelope, previous_ruleset_version, ruleset_version);
     let wands_upgrade = academy_upgrade
-        || is_compatible_wands_wizards_patch(
-            campaign_id,
-            ruleset_id,
-            previous_ruleset_version,
-            ruleset_version,
-        );
+        || ((campaign_id != "academy-demo"
+            || !matches!(
+                ruleset_version,
+                "1.4-storyforge.154"
+                    | "1.4-storyforge.155"
+                    | "1.4-storyforge.156"
+                    | "1.4-storyforge.157"
+                    | "1.4-storyforge.158"
+                    | "1.4-storyforge.159"
+                    | "1.4-storyforge.160"
+            ))
+            && is_compatible_wands_wizards_patch(
+                campaign_id,
+                ruleset_id,
+                previous_ruleset_version,
+                ruleset_version,
+            ));
     let srd_upgrade = previous_srd_fingerprints.is_some_and(|predecessors| {
         predecessors.iter().any(|previous| {
             previous_ruleset_version == previous.ruleset_version
@@ -1275,10 +1525,26 @@ fn migrate_published_save_if_needed(
                 && envelope.content_fingerprint == previous.campaign_fingerprint
         })
     });
-    if !wands_upgrade && !srd_upgrade {
+    if !wands_upgrade
+        && !srd_upgrade
+        && !tactical_upgrade
+        && !social_upgrade
+        && !embedded_ruleset_upgrade
+    {
         return false;
     }
+    if social_upgrade {
+        backfill_social_companion_slots(&mut envelope.payload.game);
+    }
     if wands_upgrade {
+        if needs_potioneer_creation_migration(
+            academy_upgrade,
+            previous_ruleset_version,
+            ruleset_version,
+        ) && let Some(catalog) = ruleset_catalog
+        {
+            migrate_potioneer_creation_step(&mut envelope.payload, catalog);
+        }
         backfill_signature_spell_resources(&mut envelope.payload.game);
         if let Some(catalog) = ruleset_catalog {
             backfill_school_bonus_spells(&mut envelope.payload.game, catalog);
@@ -1287,8 +1553,26 @@ fn migrate_published_save_if_needed(
             backfill_potioneer_background_grants(&mut envelope.payload.game, catalog);
         }
     }
+    if srd_upgrade && let Some(catalog) = ruleset_catalog {
+        backfill_srd_slot_recovery(&mut envelope.payload.game, catalog);
+    }
     if academy_upgrade {
         backfill_academy_rain_wraith_setup(&mut envelope.payload.game);
+        if ruleset_version == "1.4-storyforge.160"
+            && envelope.payload.game.scene_history.iter().any(|scene| {
+                matches!(
+                    scene.as_str(),
+                    "academy.scene.duel" | "academy.scene.flooded-duel"
+                )
+            })
+        {
+            envelope
+                .payload
+                .game
+                .flags
+                .entry("academy.reported-to-ring".to_owned())
+                .or_insert(1);
+        }
     }
     update_save_ruleset_origin(
         envelope,
@@ -1298,6 +1582,65 @@ fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+fn needs_potioneer_creation_migration(
+    academy_upgrade: bool,
+    previous: &str,
+    current: &str,
+) -> bool {
+    academy_upgrade
+        && (current == "1.4-storyforge.154"
+            || (matches!(
+                current,
+                "1.4-storyforge.155"
+                    | "1.4-storyforge.156"
+                    | "1.4-storyforge.157"
+                    | "1.4-storyforge.158"
+                    | "1.4-storyforge.159"
+                    | "1.4-storyforge.160"
+            ) && !matches!(
+                previous,
+                "1.4-storyforge.154"
+                    | "1.4-storyforge.155"
+                    | "1.4-storyforge.156"
+                    | "1.4-storyforge.157"
+                    | "1.4-storyforge.158"
+                    | "1.4-storyforge.159"
+            )))
+}
+
+fn migrate_potioneer_creation_step(payload: &mut SavePayload, catalog: &RulesetCatalog) {
+    if payload.game.character.is_some()
+        || payload.game.player_character.is_some()
+        || payload.creation.stage != CreationStage::Configured
+    {
+        return;
+    }
+    let Some(first_new_step) = catalog
+        .creation_steps
+        .iter()
+        .position(|step| step.id.as_str() == "ww.step.common-potion-recipe")
+    else {
+        return;
+    };
+    if payload.creation.configured_step < first_new_step {
+        return;
+    }
+    let is_potioneer = payload
+        .creation
+        .draft
+        .selections
+        .values()
+        .flatten()
+        .any(|option| option.as_str() == "ww.background.potioneer");
+    // The two new screens precede the old next step. A Potioneer must choose
+    // recipes before continuing, while other drafts keep their current screen.
+    payload.creation.configured_step = if is_potioneer {
+        first_new_step
+    } else {
+        payload.creation.configured_step.saturating_add(2)
+    };
 }
 
 fn backfill_class_feature_grants(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
@@ -1330,6 +1673,46 @@ fn backfill_class_feature_grants(game: &mut GameState, catalog: &RulesetCatalog)
         }
     }
     changed
+}
+
+fn backfill_srd_slot_recovery(game: &mut GameState, catalog: &RulesetCatalog) {
+    let resources = game.character.as_ref().map_or_else(Vec::new, |character| {
+        character
+            .classes
+            .iter()
+            .filter_map(|class| {
+                let profile = catalog
+                    .magic_profiles
+                    .iter()
+                    .find(|profile| profile.class_id == class.class_id)?;
+                let recovery = profile.short_rest_slot_recovery.as_ref()?;
+                (class.level >= recovery.minimum_class_level).then(|| recovery.resource.clone())
+            })
+            .collect()
+    });
+    if resources.is_empty() {
+        return;
+    }
+    backfill_class_feature_grants(game, catalog);
+    let Some(character) = game.character.as_mut() else {
+        return;
+    };
+    for resource in resources {
+        let granted = catalog.features.iter().any(|feature| {
+            character.features.contains(&feature.id) && feature.effects.iter().any(|effect| {
+                matches!(effect, AtomicEffect::GrantResource { resource: id, .. } if id == &resource)
+            })
+        });
+        if granted {
+            character
+                .resources
+                .entry(resource)
+                .or_insert(CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                });
+        }
+    }
 }
 
 fn backfill_feature_recipe_grants(game: &mut GameState, catalog: &RulesetCatalog) -> bool {
@@ -1428,6 +1811,69 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.160" {
+        if previous_version == "1.4-storyforge.159" {
+            return envelope.ruleset_fingerprint
+                == "c40f773622d52b33e3c2a4798cd152e2cb1dfa2a25df73fc8d5422cef693442c"
+                && envelope.content_fingerprint
+                    == "e5c4de4828553d5cf92826d085cad89f1925ad0a50162cb3ba6a9ece5c44b884";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.159");
+    }
+    if current_version == "1.4-storyforge.159" {
+        if previous_version == "1.4-storyforge.158" {
+            return envelope.ruleset_fingerprint
+                == "718d3aee2a6583c1c173f33174d8dc8342febec7853f2db91be5304d3a3d40f5"
+                && envelope.content_fingerprint
+                    == "0fe4fb985c1fab4307b6b090334a9f031c1d26cc51403d353cf672a1b3798321";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.158");
+    }
+    if current_version == "1.4-storyforge.158" {
+        if previous_version == "1.4-storyforge.157" {
+            return envelope.ruleset_fingerprint
+                == "98634fd1d36bb1b2c82e1c30a5880945fdff553315fcae0d2381991d2032cfc9"
+                && envelope.content_fingerprint
+                    == "296bfb3f5e656678c1dbbd77027d593b61aa30c70196115663811163584d7256";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.157");
+    }
+    if current_version == "1.4-storyforge.157" {
+        if previous_version == "1.4-storyforge.156" {
+            return envelope.ruleset_fingerprint
+                == "56107d2378ff89e5c9bcc7210df47320153f1166cf514bc10cfd1285dc7543a3"
+                && envelope.content_fingerprint
+                    == "dea73f7f311748283adf6695d840f23fd531900d09127757b2c3dda421a87820";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.156");
+    }
+    if current_version == "1.4-storyforge.156" {
+        if previous_version == "1.4-storyforge.155" {
+            return envelope.ruleset_fingerprint
+                == "5bdb01bc275bb396c77d8d1fee2d69b156d0eb79c0f30283b13f3d2d9cd14077"
+                && envelope.content_fingerprint
+                    == "dcc41c948f387b87be99e857ae0fac6c6e35370d513d6ca24b55d72e3f87bde7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.155");
+    }
+    if current_version == "1.4-storyforge.155" {
+        if previous_version == "1.4-storyforge.154" {
+            return envelope.ruleset_fingerprint
+                == "9eb3e71f2c9480b637ec1b295c133bef1ea548a4947d22b48faf2c8183d0c478"
+                && envelope.content_fingerprint
+                    == "e2d01ee1261f2a4412efe2da6764d07acc6b18bca8b1a1171720120b7cdfa144";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.154");
+    }
+    if current_version == "1.4-storyforge.154" {
+        if previous_version == "1.4-storyforge.153" {
+            return envelope.ruleset_fingerprint
+                == "308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f"
+                && envelope.content_fingerprint
+                    == "ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.153");
+    }
     if current_version == "1.4-storyforge.153" {
         if previous_version == "1.4-storyforge.152" {
             return envelope.ruleset_fingerprint
@@ -2714,6 +3160,8 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
         && let Some(envelope) = save.envelope.as_mut()
     {
         apply_academy_market_upgrade(&mut envelope.payload.game, campaign)?;
+        upgrade_academy_special_stock(&mut envelope.payload.game, campaign)?;
+        add_academy_inscription_shop(&mut envelope.payload.game, campaign)?;
         apply_academy_experience_upgrade(&mut envelope.payload.game, campaign)?;
     }
     Ok(save)
@@ -2723,6 +3171,62 @@ fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
 ) -> Option<&'static [(&'static str, &'static str)]> {
+    const SRD_2014: [(&str, &str); 6] = [
+        (
+            "0.1.0",
+            "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
+        ),
+        (
+            "0.1.1",
+            "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
+        ),
+        (
+            "0.1.2",
+            "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
+        ),
+        (
+            "0.1.3",
+            "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
+        ),
+        (
+            "0.1.4",
+            "9bd71871bfd166aaeb7fff960c3ee72e4fbc3917f5ba8fb2f4b0090c9162f9d1",
+        ),
+        (
+            "0.1.5",
+            "a70b5a38f08c47fe816985a737a7d653c41cf90da3ebe3c34c1a8cd257fa831c",
+        ),
+    ];
+    const SRD_2024: [(&str, &str); 7] = [
+        (
+            "0.1.0",
+            "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
+        ),
+        (
+            "0.1.1",
+            "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
+        ),
+        (
+            "0.1.2",
+            "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
+        ),
+        (
+            "0.1.3",
+            "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
+        ),
+        (
+            "0.1.4",
+            "1bba93f42b0e602910c05f4b2aa0313e7991afb6733848063d79afb3add82f74",
+        ),
+        (
+            "0.1.5",
+            "cd35543d9f0c48a94f7d6e60cd61236706169ea1c32d85e44856461b0b7fb85d",
+        ),
+        (
+            "0.1.6",
+            "cde05e0bc7ae1ca9e5875c0d45e77c177a9d4dfa7f74e338e3663d03300b0f6e",
+        ),
+    ];
     match (
         id,
         ruleset.manifest.version.as_str(),
@@ -2730,84 +3234,35 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "0.1.4",
-            "9bd71871bfd166aaeb7fff960c3ee72e4fbc3917f5ba8fb2f4b0090c9162f9d1",
-        ) => Some(&[
-            (
-                "0.1.0",
-                "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
-            ),
-            (
-                "0.1.1",
-                "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
-            ),
-            (
-                "0.1.2",
-                "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
-            ),
-            (
-                "0.1.3",
-                "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
-            ),
-        ]),
-        (
-            "storyforge.dnd5e-2014-srd",
-            "0.1.3",
-            "992498e690cc2d55c0e4e6d47f796af8be134ad34d60a9e1eb14f8c4bb042bcb",
-        ) => Some(&[
-            (
-                "0.1.0",
-                "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
-            ),
-            (
-                "0.1.1",
-                "c43317ee0bda9cbf5ee43fcd1fd681d75111687e39d272c7f2c450ab8e786571",
-            ),
-            (
-                "0.1.2",
-                "3e5ac32d1372db6b9f68f52c9bb24996765d0e3616d6d2022bc328f3a376d2ee",
-            ),
-        ]),
+            "0.1.6",
+            "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
+        ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.4",
-            "1bba93f42b0e602910c05f4b2aa0313e7991afb6733848063d79afb3add82f74",
-        ) => Some(&[
-            (
-                "0.1.0",
-                "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
-            ),
-            (
-                "0.1.1",
-                "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
-            ),
-            (
-                "0.1.2",
-                "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
-            ),
-            (
-                "0.1.3",
-                "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
-            ),
-        ]),
-        (
-            "storyforge.dnd5e-2024-srd",
-            "0.1.3",
-            "2daba6e9e022bda99a19dfe15eef61820067dc89c1b6b5d9fd2537e1d40c22a0",
-        ) => Some(&[
-            (
-                "0.1.0",
-                "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
-            ),
-            (
-                "0.1.1",
-                "0bab935828f2226c91b4efc9e23daabe4a0d16a92f165610e1dd456ef98242de",
-            ),
-            (
-                "0.1.2",
-                "6913a35bd8980468110ab5b0fa20da8e70e849c7c6c30e625e1b78578bfb0981",
-            ),
-        ]),
+            "0.1.7",
+            "d593a85d2afe8798084e3686c0e9cdcc9dc02914629b064525f1a33f0bea62fa",
+        ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2024[6].1 => {
+            Some(&SRD_2024[..6])
+        }
+        ("storyforge.dnd5e-2024-srd", "0.1.5", _) if ruleset.fingerprint == SRD_2024[5].1 => {
+            Some(&SRD_2024[..5])
+        }
+        ("storyforge.dnd5e-2014-srd", "0.1.5", _) if ruleset.fingerprint == SRD_2014[5].1 => {
+            Some(&SRD_2014[..5])
+        }
+        ("storyforge.dnd5e-2014-srd", "0.1.4", _) if ruleset.fingerprint == SRD_2014[4].1 => {
+            Some(&SRD_2014[..4])
+        }
+        ("storyforge.dnd5e-2014-srd", "0.1.3", _) if ruleset.fingerprint == SRD_2014[3].1 => {
+            Some(&SRD_2014[..3])
+        }
+        ("storyforge.dnd5e-2024-srd", "0.1.4", _) if ruleset.fingerprint == SRD_2024[4].1 => {
+            Some(&SRD_2024[..4])
+        }
+        ("storyforge.dnd5e-2024-srd", "0.1.3", _) if ruleset.fingerprint == SRD_2024[3].1 => {
+            Some(&SRD_2024[..3])
+        }
         _ => None,
     }
 }
@@ -2815,6 +3270,19 @@ fn previous_srd_fingerprints(
 fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     let path = save_path(campaign);
     let backup = backup_path(&path);
+    if path.exists()
+        && let Ok(text) = fs::read_to_string(&path)
+        && let Ok(envelope) = ron::from_str::<SaveEnvelope>(&text)
+        && envelope.campaign_id == campaign.manifest.id
+        && let Err(pack) = campaign
+            .campaign_rules()
+            .map_err(color_eyre::eyre::Report::msg)?
+            .validate_saved_packs(&envelope.payload.game)
+    {
+        color_eyre::eyre::bail!(
+            "Campaign pack `{pack}` is missing or changed. Restore the matching pack to resume. The save was left in place."
+        );
+    }
     let ruleset_id = campaign.ruleset.manifest.id.to_string();
     let previous_srd = previous_srd_fingerprints(&ruleset_id, &campaign.ruleset)
         .unwrap_or_default()
@@ -3067,7 +3535,43 @@ pub enum Screen {
     /// World map.
     Map,
 
-    /// Action-removable finite conditions carried in the world timeline.
+    /// Scheduled classes and attendance actions.
+    School,
+
+    /// Known calendar activities and NPC schedules.
+    Planner,
+
+    /// Gatherable resources at the current location.
+    Resources,
+
+    /// Location-bound rune sequence puzzles.
+    Puzzles,
+
+    /// Exam preparation, final checks, and results.
+    Exams,
+
+    /// Cohort rankings and their source ledger.
+    Cohorts,
+
+    /// NPC relationships and remembered conversations.
+    Relationships,
+    /// Faction ranks, leadership, and reputation history.
+    Factions,
+    /// Regional control, consequences, and claims.
+    Regions,
+    /// Party membership, approval, and companion duel controls.
+    Companions,
+    /// Companion goals, assignments, and return summaries.
+    CompanionPlanner,
+    /// Arc progress, pressures, and transition decisions.
+    Campaign,
+    /// Information-gathering opportunities and recorded testimony.
+    Investigations,
+
+    /// Choose and preview time spent waiting at the current location.
+    Wait,
+
+    /// Dismissible conditions carried in the world timeline.
     WorldConditions,
 
     /// Help and keyboard shortcuts.
@@ -3075,6 +3579,12 @@ pub enum Screen {
 
     /// Character creation flow.
     Creation,
+
+    /// Missing ruleset-authorized recipe choices.
+    RecipeChoices,
+
+    /// Appearance and aquatic transformation controls.
+    MetamorphMagic,
 
     /// Learned recipe list and craft preview.
     Crafting,
@@ -3093,6 +3603,16 @@ pub enum Screen {
 
     /// Spell selection for a prepared caster's long rest.
     LongRest,
+
+    /// Spell-slot recovery selection during a short rest.
+    ShortRest,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ShortRestDraft {
+    return_to: Screen,
+    pub(crate) selected: usize,
+    pub(crate) slots: BTreeMap<u8, u8>,
 }
 
 #[derive(Debug, Clone)]
@@ -3100,6 +3620,17 @@ pub(crate) struct LongRestDraft {
     return_to: Screen,
     pub(crate) selected: usize,
     pub(crate) spells: Vec<ContentId>,
+    pub(crate) mode: LongRestMode,
+    pub(crate) exchange: Option<LongRestCantripExchange>,
+    previous_cantrip: Option<ContentId>,
+    prepares_spells: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LongRestMode {
+    Preparation,
+    PreviousCantrip,
+    ReplacementCantrip,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -3111,16 +3642,18 @@ pub(crate) enum JournalTab {
     Faction,
     Class,
     Completed,
+    Secrets,
 }
 
 impl JournalTab {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Main,
         Self::Side,
         Self::Companion,
         Self::Faction,
         Self::Class,
         Self::Completed,
+        Self::Secrets,
     ];
 
     pub(crate) const fn title(self) -> &'static str {
@@ -3131,6 +3664,7 @@ impl JournalTab {
             Self::Faction => "Faction",
             Self::Class => "Class",
             Self::Completed => "Completed",
+            Self::Secrets => "Secrets",
         }
     }
 
@@ -3294,6 +3828,16 @@ pub(crate) struct InventoryEntry {
     pub(crate) tags: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PuzzleUiAction {
+    Start,
+    AddRune(ContentId),
+    Submit,
+    Hint(ContentId),
+    Bypass(usize),
+    Reset,
+}
+
 /// Whether the shop screen lists products to buy or owned items to sell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ShopMode {
@@ -3359,13 +3903,26 @@ impl Default for App {
             // supplies a more specific palette.
             theme_id: ThemeId::Neutral,
             theme: Theme::default(),
+            settings: AccessibilitySettings::default(),
+            recovery_message: None,
+            content_notice: None,
+            content_warning_declined: false,
+            text_reveal: None,
+            revealed_scene: None,
+            art_frame: None,
+            art_playback: None,
+            pending_combat_action: None,
 
             // Inventory starts closed; rows are derived from gameplay and
             // character state whenever an inventory view is rendered.
             inventory_open: false,
             character_open: false,
             inventory_selected: 0,
+            identification_pending: None,
+            identification_slot: 1,
             crafting_selected: 0,
+            crafting_deconstruction: false,
+            deconstruction_slot: 1,
             crafting_ingredient_quality: IngredientQuality::Normal,
             shop_selected: 0,
             shop_quantity: 1,
@@ -3410,14 +3967,67 @@ impl Default for App {
             ability_pool_selected: 0,
             dice_tray: DiceTray::default(),
             world_route_selected: 0,
+            school_selected: 0,
+            resource_selected: 0,
+            puzzle_selected: 0,
+            puzzle_action_selected: 0,
+            puzzle_draft: Vec::new(),
+            relationship_selected: 0,
+            faction_selected: 0,
+            faction_action_selected: 0,
+            region_selected: 0,
+            companion_world_selected: 0,
+            companion_selected: 0,
+            companion_action_selected: 0,
+            campaign_progress_selected: 0,
+            secret_selected: 0,
+            exam_selected: 0,
+            exam_action_selected: 0,
+            wait_selected: 3,
+            wait_custom_minutes: None,
             world_condition_selected: 0,
+            recipe_choice_selected: 0,
+            metamorph_selected: 0,
+            metamorph_editing: false,
+            metamorph_input: String::new(),
             journal_tab: JournalTab::default(),
             long_rest: None,
+            short_rest: None,
         }
     }
 }
 
 impl App {
+    /// Applies preferences and prepares any campaign content notice.
+    pub(crate) fn configure_settings(&mut self, settings: AccessibilitySettings) {
+        self.settings = settings;
+        self.content_notice = self.campaign.as_ref().and_then(|campaign| {
+            (!campaign.manifest.content_tags.is_empty()).then(|| {
+                campaign
+                    .manifest
+                    .content_tags
+                    .iter()
+                    .map(|tag| format!("{} — {}", tag.title, tag.description))
+                    .collect()
+            })
+        });
+        self.content_warning_declined = false;
+    }
+
+    /// Chooses the authored prose appropriate to the player's preferences.
+    pub(crate) fn scene_body(&self, scene: &SceneDefinition) -> String {
+        let preference = self.settings.preference(&scene.content_tags);
+        if preference == ContentPreference::Skip && scene.skip_choice.is_some() {
+            return "This optional scene is hidden by your content preference. Choose the skip action to continue.".into();
+        }
+        if preference != ContentPreference::Allow
+            && let Some(body) = &scene.reduced_body
+        {
+            return body.join("\n\n");
+        }
+        scene.body.join("\n\n")
+    }
+
     /// Discovers campaign directories for the start menu without starting one.
     ///
     /// Invalid campaigns remain visible with their diagnostic summary so a
@@ -3485,24 +4095,100 @@ impl App {
     }
 
     /// Loads a campaign without resuming its autosave.
-    fn load_new_pack(path: &Path) -> Result<Self> {
+    pub(crate) fn load_new_pack(path: &Path) -> Result<Self> {
         Self::load_pack_mode(path, CampaignLaunchMode::New)
+    }
+
+    /// Resumes with the explicitly selected local mods.
+    pub(crate) fn load_pack_with_mods(path: &Path) -> Result<Self> {
+        let selected = match storyforge_content::read_local_mods(path) {
+            Ok(selected) => selected,
+            Err(error) if path.join(".storyforge-save.ron").exists() => {
+                return Ok(Self::save_recovery(format!(
+                    "The local mod selection could not be read. Restore it before resuming.\n{error}"
+                )));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let campaign = match storyforge_content::load_campaign_with_mods(path, &selected) {
+            Ok(campaign) => campaign,
+            Err(error) if path.join(".storyforge-save.ron").exists() => {
+                return Ok(Self::save_recovery(format!(
+                    "The selected mods could not be loaded. Restore the matching mods and try again.\n{error}"
+                )));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        Self::load_campaign_mode(campaign, CampaignLaunchMode::Load)
+    }
+
+    fn save_recovery(message: String) -> Self {
+        Self {
+            recovery_message: Some(message),
+            ..Self::default()
+        }
     }
 
     /// Loads a validated campaign in either new or resume mode.
     fn load_pack_mode(path: &Path, mode: CampaignLaunchMode) -> Result<Self> {
         let campaign = load_campaign(path)?;
-        let diagnostics = validate_campaign(&campaign);
+        Self::load_campaign_mode(campaign, mode)
+    }
+
+    fn campaign_save_recovery(campaign: &LoadedCampaign) -> Option<Self> {
+        let text = fs::read_to_string(save_path(campaign)).ok()?;
+        let envelope = ron::from_str::<SaveEnvelope>(&text).ok()?;
+        if envelope.campaign_id != campaign.manifest.id {
+            return None;
+        }
+        if envelope.content_fingerprint == campaign.fingerprint
+            && ((!envelope.campaign_version.is_empty()
+                && envelope.campaign_version != campaign.manifest.version)
+                || envelope
+                    .campaign_schema_version
+                    .is_some_and(|version| version != campaign.manifest.schema_version))
+        {
+            return Some(Self::save_recovery(
+                "The campaign identity does not match this save. Restore the matching campaign. The save has been left unchanged.".into(),
+            ));
+        }
+        if envelope.mods != campaign.mods {
+            let describe = |mods: &[storyforge_content::PackIdentity]| {
+                mods.iter()
+                    .map(|item| format!("{} {} ({})", item.id, item.version, item.fingerprint))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            return Some(Self::save_recovery(format!(
+                "Restore the exact mods used by this save before resuming.\nRequired: {}\nSelected: {}\nThe save has been left unchanged.",
+                describe(&envelope.mods),
+                describe(&campaign.mods)
+            )));
+        }
+        None
+    }
+
+    fn check_campaign(campaign: &LoadedCampaign) -> Result<()> {
+        let diagnostics = validate_campaign(campaign);
         let error_count = diagnostics
             .iter()
             .filter(|diagnostic| diagnostic.severity == storyforge_content::Severity::Error)
             .count();
-
         if error_count > 0 {
             return Err(color_eyre::eyre::eyre!(
                 "campaign validation failed with {error_count} error(s)"
             ));
         }
+        Ok(())
+    }
+
+    fn load_campaign_mode(campaign: LoadedCampaign, mode: CampaignLaunchMode) -> Result<Self> {
+        if mode == CampaignLaunchMode::Load
+            && let Some(recovery) = Self::campaign_save_recovery(&campaign)
+        {
+            return Ok(recovery);
+        }
+        Self::check_campaign(&campaign)?;
 
         let LoadedSave {
             envelope: save,
@@ -3524,6 +4210,7 @@ impl App {
             Some(save) => save.payload.game.clone(),
             None => initial_game_state(&campaign)?,
         };
+        validate_saved_campaign_packs(&campaign, &state)?;
         let has_character = save
             .as_ref()
             .and_then(|save| save.payload.game.player_character.as_ref())
@@ -3582,6 +4269,9 @@ impl App {
             });
             needs_rewrite = true;
         }
+        if save.is_some() {
+            needs_rewrite |= app.synchronize_loaded_campaign_progress();
+        }
         app.dice_tray.restore_history(dice_history);
         if needs_rewrite {
             app.persist_save()?;
@@ -3604,9 +4294,32 @@ impl App {
             CampaignLaunchMode::Load => Self::load_pack(&choice.path),
         };
         match result {
-            Ok(app) => *self = app,
+            Ok(mut app) => {
+                app.configure_settings(self.settings.clone());
+                *self = app;
+            }
             Err(error) => self.creation_message = Some(error.to_string()),
         }
+    }
+
+    // A newer campaign can introduce quests and sessions after a save was made.
+    fn synchronize_loaded_campaign_progress(&mut self) -> bool {
+        if self.engine.state().character.is_none() || self.engine.state().world.is_none() {
+            return false;
+        }
+        let mut changed = false;
+        for command in [
+            QuestSchoolCommand::UpdateClasses,
+            QuestSchoolCommand::ReevaluateQuests,
+        ] {
+            let events = self
+                .engine
+                .dispatch(GameCommand::QuestSchool(Box::new(command)));
+            changed |= events
+                .iter()
+                .any(|event| matches!(event, GameEvent::QuestSchool(_)));
+        }
+        changed
     }
 
     /// Installs the campaign world for new saves while preserving loaded worlds.
@@ -3644,11 +4357,14 @@ impl App {
         let save = SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: campaign.manifest.id.clone(),
+            campaign_version: campaign.manifest.version.clone(),
+            campaign_schema_version: Some(campaign.manifest.schema_version),
             ruleset_id: campaign.ruleset.manifest.id.to_string(),
             ruleset_version: campaign.ruleset.manifest.version.clone(),
             ruleset_fingerprint: campaign.ruleset.fingerprint.clone(),
             slot: SaveSlot::Autosave,
             content_fingerprint: campaign.fingerprint.clone(),
+            mods: campaign.mods.clone(),
             payload: SavePayload {
                 creation: self.creation.clone(),
                 game: self.engine.state().clone(),
@@ -3879,7 +4595,13 @@ impl App {
             .shops
             .shops
             .iter()
-            .filter(|shop| shop.location == world.current_location)
+            .filter(|shop| {
+                shop.location == world.current_location
+                    && state
+                        .shops
+                        .get(&shop.id)
+                        .is_some_and(|shop| shop.is_open(world.clock))
+            })
             .flat_map(|definition| {
                 shop_entries_for_definition(
                     state,
@@ -3903,7 +4625,14 @@ impl App {
             .ok_or_else(|| format!("shop `{}` is not available", entry.shop_id))?;
         match self.shop_mode {
             ShopMode::Buy => shop
-                .quote_buy(&entry.item_id, quantity)
+                .quote_buy_with_adjustment(
+                    &entry.item_id,
+                    quantity,
+                    self.engine
+                        .social_rules()
+                        .regions
+                        .shop_adjustment(self.engine.state(), &entry.shop_id),
+                )
                 .map(|quote| quote.total())
                 .map_err(|error| error.to_string()),
             ShopMode::Sell => shop
@@ -4080,6 +4809,57 @@ impl App {
         );
     }
 
+    fn stage_magic_item_identification(&mut self) {
+        let instance = self
+            .inventory_entries()
+            .get(self.inventory_selected)
+            .and_then(|entry| entry.unique_instance);
+        let Some(instance) =
+            instance.filter(|id| self.engine.magic_item_identification_profile(*id).is_some())
+        else {
+            self.creation_message =
+                Some("Select a consumable with an identification profile.".to_owned());
+            return;
+        };
+        if self
+            .engine
+            .state()
+            .identified_magic_items
+            .contains(&instance)
+        {
+            self.creation_message = Some("This item is already identified.".to_owned());
+            return;
+        }
+        self.identification_pending = Some(instance);
+        self.identification_slot = 1;
+        self.creation_message = None;
+    }
+
+    fn confirm_magic_item_identification(&mut self, item: ItemInstanceId) {
+        if let Err(reason) = self
+            .engine
+            .magic_item_identification_preview(item, self.identification_slot)
+        {
+            self.creation_message = Some(reason);
+            return;
+        }
+        let events = self.engine.dispatch(GameCommand::IdentifyMagicItem {
+            item,
+            slot_level: self.identification_slot,
+        });
+        if matches!(events.first(), Some(GameEvent::MagicItemIdentified { .. })) {
+            self.identification_pending = None;
+            self.record_game_rolls(&events);
+            self.sync_character_from_engine();
+            self.creation_message = Some(match self.persist_save() {
+                Ok(()) => "Item identified.".to_owned(),
+                Err(error) => format!("Item identified, but saving failed: {error}"),
+            });
+        } else {
+            self.creation_message = Some("Identification was rejected.".to_owned());
+        }
+    }
+
     fn dispatch_inventory_command(&mut self, command: ItemCommand, success: &str) {
         let events = self.engine.dispatch(GameCommand::Item(Box::new(command)));
         let rejection = events.iter().find_map(|event| match event {
@@ -4182,7 +4962,14 @@ impl App {
                 .ok_or_else(|| format!("shop `{}` is not available", entry.shop_id))?;
             match self.shop_mode {
                 ShopMode::Buy => shop
-                    .quote_buy(&entry.item_id, quantity)
+                    .quote_buy_with_adjustment(
+                        &entry.item_id,
+                        quantity,
+                        self.engine
+                            .social_rules()
+                            .regions
+                            .shop_adjustment(self.engine.state(), &entry.shop_id),
+                    )
                     .map(|quote| ItemCommand::BuyItem { quote })
                     .map_err(|error| error.to_string()),
                 ShopMode::Sell => shop
@@ -4203,6 +4990,75 @@ impl App {
             (ShopMode::Sell, Ok(command)) => (command, "Sale completed."),
         };
         self.dispatch_inventory_command(command, success);
+    }
+
+    fn preview_shop_opening(&mut self) {
+        let state = self.engine.state();
+        let minutes = state.world.as_ref().and_then(|world| {
+            if world.journey.is_some() {
+                return None;
+            }
+            self.campaign
+                .as_ref()?
+                .shops
+                .shops
+                .iter()
+                .filter(|shop| shop.location == world.current_location)
+                .filter_map(|shop| state.shops.get(&shop.id))
+                .filter(|shop| !shop.is_open(world.clock))
+                .filter_map(|shop| shop.next_open(world.clock))
+                .map(|next| next.total_minutes.saturating_sub(world.clock.total_minutes))
+                .filter(|minutes| *minutes > 0)
+                .min()
+                .and_then(|minutes| u32::try_from(minutes.min(1440)).ok())
+        });
+        if let Some(minutes) = minutes {
+            self.wait_custom_minutes = Some(minutes);
+            self.screen = Screen::Wait;
+            self.creation_message = None;
+            self.select_focus(Focus::Actions);
+        } else {
+            self.creation_message = Some("No closed shop has a known opening here.".into());
+        }
+    }
+
+    /// Returns authored resources at the current stationary location.
+    pub(crate) fn resources_here(
+        &self,
+    ) -> Vec<&storyforge_core::simulation::ResourceNodeDefinition> {
+        let Some(world) = self.engine.state().world.as_ref() else {
+            return Vec::new();
+        };
+        if world.journey.is_some() {
+            return Vec::new();
+        }
+        self.campaign
+            .iter()
+            .flat_map(|campaign| &campaign.living_world.resources)
+            .filter(|node| node.location == world.current_location)
+            .collect()
+    }
+
+    fn gather_selected_resource(&mut self) {
+        let Some(node) = self
+            .resources_here()
+            .get(self.resource_selected)
+            .map(|node| node.id.clone())
+        else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::GatherResource { node });
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = Some("Resource gathered.".into());
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Resource gathered, but saving failed: {error}"));
+        }
     }
 
     /// Moves the highlighted spell within the known-spell list.
@@ -4244,17 +5100,69 @@ impl App {
     }
 
     pub(crate) fn long_rest_spell_options(&self) -> Vec<&SpellDefinition> {
+        if self
+            .long_rest
+            .as_ref()
+            .is_some_and(|draft| !draft.prepares_spells)
+        {
+            return Vec::new();
+        }
         self.spellbook_entries()
             .into_iter()
             .filter(|spell| spell.level > 0)
             .collect()
     }
 
+    pub(crate) fn long_rest_spell_title(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| &spell.id == id)
+            })
+            .map_or_else(|| id.to_string(), |spell| spell.title.clone())
+    }
+
+    pub(crate) fn long_rest_cantrip_options(&self) -> Vec<&SpellDefinition> {
+        let Some(draft) = &self.long_rest else {
+            return Vec::new();
+        };
+        let Some(campaign) = &self.campaign else {
+            return Vec::new();
+        };
+        let exchanges = self.engine.long_rest_cantrip_exchanges();
+        campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter()
+            .filter(|spell| match draft.mode {
+                LongRestMode::PreviousCantrip => exchanges
+                    .iter()
+                    .any(|exchange| exchange.previous == spell.id),
+                LongRestMode::ReplacementCantrip => exchanges.iter().any(|exchange| {
+                    Some(&exchange.previous) == draft.previous_cantrip.as_ref()
+                        && exchange.replacement == spell.id
+                }),
+                LongRestMode::Preparation => false,
+            })
+            .collect()
+    }
+
+    pub(crate) fn long_rest_cantrip_available(&self) -> bool {
+        !self.engine.long_rest_cantrip_exchanges().is_empty()
+    }
+
     fn begin_long_rest(&mut self) {
-        if !matches!(
+        let prepares_spells = matches!(
             self.spellbook_preparation_policy(),
             Ok(Some(SpellPreparation::Prepared { .. }))
-        ) {
+        );
+        if !prepares_spells && !self.long_rest_cantrip_available() {
             self.dispatch_world_command(GameCommand::Rest);
             return;
         }
@@ -4262,17 +5170,117 @@ impl App {
             return;
         };
         let spells = character.spellcasting.prepared_spells.clone();
-        self.creation_message = self.engine.preview_long_rest_preparation(&spells).err();
+        self.creation_message = if prepares_spells {
+            self.engine.preview_long_rest_preparation(&spells).err()
+        } else {
+            None
+        };
         self.long_rest = Some(LongRestDraft {
             return_to: self.screen,
             selected: 0,
             spells,
+            mode: LongRestMode::Preparation,
+            exchange: None,
+            previous_cantrip: None,
+            prepares_spells,
         });
         self.screen = Screen::LongRest;
     }
 
+    fn begin_short_rest(&mut self) {
+        if self.engine.short_rest_slot_recovery_options().is_none() {
+            self.dispatch_world_command(GameCommand::ShortRest);
+            return;
+        }
+        self.short_rest = Some(ShortRestDraft {
+            return_to: self.screen,
+            selected: 0,
+            slots: BTreeMap::new(),
+        });
+        self.creation_message = None;
+        self.screen = Screen::ShortRest;
+    }
+
+    fn update_short_rest(&mut self, action: UiAction) {
+        let Some(options) = self.engine.short_rest_slot_recovery_options() else {
+            return;
+        };
+        let levels: Vec<_> = options.available.keys().copied().collect();
+        let Some(draft) = self.short_rest.as_mut() else {
+            return;
+        };
+        match action {
+            UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
+            UiAction::MoveDown => {
+                draft.selected = (draft.selected + 1).min(levels.len().saturating_sub(1));
+            }
+            UiAction::Confirm => {
+                if let Some(&level) = levels.get(draft.selected) {
+                    let mut slots = draft.slots.clone();
+                    let count = slots.entry(level).or_default();
+                    *count = count.saturating_add(1);
+                    match self.engine.preview_short_rest_slot_recovery(&slots) {
+                        Ok(()) => {
+                            draft.slots = slots;
+                            self.creation_message = None;
+                        }
+                        Err(reason) => self.creation_message = Some(reason),
+                    }
+                }
+            }
+            UiAction::RemoveSelection => {
+                if let Some(&level) = levels.get(draft.selected)
+                    && let Some(count) = draft.slots.get_mut(&level)
+                {
+                    *count -= 1;
+                    if *count == 0 {
+                        draft.slots.remove(&level);
+                    }
+                }
+                self.creation_message = None;
+            }
+            UiAction::ShortRest => {
+                let command = if draft.slots.is_empty() {
+                    GameCommand::ShortRest
+                } else {
+                    GameCommand::ShortRestWithSlotRecovery {
+                        slots: draft.slots.clone(),
+                    }
+                };
+                let events = self.engine.dispatch(command);
+                if let Some(reason) = events.iter().find_map(|event| match event {
+                    GameEvent::CommandRejected { reason } => Some(reason.clone()),
+                    _ => None,
+                }) {
+                    self.creation_message = Some(reason);
+                    return;
+                }
+                self.screen = draft.return_to;
+                self.short_rest = None;
+                self.sync_character_from_engine();
+                self.creation_message = self.persist_save().err().map(|error| error.to_string());
+            }
+            UiAction::Back => {
+                self.screen = draft.return_to;
+                self.short_rest = None;
+                self.creation_message = None;
+            }
+            UiAction::Quit => self.should_quit = true,
+            _ => {}
+        }
+    }
+
     fn update_long_rest(&mut self, action: UiAction) {
+        if self
+            .long_rest
+            .as_ref()
+            .is_some_and(|draft| draft.mode != LongRestMode::Preparation)
+        {
+            self.update_long_rest_cantrips(action);
+            return;
+        }
         let option_count = self.long_rest_spell_options().len();
+        let can_exchange = self.long_rest_cantrip_available();
         let Some(draft) = self.long_rest.as_mut() else {
             return;
         };
@@ -4283,10 +5291,65 @@ impl App {
             }
             UiAction::Confirm => self.toggle_long_rest_spell(),
             UiAction::Rest => self.finish_long_rest(),
+            UiAction::ContextAction if can_exchange => {
+                draft.mode = LongRestMode::PreviousCantrip;
+                draft.selected = 0;
+            }
+            UiAction::RemoveSelection => {
+                draft.exchange = None;
+                draft.previous_cantrip = None;
+                self.creation_message = None;
+            }
             UiAction::Back => {
                 self.screen = draft.return_to;
                 self.long_rest = None;
                 self.creation_message = None;
+            }
+            UiAction::Quit => self.should_quit = true,
+            _ => {}
+        }
+    }
+
+    fn update_long_rest_cantrips(&mut self, action: UiAction) {
+        let options: Vec<_> = self
+            .long_rest_cantrip_options()
+            .into_iter()
+            .map(|spell| spell.id.clone())
+            .collect();
+        let Some(draft) = self.long_rest.as_mut() else {
+            return;
+        };
+        match action {
+            UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
+            UiAction::MoveDown => {
+                draft.selected = (draft.selected + 1).min(options.len().saturating_sub(1));
+            }
+            UiAction::Back => {
+                draft.mode = LongRestMode::Preparation;
+                draft.selected = 0;
+                draft.previous_cantrip = None;
+            }
+            UiAction::Confirm => {
+                let Some(selected) = options.get(draft.selected).cloned() else {
+                    return;
+                };
+                match draft.mode {
+                    LongRestMode::PreviousCantrip => {
+                        draft.previous_cantrip = Some(selected);
+                        draft.mode = LongRestMode::ReplacementCantrip;
+                    }
+                    LongRestMode::ReplacementCantrip => {
+                        if let Some(previous) = draft.previous_cantrip.take() {
+                            draft.exchange = Some(LongRestCantripExchange {
+                                previous,
+                                replacement: selected,
+                            });
+                        }
+                        draft.mode = LongRestMode::Preparation;
+                    }
+                    LongRestMode::Preparation => {}
+                }
+                draft.selected = 0;
             }
             UiAction::Quit => self.should_quit = true,
             _ => {}
@@ -4320,9 +5383,17 @@ impl App {
         let Some(draft) = self.long_rest.as_ref() else {
             return;
         };
-        let events = self.engine.dispatch(GameCommand::RestWithPreparation {
-            spells: draft.spells.clone(),
-        });
+        let command = match (&draft.exchange, draft.prepares_spells) {
+            (Some(exchange), prepares) => GameCommand::RestWithCantripExchange {
+                spells: prepares.then(|| draft.spells.clone()),
+                exchange: exchange.clone(),
+            },
+            (None, true) => GameCommand::RestWithPreparation {
+                spells: draft.spells.clone(),
+            },
+            (None, false) => GameCommand::Rest,
+        };
+        let events = self.engine.dispatch(command);
         if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
             self.creation_message = Some(reason.clone());
             return;
@@ -5856,7 +6927,7 @@ impl App {
             }
         };
         let command = self.spellbook_cast_command(spell, &resolution);
-        let events = self.engine.dispatch(command);
+        let events = self.dispatch_spellbook_command(command);
         let rejection = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             GameEvent::Magic(magic_events) => magic_events.iter().find_map(|magic_event| {
@@ -7350,6 +8421,1141 @@ impl App {
             })
     }
 
+    pub(crate) fn selected_wait_minutes(&self) -> u32 {
+        if let Some(minutes) = self.wait_custom_minutes {
+            return minutes;
+        }
+        WAIT_DURATIONS
+            .get(self.wait_selected)
+            .copied()
+            .unwrap_or(60)
+    }
+
+    fn confirm_wait(&mut self) {
+        let events = self.engine.dispatch(GameCommand::Wait {
+            minutes: self.selected_wait_minutes(),
+        });
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.sync_character_from_engine();
+        self.wait_custom_minutes = None;
+        self.screen = Screen::Map;
+        self.select_focus(Focus::Actions);
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Time advanced, but the save failed: {error}"));
+        }
+    }
+
+    pub(crate) fn selected_puzzle(&self) -> Option<&storyforge_core::PuzzleDefinition> {
+        self.engine.puzzle_definitions().nth(self.puzzle_selected)
+    }
+
+    pub(crate) fn puzzle_actions(&self) -> Vec<(String, PuzzleUiAction)> {
+        let Some(puzzle) = self.selected_puzzle() else {
+            return Vec::new();
+        };
+        let Some(progress) = self.engine.state().puzzles.get(&puzzle.id) else {
+            return vec![("Start puzzle".to_owned(), PuzzleUiAction::Start)];
+        };
+        if progress.solved {
+            return Vec::new();
+        }
+        let mut actions = Vec::new();
+        let remaining = puzzle.length.saturating_sub(progress.bypassed.len());
+        if self.puzzle_draft.len() == remaining {
+            actions.push(("Submit answer".to_owned(), PuzzleUiAction::Submit));
+        } else {
+            actions.extend(puzzle.runes.iter().map(|rune| {
+                (
+                    if matches!(puzzle.kind, storyforge_core::PuzzleKind::Sequence) {
+                        format!("Add {}", rune.title)
+                    } else {
+                        format!("Choose {}", rune.title)
+                    },
+                    PuzzleUiAction::AddRune(rune.id.clone()),
+                )
+            }));
+        }
+        actions.extend(
+            puzzle
+                .hints
+                .iter()
+                .filter(|hint| !progress.revealed_hints.contains(&hint.id))
+                .map(|hint| {
+                    (
+                        format!("Hint: {}", hint.title),
+                        PuzzleUiAction::Hint(hint.id.clone()),
+                    )
+                }),
+        );
+        if puzzle.bypass_cost.is_some() {
+            actions.extend(
+                (0..puzzle.length)
+                    .filter(|position| !progress.bypassed.contains(position))
+                    .map(|position| {
+                        (
+                            format!("Bypass position {}", position + 1),
+                            PuzzleUiAction::Bypass(position),
+                        )
+                    }),
+            );
+        }
+        if !progress.last_answer.is_empty() {
+            actions.push(("Reset submission".to_owned(), PuzzleUiAction::Reset));
+        }
+        actions
+    }
+
+    pub(crate) fn puzzle_action_command(&self, action: &PuzzleUiAction) -> Option<PuzzleCommand> {
+        let puzzle = self.selected_puzzle()?.id.clone();
+        Some(match action {
+            PuzzleUiAction::Start => PuzzleCommand::Start { puzzle },
+            PuzzleUiAction::Submit => PuzzleCommand::Submit {
+                puzzle,
+                answer: self.puzzle_draft.clone(),
+            },
+            PuzzleUiAction::Hint(hint) => PuzzleCommand::Hint {
+                puzzle,
+                hint: hint.clone(),
+            },
+            PuzzleUiAction::Bypass(position) => PuzzleCommand::Bypass {
+                puzzle,
+                position: *position,
+            },
+            PuzzleUiAction::Reset => PuzzleCommand::Reset { puzzle },
+            PuzzleUiAction::AddRune(_) => return None,
+        })
+    }
+
+    /// Lists interactions and undisclosed discussions available in this scene.
+    pub(crate) fn relationship_options(
+        &self,
+    ) -> Vec<(ContentId, String, storyforge_core::RelationshipCommand)> {
+        use storyforge_core::RelationshipCommand;
+        let state = self.engine.state();
+        let rules = self.engine.relationship_rules();
+        let mut options = Vec::new();
+        let mut present = BTreeMap::new();
+        for action in rules.actions().filter(|action| {
+            action.scene == state.active_scene
+                && self.campaign.as_ref().is_none_or(|campaign| {
+                    campaign.living_world.actor_present(state, &action.actor)
+                })
+                && !self
+                    .engine
+                    .social_rules()
+                    .companions
+                    .is_approval(&action.id)
+        }) {
+            if let Some(actor) = rules.actor(&action.actor) {
+                present.insert(actor.id.clone(), actor.name.clone());
+                options.push((
+                    actor.id.clone(),
+                    format!("{} · {}", actor.name, action.label),
+                    RelationshipCommand::Interact {
+                        action: action.id.clone(),
+                    },
+                ));
+            }
+        }
+        for (actor, name) in present {
+            if let Some(entry) = state.relationships.actors.get(&actor) {
+                for memory in &entry.memories {
+                    let command = RelationshipCommand::MarkMemoryDiscussed {
+                        actor: actor.clone(),
+                        memory: memory.id.clone(),
+                        source_event: memory.source_event,
+                    };
+                    if rules.plan(state, &command).is_ok() {
+                        options.push((
+                            actor.clone(),
+                            format!("Discuss with {name} · {}", memory.summary),
+                            command,
+                        ));
+                    }
+                }
+            }
+        }
+        options.extend(self.gift_options());
+        for milestone in rules.milestones() {
+            let command = RelationshipCommand::ClaimMilestone {
+                milestone: milestone.id.clone(),
+            };
+            if rules.plan(state, &command).is_ok()
+                && self.campaign.as_ref().is_none_or(|campaign| {
+                    campaign.living_world.actor_present(state, &milestone.actor)
+                })
+                && let Some(actor) = rules.actor(&milestone.actor)
+            {
+                options.push((
+                    actor.id.clone(),
+                    format!("{} · {:?}", actor.name, milestone.kind),
+                    command,
+                ));
+            }
+        }
+        options.extend(self.rumor_options());
+        options
+    }
+
+    fn rumor_options(&self) -> Vec<(ContentId, String, storyforge_core::RelationshipCommand)> {
+        use storyforge_core::RelationshipCommand;
+
+        let Some(campaign) = &self.campaign else {
+            return Vec::new();
+        };
+        let world = &campaign.living_world;
+        let state = self.engine.state();
+        let relationships = self.engine.relationship_rules();
+        let mut options = Vec::new();
+        for (actor, knowledge) in world.rumors.available(world, state) {
+            if let Some(speaker) = relationships.actor(actor) {
+                options.push((
+                    actor.clone(),
+                    format!("{} · Listen to a report", speaker.name),
+                    RelationshipCommand::ListenRumor {
+                        actor: actor.clone(),
+                        rumor: knowledge.rumor.clone(),
+                    },
+                ));
+            }
+        }
+        for (actor, reports) in &state.living_world.rumors.known_by_actor {
+            let Some(speaker) = relationships.actor(actor) else {
+                continue;
+            };
+            for rumor in reports.keys() {
+                for evidence in &world.rumors.evidence {
+                    if world
+                        .rumors
+                        .plan_disprove(world, state, actor, rumor, &evidence.id)
+                        .is_ok()
+                    {
+                        options.push((
+                            actor.clone(),
+                            format!("{} · Present evidence", speaker.name),
+                            RelationshipCommand::DisproveRumor {
+                                actor: actor.clone(),
+                                rumor: rumor.clone(),
+                                evidence: evidence.id.clone(),
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        options
+    }
+
+    fn gift_options(&self) -> Vec<(ContentId, String, storyforge_core::RelationshipCommand)> {
+        use storyforge_core::{GiftPreference, RelationshipCommand};
+
+        let state = self.engine.state();
+        let rules = self.engine.relationship_rules();
+        let inventory = self.engine.inventory_rules();
+        let mut options = Vec::new();
+        for actor in rules.actors() {
+            let Some(profile) = rules.gift_profile(&actor.id) else {
+                continue;
+            };
+            if self
+                .campaign
+                .as_ref()
+                .is_some_and(|campaign| !campaign.living_world.actor_present(state, &actor.id))
+            {
+                continue;
+            }
+            if profile.scene != state.active_scene
+                || state.world.as_ref().is_none_or(|world| {
+                    world.journey.is_some()
+                        || profile
+                            .location
+                            .as_ref()
+                            .is_some_and(|location| location != &world.current_location)
+                })
+            {
+                continue;
+            }
+            for item in state.inventory.stacks().keys() {
+                if inventory.get(item).is_none_or(|rule| rule.quest_item) {
+                    continue;
+                }
+                let title = self
+                    .campaign
+                    .as_ref()
+                    .and_then(|campaign| {
+                        campaign
+                            .ruleset
+                            .catalog
+                            .items
+                            .iter()
+                            .find(|entry| &entry.id == item)
+                    })
+                    .map_or_else(|| item.to_string(), |entry| entry.title.clone());
+                let risk = match rules.plan_gift(state, &actor.id, item, inventory) {
+                    Ok(gift) => match gift.record.preference {
+                        GiftPreference::Loved | GiftPreference::Liked => "likely welcome",
+                        GiftPreference::Neutral => "uncertain",
+                        GiftPreference::Disliked | GiftPreference::Hated => "may offend",
+                    },
+                    Err(_) => "unavailable",
+                };
+                options.push((
+                    actor.id.clone(),
+                    format!("Offer {title} to {} · {risk}", actor.name),
+                    RelationshipCommand::GiveGift {
+                        actor: actor.id.clone(),
+                        item: item.clone(),
+                    },
+                ));
+            }
+        }
+        options
+    }
+
+    /// Returns the selected faction and its available authored actions.
+    pub(crate) fn selected_faction(&self) -> Option<&storyforge_core::FactionDefinition> {
+        self.engine
+            .social_rules()
+            .factions
+            .factions()
+            .nth(self.faction_selected)
+    }
+
+    /// Lists the selected faction's actions for the current scene.
+    pub(crate) fn faction_actions(&self) -> Vec<&storyforge_core::FactionAction> {
+        let Some(faction) = self.selected_faction() else {
+            return Vec::new();
+        };
+        self.engine
+            .social_rules()
+            .factions
+            .actions()
+            .filter(|action| {
+                action.faction == faction.id && action.scene == self.engine.state().active_scene
+            })
+            .collect()
+    }
+
+    /// Lists regional actions that can be resolved in the current state.
+    pub(crate) fn regional_options(&self) -> Vec<(String, storyforge_core::RegionCommand)> {
+        use storyforge_core::{RegionCommand, RegionEvent};
+        let social = self.engine.social_rules();
+        let state = self.engine.state();
+        let catalog = social.regions.catalog();
+        catalog
+            .actions
+            .iter()
+            .map(|action| {
+                (
+                    action.label.clone(),
+                    RegionCommand::ApplyAction {
+                        action: action.id.clone(),
+                    },
+                )
+            })
+            .chain(catalog.incomes.iter().map(|income| {
+                (
+                    format!("Claim {}", income.id),
+                    RegionCommand::ClaimIncome {
+                        source: income.id.clone(),
+                    },
+                )
+            }))
+            .chain(catalog.assets.iter().map(|asset| {
+                (
+                    format!("Request {}", asset.id),
+                    RegionCommand::RequestAsset {
+                        asset: asset.id.clone(),
+                    },
+                )
+            }))
+            .filter_map(|(label, command)| {
+                let events = social
+                    .regions
+                    .plan(state, &social.factions, &command)
+                    .ok()?;
+                let label = events
+                    .iter()
+                    .find_map(|event| match event {
+                        RegionEvent::IncomeClaimed { amount, .. } => {
+                            Some(format!("{label} · {amount}"))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or(label);
+                Some((label, command))
+            })
+            .collect()
+    }
+
+    fn confirm_regional_action(&mut self) {
+        let Some((_, command)) = self.regional_options().get(self.region_selected).cloned() else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::Region(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = Some("Regional history updated.".into());
+        self.region_selected = self
+            .region_selected
+            .min(self.regional_options().len().saturating_sub(1));
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Region updated, but saving failed: {error}"));
+        }
+    }
+
+    /// Lists eligible companion goals, assignments, recalls, and summaries.
+    pub(crate) fn companion_world_options(
+        &self,
+    ) -> Vec<(String, storyforge_core::CompanionWorldCommand)> {
+        use storyforge_core::{CompanionControl, CompanionWorldCommand as Command, DowntimeKind};
+        let social = self.engine.social_rules();
+        let rules = &social.companion_world;
+        let state = self.engine.state();
+        let catalog = rules.catalog();
+        let mut candidates = self.companion_goal_options();
+        for (actor, record) in &state.companions.records {
+            let name = social
+                .relationships
+                .actor(actor)
+                .map_or_else(|| actor.to_string(), |entry| entry.name.clone());
+            if record.control == CompanionControl::Autonomous {
+                candidates.push((
+                    format!("Ask {name} to choose"),
+                    Command::ChooseAutonomous {
+                        actor: actor.clone(),
+                    },
+                ));
+                continue;
+            }
+            for activity in &catalog.activities {
+                if activity.kind != DowntimeKind::PursueGoal {
+                    candidates.push((
+                        format!("{name} · {}", activity.title),
+                        Command::Assign {
+                            actor: actor.clone(),
+                            activity: activity.id.clone(),
+                            goal: None,
+                        },
+                    ));
+                }
+                for goal in catalog.goals.iter().filter(|goal| &goal.actor == actor) {
+                    candidates.push((
+                        format!("{name} · {} · {}", activity.title, goal.title),
+                        Command::Assign {
+                            actor: actor.clone(),
+                            activity: activity.id.clone(),
+                            goal: Some(goal.id.clone()),
+                        },
+                    ));
+                }
+            }
+        }
+        for assignment in state.companion_world.assignments.values() {
+            if assignment.status == storyforge_core::AssignmentStatus::Active {
+                candidates.push((
+                    format!("Recall {} · {}", assignment.actor, assignment.id),
+                    Command::Recall {
+                        assignment: assignment.id,
+                    },
+                ));
+            }
+            if matches!(
+                assignment.status,
+                storyforge_core::AssignmentStatus::Completed
+                    | storyforge_core::AssignmentStatus::Interrupted
+            ) && state
+                .companion_world
+                .summaries
+                .get(&assignment.id)
+                .is_some_and(|summary| !summary.acknowledged)
+            {
+                candidates.push((
+                    format!("Read return summary · {}", assignment.id),
+                    Command::Acknowledge {
+                        assignment: assignment.id,
+                    },
+                ));
+            }
+        }
+        candidates
+            .into_iter()
+            .filter(|(_, command)| rules.plan(state, &social.relationships, command).is_ok())
+            .collect()
+    }
+
+    fn companion_goal_options(&self) -> Vec<(String, storyforge_core::CompanionWorldCommand)> {
+        use storyforge_core::{CompanionWorldCommand as Command, GoalStatus};
+        let state = self.engine.state();
+        let mut choices = Vec::new();
+        for goal in &self.engine.social_rules().companion_world.catalog().goals {
+            match state.companion_world.goals.get(&goal.id) {
+                None => choices.push((
+                    format!("Start {}", goal.title),
+                    Command::StartGoal {
+                        goal: goal.id.clone(),
+                    },
+                )),
+                Some(progress) if progress.status == GoalStatus::WaitingForScene => {
+                    if let Some(stage) = goal.stages.get(progress.stage) {
+                        let scene = progress
+                            .help_scene_override
+                            .as_ref()
+                            .or(stage.help_scene.as_ref());
+                        if scene == Some(&state.active_scene) {
+                            for choice in &stage.choices {
+                                choices.push((
+                                    choice.label.clone(),
+                                    Command::ResolveGoal {
+                                        goal: goal.id.clone(),
+                                        choice: choice.id.clone(),
+                                    },
+                                ));
+                            }
+                        } else {
+                            choices.push((
+                                format!("Help with {}", goal.title),
+                                Command::OpenGoal {
+                                    goal: goal.id.clone(),
+                                },
+                            ));
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        choices
+    }
+
+    fn confirm_companion_world(&mut self) {
+        let Some((_, command)) = self
+            .companion_world_options()
+            .get(self.companion_world_selected)
+            .cloned()
+        else {
+            return;
+        };
+        let opens_scene = matches!(
+            command,
+            storyforge_core::CompanionWorldCommand::OpenGoal { .. }
+                | storyforge_core::CompanionWorldCommand::ResolveGoal { .. }
+        );
+        let events = self
+            .engine
+            .dispatch(GameCommand::CompanionWorld(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        if opens_scene {
+            self.screen = Screen::Story;
+        }
+        self.creation_message = Some("Companion plan updated.".into());
+        self.companion_world_selected = self
+            .companion_world_selected
+            .min(self.companion_world_options().len().saturating_sub(1));
+        self.sync_character_from_engine();
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "Companion plan updated, but saving failed: {error}"
+            ));
+        }
+    }
+
+    /// Lists companions encountered in this scene or already recruited.
+    pub(crate) fn visible_companions(&self) -> Vec<&storyforge_core::CompanionDefinition> {
+        let state = self.engine.state();
+        self.engine
+            .social_rules()
+            .companions
+            .definitions()
+            .filter(|definition| {
+                definition.recruit_scene == state.active_scene
+                    || state.companions.records.contains_key(&definition.actor)
+            })
+            .collect()
+    }
+
+    /// Whether the companion has an unread conversation available here.
+    pub(crate) fn has_companion_conversation(&self, actor: &ContentId) -> bool {
+        self.engine
+            .social_rules()
+            .companions
+            .available_conversations(self.engine.state(), actor)
+            .next()
+            .is_some()
+    }
+
+    /// Lists actions available in the current campaign arc.
+    pub(crate) fn campaign_options(&self) -> Vec<(String, storyforge_core::CampaignCommand)> {
+        use storyforge_core::CampaignCommand;
+        let rules = self.engine.campaign_rules();
+        rules
+            .available_commands(self.engine.state())
+            .into_iter()
+            .map(|command| {
+                let label = match &command {
+                    CampaignCommand::RecordDecision { decision } => rules
+                        .definition()
+                        .and_then(|definition| {
+                            definition
+                                .decisions
+                                .iter()
+                                .find(|item| item.id == *decision)
+                        })
+                        .map_or_else(|| decision.to_string(), |item| item.summary.clone()),
+                    CampaignCommand::BeginTransition => "Preview next arc".into(),
+                    CampaignCommand::ConfirmTransition => "Confirm transition".into(),
+                    CampaignCommand::CancelTransition => "Cancel transition".into(),
+                    CampaignCommand::EvaluateEndings => "Evaluate endings".into(),
+                    CampaignCommand::ChooseEnding { ending } => rules
+                        .definition()
+                        .and_then(|definition| {
+                            definition.endings.iter().find(|item| item.id == *ending)
+                        })
+                        .map_or_else(|| ending.to_string(), |item| item.title.clone()),
+                };
+                (label, command)
+            })
+            .collect()
+    }
+
+    fn protect_transition_save(&self, arc: &ContentId) -> Result<PathBuf> {
+        let campaign = self
+            .campaign
+            .as_ref()
+            .ok_or_else(|| color_eyre::eyre::eyre!("no campaign is loaded"))?;
+        self.persist_save()?;
+        let source = save_path(campaign);
+        for index in 0_u32..1000 {
+            let path = campaign
+                .root
+                .join(format!(".storyforge-transition-{arc}-{index}.ron"));
+            let mut backup = match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => file,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error.into()),
+            };
+            io::copy(&mut fs::File::open(&source)?, &mut backup)?;
+            backup.sync_all()?;
+            return Ok(path);
+        }
+        color_eyre::eyre::bail!("no unused transition backup name is available")
+    }
+
+    fn confirm_campaign_action(&mut self) {
+        let Some((_, command)) = self
+            .campaign_options()
+            .get(self.campaign_progress_selected)
+            .cloned()
+        else {
+            return;
+        };
+        let protected_source = match &command {
+            storyforge_core::CampaignCommand::ConfirmTransition => self
+                .engine
+                .state()
+                .campaign
+                .as_ref()
+                .and_then(|progress| progress.pending.as_ref())
+                .map(|preview| preview.source.clone()),
+            storyforge_core::CampaignCommand::ChooseEnding { .. } => self
+                .engine
+                .state()
+                .campaign
+                .as_ref()
+                .map(|progress| progress.active_arc.clone()),
+            _ => None,
+        };
+        if let Some(source) = protected_source
+            && let Err(error) = self.protect_transition_save(&source)
+        {
+            self.creation_message = Some(format!("Could not protect the transition save: {error}"));
+            return;
+        }
+        let transition = command == storyforge_core::CampaignCommand::ConfirmTransition;
+        let events = self
+            .engine
+            .dispatch(GameCommand::Campaign(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.campaign_progress_selected = 0;
+        self.creation_message = self
+            .persist_save()
+            .err()
+            .map(|error| format!("Saving failed: {error}"));
+        if transition {
+            self.screen = Screen::Story;
+            self.select_focus(Focus::Actions);
+        }
+    }
+
+    /// Returns the available commands for the selected companion.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the menu presents the legal commands for each companion state"
+    )]
+    pub(crate) fn companion_options(&self) -> Vec<(String, storyforge_core::CompanionCommand)> {
+        use storyforge_core::{
+            CompanionCommand as Command, CompanionControl as Control, CompanionStatus as Status,
+        };
+        let companions = self.visible_companions();
+        let Some(definition) = companions.get(self.companion_selected) else {
+            return Vec::new();
+        };
+        let actor = &definition.actor;
+        let state = self.engine.state();
+        let rules = &self.engine.social_rules().companions;
+        let relationships = self.engine.relationship_rules();
+        let record = state.companions.records.get(actor);
+        let mut options = Vec::new();
+        let mut add = |label: String, command: Command| {
+            if rules.plan(state, relationships, &command).is_ok() {
+                options.push((label, command));
+            }
+        };
+        match record.map(|record| record.status) {
+            None | Some(Status::Reserve) => add(
+                "Recruit / return to party".into(),
+                Command::Recruit {
+                    actor: actor.clone(),
+                },
+            ),
+            Some(Status::Departed) => {}
+            Some(Status::Active) => add(
+                "Move to reserve".into(),
+                Command::Reserve {
+                    actor: actor.clone(),
+                },
+            ),
+        }
+        if let Some(record) = record.filter(|record| record.status != Status::Departed) {
+            for conversation in rules.available_conversations(state, actor) {
+                add(
+                    "New conversation".into(),
+                    Command::StartConversation {
+                        conversation: conversation.clone(),
+                    },
+                );
+            }
+            for control in [Control::Direct, Control::Suggested, Control::Autonomous] {
+                add(
+                    format!("Control · {control:?}"),
+                    Command::SetControl {
+                        actor: actor.clone(),
+                        control,
+                    },
+                );
+            }
+            for &tactic in &definition.tactics {
+                add(
+                    format!("Tactic · {tactic:?}"),
+                    Command::SetTactic {
+                        actor: actor.clone(),
+                        tactic,
+                    },
+                );
+            }
+            for action in relationships
+                .actions()
+                .filter(|action| &action.actor == actor && rules.is_approval(&action.id))
+            {
+                add(
+                    format!("Approval · {}", action.label),
+                    Command::Approve {
+                        action: action.id.clone(),
+                    },
+                );
+            }
+            add(
+                "Review departure".into(),
+                Command::EvaluateDeparture {
+                    actor: actor.clone(),
+                },
+            );
+            if record.status == Status::Active {
+                match record.control {
+                    Control::Direct => {
+                        if let Ok(actions) = self.engine.companion_actions(actor) {
+                            for action in actions {
+                                options.insert(
+                                    0,
+                                    (
+                                        format!("Act · {action:?}"),
+                                        Command::ActDirect {
+                                            actor: actor.clone(),
+                                            action,
+                                        },
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                    Control::Suggested => {
+                        if let Ok(proposal) = self.engine.companion_proposal(actor) {
+                            options.insert(
+                                0,
+                                (
+                                    format!("Confirm · {:?}", proposal.action),
+                                    Command::ConfirmSuggested { proposal },
+                                ),
+                            );
+                        }
+                    }
+                    Control::Autonomous => {}
+                }
+            }
+        }
+        options
+    }
+
+    fn confirm_companion_action(&mut self) {
+        let Some((_, command)) = self
+            .companion_options()
+            .get(self.companion_action_selected)
+            .cloned()
+        else {
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch(GameCommand::Companion(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.sync_character_from_engine();
+        self.creation_message = Some("Companion updated.".into());
+        self.companion_action_selected = 0;
+        self.companion_selected = self
+            .companion_selected
+            .min(self.visible_companions().len().saturating_sub(1));
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Companion updated, but saving failed: {error}"));
+        }
+    }
+
+    /// Lists investigations available in the current scene.
+    pub(crate) fn investigation_sources(&self) -> Vec<&storyforge_core::SecretSource> {
+        let rules = &self.engine.social_rules().secrets;
+        rules
+            .sources()
+            .filter(|source| {
+                rules
+                    .available(
+                        self.engine.state(),
+                        &self.engine.social_rules().relationships,
+                        &source.id,
+                    )
+                    .is_ok()
+            })
+            .collect()
+    }
+
+    fn confirm_investigation(&mut self) {
+        let Some(source) = self
+            .investigation_sources()
+            .get(self.secret_selected)
+            .map(|source| source.id.clone())
+        else {
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch(GameCommand::InvestigateSecret { source });
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = Some("Investigation recorded.".into());
+        self.secret_selected = self
+            .secret_selected
+            .min(self.investigation_sources().len().saturating_sub(1));
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "Investigation recorded, but saving failed: {error}"
+            ));
+        }
+    }
+
+    fn confirm_faction_action(&mut self) {
+        let Some(action) = self
+            .faction_actions()
+            .get(self.faction_action_selected)
+            .map(|action| action.id.clone())
+        else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::Faction(Box::new(
+            storyforge_core::FactionCommand::Apply { action },
+        )));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = Some("Faction history updated.".into());
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Faction updated, but saving failed: {error}"));
+        }
+    }
+
+    fn confirm_relationship_action(&mut self) {
+        let Some((_, _, command)) = self
+            .relationship_options()
+            .get(self.relationship_selected)
+            .cloned()
+        else {
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch(GameCommand::Relationship(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        if events.iter().any(|event| matches!(event,
+            GameEvent::Relationship(event) if matches!(event.as_ref(), storyforge_core::RelationshipEvent::MilestoneReached { .. })
+        )) {
+            self.screen = Screen::Story;
+        }
+        self.creation_message = Some(
+            events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::LivingWorld(
+                        storyforge_core::simulation::LivingWorldEvent::Rumor(event),
+                    ) => match event.as_ref() {
+                        storyforge_core::simulation::RumorEvent::Heard { knowledge, .. } => self
+                            .campaign
+                            .as_ref()?
+                            .living_world
+                            .rumors
+                            .text(&knowledge.rumor, &knowledge.variant)
+                            .map(str::to_owned),
+                        storyforge_core::simulation::RumorEvent::Disproved { .. } => {
+                            Some("The evidence settles the report with this speaker.".into())
+                        }
+                        _ => None,
+                    },
+                    GameEvent::Relationship(event) => match event.as_ref() {
+                        storyforge_core::RelationshipEvent::GiftGiven(gift) => {
+                            Some(gift.comment.clone())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .unwrap_or_else(|| "Relationship updated.".to_owned()),
+        );
+        self.relationship_selected = self
+            .relationship_selected
+            .min(self.relationship_options().len().saturating_sub(1));
+        if let Err(error) = self.persist_save() {
+            self.creation_message =
+                Some(format!("Relationship updated, but saving failed: {error}"));
+        }
+    }
+
+    fn confirm_puzzle_action(&mut self) {
+        let Some((_, action)) = self
+            .puzzle_actions()
+            .get(self.puzzle_action_selected)
+            .cloned()
+        else {
+            return;
+        };
+        if let PuzzleUiAction::AddRune(rune) = action {
+            self.puzzle_draft.push(rune);
+            self.puzzle_action_selected = 0;
+            self.creation_message = None;
+            return;
+        }
+        let Some(command) = self.puzzle_action_command(&action) else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::Puzzle(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        if let Some(GameEvent::PuzzleChanged(transition)) = events.first() {
+            self.creation_message = Some(match &transition.command {
+                PuzzleCommand::Start { .. } => "Puzzle started.".to_owned(),
+                PuzzleCommand::Submit { .. } if transition.current.solved => {
+                    "Puzzle solved.".to_owned()
+                }
+                PuzzleCommand::Submit { .. } => "Incorrect. Pressure increased.".to_owned(),
+                PuzzleCommand::Hint { .. } => "Hint revealed.".to_owned(),
+                PuzzleCommand::Bypass { .. } => "Position bypassed.".to_owned(),
+                PuzzleCommand::Reset { .. } => "Submission reset.".to_owned(),
+            });
+            self.puzzle_draft.clear();
+            self.puzzle_action_selected = 0;
+            if let Err(error) = self.persist_save() {
+                self.creation_message = Some(format!("Puzzle updated, but saving failed: {error}"));
+            }
+        }
+    }
+
+    fn move_puzzle(&mut self, direction: isize) {
+        self.puzzle_selected = self
+            .puzzle_selected
+            .saturating_add_signed(direction)
+            .min(self.engine.puzzle_definitions().count().saturating_sub(1));
+        self.puzzle_action_selected = 0;
+        self.scroll.story = 0;
+        self.puzzle_draft.clear();
+        self.creation_message = None;
+    }
+
+    pub(crate) fn selected_exam(&self) -> Option<&storyforge_core::ExamDefinition> {
+        self.engine.exam_definitions().nth(self.exam_selected)
+    }
+
+    pub(crate) fn exam_actions(&self) -> Vec<(String, storyforge_core::ExamCommand)> {
+        use storyforge_core::ExamCommand;
+        let Some(exam) = self.selected_exam() else {
+            return Vec::new();
+        };
+        let Some(progress) = self.engine.state().exams.get(&exam.id) else {
+            return exam
+                .preparations
+                .iter()
+                .map(|option| {
+                    (
+                        format!("Prepare: {} ({:+})", option.title, option.points),
+                        ExamCommand::Prepare {
+                            exam: exam.id.clone(),
+                            option: option.id.clone(),
+                        },
+                    )
+                })
+                .collect();
+        };
+        if progress.result.is_some() {
+            return Vec::new();
+        }
+        let mut actions = vec![(
+            "Take independently".to_owned(),
+            ExamCommand::Take {
+                exam: exam.id.clone(),
+                assistance: None,
+            },
+        )];
+        actions.extend(exam.assistance.iter().map(|option| {
+            (
+                format!("Take with {} ({:+})", option.title, option.points),
+                ExamCommand::Take {
+                    exam: exam.id.clone(),
+                    assistance: Some(option.id.clone()),
+                },
+            )
+        }));
+        actions
+    }
+
+    fn move_exam(&mut self, direction: isize) {
+        self.exam_selected = self
+            .exam_selected
+            .saturating_add_signed(direction)
+            .min(self.engine.exam_definitions().count().saturating_sub(1));
+        self.exam_action_selected = 0;
+        self.scroll.story = 0;
+        self.creation_message = None;
+    }
+
+    fn confirm_exam_action(&mut self) {
+        let Some((_, command)) = self.exam_actions().get(self.exam_action_selected).cloned() else {
+            return;
+        };
+        let events = self.engine.dispatch(GameCommand::Exam(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        if let Some(GameEvent::ExamChanged(transition)) = events.first() {
+            self.creation_message = Some(if transition.current.result.is_some() {
+                "Exam recorded.".to_owned()
+            } else {
+                "Preparation recorded.".to_owned()
+            });
+            self.exam_action_selected = 0;
+            self.scroll.story = 0;
+            if let Err(error) = self.persist_save() {
+                self.creation_message = Some(format!("Exam updated, but saving failed: {error}"));
+            }
+        }
+    }
+
+    fn selected_class_id(&self) -> Option<ContentId> {
+        self.engine
+            .class_schedule()
+            .nth(self.school_selected)
+            .map(|session| session.id.clone())
+    }
+
+    fn dispatch_class_command(&mut self, command: QuestSchoolCommand, attend: bool) {
+        let events = self
+            .engine
+            .dispatch(GameCommand::QuestSchool(Box::new(command)));
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = None;
+        self.sync_character_from_engine();
+        if attend {
+            self.screen = Screen::Story;
+            self.select_focus(Focus::Actions);
+        }
+        if let Err(error) = self.persist_save() {
+            self.creation_message =
+                Some(format!("The class updated, but the save failed: {error}"));
+        }
+    }
+
     /// Moves the map route cursor and keeps it within the available routes.
     fn move_world_route(&mut self, direction: isize) {
         let count = self.available_routes().len();
@@ -7365,7 +9571,11 @@ impl App {
 
     /// Moves the recipe cursor within the current learned recipe list.
     fn move_crafting_selection(&mut self, direction: isize) {
-        let count = self.known_crafting_recipes().len();
+        let count = if self.crafting_deconstruction {
+            self.engine.potion_deconstruction_items().len()
+        } else {
+            self.known_crafting_recipes().len()
+        };
         if count == 0 {
             self.crafting_selected = 0;
             return;
@@ -7398,6 +9608,10 @@ impl App {
 
     /// Confirms the selected recipe after its live preview has been shown.
     fn confirm_crafting_recipe(&mut self) {
+        if self.crafting_deconstruction {
+            self.confirm_potion_deconstruction();
+            return;
+        }
         let Some(recipe) = self
             .known_crafting_recipes()
             .get(self.crafting_selected)
@@ -7443,6 +9657,48 @@ impl App {
         }
     }
 
+    fn confirm_potion_deconstruction(&mut self) {
+        let Some(item) = self
+            .engine
+            .potion_deconstruction_items()
+            .get(self.crafting_selected)
+            .cloned()
+        else {
+            return;
+        };
+        if let Err(reason) = self
+            .engine
+            .potion_deconstruction_preview(item.instance_id, self.deconstruction_slot)
+        {
+            self.creation_message = Some(reason);
+            return;
+        }
+        let events = self.engine.dispatch(GameCommand::DeconstructPotion {
+            item: item.instance_id,
+            slot_level: self.deconstruction_slot,
+        });
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        if let Some(GameEvent::PotionDeconstructed(result)) = events.first() {
+            self.creation_message = Some(if let Some(recipe) = &result.learned_recipe {
+                format!(
+                    "Analysis succeeded ({}). Learned {recipe}.",
+                    result.check.total
+                )
+            } else {
+                format!(
+                    "Analysis failed ({}). The potion was destroyed.",
+                    result.check.total
+                )
+            });
+            self.crafting_selected = 0;
+            if let Err(error) = self.persist_save() {
+                self.creation_message =
+                    Some(format!("Analysis resolved, but saving failed: {error}"));
+            }
+        }
+    }
+
     /// Starts the highlighted route from the map screen.
     fn start_selected_travel(&mut self) {
         let routes = self.available_routes();
@@ -7477,6 +9733,107 @@ impl App {
         }
     }
 
+    /// Lists recipe options that a completed character still needs to select.
+    pub(crate) fn deferred_recipe_choices(&self) -> Vec<(ContentId, ContentId)> {
+        let Some(campaign) = self.campaign.as_ref() else {
+            return Vec::new();
+        };
+        let Some(character) = self.engine.state().character.as_ref() else {
+            return Vec::new();
+        };
+        storyforge_core::available_deferred_recipe_choices(character, &campaign.ruleset.catalog)
+    }
+
+    fn open_deferred_recipes(&mut self) {
+        if self.deferred_recipe_choices().is_empty() {
+            return;
+        }
+        self.screen = Screen::RecipeChoices;
+        self.recipe_choice_selected = 0;
+        self.creation_message = None;
+        self.select_focus(Focus::Actions);
+    }
+
+    fn confirm_deferred_recipe(&mut self) {
+        let Some((category, option)) = self
+            .deferred_recipe_choices()
+            .get(self.recipe_choice_selected)
+            .cloned()
+        else {
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch(GameCommand::ChooseDeferredRecipe { category, option });
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.recipe_choice_selected = 0;
+        if self.deferred_recipe_choices().is_empty() {
+            self.screen = Screen::Story;
+        }
+        self.creation_message = Some("Recipe choice recorded.".to_owned());
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Recipe selected, but the save failed: {error}"));
+        }
+    }
+
+    fn open_metamorph_magic(&mut self) {
+        if !self.engine.metamorph_magic_available() {
+            return;
+        }
+        self.screen = Screen::MetamorphMagic;
+        self.metamorph_selected = 0;
+        self.metamorph_editing = false;
+        self.creation_message = None;
+        self.select_focus(Focus::Actions);
+    }
+
+    fn apply_metamorph_magic(&mut self, change: storyforge_core::MetamorphChange) {
+        let events = self
+            .engine
+            .dispatch(GameCommand::UseMetamorphMagic { change });
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.metamorph_editing = false;
+        self.screen = Screen::Story;
+        self.creation_message = None;
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "Transformation saved in play, but saving failed: {error}"
+            ));
+        }
+    }
+
+    fn confirm_metamorph_magic(&mut self) {
+        match self.metamorph_selected {
+            0 => {
+                self.metamorph_input = self
+                    .engine
+                    .state()
+                    .character
+                    .as_ref()
+                    .and_then(|character| character.transformed_appearance.clone())
+                    .unwrap_or_default();
+                self.metamorph_editing = true;
+            }
+            1 => self.apply_metamorph_magic(storyforge_core::MetamorphChange::Appearance(None)),
+            2 => {
+                let enabled = self
+                    .engine
+                    .state()
+                    .character
+                    .as_ref()
+                    .is_some_and(|character| character.aquatic_adaptation);
+                self.apply_metamorph_magic(storyforge_core::MetamorphChange::Aquatic(!enabled));
+            }
+            _ => {}
+        }
+    }
+
     fn open_world_conditions(&mut self) {
         if self.world_action_removable_conditions().is_empty() {
             return;
@@ -7497,7 +9854,7 @@ impl App {
         else {
             return;
         };
-        let title = self
+        let (title, cost) = self
             .campaign
             .as_ref()
             .and_then(|campaign| {
@@ -7509,8 +9866,18 @@ impl App {
                     .find(|definition| definition.id == condition)
             })
             .map_or_else(
-                || condition.to_string(),
-                |definition| definition.title.clone(),
+                || (condition.to_string(), "an action"),
+                |definition| {
+                    let cost = if definition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::BonusActionRemovable)
+                    {
+                        "a bonus action"
+                    } else {
+                        "an action"
+                    };
+                    (definition.title.clone(), cost)
+                },
             );
         let events = self
             .engine
@@ -7527,7 +9894,7 @@ impl App {
                 .len()
                 .saturating_sub(1),
         );
-        self.creation_message = Some(format!("Dismissed {title} with an action."));
+        self.creation_message = Some(format!("Dismissed {title} with {cost}."));
         if let Err(error) = self.persist_save() {
             self.creation_message =
                 Some(format!("Condition dismissed, but the save failed: {error}"));
@@ -7593,6 +9960,7 @@ impl App {
     /// fails while reading terminal input.
     pub fn run(mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
         let mut dirty = true;
+        self.sync_scene_reveal();
         while !self.should_quit {
             if dirty {
                 terminal.draw(|frame| {
@@ -7601,16 +9969,247 @@ impl App {
                 dirty = false;
             }
 
-            if event::poll(Duration::from_millis(80))? {
-                self.handle_event(&event::read()?);
+            let input = if let Some(deadline) = self.animation_deadline() {
+                if event::poll(deadline.saturating_duration_since(Instant::now()))? {
+                    Some(event::read()?)
+                } else {
+                    None
+                }
+            } else {
+                Some(event::read()?)
+            };
+            dirty |= self.advance_animations(Instant::now());
+            if let Some(input) = input {
+                let skip = matches!(&input, Event::Key(key) if key.kind == KeyEventKind::Press)
+                    && self.animation_deadline().is_some();
+                if skip {
+                    self.finish_animations();
+                } else {
+                    self.handle_event(&input);
+                    self.sync_scene_reveal();
+                    if self.settings.reduced_motion || !self.dice_tray.open {
+                        self.dice_tray.finish();
+                    }
+                }
                 dirty = true;
             }
-            let dice_changed = self.dice_tray.tick();
-            dirty |= dice_changed && self.dice_tray.open;
         }
 
-        self.persist_save().map_err(io::Error::other)?;
+        if !self.content_warning_declined && self.recovery_message.is_none() {
+            self.persist_save().map_err(io::Error::other)?;
+        }
         Ok(())
+    }
+
+    fn sync_scene_reveal(&mut self) {
+        if self.content_notice.is_some()
+            || self.screen != Screen::Story
+            || self.engine.state().combat.is_some()
+        {
+            return;
+        }
+        let Some(scene) = self.active_scene() else {
+            return;
+        };
+        if self.revealed_scene.as_ref() == Some(&scene.id) {
+            return;
+        }
+        let total = self.scene_body(scene).chars().count();
+        let art_timing = self
+            .scene_art(scene)
+            .and_then(|art| art.animation.as_ref())
+            .map(|animation| (animation.frames.len(), animation.loops, animation.frame_ms));
+        self.revealed_scene = Some(scene.id.clone());
+        self.text_reveal = (!self.settings.instant_text && !self.settings.reduced_motion)
+            .then(|| TextReveal::new(total, Instant::now()));
+        self.art_frame = art_timing.map(|(frames, _, _)| {
+            if self.settings.reduced_motion {
+                frames.saturating_sub(1)
+            } else {
+                0
+            }
+        });
+        self.art_playback = art_timing.and_then(|(frames, loops, ms)| {
+            (!self.settings.reduced_motion)
+                .then(|| ArtPlayback::new(frames, loops, ms, Instant::now()))
+        });
+    }
+
+    fn animation_deadline(&self) -> Option<Instant> {
+        self.dice_tray
+            .deadline()
+            .into_iter()
+            .chain(self.text_reveal.as_ref().map(TextReveal::deadline))
+            .chain(self.art_playback.as_ref().map(ArtPlayback::deadline))
+            .min()
+    }
+
+    fn advance_animations(&mut self, now: Instant) -> bool {
+        let mut changed = self.dice_tray.advance(now);
+        if let Some(reveal) = self.text_reveal.as_mut() {
+            let previous = reveal.visible();
+            let finished = reveal.advance(now);
+            changed |= previous != reveal.visible();
+            if finished {
+                self.text_reveal = None;
+            }
+        }
+        if let Some(playback) = self.art_playback.as_mut() {
+            let previous = playback.frame();
+            let finished = playback.advance(now);
+            self.art_frame = Some(playback.frame());
+            changed |= previous != playback.frame() || finished;
+            if finished {
+                self.art_playback = None;
+            }
+        }
+        changed
+    }
+
+    fn finish_animations(&mut self) {
+        self.dice_tray.finish();
+        self.text_reveal = None;
+        if let Some(playback) = self.art_playback.take() {
+            self.art_frame = Some(playback.last_frame());
+        }
+    }
+
+    /// Applies a numbered choice in the line-oriented interface.
+    pub(crate) fn transcript_select(&mut self, index: usize) -> bool {
+        if self.content_notice.is_some() {
+            if index == 0 {
+                self.content_notice = None;
+                return true;
+            }
+            return false;
+        }
+        match self.screen {
+            Screen::Creation => {
+                self.creation_selected = index;
+                if self.creation_step_is(CreationStepKind::AbilityScores)
+                    && self.creation.draft.ability_generation
+                        == Some(AbilityGenerationMethod::PointBuy)
+                    && self.creation.draft.ability_scores.is_none()
+                    && index < 6
+                {
+                    return true;
+                }
+                self.confirm_creation();
+            }
+            Screen::Story => {
+                self.select_focus(Focus::Actions);
+                let count = if self.engine.state().combat.is_some() {
+                    self.combat_action_choice_count()
+                } else {
+                    self.visible_choice_count()
+                };
+                if index >= count {
+                    return false;
+                }
+                let current = self.engine.state().selected_choice;
+                let action = if index >= current {
+                    UiAction::MoveDown
+                } else {
+                    UiAction::MoveUp
+                };
+                for _ in 0..index.abs_diff(current) {
+                    self.update(action);
+                }
+                self.update(UiAction::Confirm);
+            }
+            Screen::Campaign => {
+                self.campaign_progress_selected = index;
+                self.confirm_campaign_action();
+            }
+            Screen::Relationships => {
+                self.relationship_selected = index;
+                self.confirm_relationship_action();
+            }
+            Screen::Regions => {
+                self.region_selected = index;
+                self.confirm_regional_action();
+            }
+            Screen::Companions => {
+                if index >= self.companion_options().len() {
+                    return false;
+                }
+                self.companion_action_selected = index;
+                self.confirm_companion_action();
+            }
+            Screen::CompanionPlanner => {
+                self.companion_world_selected = index;
+                self.confirm_companion_world();
+            }
+            Screen::LevelUp => {
+                if let Some(workflow) = self.level_up.as_mut() {
+                    workflow.selected = index;
+                } else {
+                    return false;
+                }
+                self.confirm_level_up_selection();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Sends a terminal key through the same input handler as the TUI.
+    pub(crate) fn transcript_key(&mut self, code: KeyCode) {
+        let key = crossterm::event::KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+        self.handle_event(&Event::Key(key));
+    }
+
+    /// Confirms the current action, focusing story choices when needed.
+    pub(crate) fn transcript_confirm(&mut self) {
+        if self.recovery_message.is_some() {
+            self.should_quit = true;
+            return;
+        }
+        if self.content_notice.is_some() {
+            self.content_notice = None;
+            return;
+        }
+        if self.screen == Screen::Story {
+            self.select_focus(Focus::Actions);
+        }
+        self.update(UiAction::Confirm);
+    }
+
+    /// Persists the same autosave used by the interactive interface.
+    pub(crate) fn transcript_save(&self) -> Result<()> {
+        if self.content_warning_declined
+            || self.content_notice.is_some()
+            || self.recovery_message.is_some()
+        {
+            Ok(())
+        } else {
+            self.persist_save()
+        }
+    }
+
+    /// Returns the currently visible portion of a scene's prose.
+    pub(crate) fn visible_scene_text(&self, scene: &SceneDefinition) -> String {
+        let text = self.scene_body(scene);
+        self.text_reveal.as_ref().map_or(text.clone(), |reveal| {
+            text.chars().take(reveal.visible()).collect()
+        })
+    }
+
+    /// Returns the scene's complete art, using the authored ASCII fallback when requested.
+    pub(crate) fn scene_art(
+        &self,
+        scene: &SceneDefinition,
+    ) -> Option<&storyforge_content::ArtAsset> {
+        let campaign = self.campaign.as_ref()?;
+        let art = campaign.art.get(scene.art.as_ref()?)?;
+        if self.settings.border_mode == BorderMode::Ascii {
+            art.ascii_fallback
+                .as_ref()
+                .and_then(|id| campaign.art.get(id))
+                .or(Some(art))
+        } else {
+            Some(art)
+        }
     }
 
     /// Handles a single terminal event.
@@ -7627,6 +10226,37 @@ impl App {
 
         // Repeated terminal key events must not mutate the draft twice.
         if key.kind != KeyEventKind::Press {
+            return;
+        }
+        if self.handle_notice_key(key.code) {
+            return;
+        }
+
+        if self.screen == Screen::MetamorphMagic && self.metamorph_editing {
+            match key.code {
+                KeyCode::Char(character)
+                    if !key
+                        .modifiers
+                        .contains(crossterm::event::KeyModifiers::CONTROL)
+                        && !character.is_control()
+                        && self.metamorph_input.chars().count() < 160 =>
+                {
+                    self.metamorph_input.push(character);
+                }
+                KeyCode::Backspace => {
+                    self.metamorph_input.pop();
+                }
+                KeyCode::Esc => {
+                    self.metamorph_editing = false;
+                }
+                KeyCode::Enter => {
+                    let appearance = self.metamorph_input.trim().to_owned();
+                    self.apply_metamorph_magic(storyforge_core::MetamorphChange::Appearance(Some(
+                        appearance,
+                    )));
+                }
+                _ => {}
+            }
             return;
         }
 
@@ -7690,6 +10320,27 @@ impl App {
         }
 
         self.update(UiAction::from(*key));
+    }
+
+    fn handle_notice_key(&mut self, code: KeyCode) -> bool {
+        if self.recovery_message.is_some() {
+            if matches!(code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char('q')) {
+                self.should_quit = true;
+            }
+            return true;
+        }
+        if self.content_notice.is_some() {
+            match code {
+                KeyCode::Enter => self.content_notice = None,
+                KeyCode::Esc | KeyCode::Char('q') => {
+                    self.content_warning_declined = true;
+                    self.should_quit = true;
+                }
+                _ => {}
+            }
+            return true;
+        }
+        false
     }
 
     /// Moves the selected inventory entry up one row.
@@ -7761,8 +10412,40 @@ impl App {
         reason = "centralized UI action routing keeps the keyboard contract auditable"
     )]
     fn update(&mut self, action: UiAction) {
+        if self.pending_combat_action.is_some() && action != UiAction::Confirm {
+            self.pending_combat_action = None;
+            self.creation_message = None;
+            if action == UiAction::Back {
+                return;
+            }
+        }
+        if self.screen == Screen::Inventory
+            && let Some(item) = self.identification_pending
+        {
+            match action {
+                UiAction::Back => {
+                    self.identification_pending = None;
+                    self.creation_message = None;
+                }
+                UiAction::MoveLeft => {
+                    self.identification_slot = self.identification_slot.saturating_sub(1).max(1);
+                    self.creation_message = None;
+                }
+                UiAction::MoveRight => {
+                    self.identification_slot = self.identification_slot.saturating_add(1).min(9);
+                    self.creation_message = None;
+                }
+                UiAction::Confirm => self.confirm_magic_item_identification(item),
+                _ => {}
+            }
+            return;
+        }
         if self.screen == Screen::LongRest {
             self.update_long_rest(action);
+            return;
+        }
+        if self.screen == Screen::ShortRest {
+            self.update_short_rest(action);
             return;
         }
         match action {
@@ -7858,6 +10541,109 @@ impl App {
                 self.scroll.story = 0;
             }
 
+            UiAction::OpenCohorts
+                if matches!(self.screen, Screen::Story | Screen::Map | Screen::School) =>
+            {
+                self.screen = Screen::Cohorts;
+                self.scroll.story = 0;
+                self.select_focus(Focus::Story);
+            }
+
+            UiAction::OpenRelationships if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Relationships;
+                self.relationship_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
+            UiAction::OpenFactions if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Factions;
+                self.faction_selected = 0;
+                self.faction_action_selected = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+            UiAction::OpenRegions if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Regions;
+                self.region_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+
+            UiAction::OpenCompanions if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Companions;
+                self.companion_selected = 0;
+                self.companion_action_selected = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+            UiAction::OpenCompanionPlanner
+                if matches!(
+                    self.screen,
+                    Screen::Story | Screen::Map | Screen::Companions
+                ) =>
+            {
+                self.screen = Screen::CompanionPlanner;
+                self.companion_world_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+            UiAction::OpenCampaign if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Campaign;
+                self.campaign_progress_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+            UiAction::OpenInvestigations if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Investigations;
+                self.secret_selected = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
+            UiAction::OpenSchool if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::School;
+                self.school_selected = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
+            UiAction::OpenPlanner if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Planner;
+                self.scroll.story = 0;
+                self.select_focus(Focus::Story);
+            }
+
+            UiAction::OpenResources if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Resources;
+                self.resource_selected = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
+            UiAction::OpenPuzzles if matches!(self.screen, Screen::Story | Screen::Map) => {
+                self.screen = Screen::Puzzles;
+                self.scroll.story = 0;
+                self.puzzle_selected = 0;
+                self.puzzle_action_selected = 0;
+                self.puzzle_draft.clear();
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
+            UiAction::OpenExams
+                if matches!(self.screen, Screen::Story | Screen::Map | Screen::School) =>
+            {
+                self.screen = Screen::Exams;
+                self.exam_selected = 0;
+                self.exam_action_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
             UiAction::OpenMap => {
                 self.screen = Screen::Map;
                 self.select_focus(Focus::Actions);
@@ -7871,6 +10657,13 @@ impl App {
                 self.inventory_selected = 0;
                 self.creation_message = None;
                 self.select_focus(Focus::Inventory);
+            }
+
+            UiAction::OpenMetamorphMagic if self.screen == Screen::Story => {
+                self.open_metamorph_magic();
+            }
+            UiAction::OpenDeferredRecipes if self.screen == Screen::Story => {
+                self.open_deferred_recipes();
             }
 
             UiAction::OpenShop if self.screen == Screen::Story => {
@@ -7981,6 +10774,9 @@ impl App {
                 self.character_open = false;
                 self.inventory_open = false;
                 self.crafting_selected = 0;
+                self.crafting_deconstruction = false;
+                self.deconstruction_slot = 1;
+                self.creation_message = None;
                 self.select_focus(Focus::Actions);
             }
 
@@ -7989,13 +10785,21 @@ impl App {
 
             UiAction::AdvanceJourney => self.dispatch_world_command(GameCommand::AdvanceJourney),
 
+            UiAction::Wait if self.screen == Screen::Map => {
+                self.screen = Screen::Wait;
+                self.wait_selected = 3;
+                self.wait_custom_minutes = None;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
+            }
+
             UiAction::Rest if self.screen == Screen::Spellbook && self.spellbook_cast_pending => {
                 self.cycle_spellbook_resistant_spell_increase();
             }
 
             UiAction::Rest => self.begin_long_rest(),
 
-            UiAction::ShortRest => self.dispatch_world_command(GameCommand::ShortRest),
+            UiAction::ShortRest => self.begin_short_rest(),
 
             UiAction::UseMagicalAdrenaline => self.dispatch_magical_adrenaline(),
 
@@ -8079,7 +10883,7 @@ impl App {
                     .combat
                     .as_ref()
                     .is_some_and(|combat| combat.pending_condition_resistance.is_some());
-                let events = self.engine.dispatch(GameCommand::DeclineCombatReaction);
+                let events = self.dispatch_combat_reaction(GameCommand::DeclineCombatReaction);
                 if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                     self.creation_message = Some("The reaction could not be declined.".to_owned());
                     return;
@@ -8097,6 +10901,13 @@ impl App {
                     self.creation_message =
                         Some(format!("The attack resolved, but the save failed: {error}"));
                 }
+            }
+
+            UiAction::Back if self.screen == Screen::Wait => {
+                self.screen = Screen::Map;
+                self.wait_custom_minutes = None;
+                self.creation_message = None;
+                self.select_focus(Focus::Actions);
             }
 
             UiAction::Back if self.screen != Screen::Story => {
@@ -8121,6 +10932,16 @@ impl App {
             {
                 self.move_crafting_selection(1);
             }
+            UiAction::MoveLeft | UiAction::MoveRight
+                if self.screen == Screen::Crafting && self.crafting_deconstruction =>
+            {
+                if action == UiAction::MoveLeft {
+                    self.deconstruction_slot = self.deconstruction_slot.saturating_sub(1).max(1);
+                } else {
+                    self.deconstruction_slot = self.deconstruction_slot.saturating_add(1).min(9);
+                }
+                self.creation_message = None;
+            }
             UiAction::MoveLeft
                 if self.screen == Screen::Crafting
                     && self.focus == Focus::Actions
@@ -8143,7 +10964,186 @@ impl App {
             }
 
             UiAction::MoveUp if self.screen == Screen::Map => self.move_world_route(-1),
+            UiAction::MoveUp if self.screen == Screen::Relationships => {
+                self.relationship_selected = self.relationship_selected.saturating_sub(1);
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+            UiAction::MoveUp if self.screen == Screen::Regions => {
+                self.region_selected = self.region_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Regions => {
+                self.region_selected =
+                    (self.region_selected + 1).min(self.regional_options().len().saturating_sub(1));
+            }
+            UiAction::MoveUp if self.screen == Screen::CompanionPlanner => {
+                self.companion_world_selected = self.companion_world_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::CompanionPlanner => {
+                self.companion_world_selected = (self.companion_world_selected + 1)
+                    .min(self.companion_world_options().len().saturating_sub(1));
+            }
+            UiAction::MoveLeft | UiAction::MoveRight if self.screen == Screen::Factions => {
+                let count = self.engine.social_rules().factions.factions().count();
+                if count > 0 {
+                    self.faction_selected = if action == UiAction::MoveLeft {
+                        (self.faction_selected + count - 1) % count
+                    } else {
+                        (self.faction_selected + 1) % count
+                    };
+                }
+                self.faction_action_selected = 0;
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+            UiAction::MoveUp if self.screen == Screen::Factions => {
+                self.faction_action_selected = self.faction_action_selected.saturating_sub(1);
+            }
+            UiAction::MoveUp if self.screen == Screen::Investigations => {
+                self.secret_selected = self.secret_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Investigations => {
+                self.secret_selected = (self.secret_selected + 1)
+                    .min(self.investigation_sources().len().saturating_sub(1));
+            }
+            UiAction::FocusNext if self.screen == Screen::Investigations => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::FocusPrevious if self.screen == Screen::Investigations => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::MoveLeft | UiAction::MoveRight if self.screen == Screen::Companions => {
+                let count = self.visible_companions().len();
+                if count > 0 {
+                    self.companion_selected = if action == UiAction::MoveLeft {
+                        (self.companion_selected + count - 1) % count
+                    } else {
+                        (self.companion_selected + 1) % count
+                    };
+                }
+                self.companion_action_selected = 0;
+                self.creation_message = None;
+            }
+            UiAction::MoveUp if self.screen == Screen::Companions => {
+                self.companion_action_selected = self.companion_action_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Companions => {
+                self.companion_action_selected = (self.companion_action_selected + 1)
+                    .min(self.companion_options().len().saturating_sub(1));
+            }
+            UiAction::MoveUp if self.screen == Screen::Campaign => {
+                self.campaign_progress_selected = self.campaign_progress_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Campaign => {
+                self.campaign_progress_selected = (self.campaign_progress_selected + 1)
+                    .min(self.campaign_options().len().saturating_sub(1));
+            }
+            UiAction::MoveDown if self.screen == Screen::Factions => {
+                self.faction_action_selected = (self.faction_action_selected + 1)
+                    .min(self.faction_actions().len().saturating_sub(1));
+            }
+            UiAction::FocusNext if matches!(self.screen, Screen::Factions | Screen::Campaign) => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::FocusPrevious
+                if matches!(self.screen, Screen::Factions | Screen::Campaign) =>
+            {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Relationships => {
+                self.relationship_selected = (self.relationship_selected + 1)
+                    .min(self.relationship_options().len().saturating_sub(1));
+                self.scroll.story = 0;
+                self.creation_message = None;
+            }
+            UiAction::FocusNext if self.screen == Screen::Relationships => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::FocusPrevious if self.screen == Screen::Relationships => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
             UiAction::MoveDown if self.screen == Screen::Map => self.move_world_route(1),
+            UiAction::MoveUp if self.screen == Screen::School => {
+                self.school_selected = self.school_selected.saturating_sub(1);
+            }
+            UiAction::MoveUp if self.screen == Screen::Resources => {
+                self.resource_selected = self.resource_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::Resources => {
+                self.resource_selected =
+                    (self.resource_selected + 1).min(self.resources_here().len().saturating_sub(1));
+            }
+            UiAction::MoveUp if self.screen == Screen::Puzzles => {
+                self.puzzle_action_selected = self.puzzle_action_selected.saturating_sub(1);
+                self.creation_message = None;
+            }
+            UiAction::MoveDown if self.screen == Screen::Puzzles => {
+                self.puzzle_action_selected = (self.puzzle_action_selected + 1)
+                    .min(self.puzzle_actions().len().saturating_sub(1));
+                self.creation_message = None;
+            }
+            UiAction::MoveLeft if self.screen == Screen::Puzzles => self.move_puzzle(-1),
+            UiAction::MoveRight if self.screen == Screen::Puzzles => self.move_puzzle(1),
+            UiAction::MoveUp if self.screen == Screen::Exams => {
+                self.exam_action_selected = self.exam_action_selected.saturating_sub(1);
+                self.creation_message = None;
+            }
+            UiAction::MoveDown if self.screen == Screen::Exams => {
+                self.exam_action_selected = (self.exam_action_selected + 1)
+                    .min(self.exam_actions().len().saturating_sub(1));
+                self.creation_message = None;
+            }
+            UiAction::MoveLeft if self.screen == Screen::Exams => self.move_exam(-1),
+            UiAction::MoveRight if self.screen == Screen::Exams => self.move_exam(1),
+            UiAction::FocusNext if self.screen == Screen::Exams => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::FocusPrevious if self.screen == Screen::Exams => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::FocusNext if self.screen == Screen::Puzzles => {
+                self.scroll.story = self.scroll.story.saturating_add(1);
+            }
+            UiAction::FocusPrevious if self.screen == Screen::Puzzles => {
+                self.scroll.story = self.scroll.story.saturating_sub(1);
+            }
+            UiAction::RemoveSelection if self.screen == Screen::Puzzles => {
+                self.puzzle_draft.pop();
+                self.puzzle_action_selected = 0;
+                self.creation_message = None;
+            }
+            UiAction::MoveUp
+                if self.screen == Screen::Wait && self.wait_custom_minutes.is_none() =>
+            {
+                self.wait_selected = self.wait_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown
+                if self.screen == Screen::Wait && self.wait_custom_minutes.is_none() =>
+            {
+                self.wait_selected = (self.wait_selected + 1).min(WAIT_DURATIONS.len() - 1);
+            }
+            UiAction::MoveDown if self.screen == Screen::School => {
+                self.school_selected = self
+                    .school_selected
+                    .saturating_add(1)
+                    .min(self.engine.class_schedule().count().saturating_sub(1));
+            }
+            UiAction::MoveUp if self.screen == Screen::RecipeChoices => {
+                self.recipe_choice_selected = self.recipe_choice_selected.saturating_sub(1);
+            }
+            UiAction::MoveUp if self.screen == Screen::MetamorphMagic => {
+                self.metamorph_selected = self.metamorph_selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::MetamorphMagic => {
+                self.metamorph_selected = (self.metamorph_selected + 1).min(2);
+            }
+            UiAction::MoveDown if self.screen == Screen::RecipeChoices => {
+                self.recipe_choice_selected = self
+                    .recipe_choice_selected
+                    .saturating_add(1)
+                    .min(self.deferred_recipe_choices().len().saturating_sub(1));
+            }
+
             UiAction::MoveUp if self.screen == Screen::WorldConditions => {
                 self.world_condition_selected = self.world_condition_selected.saturating_sub(1);
             }
@@ -8166,10 +11166,10 @@ impl App {
                 self.journal_tab = tabs[(self.journal_tab as usize + step) % tabs.len()];
                 self.scroll.story = 0;
             }
-            UiAction::MoveUp if self.screen == Screen::Journal => {
+            UiAction::MoveUp if matches!(self.screen, Screen::Journal | Screen::Planner) => {
                 self.scroll.story = self.scroll.story.saturating_sub(1);
             }
-            UiAction::MoveDown if self.screen == Screen::Journal => {
+            UiAction::MoveDown if matches!(self.screen, Screen::Journal | Screen::Planner) => {
                 self.scroll.story = self.scroll.story.saturating_add(1);
             }
 
@@ -8320,11 +11320,62 @@ impl App {
             UiAction::RemoveSelection if self.screen == Screen::LevelUp => {
                 self.remove_level_up_selection();
             }
+            UiAction::Confirm if self.screen == Screen::RecipeChoices => {
+                self.confirm_deferred_recipe();
+            }
+            UiAction::Confirm if self.screen == Screen::MetamorphMagic => {
+                self.confirm_metamorph_magic();
+            }
             UiAction::Confirm if self.screen == Screen::WorldConditions => {
                 self.dismiss_selected_world_condition();
             }
+            UiAction::Confirm if self.screen == Screen::School => {
+                if let Some(session) = self.selected_class_id() {
+                    self.dispatch_class_command(QuestSchoolCommand::AttendClass { session }, true);
+                }
+            }
+            UiAction::Confirm if self.screen == Screen::Puzzles => self.confirm_puzzle_action(),
+            UiAction::Confirm if self.screen == Screen::Relationships => {
+                self.confirm_relationship_action();
+            }
+            UiAction::Confirm if self.screen == Screen::Factions => self.confirm_faction_action(),
+            UiAction::Confirm if self.screen == Screen::Regions => self.confirm_regional_action(),
+            UiAction::Confirm if self.screen == Screen::CompanionPlanner => {
+                self.confirm_companion_world();
+            }
+            UiAction::Confirm if self.screen == Screen::Companions => {
+                self.confirm_companion_action();
+            }
+            UiAction::Confirm if self.screen == Screen::Campaign => self.confirm_campaign_action(),
+            UiAction::Confirm if self.screen == Screen::Investigations => {
+                self.confirm_investigation();
+            }
+            UiAction::Confirm if self.screen == Screen::Exams => self.confirm_exam_action(),
+            UiAction::Confirm if self.screen == Screen::Wait => self.confirm_wait(),
+            UiAction::Confirm if self.screen == Screen::Resources => {
+                self.gather_selected_resource();
+            }
+            UiAction::ExcuseClass if self.screen == Screen::School => {
+                if let Some(session) = self.selected_class_id() {
+                    self.dispatch_class_command(QuestSchoolCommand::ExcuseClass { session }, false);
+                }
+            }
+            UiAction::ContextAction if self.screen == Screen::School => {
+                if let Some(session) = self.selected_class_id() {
+                    self.dispatch_class_command(QuestSchoolCommand::SkipClass { session }, false);
+                }
+            }
+            UiAction::ContextAction if self.screen == Screen::Shop => self.preview_shop_opening(),
+            UiAction::ContextAction if self.screen == Screen::Crafting => {
+                self.crafting_deconstruction = !self.crafting_deconstruction;
+                self.crafting_selected = 0;
+                self.creation_message = None;
+            }
             UiAction::ContextAction if self.screen == Screen::Inventory => {
                 self.unattune_inventory_selection();
+            }
+            UiAction::IdentifyMagicItem if self.screen == Screen::Inventory => {
+                self.stage_magic_item_identification();
             }
             UiAction::ContextAction if self.screen == Screen::Story => {
                 self.open_world_conditions();
@@ -8365,9 +11416,27 @@ impl App {
             UiAction::MoveUp => self.scroll_up(),
             UiAction::MoveDown => self.scroll_down(),
             UiAction::Confirm if self.screen == Screen::Creation => self.confirm_creation(),
-            UiAction::OpenCrafting
+            UiAction::Wait
+            | UiAction::OpenSchool
+            | UiAction::OpenPlanner
+            | UiAction::OpenResources
+            | UiAction::OpenPuzzles
+            | UiAction::OpenExams
+            | UiAction::OpenCohorts
+            | UiAction::OpenRelationships
+            | UiAction::OpenFactions
+            | UiAction::OpenRegions
+            | UiAction::OpenCompanions
+            | UiAction::OpenCompanionPlanner
+            | UiAction::OpenCampaign
+            | UiAction::OpenInvestigations
+            | UiAction::ExcuseClass
+            | UiAction::OpenCrafting
+            | UiAction::OpenMetamorphMagic
+            | UiAction::OpenDeferredRecipes
             | UiAction::Confirm
             | UiAction::OpenInventory
+            | UiAction::IdentifyMagicItem
             | UiAction::OpenShop
             | UiAction::OpenSpellbook
             | UiAction::CastSpell
@@ -9352,6 +12421,14 @@ impl App {
             }
             let actions = self.combat_actions();
             let action = actions[self.engine.state().selected_choice % actions.len()];
+            if self.settings.confirm_combat_actions && self.pending_combat_action != Some(action) {
+                self.pending_combat_action = Some(action);
+                self.creation_message =
+                    Some("Press Enter again to confirm, or Esc to cancel.".into());
+                return;
+            }
+            self.pending_combat_action = None;
+            self.creation_message = None;
             let events = self.engine.dispatch(GameCommand::CombatAction { action });
             self.record_game_rolls(&events);
             self.sync_character_from_engine();
@@ -9397,7 +12474,8 @@ impl App {
             + interruption
                 .as_ref()
                 .map_or(0, |options| options.slot_levels.len());
-        let choice_count = interruption_end + 1;
+        let has_counter = self.pending_prepared_counter().is_some();
+        let choice_count = interruption_end + usize::from(has_counter) + 1;
         let choice = selected % choice_count;
         let command = if choice < deflection_choices {
             let redirect_target = choice
@@ -9414,12 +12492,15 @@ impl App {
                 character_level: self.spellbook_character_level(),
                 target: CombatTarget::Enemy,
             }
+        } else if has_counter && choice == interruption_end {
+            GameCommand::UsePreparedCounter
         } else {
             GameCommand::DeclineCombatReaction
         };
         let was_deflection = matches!(&command, GameCommand::DeflectHostileSpell { .. });
         let was_interruption = matches!(&command, GameCommand::CastSpellAtTarget { .. });
-        let events = self.engine.dispatch(command);
+        let was_counter = matches!(&command, GameCommand::UsePreparedCounter);
+        let events = self.dispatch_combat_reaction(command);
         if let Some(GameEvent::CommandRejected { reason }) = events.first() {
             self.creation_message = Some(reason.clone());
             return;
@@ -9430,6 +12511,8 @@ impl App {
             "Spell Deflection resolved.".to_owned()
         } else if was_interruption {
             "Langlock reaction resolved.".to_owned()
+        } else if was_counter {
+            "The prepared counter resolved.".to_owned()
         } else {
             "The opponent's spell resolves.".to_owned()
         });
@@ -9453,7 +12536,7 @@ impl App {
         };
         let condition = pending.conditions.get(selected).cloned();
         let resisted = condition.is_some();
-        let events = self.engine.dispatch(
+        let events = self.dispatch_combat_reaction(
             condition.map_or(GameCommand::DeclineCombatReaction, |condition| {
                 GameCommand::ResistCombatCondition { condition }
             }),
@@ -9473,6 +12556,24 @@ impl App {
             self.creation_message = Some(format!(
                 "The condition reaction resolved, but the save failed: {error}"
             ));
+        }
+    }
+
+    fn dispatch_combat_reaction(&mut self, command: GameCommand) -> Vec<GameEvent> {
+        let Some(prompt) = self.engine.state().combat_reaction_prompt() else {
+            return self.engine.dispatch(command);
+        };
+        self.engine.dispatch(GameCommand::ResolveCombatReaction {
+            prompt: prompt.id,
+            command: Box::new(command),
+        })
+    }
+
+    fn dispatch_spellbook_command(&mut self, command: GameCommand) -> Vec<GameEvent> {
+        if self.engine.state().combat_reaction_prompt().is_some() {
+            self.dispatch_combat_reaction(command)
+        } else {
+            self.engine.dispatch(command)
         }
     }
 
@@ -9507,6 +12608,9 @@ impl App {
                     {
                         self.dice_tray.record(check.dice.clone());
                     }
+                }
+                GameEvent::PotionDeconstructed(result) => {
+                    self.dice_tray.record(result.check.dice.clone());
                 }
                 _ => {}
             }
@@ -9682,8 +12786,40 @@ impl App {
         self.engine.world_action_removable_conditions()
     }
 
+    fn surrender_actions(&self) -> Option<Vec<CombatAction>> {
+        if let Some(
+            status @ (storyforge_core::SurrenderStatus::Pending
+            | storyforge_core::SurrenderStatus::TermsRequested),
+        ) = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(storyforge_core::CombatState::surrender_status)
+        {
+            let mut responses = vec![
+                CombatAction::RespondToSurrender {
+                    response: storyforge_core::SurrenderResponse::Accept,
+                },
+                CombatAction::RespondToSurrender {
+                    response: storyforge_core::SurrenderResponse::Refuse,
+                },
+            ];
+            if status == storyforge_core::SurrenderStatus::Pending {
+                responses.push(CombatAction::RespondToSurrender {
+                    response: storyforge_core::SurrenderResponse::DemandTerms,
+                });
+            }
+            return Some(responses);
+        }
+        None
+    }
+
     /// Actions shown by the duel and accepted by the selection cursor.
     pub(crate) fn combat_actions(&self) -> Vec<CombatAction> {
+        if let Some(responses) = self.surrender_actions() {
+            return responses;
+        }
         if self
             .engine
             .state()
@@ -9694,12 +12830,11 @@ impl App {
         {
             return vec![CombatAction::AttemptStabilization];
         }
-        let mut actions = vec![
-            CombatAction::CastCantrip,
-            CombatAction::CastLeveledSpell,
-            CombatAction::UseItem,
-            CombatAction::AttemptEscape,
-        ];
+        let mut actions = Vec::new();
+        if !self.engine.duel_opponent_has_full_cover() {
+            actions.extend([CombatAction::CastCantrip, CombatAction::CastLeveledSpell]);
+        }
+        actions.extend([CombatAction::UseItem, CombatAction::AttemptEscape]);
         if self.engine.duel_unarmed_strike_available() {
             actions.push(CombatAction::UnarmedStrike);
         }
@@ -9710,6 +12845,26 @@ impl App {
             actions.push(CombatAction::Grapple);
         }
         if let Some(combat) = self.engine.state().combat.as_ref() {
+            for (index, counter) in combat.counters().iter().enumerate() {
+                if let Ok(index) = u16::try_from(index)
+                    && self.engine.state().character.is_some()
+                    && counter.known_by(self.engine.state().character.as_ref())
+                {
+                    actions.push(CombatAction::PrepareCounter { index });
+                }
+            }
+            for (index, _) in combat.available_interactables() {
+                actions.push(CombatAction::UseInteractable { index });
+            }
+            for (index, _) in combat.available_summon_calls() {
+                actions.push(CombatAction::CallSummon { index });
+            }
+            for (summon_index, interaction_index, _) in combat.available_summon_interactions() {
+                actions.push(CombatAction::UseSummon {
+                    summon_index,
+                    interaction_index,
+                });
+            }
             for object_index in 0..combat.enemy_held_objects.len() {
                 if let Ok(object_index) = u16::try_from(object_index)
                     && self.engine.duel_disarm_available(object_index)
@@ -9748,12 +12903,31 @@ impl App {
                 actions.push(CombatAction::RemoveActionRemovableCondition { condition_index });
             }
         }
+        for (condition_index, _) in self
+            .engine
+            .player_bonus_removable_conditions()
+            .iter()
+            .enumerate()
+        {
+            if let Ok(condition_index) = u16::try_from(condition_index) {
+                actions.push(CombatAction::DismissBonusCondition { condition_index });
+            }
+        }
         actions
     }
 
     pub(crate) fn pending_hostile_spell_options(&self) -> Option<SpellDeflectionOptions> {
         let campaign = self.campaign.as_ref()?;
         spell_deflection_options(self.engine.state(), &campaign.ruleset.catalog)
+    }
+
+    pub(crate) fn pending_prepared_counter(&self) -> Option<&storyforge_core::CounterDefinition> {
+        self.engine
+            .state()
+            .combat
+            .as_ref()?
+            .pending_counter()
+            .filter(|counter| counter.known_by(self.engine.state().character.as_ref()))
     }
 
     pub(crate) fn pending_hostile_spell_interruption_options(
@@ -9790,6 +12964,7 @@ impl App {
                     .pending_hostile_spell_interruption_options()
                     .as_ref()
                     .map_or(0, |options| options.slot_levels.len())
+                + usize::from(self.pending_prepared_counter().is_some())
                 + 1;
         }
         self.combat_actions().len()
@@ -9799,15 +12974,22 @@ impl App {
     pub(crate) fn visible_choices(&self) -> Vec<&storyforge_content::ChoiceDefinition> {
         let state = self.engine.state();
         self.active_scene().map_or_else(Vec::new, |scene| {
+            let skip = (self.settings.preference(&scene.content_tags) == ContentPreference::Skip)
+                .then_some(scene.skip_choice.as_ref())
+                .flatten();
             scene
                 .choices
                 .iter()
                 .filter(|choice| {
-                    !choice.hidden
-                        && choice
-                            .condition
-                            .as_ref()
-                            .is_none_or(|condition| scene_condition_matches(state, condition))
+                    skip.is_none_or(|id| choice.id == *id)
+                        && !choice.hidden
+                        && choice.condition.as_ref().is_none_or(|condition| {
+                            scene_condition_matches_with_relationships(
+                                state,
+                                condition,
+                                &self.engine.social_rules().relationships,
+                            )
+                        })
                 })
                 .collect()
         })
@@ -9830,6 +13012,16 @@ fn shop_entries_for_definition(
         .flat_map(|product| {
             let stock = runtime_shop.stock(&product.item).unwrap_or_default();
             match mode {
+                ShopMode::Buy
+                    if product.required_option.as_ref().is_some_and(|required| {
+                        !state
+                            .character
+                            .as_ref()
+                            .is_some_and(|character| character.has_option(required))
+                    }) =>
+                {
+                    Vec::new()
+                }
                 ShopMode::Buy => vec![buy_shop_entry(state, campaign, definition, product, stock)],
                 ShopMode::Sell => sell_shop_entries(definition, product, stock, owned_entries),
             }
@@ -10649,6 +13841,7 @@ mod tests {
             "test-fingerprint".to_owned(),
         ));
         let mut combat = CombatState::from_setup(DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.reaction").expect("valid encounter ID"),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 20,
@@ -11225,11 +14418,28 @@ mod tests {
         let mut app = App::campaign_menu(&campaigns).expect("campaign menu should load");
 
         assert_eq!(app.screen, Screen::StartMenu);
-        assert_eq!(app.campaign_choices.len(), 1);
-        assert_eq!(app.campaign_choices[0].title, "The Ashen Academy");
-        assert!(app.campaign_choices[0].error.is_none());
+        assert!(app.campaign_choices.len() >= 3);
+        let academy = app
+            .campaign_choices
+            .iter()
+            .position(|choice| choice.title == "The Ashen Academy")
+            .expect("the academy should be discoverable");
+        assert!(app.campaign_choices[academy].error.is_none());
+        let glass = app
+            .campaign_choices
+            .iter()
+            .find(|choice| choice.title == "The Glass Observatory")
+            .expect("the glass observatory should be discoverable");
+        assert!(glass.error.is_none());
+        let quiet = app
+            .campaign_choices
+            .iter()
+            .find(|choice| choice.title == "The Quiet Observatory")
+            .expect("the quiet observatory should be discoverable");
+        assert!(quiet.error.is_none());
 
         app.update(crate::action::UiAction::Confirm);
+        app.campaign_selected = academy;
         app.update(crate::action::UiAction::Confirm);
 
         assert_eq!(app.screen, Screen::Creation);
@@ -11256,6 +14466,7 @@ mod tests {
                     .expect("valid location ID"),
                 products: vec![ShopProductDefinition {
                     item: item_id.clone(),
+                    required_option: None,
                     stock: 3,
                     base_unit_price: Money::new(5).expect("valid price"),
                     modifiers: PriceModifiers::default(),
@@ -11355,6 +14566,10 @@ mod tests {
         (app, spell_id, save_dir)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture configures the spell and its duel together"
+    )]
     fn spellbook_expelliarmus_fixture() -> (App, ContentId, Vec<ContentId>, PathBuf) {
         let effect = SpellEffect::RangedSpellAttack {
             on_hit: vec![SpellEffect::DropHeldObject {
@@ -11411,6 +14626,7 @@ mod tests {
         }
         state.combat = Some(storyforge_core::CombatState::from_setup(
             storyforge_core::DuelSetup {
+                battlefield: None,
                 encounter_id: ContentId::new("test.encounter.expelliarmus-ui").unwrap(),
                 enemy_name: "Training Dummy".to_owned(),
                 enemy_hp: 20,
@@ -11664,6 +14880,7 @@ mod tests {
             },
         );
         let setup = storyforge_core::DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.giants-blood-reaction").unwrap(),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 20,
@@ -11833,6 +15050,7 @@ mod tests {
             area_targets: Vec::new(),
         };
         let setup = storyforge_core::DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.spell-deflection").unwrap(),
             enemy_name: "Test Opponent".to_owned(),
             enemy_hp: 100,
@@ -12398,6 +15616,8 @@ mod tests {
             .catalog
             .creation_categories
             .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "School of Magic".to_owned(),
                 kind: CharacterChoiceKind::Subclass,
@@ -12625,6 +15845,7 @@ mod tests {
                         location: location.clone(),
                         products: vec![ShopProductDefinition {
                             item: item_id.clone(),
+                            required_option: None,
                             stock: 3,
                             base_unit_price: Money::new(5).expect("valid base price"),
                             modifiers: PriceModifiers::default(),
@@ -12640,6 +15861,7 @@ mod tests {
                         location: other_location,
                         products: vec![ShopProductDefinition {
                             item: item_id.clone(),
+                            required_option: None,
                             stock: 10,
                             base_unit_price: Money::new(1).expect("valid base price"),
                             modifiers: PriceModifiers::default(),
@@ -12681,8 +15903,14 @@ mod tests {
         assert_eq!(app.known_crafting_recipes().len(), 1);
         app.update(UiAction::OpenShop);
         assert!(
-            app.shop_entries().is_empty(),
-            "the apothecary is at Lantern Row"
+            app.shop_entries()
+                .iter()
+                .all(|entry| entry.shop_id.as_str() == "academy.shop.inscription-supplies")
+        );
+        assert!(
+            app.shop_entries()
+                .iter()
+                .any(|entry| entry.item_id.as_str() == "academy.item.rune-chalk")
         );
         app.update(UiAction::Back);
         travel_to_academy_location(&mut app, "academy.location.lantern-row");
@@ -12739,7 +15967,11 @@ mod tests {
         app.update(UiAction::Back);
         travel_to_academy_location(&mut app, "academy.location.grounds");
         app.update(UiAction::OpenShop);
-        assert!(app.shop_entries().is_empty());
+        assert!(
+            app.shop_entries()
+                .iter()
+                .all(|entry| entry.shop_id.as_str() == "academy.shop.inscription-supplies")
+        );
 
         let saved = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
         assert!(!saved.needs_rewrite);
@@ -12946,6 +16178,187 @@ mod tests {
         assert_eq!(character.spellcasting.temporary_slots, [(1, 1)].into());
         assert!(app.flexible_casting_draft.is_none());
         fs::remove_dir_all(save_dir).expect("temporary spellbook save should be removed");
+    }
+
+    #[test]
+    fn wizard_slot_recovery_is_staged_and_committed_at_short_rest() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).expect("2024 campaign should load");
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 5,
+            hit_die: 6,
+        });
+        let resource = ContentId::new("srd2024.resource.arcane-recovery").unwrap();
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots = [
+            (
+                1,
+                CharacterResource {
+                    current: 0,
+                    maximum: 4,
+                },
+            ),
+            (
+                2,
+                CharacterResource {
+                    current: 1,
+                    maximum: 3,
+                },
+            ),
+        ]
+        .into();
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        let before = app.engine.state().clone();
+
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::ShortRest);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::ShortRest);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.short_rest.as_ref().unwrap().slots,
+            [(1, 1), (2, 1)].into()
+        );
+        app.update(UiAction::Confirm);
+        assert!(app.creation_message.is_some());
+        app.update(UiAction::RemoveSelection);
+        assert_eq!(app.short_rest.as_ref().unwrap().slots, [(1, 1)].into());
+        app.update(UiAction::Confirm);
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::Story);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(character.resources[&resource].current, 0);
+        assert_eq!(character.spellcasting.slots[&1].current, 1);
+        assert_eq!(character.spellcasting.slots[&2].current, 2);
+        assert_eq!(
+            app.engine
+                .state()
+                .world
+                .as_ref()
+                .unwrap()
+                .clock
+                .total_minutes,
+            60
+        );
+        assert!(app.engine.short_rest_slot_recovery_options().is_none());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn wizard_cantrip_exchange_is_staged_and_committed_at_long_rest() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).expect("2024 campaign should load");
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        let known = [
+            "srd2024.spell.fire-bolt",
+            "srd2024.spell.acid-splash",
+            "srd2024.spell.poison-spray",
+            "srd2024.spell.magic-missile",
+        ];
+        character.spellcasting.known_spells = known
+            .into_iter()
+            .map(|id| ContentId::new(id).unwrap())
+            .collect();
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+
+        app.update(UiAction::Rest);
+        app.update(UiAction::ContextAction);
+        assert_eq!(
+            app.long_rest.as_ref().unwrap().mode,
+            super::LongRestMode::PreviousCantrip
+        );
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        assert!(app.long_rest.as_ref().unwrap().exchange.is_none());
+        app.update(UiAction::ContextAction);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        let exchange = app.long_rest.as_ref().unwrap().exchange.clone().unwrap();
+        assert_eq!(exchange.replacement.as_str(), "srd2024.spell.ray-of-frost");
+        assert_eq!(
+            app.engine
+                .state()
+                .world
+                .as_ref()
+                .unwrap()
+                .clock
+                .total_minutes,
+            0
+        );
+        app.update(UiAction::Rest);
+        assert_eq!(app.screen, Screen::Story);
+        let known = &app
+            .engine
+            .state()
+            .character
+            .as_ref()
+            .unwrap()
+            .spellcasting
+            .known_spells;
+        assert!(known.contains(&exchange.replacement));
+        assert!(!known.contains(&exchange.previous));
+        assert_eq!(
+            app.engine
+                .state()
+                .world
+                .as_ref()
+                .unwrap()
+                .clock
+                .total_minutes,
+            480
+        );
+        fs::remove_dir_all(save_dir).expect("temporary save should be removed");
     }
 
     #[test]
@@ -14443,6 +17856,474 @@ mod tests {
     }
 
     #[test]
+    fn bundled_academy_quest_class_puzzle_and_exam_share_a_resumable_run() {
+        use super::PuzzleUiAction;
+        use crate::action::UiAction;
+        use storyforge_core::{ClassStatus, QuestState};
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut state = app.engine.state().clone();
+        let character = state.character.take().unwrap();
+        state.player_character = Some(crate::headless_character(10));
+        let campaign = app.campaign.as_ref().unwrap();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.initialize_world();
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        let choose = |app: &mut App, id: &str| {
+            app.select_focus(Focus::Actions);
+            let count = app.visible_choices().len();
+            for _ in 0..count {
+                if app.visible_choices()[app.engine.state().selected_choice].id == id {
+                    app.update(UiAction::Confirm);
+                    return;
+                }
+                app.update(UiAction::MoveDown);
+            }
+            panic!("missing story choice {id}");
+        };
+        choose(&mut app, "study-charms-notes");
+        choose(&mut app, "ask-iren-runes");
+        app.update(UiAction::OpenSchool);
+        app.update(UiAction::Confirm);
+        let class = ContentId::new("academy.class.charms-practice").unwrap();
+        assert_eq!(
+            app.engine.state().class_sessions[&class].status,
+            ClassStatus::Attended
+        );
+        choose(&mut app, "take-service-stair");
+        app.update(UiAction::OpenShop);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+
+        app.update(UiAction::OpenPuzzles);
+        while app.selected_puzzle().unwrap().id.as_str() != "academy.puzzle.side-passage" {
+            app.update(UiAction::MoveRight);
+        }
+        app.update(UiAction::Confirm);
+        let puzzle = app.selected_puzzle().unwrap().id.clone();
+        let solution = app.engine.state().puzzles[&puzzle].solution.clone();
+        for rune in solution {
+            app.puzzle_action_selected = app
+                .puzzle_actions()
+                .iter()
+                .position(|(_, action)| *action == PuzzleUiAction::AddRune(rune.clone()))
+                .unwrap();
+            app.update(UiAction::Confirm);
+        }
+        app.update(UiAction::Confirm);
+        let side = ContentId::new("academy.quest.side-passage").unwrap();
+        assert_eq!(
+            app.engine.state().quests[&side].state,
+            QuestState::Completed
+        );
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenExams);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let exam = ContentId::new("academy.exam.charms").unwrap();
+        assert!(app.engine.state().exams[&exam].result.is_some());
+        app.update(UiAction::Back);
+        choose(&mut app, "practice-ring");
+        let main = ContentId::new("academy.quest.practice-ring").unwrap();
+        assert_eq!(
+            app.engine.state().quests[&main].state,
+            QuestState::Completed
+        );
+        app.persist_save().unwrap();
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().quests, app.engine.state().quests);
+        assert_eq!(resumed.state().puzzles, app.engine.state().puzzles);
+        assert_eq!(resumed.state().exams, app.engine.state().exams);
+        assert_eq!(
+            resumed.state().cohort_points,
+            app.engine.state().cohort_points
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn authored_puzzle_kinds_use_the_terminal_answer_flow() {
+        use super::PuzzleUiAction;
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.puzzles = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-puzzle-kinds.ron"
+        ))
+        .unwrap();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.character = Some(CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        ));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenPuzzles);
+        for index in 0..3 {
+            app.update(UiAction::Confirm);
+            let puzzle = app.selected_puzzle().unwrap().id.clone();
+            assert!(app.selected_puzzle().unwrap().prompt_at(0).is_some());
+            let solution = app.engine.state().puzzles[&puzzle].solution.clone();
+            for rune in solution {
+                app.puzzle_action_selected = app
+                    .puzzle_actions()
+                    .iter()
+                    .position(|(_, action)| *action == PuzzleUiAction::AddRune(rune.clone()))
+                    .unwrap();
+                app.update(UiAction::Confirm);
+            }
+            app.update(UiAction::Confirm);
+            assert!(app.engine.state().puzzles[&puzzle].solved);
+            if index < 2 {
+                app.update(UiAction::MoveRight);
+            }
+        }
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.puzzles.len(), 3);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn exam_screen_records_preparation_score_and_resumes() {
+        use crate::action::UiAction;
+        use storyforge_core::QuestSchoolCommand;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.school = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-exam-school.ron"
+        ))
+        .unwrap();
+        campaign.exams = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-exams.ron"
+        ))
+        .unwrap();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.character = Some(CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        ));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.flags.insert("school.charms-notes".to_owned(), 1);
+        state.flags.insert("academy.rune-helper".to_owned(), 1);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::UpdateClasses,
+        )));
+        app.engine.dispatch(GameCommand::QuestSchool(Box::new(
+            QuestSchoolCommand::AttendClass {
+                session: ContentId::new("academy.class.charms-practice").unwrap(),
+            },
+        )));
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenExams);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let exam = app.selected_exam().unwrap().id.clone();
+        assert_eq!(
+            app.engine.state().exams[&exam].preparation.as_str(),
+            "academy.exam-option.practice"
+        );
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let result = app.engine.state().exams[&exam].result.as_ref().unwrap();
+        assert_eq!(result.score.attendance, 4);
+        assert_eq!(result.score.notes, 3);
+        assert_eq!(result.score.preparation, 3);
+        assert_eq!(result.score.assistance, 1);
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        let resumed = campaign_engine(saved.payload.game, app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(resumed.state().exams, app.engine.state().exams);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn puzzle_screen_builds_answers_reveals_hints_and_resumes() {
+        use super::PuzzleUiAction;
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.puzzles = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-puzzles.ron"
+        ))
+        .unwrap();
+        campaign.ruleset.catalog.items.push(
+            ron::from_str(include_str!(
+                "../../storyforge-content/tests/fixtures/academy-puzzle-item.ron"
+            ))
+            .unwrap(),
+        );
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.character = Some(CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        ));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.inventory = storyforge_core::Inventory::new(20);
+        state
+            .inventory
+            .add_stack(
+                ContentId::new("academy.item.rune-chalk").unwrap(),
+                4,
+                &campaign.ruleset.inventory_rules().unwrap(),
+            )
+            .unwrap();
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenPuzzles);
+        app.update(UiAction::FocusNext);
+        assert_eq!(app.scroll.story, 1);
+        app.update(UiAction::FocusPrevious);
+        assert_eq!(app.scroll.story, 0);
+        app.update(UiAction::Confirm);
+        let puzzle = app.selected_puzzle().unwrap().id.clone();
+        let solution = app.engine.state().puzzles[&puzzle].solution.clone();
+        let choose = |app: &mut App, wanted: PuzzleUiAction| {
+            app.puzzle_action_selected = app
+                .puzzle_actions()
+                .iter()
+                .position(|(_, action)| *action == wanted)
+                .unwrap();
+            app.update(UiAction::Confirm);
+        };
+        choose(
+            &mut app,
+            PuzzleUiAction::Hint(ContentId::new("academy.hint.inspect").unwrap()),
+        );
+        choose(&mut app, PuzzleUiAction::Bypass(1));
+        choose(&mut app, PuzzleUiAction::AddRune(solution[0].clone()));
+        app.update(UiAction::RemoveSelection);
+        assert!(app.puzzle_draft.is_empty());
+        choose(&mut app, PuzzleUiAction::AddRune(solution[0].clone()));
+        choose(&mut app, PuzzleUiAction::AddRune(solution[2].clone()));
+        choose(&mut app, PuzzleUiAction::Submit);
+        assert!(app.engine.state().puzzles[&puzzle].solved);
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert!(saved.payload.game.puzzles[&puzzle].solved);
+        let resumed = campaign_engine(saved.payload.game, app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(resumed.state().puzzles, app.engine.state().puzzles);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn magic_consumable_identification_previews_and_saves() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.ruleset.catalog.magic_item_identifications = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-magic-item-identifications.ron"
+        ))
+        .unwrap();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("ww.casting.willpower").unwrap(),
+            level: 1,
+            hit_die: 10,
+        });
+        character
+            .spellcasting
+            .known_spells
+            .push(ContentId::new("ww.spell.specialis-revelio").unwrap());
+        character.spellcasting.slots.insert(
+            1,
+            storyforge_core::CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let inventory_rules = campaign.ruleset.inventory_rules().unwrap();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.inventory = storyforge_core::Inventory::new(20);
+        state.character = Some(character);
+        let item = state
+            .inventory
+            .add_unique_item(
+                ContentId::new("academy.item.mending-tonic").unwrap(),
+                None,
+                ItemQuality::Standard,
+                None,
+                &inventory_rules,
+            )
+            .unwrap();
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        let before = app.engine.state().clone();
+        app.update(UiAction::OpenInventory);
+        app.update(UiAction::IdentifyMagicItem);
+        assert_eq!(app.identification_pending, Some(item));
+        app.update(UiAction::MoveRight);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Back);
+        assert!(app.identification_pending.is_none());
+        app.update(UiAction::IdentifyMagicItem);
+        app.update(UiAction::Confirm);
+        assert!(app.engine.state().identified_magic_items.contains(&item));
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert!(saved.payload.game.identified_magic_items.contains(&item));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn potion_analysis_screen_previews_and_saves_a_learned_recipe() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.recipes = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-potion-analysis.ron"
+        ))
+        .unwrap();
+        campaign.recipes.recipes[0]
+            .deconstruction
+            .as_mut()
+            .unwrap()
+            .dc = 1;
+        let spell = ContentId::new("ww.spell.specialis-revelio").unwrap();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("ww.casting.willpower").unwrap(),
+            level: 1,
+            hit_die: 10,
+        });
+        character.spellcasting.known_spells.push(spell);
+        character.spellcasting.slots.insert(
+            1,
+            storyforge_core::CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let inventory_rules = campaign.ruleset.inventory_rules().unwrap();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.inventory = storyforge_core::Inventory::new(20);
+        state.character = Some(character);
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.flags.insert("academy.lab-permission".to_owned(), 1);
+        for id in ["academy.item.brewing-kit", "academy.item.mending-tonic"] {
+            state
+                .inventory
+                .add_unique_item(
+                    ContentId::new(id).unwrap(),
+                    None,
+                    storyforge_core::ItemQuality::Standard,
+                    None,
+                    &inventory_rules,
+                )
+                .unwrap();
+        }
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        let before = app.engine.state().clone();
+        app.update(UiAction::OpenCrafting);
+        app.update(UiAction::ContextAction);
+        assert!(app.crafting_deconstruction);
+        app.update(UiAction::MoveRight);
+        assert_eq!(app.deconstruction_slot, 2);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::MoveLeft);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state().known_recipes.len(), 1);
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            0
+        );
+        assert!(
+            app.creation_message
+                .as_deref()
+                .unwrap()
+                .contains("Analysis succeeded")
+        );
+        app.update(UiAction::ContextAction);
+        assert!(!app.crafting_deconstruction);
+        assert_eq!(app.known_crafting_recipes().len(), 1);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_flawed_tonic_heals_and_keeps_nausea_until_the_next_scene() {
         use crate::action::UiAction;
 
@@ -15160,6 +19041,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.reparifors-cure").unwrap(),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 20,
@@ -15400,6 +19282,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.finite-incantatem").unwrap(),
             enemy_name: "Training Shade".to_owned(),
             enemy_hp: 20,
@@ -22639,6 +26522,481 @@ mod tests {
     }
 
     #[test]
+    fn completed_potioneer_can_choose_missing_recipes_in_play() {
+        use crate::action::UiAction;
+        let (mut app, save_dir) = level_up_fixture(1);
+        assert!(app.deferred_recipe_choices().is_empty());
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().selections.insert(
+            ContentId::new("ww.category.background").unwrap(),
+            vec![ContentId::new("ww.background.potioneer").unwrap()],
+        );
+        app.engine = super::campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(app.deferred_recipe_choices().len(), 50);
+        app.update(UiAction::OpenDeferredRecipes);
+        assert_eq!(app.screen, Screen::RecipeChoices);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, &app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let rendered = (0..buffer.area.height)
+            .flat_map(|row| {
+                (0..buffer.area.width).map(move |column| buffer[(column, row)].symbol())
+            })
+            .collect::<String>();
+        assert!(rendered.contains("Recipe Choices"));
+        assert!(rendered.contains("Common Potion Recipe"));
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::RecipeChoices);
+        assert_eq!(app.deferred_recipe_choices().len(), 25);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story);
+        assert!(app.deferred_recipe_choices().is_empty());
+        assert!(
+            app.engine
+                .state()
+                .known_recipes
+                .contains(&ContentId::new("ww.recipe.antidote-of-common-poisons").unwrap())
+        );
+        assert!(
+            app.engine
+                .state()
+                .known_recipes
+                .contains(&ContentId::new("ww.recipe.aging-potion").unwrap())
+        );
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.known_recipes,
+            app.engine.state().known_recipes
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_special_stock_migration_preserves_existing_shop_and_limits_visibility() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&pack).expect("demo campaign should load");
+        let mut state = super::initial_game_state(&campaign).expect("initial state should build");
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let item = ContentId::new("academy.item.concentrated-mending-tonic").unwrap();
+        let option = ContentId::new("ww.background.potioneer").unwrap();
+        let mut old_shop = storyforge_core::Shop::new(shop_id.clone());
+        let herb = ContentId::new("academy.item.common-herb").unwrap();
+        old_shop
+            .define_product(
+                herb.clone(),
+                1,
+                Money::new(2).unwrap(),
+                storyforge_core::PriceModifiers::default(),
+            )
+            .unwrap();
+        state.shops.insert(shop_id.clone(), old_shop);
+        super::upgrade_academy_special_stock(&mut state, &campaign).unwrap();
+        let shop = state.shops.get(&shop_id).unwrap();
+        assert_eq!(shop.stock(&herb), Some(1));
+        assert_eq!(shop.stock(&item), Some(2));
+        assert_eq!(shop.purchase_requirement(&item), Some(&option));
+        let before = state.shops.clone();
+        super::upgrade_academy_special_stock(&mut state, &campaign).unwrap();
+        assert_eq!(state.shops, before);
+        let definition = campaign
+            .shops
+            .shops
+            .iter()
+            .find(|shop| shop.id == shop_id)
+            .unwrap();
+        let entries = super::shop_entries_for_definition(
+            &state,
+            &campaign,
+            definition,
+            super::ShopMode::Buy,
+            &[],
+        );
+        assert!(!entries.iter().any(|entry| entry.item_id == item));
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.selections.insert(
+            ContentId::new("ww.category.background").unwrap(),
+            vec![option],
+        );
+        state.character = Some(character);
+        let entries = super::shop_entries_for_definition(
+            &state,
+            &campaign,
+            definition,
+            super::ShopMode::Buy,
+            &[],
+        );
+        assert!(entries.iter().any(|entry| entry.item_id == item));
+    }
+
+    #[test]
+    fn academy_155_migration_requires_exact_predecessor_fingerprints() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&pack).expect("demo campaign should load");
+        let mut previous = save_envelope(
+            GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
+            "e2d01ee1261f2a4412efe2da6764d07acc6b18bca8b1a1171720120b7cdfa144",
+        );
+        previous.ruleset_version = "1.4-storyforge.154".to_owned();
+        previous.ruleset_fingerprint =
+            "9eb3e71f2c9480b637ec1b295c133bef1ea548a4947d22b48faf2c8183d0c478".to_owned();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        let mut changed = previous.clone();
+        changed.ruleset_fingerprint.push('0');
+        assert!(!super::migrate_published_save_if_needed(
+            &mut changed,
+            compatibility
+        ));
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_159_school_release_preserves_saves_and_adds_the_stall() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut before = app.engine.state().clone();
+        let stall = ContentId::new("academy.shop.inscription-supplies").unwrap();
+        before.shops.remove(&stall);
+        before
+            .scene_history
+            .push(ContentId::new("academy.scene.duel").unwrap());
+        let mut previous = save_envelope(
+            before.clone(),
+            "e5c4de4828553d5cf92826d085cad89f1925ad0a50162cb3ba6a9ece5c44b884",
+        );
+        previous.ruleset_version = "1.4-storyforge.159".to_owned();
+        previous.ruleset_fingerprint =
+            "c40f773622d52b33e3c2a4798cd152e2cb1dfa2a25df73fc8d5422cef693442c".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.159",
+            "1.4-storyforge.160"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.159",
+            "1.4-storyforge.160"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let upgraded = loaded.envelope.unwrap();
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(
+            upgraded.payload.game.flags.get("academy.reported-to-ring"),
+            Some(&1)
+        );
+        let mut shops = upgraded.payload.game.shops;
+        assert!(shops.remove(&stall).is_some());
+        assert_eq!(shops, before.shops);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_158_light_release_preserves_existing_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "0fe4fb985c1fab4307b6b090334a9f031c1d26cc51403d353cf672a1b3798321",
+        );
+        previous.ruleset_version = "1.4-storyforge.158".to_owned();
+        previous.ruleset_fingerprint =
+            "718d3aee2a6583c1c173f33174d8dc8342febec7853f2db91be5304d3a3d40f5".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.158",
+            "1.4-storyforge.159"
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.158",
+            "1.4-storyforge.159"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            before.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_157_size_release_rebuilds_existing_feat_limits() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.strength").unwrap(), 12);
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.giants-blood").unwrap());
+        let mut previous = save_envelope(
+            state,
+            "296bfb3f5e656678c1dbbd77027d593b61aa30c70196115663811163584d7256",
+        );
+        previous.ruleset_version = "1.4-storyforge.157".to_owned();
+        previous.ruleset_fingerprint =
+            "98634fd1d36bb1b2c82e1c30a5880945fdff553315fcae0d2381991d2032cfc9".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.157",
+            "1.4-storyforge.158"
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.157",
+            "1.4-storyforge.158"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let character = loaded.envelope.unwrap().payload.game.character.unwrap();
+        let derived =
+            storyforge_core::derive_character(&character, &campaign.ruleset.catalog).unwrap();
+        assert_eq!(derived.size, storyforge_core::CreatureSize::Medium);
+        assert_eq!(derived.carrying.unwrap().carry_half_pounds, 720);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_156_metamorph_release_preserves_existing_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "dea73f7f311748283adf6695d840f23fd531900d09127757b2c3dda421a87820",
+        );
+        previous.ruleset_version = "1.4-storyforge.156".to_owned();
+        previous.ruleset_fingerprint =
+            "56107d2378ff89e5c9bcc7210df47320153f1166cf514bc10cfd1285dc7543a3".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.156",
+            "1.4-storyforge.157"
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.156",
+            "1.4-storyforge.157"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let character = upgraded.envelope.unwrap().payload.game.character.unwrap();
+        assert_eq!(Some(&character), before.character.as_ref());
+        assert!(character.transformed_appearance.is_none());
+        assert!(!character.aquatic_adaptation);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn metamorph_magic_controls_edit_and_save_appearance_and_swimming() {
+        use crate::action::UiAction;
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(30));
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.feat.metamorph-magic").unwrap());
+        app.engine = super::campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        app.update(UiAction::OpenMetamorphMagic);
+        assert_eq!(app.screen, Screen::MetamorphMagic);
+        app.update(UiAction::Confirm);
+        assert!(app.metamorph_editing);
+        for character in "Silver hair".chars() {
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Char(character),
+                KeyModifiers::NONE,
+            )));
+        }
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.screen, Screen::Story);
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .transformed_appearance
+                .as_deref(),
+            Some("Silver hair")
+        );
+        app.update(UiAction::OpenMetamorphMagic);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .aquatic_adaptation
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert!(
+            saved
+                .payload
+                .game
+                .character
+                .as_ref()
+                .unwrap()
+                .aquatic_adaptation
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_155_language_scene_release_preserves_existing_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "dcc41c948f387b87be99e857ae0fac6c6e35370d513d6ca24b55d72e3f87bde7",
+        );
+        previous.ruleset_version = "1.4-storyforge.155".to_owned();
+        previous.ruleset_fingerprint =
+            "5bdb01bc275bb396c77d8d1fee2d69b156d0eb79c0f30283b13f3d2d9cd14077".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.155",
+            "1.4-storyforge.156",
+        ));
+        let mut mismatched = previous.clone();
+        mismatched.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &mismatched,
+            "1.4-storyforge.155",
+            "1.4-storyforge.156",
+        ));
+        let path = super::save_path(campaign);
+        fs::write(&path, ron::ser::to_string(&previous).unwrap()).unwrap();
+        let upgraded = super::load_save(campaign).unwrap();
+        assert!(upgraded.needs_rewrite);
+        let upgraded = upgraded.envelope.expect("compatible save is loaded");
+        assert_eq!(upgraded.ruleset_version, campaign.ruleset.manifest.version);
+        assert_eq!(upgraded.content_fingerprint, campaign.fingerprint);
+        assert_eq!(upgraded.payload.game.character, before.character);
+        assert_eq!(upgraded.payload.game.shops, before.shops);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_154_migrates_potioneer_drafts_and_rejects_unknown_fingerprints() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&pack).expect("demo campaign should load");
+        let catalog = &campaign.ruleset.catalog;
+        let first_recipe_step = catalog
+            .creation_steps
+            .iter()
+            .position(|step| step.id.as_str() == "ww.step.common-potion-recipe")
+            .expect("common recipe step should exist");
+        let scene = ContentId::new("academy.scene.arrival").unwrap();
+        let mut previous = save_envelope(
+            GameState::new(scene),
+            "ccd527d953bcdcdf0b79351e18c6b319a34c1ca0f795a74dede06401b4485e96",
+        );
+        previous.ruleset_version = "1.4-storyforge.153".to_owned();
+        previous.ruleset_fingerprint =
+            "308d9457a93f36fb7ef7b1f42b92d0fa66b306e2416b8162692d6b1804b0076f".to_owned();
+        previous.payload.creation = CharacterCreationState::new(42);
+        previous.payload.creation.stage = CreationStage::Configured;
+        previous.payload.creation.configured_step = first_recipe_step + 3;
+        previous.payload.creation.draft.selections.insert(
+            ContentId::new("ww.category.background").unwrap(),
+            vec![ContentId::new("ww.background.potioneer").unwrap()],
+        );
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(catalog),
+        };
+        let mut changed = previous.clone();
+        changed.content_fingerprint.push('0');
+        assert!(!super::migrate_published_save_if_needed(
+            &mut changed,
+            compatibility
+        ));
+        assert!(super::migrate_published_save_if_needed(
+            &mut previous,
+            compatibility
+        ));
+        assert_eq!(previous.payload.creation.configured_step, first_recipe_step);
+        assert_eq!(previous.ruleset_fingerprint, campaign.ruleset.fingerprint);
+
+        let mut other = previous.payload.clone();
+        other.creation.configured_step = first_recipe_step + 3;
+        other.creation.draft.selections.clear();
+        super::migrate_potioneer_creation_step(&mut other, catalog);
+        assert_eq!(other.creation.configured_step, first_recipe_step + 5);
+    }
+
+    #[test]
     fn academy_153_potioneer_release_backfills_the_kit_and_tool_proficiency() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().expect("fixture campaign is loaded");
@@ -25587,6 +29945,232 @@ mod tests {
     }
 
     #[test]
+    fn tactical_ward_upgrade_preserves_the_exact_previous_save() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let mut envelope = save_envelope(
+            GameState::new(campaign.manifest.entry_scene.clone()),
+            "58901252c0d21bd81227e169ba0ef3a491df6394c26ad1bbb508d3ec8a58c03c",
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = campaign.ruleset.manifest.version.clone();
+        envelope.ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        let game = envelope.payload.game.clone();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        envelope.content_fingerprint =
+            "3d6a6f9e5835b00689ac21024395727476fb6e65de4e05cedbcdffcacd3e1195".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        envelope.content_fingerprint =
+            "b7162ba592d614459fee8b11408f0e4f043040656e6c86aca936044edbcc0259".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        envelope.content_fingerprint =
+            "36e996d7fdff6b678ac9655035ce2dcae7d0174b555b6e0b10dcb0c5fe1522c7".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    }
+
+    #[test]
+    fn tactical_ai_upgrade_preserves_the_ward_save() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let mut envelope = save_envelope(
+            GameState::new(campaign.manifest.entry_scene.clone()),
+            "3cf51bafba2326a1630892d1baf4f2fc26c590f6323c106889ed19af4eedaca2",
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = campaign.ruleset.manifest.version.clone();
+        envelope.ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        let game = envelope.payload.game.clone();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        envelope.content_fingerprint =
+            "e8894b9a87cfd2267cbab187ab71243f7044c089dfbbb102f21589b0fc5be7cc".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    }
+
+    #[test]
+    fn social_companion_slot_upgrade_preserves_existing_party_state() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let actor = ContentId::new("lantern.actor.keeper").unwrap();
+        let mut game = GameState::new(campaign.manifest.entry_scene.clone());
+        game.companions.records.insert(
+            actor.clone(),
+            storyforge_core::CompanionRecord {
+                status: storyforge_core::CompanionStatus::Active,
+                loyalty: 3,
+                stress: 17,
+                control: storyforge_core::CompanionControl::Suggested,
+                tactic: storyforge_core::CompanionTactic::ProtectPlayer,
+                inventory: storyforge_core::Inventory::default(),
+                equipment: storyforge_core::Equipment::default(),
+                spellcasting: storyforge_core::CharacterSpellcasting::default(),
+                warned: false,
+            },
+        );
+        let mut envelope = save_envelope(
+            game,
+            "bd94a6b965f8897a450944459e71838c79cc7e071d2f37b1a7c957fc0245ea53",
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = campaign.ruleset.manifest.version.clone();
+        envelope.ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        let record = &envelope.payload.game.companions.records[&actor];
+        assert_eq!(record.loyalty, 3);
+        assert_eq!(record.stress, 17);
+        assert_eq!(
+            record.spellcasting.slots[&1],
+            storyforge_core::CharacterResource {
+                current: 2,
+                maximum: 2
+            }
+        );
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    }
+
+    #[test]
+    fn srd_arcane_recovery_upgrade_grants_once_and_preserves_spent_uses() {
+        for (edition, previous_version) in [("2014", "0.1.5"), ("2024", "0.1.6")] {
+            let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../campaigns/srd-{edition}-wizard"));
+            let app = App::load_new_pack(&pack).unwrap();
+            let campaign = app.campaign.as_ref().unwrap();
+            let predecessors = super::previous_srd_fingerprints(
+                campaign.ruleset.manifest.id.as_str(),
+                &campaign.ruleset,
+            )
+            .unwrap();
+            let (_, previous_fingerprint) = predecessors
+                .iter()
+                .find(|(version, _)| *version == previous_version)
+                .unwrap();
+            let previous_campaign = campaign.fingerprint_with_ruleset(previous_fingerprint);
+            let previous = [super::PreviousSrdFingerprint {
+                ruleset_version: previous_version,
+                ruleset_fingerprint: previous_fingerprint,
+                campaign_fingerprint: previous_campaign.clone(),
+            }];
+            let resource =
+                ContentId::new(format!("srd{edition}.resource.arcane-recovery")).unwrap();
+            let feature = ContentId::new(format!("srd{edition}.feature.arcane-recovery")).unwrap();
+            let class = ContentId::new(format!("srd{edition}.class.wizard")).unwrap();
+            let compatibility = SaveCompatibility {
+                campaign_id: &campaign.manifest.id,
+                content_fingerprint: &campaign.fingerprint,
+                ruleset_id: campaign.ruleset.manifest.id.as_str(),
+                ruleset_version: &campaign.ruleset.manifest.version,
+                ruleset_fingerprint: &campaign.ruleset.fingerprint,
+                previous_srd_fingerprints: Some(&previous),
+                ruleset_catalog: Some(&campaign.ruleset.catalog),
+            };
+            for spent in [false, true] {
+                let mut game = GameState::new(campaign.manifest.entry_scene.clone());
+                let mut character = CharacterAggregate::new(
+                    campaign.ruleset.manifest.id.clone(),
+                    (*previous_fingerprint).to_owned(),
+                );
+                character.classes.push(ClassLevel {
+                    class_id: class.clone(),
+                    level: 5,
+                    hit_die: 6,
+                });
+                if spent {
+                    character.resources.insert(
+                        resource.clone(),
+                        CharacterResource {
+                            current: 0,
+                            maximum: 1,
+                        },
+                    );
+                }
+                game.character = Some(character);
+                let mut envelope = save_envelope(game, &previous_campaign);
+                envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+                envelope.ruleset_version = previous_version.to_owned();
+                envelope.ruleset_fingerprint = (*previous_fingerprint).to_owned();
+                assert!(super::migrate_published_save_if_needed(
+                    &mut envelope,
+                    compatibility
+                ));
+                let character = envelope.payload.game.character.as_ref().unwrap();
+                assert!(character.features.contains(&feature));
+                assert_eq!(character.provenance[feature.as_str()], vec![class.clone()]);
+                assert_eq!(character.resources[&resource].current, i32::from(!spent));
+                super::backfill_srd_slot_recovery(
+                    &mut envelope.payload.game,
+                    &campaign.ruleset.catalog,
+                );
+                assert_eq!(
+                    envelope.payload.game.character.as_ref().unwrap().resources[&resource].current,
+                    i32::from(!spent)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn srd_xp_upgrade_requires_unchanged_campaign_files() {
         let (mut app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_mut().unwrap();
@@ -25600,7 +30184,10 @@ mod tests {
             let previous_fingerprints =
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
-            assert_eq!(previous_fingerprints.len(), 4);
+            assert_eq!(
+                previous_fingerprints.len(),
+                if name == "dnd-5e-2024-srd" { 7 } else { 6 }
+            );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
                 let mut state = GameState::new(campaign.manifest.entry_scene.clone());
@@ -25864,15 +30451,76 @@ mod tests {
         path
     }
 
+    #[test]
+    fn missing_or_changed_mods_open_recovery_without_writing_the_save() {
+        let root = temporary_save_dir();
+        let pack = root.join("campaign");
+        let mod_root = root.join("balance");
+        storyforge_content::create_pack("test-pack", &pack).unwrap();
+        fs::create_dir(&mod_root).unwrap();
+        fs::write(
+            mod_root.join("mod.toml"),
+            "schema-version = 1\nid = \"balance\"\nversion = \"1\"\n",
+        )
+        .unwrap();
+        storyforge_content::write_local_mods(
+            &pack,
+            &[storyforge_content::LocalMod {
+                id: "balance".into(),
+                path: mod_root.clone(),
+            }],
+        )
+        .unwrap();
+        let app = App::load_pack_with_mods(&pack).unwrap();
+        app.persist_save().unwrap();
+        let save = pack.join(".storyforge-save.ron");
+        let original = fs::read(&save).unwrap();
+        let mut recovery = App::load_pack(&pack).unwrap();
+        assert!(
+            recovery
+                .recovery_message
+                .as_ref()
+                .unwrap()
+                .contains("balance")
+        );
+        recovery.transcript_confirm();
+        recovery.transcript_save().unwrap();
+        assert_eq!(fs::read(&save).unwrap(), original);
+        fs::write(
+            mod_root.join("mod.toml"),
+            "schema-version = 1\nid = \"balance\"\nversion = \"2\"\n",
+        )
+        .unwrap();
+        assert!(
+            App::load_pack_with_mods(&pack)
+                .unwrap()
+                .recovery_message
+                .is_some()
+        );
+        assert_eq!(fs::read(&save).unwrap(), original);
+        fs::remove_dir_all(&mod_root).unwrap();
+        assert!(
+            App::load_pack_with_mods(&pack)
+                .unwrap()
+                .recovery_message
+                .is_some()
+        );
+        assert_eq!(fs::read(&save).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     fn save_envelope(game: GameState, fingerprint: &str) -> SaveEnvelope {
         SaveEnvelope {
             schema_version: SAVE_SCHEMA_VERSION,
             campaign_id: "academy-demo".to_owned(),
+            campaign_version: String::new(),
+            campaign_schema_version: None,
             ruleset_id: "storyforge.wands-wizards".to_owned(),
             ruleset_version: "1.4-storyforge.2".to_owned(),
             ruleset_fingerprint: "ruleset-fingerprint".to_owned(),
             slot: SaveSlot::Autosave,
             content_fingerprint: fingerprint.to_owned(),
+            mods: Vec::new(),
             payload: SavePayload {
                 creation: CharacterCreationState::new(7),
                 game,
@@ -26121,6 +30769,7 @@ mod tests {
         let mut game = GameState::new(scene);
         game.character = Some(character);
         let mut combat = CombatState::from_setup(DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("test.encounter.flexible-casting")
                 .expect("valid encounter ID"),
             enemy_name: "Training Shade".to_owned(),
@@ -26593,6 +31242,201 @@ mod tests {
     }
 
     #[test]
+    fn school_training_displays_progress_and_unlocks_after_resume() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.exams.exams.clear();
+        campaign.school = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-training.ron"
+        ))
+        .unwrap();
+        let mut initial = app.engine.state().clone();
+        let character = initial.character.take().unwrap();
+        initial.player_character = Some(crate::headless_character(10));
+        app.engine = campaign_engine(initial, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.initialize_world();
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.update(UiAction::OpenSchool);
+        assert!(rendered_journal(&app).contains("Metamorphosis practice: 0/5"));
+        app.update(UiAction::Confirm);
+        app.engine.dispatch(GameCommand::Wait { minutes: 30 });
+        app.update(UiAction::OpenSchool);
+        app.update(UiAction::MoveDown);
+        assert!(rendered_journal(&app).contains("Metamorphosis practice: 3/5"));
+        app.update(UiAction::Confirm);
+        let campaign = app.campaign.as_ref().unwrap();
+        let save = super::load_save(campaign).unwrap().envelope.unwrap();
+        app.engine = campaign_engine(save.payload.game, campaign).unwrap();
+        let subject = ContentId::new("academy.training.metamorphosis").unwrap();
+        assert!(app.engine.state().training[&subject].learned);
+        assert!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .features
+                .contains(&ContentId::new("ww.feature.feat.metamorph-magic").unwrap())
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn cohort_standings_show_attributed_points_after_resume() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.exams.exams.clear();
+        campaign.school = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-cohorts.ron"
+        ))
+        .unwrap();
+        let mut initial = app.engine.state().clone();
+        let character = initial.character.take().unwrap();
+        initial.player_character = Some(crate::headless_character(10));
+        app.engine = campaign_engine(initial, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.initialize_world();
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.update(UiAction::OpenCohorts);
+        assert!(rendered_journal(&app).contains("Ember  0 points"));
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenSchool);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::OpenCohorts);
+        let standings = rendered_journal(&app);
+        assert!(standings.contains("Ember  5 points"));
+        assert!(standings.contains("Attended Charms practice"));
+        let campaign = app.campaign.as_ref().unwrap();
+        let save = super::load_save(campaign).unwrap().envelope.unwrap();
+        app.engine = campaign_engine(save.payload.game, campaign).unwrap();
+        assert!(rendered_journal(&app).contains("Ember  5 points"));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn school_schedule_attendance_and_skip_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::ClassStatus;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.school = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-school.ron"
+        ))
+        .unwrap();
+        let mut initial = app.engine.state().clone();
+        let character = initial.character.take().unwrap();
+        initial.player_character = Some(crate::headless_character(10));
+        app.engine = campaign_engine(initial, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.initialize_world();
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        let first = ContentId::new("academy.class.charms-practice").unwrap();
+        let second = ContentId::new("academy.class.field-study").unwrap();
+        app.update(UiAction::OpenSchool);
+        let screen = rendered_journal(&app);
+        assert!(screen.contains("Charms practice [Invited]"));
+        assert!(screen.contains("Location: Academy Grounds"), "{screen}");
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story);
+        assert_eq!(
+            app.engine.state().class_sessions[&first].status,
+            ClassStatus::Attended
+        );
+        assert_eq!(
+            app.engine.state().flags.get("school.charms-attended"),
+            Some(&1)
+        );
+        app.update(UiAction::OpenMap);
+        app.update(UiAction::Wait);
+        app.update(UiAction::MoveUp);
+        assert_eq!(app.selected_wait_minutes(), 30);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Map);
+        app.update(UiAction::OpenSchool);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::ContextAction);
+        assert_eq!(
+            app.engine.state().class_sessions[&second].status,
+            ClassStatus::Skipped
+        );
+        assert_eq!(app.engine.state().flags.get("school.absences"), Some(&1));
+        let campaign = app.campaign.as_ref().unwrap();
+        let save = super::load_save(campaign).unwrap().envelope.unwrap();
+        app.engine = campaign_engine(save.payload.game, campaign).unwrap();
+        assert_eq!(
+            app.engine.state().class_sessions[&second].status,
+            ClassStatus::Skipped
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn timed_quest_journal_and_wait_survive_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::QuestState;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.quests = ron::from_str(include_str!(
+            "../../storyforge-content/tests/fixtures/academy-timed-quests.ron"
+        ))
+        .unwrap();
+        let mut initial = app.engine.state().clone();
+        let character = initial.character.take().unwrap();
+        initial.player_character = Some(crate::headless_character(10));
+        app.engine = campaign_engine(initial, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.initialize_world();
+        let quest = ContentId::new("academy.quest.urgent-letter").unwrap();
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.update(UiAction::OpenJournal);
+        app.update(UiAction::MoveRight);
+        let journal = rendered_journal(&app);
+        assert!(
+            journal.contains("Region: Academy grounds"),
+            "{journal}\n{:?}",
+            app.engine.state().quests
+        );
+        assert!(journal.contains("Due: Day 1 at 01:00"));
+        assert!(journal.contains("Time remaining: 1 hour"));
+        assert!(journal.contains("Last update: Day 1 at 00:00"));
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenMap);
+        assert_eq!(app.engine.quest_deadlines_crossed_by(60).len(), 1);
+        let map = rendered_journal(&app);
+        assert!(map.contains("Deadline risk"));
+        assert!(map.contains("wait"));
+        app.update(UiAction::Wait);
+        let preview = rendered_journal(&app);
+        assert!(preview.contains("Wait Preview"));
+        assert!(preview.contains("Warning: The urgent letter"));
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state().quests[&quest].state, QuestState::Failed);
+        let campaign = app.campaign.as_ref().unwrap();
+        let save = super::load_save(campaign).unwrap().envelope.unwrap();
+        app.engine = campaign_engine(save.payload.game, campaign).unwrap();
+        app.update(UiAction::OpenJournal);
+        let journal = rendered_journal(&app);
+        assert!(journal.contains("The urgent letter [Failed]"));
+        assert!(journal.contains("Last update: Day 1 at 01:00"));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn campaign_quests_track_story_choices_and_resume_with_their_rewards() {
         use crate::action::UiAction;
         use storyforge_core::{QuestState, apply_events_with_crafting_and_quest_rules};
@@ -26688,6 +31532,182 @@ mod tests {
     }
 
     #[test]
+    fn relationship_screen_discusses_and_resumes_at_compact_size() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/relationship-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        app.campaign.as_mut().unwrap().root = save_dir.clone();
+        app.screen = super::Screen::Story;
+        app.update(crate::action::UiAction::OpenRelationships);
+        assert!(rendered_journal(&app).contains("Iona"));
+        app.update(crate::action::UiAction::Confirm);
+        assert!(rendered_journal(&app).contains("Trust +4"));
+        app.update(crate::action::UiAction::MoveDown);
+        app.update(crate::action::UiAction::Confirm);
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = super::campaign_engine(saved.payload.game, campaign).unwrap();
+        let actor = ContentId::new("lantern.actor.keeper").unwrap();
+        assert!(resumed.state().relationships.actors[&actor].memories[0].discussed);
+        app.update(crate::action::UiAction::Back);
+        assert_eq!(app.screen, super::Screen::Story);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn social_demo_connects_memories_quests_and_faction_leadership() {
+        use crate::action::UiAction;
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenRelationships);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let quest = ContentId::new("lantern.quest.keepers-request").unwrap();
+        assert_eq!(
+            app.engine.state().quests[&quest].state,
+            storyforge_core::QuestState::Completed
+        );
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenFactions);
+        assert!(rendered_journal(&app).contains("Roadkeepers"));
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveRight);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveUp);
+        app.update(UiAction::Confirm);
+        assert!(rendered_journal(&app).contains("Mutual Aid"));
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().factions, app.engine.state().factions);
+        assert_eq!(
+            resumed.state().relationships,
+            app.engine.state().relationships
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn social_demo_recruits_completes_a_personal_quest_and_resumes_departure() {
+        use crate::action::UiAction;
+        use storyforge_core::{CompanionCommand, CompanionStatus, QuestState};
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenRelationships);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenCompanions);
+        app.update(UiAction::Confirm);
+        let actor = ContentId::new("lantern.actor.keeper").unwrap();
+        assert_eq!(
+            app.engine.state().companions.records[&actor].status,
+            CompanionStatus::Active
+        );
+        let quest = ContentId::new("lantern.quest.shared-watch").unwrap();
+        assert_eq!(app.engine.state().quests[&quest].state, QuestState::Active);
+        for action in [
+            "lantern.action.keep-promise",
+            "lantern.action.break-promise",
+        ] {
+            let action = ContentId::new(action).unwrap();
+            app.companion_action_selected = app.companion_options().iter().position(|(_, command)|
+                matches!(command, CompanionCommand::Approve { action: candidate } if candidate == &action)).unwrap();
+            app.update(UiAction::Confirm);
+        }
+        assert_eq!(
+            app.engine.state().quests[&quest].state,
+            QuestState::Completed
+        );
+        app.companion_action_selected = app
+            .companion_options()
+            .iter()
+            .position(|(_, command)| matches!(command, CompanionCommand::EvaluateDeparture { .. }))
+            .unwrap();
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.engine.state().companions.records[&actor].status,
+            CompanionStatus::Departed
+        );
+        assert_eq!(
+            app.engine.state().active_scene.as_str(),
+            "lantern.scene.farewell"
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().companions, app.engine.state().companions);
+        assert_eq!(resumed.state().quests, app.engine.state().quests);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn investigation_journal_preserves_each_sources_confidence() {
+        use crate::action::UiAction;
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        app.engine.dispatch(GameCommand::InstallCharacterAggregate {
+            character: Box::new(character),
+        });
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenRelationships);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenInvestigations);
+        assert_eq!(app.investigation_sources().len(), 2);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state().secrets.entries.len(), 2);
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Secrets;
+        let journal = rendered_journal(&app);
+        assert!(journal.contains("Confirmed"));
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().secrets, app.engine.state().secrets);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn current_save_round_trips_quest_progress_and_events() {
         let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
         let quest = ContentId::new("academy.quest.first-lesson").expect("valid quest ID");
@@ -26698,6 +31718,7 @@ mod tests {
                 storyforge_core::ObjectiveState::Active,
             )]),
             applied_rewards: std::collections::BTreeSet::new(),
+            last_updated_minute: None,
         };
         let mut game = GameState::new(scene);
         game.quests.insert(quest.clone(), progress.clone());
@@ -26814,6 +31835,7 @@ mod tests {
         let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
         let mut game = GameState::new(scene);
         game.combat = Some(CombatState::from_setup(DuelSetup {
+            battlefield: None,
             encounter_id: ContentId::new("academy.encounter.test").expect("valid encounter ID"),
             enemy_name: "Training Dummy".to_owned(),
             enemy_hp: 10,

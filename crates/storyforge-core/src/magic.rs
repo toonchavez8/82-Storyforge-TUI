@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AtomicEffect, CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassMagicProfile,
     CombatCondition, CombatTarget, ContentId, DiceRoll, FierceSpellProfile, FlexibleCastingAction,
-    MetamagicOptionRules, MetamagicTransformation, ResistantSpellProfile, RulesetCatalog,
-    SpellDefinition, SpellEffect,
+    MetamagicOptionRules, MetamagicTransformation, PreparedSpellCapacity, ResistantSpellProfile,
+    RulesetCatalog, SpellDefinition, SpellEffect,
 };
 
 /// Whether a character casts from spells known or prepares a subset of known spells.
@@ -95,13 +95,21 @@ impl MagicRules {
     /// Builds runtime spell rules from a validated class profile.
     ///
     /// Learning and preparation windows remain closed until the active game
-    /// context opens them.
+    /// context opens them. Use `RulesetCatalog::magic_rules_for_character` to
+    /// resolve character-dependent preparation capacity.
     ///
     /// # Errors
     ///
     /// Returns an error when the maximum spell level or slot progression is
-    /// outside the supported range.
+    /// outside the supported range, or when capacity requires a character.
     pub fn from_class_profile(profile: &ClassMagicProfile) -> Result<Self, MagicError> {
+        if profile.preparation_capacity.is_some() {
+            return Err(MagicError::PreparationRequiresCharacter);
+        }
+        Self::from_class_profile_base(profile)
+    }
+
+    fn from_class_profile_base(profile: &ClassMagicProfile) -> Result<Self, MagicError> {
         let mut rules = Self::new(profile.maximum_spell_level, profile.preparation)?;
         for grant in &profile.spell_grants {
             rules.grant_spells(grant.source.clone(), grant.spells.iter().cloned());
@@ -565,12 +573,7 @@ impl MagicRules {
         let mut effects = spell.effects.clone();
         let mut events = Vec::with_capacity(2);
         if spell.level == 0 {
-            apply_on_hit_cantrip_scaling(&mut effects, character_level);
-            for scale in &spell.cantrip_scaling {
-                if scale.character_level <= character_level {
-                    effects.extend(scale.additional_effects.iter().cloned());
-                }
-            }
+            apply_cantrip_scaling(spell, &mut effects, character_level);
             if let Some(selected_slot) = slot_level {
                 if !spell.casting.cantrip_slot_upcast {
                     return Err(MagicError::CantripDoesNotUseSlots);
@@ -860,12 +863,7 @@ pub fn spell_effects_for_cast_level(
             return Err(MagicError::InvalidCharacterLevel);
         }
         let mut effects = spell.effects.clone();
-        apply_on_hit_cantrip_scaling(&mut effects, caster_level);
-        for scale in &spell.cantrip_scaling {
-            if scale.character_level <= caster_level {
-                effects.extend(scale.additional_effects.iter().cloned());
-            }
-        }
+        apply_cantrip_scaling(spell, &mut effects, caster_level);
         if cast_level > 0 {
             apply_slot_upcast(spell, cast_level, &mut effects);
         }
@@ -1089,6 +1087,39 @@ fn apply_on_hit_cantrip_scaling(effects: &mut [SpellEffect], character_level: u8
     }
 }
 
+fn apply_cantrip_scaling(spell: &SpellDefinition, effects: &mut Vec<SpellEffect>, level: u8) {
+    apply_on_hit_cantrip_scaling(effects, level);
+    for scale in &spell.cantrip_scaling {
+        if scale.character_level > level {
+            continue;
+        }
+        if let [
+            SpellEffect::SavingThrow {
+                on_success,
+                on_failure,
+                ..
+            },
+        ] = effects.as_mut_slice()
+            && scale
+                .additional_effects
+                .iter()
+                .all(|effect| matches!(effect, SpellEffect::Damage { .. }))
+        {
+            // Scaling damage remains inside the save branch so a successful
+            // save retains its original damage outcome.
+            if on_success
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::Damage { .. }))
+            {
+                append_save_upcast_effects(on_success, &scale.additional_effects);
+            }
+            append_save_upcast_effects(on_failure, &scale.additional_effects);
+        } else {
+            effects.extend(scale.additional_effects.iter().cloned());
+        }
+    }
+}
+
 impl RulesetCatalog {
     /// Builds the class magic profile for a character with one casting class.
     ///
@@ -1117,8 +1148,9 @@ impl RulesetCatalog {
             .classes
             .first()
             .ok_or(MagicError::InvalidCharacterLevel)?;
-        let mut rules = MagicRules::from_class_profile(profile)?;
+        let mut rules = MagicRules::from_class_profile_base(profile)?;
         rules.class_level = class.level;
+        rules.preparation = preparation_for_character(profile, character, self, class.level)?;
         let slot_maxima = profile
             .class_progression
             .iter()
@@ -1193,6 +1225,43 @@ impl RulesetCatalog {
         }
         Ok(Some(rules))
     }
+}
+
+fn preparation_for_character(
+    profile: &ClassMagicProfile,
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    class_level: u8,
+) -> Result<SpellPreparation, MagicError> {
+    let Some(capacity) = &profile.preparation_capacity else {
+        return Ok(profile.preparation);
+    };
+    if !matches!(profile.preparation, SpellPreparation::Prepared { .. }) {
+        return Err(MagicError::InvalidPreparationCapacity);
+    }
+    let value = match capacity {
+        PreparedSpellCapacity::Formula(formula) => {
+            crate::character_model::evaluate_rule_formula(formula, character, catalog)
+                .map_err(|error| MagicError::PreparationFormula(error.to_string()))?
+        }
+        PreparedSpellCapacity::ClassLevelTable(table) => {
+            let index = usize::from(
+                class_level
+                    .checked_sub(1)
+                    .ok_or(MagicError::MissingPreparationProgression(class_level))?,
+            );
+            i32::from(
+                *table
+                    .get(index)
+                    .ok_or(MagicError::MissingPreparationProgression(class_level))?,
+            )
+        }
+    };
+    let capacity = u8::try_from(value)
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or(MagicError::InvalidPreparationCapacity)?;
+    Ok(SpellPreparation::Prepared { capacity })
 }
 
 fn apply_metamagic_feature_effects(
@@ -2357,6 +2426,18 @@ pub enum MagicError {
     /// A slot progression is invalid for the configured profile.
     #[error("spell-slot progression contains an unsupported level")]
     InvalidProgression,
+    /// A preparation capacity is absent, nonpositive, or outside the supported range.
+    #[error("invalid spell preparation capacity")]
+    InvalidPreparationCapacity,
+    /// This profile needs a character to determine its preparation capacity.
+    #[error("spell preparation capacity requires a character")]
+    PreparationRequiresCharacter,
+    /// A character's class level has no preparation capacity row.
+    #[error("no spell preparation capacity is configured for class level {0}")]
+    MissingPreparationProgression(u8),
+    /// A preparation formula could not be evaluated.
+    #[error("spell preparation formula failed: {0}")]
+    PreparationFormula(String),
     /// The profile does not yet define how multiple casting classes combine.
     #[error("spellcasting for multiclass characters is not configured")]
     MultipleCastingClassesUnsupported,
@@ -2625,8 +2706,9 @@ mod tests {
         AtomicEffect, CantripScale, CharacterAggregate, CharacterResource, CharacterSpellcasting,
         ClassLevel, ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, DiceRoll,
         DiceRollRequest, FierceSpellProfile, MetamagicOptionRules, MetamagicPointCost,
-        MetamagicTransformation, ResistantSpellProfile, RollMode, RolledDie, RulesetCatalog,
-        SpellDefinition, SpellEffect, SpellEffectApplication, SpellGrant, SpellUpcastStep,
+        MetamagicTransformation, PreparedSpellCapacity, ResistantSpellProfile, RollMode, RolledDie,
+        RulesetCatalog, SpellDefinition, SpellEffect, SpellEffectApplication, SpellGrant,
+        SpellUpcastStep,
     };
 
     fn id(value: &str) -> ContentId {
@@ -3317,7 +3399,10 @@ mod tests {
             class_id: class.clone(),
             maximum_spell_level: 9,
             preparation: SpellPreparation::KnownSpells,
+            preparation_capacity: None,
             allow_cantrip_replacements: false,
+            allow_cantrip_exchange_on_long_rest: false,
+            short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
             fierce_spell: None,
@@ -3523,6 +3608,69 @@ mod tests {
         assert_eq!(
             catalog.magic_rules_for_character(&character),
             Err(MagicError::MultipleCastingClassesUnsupported)
+        );
+    }
+
+    #[test]
+    fn preparation_capacity_resolves_for_the_current_character_and_class_level() {
+        let class = id("class.wizard");
+        let ability = id("ability.intelligence");
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fixture".to_owned());
+        character.classes.push(ClassLevel {
+            class_id: class.clone(),
+            level: 2,
+            hit_die: 6,
+        });
+        character.abilities.insert(ability.clone(), 15);
+        let mut profile = class_profile_with_progression(class, id("spell.test"));
+        profile.preparation = SpellPreparation::Prepared { capacity: 1 };
+        profile.preparation_capacity =
+            Some(PreparedSpellCapacity::Formula(crate::RuleFormula::Maximum(
+                Box::new(crate::RuleFormula::Constant(1)),
+                Box::new(crate::RuleFormula::Add(vec![
+                    crate::RuleFormula::AbilityModifier(ability.clone()),
+                    crate::RuleFormula::ClassLevel(id("class.wizard")),
+                ])),
+            )));
+        assert_eq!(
+            MagicRules::from_class_profile(&profile),
+            Err(MagicError::PreparationRequiresCharacter)
+        );
+        let mut catalog = RulesetCatalog {
+            magic_profiles: vec![profile],
+            ..RulesetCatalog::default()
+        };
+        let policy = |catalog: &RulesetCatalog, character: &CharacterAggregate| {
+            catalog
+                .magic_rules_for_character(character)
+                .unwrap()
+                .unwrap()
+                .preparation_policy()
+        };
+        assert_eq!(
+            policy(&catalog, &character),
+            SpellPreparation::Prepared { capacity: 4 }
+        );
+        character.abilities.insert(ability, 7);
+        assert_eq!(
+            policy(&catalog, &character),
+            SpellPreparation::Prepared { capacity: 1 }
+        );
+        catalog.magic_profiles[0].preparation_capacity =
+            Some(PreparedSpellCapacity::ClassLevelTable(vec![4, 6, 7]));
+        assert_eq!(
+            policy(&catalog, &character),
+            SpellPreparation::Prepared { capacity: 6 }
+        );
+        character.classes[0].level = 4;
+        assert_eq!(
+            catalog.magic_rules_for_character(&character),
+            Err(MagicError::MissingPreparationProgression(4))
+        );
+        catalog.magic_profiles[0].preparation = SpellPreparation::KnownSpells;
+        assert_eq!(
+            catalog.magic_rules_for_character(&character),
+            Err(MagicError::InvalidPreparationCapacity)
         );
     }
 
@@ -4630,6 +4778,53 @@ mod tests {
             matches!(events.as_slice(), [MagicEvent::SpellCastResolved { resolution }]
             if resolution.slot_level.is_none() && resolution.effects.len() == 2)
         );
+    }
+
+    #[test]
+    fn saving_throw_cantrip_scales_damage_inside_the_selected_branches() {
+        let damage = SpellEffect::Damage {
+            double_damage_to_magic_resistance: false,
+            dice: vec![DiceGroup { count: 1, sides: 6 }],
+            damage_type: id("test.damage.cold"),
+        };
+        let mut cold = spell("test.spell.cold", 0);
+        cold.effects = vec![SpellEffect::SavingThrow {
+            ability: id("core.ability.constitution"),
+            on_success: Vec::new(),
+            on_failure: vec![damage.clone()],
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        }];
+        cold.cantrip_scaling = [5, 11, 17]
+            .into_iter()
+            .map(|character_level| CantripScale {
+                character_level,
+                additional_effects: vec![damage.clone()],
+            })
+            .collect();
+        for (level, expected_dice) in [(1, 1), (5, 2), (11, 3), (17, 4)] {
+            let mut effects = cold.effects.clone();
+            super::apply_cantrip_scaling(&cold, &mut effects, level);
+            assert!(matches!(
+                effects.as_slice(),
+                [SpellEffect::SavingThrow { on_success, on_failure, .. }]
+                    if on_success.is_empty()
+                        && matches!(on_failure.as_slice(), [SpellEffect::Damage { dice, .. }]
+                            if dice == &[DiceGroup { count: expected_dice, sides: 6 }])
+            ));
+        }
+        if let [SpellEffect::SavingThrow { on_success, .. }] = cold.effects.as_mut_slice() {
+            on_success.push(damage);
+        }
+        let mut effects = cold.effects.clone();
+        super::apply_cantrip_scaling(&cold, &mut effects, 5);
+        assert!(matches!(
+            effects.as_slice(),
+            [SpellEffect::SavingThrow { on_success, on_failure, .. }]
+                if [on_success, on_failure].iter().all(|branch|
+                    matches!(branch.as_slice(), [SpellEffect::Damage { dice, .. }]
+                        if dice == &[DiceGroup { count: 2, sides: 6 }]))
+        ));
     }
 
     #[test]

@@ -1,0 +1,264 @@
+//! Exercises the public three-arc route through the actual line-oriented binary.
+
+use std::{
+    fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+    process::{Command, Output, Stdio},
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+struct TestDirectory(PathBuf);
+
+static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+impl TestDirectory {
+    fn new() -> Self {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        loop {
+            let sequence = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+            let directory = std::env::temp_dir().join(format!(
+                "storyforge-transcript-{}-{unique}-{sequence}",
+                std::process::id()
+            ));
+            match fs::create_dir(&directory) {
+                Ok(()) => return Self(directory),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => panic!("cannot create transcript directory: {error}"),
+            }
+        }
+    }
+}
+
+impl Drop for TestDirectory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy_pack(source: &Path, destination: &Path) {
+    fs::create_dir(destination).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let target = destination.join(entry.file_name());
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
+            copy_pack(&entry.path(), &target);
+        } else if kind.is_file() {
+            fs::copy(entry.path(), target).unwrap();
+        } else {
+            panic!("the public test pack must not contain symbolic links");
+        }
+    }
+}
+
+fn run_transcript(pack: &Path, settings: &Path, input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_storyforge-tui"))
+        .args(["play", "--pack"])
+        .arg(pack)
+        .arg("--transcript")
+        .env("STORYFORGE_SETTINGS", settings)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn transcript_stdout(output: &Output) -> String {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+#[test]
+fn three_arc_transcript_reaches_the_council_ending() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    copy_pack(&root.join("campaigns/arc-demo"), &pack);
+    let output = run_transcript(
+        &pack,
+        &temporary.0.join("settings.ron"),
+        include_str!("../../../scripts/arc-demo-transcript.txt"),
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(!stdout.contains('\u{1b}'));
+    assert!(!stdout.contains("Choose a listed action."));
+    assert!(stdout.contains("EndingChosen") && stdout.contains("arc.ending.council"));
+    assert!(pack.join(".storyforge-save.ron").is_file());
+}
+
+#[test]
+fn living_world_wait_and_resume_preserve_the_calendar_and_stock() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/living-world-demo"), &pack);
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let input = format!(
+        "{creation}\n:keys S\n:keys x\n:confirm\n:keys W Enter\n:keys D\n:keys m Enter n\n:keys O Down Down\n:confirm\n:back\n:keys J\n:confirm\n:confirm\n:confirm\n:confirm\n:keys m Enter n\n:keys O\n2\n3\n2\n3\n:confirm\n:keys O\n1\n4\n:confirm\n:quit\n"
+    );
+    let output = run_transcript(&pack, &settings, &input);
+    let stdout = transcript_stdout(&output);
+    assert!(!stdout.contains("Choose a listed action."));
+    assert!(stdout.contains("Supply Desk is closed."), "{stdout}");
+    assert!(stdout.contains("Next opening: Day 1 08:00"), "{stdout}");
+    assert!(stdout.contains("World planner"), "{stdout}");
+    assert!(stdout.contains("Resource(Gathered"), "{stdout}");
+    assert!(stdout.contains("this resource is depleted"), "{stdout}");
+    assert!(stdout.contains("GiftGiven"), "{stdout}");
+    assert!(stdout.contains("Rumor(Heard"), "{stdout}");
+    assert!(stdout.contains("A ledger went missing"), "{stdout}");
+    assert!(!stdout.contains("Rumor(Transmitted"), "{stdout}");
+    assert!(stdout.contains("exchange.milestone.shortcut"), "{stdout}");
+    assert!(stdout.contains("exchange.milestone.dispute"), "{stdout}");
+    assert!(
+        stdout.contains("needs time before accepting another gift"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("ShopRestocked"), "{stdout}");
+    assert!(stdout.contains("CalendarActivityBegan"), "{stdout}");
+    assert!(stdout.contains("People here: Mira"), "{stdout}");
+    assert!(stdout.contains("Day 1 11:00"), "{stdout}");
+    let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    let resumed = run_transcript(&pack, &settings, ":keys m\n:quit\n");
+    let stdout = transcript_stdout(&resumed);
+    assert!(stdout.contains("Day 1 11:00"), "{stdout}");
+    assert!(!stdout.contains("Event: LivingWorld"));
+    assert_eq!(
+        save,
+        fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap()
+    );
+}
+
+#[test]
+fn regional_control_changes_access_and_survives_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/regional-demo"), &pack);
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n:keys N\n1\n:back\n:keys m\n:quit\n"),
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(stdout.contains("Region(ActionResolved"), "{stdout}");
+    assert!(stdout.contains("Council permits garden access"), "{stdout}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys N\n:quit\n"));
+    assert!(resumed.contains("Archive Council · 62"), "{resumed}");
+    assert!(!resumed.contains("Event: Region("));
+}
+
+#[test]
+fn companion_goal_and_downtime_return_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/companion-world-demo"), &pack);
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n:keys U\n1\n1\n:back\n:keys Z\n1\n1\n:quit\n"),
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(stdout.contains("Companion(Reserved"), "{stdout}");
+    assert!(stdout.contains("StartGoal"), "{stdout}");
+    assert!(stdout.contains("Assign"), "{stdout}");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        ":keys m W Down Down Down Down Enter\n:keys W Down Down Down Down Enter\n:keys Z\n:quit\n",
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(
+        stdout.contains("ResolveAssignment") && stdout.contains("Return"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Read return summary"), "{stdout}");
+}
+
+#[test]
+fn observatory_objectives_and_ritual_defeat_are_playable() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (name, actions, expected) in [
+        ("victory", "1\n1\n6\n8\n6", "CombatEnded(outcome:Victory"),
+        ("defeat", "1\n1\n7\n6\n6", "CombatEnded(outcome:Defeat"),
+    ] {
+        let pack = temporary.0.join(name);
+        copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+        let output = run_transcript(
+            &pack,
+            &temporary.0.join("settings.ron"),
+            &format!("{creation}\n{actions}\n:quit\n"),
+        );
+        let stdout = transcript_stdout(&output);
+        assert!(stdout.contains(expected), "{name}: {stdout}");
+        assert!(stdout.contains("CombatThreatAdvanced"), "{name}: {stdout}");
+    }
+}
+
+#[test]
+fn observatory_stealth_and_helper_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n2\n1\n8\n8\n:quit\n"),
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(stdout.contains("observatory.scene.high"), "{stdout}");
+    assert!(stdout.contains("CombatSummonCalled"), "{stdout}");
+    assert!(stdout.contains("CombatSummonInteraction"), "{stdout}");
+    assert!(stdout.contains("CombatBossPhaseChanged"), "{stdout}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(resumed.contains("Duel, round 3"), "{resumed}");
+    assert!(!resumed.contains("Event: CombatSummonCalled"));
+}
