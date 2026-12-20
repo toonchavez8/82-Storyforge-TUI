@@ -1035,3 +1035,22 @@ Verification passed all 1,254 workspace tests, formatting, locked checks,
 strict Clippy, strict Academy and W&W validation, and Academy doctor. The
 Academy fingerprints are ruleset `ea1b55609caa8f6f7ccbf251b995486f59f1971d2dc3134e98b49822ccd2a27b`
 and campaign `a61cc6691b8431f04946334cd96cc3d1918d9c06065282ae337627ffa9be537a`.
+
+## Held blue flame — 2026-12-20
+
+W&W PDF pages 78 and 83 describe Incendio Glacia and Pereo. Both catalogs
+now support the caster's held blue flame, its light radius, duration, bonus
+action dismissal, and extinguishing it with Pereo. The current model covers
+flames held by creatures. Object placement and environmental fire remain open.
+
+An isolated terminal run triggered the wand ward, cast both spells with
+Wandless Magic, and resumed the duel in the full-screen interface. A reusable
+playtest fixture now lowers the opponent's attack bonus. Exact Academy
+`.178` saves upgrade to `.179`, and standalone W&W advances to `.169`.
+Save schema 11 remains current.
+
+All 1,256 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and W&W validation, Academy doctor, and isolated fixture validation
+and doctor pass. The Academy fingerprints are ruleset
+`7a63706d1a9e0fdee3c06ca3d52eb2cc628e3cd3134e98b49822ccd2a27b` and
+campaign `046de789fd076c7230e2327e3c763eb9b19e8ccc04321bb9242b8c4aaea039e8`.

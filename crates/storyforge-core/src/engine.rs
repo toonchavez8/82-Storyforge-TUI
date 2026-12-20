@@ -4096,6 +4096,7 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
                 crate::ConditionTag::BreathesUnderwater
                     | crate::ConditionTag::BreathesInVacuum
                     | crate::ConditionTag::EmitsLight { .. }
+                    | crate::ConditionTag::EmitsLightRadius { .. }
                     | crate::ConditionTag::WandUnavailable
                     | crate::ConditionTag::SomaticUnavailable
             )
@@ -4121,6 +4122,7 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
                     | crate::ConditionTag::BonusActionRemovable
                     | crate::ConditionTag::UntilDispelled
                     | crate::ConditionTag::EmitsLight { .. }
+                    | crate::ConditionTag::EmitsLightRadius { .. }
                     | crate::ConditionTag::BreathesUnderwater
                     | crate::ConditionTag::BreathesInVacuum
                     | crate::ConditionTag::WandUnavailable

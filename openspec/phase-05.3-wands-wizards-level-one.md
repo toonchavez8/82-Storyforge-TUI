@@ -460,3 +460,21 @@ on rejection. Other rulesets can omit the wand requirement.
 Exact Academy `.177` saves upgrade to `.178`, and standalone W&W advances
 to `.168`. Save schema 11 remains current. The individual spell effects
 require separate implementations before the spellbook can resolve them.
+
+## Wandless Magic playtest — 2026-12-20
+
+Incendio Glacia and Pereo now have playable held-flame effects in Phase 6.
+Run `./scripts/prepare-wandless-magic-playtest.ps1` to create an isolated
+Academy copy. Start it with
+`cargo run -p storyforge-tui -- play --pack target/wandless-magic-playtest`.
+
+Choose Wandless Magic as the House Feat and select Incendio Glacia and Pereo
+as cantrips. Follow the service stair into the practice ring. Take an action
+to trigger the ward. The generic casting actions disappear while the wand is
+unavailable. Open the spellbook with `p`, select Incendio Glacia, press `z`,
+and confirm. Inspect the blue flame on the character sheet. Select Pereo,
+press `z`, use Tab to target yourself, and confirm. The flame disappears.
+
+Quit and relaunch the same copy to verify the saved state. The practice
+opponent has a reduced attack bonus to make testing easier. The script
+preserves existing destinations.

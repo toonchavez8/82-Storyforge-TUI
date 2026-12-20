@@ -2496,6 +2496,13 @@ pub enum ConditionTag {
         /// Additional length of dim light in feet.
         dim_extension_feet: u16,
     },
+    /// Light emitted in a radius, with a further ring of dim light.
+    EmitsLightRadius {
+        /// Radius of bright light in feet.
+        bright_radius_feet: u16,
+        /// Additional radius of dim light in feet.
+        dim_extension_feet: u16,
+    },
     /// The affected creature can breathe underwater while this condition lasts.
     BreathesUnderwater,
     /// The affected creature can breathe in a vacuum while this condition lasts.

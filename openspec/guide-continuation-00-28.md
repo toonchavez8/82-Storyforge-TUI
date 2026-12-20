@@ -278,3 +278,9 @@ Phase 5.3 adds the source's seven-spell component exception in both W&W
 catalogs. Core checks wand and somatic restrictions during casting and replay.
 The exception cannot use a higher-level slot. Individual spell effects remain
 subject to Phase 6 implementation.
+
+## Held blue flame — 2026-12-20
+
+Phase 6 now resolves Incendio Glacia and Pereo for a flame held by a
+character. Both spells can be exercised with Wandless Magic in the isolated
+Academy playtest. Object placement and environmental flames remain open.

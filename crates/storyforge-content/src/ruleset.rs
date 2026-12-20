@@ -4270,6 +4270,168 @@ mod tests {
         }
     }
 
+    fn assert_blue_flame_lifecycle(
+        engine: &mut storyforge_core::GameEngine,
+        flame: &ContentId,
+        incendio: &ContentId,
+        events: &mut Vec<storyforge_core::GameEvent>,
+    ) {
+        use storyforge_core::{CombatTarget, GameCommand};
+
+        let cast = || GameCommand::CastSpellAtTarget {
+            spell: incendio.clone(),
+            slot_level: None,
+            character_level: 1,
+            target: CombatTarget::Player,
+        };
+        let remaining = |engine: &storyforge_core::GameEngine| {
+            engine
+                .state()
+                .world
+                .as_ref()
+                .unwrap()
+                .timed_conditions
+                .iter()
+                .find(|active| active.condition == *flame)
+                .map(|active| active.rounds_remaining)
+        };
+        events.extend(engine.dispatch(cast()));
+        events.extend(engine.dispatch(GameCommand::DismissWorldCondition {
+            condition: flame.clone(),
+        }));
+        assert_eq!(remaining(engine), None);
+        events.extend(engine.dispatch(cast()));
+        events.extend(engine.dispatch(GameCommand::Wait { minutes: 59 }));
+        assert_eq!(remaining(engine), Some(10));
+        events.extend(engine.dispatch(GameCommand::Wait { minutes: 1 }));
+        assert_eq!(remaining(engine), None);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the integration test follows casting and replay through both catalogs"
+    )]
+    fn blue_flame_and_pereo_work_without_a_wand_in_both_packs() {
+        use storyforge_core::{
+            CombatCondition, CombatTarget, GameCommand, GameEngine, GameEvent, GameState,
+            InventoryRules, LootRules, MagicRules, WorldState, apply_events_with_magic_rules,
+        };
+
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let id = |value| ContentId::new(value).expect("test content ID");
+            let flame = id("ww.condition.incendio-glacia");
+            let feature = id("ww.feature.feat.wandless-magic");
+            let incendio = id("ww.spell.incendio-glacia");
+            let pereo = id("ww.spell.pereo");
+            let flame_definition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id == flame)
+                .unwrap();
+            assert!(
+                flame_definition
+                    .tags
+                    .contains(&ConditionTag::EmitsLightRadius {
+                        bright_radius_feet: 10,
+                        dim_extension_feet: 10,
+                    })
+            );
+            assert!(
+                flame_definition
+                    .tags
+                    .contains(&ConditionTag::BonusActionRemovable)
+            );
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            character
+                .spellcasting
+                .known_spells
+                .extend([incendio.clone(), pereo.clone()]);
+            let mut state = GameState::new(id("test.scene.blue-flame"));
+            state.character = Some(character);
+            let mut world = WorldState::new(id("test.location.blue-flame"), true, Vec::new());
+            world.timed_conditions.push(
+                ron::from_str::<CombatCondition>(
+                    r#"(target:Player,condition:"ww.condition.wand-unavailable",rounds_remaining:1000)"#,
+                )
+                .expect("test condition"),
+            );
+            state.world = Some(world);
+            let magic = MagicRules::default();
+            let make_engine = |state| {
+                GameEngine::new_with_magic_rules(
+                    state,
+                    42,
+                    InventoryRules::default(),
+                    ruleset.catalog.clone(),
+                    LootRules::default(),
+                    magic.clone(),
+                )
+            };
+            let cast = |spell| GameCommand::CastSpellAtTarget {
+                spell,
+                slot_level: None,
+                character_level: 1,
+                target: CombatTarget::Player,
+            };
+            let mut untrained = make_engine(state.clone());
+            let before = untrained.state().clone();
+            assert!(matches!(
+                untrained.dispatch(cast(incendio.clone())).as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(untrained.state().character, before.character);
+            assert_eq!(untrained.state().world, before.world);
+
+            state.character.as_mut().unwrap().features.insert(feature);
+            let mut engine = make_engine(state);
+            let before = engine.state().clone();
+            let mut events = engine.dispatch(cast(incendio.clone()));
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::TargetedSpellCast(_))),
+                "{events:?}"
+            );
+            let conditions = &engine.state().world.as_ref().unwrap().timed_conditions;
+            assert!(
+                conditions
+                    .iter()
+                    .any(|active| active.condition == flame && active.rounds_remaining == 600)
+            );
+            events.extend(engine.dispatch(cast(pereo)));
+            assert!(
+                !engine
+                    .state()
+                    .world
+                    .as_ref()
+                    .unwrap()
+                    .timed_conditions
+                    .iter()
+                    .any(|active| active.condition == flame)
+            );
+            assert_blue_flame_lifecycle(&mut engine, &flame, &incendio, &mut events);
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &ruleset.catalog,
+                &magic,
+            );
+            assert_eq!(replayed.world, engine.state().world);
+            assert_eq!(replayed.character, engine.state().character);
+        }
+    }
+
     #[test]
     fn wandless_magic_lists_the_source_spells_in_both_packs() {
         let roots = [

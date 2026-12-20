@@ -3702,3 +3702,16 @@ resumed. Resisting removed Incarcerous and spent the use. Remaining on the
 ward applied the condition again on the next round. The isolated pack passed
 strict validation and doctor. All 1,241 workspace tests, formatting, locked
 checks, strict Clippy, and the Academy and Wands & Wizards validations pass.
+
+## Incendio Glacia and Pereo — 2026-12-20
+
+- [x] Add the source's one-hour blue flame to both W&W catalogs. The caster
+  holds the flame, which sheds 10 feet of bright light and 10 more feet of
+  dim light. It can be dismissed as a bonus action.
+- [x] Add Pereo for extinguishing the modeled blue flame on a visible
+  creature within 30 feet. Verify casting with Wandless Magic, dismissal,
+  expiration, and replay.
+
+Object and container placement, other flames, and environmental fire spread
+remain open. The [Wandless Magic playtest](../phase-05.3-wands-wizards-level-one.md)
+covers both spells in the terminal.

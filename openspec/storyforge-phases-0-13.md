@@ -1604,3 +1604,10 @@ Phase 5.3 adds the source's seven-spell component exception in both W&W
 catalogs. Core checks wand and somatic restrictions during casting and replay.
 The exception cannot use a higher-level slot. Individual spell effects remain
 subject to Phase 6 implementation.
+
+## Held blue flame — 2026-12-20
+
+Phase 6 now resolves Incendio Glacia and Pereo for a flame held by a
+character. The flame lasts one hour, emits a 10-foot bright radius with
+10 more feet of dim light, and can be dismissed as a bonus action.
+Object placement and environmental fire remain open.

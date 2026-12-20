@@ -7228,6 +7228,17 @@ fn render_sheet_canvas(
             );
             if let Some((bright, dim)) = definition.and_then(|definition| {
                 definition.tags.iter().find_map(|tag| match tag {
+                    storyforge_core::ConditionTag::EmitsLightRadius {
+                        bright_radius_feet,
+                        dim_extension_feet,
+                    } => Some((*bright_radius_feet, *dim_extension_feet)),
+                    _ => None,
+                })
+            }) {
+                return format!("{title} ({bright} ft bright radius, {dim} ft dim beyond)");
+            }
+            if let Some((bright, dim)) = definition.and_then(|definition| {
+                definition.tags.iter().find_map(|tag| match tag {
                     storyforge_core::ConditionTag::EmitsLight {
                         bright_cone_feet,
                         dim_extension_feet,
