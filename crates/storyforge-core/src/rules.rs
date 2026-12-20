@@ -538,6 +538,18 @@ pub enum AtomicEffect {
         /// Optional replacement maximum.
         maximum: Option<i16>,
     },
+    /// Apply a temporary ability penalty, save Disadvantage, and unremovable
+    /// exhaustion from a full-moon sunset through the listed following days.
+    LunarRecovery {
+        /// Ability penalized and subject to save Disadvantage.
+        ability: ContentId,
+        /// Points subtracted from the ability score during recovery.
+        score_penalty: u8,
+        /// Exhaustion levels added while recovering.
+        exhaustion_levels: u8,
+        /// Number of calendar days after the transformation day.
+        days_after: u8,
+    },
     /// Grant a proficiency in one domain.
     GrantProficiency {
         /// Proficiency domain.

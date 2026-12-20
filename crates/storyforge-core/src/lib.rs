@@ -27,6 +27,7 @@ mod inventory;
 mod item_command;
 mod level_up;
 mod loot;
+mod lunar;
 mod magic;
 mod metamorph;
 mod physical;
@@ -144,6 +145,10 @@ pub use item_command::{
 };
 pub use loot::{
     LootContainer, LootEntry, LootError, LootReward, LootRules, LootSelection, LootTable,
+};
+pub use lunar::{
+    LunarRecoveryEffects, derive_character_in_world, effective_exhaustion_levels,
+    lunar_recovery_effects,
 };
 pub use magic::{
     AreaPushApplication, AreaTargetApplication, FlexibleCastingResolution,

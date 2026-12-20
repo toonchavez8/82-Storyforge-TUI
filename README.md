@@ -608,7 +608,16 @@ In an isolated Academy copy, open the world planner with `D`. It shows the
 first full-moon night from Day 1 at 18:00 to Day 2 at 06:00. On the map, use
 `W` and select 120 minutes nine times. Open `D` again to see the active night,
 then quit and resume. The Academy's 28-day cycle is an example chosen for the
-campaign. Lycanthropy's transformation and recovery penalties remain open.
+campaign. Lycanthropy's transformation control remains open.
 
 Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lunar_calendar`
 to repeat the terminal and resume check.
+
+## Playtest lunar recovery
+
+Use the isolated Lycanthropy fixture in
+`cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy_recovery`.
+Open the character sheet with `c`, then close it and wait until Day 1 at 18:00.
+The sheet shows Constitution reduced by 3 and two exhaustion levels. Resume
+and wait until Day 5 at 00:00 to see both penalties expire. Long rests remove
+ordinary exhaustion while the two lunar levels remain active.

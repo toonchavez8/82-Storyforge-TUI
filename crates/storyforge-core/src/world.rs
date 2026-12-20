@@ -174,6 +174,28 @@ impl LunarCycle {
                 && clock.total_minutes < night.ends.total_minutes
         })
     }
+
+    /// Whether recovery has begun and the transformation day plus the given
+    /// number of following calendar days have not yet ended.
+    #[must_use]
+    pub fn is_recovery_day(self, clock: WorldClock, days_after: u8) -> bool {
+        if !self.is_valid() {
+            return false;
+        }
+        let day = clock.total_minutes / 1_440;
+        let cycle = u64::from(self.cycle_days);
+        let offset = (day % cycle + cycle - u64::from(self.full_moon_day)) % cycle;
+        let Some(mut start_day) = day.checked_sub(offset) else {
+            return false;
+        };
+        if offset == 0 && clock.minute_of_day() < self.sunset_minute {
+            let Some(previous) = start_day.checked_sub(cycle) else {
+                return false;
+            };
+            start_day = previous;
+        }
+        day - start_day <= u64::from(days_after)
+    }
 }
 
 /// Authoritative world state saved with the game aggregate.
@@ -264,6 +286,46 @@ mod tests {
         let current = cycle.full_moon_night(clock(1440)).unwrap();
         assert_eq!(current.begins, clock(1080));
         assert_eq!(current.ends, clock(1800));
+    }
+
+    #[test]
+    fn lunar_recovery_ends_after_the_third_following_day() {
+        let cycle = LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1080,
+            sunrise_minute: 360,
+        };
+        for (minute, active) in [
+            (1079, false),
+            (1080, true),
+            (1800, true),
+            (4 * 1440 - 1, true),
+            (4 * 1440, false),
+            (28 * 1440 + 1079, false),
+            (28 * 1440 + 1080, true),
+        ] {
+            assert_eq!(
+                cycle.is_recovery_day(
+                    WorldClock {
+                        total_minutes: minute
+                    },
+                    3
+                ),
+                active
+            );
+        }
+        let short = LunarCycle {
+            cycle_days: 2,
+            ..cycle
+        };
+        assert!(short.is_recovery_day(
+            WorldClock {
+                total_minutes: 2 * 1440
+            },
+            3
+        ));
+        assert!(!short.is_recovery_day(WorldClock { total_minutes: 0 }, 3));
     }
 
     #[test]

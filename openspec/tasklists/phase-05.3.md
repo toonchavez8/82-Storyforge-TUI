@@ -366,3 +366,7 @@ conditions from non-spell magical effects remain open.
   next full-moon night in the world planner. Verify sunset, sunrise, overflow,
   validation, save migration, and terminal resume. The Academy cycle is an
   example calendar. Transformation and recovery penalties remain open.
+- [x] Apply the source's Constitution penalty, unremovable exhaustion, and
+  Constitution save Disadvantage during lunar recovery. Verify the duration,
+  source scores, rest behavior, save migration, and terminal resume. Full-moon
+  transformation and Headmaster control remain open.

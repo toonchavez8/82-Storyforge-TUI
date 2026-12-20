@@ -506,6 +506,21 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             path: Some(ruleset.root.join("catalog.ron")),
         });
     }
+    if ruleset.catalog.exhaustion.is_none()
+        && ruleset.catalog.features.iter().any(|feature| {
+            feature
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, AtomicEffect::LunarRecovery { .. }))
+        })
+    {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.missing-lunar-exhaustion-profile",
+            message: "lunar recovery requires an exhaustion profile".to_owned(),
+            path: Some(ruleset.root.join("catalog.ron")),
+        });
+    }
     let experience = &ruleset.catalog.experience;
     if !experience.thresholds.is_empty()
         && (experience.thresholds.first() != Some(&0)
@@ -2776,6 +2791,24 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::LunarRecovery {
+                ability,
+                score_penalty,
+                exhaustion_levels,
+                days_after: _,
+            } => {
+                if !abilities.contains(ability.as_str()) {
+                    missing_reference("lunar recovery ability", ability, diagnostics);
+                }
+                if !allow_feature_passives || *score_penalty == 0 || *exhaustion_levels == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-lunar-recovery",
+                        message: "lunar recovery requires a feature and positive penalty and exhaustion values".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::SetCreatureSize(_) | AtomicEffect::IncreaseCarryingSize(_) => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -6039,6 +6072,46 @@ mod tests {
                 })
             }));
         }
+    }
+
+    #[test]
+    fn lunar_recovery_requires_valid_feature_parameters_and_exhaustion_rules() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
+        let mut ruleset = load_ruleset(&root).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.feat.lycanthropy")
+            .unwrap();
+        let effect = feature
+            .effects
+            .iter_mut()
+            .find(|effect| matches!(effect, AtomicEffect::LunarRecovery { .. }))
+            .unwrap();
+        *effect = AtomicEffect::LunarRecovery {
+            ability: storyforge_core::ContentId::new("missing.ability").unwrap(),
+            score_penalty: 0,
+            exhaustion_levels: 0,
+            days_after: 3,
+        };
+        ruleset.catalog.exhaustion = None;
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-lunar-recovery")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.missing-reference")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.missing-lunar-exhaustion-profile")
+        );
     }
 
     #[test]

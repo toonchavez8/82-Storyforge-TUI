@@ -390,6 +390,14 @@ planner shows the current or next night. This calendar supplies timing for the
 future transformation and recovery rules. Exact Academy `.172` saves upgrade to
 `.173` with schema 11 unchanged.
 
+Lycanthropy now applies the recovery penalties from full-moon sunset through
+the end of the third following calendar day. Constitution falls by 3, its saves
+have Disadvantage, and two exhaustion levels remain active throughout recovery.
+Long rests can remove stored exhaustion while the two lunar levels remain.
+The character sheet shows effective scores and exhaustion. The source scores
+remain unchanged, and the feat stays outside default creation until full-moon
+transformation and Headmaster control are implemented.
+
 Martial Artist Disarm spends an action on a grapple contest against a held
 object. On a win, the player can leave the object at the target's feet or take
 its linked inventory item and end the grapple. Taking requires an authored

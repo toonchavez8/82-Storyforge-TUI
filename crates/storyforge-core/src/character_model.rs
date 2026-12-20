@@ -672,6 +672,10 @@ impl CharacterAggregate {
 /// The rebuildable mechanical projection of a character aggregate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DerivedCharacter {
+    /// Effective ability scores after temporary world effects.
+    pub ability_scores: BTreeMap<ContentId, i16>,
+    /// Effective exhaustion, including unremovable world effects.
+    pub exhaustion_levels: u8,
     /// Physical size derived from active features, defaulting to Medium.
     pub size: crate::CreatureSize,
     /// Weight limits when the ruleset configures carrying rules.
@@ -984,6 +988,7 @@ fn apply_effects(
                 apply_feature(character, feature, catalog, active_features)?;
             }
             AtomicEffect::SetCreatureSize(_)
+            | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::IncreaseCarryingSize(_)
             | AtomicEffect::GrantMetamorphMagic
             | AtomicEffect::GrantMetamagicOption(_)
@@ -1152,6 +1157,8 @@ pub fn derive_character(
 ) -> Result<DerivedCharacter, CharacterError> {
     let size = crate::physical::character_size(character, catalog)?;
     let mut derived = DerivedCharacter {
+        ability_scores: character.abilities.clone(),
+        exhaustion_levels: character.exhaustion_levels,
         size,
         carrying: crate::physical::carrying_limits(character, catalog, size)?,
         ..DerivedCharacter::default()

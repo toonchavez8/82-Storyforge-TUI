@@ -232,6 +232,68 @@ fn academy_lunar_calendar_is_visible_before_and_during_full_moon() {
 }
 
 #[test]
+fn academy_lycanthropy_recovery_expires_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let catalog = pack.join("ruleset/catalog.ron");
+    let source = fs::read_to_string(&catalog).unwrap();
+    let marker = "\"ww.feat.martial-artist\"]";
+    assert_eq!(source.matches(marker).count(), 1);
+    fs::write(
+        &catalog,
+        source.replace(
+            marker,
+            "\"ww.feat.martial-artist\", \"ww.feat.lycanthropy\"]",
+        ),
+    )
+    .unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}13\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n"
+    );
+    let initial = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}:keys c\n:quit\n"),
+    ));
+    let constitution = |output: &str| {
+        output
+            .lines()
+            .find_map(|line| {
+                let mut words = line.split_whitespace();
+                (words.next()? == "CON")
+                    .then(|| words.next()?.parse::<i16>().ok())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("Constitution missing: {output}"))
+    };
+    let original = constitution(&initial);
+    assert!(initial.contains("Exhaustion 0"), "{initial}");
+    let waits = ":keys W Down Enter\n".repeat(9);
+    let active = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys m\n{waits}:keys c\n:quit\n"),
+    ));
+    assert!(active.contains("Exhaustion 2"), "{active}");
+    assert_eq!(constitution(&active), original - 3);
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Exhaustion 2"), "{resumed}");
+    assert_eq!(constitution(&resumed), original - 3);
+    let waits = ":keys W Down Enter\n".repeat(39);
+    let expired = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys m\n{waits}:keys c\n:quit\n"),
+    ));
+    assert!(expired.contains("Exhaustion 0"), "{expired}");
+    assert_eq!(constitution(&expired), original);
+}
+
+#[test]
 fn academy_lycanthropy_smell_benefit_in_an_opt_in_fixture() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

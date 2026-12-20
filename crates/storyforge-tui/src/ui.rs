@@ -20,8 +20,8 @@ use storyforge_core::{
     CombatActor, CombatOutcome, CombatTarget, ContentId, CreationStage, CreationStepKind,
     DerivedCharacter, GameEvent, GameState, ObjectiveState, OptionDetailBlock, PlayerCharacter,
     ProficiencyDomain, QuestState, RecipeDefinition, SheetFieldDefinition, SheetFieldKind,
-    SpellDefinition, SpellEffectApplication, SpellPreparation, WorldClock, derive_character,
-    derive_character_with_equipment,
+    SpellDefinition, SpellEffectApplication, SpellPreparation, WorldClock,
+    derive_character_in_world,
 };
 
 // file imports using crate
@@ -61,6 +61,42 @@ pub(crate) fn transcript_view(app: &App) -> crate::transcript::View {
             heading: "Campaign content notice".into(),
             body: notice.join("\n"),
             actions: vec!["Acknowledge and continue".into()],
+        };
+    }
+    if app.character_open
+        && let Some(character) = app.engine.state().character.as_ref()
+        && let Some(campaign) = app.campaign.as_ref()
+    {
+        let state = app.engine.state();
+        let body = derive_character_in_world(
+            character,
+            &campaign.ruleset.catalog,
+            &state.inventory,
+            &state.equipment,
+            state.world.as_ref(),
+        )
+        .map_or_else(
+            |error| format!("Unable to derive character: {error}"),
+            |derived| {
+                let mut lines = vec![format!("Exhaustion {}", derived.exhaustion_levels)];
+                for section in &campaign.ruleset.sheet.sections {
+                    for field in &section.fields {
+                        lines.extend(dynamic_field_lines(
+                            field,
+                            character,
+                            &derived,
+                            &campaign.ruleset.catalog,
+                        ));
+                    }
+                }
+                lines.join("\n")
+            },
+        );
+        return View {
+            key: format!("character:{body}"),
+            heading: format!("Character · {}", character.identity.name),
+            body,
+            actions: Vec::new(),
         };
     }
     match app.screen {
@@ -783,19 +819,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
 
 fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
     let state = app.engine.state();
-    let derived = state
-        .character
-        .as_ref()
-        .zip(app.campaign.as_ref())
-        .and_then(|(character, campaign)| {
-            derive_character_with_equipment(
-                character,
-                &campaign.ruleset.catalog,
-                &state.inventory,
-                &state.equipment,
-            )
-            .ok()
-        });
+    let derived = derived_player(app);
     let player_hp = state
         .player_character
         .as_ref()
@@ -810,10 +834,7 @@ fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
             app.campaign
                 .as_ref()
                 .and_then(|campaign| campaign.ruleset.catalog.exhaustion.as_ref()),
-            state
-                .character
-                .as_ref()
-                .map_or(0, |character| character.exhaustion_levels),
+            derived.exhaustion_levels,
         );
         spans.push(Span::styled("HP ", Style::default().fg(theme.muted)));
         spans.push(Span::styled(
@@ -861,6 +882,20 @@ fn render_character_footer(app: &App, theme: Theme) -> Vec<Span<'static>> {
         ]);
     }
     spans
+}
+
+fn derived_player(app: &App) -> Option<DerivedCharacter> {
+    let state = app.engine.state();
+    let character = state.character.as_ref()?;
+    let campaign = app.campaign.as_ref()?;
+    derive_character_in_world(
+        character,
+        &campaign.ruleset.catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    )
+    .ok()
 }
 
 /// Prefers ruleset-derived slots, falling back to the legacy character shape.
@@ -4842,21 +4877,9 @@ fn crafting_skill_title(app: &App, skill_id: &storyforge_core::ContentId) -> Str
 /// Builds the static ASCII battle board used while combat is active.
 fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width: u16) -> String {
     let state = app.engine.state();
-    let derived_maximum = state
-        .character
-        .as_ref()
-        .zip(app.campaign.as_ref())
-        .and_then(|(character, campaign)| {
-            let derived = derive_character_with_equipment(
-                character,
-                &campaign.ruleset.catalog,
-                &state.inventory,
-                &state.equipment,
-            )
-            .ok()?;
-            let maximum = derived_value(&derived, "core.derived.max_hit_points");
-            (maximum > 0).then_some(maximum)
-        });
+    let derived_maximum = derived_player(app)
+        .map(|derived| derived_value(&derived, "core.derived.max_hit_points"))
+        .filter(|maximum| *maximum > 0);
     let (player_name, player_hp, player_max_hp) =
         state
             .player_character
@@ -5800,15 +5823,7 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
     {
         lines.push(message.clone());
     }
-    append_combat_exhaustion_status(
-        &mut lines,
-        combat,
-        app.engine
-            .state()
-            .character
-            .as_ref()
-            .map_or(0, |character| character.exhaustion_levels),
-    );
+    append_combat_exhaustion_status(&mut lines, combat, effective_player_exhaustion(app));
     append_combat_condition_status(&mut lines, app, combat);
     if let Some(pending) = &combat.pending_condition_resistance {
         return render_pending_condition_resistance(app, combat, pending, lines);
@@ -6411,6 +6426,21 @@ fn append_combat_exhaustion_status(
     }
 }
 
+fn effective_player_exhaustion(app: &App) -> u8 {
+    let state = app.engine.state();
+    state.character.as_ref().map_or(0, |character| {
+        app.campaign
+            .as_ref()
+            .map_or(character.exhaustion_levels, |campaign| {
+                storyforge_core::effective_exhaustion_levels(
+                    character,
+                    &campaign.ruleset.catalog,
+                    state.world.as_ref(),
+                )
+            })
+    })
+}
+
 /// Renders the selectable rows for the active creation stage.
 fn render_creation_actions(app: &App) -> String {
     if app.creation_step_is(CreationStepKind::Identity)
@@ -6719,7 +6749,14 @@ fn render_character_dashboard(
 ) {
     let focused = app.focus == Focus::Character;
     let theme = if focused { app.theme } else { app.theme.dim() };
-    let Ok(derived) = derive_character(character, catalog) else {
+    let state = app.engine.state();
+    let Ok(derived) = derive_character_in_world(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    ) else {
         render_pane(
             frame,
             area,
@@ -6741,8 +6778,8 @@ fn render_character_dashboard(
     let hp = derived_value(&derived, "core.derived.max_hit_points");
     let ac = derived_value(&derived, "core.derived.armor_class");
     let mut status_items = Vec::new();
-    if character.exhaustion_levels > 0 {
-        status_items.push(format!("Exhaustion {}", character.exhaustion_levels));
+    if derived.exhaustion_levels > 0 {
+        status_items.push(format!("Exhaustion {}", derived.exhaustion_levels));
     }
     if !character.features.is_empty() {
         status_items.push(format!("{} features", character.features.len()));
@@ -6773,7 +6810,7 @@ fn render_character_dashboard(
             .as_ref()
             .map(|player| player.hp),
         catalog.exhaustion.as_ref(),
-        character.exhaustion_levels,
+        derived.exhaustion_levels,
     );
     render_health_gauge(frame, gauge_area, theme, health);
     let dashboard = Table::new(
@@ -6812,8 +6849,14 @@ fn render_character_sheet(
 ) {
     let focused = app.focus == Focus::Character;
     let theme = if focused { app.theme } else { app.theme.dim() };
-    if derive_character_with_equipment(character, catalog, &state.inventory, &state.equipment)
-        .is_err()
+    if derive_character_in_world(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    )
+    .is_err()
     {
         render_pane(
             frame,
@@ -7038,9 +7081,13 @@ fn render_sheet_canvas(
     state: &GameState,
     theme: Theme,
 ) -> u16 {
-    let Ok(derived) =
-        derive_character_with_equipment(character, catalog, &state.inventory, &state.equipment)
-    else {
+    let Ok(derived) = derive_character_in_world(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    ) else {
         Paragraph::new("Unable to derive this character from the active ruleset.")
             .render(Rect::new(0, 0, width, 3), canvas);
         return 3;
@@ -7162,7 +7209,7 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
         derived_value(context.derived, "core.derived.max_hit_points"),
         context.player_hp,
         context.catalog.exhaustion.as_ref(),
-        context.character.exhaustion_levels,
+        context.derived.exhaustion_levels,
     );
     let mut left =
         armor_class_badge(derived_value(context.derived, "core.derived.armor_class")).to_vec();
@@ -7590,7 +7637,11 @@ fn dynamic_field_lines(
         SheetFieldKind::Abilities => {
             lines.push(format!("{}:", field.label));
             for ability in &catalog.abilities {
-                let score = character.abilities.get(&ability.id).copied().unwrap_or(0);
+                let score = derived
+                    .ability_scores
+                    .get(&ability.id)
+                    .copied()
+                    .unwrap_or(0);
                 let modifier = derived
                     .ability_modifiers
                     .get(&ability.id)

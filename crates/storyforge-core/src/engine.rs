@@ -15,8 +15,8 @@ use crate::{
     LootRules, MagicCommand, MagicRules, ProficiencyDomain, QuestFacts, QuestRules,
     QuestSchoolCommand, QuestSchoolEvent, RulesetCatalog, SceneChoiceSelection, SceneEffect,
     SpellCastResolution, SpellEffect, SpellEffectApplication, TargetedSpellCast, ability_modifier,
-    derive_character_with_equipment, handle_item_command_with_character, proficiency_bonus,
-    roll_dice,
+    derive_character_in_world, effective_exhaustion_levels, handle_item_command_with_character,
+    proficiency_bonus, roll_dice,
 };
 
 #[path = "potion_deconstruction.rs"]
@@ -1625,7 +1625,15 @@ fn handle_command_inner(
             .ruleset
             .exhaustion
             .as_ref()
-            .is_some_and(|rules| rules.effects_at_level(character.exhaustion_levels).dead)
+            .is_some_and(|rules| {
+                rules
+                    .effects_at_level(effective_exhaustion_levels(
+                        character,
+                        runtime_rules.ruleset,
+                        state.world.as_ref(),
+                    ))
+                    .dead
+            })
     }) {
         return rejected_command("a character who has died cannot take further actions".to_owned());
     }
@@ -5327,6 +5335,7 @@ fn saving_throw_roll_mode(
     let advantage = feature_advantage || condition_advantage;
     let heightened = target == heightened_target && heightened_save_pending.replace(false);
     let disadvantage = heightened
+        || lunar_save_disadvantage(state, ruleset_catalog, target, ability)
         || exhaustion_effects_for_target(state, ruleset_catalog, target)
             .attack_and_save_disadvantage
         || condition_save_roll_mode(conditions, ruleset_catalog, target, ability)
@@ -5498,10 +5507,9 @@ fn exhaustion_effects_for_target(
         return crate::ExhaustionEffects::default();
     };
     let levels = match target {
-        CombatTarget::Player => state
-            .character
-            .as_ref()
-            .map_or(0, |character| character.exhaustion_levels),
+        CombatTarget::Player => state.character.as_ref().map_or(0, |character| {
+            effective_exhaustion_levels(character, ruleset, state.world.as_ref())
+        }),
         CombatTarget::Enemy => state
             .combat
             .as_ref()
@@ -6328,7 +6336,7 @@ fn combat_save_roll_mode_excluding(
     ability: &crate::ContentId,
     excluded_condition: Option<&crate::ContentId>,
 ) -> crate::RollMode {
-    apply_exhaustion_roll_mode(
+    apply_save_disadvantage(
         condition_save_roll_mode_excluding(
             conditions,
             ruleset,
@@ -6336,8 +6344,8 @@ fn combat_save_roll_mode_excluding(
             ability,
             excluded_condition,
         ),
-        exhaustion_effects_for_target(state, ruleset, target),
-        false,
+        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+            || lunar_save_disadvantage(state, ruleset, target, ability),
     )
 }
 
@@ -6348,11 +6356,35 @@ fn combat_save_roll_mode(
     target: CombatTarget,
     ability: &crate::ContentId,
 ) -> crate::RollMode {
-    apply_exhaustion_roll_mode(
+    apply_save_disadvantage(
         condition_save_roll_mode(conditions, ruleset, target, ability),
-        exhaustion_effects_for_target(state, ruleset, target),
-        false,
+        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+            || lunar_save_disadvantage(state, ruleset, target, ability),
     )
+}
+
+fn lunar_save_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &ContentId,
+) -> bool {
+    target == CombatTarget::Player
+        && state.character.as_ref().is_some_and(|character| {
+            crate::lunar_recovery_effects(character, ruleset, state.world.as_ref())
+                .ability_penalties
+                .contains_key(ability)
+        })
+}
+
+fn apply_save_disadvantage(mode: crate::RollMode, disadvantage: bool) -> crate::RollMode {
+    match (mode, disadvantage) {
+        (crate::RollMode::Advantage, true) => crate::RollMode::Normal,
+        (crate::RollMode::Normal | crate::RollMode::Disadvantage, true) => {
+            crate::RollMode::Disadvantage
+        }
+        (mode, false) => mode,
+    }
 }
 
 fn spell_save_dc(state: &GameState, ruleset: &RulesetCatalog) -> Result<u8, String> {
@@ -13229,11 +13261,12 @@ pub(crate) fn target_hit_points(
                 .character
                 .as_ref()
                 .map(|character| {
-                    crate::derive_character_with_equipment(
+                    derive_character_in_world(
                         character,
                         ruleset_catalog,
                         &state.inventory,
                         &state.equipment,
+                        state.world.as_ref(),
                     )
                     .map(|derived| {
                         derived
@@ -13250,10 +13283,9 @@ pub(crate) fn target_hit_points(
                 })
                 .transpose()?
                 .unwrap_or(fallback_maximum);
-            let exhaustion_level = state
-                .character
-                .as_ref()
-                .map_or(0, |character| character.exhaustion_levels);
+            let exhaustion_level = state.character.as_ref().map_or(0, |character| {
+                effective_exhaustion_levels(character, ruleset_catalog, state.world.as_ref())
+            });
             let maximum = ruleset_catalog
                 .exhaustion
                 .as_ref()
@@ -13728,11 +13760,12 @@ fn derive_current_character(
         .character
         .as_ref()
         .map(|character| {
-            derive_character_with_equipment(
+            derive_character_in_world(
                 character,
                 ruleset_catalog,
                 &state.inventory,
                 &state.equipment,
+                state.world.as_ref(),
             )
             .map_err(|error| error.to_string())
         })
@@ -15126,7 +15159,17 @@ fn rest(
             reason: "a player character is required before resting".to_owned(),
         }];
     }
-    let derived = match derive_current_character(state, ruleset_catalog) {
+    let exhaustion_recovery = rest_exhaustion_recovery(state, ruleset_catalog, inventory_rules);
+    let mut rested_state = state.clone();
+    if let Some(world) = rested_state.world.as_mut() {
+        world.clock.total_minutes = world.clock.total_minutes.saturating_add(480);
+    }
+    if let (Some(character), Some((_, levels))) =
+        (rested_state.character.as_mut(), exhaustion_recovery.levels)
+    {
+        character.exhaustion_levels = levels;
+    }
+    let derived = match derive_current_character(&rested_state, ruleset_catalog) {
         Ok(derived) => derived,
         Err(reason) => return rejected_command(reason),
     };
@@ -15141,17 +15184,15 @@ fn rest(
     let mut max_hp = configured_derived_value(derived.as_ref(), "core.derived.max_hit_points")
         .unwrap_or_else(|| 8 + i32::from(constitution_modifier))
         .max(0);
-    let exhaustion_level = state
-        .character
-        .as_ref()
-        .map_or(0, |character| character.exhaustion_levels);
+    let exhaustion_level = rested_state.character.as_ref().map_or(0, |character| {
+        effective_exhaustion_levels(character, ruleset_catalog, rested_state.world.as_ref())
+    });
     max_hp = ruleset_catalog.exhaustion.as_ref().map_or(max_hp, |rules| {
         rules.maximum_hit_points_at_level(exhaustion_level, max_hp)
     });
     let mut events = advance_clock_events(state, 480);
     let (resources, spell_slots) =
         long_rest_recovery_snapshots(state, ruleset_catalog, derived.as_ref());
-    let exhaustion_recovery = rest_exhaustion_recovery(state, ruleset_catalog, inventory_rules);
     events.extend(exhaustion_recovery.provision_events);
     events.push(GameEvent::Rested {
         hp: max_hp,
@@ -16739,10 +16780,9 @@ fn resolve_combat_action(
     let mut max_hp = configured_derived_value(derived.as_ref(), "core.derived.max_hit_points")
         .unwrap_or_else(|| 8 + i32::from(constitution_modifier))
         .max(0);
-    let exhaustion_level = state
-        .character
-        .as_ref()
-        .map_or(0, |character| character.exhaustion_levels);
+    let exhaustion_level = state.character.as_ref().map_or(0, |character| {
+        effective_exhaustion_levels(character, ruleset_catalog, state.world.as_ref())
+    });
     max_hp = ruleset_catalog.exhaustion.as_ref().map_or(max_hp, |rules| {
         rules.maximum_hit_points_at_level(exhaustion_level, max_hp)
     });
@@ -24206,6 +24246,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::ClockAdvanced { minutes } => {
+                let previous_lunar = state.character.as_ref().map(|character| {
+                    crate::lunar_recovery_effects(character, ruleset_catalog, state.world.as_ref())
+                });
                 if let Some(world) = state.world.as_mut() {
                     let previous_day = world.clock.day();
                     world.clock.total_minutes = world
@@ -24222,6 +24265,21 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     if world.clock.day() > previous_day {
                         recover_daily_resources(state, ruleset_catalog);
                     }
+                }
+                let lunar_changed = state.character.as_ref().is_some_and(|character| {
+                    previous_lunar.as_ref()
+                        != Some(&crate::lunar_recovery_effects(
+                            character,
+                            ruleset_catalog,
+                            state.world.as_ref(),
+                        ))
+                });
+                if lunar_changed
+                    && let Ok((current, maximum)) =
+                        target_hit_points(state, ruleset_catalog, CombatTarget::Player)
+                    && current > maximum
+                {
+                    set_player_hit_points(state, maximum);
                 }
             }
             GameEvent::WorldConditionDismissed {
@@ -49520,6 +49578,70 @@ mod tests {
     }
 
     #[test]
+    fn lunar_recovery_disadvantages_only_the_configured_save() {
+        let ability = ContentId::new("core.ability.constitution").unwrap();
+        let feature = ContentId::new("test.feature.lunar").unwrap();
+        let mut ruleset = RulesetCatalog::default();
+        ruleset.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Lunar".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::LunarRecovery {
+                ability: ability.clone(),
+                score_penalty: 3,
+                exhaustion_levels: 2,
+                days_after: 3,
+            }],
+        });
+        let mut character =
+            CharacterAggregate::new(ContentId::new("test.ruleset").unwrap(), "test".into());
+        character.features.insert(feature);
+        let mut state = GameState::new(ContentId::new("test.scene").unwrap());
+        state.character = Some(character);
+        let mut world =
+            crate::WorldState::new(ContentId::new("test.location").unwrap(), true, vec![]);
+        world.lunar_cycle = Some(crate::LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1080,
+            sunrise_minute: 360,
+        });
+        world.clock.total_minutes = 1080;
+        state.world = Some(world);
+        assert_eq!(
+            super::combat_save_roll_mode(&state, &[], &ruleset, CombatTarget::Player, &ability),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            super::saving_throw_roll_mode(
+                &state,
+                &ruleset,
+                CombatTarget::Player,
+                &ability,
+                CombatTarget::Enemy,
+                &std::cell::Cell::new(false),
+                &[]
+            ),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            super::combat_save_roll_mode(&state, &[], &ruleset, CombatTarget::Enemy, &ability),
+            RollMode::Normal
+        );
+        let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+        assert_eq!(
+            super::combat_save_roll_mode(&state, &[], &ruleset, CombatTarget::Player, &wisdom),
+            RollMode::Normal
+        );
+        state.world.as_mut().unwrap().clock.total_minutes = 4 * 1440;
+        assert_eq!(
+            super::combat_save_roll_mode(&state, &[], &ruleset, CombatTarget::Player, &ability),
+            RollMode::Normal
+        );
+    }
+
+    #[test]
     fn magic_save_advantage_feature_applies_only_to_its_named_abilities() {
         let feature_id = ContentId::new("test.feature.goblin-cunning").unwrap();
         let mut ruleset = spell_catalog(ContentId::new("test.spell.magic-save").unwrap());
@@ -51117,6 +51239,63 @@ mod tests {
             -1
         );
         assert_eq!(super::apply_exhaustion_speed(30, revised_effects), 15);
+    }
+
+    #[test]
+    fn long_rest_cannot_remove_lunar_exhaustion() {
+        let mut engine = brackium_exhaustion_engine(89, 1);
+        let feature = ContentId::new("test.feature.lunar").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Lunar".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::LunarRecovery {
+                ability: ContentId::new("core.ability.constitution").unwrap(),
+                score_penalty: 3,
+                exhaustion_levels: 2,
+                days_after: 3,
+            }],
+        });
+        engine
+            .ruleset_catalog
+            .exhaustion
+            .as_mut()
+            .unwrap()
+            .long_rest_requires_food_and_drink = false;
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let mut world =
+            crate::WorldState::new(ContentId::new("test.location").unwrap(), true, vec![]);
+        world.lunar_cycle = Some(crate::LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1080,
+            sunrise_minute: 360,
+        });
+        world.clock.total_minutes = 1080;
+        engine.state.world = Some(world);
+        let events = engine.dispatch(GameCommand::Rest);
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::Rested { .. }))
+        );
+        let character = engine.state.character.as_ref().unwrap();
+        assert_eq!(character.exhaustion_levels, 0);
+        assert_eq!(
+            super::effective_exhaustion_levels(
+                character,
+                &engine.ruleset_catalog,
+                engine.state.world.as_ref()
+            ),
+            2
+        );
     }
 
     #[test]

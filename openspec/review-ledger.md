@@ -1,5 +1,19 @@
 # Review ledger
 
+## Lycanthropy recovery
+
+The W&W catalogs now define the recovery penalty as a typed feature effect.
+Recovery begins at sunset and ends at midnight after the third following day.
+The effective sheet and saving throws use the penalty, and long rests only
+remove stored exhaustion. Clock changes clamp hit points to the new maximum.
+The feat remains outside default creation until transformation control is ready.
+Exact Academy `.173` saves upgrade to `.174` with schema 11 unchanged.
+
+All 1,232 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `eba44e5a33166580a838cfce41e29fa1c854afbeb55becc36cc17f4fbc059c8d`
+and `6e290912f422b710ce287b9fc3a92d17cdfdf916775792945c620d528f3d0a36`.
+
 ## Full-moon calendar
 
 Campaigns can configure the cycle length, full-moon day, sunset, and sunrise.
