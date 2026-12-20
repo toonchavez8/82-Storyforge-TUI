@@ -1,0 +1,24 @@
+(
+    recipes: [
+        (
+            id: "academy.recipe.mending-tonic",
+            ingredients: [
+                (item: "academy.item.common-herb", quantity: 1),
+                (item: "academy.item.clean-water", quantity: 1),
+            ],
+            flawed: [(definition: "academy.item.mending-tonic", charges: None, quality: Flawed, custom_name: None)],
+            standard: [(definition: "academy.item.mending-tonic", charges: None, quality: Standard, custom_name: None)],
+            exceptional: [(definition: "academy.item.mending-tonic", charges: None, quality: Exceptional, custom_name: None)],
+            required_location: Some("academy.location.grounds"),
+            required_tool: Some("academy.item.brewing-kit"),
+            required_permission: Some((flag: "academy.lab-permission", description: "access to the Academy laboratory")),
+            deconstruction: Some((
+                spell: "ww.spell.specialis-revelio",
+                skill: "ww.skill.potion_making",
+                ability: Wisdom,
+                dc: 12,
+            )),
+            ingredient_quality: Some((skill_proficiency: "ww.skill.potion_making", tool_proficiency: "ww.item.potioneers-kit")),
+        ),
+    ],
+)

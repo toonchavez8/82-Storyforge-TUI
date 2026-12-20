@@ -1,0 +1,17 @@
+(
+    id: "academy.scene.gate-snake",
+    title: "A Voice Under the Gate",
+    body: [
+        "The snake answers in a low hiss. You understand every word.",
+        "It points its nose toward a dry service stair behind the rain curtain.",
+    ],
+    choices: [
+        (
+            id: "thank-the-snake",
+            label: "Thank the snake and take the service stair.",
+            target: Some("academy.scene.route-found"),
+            effects: [SetFlag(key: "spoke_to_gate_snake", value: 1)],
+        ),
+    ],
+    terminal: false,
+)

@@ -1,0 +1,25 @@
+(
+    id: "academy.scene.arrival",
+    title: "The Academy Laboratory",
+    body: ["A supervised laboratory stands on the grounds. Iren can provide access."],
+    choices: [
+        (
+            id: "learn-tonic",
+            label: "Copy the Mending Tonic recipe.",
+            target: Some("academy.scene.arrival"),
+            effects: [LearnRecipe(recipe: "academy.recipe.mending-tonic")],
+        ),
+        (
+            id: "request-access",
+            label: "Ask Iren for laboratory access.",
+            target: Some("academy.scene.arrival"),
+            effects: [SetFlag(key: "academy.lab-permission", value: 1)],
+        ),
+        (
+            id: "leave-laboratory",
+            label: "Walk toward the practice ring.",
+            target: Some("academy.scene.route-found"),
+        ),
+    ],
+    terminal: false,
+)

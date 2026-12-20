@@ -1,0 +1,10 @@
+[
+    (
+        item: "academy.item.mending-tonic",
+        spell: "ww.spell.specialis-revelio",
+        properties: ["A single dose restores health. Its effect depends on the tonic's quality."],
+        usage: "Drink the dose from the inventory.",
+        created_by: None,
+        affecting_spells: [],
+    ),
+]

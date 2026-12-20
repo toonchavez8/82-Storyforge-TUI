@@ -9,8 +9,30 @@ Handoff context for moving this work to another account is recorded in
   One-opponent duels also support replay-checked Disarm contests and Capto
   protection for authored opponent-held objects at five feet or less, plus
   Depulso's Strength-contested push/drop effect from W&W PDF page 70.
-  Current content versions are Academy 0.1.141, embedded W&W
-  1.4-storyforge.153, standalone W&W 1.4-storyforge.147, and D&D 2014/2024
+  - [x] Add campaign-authored purchase requirements for special stock.
+    Core checks the selected source option on purchase and replay, and the
+    shop screen hides ineligible offers. The Academy's Concentrated Mending
+    Tonic is an example stock item reserved for Potioneers. A `.154` save
+    gains the item without resetting existing stock or money. The optional
+    saved requirement defaults to absent for older products. Schema 11 remains
+    current. Exact predecessor fingerprints protect the Academy migration.
+    An isolated 80x24 run resumed Mira Wren, traveled to Lantern Row, bought
+    the tonic, and resumed with stock 1 and wallet 4. The 973 workspace tests,
+    formatting, locked check, strict Clippy, strict pack validations, and
+    Academy doctor pass. Current fingerprints are ruleset
+    `5bdb01bc275bb396c77d8d1fee2d69b156d0eb79c0f30283b13f3d2d9cd14077`
+    and campaign `dcc41c948f387b87be99e857ae0fac6c6e35370d513d6ca24b55d72e3f87bde7`.
+  Regular Customer now offers one common and one uncommon recipe during
+  Potioneer creation, using the W&W page 42 lists and typed recipe grants.
+  The 80x24 isolated creation and resume check retained both selections.
+  Recipe knowledge does not supply a missing brewing formula. Older completed
+  Potioneers can select missing recipes with `E` in the story view.
+  The 970 workspace tests, formatting, locked check, strict Clippy, strict
+  Academy and all ruleset validations, and Academy doctor pass. Current
+  fingerprints are ruleset `9eb3e71f2c9480b637ec1b295c133bef1ea548a4947d22b48faf2c8183d0c478`
+  and campaign `e2d01ee1261f2a4412efe2da6764d07acc6b18bca8b1a1171720120b7cdfa144`.
+  Current content versions are Academy 0.1.147, embedded W&W
+  1.4-storyforge.159, standalone W&W 1.4-storyforge.151, and D&D 2014/2024
   SRD 0.1.4. Save schema 11 remains current. Melofors records Blinded and
   Deafened as separate typed conditions in both W&W packs; hearing-dependent
   checks and extra targets from higher slots remain unsupported. Ne Ustio
@@ -90,7 +112,7 @@ Handoff context for moving this work to another account is recorded in
   Potioneer and Natural Remedies; `c` showed Herbology, Potion-making,
   Potioneer's Kit under Tool Proficiencies, and the kit and notebook in
   inventory. Strict fixture validation reported zero warnings and errors.
-  Regular Customer shop and recipe-choice mechanics remain open. All 966
+  Regular Customer recipe choices are implemented. Special shop stock access is covered below. All 966
   workspace tests pass (177 content, 405 core, 2
   character math, 5 creation flow, 377 TUI); formatting, locked check, strict Clippy, doc
   tests, strict Academy/W&W/D&D 2014/D&D 2024 validation, and Academy doctor
@@ -3486,3 +3508,134 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   compatibility is recorded. Save schema
   11 remains current. This advances one source-backed spell slice only; the
   wider Phase 6 spell/effect and manual-review work stays open.
+
+## Deferred Potioneer choices
+
+The `E` story action opens missing recipe choices for completed characters when
+the ruleset opts in. Only fixed-count categories with one recipe grant per option
+are supported. Core rechecks the choice and its recipe during replay. The
+isolated 80x24 check used a synthetic `.153` completed Potioneer with the
+choices removed. After migration, the player chose both recipes and the save
+contained both selection events and known recipe IDs. Save schema 11 remains
+current. Brewing still requires an authored formula.
+
+
+## Parseltongue scene interaction
+
+Scene choices can require a language granted by the active character. The
+Academy arrival scene offers a conversation with a snake to characters who
+speak Parseltongue. Core checks the condition on selection and content validation
+rejects unknown language grants. A fresh 80x24 run selected the feat, spoke to
+the snake, and resumed after the service stair with the flag saved. Other snake
+encounters require campaign-authored scenes.
+
+
+## Metamorph Magic and water movement — 2026-12-19
+
+The W&W page 54 feature supports descriptive appearance changes and aquatic
+adaptation. Press A in the story or an eligible duel, choose a change, and
+confirm. During a duel each change spends an action. An adapted swimmer
+moves at walking speed in the authored flooded lane. Other duel movement
+retains its existing behavior. Appearance and adaptation persist through
+save/resume, with defaults for older saves.
+
+The isolated 80x24 run changed appearance, entered the flooded lane,
+removed and restored adaptation during the duel, moved from 30 feet to 5,
+and resumed with the appearance, adaptation, and distance saved. The
+existing practice-ring choice remains first in the route menu.
+
+Academy 0.1.145 / embedded W&W 1.4-storyforge.157 accepts the exact .156
+fingerprints. Standalone W&W is 1.4-storyforge.149. Save schema 11 remains
+current. Other terrain and transformation interactions require further
+design and authored encounters.
+
+
+## Size and carrying limits — 2026-12-19
+
+Core derives physical size from active features and calculates carrying
+limits when the ruleset supplies a carrying profile. The W&W profiles use
+15 lb per Strength point for Medium and twice that for pushing, dragging,
+or lifting. Size scales the limits using the fifth-edition rules. Giant's
+Blood increases the size used for these limits by one category. Goblin
+Cunning remains Small for grappling and other size comparisons.
+
+The sheet displays size and limits. The inventory still uses slots and does
+not enforce weight. Crossing occupied spaces needs a spatial movement model.
+The isolated 80x24 check created a Giant's Blood character with Strength
+16, displayed 480 lb and 960 lb, and resumed the saved character.
+
+Academy 0.1.146 / embedded W&W 1.4-storyforge.158 accepts exact .157
+fingerprints. Standalone W&W is 1.4-storyforge.150. Derived size and limits
+add no saved fields. Save schema 11 remains current.
+
+
+## Lumos and Nox — 2026-12-19
+
+Both W&W catalogs give Lumos a persistent, self-targeted light with a
+15-foot bright cone and 15 additional feet of dim light. Nox removes it as a
+bonus action in a duel. The story condition menu also removes it outside a
+duel. Round and world-clock advancement preserve the light until dismissal.
+
+The Academy gate offers an inscription choice while the light is active.
+Core checks the condition when the choice is selected. Content validation
+rejects unknown conditions and invalid light profiles. The 80x24 terminal
+check cast Lumos, selected the inscription, resumed with light active, and
+dismissed it through the condition menu. See the README for the manual steps.
+
+Academy 0.1.147 and embedded W&W 1.4-storyforge.159 accept the exact .158
+fingerprints. Standalone W&W is 1.4-storyforge.151. Save schema 11 remains
+current. Directional visibility and opaque coverings remain open.
+
+All 1,015 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and three standalone ruleset validations, and Academy doctor pass.
+The current ruleset fingerprint is
+`c40f773622d52b33e3c2a4798cd152e2cb1dfa2a25df73fc8d5422cef693442c`
+and the campaign fingerprint is
+`e5c4de4828553d5cf92826d085cad89f1925ad0a50162cb3ba6a9ece5c44b884`.
+
+
+## Laboratory permission — 2026-12-19
+
+Recipes can require an authored permission flag. The core checks the flag,
+location, tool, and ingredients before brewing and rechecks them during replay.
+The preview explains the required permission. Existing recipes omit the field
+and retain their behavior.
+
+The isolated Academy fixture uses an instructor's permission and a laboratory
+on the grounds. An 80x24 run learned the recipe, obtained permission, bought
+supplies, returned, brewed, and resumed with the permission and tonic saved.
+The README contains the playtest steps. The fixture is fictional and leaves
+source-specific potion formulas for user-owned packs.
+
+## Potion analysis — 2026-12-19
+
+Appendix A, PDF page 89 describes learning a recipe by destroying a potion,
+casting Specialis Revelio, and making a Wisdom (Potion-Making) check. The source
+does not provide a DC. A recipe may opt in with an authored spell, skill,
+ability, and DC. Its location, tool, and permission requirements also apply.
+The single standard output identifies the potion that can teach the recipe.
+
+Core validates the item, access, spell, and slot before rolling. Both outcomes
+destroy the potion and spend the slot. A success records the known recipe.
+Replay checks the complete analysis and spell event batch. Existing recipes
+omit the profile, and save schema 11 remains current.
+
+The isolated 80x24 run failed at DC 12 and confirmed the potion was destroyed.
+A second isolated run used DC 1, learned the recipe, and resumed with the slot
+spent. Content tests cover missing spells, mismatched skills, and duplicate
+analysis targets. The README contains the playtest steps.
+
+All 1,021 workspace tests pass, along with formatting, locked checks, strict
+Clippy, strict Academy and ruleset validations, and Academy doctor.
+
+## Magic consumable identification — 2026-12-19
+
+- [x] Add opt-in, validated identification profiles for unique consumables.
+- [x] Spend the configured spell slot and record identified instances through
+  replay-checked events. Preserve older saves with an empty default.
+- [x] Add an inventory preview, slot selection, confirmation, and revealed details.
+- [x] Cover invalid references, unavailable slots, forged and partial replay,
+  save round trips, and terminal resume with the Academy fixture.
+
+Specialis Revelio area scanning and dynamic spell provenance remain open. The
+fixture supplies authored properties and provenance for a single consumable.

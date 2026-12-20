@@ -1,10 +1,29 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.141, embedded W&W 1.4-storyforge.153,
-standalone W&W 1.4-storyforge.147, and D&D 2014/2024 SRD 0.1.4. Save schema
+Current content versions: Academy 0.1.146, embedded W&W 1.4-storyforge.158,
+standalone W&W 1.4-storyforge.150, and D&D 2014/2024 SRD 0.1.4. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
+
+## Regular Customer recipe choices
+
+- [x] Offer a Potioneer one common and one uncommon recipe from the W&W
+  page 42 lists. Both packs contain the choices and typed recipe grants.
+  Academy places the two steps after Background and before Wand. Other
+  backgrounds skip them. The final spell choices still precede Review.
+- [x] Cover selection, backtracking, event replay, and the Academy `.153` to
+  `.154` exact-fingerprint migration. A Potioneer draft already past Background
+  returns to the recipe choices. Other drafts keep their current step.
+  Completed characters retain their existing choices and receive no invented
+  recipes. Missing choices can be made in play with `E`. The ruleset explicitly
+  permits these recipe-only categories to be deferred. Save schema 11 remains
+  current.
+
+The isolated 80x24 run created Mira Wren with Potioneer, selected Antidote of
+Common Poisons and Aging Potion, reached Review, and resumed in the Arrival
+Hall. The saved character retained both recipe IDs. The source provides names
+for these choices, and brewing still requires an authored formula and supplies.
 
 ## Flow platform
 
@@ -25,7 +44,7 @@ the unchecked feat, class/school, and spell-data work below remains open.
   characters whose selected background is Potioneer; exact predecessor
   fingerprints are required. Standalone W&W `.146` to `.147` is an adjacent
   patch-compatible content update. Save schema 11 remains unchanged. The
-  feature's shop access and recipe-choice mechanics remain open.
+  The recipe choices are recorded below. Academy special-stock access is covered in Phase 6.
 
 - [x] Declare the Academy creation order in the campaign-owned ruleset pack.
 - [x] Put Casting Style-specific cantrip and known-spell choices after wand,
@@ -84,6 +103,12 @@ the unchecked feat, class/school, and spell-data work below remains open.
   field retains the full description. Focused content and renderer tests pass.
   Academy `.114` to `.115` exact-fingerprint migration and standalone `.108` to
   `.109` patch compatibility preserve saves; schema 11 remains unchanged.
+  The Academy's gate-snake encounter uses a generic language condition to make
+  spoken communication playable. Core rejects the choice without the language,
+  and content validation checks that the ruleset grants it. A fresh 80x24
+  creation selected Parseltongue, answered the snake, and resumed at the service
+  stair with the scene and flag saved. Academy `.155` to `.156` requires the
+  exact prior fingerprints. Further snake interactions require authored scenes.
 - [x] Add the page-54 Veela Charm Innate Feat to both W&W packs and require one
   untrained Charisma skill when the feat is selected during Academy creation.
   The choice grants a typed Skill proficiency and disappears for other feats.
@@ -109,8 +134,8 @@ the unchecked feat, class/school, and spell-data work below remains open.
   effects but still lacks size and occupied-space movement support. Giant's
   Blood has its capped Strength increase and a once-per-long-rest reaction
   against conditions from modeled hostile spells, but still lacks size-based
-  carrying capacity; Metamorph Magic lacks complete source
-  effects. The W&W
+  carrying capacity. Metamorph Magic now supports descriptive appearance
+  changes and aquatic adaptation in the authored flooded duel. The W&W
   Standard Feats are Aerial
   Combatant, Detecting Traces, Lycanthropy, Martial Artist, Occlumency Training,
   Remarkable Aim, Vampirism, and Wandless Magic. The source also
@@ -260,3 +285,43 @@ the unchecked feat, class/school, and spell-data work below remains open.
   and `p` spellbook, then quit and resume the isolated campaign copy. The
   playthrough confirms Wand precedes the final spell picks, Review follows the
   spell steps, and the selected identity, class spells, HP, and slots persist.
+
+## Completed Potioneer recipe choices
+
+A completed Potioneer from before the recipe picker can press `E` in the story
+view to choose the missing common and uncommon recipes. Core checks the source
+background, category, choice count, and recipe-only effect. The selection event
+records the recipe and rechecks it during replay. A synthetic legacy save was
+migrated and played at 80x24. Both choices survived in the saved aggregate.
+
+
+## Metamorph Magic — 2026-12-19
+
+- [x] Implement the W&W PDF page 54 feat in both packs. The typed feature
+  opens the transformation controls, with a descriptive appearance and an
+  aquatic adaptation that grants swimming speed equal to walking speed.
+  Transformations leave size, basic shape, and statistics unchanged. The
+  authored flooded duel charges extra movement without adaptation.
+- [x] Verify selection, action expenditure, replay, saved appearance and
+  adaptation, and the exact Academy .156 to .157 migration. The isolated
+  80x24 playthrough reached the flooded lane, toggled adaptation in combat,
+  moved 25 feet, and resumed with the transformation and movement saved.
+
+Goblin Cunning's size and occupied-space movement and Giant's Blood's
+carrying benefit remain open.
+
+
+## Innate feat size and carrying — 2026-12-19
+
+- [x] Goblin Cunning sets Small size. Duel grappling uses the character's
+  active size, so a Small character can grapple a Medium opponent and
+  cannot grapple a Large opponent.
+- [x] Giant's Blood sets Medium size and counts as one category larger
+  for carrying, pushing, dragging, and lifting. Both W&W catalogs configure
+  the fifth-edition limits. The generic sheet shows the derived values.
+- [x] Verify both packs, size conflicts, exact save migration, and an isolated
+  80x24 Giant's Blood creation and resume. The test character had Strength 16,
+  carried up to 480 lb, and had a 960 lb push/drag/lift limit.
+
+Occupied-space movement, inventory weight enforcement, and resistance to
+conditions from non-spell magical effects remain open.

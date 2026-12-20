@@ -3,6 +3,8 @@
     sections: [
         (id: "ww.sheet.identity", title: "Identity", fields: [
             (id: "ww.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "ww.field.appearance", label: "Appearance", kind: Text, source: "identity.appearance"),
+            (id: "ww.field.size", label: "Size", kind: Text, source: "identity.size"),
             (id: "ww.field.blood", label: "Blood", kind: Text, source: "choices.ww.category.blood"),
             (id: "ww.field.house", label: "House", kind: Text, source: "choices.ww.category.house"),
             (id: "ww.field.casting_style", label: "Casting Style", kind: Text, source: "choices.ww.category.casting_style"),
@@ -16,8 +18,11 @@
         ]),
         (id: "ww.sheet.combat", title: "Combat", fields: [
             (id: "ww.field.hp", label: "Health", kind: Resource, source: "resources.hit_points"),
+            (id: "ww.field.swimming", label: "Swimming speed", kind: Text, source: "movement.swimming_speed"),
             (id: "ww.field.hit_dice", label: "Hit Dice", kind: Resource, source: "resources.ww.resource.hit-dice"),
             (id: "ww.field.equipment", label: "Equipment", kind: Inventory, source: "inventory"),
+            (id: "ww.field.carry", label: "Carrying capacity", kind: Text, source: "capacity.carry"),
+            (id: "ww.field.push_drag_lift", label: "Push, drag, lift", kind: Text, source: "capacity.push_drag_lift"),
             (id: "ww.field.features", label: "Traits & Features", kind: Features, source: "features"),
         ]),
         (id: "ww.sheet.story", title: "Background & School Life", fields: [

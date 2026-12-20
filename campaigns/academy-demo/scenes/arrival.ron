@@ -8,6 +8,12 @@
     ],
     choices: [
         (
+            id: "speak-to-the-snake",
+            label: "Answer the small snake beneath the gate.",
+            condition: Some(SpeaksLanguage("ww.language.parseltongue")),
+            target: Some("academy.scene.gate-snake"),
+        ),
+        (
             id: "ask_gate",
             label: "Ask Iren what sealed the gate.",
             // Choice targets are optional, so RON wraps this ID in Some(...).
@@ -58,6 +64,24 @@
             effects: [
                 LearnRecipe(recipe: "academy.recipe.mending-tonic"),
             ],
+        ),
+        (
+            id: "read-gate-inscription",
+            label: "Read the gate inscription by wand light.",
+            condition: Some(ConditionActive("ww.condition.lumos")),
+            target: Some("academy.scene.route-found"),
+        ),
+        (
+            id: "study-charms-notes",
+            label: "Study the Charms notes beside the gate.",
+            target: Some("academy.scene.arrival"),
+            effects: [SetFlag(key: "school.charms-notes", value: 1)],
+        ),
+        (
+            id: "ask-iren-runes",
+            label: "Ask Iren about the side-passage runes.",
+            target: Some("academy.scene.arrival"),
+            effects: [SetFlag(key: "academy.rune-helper", value: 1)],
         ),
     ],
     terminal: false,

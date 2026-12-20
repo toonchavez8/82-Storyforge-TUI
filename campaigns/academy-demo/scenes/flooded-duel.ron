@@ -1,0 +1,19 @@
+(
+    id: "academy.scene.flooded-duel",
+    title: "The Flooded Practice Lane",
+    body: [
+        "Rainwater fills the practice lane from wall to wall.",
+        "A Rain Wraith waits in the water for your first move.",
+    ],
+    // The validator requires a nonterminal scene to expose a choice. Combat
+    // actions replace this placeholder while the duel is active.
+    choices: [
+        (
+            id: "combat-actions",
+            label: "Resolve the duel.",
+            target: Some("academy.scene.flooded-duel"),
+            disabled: true,
+        ),
+    ],
+    terminal: false,
+)

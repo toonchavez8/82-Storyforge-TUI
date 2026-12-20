@@ -1,0 +1,19 @@
+(
+    id: "academy.scene.arrival",
+    title: "The Academy Laboratory",
+    body: ["Iren supervises the laboratory. The apothecary sells finished tonics and brewing kits."],
+    choices: [
+        (
+            id: "request-access",
+            label: "Ask Iren for laboratory access.",
+            target: Some("academy.scene.arrival"),
+            effects: [SetFlag(key: "academy.lab-permission", value: 1)],
+        ),
+        (
+            id: "leave-laboratory",
+            label: "Walk toward the practice ring.",
+            target: Some("academy.scene.route-found"),
+        ),
+    ],
+    terminal: false,
+)
