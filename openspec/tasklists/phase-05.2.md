@@ -49,6 +49,23 @@ under `legacy.*` categories with provenance.
 
 - [ ] Complete the redistributable 2014 SRD profile.
 - [ ] Complete the redistributable 2024 SRD profile.
+
+The 2014 and 2024 SRD profiles now include Wizard numeric progression through
+level 20. Preparation uses the 2014 Intelligence formula or the 2024 class
+table. A playable 2014 Human Acolyte Wizard fixture exercises configured
+creation, the sheet, long-rest preparation, casting, and resume. It includes a
+limited selection of spells and equipment. The full edition adapters, 2024
+class features, and spell catalogs remain open. The 2024 Human Criminal
+Wizard fixture now covers background ability increases, skill choices, Alert,
+and long-rest preparation. The 2024 Wizard can exchange one class cantrip
+during a long rest and recover expended slots during a short rest. Arcane
+Recovery uses half the Wizard level rounded up, with a maximum slot level of 5.
+Ray of Frost supplies a fourth cantrip choice. The fixture
+fixes the Human origin feat to Skilled and offers skills for that feat.
+The 2014 Wizard also recovers slots during a short rest, once per world day.
+Heroic Inspiration use, initiative swaps, and the remaining
+class features still need implementation.
+Source credits are in each ruleset's `ATTRIBUTION.md`.
 - [x] Add the Academy level-1 Wands & Wizards creation sequence, typed option
   details, class-filtered skill choices, starter magic, and spell-slot effects.
 - [x] Add two-choice, Casting Style-filtered skill selections to the standalone

@@ -1,0 +1,6 @@
+(
+    starting_location: Some("observatory.location.library"),
+    locations: [(id: "observatory.location.library", title: "Observatory Library", description: "A quiet library with a reading desk.", can_rest: true)],
+    routes: [],
+    schedules: [],
+)

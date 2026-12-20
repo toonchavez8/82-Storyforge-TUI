@@ -1,0 +1,41 @@
+# The Glass Observatory
+
+This campaign exercises 2024 Human Criminal Wizard creation, long-rest
+preparation, and a practice duel. The embedded ruleset matches
+`rulesets/dnd-5e-2024-srd`. A content test checks their fingerprints.
+
+From the workspace root, copy the campaign to a fresh test directory.
+
+```powershell
+Copy-Item -LiteralPath campaigns/srd-2024-wizard -Destination target/glass-playtest -Recurse
+cargo run -p storyforge-tui -- play --pack target/glass-playtest
+```
+
+Choose Human size, Criminal, and Wizard. Select the background ability
+increases, two Wizard skills, one Human skill, three Skilled feat skills,
+and two languages. Enter an identity, assign abilities, and finish the
+cantrip and spellbook choices. Confirm Review.
+
+Press `r` at the reading desk. Select up to four leveled spells and press
+`r` again to finish the long rest. Press `x` to exchange one known cantrip.
+Choose the old cantrip and its replacement with Enter. Backspace clears the
+staged exchange, and Esc returns from the selection. Open `c` for the sheet or `p` for the
+spellbook. Enter the practice circle and cast a prepared spell. Quit and
+relaunch the same directory to verify the save.
+
+After spending a leveled slot, return to the reading desk and press `R`.
+Use Up and Down to choose a slot level, then Enter to add one slot.
+Backspace removes a selection at that level. Press `R` to finish the short
+rest, or Esc to cancel. At level 1 the recovery budget is one. A long rest
+refreshes the feature.
+
+The fixture uses Skilled as the Human origin feat and offers skill choices
+for it. Heroic Inspiration use, initiative swaps, additional
+species and backgrounds, and higher-level features remain open. The spell
+catalog and duel geometry are limited. Shield's Magic Missile immunity is
+also unmodeled.
+
+Ray of Frost offers a fourth cantrip for the long-rest exchange. A hit deals
+cold damage and reduces the target's speed by 10 feet for one duel round.
+
+The ruleset source and license credit are in `ruleset/ATTRIBUTION.md`.

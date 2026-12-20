@@ -1,0 +1,7 @@
+(
+    id: "glass.scene.circle",
+    title: "The Practice Circle",
+    body: ["A practice echo forms in the circle."],
+    choices: [(id: "resolve", label: "Resolve the duel.", target: Some("glass.scene.circle"), disabled: true)],
+    terminal: false,
+)

@@ -1,0 +1,7 @@
+(
+    id: "observatory.scene.return",
+    title: "Back at the Desk",
+    body: ["The circle settles. You can rest and prepare a new list of spells here."],
+    choices: [(id: "return", label: "Return to the library.", target: Some("observatory.scene.arrival"))],
+    terminal: false,
+)

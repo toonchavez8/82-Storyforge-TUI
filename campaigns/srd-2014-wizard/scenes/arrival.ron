@@ -1,0 +1,28 @@
+(
+    id: "observatory.scene.arrival",
+    title: "The Quiet Observatory",
+    body: [
+        "A brass dome turns slowly above the observatory library.",
+        "The reading desk is a quiet place to rest and prepare spells. A practice circle waits downstairs.",
+    ],
+    choices: [
+        (id: "practice", label: "Enter the practice circle.", target: Some("observatory.scene.circle"), combat: Some((
+            encounter_id: "observatory.encounter.practice",
+            enemy_name: "Practice Echo",
+            enemy_hp: 12,
+            enemy_ac: 11,
+            enemy_attack_bonus: 2,
+            enemy_saving_throw_modifiers: {"core.ability.dexterity": 1, "core.ability.constitution": 1},
+            movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 5, player_basic_range_feet: 60)),
+            opponent: Some((kind: Construct, distance_feet: 30, visible: true, size: Some(Medium), on_ground: Some(true))),
+            enemy_damage: (label: "Practice echo", dice: [(count: 1, sides: 4)]),
+            escape_dc: 10,
+            victory_target: Some("observatory.scene.return"),
+            escape_target: Some("observatory.scene.return"),
+            defeat_target: Some("observatory.scene.return"),
+            item_name: "Practice restorative",
+            item_heal: 4,
+        ))),
+    ],
+    terminal: false,
+)

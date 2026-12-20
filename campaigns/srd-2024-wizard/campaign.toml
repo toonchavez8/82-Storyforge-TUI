@@ -1,0 +1,11 @@
+id = "srd-2024-wizard"
+name = "The Glass Observatory"
+version = "0.1.0"
+schema-version = 1
+rules-profile = "storyforge.dnd5e-2024-srd"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "glass.scene.arrival"
+starting-arc = "observatory"
+starting-money = 55
+inventory-capacity = 16

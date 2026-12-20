@@ -1,0 +1,7 @@
+(
+    id: "observatory.scene.circle",
+    title: "The Practice Circle",
+    body: ["The practice echo forms in the center of the circle."],
+    choices: [(id: "resolve", label: "Resolve the duel.", target: Some("observatory.scene.circle"), disabled: true)],
+    terminal: false,
+)
