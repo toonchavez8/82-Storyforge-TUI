@@ -346,3 +346,10 @@ The exact Academy `.165` save upgrades to `.166` and standalone W&W `.156`
 upgrades to `.157`. Save schema 11 remains current. The bonus-action grapple,
 advantage against a grappled target, and Pin, Takedown, and Disarm maneuvers
 remain open.
+
+Martial Artist also grants Advantage on attacks against a creature grappled
+by the character. The current duel tracks the player's grapple through its
+Grapple Contest condition. Core combines Advantage with other attack modes
+and checks it on replay. Exact Academy `.166` saves upgrade to `.167`, and
+standalone W&W `.157` upgrades to `.158`. The bonus-action grapple and
+three maneuvers remain open.

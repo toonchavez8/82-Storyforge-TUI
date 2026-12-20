@@ -1,5 +1,19 @@
 # Review ledger
 
+## Martial Artist grapple advantage
+
+The typed feature grants the player Advantage on attacks against an opponent
+grappled by the player. Other sources of the Grappled condition do not qualify.
+Disadvantage cancels the Advantage. The isolated terminal route checks a grapple,
+resume, and an advantaged strike. The exact Academy `.166` fingerprints
+migrate to `.167`; save schema 11 remains current. Bonus-action grappling and
+the three maneuvers remain open.
+
+All 1,202 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `7905b8ce36559f0b414b19cada00cfe5d025cf35b881604cd0bf1c64e0bde9b2`
+and `3cd33a01689ada4c5cb6c0d7ed25e518e09c423ccaf125de11d7edc61dfd0643`.
+
 ## Martial Artist unarmed damage
 
 W&W PDF page 55 grants a d6 for unarmed strikes. Both catalogs expose the

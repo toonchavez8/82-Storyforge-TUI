@@ -566,3 +566,8 @@ verify the feat remains on the `c` sheet.
 The automated terminal test uses a nearby, low-AC target in a disposable
 fixture. Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_martial_artist`
 to repeat it. Grapple follow-ups and maneuvers remain open.
+
+After grappling the opponent, resume and choose Unarmed strike again. The
+attack roll shows Advantage while the grapple remains active. The isolated
+terminal check runs with
+`cargo test -p storyforge-tui --test transcript_playthrough --locked academy_martial_artist_attacks_with_advantage`.

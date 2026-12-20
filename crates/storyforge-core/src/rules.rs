@@ -695,6 +695,8 @@ pub enum AtomicEffect {
     ///
     /// The Strength modifier and other unarmed damage bonuses still apply.
     UnarmedStrikeDamageDie(u8),
+    /// Grant Advantage on attacks against a creature grappled by this character.
+    GrantAttackAdvantageAgainstGrappled,
     /// Set the minimum number of attacks made by a supported Attack action.
     ///
     /// When several active features provide a count, the greatest count wins;

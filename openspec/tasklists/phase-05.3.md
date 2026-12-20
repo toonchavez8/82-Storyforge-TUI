@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.154, embedded W&W 1.4-storyforge.166,
-standalone W&W 1.4-storyforge.157, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.155, embedded W&W 1.4-storyforge.167,
+standalone W&W 1.4-storyforge.158, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -12,8 +12,10 @@ the unchecked feat, class/school, and spell-data work below remains open.
   on a hit, double the dice on a critical hit, and retain Strength and other
   unarmed damage bonuses. Replay checks the damage roll and its request.
 - [x] Verify both catalogs, the exact Academy `.165` save migration, and the
-  isolated terminal creation, strike, and resume path. Grapple follow-ups,
-  advantage against grappled targets, and the three maneuvers remain open.
+  isolated terminal creation, strike, and resume path. Grapple follow-ups and the three maneuvers remain open.
+- [x] Grant Advantage on attacks against an opponent held by the character.
+  Verify cancellation with Disadvantage, replay, and terminal resume. The
+  optional bonus-action grapple and three maneuvers remain open.
 
 ## Remarkable Aim
 

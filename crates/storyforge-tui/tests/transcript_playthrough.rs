@@ -115,6 +115,59 @@ fn academy_remarkable_aim_changes_ranged_spell_cover_after_resume() {
 }
 
 #[test]
+fn academy_martial_artist_attacks_with_advantage_after_grappling() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let route = pack.join("scenes/route-found.ron");
+    let source = fs::read_to_string(&route).unwrap();
+    let source = source
+        .replacen("enemy_ac: 12", "enemy_ac: 5", 1)
+        .replacen("distance_feet: 30", "distance_feet: 5", 1)
+        .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -100", 1)
+        .replacen(
+            "enemy_ability_check_modifiers: {\"core.ability.strength\": 1}",
+            "enemy_ability_check_modifiers: {\"core.ability.strength\": -100}",
+            1,
+        );
+    fs::write(route, source).unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}12\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n4\n1\n:quit\n"
+    );
+    let entered = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    let action_number = |output: &str, label: &str| {
+        output
+            .lines()
+            .find_map(|line| line.trim().strip_suffix(label)?.parse::<usize>().ok())
+            .unwrap_or_else(|| panic!("{label} missing: {output}"))
+    };
+    let grapple = action_number(&entered, ". Grapple (contest)");
+    let held = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{grapple}\n:quit\n"),
+    ));
+    assert!(held.contains("CombatGrappleResolved"), "{held}");
+    assert!(held.contains("success:true"), "{held}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let strike = action_number(&resumed, ". Unarmed strike");
+    let attacked = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{strike}\n:quit\n"),
+    ));
+    assert!(
+        attacked.contains(
+            "label:\"Unarmed strike attack\",dice:[(count:1,sides:20)],modifier:1,mode:Advantage"
+        ),
+        "{attacked}"
+    );
+}
+
+#[test]
 fn academy_martial_artist_rolls_unarmed_damage_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

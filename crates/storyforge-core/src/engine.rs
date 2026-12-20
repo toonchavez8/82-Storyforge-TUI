@@ -17746,11 +17746,22 @@ fn unarmed_strike_fixed_damage(
 }
 
 fn unarmed_strike_damage_die(state: &GameState, ruleset_catalog: &RulesetCatalog) -> Option<u8> {
-    let character = state.character.as_ref()?;
-    ruleset_catalog
-        .features
-        .iter()
-        .filter(|feature| {
+    active_character_features(state, ruleset_catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::UnarmedStrikeDamageDie(sides) => Some(*sides),
+            _ => None,
+        })
+        .filter(|sides| (2..=20).contains(sides))
+        .max()
+}
+
+fn active_character_features<'a>(
+    state: &'a GameState,
+    ruleset_catalog: &'a RulesetCatalog,
+) -> impl Iterator<Item = &'a crate::FeatureDefinition> {
+    ruleset_catalog.features.iter().filter(move |feature| {
+        state.character.as_ref().is_some_and(|character| {
             character.features.contains(&feature.id)
                 || character.classes.iter().any(|class_level| {
                     ruleset_catalog
@@ -17762,13 +17773,7 @@ fn unarmed_strike_damage_die(state: &GameState, ruleset_catalog: &RulesetCatalog
                         .any(|row| row.feature_grants.contains(&feature.id))
                 })
         })
-        .flat_map(|feature| &feature.effects)
-        .filter_map(|effect| match effect {
-            crate::AtomicEffect::UnarmedStrikeDamageDie(sides) => Some(*sides),
-            _ => None,
-        })
-        .filter(|sides| (2..=20).contains(sides))
-        .max()
+    })
 }
 
 fn unarmed_strike_damage_request(
@@ -20744,11 +20749,12 @@ fn condition_attack_roll_mode(
     attacker: CombatTarget,
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
+    feature_advantage: bool,
 ) -> crate::RollMode {
     let Some(combat) = combat else {
         return crate::RollMode::Normal;
     };
-    let mut advantage = false;
+    let mut advantage = feature_advantage;
     let mut disadvantage = false;
     for active in combat.conditions.iter().filter(|active| {
         (active.target == attacker || active.target == target) && active.rounds_remaining > 0
@@ -20803,8 +20809,30 @@ fn combat_attack_roll_mode(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
 ) -> crate::RollMode {
+    let grapple_advantage = attacker == CombatTarget::Player
+        && target == CombatTarget::Enemy
+        && combat.is_some_and(|combat| {
+            combat.conditions.iter().any(|active| {
+                active.target == target
+                    && active.rounds_remaining > 0
+                    && active.source_spell.is_none()
+                    && condition_has_tag(
+                        ruleset_catalog,
+                        &active.condition,
+                        crate::ConditionTag::GrappleContest,
+                    )
+            })
+        })
+        && active_character_features(state, ruleset_catalog)
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| {
+                matches!(
+                    effect,
+                    crate::AtomicEffect::GrantAttackAdvantageAgainstGrappled
+                )
+            });
     apply_exhaustion_roll_mode(
-        condition_attack_roll_mode(combat, attacker, target, ruleset_catalog),
+        condition_attack_roll_mode(combat, attacker, target, ruleset_catalog, grapple_advantage),
         exhaustion_effects_for_target(state, ruleset_catalog, attacker),
         false,
     )
@@ -31094,6 +31122,7 @@ mod tests {
                 CombatTarget::Enemy,
                 CombatTarget::Player,
                 &ruleset,
+                false,
             ),
             RollMode::Disadvantage
         );
@@ -46155,6 +46184,83 @@ mod tests {
     }
 
     #[test]
+    fn martial_artist_advantage_applies_only_to_its_grapple_and_cancels_disadvantage() {
+        let mut engine = grapple_engine(17);
+        let feature_id = ContentId::new("test.feature.martial-artist").unwrap();
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature_id.clone());
+        engine
+            .ruleset_catalog
+            .features
+            .push(crate::FeatureDefinition {
+                id: feature_id,
+                title: "Martial Artist".to_owned(),
+                description: "Gain Advantage against a grappled opponent.".to_owned(),
+                prerequisites: Vec::new(),
+                effects: vec![crate::AtomicEffect::GrantAttackAdvantageAgainstGrappled],
+            });
+        let mode = |engine: &GameEngine, attacker, target| {
+            super::combat_attack_roll_mode(
+                engine.state(),
+                engine.state.combat.as_ref(),
+                attacker,
+                target,
+                &engine.ruleset_catalog,
+            )
+        };
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        let definition = super::grapple_condition_definition(&engine.ruleset_catalog).unwrap();
+        let conditions = super::grappled_condition_snapshot(&[], definition);
+        engine.state.combat.as_mut().unwrap().conditions = conditions;
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Advantage
+        );
+        assert_eq!(
+            mode(&engine, CombatTarget::Enemy, CombatTarget::Player),
+            RollMode::Normal
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        });
+        assert!(events.iter().any(|event| matches!(event, GameEvent::DiceRolled { roll }
+            if roll.request.label == "Unarmed strike attack" && roll.request.mode == RollMode::Advantage)));
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+
+        engine.state = before;
+        engine.state.combat.as_mut().unwrap().conditions[0].source_spell =
+            Some(ContentId::new("test.spell.grapple").unwrap());
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        engine.state.combat.as_mut().unwrap().conditions[0].source_spell = None;
+        add_prone_condition(&mut engine, CombatTarget::Player);
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+    }
+
+    #[test]
     fn martial_artist_rolls_unarmed_damage_and_rejects_forged_replay() {
         for critical in [false, true] {
             let seed = (1..10_000)
@@ -46788,6 +46894,7 @@ mod tests {
                 CombatTarget::Player,
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
+                false,
             ),
             RollMode::Advantage
         );
@@ -46797,6 +46904,7 @@ mod tests {
                 CombatTarget::Enemy,
                 CombatTarget::Player,
                 &engine.ruleset_catalog,
+                false,
             ),
             RollMode::Disadvantage
         );
@@ -46808,6 +46916,7 @@ mod tests {
                 CombatTarget::Player,
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
+                false,
             ),
             RollMode::Disadvantage
         );
@@ -46828,6 +46937,7 @@ mod tests {
                 CombatTarget::Player,
                 CombatTarget::Enemy,
                 &engine.ruleset_catalog,
+                false,
             ),
             RollMode::Disadvantage
         );

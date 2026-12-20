@@ -3216,6 +3216,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::GrantAttackAdvantageAgainstGrappled => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "grapple attack advantage must be granted by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::AttackActionAttackCount { attacks } => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -11835,7 +11846,10 @@ mod tests {
                 .expect("both packs should define Martial Artist");
             assert_eq!(
                 feature.effects,
-                vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6)]
+                vec![
+                    storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(6),
+                    storyforge_core::AtomicEffect::GrantAttackAdvantageAgainstGrappled,
+                ]
             );
             feature.effects = vec![storyforge_core::AtomicEffect::UnarmedStrikeDamageDie(1)];
             assert!(

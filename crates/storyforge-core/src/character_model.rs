@@ -1009,6 +1009,7 @@ fn apply_effects(
             | AtomicEffect::ReduceCoverForRangedSpellAttacks
             | AtomicEffect::BonusProficiencyToUnarmedStrikeDamage
             | AtomicEffect::UnarmedStrikeDamageDie(_)
+            | AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::RitualCasting
