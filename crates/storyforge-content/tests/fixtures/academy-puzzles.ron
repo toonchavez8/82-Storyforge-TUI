@@ -1,0 +1,34 @@
+(
+    puzzles: [
+        (
+            id: "academy.puzzle.side-passage",
+            title: "Side Passage Runes",
+            description: "Three of four runes open the side passage.",
+            location: "academy.location.grounds",
+            runes: [
+                (id: "academy.rune.dawn", title: "Dawn"),
+                (id: "academy.rune.rain", title: "Rain"),
+                (id: "academy.rune.leaf", title: "Leaf"),
+                (id: "academy.rune.stone", title: "Stone"),
+            ],
+            length: 3,
+            hints: [
+                (id: "academy.hint.inspect", title: "Inspect the middle mark",
+                 text: "The middle mark is intact.", position: Some(1)),
+                (id: "academy.hint.investigate", title: "Investigate the first mark",
+                 text: "The first mark has a clear outline.", position: Some(0),
+                 required_skill: Some("ww.skill.investigation")),
+                (id: "academy.hint.history", title: "Recall magical history",
+                 text: "Read the three marks from left to right.",
+                 required_skill: Some("ww.skill.history_of_magic")),
+                (id: "academy.hint.iren", title: "Ask Iren for help",
+                 text: "Iren points to the final mark.", position: Some(2),
+                 required_flag: Some("academy.rune-helper")),
+            ],
+            bypass_cost: Some((item: "academy.item.rune-chalk", quantity: 1)),
+            reset_cost: Some((item: "academy.item.rune-chalk", quantity: 1)),
+            success_flag: "academy.side-passage-open",
+            pressure_flag: "academy.rune-alarm",
+        ),
+    ],
+)
