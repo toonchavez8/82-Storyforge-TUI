@@ -7797,6 +7797,9 @@ fn dynamic_field_lines(
     derived: &DerivedCharacter,
     catalog: &storyforge_core::RulesetCatalog,
 ) -> Vec<String> {
+    if field.source == "knowledge.north_and_daylight" && derived.direction_knowledge.is_none() {
+        return Vec::new();
+    }
     let mut lines = Vec::new();
     match field.kind {
         SheetFieldKind::Abilities => {
@@ -8079,6 +8082,9 @@ fn resolve_source(
             },
         );
     }
+    if source == "knowledge.north_and_daylight" {
+        return direction_knowledge_display(derived.direction_knowledge);
+    }
     if source == "movement.swimming_speed" {
         return derived
             .swimming_speed
@@ -8126,6 +8132,29 @@ fn resolve_source(
             .map_or_else(|| "-".to_owned(), ToString::to_string);
     }
     "-".to_owned()
+}
+
+fn direction_knowledge_display(knowledge: Option<storyforge_core::DirectionKnowledge>) -> String {
+    knowledge.map_or_else(
+        || "-".to_owned(),
+        |knowledge| {
+            let timing = knowledge.next_solar_event.map_or_else(
+                || "solar times not configured".to_owned(),
+                |timing| {
+                    let event = match timing.event {
+                        storyforge_core::SolarEvent::Sunrise => "sunrise",
+                        storyforge_core::SolarEvent::Sunset => "sunset",
+                    };
+                    format!(
+                        "{}h {:02}m until {event}",
+                        timing.minutes_until / 60,
+                        timing.minutes_until % 60
+                    )
+                },
+            );
+            format!("North known, {timing}")
+        },
+    )
 }
 
 fn id(value: &str) -> storyforge_core::ContentId {

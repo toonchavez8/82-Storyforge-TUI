@@ -3551,6 +3551,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::KnowNorthAndDaylight => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "direction knowledge must be declared by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::MinimumHitDieHealing {
                 ability_multiplier,
                 minimum,
@@ -5393,6 +5404,43 @@ mod tests {
                 && diagnostic.message.contains("predicate tool proficiency")
                 && diagnostic.message.contains("ww.skill.acrobatics")
         }));
+    }
+
+    #[test]
+    fn keen_mind_catalogs_grant_direction_knowledge() {
+        let academy =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        for root in [ruleset_path("wands-wizards"), academy] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let feat = catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.keen-mind")
+                .unwrap();
+            assert_eq!(
+                feat.effects,
+                [AtomicEffect::AdjustAbility {
+                    ability: ContentId::new("core.ability.intelligence").unwrap(),
+                    amount: 1,
+                    maximum: Some(20),
+                }]
+            );
+            let feature = catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == feat.features[0])
+                .unwrap();
+            assert_eq!(feature.effects, [AtomicEffect::KnowNorthAndDaylight]);
+            let direction = ruleset
+                .sheet
+                .sections
+                .iter()
+                .flat_map(|section| &section.fields)
+                .find(|field| field.source == "knowledge.north_and_daylight")
+                .unwrap();
+            assert_eq!(direction.kind, storyforge_core::SheetFieldKind::Text);
+        }
     }
 
     #[test]

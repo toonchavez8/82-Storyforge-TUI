@@ -547,6 +547,8 @@ pub enum AtomicEffect {
     IncreaseCarryingSize(u8),
     /// Allow the character to change appearance and adapt to water as an action.
     GrantMetamorphMagic,
+    /// Always know north and the time until the next solar boundary.
+    KnowNorthAndDaylight,
     /// Adjust an ability score and optionally its cap.
     AdjustAbility {
         /// Ability to change.

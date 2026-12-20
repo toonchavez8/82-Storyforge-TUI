@@ -522,3 +522,15 @@ mechanics follow the 2014 Player's Handbook, page 167.
 Run the Academy playtest in a fresh copy of the campaign. Choose Linguist as
 the House Feat, select three languages, finish creation, and press `c` to
 verify the Languages field. Quit and relaunch the copy to verify resume.
+
+## Keen Mind direction knowledge — 2026-12-20
+
+- [x] Offer Keen Mind with its capped Intelligence increase in both W&W packs.
+- [x] Display north and the time until the next sunrise or sunset on the
+  configured character sheet. Use the campaign clock and its authored solar
+  boundaries. Report missing solar timing when the campaign has no schedule.
+- [x] Verify boundary times, both catalogs, terminal creation and resume, and
+  exact Academy `.187` to `.188` save migration. Standalone W&W advances from
+  `.177` to `.178`. Save schema 11 remains current.
+
+Accurate recall of things seen or heard during the preceding month remains open.

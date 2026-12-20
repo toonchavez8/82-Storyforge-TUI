@@ -97,6 +97,31 @@ impl WorldClock {
     }
 }
 
+/// A solar boundary on the campaign calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SolarEvent {
+    /// The sun rises.
+    Sunrise,
+    /// The sun sets.
+    Sunset,
+}
+
+/// The next solar boundary and its distance from the current clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SolarEventTiming {
+    /// The next boundary.
+    pub event: SolarEvent,
+    /// Whole world minutes until the boundary.
+    pub minutes_until: u16,
+}
+
+/// Direction information available to a character with the appropriate feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectionKnowledge {
+    /// None when the campaign has no configured solar boundaries.
+    pub next_solar_event: Option<SolarEventTiming>,
+}
+
 /// Campaign-authored timing for recurring full-moon nights.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LunarCycle {
@@ -127,6 +152,26 @@ impl LunarCycle {
             && self.full_moon_day < self.cycle_days
             && self.sunrise_minute < self.sunset_minute
             && self.sunset_minute < 1_440
+    }
+
+    /// Returns the next sunrise or sunset strictly after the current minute.
+    #[must_use]
+    pub fn next_solar_event(self, clock: WorldClock) -> Option<SolarEventTiming> {
+        if !self.is_valid() {
+            return None;
+        }
+        let minute = clock.minute_of_day();
+        let (event, minutes_until) = if minute < self.sunrise_minute {
+            (SolarEvent::Sunrise, self.sunrise_minute - minute)
+        } else if minute < self.sunset_minute {
+            (SolarEvent::Sunset, self.sunset_minute - minute)
+        } else {
+            (SolarEvent::Sunrise, 1_440 - minute + self.sunrise_minute)
+        };
+        Some(SolarEventTiming {
+            event,
+            minutes_until,
+        })
     }
 
     /// Returns the current or next full-moon night, if representable.
@@ -367,6 +412,43 @@ mod tests {
                     total_minutes: u64::MAX
                 })
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn solar_boundaries_follow_the_clock_across_midnight() {
+        let cycle = LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunrise_minute: 360,
+            sunset_minute: 1_080,
+        };
+        for (minute, event, minutes_until) in [
+            (0, super::SolarEvent::Sunrise, 360),
+            (359, super::SolarEvent::Sunrise, 1),
+            (360, super::SolarEvent::Sunset, 720),
+            (1_079, super::SolarEvent::Sunset, 1),
+            (1_080, super::SolarEvent::Sunrise, 720),
+            (1_439, super::SolarEvent::Sunrise, 361),
+            (1_440 + 359, super::SolarEvent::Sunrise, 1),
+        ] {
+            assert_eq!(
+                cycle.next_solar_event(WorldClock {
+                    total_minutes: minute
+                }),
+                Some(super::SolarEventTiming {
+                    event,
+                    minutes_until
+                })
+            );
+        }
+        assert!(
+            LunarCycle {
+                sunset_minute: 300,
+                ..cycle
+            }
+            .next_solar_event(WorldClock { total_minutes: 0 })
+            .is_none()
         );
     }
 

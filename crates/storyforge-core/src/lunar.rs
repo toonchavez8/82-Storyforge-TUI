@@ -117,6 +117,15 @@ pub fn derive_character_in_world(
         }
     }
     let mut derived = derive_character_with_equipment(&projected, catalog, inventory, equipment)?;
+    let knows_direction = catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .any(|effect| matches!(effect, AtomicEffect::KnowNorthAndDaylight));
+    derived.direction_knowledge = knows_direction.then(|| crate::DirectionKnowledge {
+        next_solar_event: world.and_then(|world| world.lunar_cycle?.next_solar_event(world.clock)),
+    });
     derived.exhaustion_levels = effective_exhaustion_levels(character, catalog, world);
     derived.lunar_alignment =
         lunar_transformation_alignment(character, catalog, world).map(str::to_owned);
@@ -130,6 +139,60 @@ mod tests {
 
     fn id(value: &str) -> ContentId {
         ContentId::new(value).unwrap()
+    }
+
+    #[test]
+    fn direction_knowledge_is_feature_driven_and_uses_the_world_clock() {
+        let feature = id("test.feature.direction");
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Direction".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::KnowNorthAndDaylight],
+        });
+        let mut character = CharacterAggregate::new(id("test.ruleset"), "test".into());
+        let mut world = WorldState::new(id("test.location"), true, vec![]);
+        world.lunar_cycle = Some(LunarCycle {
+            cycle_days: 28,
+            full_moon_day: 0,
+            sunset_minute: 1_080,
+            sunrise_minute: 360,
+        });
+        let derive = |character: &CharacterAggregate, world: &WorldState| {
+            derive_character_in_world(
+                character,
+                &catalog,
+                &Inventory::default(),
+                &Equipment::default(),
+                Some(world),
+            )
+            .unwrap()
+        };
+        assert!(derive(&character, &world).direction_knowledge.is_none());
+        character.features.insert(feature);
+        world.clock.total_minutes = 359;
+        let knowledge = derive(&character, &world).direction_knowledge.unwrap();
+        assert_eq!(knowledge.next_solar_event.unwrap().minutes_until, 1);
+        world.clock.total_minutes = 360;
+        assert_eq!(
+            derive(&character, &world)
+                .direction_knowledge
+                .unwrap()
+                .next_solar_event
+                .unwrap()
+                .event,
+            crate::SolarEvent::Sunset
+        );
+        world.lunar_cycle = None;
+        assert_eq!(
+            derive(&character, &world)
+                .direction_knowledge
+                .unwrap()
+                .next_solar_event,
+            None
+        );
     }
 
     #[test]

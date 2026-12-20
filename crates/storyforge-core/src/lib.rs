@@ -213,7 +213,7 @@ pub use state::{
     StealthOpeningOutcome,
 };
 pub use world::{
-    FullMoonNight, JourneySetup, JourneyState, LunarCycle, ScheduleHookSetup, TravelEventSetup,
-    WorldClock, WorldState,
+    DirectionKnowledge, FullMoonNight, JourneySetup, JourneyState, LunarCycle, ScheduleHookSetup,
+    SolarEvent, SolarEventTiming, TravelEventSetup, WorldClock, WorldState,
 };
 pub mod simulation;

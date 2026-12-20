@@ -26,6 +26,7 @@
             (id: "ww.field.equipment", label: "Equipment", kind: Inventory, source: "inventory"),
             (id: "ww.field.carry", label: "Carrying capacity", kind: Text, source: "capacity.carry"),
             (id: "ww.field.push_drag_lift", label: "Push, drag, lift", kind: Text, source: "capacity.push_drag_lift"),
+            (id: "ww.field.direction", label: "Direction", kind: Text, source: "knowledge.north_and_daylight"),
             (id: "ww.field.features", label: "Traits & Features", kind: Features, source: "features"),
         ]),
         (id: "ww.sheet.story", title: "Background & School Life", fields: [

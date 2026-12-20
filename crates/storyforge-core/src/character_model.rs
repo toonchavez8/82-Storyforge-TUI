@@ -680,6 +680,8 @@ impl CharacterAggregate {
 /// The rebuildable mechanical projection of a character aggregate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DerivedCharacter {
+    /// Direction and daylight information granted by an active feature.
+    pub direction_knowledge: Option<crate::DirectionKnowledge>,
     /// Temporary alignment while a lunar transformation is active.
     pub lunar_alignment: Option<String>,
     /// Effective ability scores after temporary world effects.
@@ -1012,6 +1014,7 @@ fn apply_effects(
             | AtomicEffect::MoveThroughLargerCreatures
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::LunarTransformation { .. }
+            | AtomicEffect::KnowNorthAndDaylight
             | AtomicEffect::IncreaseCarryingSize(_)
             | AtomicEffect::GrantMetamorphMagic
             | AtomicEffect::GrantMetamagicOption(_)

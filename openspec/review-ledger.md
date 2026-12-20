@@ -1077,3 +1077,22 @@ Academy `0.1.175` uses ruleset `1.4-storyforge.187`. Doctor fingerprints are
 ruleset `b6534064690cfa54fe6de7ade9c77657d5cf20b02fb67355c075b7ef1ef26abf`
 and campaign `d394335c2d97bcc5bd6bb759579650738fb8a8618363bbff34c4d4790a4d18e0`.
 The previous Academy release requires exact fingerprints for migration.
+
+## Keen Mind direction knowledge — 2026-12-20
+
+Both W&W catalogs now offer Keen Mind's Intelligence increase and direction
+knowledge. The configured character sheet shows north and the time until the
+next solar boundary. Campaigns without a solar schedule display that timing as
+unconfigured. The 2014 Player's Handbook, page 167, supplies the mechanics.
+The W&W list on PDF page 55 names the feat. Recall of things seen or heard
+during the preceding month remains open.
+
+The boundary tests, catalog checks, terminal creation and resume, and exact
+Academy predecessor migration pass. All 1,307 workspace tests pass with
+formatting, locked checks, strict Clippy, strict Academy and W&W validation,
+and doctor. Save schema 11 remains current. Academy `0.1.176` uses ruleset
+`1.4-storyforge.188`. Doctor fingerprints are ruleset
+`f986f650a85edcd39067069ff33472addf4c922064b697bd796b6e7f4f9e4deb` and campaign
+`d178a3514e4fc085461671aee9dc29f86474fa11c2c0b09d6e055c8a62e36cfe`.
+The [Phase 5.3 playtest](phase-05.3-wands-wizards-level-one.md) covers the
+manual path.

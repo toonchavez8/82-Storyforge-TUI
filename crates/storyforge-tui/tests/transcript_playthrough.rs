@@ -100,6 +100,32 @@ fn action_number(output: &str, label: &str) -> usize {
 }
 
 #[test]
+fn academy_keen_mind_shows_direction_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}23\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let sheet = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(sheet.contains("Keen Mind"), "{sheet}");
+    assert!(
+        sheet.contains("North known, 6h 00m until sunrise"),
+        "{sheet}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(
+        resumed.contains("North known, 6h 00m until sunrise"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_linguist_selects_languages_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

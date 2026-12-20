@@ -343,3 +343,10 @@ Phase 5.3 now grants Linguist's Intelligence increase and three language
 choices in both W&W catalogs. The Academy creation flow filters known
 languages and restores unfinished creation saves. The bundled language menu
 is limited to eight options. Written ciphers remain open.
+
+## Keen Mind direction knowledge — 2026-12-20
+
+Phase 5.3 now offers Keen Mind's Intelligence increase and direction knowledge.
+The sheet uses the campaign clock and configured solar boundaries. A campaign
+without solar boundaries reports that timing is unconfigured. Accurate recall
+of things seen or heard during the preceding month remains open.

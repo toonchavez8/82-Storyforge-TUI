@@ -568,3 +568,15 @@ The same floor applies to Magical Adrenaline's Hit Die.
 The W&W source lists Durable on PDF page 55. The
 [2014 feat index](https://www.dndbeyond.com/feats) identifies the corresponding
 edition. Phase 6 covers the short-rest spending workflow.
+
+## Keen Mind playtest — 2026-12-20
+
+Copy `campaigns/academy-demo` to `target/keen-mind-playtest`. Run
+`cargo run -p storyforge-tui -- play --pack target/keen-mind-playtest`.
+Choose Keen Mind as the House Feat. Finish creation and press `c` to see the
+direction field. Advance time and check the time until the next sunrise or
+sunset. Quit and relaunch the copy to verify resume.
+
+The 2014 Player's Handbook, page 167, describes the feat. The W&W source lists
+it on PDF page 55. Recall of things seen or heard in the preceding month remains
+open.
