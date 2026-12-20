@@ -1311,6 +1311,13 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 for (branch, target) in [
                     ("success", check.success_target.as_ref()),
                     ("failure", check.failure_target.as_ref()),
+                    (
+                        "partial stealth",
+                        check
+                            .stealth
+                            .as_ref()
+                            .map(|opening| &opening.partial_target),
+                    ),
                 ] {
                     if let Some(target) = target
                         && !scene_ids.contains(target.as_str())
@@ -1325,6 +1332,24 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                             path: None,
                         });
                     }
+                }
+                if let Some(stealth) = &check.stealth
+                    && (!(1..=30).contains(&check.dc)
+                        || check.success_target.is_none()
+                        || check.failure_target.is_none()
+                        || check.success_target == check.failure_target
+                        || check.success_target.as_ref() == Some(&stealth.partial_target)
+                        || check.failure_target.as_ref() == Some(&stealth.partial_target))
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.invalid-stealth-opening",
+                        message: format!(
+                            "choice `{}` in scene `{}` needs a detection score from 1 to 30 and three distinct destinations",
+                            choice.id, scene.id
+                        ),
+                        path: None,
+                    });
                 }
             }
 
@@ -1855,6 +1880,10 @@ fn validate_secrets(
     let path = Some(campaign.root.join("secrets.ron"));
     for source in &campaign.secrets.sources {
         if !scene_ids.contains(source.scene.as_str())
+            || source
+                .check
+                .as_ref()
+                .is_some_and(|check| check.stealth.is_some())
             || !source
                 .when
                 .iter()
@@ -2324,6 +2353,12 @@ fn validate_exams(campaign: &LoadedCampaign, diagnostics: &mut Vec<Diagnostic>) 
         report("exam.invalid", error.to_string());
     }
     for exam in &campaign.exams.exams {
+        if exam.check.stealth.is_some() {
+            report(
+                "exam.invalid-check",
+                format!("exam `{}` cannot use a scene stealth opening", exam.id),
+            );
+        }
         if !campaign
             .world
             .locations
@@ -3936,6 +3971,47 @@ mod tests {
             diagnostic.code == "scene.missing-check-skill"
                 && diagnostic.message.contains("ww.skill.missing")
         }));
+    }
+
+    #[test]
+    fn campaign_validation_rejects_invalid_stealth_destinations() {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/shattered-observatory");
+        let mut campaign = load_campaign(&root).unwrap();
+        let check = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| {
+                choice
+                    .check
+                    .as_mut()
+                    .filter(|check| check.stealth.is_some())
+            })
+            .unwrap();
+        check.stealth.as_mut().unwrap().partial_target =
+            ContentId::new("test.scene.missing").unwrap();
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.missing-check-target"
+                && diagnostic.message.contains("test.scene.missing")
+        }));
+        let check = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| {
+                choice
+                    .check
+                    .as_mut()
+                    .filter(|check| check.stealth.is_some())
+            })
+            .unwrap();
+        check.success_target = check.failure_target.clone();
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "scene.invalid-stealth-opening" })
+        );
     }
 
     #[test]

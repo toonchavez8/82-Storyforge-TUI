@@ -202,7 +202,8 @@ pub use secret::{
 };
 pub use state::{
     AbilityCheckDefinition, AbilityCheckTag, CheckResult, CombatDamageAdjustment, ExperienceAward,
-    GameEvent, GameState, SceneCondition, SceneEffect,
+    GameEvent, GameState, SceneCondition, SceneEffect, StealthOpeningDefinition,
+    StealthOpeningOutcome,
 };
 pub use world::{
     JourneySetup, JourneyState, ScheduleHookSetup, TravelEventSetup, WorldClock, WorldState,

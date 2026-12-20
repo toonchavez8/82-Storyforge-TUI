@@ -2,6 +2,13 @@
 
 ## Living world and deeper tactics
 
+The Observatory's quiet approach now rolls against detection and routes to
+three openings. An undetected approach retains ledge cover, a partial approach
+has cover at the entry position, and detection leads to the open floor. Tests
+cover the margin boundaries, seeded routes, replay, invalid destinations, and
+the exact 0.1.0 to 0.1.1 save migration. The campaign README describes the
+terminal playtest.
+
 Guides 24–27 use the shared world clock. Regional effects are applied in core
 and validated against campaign references. Companion assignments retain their
 return time and deliver authored rewards after arrival. The regional and

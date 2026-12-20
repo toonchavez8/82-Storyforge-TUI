@@ -8046,6 +8046,9 @@ fn game_event_line(
             dc,
             if *success { "success" } else { "failure" }
         ),
+        GameEvent::StealthOpeningResolved { approach_total, detection_total, outcome } => {
+            format!("Stealth: {approach_total} vs detection {detection_total} ({outcome:?})")
+        }
         GameEvent::SceneEntered { to, .. } => format!("Entered {to}"),
         GameEvent::QuestSchool(event) => match event.as_ref() {
             storyforge_core::QuestSchoolEvent::ClassChanged { session, current, training, .. } => {

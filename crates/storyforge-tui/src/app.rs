@@ -1441,6 +1441,24 @@ fn is_compatible_social_release(
             == "bd94a6b965f8897a450944459e71838c79cc7e071d2f37b1a7c957fc0245ea53"
 }
 
+fn is_compatible_observatory_release(
+    envelope: &SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+) -> bool {
+    compatibility.campaign_id == "shattered-observatory"
+        && compatibility.ruleset_id == "storyforge.tactical-srd-demo"
+        && envelope.campaign_version == "0.1.0"
+        && envelope.ruleset_version == "0.1.0"
+        && compatibility.ruleset_version == "0.1.0"
+        && compatibility.ruleset_fingerprint
+            == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
+        && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
+        && envelope.content_fingerprint
+            == "3098e5b588da505ca307254dd543731c3f52d12783082b95813497b51d58078a"
+        && compatibility.content_fingerprint
+            == "05e9d0f830882160000b5ba74dd87bfb5d894515e12a71d6c360de38568c5075"
+}
+
 fn is_compatible_embedded_ruleset(
     envelope: &SaveEnvelope,
     compatibility: SaveCompatibility<'_>,
@@ -1487,6 +1505,7 @@ fn migrate_published_save_if_needed(
     let tactical_upgrade = is_compatible_tactical_release(envelope, compatibility);
     let social_upgrade = is_compatible_social_release(envelope, compatibility);
     let embedded_ruleset_upgrade = is_compatible_embedded_ruleset(envelope, compatibility);
+    let observatory_upgrade = is_compatible_observatory_release(envelope, compatibility);
     let SaveCompatibility {
         campaign_id,
         ruleset_id,
@@ -1530,6 +1549,7 @@ fn migrate_published_save_if_needed(
         && !tactical_upgrade
         && !social_upgrade
         && !embedded_ruleset_upgrade
+        && !observatory_upgrade
     {
         return false;
     }
@@ -1557,22 +1577,10 @@ fn migrate_published_save_if_needed(
         backfill_srd_slot_recovery(&mut envelope.payload.game, catalog);
     }
     if academy_upgrade {
-        backfill_academy_rain_wraith_setup(&mut envelope.payload.game);
-        if ruleset_version == "1.4-storyforge.160"
-            && envelope.payload.game.scene_history.iter().any(|scene| {
-                matches!(
-                    scene.as_str(),
-                    "academy.scene.duel" | "academy.scene.flooded-duel"
-                )
-            })
-        {
-            envelope
-                .payload
-                .game
-                .flags
-                .entry("academy.reported-to-ring".to_owned())
-                .or_insert(1);
-        }
+        migrate_academy_game(&mut envelope.payload.game, ruleset_version);
+    }
+    if observatory_upgrade {
+        "0.1.1".clone_into(&mut envelope.campaign_version);
     }
     update_save_ruleset_origin(
         envelope,
@@ -1582,6 +1590,22 @@ fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
+    backfill_academy_rain_wraith_setup(game);
+    if ruleset_version == "1.4-storyforge.160"
+        && game.scene_history.iter().any(|scene| {
+            matches!(
+                scene.as_str(),
+                "academy.scene.duel" | "academy.scene.flooded-duel"
+            )
+        })
+    {
+        game.flags
+            .entry("academy.reported-to-ring".to_owned())
+            .or_insert(1);
+    }
 }
 
 fn needs_potioneer_creation_migration(
@@ -29942,6 +29966,45 @@ mod tests {
             vec![ContentId::new("ww.casting.willpower").unwrap()]
         );
         fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn observatory_stealth_upgrade_preserves_the_exact_previous_save() {
+        let pack =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/shattered-observatory");
+        let campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let game = GameState::new(campaign.manifest.entry_scene.clone());
+        let mut envelope = save_envelope(
+            game.clone(),
+            "3098e5b588da505ca307254dd543731c3f52d12783082b95813497b51d58078a",
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.campaign_version = "0.1.0".to_owned();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = campaign.ruleset.manifest.version.clone();
+        envelope.ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: None,
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        let mut changed = envelope.clone();
+        changed.content_fingerprint.push('0');
+        assert!(!super::migrate_published_save_if_needed(
+            &mut changed,
+            compatibility
+        ));
+        let (migrated, rewritten) =
+            super::decode_compatible_save(&ron::to_string(&envelope).unwrap(), compatibility)
+                .unwrap();
+        assert!(rewritten);
+        assert_eq!(migrated.campaign_version, "0.1.1");
+        assert_eq!(migrated.content_fingerprint, campaign.fingerprint);
+        assert_eq!(migrated.payload.game, game);
     }
 
     #[test]

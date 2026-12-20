@@ -404,6 +404,16 @@ pub enum GameEvent {
         dice: Option<Box<DiceRoll>>,
     },
 
+    /// An opposed stealth approach selected one of the three opening routes.
+    StealthOpeningResolved {
+        /// The approaching character's check total.
+        approach_total: i16,
+        /// The observer's detection roll total.
+        detection_total: i16,
+        /// The resulting opening advantage.
+        outcome: StealthOpeningOutcome,
+    },
+
     /// The active scene changed after a resolved choice.
     SceneEntered {
         /// Previous scene.
@@ -1157,6 +1167,36 @@ pub enum AbilityCheckTag {
     Disarm,
 }
 
+/// Additional data for a scene check opposed by an observer's detection roll.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StealthOpeningDefinition {
+    /// Scene entered when the approach meets detection by fewer than five points.
+    pub partial_target: ContentId,
+}
+
+/// The outcome of an opposed stealth opening.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StealthOpeningOutcome {
+    /// The approach exceeds detection by at least five.
+    Undetected,
+    /// The approach meets detection by zero to four.
+    Partial,
+    /// The observer detects the approach.
+    Detected,
+}
+
+impl StealthOpeningOutcome {
+    /// Determines the opening from the two rolled totals.
+    #[must_use]
+    pub fn from_totals(approach: i16, detection: i16) -> Self {
+        match i32::from(approach) - i32::from(detection) {
+            5.. => Self::Undetected,
+            0..=4 => Self::Partial,
+            _ => Self::Detected,
+        }
+    }
+}
+
 /// Definition of a visible ability check in content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AbilityCheckDefinition {
@@ -1168,8 +1208,11 @@ pub struct AbilityCheckDefinition {
     /// Narrative situations used by passive ability-check effects.
     #[serde(default)]
     pub tags: Vec<AbilityCheckTag>,
-    /// Difficulty class.
+    /// Difficulty class, or the observer's passive detection score for a stealth opening.
     pub dc: u8,
+    /// Optional opposed stealth opening for a scene choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stealth: Option<StealthOpeningDefinition>,
     /// Advantage or disadvantage applied to the d20.
     #[serde(default)]
     pub mode: RollMode,
@@ -1216,6 +1259,23 @@ mod tests {
 
         assert_eq!(check.skill, None);
         assert!(check.tags.is_empty());
+        assert!(check.stealth.is_none());
+    }
+
+    #[test]
+    fn stealth_opening_margins_include_both_boundaries() {
+        use super::StealthOpeningOutcome::{Detected, Partial, Undetected};
+        assert_eq!(super::StealthOpeningOutcome::from_totals(9, 10), Detected);
+        assert_eq!(super::StealthOpeningOutcome::from_totals(10, 10), Partial);
+        assert_eq!(super::StealthOpeningOutcome::from_totals(14, 10), Partial);
+        assert_eq!(
+            super::StealthOpeningOutcome::from_totals(15, 10),
+            Undetected
+        );
+        assert_eq!(
+            super::StealthOpeningOutcome::from_totals(i16::MAX, i16::MIN),
+            Undetected
+        );
     }
 
     #[test]

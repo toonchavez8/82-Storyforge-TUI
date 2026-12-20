@@ -5652,6 +5652,7 @@ fn roll_player_strength_check(
         skill: athletics.clone(),
         tags: vec![tag],
         dc: 0,
+        stealth: None,
         mode: crate::RollMode::Normal,
         modifier: 0,
         success_target: None,
@@ -13570,6 +13571,9 @@ fn resolve_scene_ability_check(
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<GameEvent>, Option<crate::ContentId>), String> {
+    if check.stealth.is_some() {
+        return Err("opposed stealth openings require a scene choice".to_owned());
+    }
     let derived = derive_current_character(state, ruleset_catalog)?;
     let base_modifier = match configured_ability_modifier(derived.as_ref(), check.ability)? {
         Some(modifier) => modifier,
@@ -13657,6 +13661,82 @@ fn resolve_scene_ability_check(
             .or_else(|| choice.target.clone())
     };
     Ok((events, target))
+}
+
+fn resolve_scene_choice_check(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    check: &crate::AbilityCheckDefinition,
+    ruleset: &RulesetCatalog,
+    regions: &crate::RegionRules,
+    rng: &mut ChaCha8Rng,
+) -> Result<(Vec<GameEvent>, Option<ContentId>), String> {
+    let Some(stealth) = &check.stealth else {
+        return resolve_scene_ability_check(state, choice, check, ruleset, regions, rng);
+    };
+    let (Some(undetected), Some(detected)) = (&check.success_target, &check.failure_target) else {
+        return Err("a stealth opening needs all three destination scenes".to_owned());
+    };
+    if !(1..=30).contains(&check.dc)
+        || undetected == detected
+        || stealth.partial_target == *undetected
+        || stealth.partial_target == *detected
+    {
+        return Err(
+            "a stealth opening needs a valid detection score and distinct destinations".to_owned(),
+        );
+    }
+    let mut ordinary = check.clone();
+    ordinary.stealth = None;
+    let (mut events, _) =
+        resolve_scene_ability_check(state, choice, &ordinary, ruleset, regions, rng)?;
+    let [
+        GameEvent::DiceRolled { roll: approach },
+        GameEvent::AbilityCheckRolled { .. },
+    ] = events.as_slice()
+    else {
+        return Err("the stealth approach could not be resolved".to_owned());
+    };
+    // A passive score of 10 + modifier becomes an active d20 detection roll.
+    let detection_request = DiceRollRequest {
+        label: "Stealth detection".to_owned(),
+        dice: vec![crate::DiceGroup {
+            count: 1,
+            sides: 20,
+        }],
+        modifier: i16::from(check.dc) - 10,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    let detection = roll_dice(rng, &detection_request)
+        .ok_or_else(|| "the stealth detection could not be resolved".to_owned())?;
+    let approach_total = approach.total;
+    let detection_total = detection.total;
+    let outcome = crate::StealthOpeningOutcome::from_totals(approach_total, detection_total);
+    let target = match outcome {
+        crate::StealthOpeningOutcome::Undetected => undetected.clone(),
+        crate::StealthOpeningOutcome::Partial => stealth.partial_target.clone(),
+        crate::StealthOpeningOutcome::Detected => detected.clone(),
+    };
+    let GameEvent::AbilityCheckRolled { dc, success, .. } = &mut events[1] else {
+        unreachable!("the approach check was verified above");
+    };
+    *dc = u8::try_from(detection_total).unwrap_or(0);
+    *success = outcome != crate::StealthOpeningOutcome::Detected;
+    events.insert(
+        1,
+        GameEvent::DiceRolled {
+            roll: Box::new(detection),
+        },
+    );
+    events.push(GameEvent::StealthOpeningResolved {
+        approach_total,
+        detection_total,
+        outcome,
+    });
+    Ok((events, Some(target)))
 }
 
 fn investigate_secret(
@@ -13816,7 +13896,7 @@ fn resolve_scene_choice(
     }
 
     let target = if let Some(check) = &choice.check {
-        match resolve_scene_ability_check(state, choice, check, ruleset_catalog, regions, rng) {
+        match resolve_scene_choice_check(state, choice, check, ruleset_catalog, regions, rng) {
             Ok((check_events, target)) => {
                 events.extend(check_events);
                 target
@@ -23297,6 +23377,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatEscapeResolved { .. }
             | GameEvent::CombatReactionChosen { .. }
             | GameEvent::CombatAiDecision { .. }
+            | GameEvent::StealthOpeningResolved { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatCounterPrepared { counter } => {
@@ -26689,6 +26770,7 @@ mod tests {
                     skill,
                     tags: Vec::new(),
                     dc: 30,
+                    stealth: None,
                     mode: RollMode::Normal,
                     modifier: 0,
                     success_target: None,
@@ -50905,6 +50987,77 @@ mod tests {
     }
 
     #[test]
+    fn stealth_openings_route_and_replay_all_three_outcomes() {
+        let id = |name| ContentId::new(name).unwrap();
+        let choice = || GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "quiet".to_owned(),
+                hidden: false,
+                disabled: false,
+                condition: None,
+                combat: None,
+                target: None,
+                effects: vec![],
+                check: Some(AbilityCheckDefinition {
+                    ability: Ability::Dexterity,
+                    skill: None,
+                    tags: vec![],
+                    dc: 12,
+                    stealth: Some(crate::StealthOpeningDefinition {
+                        partial_target: id("test.partial"),
+                    }),
+                    mode: RollMode::Normal,
+                    modifier: 0,
+                    success_target: Some(id("test.undetected")),
+                    failure_target: Some(id("test.detected")),
+                }),
+            }),
+        };
+        let mut seen = [false; 3];
+        for seed in 0..100 {
+            let initial = GameState::new(id("test.start"));
+            let mut engine = GameEngine::new(initial.clone(), seed);
+            let events = engine.dispatch(choice());
+            let (approach, detection, outcome) = events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::StealthOpeningResolved {
+                        approach_total,
+                        detection_total,
+                        outcome,
+                    } => Some((*approach_total, *detection_total, *outcome)),
+                    _ => None,
+                })
+                .expect("the opening resolves");
+            assert_eq!(
+                outcome,
+                crate::StealthOpeningOutcome::from_totals(approach, detection)
+            );
+            let (index, target) = match outcome {
+                crate::StealthOpeningOutcome::Undetected => (0, "test.undetected"),
+                crate::StealthOpeningOutcome::Partial => (1, "test.partial"),
+                crate::StealthOpeningOutcome::Detected => (2, "test.detected"),
+            };
+            seen[index] = true;
+            assert_eq!(engine.state().active_scene, id(target));
+            assert_eq!(engine.state().rng_counter, 2);
+            let mut replayed = initial;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &RulesetCatalog::default(),
+                &crate::MagicRules::default(),
+            );
+            assert_eq!(replayed.active_scene, engine.state().active_scene);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            assert_eq!(replayed.last_check, engine.state().last_check);
+        }
+        assert_eq!(seen, [true; 3]);
+    }
+
+    #[test]
     fn ability_check_is_seeded_and_fail_forward_is_recorded() -> Result<(), crate::IdError> {
         let choice = || GameCommand::ChooseSceneChoice {
             choice: Box::new(SceneChoiceSelection {
@@ -50919,6 +51072,7 @@ mod tests {
                     skill: None,
                     tags: Vec::new(),
                     dc: 21,
+                    stealth: None,
                     mode: RollMode::Normal,
                     modifier: 0,
                     success_target: Some(ContentId::new("academy.scene.inside").unwrap()),
@@ -51434,6 +51588,7 @@ mod tests {
                     skill: None,
                     tags: Vec::new(),
                     dc: 15,
+                    stealth: None,
                     mode: RollMode::Normal,
                     modifier: 0,
                     success_target: None,

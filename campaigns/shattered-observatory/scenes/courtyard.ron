@@ -5,6 +5,7 @@
         (id: "open", label: "Approach openly.", target: Some("observatory.scene.floor")),
         (id: "quiet", label: "Find the high ground quietly.", target: None,
             check: Some((ability: Dexterity, dc: 12, mode: Normal,
+                stealth: Some((partial_target: "observatory.scene.perch")),
                 success_target: Some("observatory.scene.high"), failure_target: Some("observatory.scene.floor")))),
     ], terminal: false,
 )

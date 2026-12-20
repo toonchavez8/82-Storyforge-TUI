@@ -1078,6 +1078,7 @@ mod tests {
                 skill: None,
                 tags: vec![],
                 dc: 30,
+                stealth: None,
                 mode: RollMode::Normal,
                 modifier: 0,
                 success_target: None,

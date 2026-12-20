@@ -19,7 +19,10 @@ The combat panel shows each actor's zone and the ritual's progress.
 1. Align the first mirror to trigger the keeper's phase change.
 2. Move toward the second mirror and align it before the third ritual step.
 3. On another run, release the groundskeeper as the optional objective.
-4. Try the quiet approach to gain high-ground cover on a successful check.
+4. Try the quiet approach. An approach at least five points above detection
+   reaches the high ledge. A margin of zero to four reaches a narrow shelter
+   that provides cover only at the entry position. Detection leads to the
+   open instrument floor. The log shows both rolls and the outcome.
 5. Call the lantern mote and direct it to a mirror within its range. Its
    availability and expiry survive a save and resume.
 6. Test the surrender route by lowering the keeper's morale, requesting terms,

@@ -38,7 +38,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Guide 25 / relationships | Authored attitudes, gifts, cooldowns, memories, once-only milestones, and scheduled rumor transmission are implemented. | Verify evidence-based disproof and the integrated terminal route. |
 | Guide 26 / regions | Regional control, influence, faction reactions, income, access, and travel modifiers are implemented in the [regional fixture](../campaigns/regional-demo/README.md). | Verify strict validation, replay, and terminal resume. |
 | Guide 27 / companion goals | [Companion downtime](../campaigns/companion-world-demo/README.md) supports staged goals, scheduled assignments, return travel, recall, deadlines, and arc rules. | Verify seven-day skips, save/resume, and the terminal route. |
-| Guide 28 / deeper tactics | [The Shattered Observatory](../campaigns/shattered-observatory/README.md) combines named zones, visibility, timed ritual, objectives, a companion, a temporary helper, and boss phases. A simulation command uses the combat handler. | Verify the fixture, representative terminal routes, and deterministic simulation reports. Additional phase effects and AI choices remain open. |
+| Guide 28 / deeper tactics | [The Shattered Observatory](../campaigns/shattered-observatory/README.md) combines named zones, visibility, timed ritual, objectives, a companion, a temporary helper, boss phases, and three stealth outcomes. A simulation command uses the combat handler. | Representative terminal routes and simulation reports have automated coverage. Additional phase effects and AI choices remain open. |
 
 The living-world and tactics verification tasks are tracked in
 [Guides 24–28](tasklists/guide-24-28.md).
