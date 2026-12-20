@@ -1,7 +1,11 @@
 /target/
+/dist/
 .storyforge.local.toml
 /wizarding-world-private/
 /campaigns-private/
+private-campaigns/
+*.private.ron
+wizarding-world-private/
 *.log
 *.tmp
 *.bak

@@ -1,0 +1,1 @@
+(id:"test.art.timing",variants:[(name:"one",file:"good.txt",min_width:3,min_height:1)],animation:Some((frames:["good.txt","good.txt"],frame_ms:5,loops:1)),attribution:"Original",public:true)
