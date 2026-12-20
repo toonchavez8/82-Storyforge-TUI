@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Cover;
+use crate::{ContentId, Cover};
 
 /// A reusable preference for an opponent's legal actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +64,93 @@ pub struct AiProfile {
     /// Optional authored weights for this encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weights: Option<AiWeights>,
+}
+
+/// A public goal that can score the duel's supported legal actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AiGoalKind {
+    /// Prefer actions that deal damage.
+    DealDamage,
+    /// Prefer protective effects when the opponent is hurt.
+    Survive,
+    /// Prefer actions with protective or disabling effects.
+    Protect,
+    /// Advance the active timed objective.
+    CompleteObjective,
+    /// Penalize spending a limited resource.
+    ConserveResources,
+}
+
+/// A condition based on information available to the opponent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AiGoalCondition {
+    /// The opponent has at most this percentage of its starting hit points.
+    OwnHitPointsAtMostPercent(u8),
+    /// A timed objective remains active.
+    ObjectiveActive,
+    /// The player most recently used a spell.
+    ObservedSpell,
+}
+
+/// An authored, weighted goal for a duel opponent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiGoalDefinition {
+    /// Stable encounter-local goal identifier.
+    pub id: ContentId,
+    /// The public consequence to score.
+    pub kind: AiGoalKind,
+    /// Importance from one to ten.
+    pub weight: i8,
+    /// All conditions must hold for this goal to contribute.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub when: Vec<AiGoalCondition>,
+}
+
+impl AiGoalDefinition {
+    /// Checks the weight and condition bounds.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        (1..=10).contains(&self.weight)
+            && self.when.iter().all(|condition| match condition {
+                AiGoalCondition::OwnHitPointsAtMostPercent(percent) => (1..100).contains(percent),
+                _ => true,
+            })
+    }
+
+    fn score(&self, view: AiView, candidate: AiCandidate) -> i32 {
+        let active = self.when.iter().all(|condition| match condition {
+            AiGoalCondition::OwnHitPointsAtMostPercent(percent) => {
+                i64::from(view.own_hp) * 100 <= i64::from(view.own_max_hp) * i64::from(*percent)
+            }
+            AiGoalCondition::ObjectiveActive => view.objective_active,
+            AiGoalCondition::ObservedSpell => view.observed == AiObservedAction::Spell,
+        });
+        if !active {
+            return 0;
+        }
+        let value = match self.kind {
+            AiGoalKind::DealDamage => i32::from(candidate.damage),
+            AiGoalKind::Survive if view.own_hp.saturating_mul(2) <= view.own_max_hp => {
+                i32::from(candidate.support)
+            }
+            AiGoalKind::Protect => i32::from(candidate.support),
+            AiGoalKind::CompleteObjective if view.objective_active => {
+                i32::from(candidate.objective)
+            }
+            AiGoalKind::Survive | AiGoalKind::CompleteObjective => 0,
+            AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
+        };
+        value * i32::from(self.weight)
+    }
+}
+
+/// One goal's contribution to an action score.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiGoalScore {
+    /// The authored goal.
+    pub goal: ContentId,
+    /// Weighted contribution, including resource penalties.
+    pub score: i32,
 }
 
 impl AiProfile {
@@ -138,7 +225,7 @@ pub struct AiCandidate {
 }
 
 /// The components recorded for one legal action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiActionScore {
     /// Candidate action.
     pub action: AiAction,
@@ -154,12 +241,15 @@ pub struct AiActionScore {
     pub personality: i32,
     /// Cost of limited resources.
     pub resource_cost: i32,
+    /// Contributions from authored goals, when present.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goals: Vec<AiGoalScore>,
 }
 
 impl AiActionScore {
     /// Combines the components using saturating arithmetic.
     #[must_use]
-    pub fn total(self) -> i32 {
+    pub fn total(&self) -> i32 {
         [
             self.objective,
             self.survival,
@@ -169,6 +259,12 @@ impl AiActionScore {
         ]
         .into_iter()
         .fold(0_i32, i32::saturating_add)
+        .saturating_add(
+            self.goals
+                .iter()
+                .map(|goal| goal.score)
+                .fold(0, i32::saturating_add),
+        )
         .saturating_sub(self.resource_cost.max(0))
     }
 }
@@ -190,9 +286,28 @@ pub fn choose_ai_action(
     profile: AiProfile,
     view: AiView,
     candidates: &[AiCandidate],
+    draw: impl FnMut() -> u32,
+) -> Option<AiDecision> {
+    choose_ai_action_with_goals(profile, view, candidates, &[], draw)
+}
+
+/// Scores legal actions using authored goals and draws only to break ties.
+#[must_use]
+pub fn choose_ai_action_with_goals(
+    profile: AiProfile,
+    view: AiView,
+    candidates: &[AiCandidate],
+    goals: &[AiGoalDefinition],
     mut draw: impl FnMut() -> u32,
 ) -> Option<AiDecision> {
-    if !profile.is_valid() || candidates.is_empty() {
+    let mut ids = std::collections::BTreeSet::new();
+    if !profile.is_valid()
+        || candidates.is_empty()
+        || goals.len() > 32
+        || !goals
+            .iter()
+            .all(|goal| goal.is_valid() && ids.insert(&goal.id))
+    {
         return None;
     }
     let weights = profile
@@ -224,21 +339,43 @@ pub fn choose_ai_action(
                 i32::from(view.distance_feet == 0 && candidate.action == AiAction::BasicAttack);
             AiActionScore {
                 action: candidate.action,
-                objective: if view.objective_active {
+                objective: if goals.is_empty() && view.objective_active {
                     i32::from(candidate.objective) * i32::from(weights.objective)
                 } else {
                     0
                 },
-                survival: survival.saturating_add(observed),
-                damage: i32::from(candidate.damage) * i32::from(weights.damage),
-                support: i32::from(candidate.support) * i32::from(weights.support),
+                survival: if goals.is_empty() {
+                    survival.saturating_add(observed)
+                } else {
+                    0
+                },
+                damage: if goals.is_empty() {
+                    i32::from(candidate.damage) * i32::from(weights.damage)
+                } else {
+                    0
+                },
+                support: if goals.is_empty() {
+                    i32::from(candidate.support) * i32::from(weights.support)
+                } else {
+                    0
+                },
                 personality: personality + range,
-                resource_cost: i32::from(candidate.resource_cost)
-                    * i32::from(weights.resource_cost),
+                resource_cost: if goals.is_empty() {
+                    i32::from(candidate.resource_cost) * i32::from(weights.resource_cost)
+                } else {
+                    0
+                },
+                goals: goals
+                    .iter()
+                    .map(|goal| AiGoalScore {
+                        goal: goal.id.clone(),
+                        score: goal.score(view, *candidate),
+                    })
+                    .collect(),
             }
         })
         .collect();
-    let best = scores.iter().map(|score| score.total()).max()?;
+    let best = scores.iter().map(AiActionScore::total).max()?;
     let tied: Vec<_> = scores
         .iter()
         .enumerate()
@@ -294,6 +431,103 @@ mod tests {
         assert_eq!(tied.tie_break, Some(1));
         assert_eq!(tied.scores[0].total(), tied.scores[1].total());
         assert!(choose_ai_action(profile, view(), &[], || 0).is_none());
+    }
+
+    #[test]
+    fn authored_goals_use_public_conditions_and_record_each_contribution() {
+        let profile = AiProfile {
+            personality: AiPersonality::Strategic,
+            weights: None,
+        };
+        let candidates = [
+            AiCandidate {
+                action: AiAction::BasicAttack,
+                objective: 0,
+                damage: 3,
+                support: 0,
+                resource_cost: 0,
+            },
+            AiCandidate {
+                action: AiAction::AdvanceObjective,
+                objective: 10,
+                damage: 0,
+                support: 0,
+                resource_cost: 0,
+            },
+            AiCandidate {
+                action: AiAction::CastSpell,
+                objective: 0,
+                damage: 4,
+                support: 2,
+                resource_cost: 1,
+            },
+        ];
+        let goal = |id: &str, kind, weight, when| AiGoalDefinition {
+            id: ContentId::new(id).unwrap(),
+            kind,
+            weight,
+            when,
+        };
+        let goals = vec![
+            goal(
+                "test.goal.ritual",
+                AiGoalKind::CompleteObjective,
+                5,
+                vec![AiGoalCondition::ObjectiveActive],
+            ),
+            goal("test.goal.damage", AiGoalKind::DealDamage, 2, vec![]),
+            goal("test.goal.cost", AiGoalKind::ConserveResources, 3, vec![]),
+            goal(
+                "test.goal.protect",
+                AiGoalKind::Protect,
+                2,
+                vec![AiGoalCondition::ObservedSpell],
+            ),
+            goal(
+                "test.goal.survive",
+                AiGoalKind::Survive,
+                2,
+                vec![AiGoalCondition::OwnHitPointsAtMostPercent(50)],
+            ),
+        ];
+        let active = AiView {
+            objective_active: true,
+            observed: AiObservedAction::Spell,
+            own_hp: 4,
+            ..view()
+        };
+        let decision = choose_ai_action_with_goals(profile, active, &candidates, &goals, || {
+            panic!("unexpected tie")
+        })
+        .unwrap();
+        assert_eq!(
+            decision.scores[decision.winning_index].action,
+            AiAction::AdvanceObjective
+        );
+        assert_eq!(
+            decision.scores[2]
+                .goals
+                .iter()
+                .map(|goal| goal.score)
+                .collect::<Vec<_>>(),
+            vec![0, 8, -3, 4, 4]
+        );
+        let inactive =
+            choose_ai_action_with_goals(profile, view(), &candidates, &goals, || 0).unwrap();
+        assert_eq!(
+            inactive.scores[inactive.winning_index].action,
+            AiAction::BasicAttack
+        );
+        let mut invalid = goals.clone();
+        invalid[0].weight = 0;
+        assert!(
+            choose_ai_action_with_goals(profile, active, &candidates, &invalid, || 0).is_none()
+        );
+        invalid = goals;
+        invalid[1].id = invalid[0].id.clone();
+        assert!(
+            choose_ai_action_with_goals(profile, active, &candidates, &invalid, || 0).is_none()
+        );
     }
 
     #[test]

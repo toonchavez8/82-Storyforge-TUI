@@ -41,6 +41,11 @@
                 morale: Some((maximum: 20, surrender_threshold: 14, loss_per_hit_point: 1,
                     terms: "The keeper will stand down if the mirrors are spared.")),
                 ai: Some((personality: Strategic)),
+                ai_goals: [
+                    (id: "observatory.goal.ritual", kind: CompleteObjective, weight: 8, when: [ObjectiveActive]),
+                    (id: "observatory.goal.damage", kind: DealDamage, weight: 3),
+                    (id: "observatory.goal.resources", kind: ConserveResources, weight: 2),
+                ],
                 hazards: [(id: "observatory.hazard.lens", warning: "The unstable lens pulses across the instrument floor",
                     start: 0, end: 14, duration_rounds: 3, save_ability: "core.ability.dexterity", save_dc: 12,
                     damage: 2, half_on_save: true, disabled_by: "observatory.interaction.mirror-one")],

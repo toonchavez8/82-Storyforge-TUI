@@ -15,6 +15,12 @@ Each prioritized phase enters once, including after a save and resume. Ordered
 definitions retain their earlier behavior. Focused tests cover ties, replay,
 resume, and rejection of mixed priority styles.
 
+Observatory 0.1.2 adds authored AI goals for the ritual, damage, and resource
+use. The duel scores legal actions using public information and records each
+goal's contribution. Tests cover conditional goals and the terminal log.
+The exact 0.1.0 and 0.1.1 Observatory saves migrate to 0.1.2. Further movement,
+zone control, escape, and surrender candidates remain open.
+
 Guides 24–27 use the shared world clock. Regional effects are applied in core
 and validated against campaign references. Companion assignments retain their
 return time and deliver authored rewards after arrival. The regional and

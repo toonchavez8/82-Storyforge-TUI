@@ -13,8 +13,9 @@ mod objective;
 mod reaction;
 mod zones;
 pub use ai::{
-    AiAction, AiActionScore, AiCandidate, AiDecision, AiObservedAction, AiPersonality, AiProfile,
-    AiView, AiWeights, choose_ai_action,
+    AiAction, AiActionScore, AiCandidate, AiDecision, AiGoalCondition, AiGoalDefinition,
+    AiGoalKind, AiGoalScore, AiObservedAction, AiPersonality, AiProfile, AiView, AiWeights,
+    choose_ai_action, choose_ai_action_with_goals,
 };
 pub use battlefield::{
     BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatantSnapshot, Cover, CoverArea,

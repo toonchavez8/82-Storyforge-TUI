@@ -213,6 +213,17 @@ enum SimulateCommand {
 }
 
 fn main() -> Result<()> {
+    // Saved encounters contain nested RON data. Windows' default main-thread
+    // stack can be too small for debug builds when a full combat log resumes.
+    std::thread::Builder::new()
+        .name("storyforge".to_owned())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(run_cli)?
+        .join()
+        .map_err(|_| eyre!("the Storyforge runtime thread panicked"))?
+}
+
+fn run_cli() -> Result<()> {
     color_eyre::install()?;
     if let Err(error) = diagnostics::initialize() {
         eprintln!("Local diagnostic logging is unavailable: {error}");

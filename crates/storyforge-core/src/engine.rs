@@ -23920,6 +23920,7 @@ mod tests {
                 counters: Vec::new(),
                 boss: None,
                 ai: None,
+                ai_goals: Vec::new(),
                 morale: None,
                 hazards: vec![crate::HazardDefinition {
                     id: ContentId::new("test.hazard.ward").unwrap(),

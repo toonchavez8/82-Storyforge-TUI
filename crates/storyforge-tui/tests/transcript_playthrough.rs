@@ -258,6 +258,8 @@ fn observatory_stealth_and_helper_survive_resume() {
     assert!(stdout.contains("CombatSummonCalled"), "{stdout}");
     assert!(stdout.contains("CombatSummonInteraction"), "{stdout}");
     assert!(stdout.contains("CombatBossPhaseChanged"), "{stdout}");
+    assert!(stdout.contains("observatory.goal.ritual"), "{stdout}");
+    assert!(stdout.contains("observatory.goal.resources"), "{stdout}");
     let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
     assert!(resumed.contains("Duel, round 3"), "{resumed}");
     assert!(!resumed.contains("Event: CombatSummonCalled"));

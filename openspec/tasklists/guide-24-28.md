@@ -35,7 +35,10 @@
 - [x] Resolve undetected, partial, and detected openings with opposed rolls.
 - [x] Resolve explicit boss priorities by stable ID and preserve entered phases
   across replay and resume. Existing ordered definitions retain their behavior.
-- [ ] Review remaining boss effects and expanded AI actions against the guide.
+- [x] Score supported legal actions with authored public goals for damage,
+  survival, protection, objectives, and resource conservation.
+- [ ] Add remaining AI action types for movement, zone control, escape, and
+  surrender, and review remaining boss effects against the guide.
 
 ## Verification — 2026-12-19
 

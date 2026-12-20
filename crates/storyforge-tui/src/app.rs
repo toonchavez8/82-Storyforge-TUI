@@ -1447,16 +1447,26 @@ fn is_compatible_observatory_release(
 ) -> bool {
     compatibility.campaign_id == "shattered-observatory"
         && compatibility.ruleset_id == "storyforge.tactical-srd-demo"
-        && envelope.campaign_version == "0.1.0"
+        && matches!(
+            (
+                envelope.campaign_version.as_str(),
+                envelope.content_fingerprint.as_str()
+            ),
+            (
+                "0.1.0",
+                "3098e5b588da505ca307254dd543731c3f52d12783082b95813497b51d58078a"
+            ) | (
+                "0.1.1",
+                "05e9d0f830882160000b5ba74dd87bfb5d894515e12a71d6c360de38568c5075"
+            )
+        )
         && envelope.ruleset_version == "0.1.0"
         && compatibility.ruleset_version == "0.1.0"
         && compatibility.ruleset_fingerprint
             == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
         && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
-        && envelope.content_fingerprint
-            == "3098e5b588da505ca307254dd543731c3f52d12783082b95813497b51d58078a"
         && compatibility.content_fingerprint
-            == "05e9d0f830882160000b5ba74dd87bfb5d894515e12a71d6c360de38568c5075"
+            == "acd35d6c2eb245e7be4c7a824a45999ebaca4057e91dfd2e5fe6a8dff6851c58"
 }
 
 fn is_compatible_embedded_ruleset(
@@ -1580,7 +1590,7 @@ fn migrate_published_save_if_needed(
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
     }
     if observatory_upgrade {
-        "0.1.1".clone_into(&mut envelope.campaign_version);
+        "0.1.2".clone_into(&mut envelope.campaign_version);
     }
     update_save_ruleset_origin(
         envelope,
@@ -30002,9 +30012,18 @@ mod tests {
             super::decode_compatible_save(&ron::to_string(&envelope).unwrap(), compatibility)
                 .unwrap();
         assert!(rewritten);
-        assert_eq!(migrated.campaign_version, "0.1.1");
+        assert_eq!(migrated.campaign_version, "0.1.2");
         assert_eq!(migrated.content_fingerprint, campaign.fingerprint);
         assert_eq!(migrated.payload.game, game);
+        envelope.campaign_version = "0.1.1".to_owned();
+        envelope.content_fingerprint =
+            "05e9d0f830882160000b5ba74dd87bfb5d894515e12a71d6c360de38568c5075".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.campaign_version, "0.1.2");
+        assert_eq!(envelope.payload.game, game);
     }
 
     #[test]

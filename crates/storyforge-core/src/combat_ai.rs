@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     AiAction, AiCandidate, AiObservedAction, AiProfile, AiView, CombatActor, Cover, SpellTargets,
-    choose_ai_action,
+    choose_ai_action_with_goals,
 };
 
 // The player is the opposing living character. Size, footwear, and grounding
@@ -106,12 +106,13 @@ pub(super) fn select(
         .setup
         .opponent
         .map_or(5, |opponent| opponent.distance_feet);
-    let objective_active = combat
+    let goals = combat
         .setup
         .battlefield
         .as_ref()
         .and_then(|field| field.tactics.as_ref())
-        .is_some_and(|tactics| !tactics.objectives.is_empty());
+        .map_or(&[][..], |tactics| tactics.ai_goals.as_slice());
+    let objective_active = combat.next_threat_step().is_some();
     let view = AiView {
         own_hp: combat.enemy_hp,
         own_max_hp: combat.setup.enemy_hp,
@@ -172,8 +173,9 @@ pub(super) fn select(
             resource_cost: 0,
         });
     }
-    let decision = choose_ai_action(profile, view, &candidates, || rng.next_u32())
-        .ok_or_else(|| "the opponent's AI profile is invalid".to_owned())?;
+    let decision =
+        choose_ai_action_with_goals(profile, view, &candidates, goals, || rng.next_u32())
+            .ok_or_else(|| "the opponent's AI profile is invalid".to_owned())?;
     let action = decision.scores[decision.winning_index].action;
     log::debug!(
         "combat AI: {:?}, scores {:?}, totals {:?}, selected {:?}",
@@ -182,7 +184,7 @@ pub(super) fn select(
         decision
             .scores
             .iter()
-            .map(|score| score.total())
+            .map(crate::AiActionScore::total)
             .collect::<Vec<_>>(),
         action
     );

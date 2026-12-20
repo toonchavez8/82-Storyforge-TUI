@@ -113,6 +113,9 @@ pub struct TacticalDefinition {
     /// Optional policy for selecting the opponent's legal actions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai: Option<AiProfile>,
+    /// Optional public goals that replace the profile's default action weights.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_goals: Vec<crate::AiGoalDefinition>,
     /// Hazards in stable initiative order.
     pub hazards: Vec<HazardDefinition>,
     /// Available battlefield interactions.
@@ -150,6 +153,12 @@ impl TacticalDefinition {
                     .as_ref()
                     .is_none_or(|boss| boss.phases.iter().all(|phase| phase.actions.is_none())))
             && self.ai.is_none_or(AiProfile::is_valid)
+            && (self.ai_goals.is_empty() || self.ai.is_some())
+            && self.ai_goals.len() <= 32
+            && self
+                .ai_goals
+                .iter()
+                .all(|goal| goal.is_valid() && ids.insert(&goal.id))
             && u16::try_from(self.interactables.len()).is_ok()
             && self.interactables.iter().all(|item| {
                 ids.insert(&item.id)

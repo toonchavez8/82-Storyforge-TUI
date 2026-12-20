@@ -15,6 +15,8 @@ Copy the folder to a temporary location before playing if you want to preserve
 the original fixture. Complete character creation. Open Companions with `U` at
 the approach and recruit Mira. Choose the open approach, then begin the encounter.
 The combat panel shows each actor's zone and the ritual's progress.
+The keeper's authored goals prioritize the ritual, damage, and conserving
+resources. The transcript records each goal's contribution to legal actions.
 
 1. Align the first mirror to trigger the keeper's phase change.
 2. Move toward the second mirror and align it before the third ritual step.
