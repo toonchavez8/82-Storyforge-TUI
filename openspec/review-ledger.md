@@ -1,5 +1,13 @@
 # Review ledger
 
+## Impedimenta attack limit
+
+Academy 0.1.152 limits attack actions and multi-attack spells to one attack
+while Impedimenta is active. The authored spell record retains its full
+effects, and replay derives the same permitted attack plan. Focused tests
+cover upcast Sagittario, Extra Attack, replay, and the exact 0.1.151 save
+migration. Delayed casting remains open.
+
 ## Impedimenta action economy
 
 Academy 0.1.151 applies the action or bonus action restriction through a

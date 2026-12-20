@@ -6,8 +6,8 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.151, embedded W&W 1.4-storyforge.163,
-standalone W&W 1.4-storyforge.154, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
+Current content versions are Academy 0.1.152, embedded W&W 1.4-storyforge.164,
+standalone W&W 1.4-storyforge.155, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
@@ -536,3 +536,8 @@ To test the action restriction, also select Episkey during creation. Once
 Impedimenta takes effect, cast Episkey on yourself as a bonus action. The
 combat menu offers End turn and available movement. End the turn to let the
 echo respond and resolve the next Wisdom save.
+
+With a character who knows Sagittario and has a 2nd-level slot, repeat the
+practice and cast Sagittario at 2nd level while Impedimenta is active. The
+combat log records one arrow attack. After the condition ends, the same cast
+records two.

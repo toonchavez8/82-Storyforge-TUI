@@ -13,8 +13,9 @@
 - [x] Enforce Impedimenta's action and bonus action choice. A player who
   uses a bonus action can end the turn, move, or release concentration.
   Action spells and other actions are rejected until the next turn.
-- [ ] Enforce Impedimenta's limit of one attack per turn, including spells
-  with multiple attack rolls such as Sagittario.
+- [x] Enforce Impedimenta's limit of one attack per turn for attack actions
+  and spells with multiple attack rolls such as Sagittario. Replay checks
+  the same limited effect plan while preserving the original spell record.
 - [ ] Implement Impedimenta's delayed casting behavior.
 
 Handoff context for moving this work to another account is recorded in

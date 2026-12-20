@@ -2464,6 +2464,8 @@ pub enum ConditionTag {
     PreventsReactions,
     /// The affected creature can use an action or a bonus action on its turn.
     ActionOrBonusAction,
+    /// The affected creature can make at most one melee or ranged attack on its turn.
+    SingleAttackPerTurn,
 }
 
 /// A class progression entry used by generic characters.

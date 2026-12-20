@@ -11613,6 +11613,12 @@ mod tests {
                         .contains(&storyforge_core::ConditionTag::ActionOrBonusAction),
                     id == "ww.condition.impedimenta"
                 );
+                assert_eq!(
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::SingleAttackPerTurn),
+                    id == "ww.condition.impedimenta"
+                );
             }
             let spell = ruleset
                 .catalog

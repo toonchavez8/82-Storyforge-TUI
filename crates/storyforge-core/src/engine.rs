@@ -4074,7 +4074,8 @@ fn apply_targeted_spell_effects(
     };
     let mut applications = Vec::with_capacity(context.resolution.effects.len());
     let mut dice_rolls = Vec::new();
-    for effect in &context.resolution.effects {
+    for effect in player_spell_effects(state, context.ruleset_catalog, &context.resolution.effects)
+    {
         let (application, mut rolls) = match effect {
             SpellEffect::RangedSpellAttack { on_hit, .. } => {
                 resolve_ranged_spell_attack(&projected_state, &resolution_context, on_hit, rng)?
@@ -17628,6 +17629,15 @@ fn unarmed_strike_damage_bonus(state: &GameState, ruleset_catalog: &RulesetCatal
 }
 
 fn attack_action_attack_count(state: &GameState, ruleset_catalog: &RulesetCatalog) -> u8 {
+    if state.combat.as_ref().is_some_and(|combat| {
+        player_has_condition_tag(
+            combat,
+            ruleset_catalog,
+            crate::ConditionTag::SingleAttackPerTurn,
+        )
+    }) {
+        return 1;
+    }
     let Some(character) = state.character.as_ref() else {
         return 1;
     };
@@ -19726,6 +19736,40 @@ fn bonus_action_excludes_action(combat: &CombatState, ruleset: &RulesetCatalog) 
                     .contains(&crate::ConditionTag::ActionOrBonusAction)
             },
         )
+}
+
+fn player_has_condition_tag(
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    tag: crate::ConditionTag,
+) -> bool {
+    active_condition_definitions(&combat.conditions, ruleset, CombatTarget::Player)
+        .any(|condition| condition.tags.contains(&tag))
+}
+
+fn player_spell_effects<'a>(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    effects: &'a [SpellEffect],
+) -> Vec<&'a SpellEffect> {
+    let limited = state.combat.as_ref().is_some_and(|combat| {
+        combat.pending_enemy_attack.is_none()
+            && combat.pending_enemy_spell.is_none()
+            && player_has_condition_tag(combat, ruleset, crate::ConditionTag::SingleAttackPerTurn)
+    });
+    let mut attack_seen = false;
+    effects
+        .iter()
+        .filter(|effect| {
+            if limited && matches!(effect, SpellEffect::RangedSpellAttack { .. }) {
+                let allow = !attack_seen;
+                attack_seen = true;
+                allow
+            } else {
+                true
+            }
+        })
+        .collect()
 }
 
 /// Appends replayable recipe-learning events for source effects made active by
@@ -23316,7 +23360,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 {
                     continue;
                 }
-                if resolution.effects.len() != cast.applications.len() {
+                let effects = player_spell_effects(state, ruleset_catalog, &resolution.effects);
+                if effects.len() != cast.applications.len() {
                     continue;
                 }
                 let forceful_magic_bonus_dice = spell_damage_feature_dice(state, ruleset_catalog);
@@ -23341,7 +23386,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 projected_character.spellcasting = spellcasting;
                 let mut valid = consume_free_spell_cast(projected_character, resolution).is_ok()
                     && consume_metamagic_resources(projected_character, resolution).is_ok();
-                for (effect, application) in resolution.effects.iter().zip(&cast.applications) {
+                for (effect, application) in effects.into_iter().zip(&cast.applications) {
                     let defer_hostile_condition = should_defer_nonverbal_hostile_spell_condition(
                         events,
                         event_index,
@@ -46971,7 +47016,7 @@ mod tests {
             0
         );
 
-        let mut replayed = before;
+        let mut replayed = before.clone();
         apply_events_with_magic_rules(
             &mut replayed,
             &events,
@@ -46983,6 +47028,119 @@ mod tests {
         assert_eq!(replayed.combat, engine.state().combat);
         assert_eq!(replayed.character, engine.state().character);
         assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let condition = ContentId::new("test.condition.single-attack")?;
+        let mut ruleset = engine.ruleset_catalog.clone();
+        ruleset.conditions.push(crate::ConditionDefinition {
+            id: condition.clone(),
+            title: "Single attack".into(),
+            description: "Only one attack on the turn.".into(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::SingleAttackPerTurn],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            action_escape_ability: None,
+            stabilization_check: None,
+        });
+        let extra_attack = ContentId::new("test.feature.extra-attack")?;
+        ruleset.features.push(FeatureDefinition {
+            id: extra_attack.clone(),
+            title: "Extra Attack".into(),
+            description: "Make three attacks with an attack action.".into(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::AttackActionAttackCount { attacks: 3 }],
+        });
+        let mut limited = before;
+        limited
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(extra_attack);
+        limited
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(CombatCondition {
+                target: CombatTarget::Player,
+                condition,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 2,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+        assert_eq!(super::attack_action_attack_count(&limited, &ruleset), 1);
+        let mut unrestricted = limited.clone();
+        unrestricted.combat.as_mut().unwrap().conditions.clear();
+        assert_eq!(
+            super::attack_action_attack_count(&unrestricted, &ruleset),
+            3
+        );
+        let unrestricted_cast = events
+            .iter()
+            .find(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+            .unwrap();
+        let mut forged = limited.clone();
+        apply_events_with_magic_rules(
+            &mut forged,
+            std::slice::from_ref(unrestricted_cast),
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic_rules,
+        );
+        assert_eq!(forged.combat, limited.combat);
+        assert_eq!(forged.character, limited.character);
+        let mut limited_engine = GameEngine::new_with_magic_rules(
+            limited.clone(),
+            42,
+            InventoryRules::default(),
+            ruleset,
+            LootRules::default(),
+            magic_rules.clone(),
+        );
+        let limited_events = limited_engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: resolution.spell.clone(),
+            slot_level: Some(2),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        });
+        let limited_cast = limited_events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("the restricted cast should still make one attack");
+        assert_eq!(limited_cast.applications.len(), 1);
+        apply_events_with_magic_rules(
+            &mut limited,
+            &limited_events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &limited_engine.ruleset_catalog,
+            &magic_rules,
+        );
+        assert_eq!(limited.combat, limited_engine.state().combat);
+        assert_eq!(limited.character, limited_engine.state().character);
+        assert_eq!(limited.rng_counter, limited_engine.state().rng_counter);
         Ok(())
     }
 
