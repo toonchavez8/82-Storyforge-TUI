@@ -1,0 +1,36 @@
+# The Shattered Observatory
+
+This public fixture combines named zones, directional visibility, cover, a
+hazard, a timed ritual, a companion, a temporary helper, and a boss phase.
+The bundled ruleset uses the redistributable 2014 baseline.
+
+Run from the workspace root.
+
+```powershell
+cargo run -p storyforge-tui -- validate --pack campaigns/shattered-observatory --strict
+cargo run -p storyforge-tui -- play --pack campaigns/shattered-observatory
+```
+
+Copy the folder to a temporary location before playing if you want to preserve
+the original fixture. Complete character creation. Open Companions with `U` at
+the approach and recruit Mira. Choose the open approach, then begin the encounter.
+The combat panel shows each actor's zone and the ritual's progress.
+
+1. Align the first mirror to trigger the keeper's phase change.
+2. Move toward the second mirror and align it before the third ritual step.
+3. On another run, release the groundskeeper as the optional objective.
+4. Try the quiet approach to gain high-ground cover on a successful check.
+5. Call the lantern mote and direct it to a mirror within its range. Its
+   availability and expiry survive a save and resume.
+6. Test the surrender route by lowering the keeper's morale, requesting terms,
+   and accepting the offer. Let the ritual finish on another run to see defeat.
+
+The deterministic simulation uses an objective-first player policy and the
+real combat command handler. It reports exact totals in JSON when requested.
+
+```powershell
+cargo run -p storyforge-tui -- simulate combat observatory.encounter.shattered-observatory --pack campaigns/shattered-observatory --runs 1000 --first-seed 1 --max-rounds 30 --output reports/observatory.json
+```
+
+Create the output directory first. The simulation is a balance aid. Use the
+terminal routes above to evaluate pacing and readability.

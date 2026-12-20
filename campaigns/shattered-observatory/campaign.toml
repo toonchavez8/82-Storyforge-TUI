@@ -1,0 +1,9 @@
+id = "shattered-observatory"
+name = "The Shattered Observatory"
+version = "0.1.0"
+schema-version = 1
+rules-profile = "storyforge.tactical-srd-demo"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "observatory.scene.entry"
+starting-arc = "observatory.arc.watch"

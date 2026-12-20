@@ -1,0 +1,10 @@
+(
+    id: "observatory.scene.entry", title: "Approach the Observatory",
+    body: ["The observatory's mirrors flicker. Choose an open or quiet approach."],
+    choices: [
+        (id: "open", label: "Approach openly.", target: Some("observatory.scene.floor")),
+        (id: "quiet", label: "Find the high ground quietly.", target: None,
+            check: Some((ability: Dexterity, dc: 12, mode: Normal,
+                success_target: Some("observatory.scene.high"), failure_target: Some("observatory.scene.floor")))),
+    ], terminal: false,
+)

@@ -1,0 +1,8 @@
+(
+    actors: [(
+        id: "observatory.actor.keeper", name: "Mira", pronouns: "she/her",
+        relationship: {Trust: 2},
+        attitude: (weights: [(axis: Trust, weight: 1)],
+            thresholds: [(minimum: -5, band: Hostile), (minimum: 0, band: Neutral)]),
+    )],
+)
