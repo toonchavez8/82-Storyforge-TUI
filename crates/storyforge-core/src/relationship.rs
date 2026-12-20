@@ -283,6 +283,13 @@ pub enum RelationshipCommand {
         /// Item definition.
         item: ContentId,
     },
+    /// Teach a cipher written by the player to a present character.
+    TeachCipher {
+        /// Recipient.
+        actor: ContentId,
+        /// Written cipher identifier.
+        cipher: u64,
+    },
     /// Resolve a campaign-authored action and create its memory atomically.
     Interact {
         /// Authored action identifier.
@@ -311,6 +318,13 @@ pub enum RelationshipEvent {
     },
     /// An item was transferred and its authored response applied.
     GiftGiven(Box<GiftResolution>),
+    /// The recipient learned the player's written cipher.
+    CipherTaught {
+        /// Recipient.
+        actor: ContentId,
+        /// Written cipher identifier.
+        cipher: u64,
+    },
     /// An action changed an axis and created a memory in one operation.
     InteractionResolved {
         /// Authored reason for the change.
@@ -486,6 +500,28 @@ impl RelationshipRules {
                 self.plan_milestone(state, milestone)
             }
             RelationshipCommand::GiveGift { .. } => Err("gifts require inventory rules".into()),
+            RelationshipCommand::TeachCipher { actor, cipher } => {
+                if self.actor(actor).is_none()
+                    || !self
+                        .actions
+                        .values()
+                        .any(|action| &action.actor == actor && action.scene == state.active_scene)
+                    || state
+                        .combat
+                        .as_ref()
+                        .is_some_and(|combat| combat.outcome.is_none())
+                {
+                    return Err("the recipient is unavailable here".into());
+                }
+                let written = state.ciphers.get(cipher).ok_or("unknown written cipher")?;
+                if written.recipients().contains(actor) {
+                    return Err("this character already knows the cipher".into());
+                }
+                Ok(RelationshipEvent::CipherTaught {
+                    actor: actor.clone(),
+                    cipher: *cipher,
+                })
+            }
             RelationshipCommand::Interact { action } => {
                 let action = self
                     .actions
@@ -600,6 +636,11 @@ impl RelationshipRules {
                     .insert(milestone.clone());
             }
             RelationshipEvent::GiftGiven(_) => {}
+            RelationshipEvent::CipherTaught { actor, cipher } => {
+                if let Some(written) = state.ciphers.get_mut(cipher) {
+                    written.teach(actor.clone());
+                }
+            }
             RelationshipEvent::InteractionResolved {
                 actor,
                 axis,
@@ -647,6 +688,10 @@ impl RelationshipEvent {
             Self::GiftGiven(gift) => RelationshipCommand::GiveGift {
                 actor: gift.actor.clone(),
                 item: gift.record.item.clone(),
+            },
+            Self::CipherTaught { actor, cipher } => RelationshipCommand::TeachCipher {
+                actor: actor.clone(),
+                cipher: *cipher,
             },
             Self::InteractionResolved { action, .. } => RelationshipCommand::Interact {
                 action: action.clone(),
@@ -740,6 +785,79 @@ mod tests {
         RelationshipCommand::Interact {
             action: id("test.action.help"),
         }
+    }
+
+    #[test]
+    fn teaching_a_written_cipher_requires_a_present_recipient_and_replays() {
+        let rules = rules();
+        let mut initial = state();
+        let cipher: crate::WrittenCipher = ron::from_str(
+            r#"(id: 1, title: "Letter", ciphertext: "Encoded", difficulty: 15, plaintext: "Meet at dusk")"#,
+        ).unwrap();
+        initial.ciphers.insert(1, cipher);
+        let actor = id("test.actor.iona");
+        let command = RelationshipCommand::TeachCipher {
+            actor: actor.clone(),
+            cipher: 1,
+        };
+        let mut engine =
+            GameEngine::new(initial.clone(), 42).with_relationship_rules(rules.clone());
+        assert_eq!(
+            engine.cipher_teaching_recipients(),
+            vec![(actor.clone(), "Iona".into())]
+        );
+        let events = engine.dispatch(GameCommand::Relationship(Box::new(command.clone())));
+        assert!(
+            matches!(events.first(), Some(GameEvent::Relationship(event)) if matches!(event.as_ref(), RelationshipEvent::CipherTaught { .. }))
+        );
+        assert!(engine.state().ciphers[&1].recipients().contains(&actor));
+        assert!(rules.plan(engine.state(), &command).is_err());
+        let mut away = initial.clone();
+        away.active_scene = id("test.scene.away");
+        assert!(rules.plan(&away, &command).is_err());
+        assert!(
+            rules
+                .plan(
+                    &initial,
+                    &RelationshipCommand::TeachCipher { actor, cipher: 2 }
+                )
+                .is_err()
+        );
+
+        let social = crate::SocialRules {
+            relationships: rules,
+            ..crate::SocialRules::default()
+        };
+        let replay = |state: &mut GameState, events: &[GameEvent]| {
+            crate::apply_events_with_social_rules(
+                state,
+                events,
+                &crate::InventoryRules::default(),
+                &crate::LootRules::default(),
+                &crate::RulesetCatalog::default(),
+                &crate::MagicRules::default(),
+                &crate::CraftingRules::default(),
+                None,
+                &crate::QuestRules::default(),
+                &social,
+            );
+        };
+        let mut replayed = initial.clone();
+        replay(&mut replayed, &events);
+        assert_eq!(replayed.ciphers, engine.state().ciphers);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        assert_eq!(saved.ciphers, engine.state().ciphers);
+        let mut forged = events;
+        let GameEvent::Relationship(event) = &mut forged[0] else {
+            panic!("expected relationship")
+        };
+        let RelationshipEvent::CipherTaught { cipher, .. } = event.as_mut() else {
+            panic!("expected lesson")
+        };
+        *cipher = 2;
+        let mut rejected = initial.clone();
+        replay(&mut rejected, &forged);
+        assert_eq!(rejected.ciphers, initial.ciphers);
     }
 
     #[test]

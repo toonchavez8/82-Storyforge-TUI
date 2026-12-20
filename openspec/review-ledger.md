@@ -1160,3 +1160,22 @@ ruleset `1.4-storyforge.191`. Doctor fingerprints are ruleset
 `a5f38be79a6ca0b8be7b5faf71c64c3447d257730a5fa19ffe17e091d0af8255`
 and campaign
 `fdbde4224778f4dc36e48783d72fd01203174410e80e56a4be429f82bace73ab`.
+
+## Teaching written ciphers — 2026-12-20
+
+The writer can teach a code to a present campaign character. The lesson
+records the recipient on the written cipher. Core rejects unknown, absent,
+or already taught recipients and checks the result during replay. The Academy
+provides Iren at the Rain Gate. The 2014 Player's Handbook, page 167, describes
+teaching the code to another creature.
+
+The terminal playthrough covers writing, teaching, and resume. Save schema 11
+remains current because the recipient list defaults to empty. A specific
+magical deciphering spell remains unconfigured.
+
+All 1,327 workspace tests pass with formatting, locked checks, strict Clippy,
+strict Academy and W&W validation, and doctor. Academy `0.1.180` uses
+ruleset `1.4-storyforge.192`. Doctor fingerprints are ruleset
+`1bb4989388b62c6b7f61fecc38a63ab45636e0c47fe4c268838d759f9130b86e`
+and campaign
+`db608662ba8836a1cac99fc9e5f654c3a3dc96577f264c56e9e690a97092ac22`.

@@ -160,6 +160,9 @@ pub struct WrittenCipher {
     /// Intelligence score plus proficiency bonus when the cipher was created.
     pub difficulty: i16,
     plaintext: String,
+    /// Characters taught this code by its author.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    taught_to: BTreeSet<ContentId>,
 }
 
 impl WrittenCipher {
@@ -167,6 +170,16 @@ impl WrittenCipher {
     #[must_use]
     pub fn plaintext(&self) -> &str {
         &self.plaintext
+    }
+
+    /// Returns the characters who have learned this cipher from its author.
+    #[must_use]
+    pub fn recipients(&self) -> &BTreeSet<ContentId> {
+        &self.taught_to
+    }
+
+    pub(crate) fn teach(&mut self, actor: ContentId) {
+        self.taught_to.insert(actor);
     }
 }
 
@@ -249,6 +262,7 @@ pub(crate) fn plan_write_cipher(
         ciphertext: encode_message(plaintext, id),
         difficulty,
         plaintext: plaintext.to_owned(),
+        taught_to: BTreeSet::new(),
     })
 }
 

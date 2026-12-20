@@ -369,3 +369,10 @@ Phase 5.3 now supports discovering another writer's cipher and attempting an
 Intelligence check from the terminal. The Academy includes a note and a lesson
 from Iren. Authored effects can grant access through teaching or magic.
 Teaching another character and connecting a specific magical effect remain open.
+
+## Teaching written ciphers — 2026-12-20
+
+Phase 5.3 now lets a Linguist teach a written code to a present campaign
+character. The recipient is recorded on the cipher and restored on resume.
+The Academy offers a lesson for Iren. A specific magical deciphering spell
+remains unconfigured.

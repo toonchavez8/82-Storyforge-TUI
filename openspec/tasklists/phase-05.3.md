@@ -568,5 +568,6 @@ remain open.
   Failed checks preserve the encoded text and advance the saved random stream.
 - [x] Support authored teaching and magical access grants. Add the gate note and
   Iren's lesson to the Academy and verify discovery, failure, teaching, and resume.
-- [ ] Add a way for the player to teach a written cipher to another character.
+- [x] Teach a written cipher to a present campaign character. Save the recipient,
+  reject duplicate and unavailable lessons, and verify replay and terminal resume.
 - [ ] Connect magical deciphering to a specific supported spell or feature.

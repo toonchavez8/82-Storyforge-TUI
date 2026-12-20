@@ -618,3 +618,14 @@ cipher through an Intelligence check, teaching, or magic. The W&W feat list
 names Linguist on PDF page 55. The Academy lesson demonstrates teaching.
 The authored effect also supports a magical grant. A specific spell and
 teaching another character remain open.
+
+## Teaching a written cipher — 2026-12-20
+
+Create a Linguist in an isolated Academy copy. At the Rain Gate, press `C`
+and write a cipher. Select the lesson for Iren and confirm it. The saved
+cipher shows Iren as a recipient. Quit and relaunch the copy to verify that
+the lesson persists and cannot be repeated.
+
+The 2014 Player's Handbook, page 167, allows a writer to teach the code to
+another creature. The Academy demonstrates this with a scene-bound character.
+A specific magical spell that deciphers a secret code remains unconfigured.

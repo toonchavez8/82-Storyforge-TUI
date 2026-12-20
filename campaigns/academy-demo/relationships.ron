@@ -1,0 +1,20 @@
+(
+    actors: [
+        (
+            id: "academy.actor.iren",
+            name: "Iren",
+            pronouns: "they/them",
+            relationship: {Trust: 1, Respect: 1},
+            attitude: (
+                weights: [(axis: Trust, weight: 3), (axis: Respect, weight: 2)],
+                thresholds: [(minimum: -25, band: Hostile), (minimum: 0, band: Neutral), (minimum: 10, band: Warm)],
+            ),
+        ),
+    ],
+    memories: [
+        (id: "academy.memory.gate-advice", summary: "You asked Iren about the rain gate.", emotion: Admiration, arc: "academy.arc.reconstruction", repeat: Once),
+    ],
+    actions: [
+        (id: "academy.action.gate-advice", actor: "academy.actor.iren", scene: "academy.scene.arrival", label: "Ask Iren for advice", axis: Respect, amount: 1, memory: "academy.memory.gate-advice"),
+    ],
+)

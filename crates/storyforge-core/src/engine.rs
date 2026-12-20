@@ -681,6 +681,33 @@ impl GameEngine {
         crate::can_write_ciphers(&self.state, &self.ruleset_catalog)
     }
 
+    /// Lists characters available for a cipher lesson in the current scene.
+    #[must_use]
+    pub fn cipher_teaching_recipients(&self) -> Vec<(ContentId, String)> {
+        if self
+            .state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.outcome.is_none())
+        {
+            return Vec::new();
+        }
+        let rules = &self.social_rules.relationships;
+        rules
+            .actions()
+            .filter(|action| action.scene == self.state.active_scene)
+            .map(|action| &action.actor)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter(|actor| self.living_world.actor_present(&self.state, actor))
+            .filter_map(|actor| {
+                rules
+                    .actor(actor)
+                    .map(|definition| (actor.clone(), definition.name.clone()))
+            })
+            .collect()
+    }
+
     /// Whether the character can currently use its transformation feature.
     #[must_use]
     pub fn metamorph_magic_available(&self) -> bool {
@@ -2326,6 +2353,7 @@ fn handle_command_inner(
             let relationships = &runtime_rules.social.relationships;
             let actor = match command.as_ref() {
                 crate::RelationshipCommand::GiveGift { actor, .. }
+                | crate::RelationshipCommand::TeachCipher { actor, .. }
                 | crate::RelationshipCommand::MarkMemoryDiscussed { actor, .. } => Some(actor),
                 crate::RelationshipCommand::Interact { action } => relationships
                     .actions()

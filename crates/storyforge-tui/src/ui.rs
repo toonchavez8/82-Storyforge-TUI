@@ -5866,12 +5866,24 @@ fn cipher_preview(app: &App) -> Option<String> {
         CipherOption::Write => None,
         CipherOption::Written(id) => {
             let cipher = app.engine.state().ciphers.get(id)?;
+            let recipients = cipher
+                .recipients()
+                .iter()
+                .filter_map(|actor| app.engine.relationship_rules().actor(actor))
+                .map(|actor| actor.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
             Some(format!(
-                "{}\nDecipher DC: {}\n\nCiphertext: {}\n\nOriginal: {}",
+                "{}\nDecipher DC: {}\n\nCiphertext: {}\n\nOriginal: {}{}",
                 cipher.title,
                 cipher.difficulty,
                 cipher.ciphertext,
-                cipher.plaintext()
+                cipher.plaintext(),
+                if recipients.is_empty() {
+                    String::new()
+                } else {
+                    format!("\nTaught to: {recipients}")
+                }
             ))
         }
         CipherOption::Discovered(id) => {
@@ -5886,6 +5898,11 @@ fn cipher_preview(app: &App) -> Option<String> {
                 cipher.author(),
                 cipher.ciphertext()
             ))
+        }
+        CipherOption::Teach { cipher, actor } => {
+            let written = app.engine.state().ciphers.get(cipher)?;
+            let recipient = app.engine.relationship_rules().actor(actor)?;
+            Some(format!("Teach {} to {}.", written.title, recipient.name))
         }
     }
 }
@@ -5907,6 +5924,11 @@ fn cipher_labels(app: &App) -> Vec<String> {
                 .discovered_ciphers
                 .get(&id)
                 .map(|cipher| cipher.title().to_owned()),
+            CipherOption::Teach { cipher, actor } => {
+                let written = app.engine.state().ciphers.get(&cipher)?;
+                let recipient = app.engine.relationship_rules().actor(&actor)?;
+                Some(format!("Teach {} to {}", written.title, recipient.name))
+            }
         })
         .collect()
 }

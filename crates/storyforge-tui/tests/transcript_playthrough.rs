@@ -171,6 +171,31 @@ fn academy_linguist_writes_and_resumes_a_cipher() {
 }
 
 #[test]
+fn academy_linguist_teaches_a_cipher_to_iren_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}22\n1\n2\n3\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let taught = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys C\n:confirm\n:type Gate note\n:confirm\n:type Meet at dusk\n:confirm\n:keys s\n:confirm\n:quit\n",
+    ));
+    assert!(taught.contains("Cipher taught."), "{taught}");
+    assert!(taught.contains("Taught to: Iren"), "{taught}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys C s\n:quit\n"));
+    assert!(resumed.contains("Taught to: Iren"), "{resumed}");
+    assert!(!resumed.contains("Teach Gate note to Iren"), "{resumed}");
+}
+
+#[test]
 fn academy_discovered_cipher_can_be_taught_and_resumed_without_linguist() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
