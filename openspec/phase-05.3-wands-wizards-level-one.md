@@ -376,3 +376,10 @@ Core uses the ordinary unarmed damage rules and validates the contest,
 strike, and prone condition during replay. The opponent may still escape
 the grapple. Exact Academy `.169` saves upgrade to `.170`, and standalone
 W&W `.160` upgrades to `.161`. Disarm remains open.
+
+Martial Artist Disarm spends an action on a grapple contest against a held
+object. On a win, the player can leave the object at the target's feet or take
+its linked inventory item and end the grapple. Taking requires an authored
+item and enough inventory space. Core checks the transfer during replay.
+Exact Academy `.170` saves upgrade to `.171`, and standalone W&W `.161`
+upgrades to `.162`. Save schema 11 remains current.

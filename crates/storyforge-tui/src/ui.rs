@@ -5922,6 +5922,9 @@ fn render_combat_action_label(
         CombatAction::MartialTakedown => "Martial Artist: Takedown (grapple contest)".to_owned(),
         CombatAction::ReleaseGrapple => "Release grapple".to_owned(),
         CombatAction::Disarm { object_index } => render_disarm_label(app, combat, object_index),
+        CombatAction::MartialDisarm { object_index, take } => {
+            render_martial_disarm_label(app, combat, object_index, take)
+        }
         CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
@@ -5970,6 +5973,19 @@ fn render_combat_action_label(
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
     }
+}
+
+fn render_martial_disarm_label(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    object_index: u16,
+    take: bool,
+) -> String {
+    let outcome = if take { "take" } else { "drop" };
+    format!(
+        "Martial Artist: {} ({outcome} on success)",
+        render_disarm_label(app, combat, object_index)
+    )
 }
 
 fn render_disarm_label(
@@ -8311,6 +8327,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::MartialTakedown => "Attempted Takedown",
         CombatAction::ReleaseGrapple => "Released grapple",
         CombatAction::Disarm { .. } => "Attempted disarm",
+        CombatAction::MartialDisarm { .. } => "Attempted Martial Artist Disarm",
         CombatAction::UnarmedStrike => "Attempted unarmed strike",
         CombatAction::UseCharmAction => "Used charm feature",
         CombatAction::UseMetamorphMagic => "Used Metamorph Magic",

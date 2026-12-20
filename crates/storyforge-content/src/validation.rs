@@ -1360,6 +1360,23 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 let invalid_held_object = combat.enemy_held_objects.iter().any(|object| {
                     object.title.trim().is_empty() || !held_object_ids.insert(&object.id)
                 });
+                for object in &combat.enemy_held_objects {
+                    if let Some(item) = &object.inventory_item
+                        && !campaign.ruleset.catalog.items.iter().any(|definition| {
+                            definition.id == *item && definition.inventory.is_some()
+                        })
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "combat.invalid-held-object-item",
+                            message: format!(
+                                "held object `{}` references item `{item}` without an inventory profile",
+                                object.id
+                            ),
+                            path: None,
+                        });
+                    }
+                }
                 if combat.enemy_hp <= 0
                     || combat.enemy_ac == 0
                     || combat.item_heal <= 0
@@ -3283,11 +3300,13 @@ mod tests {
         let id = ContentId::new("test.object.opponent-wand").unwrap();
         duel.enemy_held_objects = vec![
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id: id.clone(),
                 title: "  ".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id,
                 title: "Duplicate wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
@@ -3298,6 +3317,19 @@ mod tests {
             diagnostic.code == "combat.invalid-setup"
                 && diagnostic.message.contains("invalid duel setup")
         }));
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        duel.enemy_held_objects[0].inventory_item =
+            Some(ContentId::new("test.item.missing").unwrap());
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "combat.invalid-held-object-item" })
+        );
     }
 
     #[test]

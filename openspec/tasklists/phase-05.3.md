@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.158, embedded W&W 1.4-storyforge.170,
-standalone W&W 1.4-storyforge.161, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.159, embedded W&W 1.4-storyforge.171,
+standalone W&W 1.4-storyforge.162, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -23,6 +23,9 @@ the unchecked feat, class/school, and spell-data work below remains open.
 - [x] Add Takedown as an action while holding a target. A successful contest
   makes one unarmed strike and knocks the target prone, even if the strike
   misses. Verify failed contests, replay, and the terminal route.
+- [x] Add Martial Artist Disarm while holding a target. A successful contest
+  drops the selected object or takes its linked inventory item and ends the
+  grapple. Verify capacity, failed contests, replay, migration, and resume.
 
 ## Remarkable Aim
 

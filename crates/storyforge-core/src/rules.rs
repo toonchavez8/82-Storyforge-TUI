@@ -703,6 +703,8 @@ pub enum AtomicEffect {
     GrantGrapplePin,
     /// Allow a grapple contest to strike and knock the held target prone.
     GrantGrappleTakedown,
+    /// Allow a grapple contest to disarm the held target.
+    GrantGrappleDisarm,
     /// Set the minimum number of attacks made by a supported Attack action.
     ///
     /// When several active features provide a count, the greatest count wins;

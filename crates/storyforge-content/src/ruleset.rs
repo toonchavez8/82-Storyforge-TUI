@@ -3231,7 +3231,8 @@ fn validate_effects(
             AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::GrantGrapplePin
-            | AtomicEffect::GrantGrappleTakedown => {
+            | AtomicEffect::GrantGrappleTakedown
+            | AtomicEffect::GrantGrappleDisarm => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -11890,6 +11891,7 @@ mod tests {
                     storyforge_core::AtomicEffect::GrantBonusGrappleAfterUnarmedHit,
                     storyforge_core::AtomicEffect::GrantGrapplePin,
                     storyforge_core::AtomicEffect::GrantGrappleTakedown,
+                    storyforge_core::AtomicEffect::GrantGrappleDisarm,
                 ]
             );
             let prone = ruleset

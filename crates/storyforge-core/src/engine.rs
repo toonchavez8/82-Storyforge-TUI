@@ -654,6 +654,18 @@ impl GameEngine {
         martial_takedown_available(&self.state, &self.ruleset_catalog)
     }
 
+    /// Whether the player can attempt Disarm with the selected outcome.
+    #[must_use]
+    pub fn duel_martial_disarm_available(&self, object_index: u16, take: bool) -> bool {
+        martial_disarm_available(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.inventory_rules,
+            object_index,
+            take,
+        )
+    }
+
     /// Whether the player is holding a creature they can release.
     #[must_use]
     pub fn duel_release_grapple_available(&self) -> bool {
@@ -1827,8 +1839,13 @@ fn handle_command_inner(
         GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset),
         GameCommand::CombatAction { action } => {
             let mut candidate_rng = rng.clone();
-            let events =
-                resolve_combat_action(state, *action, runtime_rules.ruleset, &mut candidate_rng);
+            let events = resolve_combat_action(
+                state,
+                *action,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                &mut candidate_rng,
+            );
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                 *rng = candidate_rng;
             }
@@ -5902,6 +5919,61 @@ fn disarm_action_available(state: &GameState, ruleset: &RulesetCatalog, object_i
             .as_ref()
             .is_some_and(|character| character.hp > 0)
         && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+}
+
+fn inventory_with_duel_object(
+    state: &GameState,
+    object: &crate::HeldDuelObject,
+    rules: &InventoryRules,
+) -> Result<crate::Inventory, String> {
+    let item = object
+        .inventory_item
+        .as_ref()
+        .ok_or_else(|| "this object has no inventory item".to_owned())?;
+    let profile = rules
+        .get(item)
+        .ok_or_else(|| "this object's inventory item is undefined".to_owned())?;
+    let mut inventory = state.inventory.clone();
+    if profile.stack_limit.is_some() {
+        inventory
+            .add_stack(item.clone(), 1, rules)
+            .map_err(|error| error.to_string())?;
+    } else {
+        inventory
+            .add_unique_item(
+                item.clone(),
+                None,
+                crate::ItemQuality::Standard,
+                None,
+                rules,
+            )
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(inventory)
+}
+
+fn martial_disarm_available(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    inventory: &InventoryRules,
+    object_index: u16,
+    take: bool,
+) -> bool {
+    disarm_action_available(state, ruleset, object_index)
+        && state.combat.as_ref().is_some_and(|combat| {
+            duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+                && owned_grapple(combat, ruleset).is_some()
+                && (!take
+                    || combat
+                        .enemy_held_objects
+                        .get(usize::from(object_index))
+                        .is_some_and(|object| {
+                            inventory_with_duel_object(state, object, inventory).is_ok()
+                        }))
+        })
+        && active_character_features(state, ruleset)
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| matches!(effect, crate::AtomicEffect::GrantGrappleDisarm))
 }
 
 fn grappled_condition_snapshot(
@@ -16115,6 +16187,7 @@ fn resolve_combat_action(
     state: &GameState,
     action: CombatAction,
     ruleset_catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
     let Some(combat) = &state.combat else {
@@ -16247,6 +16320,13 @@ fn resolve_combat_action(
         return rejected_command(
             "disarming requires a held opponent object, an authored defense check, and a target within 5 feet"
                 .to_owned(),
+        );
+    }
+    if let CombatAction::MartialDisarm { object_index, take } = action
+        && !martial_disarm_available(state, ruleset_catalog, inventory_rules, object_index, take)
+    {
+        return rejected_command(
+            "Martial Artist Disarm requires a held target and an eligible object".to_owned(),
         );
     }
     match action {
@@ -16548,6 +16628,7 @@ fn resolve_combat_action(
             | CombatAction::MartialPin
             | CombatAction::MartialTakedown
             | CombatAction::Disarm { .. }
+            | CombatAction::MartialDisarm { .. }
             | CombatAction::UseCharmAction
     ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
     {
@@ -16735,7 +16816,8 @@ fn resolve_combat_action(
                 rng,
             );
         }
-        CombatAction::Disarm { object_index } => {
+        CombatAction::Disarm { object_index }
+        | CombatAction::MartialDisarm { object_index, .. } => {
             let Some((opponent_ability, opponent_modifier)) =
                 opponent_strength_or_dexterity_check(&combat.setup, ruleset_catalog)
             else {
@@ -16749,16 +16831,22 @@ fn resolve_combat_action(
                     "the selected object is not held by the opponent".to_owned(),
                 );
             };
-            let player_check = match roll_player_strength_check(
-                state,
-                ruleset_catalog,
-                rng,
-                "Disarm: Strength (Athletics) check",
-                crate::AbilityCheckTag::Disarm,
-            ) {
-                Ok(check) => check,
-                Err(reason) => return rejected_command(reason),
+            let (label, tag) = if matches!(action, CombatAction::MartialDisarm { .. }) {
+                (
+                    "Grapple: Strength (Athletics) check",
+                    crate::AbilityCheckTag::Grapple,
+                )
+            } else {
+                (
+                    "Disarm: Strength (Athletics) check",
+                    crate::AbilityCheckTag::Disarm,
+                )
             };
+            let player_check =
+                match roll_player_strength_check(state, ruleset_catalog, rng, label, tag) {
+                    Ok(check) => check,
+                    Err(reason) => return rejected_command(reason),
+                };
             let base_opponent_mode = if object
                 .disarm_advantage_expires_after_round
                 .is_some_and(|expires_after_round| combat.round < expires_after_round)
@@ -16808,7 +16896,7 @@ fn resolve_combat_action(
                 roll: Box::new(opponent_check.clone()),
             });
             events.push(GameEvent::CombatDisarmResolved {
-                object,
+                object: object.clone(),
                 player_total: player_check.total,
                 opponent_total: opponent_check.total,
                 opponent_ability: opponent_ability.clone(),
@@ -16823,6 +16911,26 @@ fn resolve_combat_action(
             response_combat.enemy_held_objects = current_held_objects;
             response_combat.dropped_objects = current_dropped_objects;
             let mut response_state = state.clone();
+            if success && matches!(action, CombatAction::MartialDisarm { take: true, .. }) {
+                response_state.inventory =
+                    match inventory_with_duel_object(state, &object, inventory_rules) {
+                        Ok(inventory) => inventory,
+                        Err(reason) => return rejected_command(reason),
+                    };
+                let Some(grapple) = owned_grapple(&response_combat, ruleset_catalog) else {
+                    return rejected_command("the grapple has ended".to_owned());
+                };
+                let condition = grapple.condition.clone();
+                events.push(GameEvent::CombatMartialDisarmTaken { object });
+                events.push(GameEvent::CombatGrappleReleased {
+                    condition: condition.clone(),
+                });
+                response_combat.dropped_objects.pop();
+                response_combat.conditions.retain(|active| {
+                    active.target != CombatTarget::Enemy || active.condition != condition
+                });
+                clear_orphaned_grapple_pins(&mut response_combat, ruleset_catalog);
+            }
             response_state.combat = Some(response_combat.clone());
             return append_enemy_turn(
                 events,
@@ -16898,6 +17006,7 @@ fn resolve_combat_action(
                 | CombatAction::MartialTakedown
                 | CombatAction::ReleaseGrapple
                 | CombatAction::Disarm { .. }
+                | CombatAction::MartialDisarm { .. }
                 | CombatAction::UseCharmAction
                 | CombatAction::UseMetamorphMagic
                 | CombatAction::StandUp
@@ -21920,6 +22029,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::MartialTakedown
                     | CombatAction::ReleaseGrapple
                     | CombatAction::Disarm { .. }
+                    | CombatAction::MartialDisarm { .. }
                     | CombatAction::MaintainDedication
                     | CombatAction::ReleaseConcentration
                     | CombatAction::AttemptStabilization
@@ -23652,19 +23762,21 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 previous_dropped_objects,
                 current_dropped_objects,
             } => {
-                let action_index = events[..event_index]
+                let action = events[..event_index]
                     .iter()
                     .rev()
                     .find_map(|prior| match prior {
                         GameEvent::CombatActionDeclared { action } => Some(*action),
                         _ => None,
-                    })
-                    .and_then(|action| match action {
-                        CombatAction::Disarm { object_index } => Some(object_index),
-                        _ => None,
                     });
                 let expected = state.combat.as_ref().and_then(|combat| {
-                    let object_index = action_index?;
+                    let (object_index, martial_take) = match action? {
+                        CombatAction::Disarm { object_index } => (object_index, None),
+                        CombatAction::MartialDisarm { object_index, take } => {
+                            (object_index, Some(take))
+                        }
+                        _ => return None,
+                    };
                     let index = usize::from(object_index);
                     let held_object = combat.enemy_held_objects.get(index)?;
                     let (defense_ability, _) =
@@ -23681,7 +23793,19 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Enemy);
                     let defense_mode =
                         apply_exhaustion_roll_mode(base_defense_mode, exhaustion, true);
-                    if !disarm_action_available(state, ruleset_catalog, object_index)
+                    let available = martial_take.map_or_else(
+                        || disarm_action_available(state, ruleset_catalog, object_index),
+                        |take| {
+                            martial_disarm_available(
+                                state,
+                                ruleset_catalog,
+                                inventory_rules,
+                                object_index,
+                                take,
+                            )
+                        },
+                    );
+                    if !available
                         || held_object != object
                         || opponent_ability != defense_ability
                         || *opponent_mode != defense_mode
@@ -24658,7 +24782,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     Some(GameEvent::CombatActionDeclared {
                         action: CombatAction::ReleaseGrapple
                     })
-                );
+                ) || (matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::MartialDisarm { take: true, .. }
+                    })
+                ) && events[..event_index]
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatMartialDisarmTaken { .. })));
                 if declared
                     && let Some(combat) = state.combat.as_mut()
                     && owned_grapple(combat, ruleset_catalog)
@@ -24667,6 +24798,37 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.conditions.retain(|active| {
                         active.target != CombatTarget::Enemy || active.condition != *condition
                     });
+                }
+            }
+            GameEvent::CombatMartialDisarmTaken { object } => {
+                let declared = matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::MartialDisarm { take: true, .. }
+                    })
+                );
+                let won = events[..event_index].iter().any(|event| {
+                    matches!(event,
+                        GameEvent::CombatDisarmResolved { object: selected, success: true, .. }
+                            if selected == object
+                    )
+                });
+                let dropped = state.combat.as_ref().is_some_and(|combat| {
+                    combat.dropped_objects.last().is_some_and(|drop| {
+                        drop.object == *object
+                            && drop.distance_from_enemy_feet == 0
+                            && drop.direction == crate::DuelObjectDirection::AtFeet
+                    }) && owned_grapple(combat, ruleset_catalog).is_some()
+                });
+                if declared
+                    && won
+                    && dropped
+                    && let Ok(inventory) =
+                        inventory_with_duel_object(state, object, inventory_rules)
+                    && let Some(combat) = state.combat.as_mut()
+                {
+                    state.inventory = inventory;
+                    combat.dropped_objects.pop();
                 }
             }
             GameEvent::CombatTakedownKnockedProne { condition } => {
@@ -29810,6 +29972,7 @@ mod tests {
             wearing_shoes: None,
         });
         setup.enemy_held_objects = vec![crate::HeldDuelObject {
+            inventory_item: None,
             id: object_id,
             title: "Practice Wand".to_owned(),
             disarm_advantage_expires_after_round: None,
@@ -45025,11 +45188,13 @@ mod tests {
     fn disarm_engine(seed: u64, enemy_dexterity_modifier: i8) -> GameEngine {
         let mut engine = grapple_engine(seed);
         let first = crate::HeldDuelObject {
+            inventory_item: None,
             id: ContentId::new("test.object.practice-wand").unwrap(),
             title: "Practice Wand".to_owned(),
             disarm_advantage_expires_after_round: None,
         };
         let second = crate::HeldDuelObject {
+            inventory_item: None,
             id: ContentId::new("test.object.field-guide").unwrap(),
             title: "Field Guide".to_owned(),
             disarm_advantage_expires_after_round: None,
@@ -46666,6 +46831,190 @@ mod tests {
         engine.ruleset_catalog.conditions.push(pin);
         engine.state.combat.as_mut().unwrap().conditions = conditions;
         engine
+    }
+
+    fn martial_disarm_engine(stack_limit: Option<u32>) -> GameEngine {
+        let mut engine = disarm_engine(17, -15);
+        let feature = ContentId::new("test.feature.martial-disarm").unwrap();
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature.clone());
+        engine
+            .ruleset_catalog
+            .features
+            .push(crate::FeatureDefinition {
+                id: feature,
+                title: "Martial Disarm".to_owned(),
+                description: "Disarm a held opponent.".to_owned(),
+                prerequisites: Vec::new(),
+                effects: vec![crate::AtomicEffect::GrantGrappleDisarm],
+            });
+        let item = ContentId::new("test.item.practice-token").unwrap();
+        engine
+            .inventory_rules
+            .insert(
+                item.clone(),
+                crate::InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit,
+                    quest_item: false,
+                    equipment_slot: None,
+                    equipment_requirements: Vec::new(),
+                    requires_attunement: false,
+                    attunement_requirements: Vec::new(),
+                    incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        engine.state.inventory = crate::Inventory::new(10);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_held_objects[0].inventory_item = Some(item);
+        let grapple = super::grapple_condition_definition(&engine.ruleset_catalog).unwrap();
+        combat.conditions = super::grappled_condition_snapshot(&combat.conditions, grapple);
+        engine
+    }
+
+    #[test]
+    fn martial_disarm_drops_or_transfers_the_selected_item() {
+        for stack_limit in [None, Some(10)] {
+            for take in [false, true] {
+                let mut engine = martial_disarm_engine(stack_limit);
+                assert!(engine.duel_martial_disarm_available(0, take));
+                assert!(!engine.duel_martial_disarm_available(1, true));
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::CombatAction {
+                    action: CombatAction::MartialDisarm {
+                        object_index: 0,
+                        take,
+                    },
+                });
+                assert!(
+                    events.iter().any(|event| matches!(
+                        event,
+                        GameEvent::CombatDisarmResolved { success: true, .. }
+                    )),
+                    "{events:?}"
+                );
+                assert_eq!(
+                    events
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatMartialDisarmTaken { .. })),
+                    take
+                );
+                let combat = engine.state().combat.as_ref().unwrap();
+                assert_eq!(combat.dropped_objects.len(), usize::from(!take));
+                assert_eq!(
+                    super::owned_grapple(combat, &engine.ruleset_catalog).is_none(),
+                    take
+                );
+                assert_eq!(
+                    engine.state.inventory.unique_items().len(),
+                    usize::from(take && stack_limit.is_none())
+                );
+                assert_eq!(
+                    engine.state.inventory.stacks().len(),
+                    usize::from(take && stack_limit.is_some())
+                );
+                let mut replay = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replay,
+                    &events,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replay.combat, engine.state().combat);
+                assert_eq!(replay.inventory, engine.state().inventory);
+                assert_eq!(replay.rng_counter, engine.state().rng_counter);
+                if take {
+                    let mut forged = events.clone();
+                    let transferred = forged
+                        .iter_mut()
+                        .find_map(|event| match event {
+                            GameEvent::CombatMartialDisarmTaken { object } => Some(object),
+                            _ => None,
+                        })
+                        .expect("successful take should emit a transfer");
+                    transferred.title = "Forged item".to_owned();
+                    let mut rejected = before.clone();
+                    apply_events_with_magic_rules(
+                        &mut rejected,
+                        &forged,
+                        &engine.inventory_rules,
+                        &LootRules::default(),
+                        &engine.ruleset_catalog,
+                        &engine.magic_rules,
+                    );
+                    assert_eq!(
+                        rejected, before,
+                        "a forged transfer must reject the whole batch"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn failed_martial_disarm_keeps_the_object_and_inventory() {
+        let mut engine = martial_disarm_engine(None);
+        let combat = engine.state.combat.as_mut().unwrap();
+        for ability in ["core.ability.strength", "core.ability.dexterity"] {
+            combat
+                .setup
+                .enemy_ability_check_modifiers
+                .insert(ContentId::new(ability).unwrap(), 100);
+        }
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MartialDisarm {
+                object_index: 0,
+                take: true,
+            },
+        });
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatDisarmResolved { success: false, .. }
+            )),
+            "{events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatMartialDisarmTaken { .. }))
+        );
+        assert_eq!(engine.state.inventory, before.inventory);
+        assert_eq!(
+            engine.state.combat.as_ref().unwrap().enemy_held_objects,
+            before.combat.as_ref().unwrap().enemy_held_objects
+        );
+    }
+
+    #[test]
+    fn martial_disarm_rejects_unavailable_takes_without_consuming_randomness() {
+        let mut engine = martial_disarm_engine(None);
+        engine.state.inventory = crate::Inventory::new(0);
+        assert!(engine.duel_martial_disarm_available(0, false));
+        assert!(!engine.duel_martial_disarm_available(0, true));
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::MartialDisarm {
+                        object_index: 0,
+                        take: true
+                    }
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
     }
 
     #[test]
@@ -51166,11 +51515,13 @@ mod tests {
         let book_id = ContentId::new("test.object.opponent-book").unwrap();
         let objects = vec![
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: wand_id.clone(),
                 title: "Opponent's wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: book_id.clone(),
                 title: "Spellbook".to_owned(),
                 disarm_advantage_expires_after_round: None,
@@ -51293,11 +51644,13 @@ mod tests {
         let book_id = ContentId::new("test.object.opponent-book").unwrap();
         let held_objects = vec![
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: wand_id,
                 title: "Opponent's wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: book_id.clone(),
                 title: "Spellbook".to_owned(),
                 disarm_advantage_expires_after_round: None,
@@ -51398,11 +51751,13 @@ mod tests {
     fn capto_requires_a_selection_when_the_opponent_holds_multiple_objects() {
         let held_objects = vec![
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.opponent-wand").unwrap(),
                 title: "Opponent's wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             crate::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.opponent-book").unwrap(),
                 title: "Spellbook".to_owned(),
                 disarm_advantage_expires_after_round: None,
@@ -51436,6 +51791,7 @@ mod tests {
     fn unrelated_spell_rejects_held_object_selection_without_mutation() {
         let object_id = ContentId::new("test.object.opponent-wand").unwrap();
         let object = crate::HeldDuelObject {
+            inventory_item: None,
             id: object_id.clone(),
             title: "Opponent's wand".to_owned(),
             disarm_advantage_expires_after_round: None,
@@ -51473,6 +51829,7 @@ mod tests {
     #[test]
     fn expelliarmus_randomizes_direction_and_does_nothing_without_a_held_object() {
         let held_object = crate::HeldDuelObject {
+            inventory_item: None,
             id: ContentId::new("test.object.opponent-wand").unwrap(),
             title: "Opponent's wand".to_owned(),
             disarm_advantage_expires_after_round: None,

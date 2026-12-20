@@ -557,15 +557,15 @@ unchanged.
 ## Playtest Martial Artist
 
 Create an isolated Academy copy using the school-route instructions above.
-Choose Martial Artist as the House Feat. Take the service stair, enter the
-practice ring, and move closer until the opponent is within 5 feet. Choose
+Choose Martial Artist as the House Feat. Take the service stair and choose
+the ward-bearing echo practice. Grapple the nearby opponent. Choose
 Unarmed strike. On a hit, the combat log records the d6 damage roll and your
 Strength modifier. A critical hit rolls two d6. Quit and reopen the copy to
 verify the feat remains on the `c` sheet.
 
 The automated terminal test uses a nearby, low-AC target in a disposable
 fixture. Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_martial_artist`
-to repeat it. Grapple follow-ups and maneuvers remain open.
+to repeat it.
 
 After grappling the opponent, resume and choose Unarmed strike again. The
 attack roll shows Advantage while the grapple remains active. The isolated
@@ -580,10 +580,15 @@ covers accepting the offer after resuming.
 While holding the opponent, choose Martial Artist: Pin. A successful contest
 restrains both participants. Resume and choose Release grapple to end the
 hold and its restraint. An opponent who wins an escape contest also ends
-the hold. The terminal test above covers Pin and release. Takedown and Disarm
-remain open.
+the hold. The terminal test above covers Pin and release.
 
 While holding the opponent, choose Martial Artist: Takedown. A successful
 grapple contest makes one unarmed strike and knocks the opponent prone,
 including when the strike misses. Resume to inspect the prone condition.
-The terminal test above covers Takedown. Disarm remains open.
+The terminal test above covers Takedown.
+
+While holding the echo, choose Martial Artist: Disarm Ward Pin. Leave on
+success drops the pin at the echo's feet. Take on success adds the pin to your
+inventory and ends the grapple. The take option requires inventory space.
+Quit and resume to inspect the item or the remaining grapple. The isolated
+terminal test covers taking the pin after resuming.

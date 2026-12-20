@@ -455,6 +455,11 @@ pub enum GameEvent {
         /// Ruleset condition applied to the opponent.
         condition: ContentId,
     },
+    /// A successful Martial Artist Disarm transferred the dropped item to inventory.
+    CombatMartialDisarmTaken {
+        /// Encounter object whose inventory definition was added.
+        object: crate::HeldDuelObject,
+    },
     /// The condition's d20 determined whether an action spell was delayed.
     CombatSpellCastingChecked {
         /// Spell being cast.

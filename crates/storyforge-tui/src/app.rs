@@ -751,6 +751,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.168"
                 | "1.4-storyforge.169"
                 | "1.4-storyforge.170"
+                | "1.4-storyforge.171"
         )
     {
         return Ok(());
@@ -796,6 +797,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.168"
                 | "1.4-storyforge.169"
                 | "1.4-storyforge.170"
+                | "1.4-storyforge.171"
         )
     {
         return Ok(());
@@ -850,6 +852,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.168"
                 | "1.4-storyforge.169"
                 | "1.4-storyforge.170"
+                | "1.4-storyforge.171"
         )
     {
         return Ok(());
@@ -880,7 +883,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=170).contains(&number))
+                    .is_ok_and(|number| (27..=171).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1082,6 +1085,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.158", "1.4-storyforge.159")
                     | ("1.4-storyforge.159", "1.4-storyforge.160")
                     | ("1.4-storyforge.160", "1.4-storyforge.161")
+                    | ("1.4-storyforge.161", "1.4-storyforge.162")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1135,6 +1139,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.159"
                         | "1.4-storyforge.160"
                         | "1.4-storyforge.161"
+                        | "1.4-storyforge.162"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1597,6 +1602,7 @@ fn migrate_published_save_if_needed(
                     | "1.4-storyforge.168"
                     | "1.4-storyforge.169"
                     | "1.4-storyforge.170"
+                    | "1.4-storyforge.171"
             ))
             && is_compatible_wands_wizards_patch(
                 campaign_id,
@@ -1674,6 +1680,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.168"
             | "1.4-storyforge.169"
             | "1.4-storyforge.170"
+            | "1.4-storyforge.171"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1711,6 +1718,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.168"
                     | "1.4-storyforge.169"
                     | "1.4-storyforge.170"
+                    | "1.4-storyforge.171"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1730,6 +1738,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.168"
                     | "1.4-storyforge.169"
                     | "1.4-storyforge.170"
+                    | "1.4-storyforge.171"
             )))
 }
 
@@ -1934,6 +1943,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.171" {
+        if previous_version == "1.4-storyforge.170" {
+            return envelope.ruleset_fingerprint
+                == "1d175d5406ff50ff2e039c8075884bfff1115e801a5d7c4a2eaebb50e833571e"
+                && envelope.content_fingerprint
+                    == "5ac571a9baee6d7830bb0be959740446c30b5ef73cd82be7a4dc576df4425033";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.170");
+    }
     if current_version == "1.4-storyforge.170" {
         if previous_version == "1.4-storyforge.169" {
             return envelope.ruleset_fingerprint
@@ -13158,10 +13176,19 @@ impl App {
                 });
             }
             for object_index in 0..combat.enemy_held_objects.len() {
-                if let Ok(object_index) = u16::try_from(object_index)
-                    && self.engine.duel_disarm_available(object_index)
-                {
+                let Ok(object_index) = u16::try_from(object_index) else {
+                    continue;
+                };
+                if self.engine.duel_disarm_available(object_index) {
                     actions.push(CombatAction::Disarm { object_index });
+                }
+                for take in [false, true] {
+                    if self
+                        .engine
+                        .duel_martial_disarm_available(object_index, take)
+                    {
+                        actions.push(CombatAction::MartialDisarm { object_index, take });
+                    }
                 }
             }
         }
@@ -14860,11 +14887,13 @@ mod tests {
 
         let held_objects = vec![
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.opponent-wand").unwrap(),
                 title: "Opponent's wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.opponent-book").unwrap(),
                 title: "Spellbook".to_owned(),
                 disarm_advantage_expires_after_round: None,
@@ -26936,6 +26965,41 @@ mod tests {
     }
 
     #[test]
+    fn academy_170_disarm_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "5ac571a9baee6d7830bb0be959740446c30b5ef73cd82be7a4dc576df4425033",
+        );
+        previous.ruleset_version = "1.4-storyforge.170".to_owned();
+        previous.ruleset_fingerprint =
+            "1d175d5406ff50ff2e039c8075884bfff1115e801a5d7c4a2eaebb50e833571e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.170",
+            "1.4-storyforge.171"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.170",
+            "1.4-storyforge.171"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_169_takedown_release_preserves_saves() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -28661,11 +28725,13 @@ mod tests {
             .insert(ContentId::new("core.ability.dexterity").unwrap(), 2);
         setup.enemy_held_objects = vec![
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.practice-wand").unwrap(),
                 title: "Practice Wand".to_owned(),
                 disarm_advantage_expires_after_round: None,
             },
             storyforge_core::HeldDuelObject {
+                inventory_item: None,
                 id: ContentId::new("test.object.field-guide").unwrap(),
                 title: "Field Guide".to_owned(),
                 disarm_advantage_expires_after_round: None,

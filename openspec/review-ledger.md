@@ -1,5 +1,20 @@
 # Review ledger
 
+## Martial Artist Disarm
+
+The held-object profile can link to an inventory item. Martial Artist Disarm
+uses a grapple contest and offers a drop or a transfer on success. Taking the
+item ends the grapple and removes linked restraints. Capacity and item profiles
+are checked before the roll. Replay checks the complete transfer batch.
+
+The isolated terminal route resumes a grapple and takes the echo's Ward Pin.
+Exact Academy `.170` saves upgrade to `.171` with schema 11 unchanged.
+
+All 1,216 workspace tests, formatting, locked check, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass. The current Academy
+fingerprints are `a9fce4d596d3e02d96b70c2caa742a299c4b3e205edb1de2b3210b6a81ce30d9`
+and `3efa20f5b2c62615647cdbc3285d136392f848fe5d1ec77b7693efbdcae2993c`.
+
 ## Martial Artist Takedown
 
 Takedown uses a grapple contest while the character holds the opponent.

@@ -87,6 +87,13 @@ pub enum CombatAction {
         /// Index into the opponent's current held-object list.
         object_index: u16,
     },
+    /// Contest a held object while grappling, optionally taking it on success.
+    MartialDisarm {
+        /// Index in the opponent's held-object list.
+        object_index: u16,
+        /// Take the item into inventory and release the grapple on success.
+        take: bool,
+    },
     /// Make a melee strike without a weapon against an opponent within reach.
     UnarmedStrike,
     /// Use an active ruleset feature that charms an eligible humanoid.
@@ -253,6 +260,9 @@ pub struct HeldDuelObject {
     pub id: ContentId,
     /// Name shown when the object is dropped or targeted.
     pub title: String,
+    /// Inventory definition received when a successful maneuver takes this object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inventory_item: Option<ContentId>,
     /// Exclusive duel round after which its holder loses Advantage against
     /// nonmagical Disarm attempts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
