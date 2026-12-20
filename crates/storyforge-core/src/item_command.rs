@@ -510,6 +510,7 @@ pub fn apply_item_events_with_character(
                     *previous_quantity,
                     *current_quantity,
                     *quest_item,
+                    rules,
                 );
             }
         }
@@ -524,6 +525,7 @@ pub fn apply_item_events_with_character(
                     *previous_quantity,
                     *current_quantity,
                     false,
+                    rules,
                 );
             }
         }

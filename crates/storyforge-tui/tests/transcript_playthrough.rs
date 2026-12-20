@@ -232,6 +232,37 @@ fn academy_lunar_calendar_is_visible_before_and_during_full_moon() {
 }
 
 #[test]
+fn academy_carrying_limit_blocks_a_second_training_kit() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let catalog = pack.join("ruleset/catalog.ron");
+    let source = fs::read_to_string(&catalog).unwrap();
+    let weights =
+        include_str!("../../storyforge-content/tests/fixtures/academy-inventory-weights.ron");
+    fs::write(&catalog, source.replacen('(', &format!("(\n{weights}"), 1)).unwrap();
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}1\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n"
+    );
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(
+            "{creation}\n:keys m Enter n n\n:back\n:keys S\n:confirm\n:confirm\n:back\n:keys I\n:quit\n"
+        ),
+    ));
+    assert_eq!(output.matches("Event: Item(ItemPurchased").count(), 1);
+    assert!(output.contains("carrying limit"), "{output}");
+    assert!(output.contains("Carried weight: 100 lb"), "{output}");
+    assert!(output.contains("Wallet: 8 base units"), "{output}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    assert!(resumed.contains("Carried weight: 100 lb"), "{resumed}");
+}
+
+#[test]
 fn academy_lycanthropy_transformation_returns_control_at_sunrise() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

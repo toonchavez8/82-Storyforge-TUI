@@ -86,6 +86,10 @@ pub struct InventoryRules {
     item_tags: BTreeMap<ContentId, BTreeSet<ContentId>>,
     #[serde(default)]
     attunement_limit: Option<u8>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    weights_half_pounds: BTreeMap<ContentId, u32>,
+    #[serde(skip)]
+    carrying_limit_half_pounds: Option<u32>,
 }
 
 impl InventoryRules {
@@ -96,6 +100,8 @@ impl InventoryRules {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
             attunement_limit: None,
+            weights_half_pounds: BTreeMap::new(),
+            carrying_limit_half_pounds: None,
         }
     }
 
@@ -113,6 +119,8 @@ impl InventoryRules {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
             attunement_limit: limit,
+            weights_half_pounds: BTreeMap::new(),
+            carrying_limit_half_pounds: None,
         })
     }
 
@@ -174,6 +182,50 @@ impl InventoryRules {
     #[must_use]
     pub const fn attunement_limit(&self) -> Option<u8> {
         self.attunement_limit
+    }
+
+    /// Configures item weights in half pounds. An empty map disables weight tracking.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a weighted item has no inventory profile or an
+    /// inventory profile has no weight.
+    pub fn set_item_weights(
+        &mut self,
+        weights: BTreeMap<ContentId, u32>,
+    ) -> Result<(), InventoryError> {
+        if !weights.is_empty() {
+            if let Some(item) = weights.keys().find(|item| !self.items.contains_key(*item)) {
+                return Err(InventoryError::MissingItemRules(item.clone()));
+            }
+            if let Some(item) = self.items.keys().find(|item| !weights.contains_key(*item)) {
+                return Err(InventoryError::MissingItemWeight(item.clone()));
+            }
+        }
+        self.weights_half_pounds = weights;
+        Ok(())
+    }
+
+    pub(crate) fn set_carrying_weights(
+        &mut self,
+        weights: &BTreeMap<ContentId, u32>,
+        limit: Option<u32>,
+    ) {
+        self.weights_half_pounds.clone_from(weights);
+        self.carrying_limit_half_pounds = limit;
+    }
+
+    /// Returns the active character's carrying limit in half pounds, when configured.
+    #[must_use]
+    pub const fn carrying_limit_half_pounds(&self) -> Option<u32> {
+        self.carrying_limit_half_pounds
+    }
+
+    fn item_weight(&self, item: &ContentId) -> Result<u32, InventoryError> {
+        self.weights_half_pounds
+            .get(item)
+            .copied()
+            .ok_or_else(|| InventoryError::MissingItemWeight(item.clone()))
     }
 }
 
@@ -267,6 +319,61 @@ impl Inventory {
         Ok(used)
     }
 
+    /// Calculates carried weight in half pounds when the ruleset supplies weights.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for missing weights or arithmetic overflow.
+    pub fn weight_half_pounds(
+        &self,
+        rules: &InventoryRules,
+    ) -> Result<Option<u64>, InventoryError> {
+        if rules.weights_half_pounds.is_empty() {
+            return Ok(None);
+        }
+        let mut total = 0_u64;
+        for (item, quantity) in &self.stacks {
+            let weight = u64::from(rules.item_weight(item)?)
+                .checked_mul(u64::from(*quantity))
+                .ok_or(InventoryError::CapacityOverflow)?;
+            total = total
+                .checked_add(weight)
+                .ok_or(InventoryError::CapacityOverflow)?;
+        }
+        for instance in self.unique_items.values() {
+            total = total
+                .checked_add(u64::from(rules.item_weight(&instance.definition_id)?))
+                .ok_or(InventoryError::CapacityOverflow)?;
+        }
+        Ok(Some(total))
+    }
+
+    fn check_added_weight(
+        &self,
+        item: &ContentId,
+        quantity: u32,
+        rules: &InventoryRules,
+    ) -> Result<(), InventoryError> {
+        let Some(limit) = rules.carrying_limit_half_pounds else {
+            return Ok(());
+        };
+        let added = u64::from(rules.item_weight(item)?)
+            .checked_mul(u64::from(quantity))
+            .ok_or(InventoryError::CapacityOverflow)?;
+        if added == 0 {
+            return Ok(());
+        }
+        let required = self
+            .weight_half_pounds(rules)?
+            .unwrap_or_default()
+            .checked_add(added)
+            .ok_or(InventoryError::CapacityOverflow)?;
+        if required > u64::from(limit) {
+            return Err(InventoryError::WeightExceeded { limit, required });
+        }
+        Ok(())
+    }
+
     /// Adds copies to an existing or new stack after validating limits and space.
     ///
     /// # Errors
@@ -305,6 +412,7 @@ impl Inventory {
         let used = self.used_slots(rules)?;
         let required = add_capacity(used, quantity, item_rules.slot_cost)?;
         self.check_capacity(required)?;
+        self.check_added_weight(&item, quantity, rules)?;
 
         self.stacks.insert(item.clone(), updated);
         if item_rules.quest_item {
@@ -411,12 +519,20 @@ impl Inventory {
         previous_quantity: u32,
         current_quantity: u32,
         quest_item: bool,
+        rules: &InventoryRules,
     ) -> bool {
         let stored_quantity = self.stacks.get(item).copied().unwrap_or_default();
         if stored_quantity != previous_quantity || previous_quantity == current_quantity {
             return false;
         }
         if current_quantity < previous_quantity && (quest_item || self.quest_items.contains(item)) {
+            return false;
+        }
+        if current_quantity > previous_quantity
+            && self
+                .check_added_weight(item, current_quantity - previous_quantity, rules)
+                .is_err()
+        {
             return false;
         }
 
@@ -515,6 +631,7 @@ impl Inventory {
         let used = self.used_slots(rules)?;
         let required = add_capacity(used, 1, item_rules.slot_cost)?;
         self.check_capacity(required)?;
+        self.check_added_weight(&definition_id, 1, rules)?;
         let next_id = self
             .next_instance_id
             .checked_add(1)
@@ -902,6 +1019,17 @@ impl Equipment {
 /// Failures from stack, capacity, unique-item, and equipment operations.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InventoryError {
+    /// The active ruleset has no weight for an owned or requested item.
+    #[error("item `{0}` has no configured weight")]
+    MissingItemWeight(ContentId),
+    /// An acquisition would exceed the character's carrying limit.
+    #[error("carrying limit is {limit} half pounds, requested weight is {required}")]
+    WeightExceeded {
+        /// Maximum carried weight in half pounds.
+        limit: u32,
+        /// Resulting carried weight in half pounds.
+        required: u64,
+    },
     /// A ruleset declared an attunement capacity of zero.
     #[error("attunement capacity must be positive when configured")]
     InvalidAttunementLimit,

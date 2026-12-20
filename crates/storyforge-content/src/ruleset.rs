@@ -382,6 +382,7 @@ impl LoadedRuleset {
                 rules.set_item_tags(item.id.clone(), item.tags.clone())?;
             }
         }
+        rules.set_item_weights(self.catalog.inventory_weights_half_pounds.clone())?;
         Ok(rules)
     }
 
@@ -642,6 +643,29 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "inventory item",
         &mut diagnostics,
     );
+    if !ruleset.catalog.inventory_weights_half_pounds.is_empty() {
+        let weights = &ruleset.catalog.inventory_weights_half_pounds;
+        let missing = ruleset
+            .catalog
+            .items
+            .iter()
+            .any(|item| item.inventory.is_some() && !weights.contains_key(&item.id));
+        let unknown = weights.keys().any(|id| {
+            !ruleset
+                .catalog
+                .items
+                .iter()
+                .any(|item| item.id == *id && item.inventory.is_some())
+        });
+        if ruleset.catalog.carrying.is_none() || missing || unknown {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-inventory-weights",
+                message: "inventory weights require carrying rules and one weight for every inventory item".to_owned(),
+                path: Some(ruleset.root.join("catalog.ron")),
+            });
+        }
+    }
     let mut inventory_rules =
         InventoryRules::with_attunement_limit(ruleset.manifest.capabilities.attunement_limit)
             .unwrap_or_default();
@@ -4064,6 +4088,44 @@ mod tests {
             super::validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.missing-carrying-rules")
+        );
+    }
+
+    #[test]
+    fn inventory_weights_require_complete_known_item_profiles() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let unknown = ContentId::new("test.item.unknown").unwrap();
+        ruleset
+            .catalog
+            .inventory_weights_half_pounds
+            .insert(unknown, 1);
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-inventory-weights")
+        );
+
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");
+        let mut academy = load_ruleset(&root).unwrap();
+        let weights = academy
+            .catalog
+            .items
+            .iter()
+            .filter(|item| item.inventory.is_some())
+            .map(|item| (item.id.clone(), 1))
+            .collect();
+        academy.catalog.inventory_weights_half_pounds = weights;
+        assert!(
+            !super::validate_ruleset(&academy)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-inventory-weights")
+        );
+        academy.catalog.carrying = None;
+        assert!(
+            super::validate_ruleset(&academy)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-inventory-weights")
         );
     }
 

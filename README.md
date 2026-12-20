@@ -6,8 +6,8 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.153, embedded W&W 1.4-storyforge.165,
-standalone W&W 1.4-storyforge.156, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
+Current content versions are Academy 0.1.163, embedded W&W 1.4-storyforge.175,
+standalone W&W 1.4-storyforge.165, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
@@ -38,8 +38,8 @@ combat event spends a typed resource, removes only the selected condition from
 that spell, and replays from validated snapshots. This does not yet cover
 conditions from non-spell magical effects. Its carrying limits are derived
 from the ruleset and shown on the character sheet. Goblin Cunning sets Small
-size and limits grapple targets accordingly. Occupied-space movement and
-inventory weight enforcement remain open in Phase 5.3 and Phase 6.
+size and limits grapple targets accordingly. Rulesets can enable inventory
+weight enforcement with authored weights. Occupied-space movement remains open.
 
 Metamorph Magic opens with A for a character who has the feat. Appearance
 changes and aquatic adaptation spend a duel action. The Academy's optional
@@ -630,3 +630,30 @@ Chaotic Evil. Choose actions as the Headmaster during the night. At Day 2 at
 boundary stops there. Run
 `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_lycanthropy_transformation`
 to verify the terminal route and resume.
+
+## Playtest carrying limits
+
+Create an isolated Academy copy and add the example weights to its catalog.
+The fixture assigns a 100 lb brewing kit for this exercise.
+
+```powershell
+New-Item -ItemType Directory -Force target | Out-Null
+$pack = Join-Path (Resolve-Path target).Path ('carrying-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $pack | Out-Null
+Get-ChildItem -LiteralPath campaigns/academy-demo -Force |
+    Where-Object Name -NotLike '.storyforge-save.ron*' |
+    Copy-Item -Destination $pack -Recurse
+$catalog = Join-Path $pack 'ruleset/catalog.ron'
+$source = [IO.File]::ReadAllText($catalog)
+$weights = [IO.File]::ReadAllText((Resolve-Path 'crates/storyforge-content/tests/fixtures/academy-inventory-weights.ron').Path)
+[IO.File]::WriteAllText($catalog, $source.Insert($source.IndexOf('(') + 1, "`n$weights"), [Text.UTF8Encoding]::new($false))
+cargo run -p storyforge-tui -- validate --pack $pack --strict
+cargo run -p storyforge-tui -- play --pack $pack
+```
+
+Choose a character without Giant's Blood and with Strength 13 or less.
+Travel from `m` to Lantern Row, advance both legs with `n`, and open `S`.
+Buy the Brewing Kit twice. The second purchase exceeds the carrying limit.
+Open `I` to see the weight, then quit and resume to verify it remains saved.
+Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_carrying_limit`
+to repeat the isolated playthrough.

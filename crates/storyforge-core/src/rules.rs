@@ -2955,6 +2955,9 @@ pub struct RulesetCatalog {
     /// Optional fifth-edition carrying calculation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carrying: Option<crate::CarryingRules>,
+    /// Optional item weights in half pounds. A nonempty map enables weight limits.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inventory_weights_half_pounds: BTreeMap<ContentId, u32>,
     /// Ability definitions.
     #[serde(default)]
     pub abilities: Vec<AbilityDefinition>,

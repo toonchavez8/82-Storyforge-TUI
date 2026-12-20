@@ -3221,6 +3221,17 @@ fn inventory_list_text(app: &App, entries: &[crate::app::InventoryEntry]) -> Str
     } else if let Some((used, capacity)) = app.inventory_usage() {
         lines.push(format!("Runtime capacity: {used}/{capacity} units"));
     }
+    let rules = app.engine.inventory_rules();
+    if let (Ok(Some(weight)), Some(limit)) = (
+        state.inventory.weight_half_pounds(rules),
+        rules.carrying_limit_half_pounds(),
+    ) {
+        lines.push(format!(
+            "Carried weight: {} / {}",
+            format_half_pounds(weight),
+            format_half_pounds(u64::from(limit)),
+        ));
+    }
     lines.push(String::new());
     for (index, entry) in entries.iter().enumerate() {
         let marker = if index == app.inventory_selected {
@@ -3246,6 +3257,14 @@ fn inventory_list_text(app: &App, entries: &[crate::app::InventoryEntry]) -> Str
         "[Up/Down] Select  [Esc] Return".to_owned(),
     ]);
     lines.join("\n")
+}
+
+fn format_half_pounds(value: u64) -> String {
+    if value.is_multiple_of(2) {
+        format!("{} lb", value / 2)
+    } else {
+        format!("{}.5 lb", value / 2)
+    }
 }
 
 fn magic_item_identification_notice(

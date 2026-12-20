@@ -1,5 +1,20 @@
 # Review ledger
 
+## Inventory weight limits
+
+Rulesets can enable weight limits by providing a complete item-weight map in
+half pounds. Acquisitions use the active character's derived carrying limit.
+Slot limits and required quest rewards retain their existing behavior. Item
+replay checks the same limit, and the inventory screen shows the current weight.
+Weights cover runtime inventory profiles. Starting-kit descriptions remain
+separate until their items have runtime inventory profiles.
+
+An isolated Academy fixture assigns a 100 lb training kit for the playtest.
+The terminal bought one kit, rejected the second, and resumed with one kit.
+The bundled packs and save schema remain unchanged.
+All 1,238 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and W&W validation, and Academy doctor pass.
+
 ## Lycanthropy transformation
 
 The W&W feat is selectable. Full-moon nights project Chaotic Evil alignment and

@@ -416,7 +416,7 @@ impl GameEngine {
     pub fn new_with_crafting_rules(
         mut state: GameState,
         seed: u64,
-        inventory_rules: InventoryRules,
+        mut inventory_rules: InventoryRules,
         ruleset_catalog: RulesetCatalog,
         loot_rules: LootRules,
         magic_rules: MagicRules,
@@ -435,6 +435,7 @@ impl GameEngine {
         for _ in 0..state.rng_counter {
             let _ = rng.next_u32();
         }
+        configure_carrying_weights(&mut inventory_rules, &state, &ruleset_catalog);
         Self {
             state,
             rng,
@@ -1322,6 +1323,11 @@ impl GameEngine {
             &self.social_rules,
             &self.campaign_rules,
         );
+        configure_carrying_weights(
+            &mut self.inventory_rules,
+            &self.state,
+            &self.ruleset_catalog,
+        );
 
         let living_to = self.state.world.as_ref().map(|world| world.clock);
         let mut living_events = Vec::new();
@@ -1569,6 +1575,26 @@ pub fn handle_command_with_inventory_rules(
 
 fn headmaster_alignment<'a>(state: &GameState, ruleset: &'a RulesetCatalog) -> Option<&'a str> {
     crate::lunar_transformation_alignment(state.character.as_ref()?, ruleset, state.world.as_ref())
+}
+
+fn configure_carrying_weights(
+    inventory: &mut InventoryRules,
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+) {
+    let weights = &ruleset.inventory_weights_half_pounds;
+    let limit = if weights.is_empty() {
+        None
+    } else {
+        state.character.as_ref().map(|character| {
+            crate::physical::character_size(character, ruleset)
+                .and_then(|size| crate::physical::carrying_limits(character, ruleset, size))
+                .ok()
+                .flatten()
+                .map_or(0, |limits| limits.carry_half_pounds)
+        })
+    };
+    inventory.set_carrying_weights(weights, limit);
 }
 
 fn validate_headmaster_control(
@@ -21832,6 +21858,17 @@ pub fn apply_events_with_campaign_rules(
     social_rules: &crate::SocialRules,
     campaign_rules: &crate::CampaignRules,
 ) {
+    let contextual_inventory;
+    let inventory_rules = if ruleset_catalog.inventory_weights_half_pounds.is_empty() {
+        inventory_rules
+    } else {
+        contextual_inventory = {
+            let mut rules = inventory_rules.clone();
+            configure_carrying_weights(&mut rules, state, ruleset_catalog);
+            rules
+        };
+        &contextual_inventory
+    };
     let mut index = 0;
     let runtime_rules = RuntimeRules {
         inventory: inventory_rules,
@@ -39911,6 +39948,90 @@ mod tests {
             Vec::<ContentId>::new()
         );
         Ok(())
+    }
+
+    #[test]
+    fn carrying_weights_limit_acquisitions_and_replay() {
+        let id = |value| ContentId::new(value).unwrap();
+        let strength = id("test.ability.strength");
+        let stack = id("test.item.stack");
+        let unique = id("test.item.unique");
+        let mut inventory_rules = loot_item_rules(stack.clone(), Some(10));
+        let mut profile = inventory_rules.get(&stack).unwrap().clone();
+        profile.stack_limit = None;
+        inventory_rules.insert(unique.clone(), profile).unwrap();
+        let catalog = RulesetCatalog {
+            carrying: Some(crate::CarryingRules {
+                strength_ability: strength.clone(),
+                pounds_per_strength: 15,
+                push_drag_lift_multiplier: 2,
+            }),
+            inventory_weights_half_pounds: [(stack.clone(), 20), (unique.clone(), 20)]
+                .into_iter()
+                .collect(),
+            ..RulesetCatalog::default()
+        };
+        let mut state = GameState::new(id("test.scene"));
+        state.inventory = Inventory::new(20);
+        let mut character = crate::CharacterAggregate::new(id("test.rules"), "test".into());
+        character.abilities.insert(strength, 2);
+        state.character = Some(character);
+        let mut replayed = state.clone();
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 42, inventory_rules.clone(), catalog.clone());
+        let stack_events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::AddStack {
+            item: stack.clone(),
+            quantity: 2,
+        })));
+        let unique_events =
+            engine.dispatch(GameCommand::Item(Box::new(ItemCommand::AddUniqueItem {
+                definition: unique,
+                charges: None,
+                quality: ItemQuality::Standard,
+                custom_name: None,
+            })));
+        assert_eq!(
+            engine
+                .state
+                .inventory
+                .weight_half_pounds(engine.inventory_rules())
+                .unwrap(),
+            Some(60)
+        );
+        let rejected = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::AddStack {
+            item: stack.clone(),
+            quantity: 1,
+        })));
+        assert!(
+            matches!(rejected.as_slice(), [GameEvent::Item(event)] if matches!(event.as_ref(), ItemEvent::ItemCommandRejected { .. }))
+        );
+        for events in [&stack_events, &unique_events] {
+            apply_events_with_magic_rules(
+                &mut replayed,
+                events,
+                &inventory_rules,
+                &LootRules::default(),
+                &catalog,
+                &MagicRules::default(),
+            );
+        }
+        assert_eq!(replayed.inventory, engine.state.inventory);
+        let forged = GameEvent::Item(Box::new(ItemEvent::StackAdded {
+            item: stack,
+            previous_quantity: 2,
+            current_quantity: 3,
+            quest_item: false,
+        }));
+        let before = replayed.inventory.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &[forged],
+            &inventory_rules,
+            &LootRules::default(),
+            &catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.inventory, before);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+inventory_weights_half_pounds: {
+    "academy.item.common-herb": 1,
+    "academy.item.clean-water": 2,
+    "academy.item.rune-chalk": 1,
+    "core.item.rations": 4,
+    "core.item.water-flask": 4,
+    "academy.item.brewing-kit": 200,
+    "academy.item.ward-pin": 1,
+    "academy.item.concentrated-mending-tonic": 2,
+    "academy.item.mending-tonic": 2,
+},

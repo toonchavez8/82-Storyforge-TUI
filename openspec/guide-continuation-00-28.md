@@ -133,8 +133,12 @@ eligibility and the sheet displays the limits. The isolated 80x24 creation
 and resume check showed 480 lb carrying and 960 lb push/drag/lift at
 Strength 16. All 989 workspace tests and the verification suite pass.
 
-Occupied-space movement and weight enforcement remain open. Continue
+Occupied-space movement remains open. Phase 6 now covers optional weight
+enforcement. Continue
 the source-backed feat and spell work before closing the active gates.
+
+The Phase 6 weight fixture verifies purchase rejection and terminal resume.
+Rulesets opt in with complete weights for their runtime inventory profiles.
 
 ## Timed quests — 2026-12-19
 

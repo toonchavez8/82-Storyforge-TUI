@@ -3582,8 +3582,20 @@ or lifting. Size scales the limits using the fifth-edition rules. Giant's
 Blood increases the size used for these limits by one category. Goblin
 Cunning remains Small for grappling and other size comparisons.
 
-The sheet displays size and limits. The inventory still uses slots and does
-not enforce weight. Crossing occupied spaces needs a spatial movement model.
+The sheet displays size and limits. The inventory uses slots and enforces
+weight when the ruleset supplies item weights. Crossing occupied
+spaces needs a spatial movement model.
+
+## Inventory weight enforcement
+
+- [x] Add optional ruleset-authored weights in half pounds. Require a weight
+  for every inventory profile when the map is enabled. Preserve slot limits
+  and protected quest rewards.
+- [x] Apply the active character's carrying limit to purchases, crafting,
+  collection, and other acquisitions. Recheck item events during replay.
+  Show carried weight in the terminal and verify a rejected purchase and resume
+  with an isolated Academy fixture. Existing packs keep their slot behavior
+  until they provide weights. Save schema 11 remains current.
 The isolated 80x24 check created a Giant's Blood character with Strength
 16, displayed 480 lb and 960 lb, and resumed the saved character.
 
