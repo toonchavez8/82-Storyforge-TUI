@@ -1,0 +1,6 @@
+(
+    shops: [(
+        id: "exchange.shop.supplies", title: "Supply Desk", location: "exchange.location.hall",
+        products: [(item: "core.item.rations", stock: 0, base_unit_price: 1)],
+    )],
+)

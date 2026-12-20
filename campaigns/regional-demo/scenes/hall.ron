@@ -1,0 +1,14 @@
+(
+    id: "exchange.scene.hall",
+    title: "The Morning Exchange",
+    body: ["The exchange keeps its own weekly hours. Open the map to see who is here and what begins next."],
+    choices: [
+        (id: "morning", label: "Ask about the morning lesson.", target: Some("exchange.scene.hall"),
+            condition: Some(Time(TimeOfDay(Morning)))),
+        (id: "after", label: "Ask about the afternoon supplies.", target: Some("exchange.scene.hall"),
+            condition: Some(Time(AfterMinute(720)))),
+        (id: "observe", label: "Find the delivery ledger.", target: Some("exchange.scene.hall"),
+            effects: [SetFlag(key: "exchange_ledger_found", value: 1)]),
+    ],
+    terminal: false,
+)

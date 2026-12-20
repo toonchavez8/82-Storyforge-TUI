@@ -1,0 +1,17 @@
+(
+    schema_version: 1,
+    id: "storyforge.arc-demo-srd",
+    name: "Arc Demo 2014 SRD",
+    version: "0.1.0",
+    edition: Dnd5e2014,
+    extends: None,
+    capabilities: (multiclass: true, maximum_level: 20, maximum_spell_level: 9),
+    terminology: {
+        "species": "Race",
+        "class": "Class",
+        "subclass": "Subclass or Archetype",
+        "background": "Background",
+    },
+    files: (catalog: "catalog.ron", sheet: "sheet.ron"),
+    source_reference: Some("SRD 5.1, Wizard class table and spellcasting; see ATTRIBUTION.md"),
+)

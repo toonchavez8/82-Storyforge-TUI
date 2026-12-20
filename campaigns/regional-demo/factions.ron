@@ -1,0 +1,67 @@
+(
+    factions: [
+        (id: "exchange.faction.archive", name: "Archive Council", ranks: [
+            (id: "hostile", minimum: -100, name: "Hostile"),
+            (id: "neutral", minimum: 0, name: "Neutral"),
+            (id: "trusted", minimum: 20, name: "Trusted"),
+        ]),
+        (id: "exchange.faction.merchants", name: "Merchants Guild", ranks: [
+            (id: "hostile", minimum: -100, name: "Hostile"),
+            (id: "neutral", minimum: 0, name: "Neutral"),
+            (id: "trusted", minimum: 20, name: "Trusted"),
+        ]),
+    ],
+    regional: (
+        regions: [(
+            id: "exchange.region.district", name: "Exchange District",
+            locations: ["exchange.location.hall", "exchange.location.garden"],
+            policy: (minimum_control: 40, required_lead: 15, minimum_influence: -100, maximum_influence: 100),
+            initial_influence: {"exchange.faction.archive": 42, "exchange.faction.merchants": 35},
+            effects: [
+                (id: "exchange.effect.history", access: (control: Controlled("exchange.faction.archive"),
+                    standing: Some((faction: "exchange.faction.archive", minimum: 20, maximum: 100))),
+                    kind: Skill(skill: "srd2014.skill.history", amount: 2), description: "Council archives support History checks."),
+                (id: "exchange.effect.prices", access: (control: Controlled("exchange.faction.merchants")),
+                    kind: ShopPrice(shop: "exchange.shop.supplies", basis_points: -1500), description: "Guild control lowers supply prices."),
+                (id: "exchange.effect.permit", access: (control: Controlled("exchange.faction.archive")),
+                    kind: Permission(permission: "exchange.permission.garden"), description: "Council permits garden access."),
+                (id: "exchange.effect.travel", access: (control: Controlled("exchange.faction.merchants")),
+                    kind: TravelTime(tag: "exchange.tag.garden", percent: -20), description: "Guild guides shorten the garden route."),
+                (id: "exchange.effect.danger", access: (control: Contested),
+                    kind: Danger(tag: "exchange.tag.garden", amount: 2), description: "Contested roads are less predictable."),
+            ],
+        )],
+        actions: [
+            (id: "exchange.action.archive", scene: "exchange.scene.hall", label: "Support the Archive Council",
+                source_tag: "exchange.tag.archive-support", influence: [
+                    (region: "exchange.region.district", faction: "exchange.faction.archive", amount: 20),
+                ]),
+            (id: "exchange.action.merchants", scene: "exchange.scene.hall", label: "Support the Merchants Guild",
+                source_tag: "exchange.tag.guild-support", influence: [
+                    (region: "exchange.region.district", faction: "exchange.faction.merchants", amount: 35),
+                ]),
+        ],
+        reactions: [
+            (id: "exchange.reaction.archive", source_tag: "exchange.tag.archive-support", faction: "exchange.faction.archive", amount: 20),
+            (id: "exchange.reaction.merchants-disagree", source_tag: "exchange.tag.archive-support", faction: "exchange.faction.merchants", amount: -10),
+            (id: "exchange.reaction.merchants", source_tag: "exchange.tag.guild-support", faction: "exchange.faction.merchants", amount: 20),
+            (id: "exchange.reaction.archive-disagree", source_tag: "exchange.tag.guild-support", faction: "exchange.faction.archive", amount: -10),
+        ],
+        incomes: [(
+            id: "exchange.income.archive", region: "exchange.region.district",
+            access: (control: Controlled("exchange.faction.archive"), standing: Some((faction: "exchange.faction.archive", minimum: 20, maximum: 100))),
+            amount: 3, period_days: 2, cap: 9, claim_location: Some("exchange.location.hall"),
+        )],
+        assets: [(
+            id: "exchange.asset.guide", region: "exchange.region.district",
+            access: (control: Controlled("exchange.faction.merchants")), route_tags: ["exchange.tag.garden"],
+            travel_percent: -10, permission: Some("exchange.permission.garden"),
+        )],
+        routes: [
+            (route: "exchange.route.garden", region: "exchange.region.district", tags: ["exchange.tag.garden"],
+                danger: 3, required_permission: Some("exchange.permission.garden")),
+            (route: "exchange.route.hall", region: "exchange.region.district", tags: ["exchange.tag.return"],
+                danger: 0, essential: true),
+        ],
+    ),
+)

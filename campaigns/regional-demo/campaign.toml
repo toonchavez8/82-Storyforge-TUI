@@ -1,0 +1,11 @@
+id = "regional-demo"
+name = "The Exchange District"
+version = "0.1.0"
+schema-version = 1
+rules-profile = "storyforge.arc-demo-srd"
+ruleset-path = "ruleset"
+default-locale = "en"
+entry-scene = "exchange.scene.hall"
+starting-arc = "exchange"
+starting-money = 20
+inventory-capacity = 16

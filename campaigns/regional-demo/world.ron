@@ -1,0 +1,12 @@
+(
+    starting_location: Some("exchange.location.hall"),
+    locations: [
+        (id: "exchange.location.hall", title: "Exchange Hall", description: "A public hall beside the supply desk.", can_rest: true),
+        (id: "exchange.location.garden", title: "Teaching Garden", description: "A quiet garden for field lessons.", can_rest: true),
+    ],
+    routes: [
+        (id: "exchange.route.garden", from: "exchange.location.hall", to: "exchange.location.garden", distance: 1),
+        (id: "exchange.route.hall", from: "exchange.location.garden", to: "exchange.location.hall", distance: 1),
+    ],
+    schedules: [],
+)

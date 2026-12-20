@@ -1,0 +1,7 @@
+(
+    id: "exchange.scene.shortcut",
+    title: "Mira Shares the Service Passage",
+    body: ["Mira draws a small map of the passage behind the exchange. You can return to the hall whenever you wish."],
+    choices: [(id: "return", label: "Return to the exchange.", target: Some("exchange.scene.hall"))],
+    terminal: false,
+)
