@@ -745,6 +745,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.162"
                 | "1.4-storyforge.163"
                 | "1.4-storyforge.164"
+                | "1.4-storyforge.165"
         )
     {
         return Ok(());
@@ -784,6 +785,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.162"
                 | "1.4-storyforge.163"
                 | "1.4-storyforge.164"
+                | "1.4-storyforge.165"
         )
     {
         return Ok(());
@@ -832,6 +834,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.162"
                 | "1.4-storyforge.163"
                 | "1.4-storyforge.164"
+                | "1.4-storyforge.165"
         )
     {
         return Ok(());
@@ -862,7 +865,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=164).contains(&number))
+                    .is_ok_and(|number| (27..=165).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1058,6 +1061,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.152", "1.4-storyforge.153")
                     | ("1.4-storyforge.153", "1.4-storyforge.154")
                     | ("1.4-storyforge.154", "1.4-storyforge.155")
+                    | ("1.4-storyforge.155", "1.4-storyforge.156")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1105,6 +1109,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.153"
                         | "1.4-storyforge.154"
                         | "1.4-storyforge.155"
+                        | "1.4-storyforge.156"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1561,6 +1566,7 @@ fn migrate_published_save_if_needed(
                     | "1.4-storyforge.162"
                     | "1.4-storyforge.163"
                     | "1.4-storyforge.164"
+                    | "1.4-storyforge.165"
             ))
             && is_compatible_wands_wizards_patch(
                 campaign_id,
@@ -1632,6 +1638,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.162"
             | "1.4-storyforge.163"
             | "1.4-storyforge.164"
+            | "1.4-storyforge.165"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1663,6 +1670,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.162"
                     | "1.4-storyforge.163"
                     | "1.4-storyforge.164"
+                    | "1.4-storyforge.165"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1676,6 +1684,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.162"
                     | "1.4-storyforge.163"
                     | "1.4-storyforge.164"
+                    | "1.4-storyforge.165"
             )))
 }
 
@@ -1880,6 +1889,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.165" {
+        if previous_version == "1.4-storyforge.164" {
+            return envelope.ruleset_fingerprint
+                == "96ce4d87d42adf91b56b5dd9e4da0eb38d7cb4cfaf7ba27b2ade278e1c62f92e"
+                && envelope.content_fingerprint
+                    == "327c15a58b6f5a9d50ea4327a3f2affb1247c0a03402f79566877d30fdb6c408";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.164");
+    }
     if current_version == "1.4-storyforge.164" {
         if previous_version == "1.4-storyforge.163" {
             return envelope.ruleset_fingerprint
@@ -7049,7 +7067,10 @@ impl App {
             return;
         }
         let cast_resolved = events.iter().any(|event| match event {
-            GameEvent::TargetedSpellCast(_) => true,
+            GameEvent::TargetedSpellCast(_)
+            | GameEvent::CombatSpellCastingChecked {
+                delayed: Some(_), ..
+            } => true,
             GameEvent::Magic(magic_events) => magic_events
                 .iter()
                 .any(|magic_event| matches!(magic_event, MagicEvent::SpellCastResolved { .. })),
@@ -7083,23 +7104,35 @@ impl App {
             self.select_focus(Focus::Actions);
         }
         self.creation_message = match self.persist_save() {
-            Ok(()) => Some(
-                if let Some(message) = self.spell_cast_prior_incantato_message(&events) {
-                    message
-                } else if Self::spell_cast_points_north(&events) {
-                    "Your wand points north.".to_owned()
-                } else if Self::spell_cast_has_immune_damage(&events) {
-                    "Spell cast resolved; the target's immunity prevented damage.".to_owned()
-                } else if Self::spell_cast_has_resisted_damage(&events) {
-                    "Spell cast resolved; the target's resistance halved damage.".to_owned()
-                } else if resolving_reaction {
-                    "Reaction spell resolved.".to_owned()
-                } else {
-                    "Spell cast resolved.".to_owned()
-                },
-            ),
+            Ok(()) => Some(self.spell_cast_success_message(&events, resolving_reaction)),
             Err(error) => Some(format!("Spell cast succeeded, but save failed: {error}")),
         };
+    }
+
+    fn spell_cast_success_message(&self, events: &[GameEvent], resolving_reaction: bool) -> String {
+        if events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatSpellCastingChecked {
+                    delayed: Some(_),
+                    ..
+                }
+            )
+        }) {
+            "Spell delayed. Complete it with your next action.".to_owned()
+        } else if let Some(message) = self.spell_cast_prior_incantato_message(events) {
+            message
+        } else if Self::spell_cast_points_north(events) {
+            "Your wand points north.".to_owned()
+        } else if Self::spell_cast_has_immune_damage(events) {
+            "Spell cast resolved; the target's immunity prevented damage.".to_owned()
+        } else if Self::spell_cast_has_resisted_damage(events) {
+            "Spell cast resolved; the target's resistance halved damage.".to_owned()
+        } else if resolving_reaction {
+            "Reaction spell resolved.".to_owned()
+        } else {
+            "Spell cast resolved.".to_owned()
+        }
     }
 
     fn spell_cast_points_north(events: &[GameEvent]) -> bool {
@@ -12693,17 +12726,16 @@ impl App {
     fn record_game_rolls(&mut self, events: &[GameEvent]) {
         for event in events {
             match event {
-                GameEvent::DiceRolled { roll } => self.dice_tray.record((**roll).clone()),
+                GameEvent::DiceRolled { roll }
+                | GameEvent::CombatSpellCastingChecked { roll, .. }
+                | GameEvent::CharacterLeveledUp {
+                    hit_point_roll: Some(roll),
+                    ..
+                } => self.dice_tray.record((**roll).clone()),
                 GameEvent::Item(item) => {
                     if let ItemEvent::ItemUsed(resolution) = item.as_ref() {
                         self.dice_tray.record(resolution.healing.clone());
                     }
-                }
-                GameEvent::CharacterLeveledUp {
-                    hit_point_roll: Some(roll),
-                    ..
-                } => {
-                    self.dice_tray.record((**roll).clone());
                 }
                 GameEvent::Crafting(crafting_event) => {
                     if let storyforge_core::CraftingEvent::CraftCompleted {
@@ -12950,6 +12982,13 @@ impl App {
             actions.push(CombatAction::Grapple);
         }
         if let Some(combat) = self.engine.state().combat.as_ref() {
+            if combat
+                .pending_delayed_spell
+                .as_ref()
+                .is_some_and(|pending| pending.ready_on_round == combat.round)
+            {
+                actions.push(CombatAction::CompleteDelayedSpell);
+            }
             for (index, counter) in combat.counters().iter().enumerate() {
                 if let Ok(index) = u16::try_from(index)
                     && self.engine.state().character.is_some()
@@ -26780,6 +26819,41 @@ mod tests {
             compatibility
         ));
         assert_eq!(previous.ruleset_version, campaign.ruleset.manifest.version);
+    }
+
+    #[test]
+    fn academy_164_delayed_spell_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "327c15a58b6f5a9d50ea4327a3f2affb1247c0a03402f79566877d30fdb6c408",
+        );
+        previous.ruleset_version = "1.4-storyforge.164".to_owned();
+        previous.ruleset_fingerprint =
+            "96ce4d87d42adf91b56b5dd9e4da0eb38d7cb4cfaf7ba27b2ade278e1c62f92e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.164",
+            "1.4-storyforge.165"
+        ));
+        let mut unknown = previous.clone();
+        unknown.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.164",
+            "1.4-storyforge.165"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

@@ -438,6 +438,20 @@ pub enum GameEvent {
         /// Selected action.
         action: CombatAction,
     },
+    /// The condition's d20 determined whether an action spell was delayed.
+    CombatSpellCastingChecked {
+        /// Spell being cast.
+        spell: ContentId,
+        /// Recorded casting-delay roll.
+        roll: Box<DiceRoll>,
+        /// Paid cast awaiting completion when the roll delayed it.
+        delayed: Option<Box<crate::PendingDelayedSpell>>,
+    },
+    /// The player spent an action completing a previously paid spell.
+    CombatDelayedSpellCompleted {
+        /// Effects resolved on the completion turn.
+        applications: Vec<crate::SpellEffectApplication>,
+    },
     /// A targeted spell and its effects resolved as one replay-checked event.
     TargetedSpellCast(Box<TargetedSpellCast>),
     /// One content-authored enemy spell action resolved against the duel.

@@ -6,8 +6,8 @@ Current phase: Phase 6 / Guide 13. The level-one character flow and the
 magic, inventory, economy, and crafting screens are in place; source-backed W&W
 spell and combat rules remain active work. The goal is Phase 23 / Guide 23 at
 version 1.23.1. npm/npx packaging stays out of scope until OpenSpec reopens it.
-Current content versions are Academy 0.1.152, embedded W&W 1.4-storyforge.164,
-standalone W&W 1.4-storyforge.155, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
+Current content versions are Academy 0.1.153, embedded W&W 1.4-storyforge.165,
+standalone W&W 1.4-storyforge.156, D&D 2014 SRD 0.1.6, and D&D 2024 SRD 0.1.7. Save schema 11
 remains current. W&W cantrip and spell picks require a selected Wand and sit
 immediately before Review.
 
@@ -541,3 +541,9 @@ With a character who knows Sagittario and has a 2nd-level slot, repeat the
 practice and cast Sagittario at 2nd level while Impedimenta is active. The
 combat log records one arrow attack. After the condition ends, the same cast
 records two.
+
+To test delayed casting, repeat the Impedimenta practice and cast Devicto
+while affected. A casting-delay roll of 11 or higher offers Complete delayed
+spell on the next turn. Quit and resume to check that the action remains
+available. Completing it resolves the spell. Choosing another action lets the
+spell expire. Repeat with a fresh copy if the roll is 10 or lower.

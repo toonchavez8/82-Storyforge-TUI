@@ -69,12 +69,12 @@ pub use combat::{
     DuelMovement, DuelMovementEnvironment, DuelObjectDirection, DuelOpponent, DuelSetup,
     HazardDefinition, HeldDuelObject, HostileSpellCast, HostileSpellDeflection,
     HostileSpellcastingSave, InteractableDefinition, MoraleDefinition, MoraleState,
-    PendingCombatDamage, PendingConditionResistance, PendingEnemyAttack, PendingEnemySpell,
-    SummonDefinition, SummonedAlly, SurrenderResponse, SurrenderStatus, SustainedCast,
-    TacticalDefinition, TacticalZone, TemporaryExhaustionState, TimedThreat, ZoneVisibility,
-    choose_ai_action, choose_ai_action_with_goals, hostile_spell_effects_need_attack_bonus,
-    hostile_spell_effects_need_casting_ability_modifier, hostile_spell_effects_supported,
-    hostile_spell_effects_supported_with_attack_bonus,
+    PendingCombatDamage, PendingConditionResistance, PendingDelayedSpell, PendingEnemyAttack,
+    PendingEnemySpell, SummonDefinition, SummonedAlly, SurrenderResponse, SurrenderStatus,
+    SustainedCast, TacticalDefinition, TacticalZone, TemporaryExhaustionState, TimedThreat,
+    ZoneVisibility, choose_ai_action, choose_ai_action_with_goals,
+    hostile_spell_effects_need_attack_bonus, hostile_spell_effects_need_casting_ability_modifier,
+    hostile_spell_effects_supported, hostile_spell_effects_supported_with_attack_bonus,
     hostile_spell_effects_supported_with_caster_stats,
 };
 pub use command::{

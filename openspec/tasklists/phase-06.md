@@ -16,7 +16,10 @@
 - [x] Enforce Impedimenta's limit of one attack per turn for attack actions
   and spells with multiple attack rolls such as Sagittario. Replay checks
   the same limited effect plan while preserving the original spell record.
-- [ ] Implement Impedimenta's delayed casting behavior.
+- [x] Implement delayed player action spells. Roll a d20 when casting under
+  Impedimenta, spend the cast resources once, and offer completion on the next
+  turn when the roll is 11 or higher. Using another action wastes the spell.
+- [ ] Apply the same delayed-casting rule to hostile encounter spells.
 
 Handoff context for moving this work to another account is recorded in
 [the Phase 23 continuation note](../phase23-handoff-2026-12-18.md).

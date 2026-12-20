@@ -1,5 +1,20 @@
 # Review ledger
 
+## Impedimenta player spell delay
+
+Academy 0.1.153 records the d20 casting check for action spells while
+Impedimenta is active. A roll of 11 or higher spends the resources and defers
+the effects until the player's next turn. Completion consumes that turn's
+action. Choosing another action lets the spell expire. Pending casts survive
+save and resume. Hostile encounter casting remains open.
+
+All 1,190 workspace tests pass, including the Academy terminal completion
+playthrough, replay, resource accounting, expiry, and the exact .164 save
+upgrade. Formatting, locked check, strict Clippy, strict Academy and W&W
+validation, and Academy doctor pass. The save schema remains 11. The doctor
+reports ruleset fingerprint `728cf22a949e702a7165bfb5cf147ce0281ae02a4bb8691e52b371acf02e421d`
+and campaign fingerprint `62f5e31a0dce229c977c61bdf41105c2ec3fd889f80a55f8900eeaaf9ba41e3a`.
+
 ## Impedimenta attack limit
 
 Academy 0.1.152 limits attack actions and multi-attack spells to one attack

@@ -173,6 +173,48 @@ fn academy_impedimenta_limits_actions_after_a_bonus_spell() {
 }
 
 #[test]
+fn academy_impedimenta_delays_an_action_spell_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}11\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n26\n8\n:confirm\n4\n5\n:keys p Down Down Down z\n:confirm\n:quit\n"
+    );
+    let first = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(first.contains("CombatHostileSpellCast"), "{first}");
+    let second = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p Down Down Down z\n:confirm\n:quit\n",
+    ));
+    assert!(second.contains("CombatSpellCastingChecked"), "{second}");
+    assert!(second.contains("delayed:Some"), "{second}");
+    assert!(!second.contains("The spell did not resolve."), "{second}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let action = resumed
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_suffix(". Complete delayed spell")?
+                .parse::<usize>()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("delayed spell action missing: {resumed}"));
+    let completed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{action}\n:quit\n"),
+    ));
+    assert!(
+        completed.contains("CombatDelayedSpellCompleted"),
+        "{completed}"
+    );
+}
+
+#[test]
 fn three_arc_transcript_reaches_the_council_ending() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

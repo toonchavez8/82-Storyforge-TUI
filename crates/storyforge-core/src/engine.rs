@@ -2968,7 +2968,7 @@ impl SpellDamageApplication {
 
 struct TargetedSpellEffectsContext<'a> {
     ruleset_catalog: &'a RulesetCatalog,
-    magic_rules: &'a MagicRules,
+    magic_rules: Option<&'a MagicRules>,
     magic_events: &'a [crate::MagicEvent],
     resolution: &'a SpellCastResolution,
     target: CombatTarget,
@@ -3236,9 +3236,66 @@ fn handle_game_targeted_spell_cast(
     }
 
     let mut candidate_rng = rng.clone();
+    let mut casting_check = None;
+    if casting_time == crate::SpellCastingTime::Action
+        && let Some(combat) = state.combat.as_ref().filter(|combat| {
+            combat.pending_enemy_attack.is_none() && combat.pending_enemy_spell.is_none()
+        })
+        && let Some(minimum_roll) =
+            delayed_action_spell_minimum(combat, ruleset_catalog, CombatTarget::Player)
+    {
+        let Some(roll) = roll_attack_with_mode(
+            &mut candidate_rng,
+            "Spell casting delay",
+            0,
+            crate::RollMode::Normal,
+        ) else {
+            return rejected_command("the spell casting delay could not be rolled".to_owned());
+        };
+        if roll.total >= i16::from(minimum_roll) {
+            let pending = crate::PendingDelayedSpell {
+                cast: TargetedSpellCast {
+                    target: request.target,
+                    area_center_feet_from_player: request.area_center_feet_from_player,
+                    condition_to_remove: request.condition_to_remove.clone(),
+                    held_object_target: request.held_object_target.clone(),
+                    object_drop_direction: request.object_drop_direction,
+                    magic_events: magic_events.clone(),
+                    applications: Vec::new(),
+                },
+                ready_on_round: combat.round.saturating_add(1),
+            };
+            let check = GameEvent::CombatSpellCastingChecked {
+                spell: resolved_spell_id,
+                roll: Box::new(roll),
+                delayed: Some(Box::new(pending)),
+            };
+            let mut projected = state.clone();
+            if !apply_delayed_spell_check(&mut projected, &check, ruleset_catalog, magic_rules) {
+                return rejected_command("the delayed spell could not be recorded".to_owned());
+            }
+            let events = match append_combat_response(
+                vec![check],
+                &projected,
+                ruleset_catalog,
+                &mut candidate_rng,
+                true,
+            ) {
+                Ok(events) => events,
+                Err(reason) => return rejected_command(reason),
+            };
+            *rng = candidate_rng;
+            return events;
+        }
+        casting_check = Some(GameEvent::CombatSpellCastingChecked {
+            spell: resolved_spell_id.clone(),
+            roll: Box::new(roll),
+            delayed: None,
+        });
+    }
     let context = TargetedSpellEffectsContext {
         ruleset_catalog,
-        magic_rules: &active_rules,
+        magic_rules: Some(&active_rules),
         magic_events: &magic_events,
         resolution,
         target: request.target,
@@ -3277,7 +3334,9 @@ fn handle_game_targeted_spell_cast(
         magic_events,
         applications,
     };
-    let mut events = vec![GameEvent::TargetedSpellCast(Box::new(cast))];
+    let mut events = Vec::new();
+    events.extend(casting_check);
+    events.push(GameEvent::TargetedSpellCast(Box::new(cast)));
     events.extend(dice_rolls.into_iter().map(|roll| GameEvent::DiceRolled {
         roll: Box::new(roll),
     }));
@@ -4034,23 +4093,24 @@ fn apply_targeted_spell_effects(
     rng: &mut ChaCha8Rng,
 ) -> Result<(GameState, Vec<SpellEffectApplication>, Vec<DiceRoll>), String> {
     let mut projected_state = state.clone();
-    break_sustaining_effects_on_cast(
-        &mut projected_state,
-        context.ruleset_catalog,
-        &context.resolution.spell,
-        context.resolution.slot_level,
-    );
-    let character = projected_state.character.as_mut().ok_or_else(|| {
-        "targeted spellcasting requires an installed ruleset-aware character".to_owned()
-    })?;
-    context
-        .magic_rules
-        .apply_events(
-            &mut character.spellcasting,
-            context.magic_events,
-            &context.ruleset_catalog.spells,
-        )
-        .map_err(|error| error.to_string())?;
+    if let Some(magic_rules) = context.magic_rules {
+        break_sustaining_effects_on_cast(
+            &mut projected_state,
+            context.ruleset_catalog,
+            &context.resolution.spell,
+            context.resolution.slot_level,
+        );
+        let character = projected_state.character.as_mut().ok_or_else(|| {
+            "targeted spellcasting requires an installed ruleset-aware character".to_owned()
+        })?;
+        magic_rules
+            .apply_events(
+                &mut character.spellcasting,
+                context.magic_events,
+                &context.ruleset_catalog.spells,
+            )
+            .map_err(|error| error.to_string())?;
+    }
     let heightened_save_pending = Cell::new(context.resolution.heightened_first_save);
     let forceful_magic_bonus_dice =
         spell_damage_feature_dice(&projected_state, context.ruleset_catalog);
@@ -13257,6 +13317,10 @@ fn spell_cast_resolution_from_game_event(event: &GameEvent) -> Option<&SpellCast
         GameEvent::TargetedSpellCast(cast) => {
             spell_cast_resolution_from_magic_events(&cast.magic_events)
         }
+        GameEvent::CombatSpellCastingChecked {
+            delayed: Some(pending),
+            ..
+        } => spell_cast_resolution_from_magic_events(&pending.cast.magic_events),
         _ => None,
     }
 }
@@ -15866,6 +15930,16 @@ fn resolve_combat_action(
             Err(reason) => rejected_command(reason),
         };
     }
+    if action == CombatAction::CompleteDelayedSpell {
+        let mut candidate_rng = rng.clone();
+        return match resolve_delayed_spell_completion(state, ruleset_catalog, &mut candidate_rng) {
+            Ok(events) => {
+                *rng = candidate_rng;
+                events
+            }
+            Err(reason) => rejected_command(reason),
+        };
+    }
     if bonus_action_excludes_action(combat, ruleset_catalog)
         && !matches!(
             action,
@@ -16568,6 +16642,7 @@ fn resolve_combat_action(
                     )
                 }
                 CombatAction::EndTurn
+                | CombatAction::CompleteDelayedSpell
                 | CombatAction::UseItem
                 | CombatAction::RespondToSurrender { .. }
                 | CombatAction::PrepareCounter { .. }
@@ -16996,6 +17071,7 @@ fn resolve_combat_action(
             );
         }
         CombatAction::EndTurn
+        | CombatAction::CompleteDelayedSpell
         | CombatAction::PrepareCounter { .. }
         | CombatAction::RespondToSurrender { .. }
         | CombatAction::UseSustainedSpell
@@ -19747,6 +19823,253 @@ fn player_has_condition_tag(
         .any(|condition| condition.tags.contains(&tag))
 }
 
+fn delayed_action_spell_minimum(
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> Option<u8> {
+    active_condition_definitions(&combat.conditions, ruleset, target)
+        .flat_map(|condition| &condition.tags)
+        .filter_map(|tag| match tag {
+            crate::ConditionTag::DelayActionSpell { minimum_roll } => Some(*minimum_roll),
+            _ => None,
+        })
+        .min()
+}
+
+fn delayed_spell_resolution(cast: &TargetedSpellCast) -> Option<&SpellCastResolution> {
+    cast.magic_events.iter().find_map(|event| match event {
+        crate::MagicEvent::SpellCastResolved { resolution } => Some(resolution),
+        _ => None,
+    })
+}
+
+fn validate_delayed_spell_target(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    cast: &TargetedSpellCast,
+) -> Result<(), String> {
+    let resolution = delayed_spell_resolution(cast)
+        .ok_or_else(|| "the delayed spell has no cast resolution".to_owned())?;
+    let time = targeted_spell_casting_time(
+        state,
+        ruleset,
+        &resolution.spell,
+        cast.target,
+        resolution.effective_spell_level(),
+        resolution.quickened_spell,
+        resolution.quickened_spell_action_cantrip_only,
+    )?;
+    if time != crate::SpellCastingTime::Action {
+        return Err("only an action spell can be delayed".to_owned());
+    }
+    if cast.target == CombatTarget::Enemy
+        && cast.area_center_feet_from_player.is_none()
+        && state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| duel_cover(combat, cast.target) == crate::Cover::Full)
+    {
+        return Err("the opponent has full cover from the player".to_owned());
+    }
+    validate_condition_cure_selection(
+        state,
+        ruleset,
+        cast.target,
+        resolution,
+        cast.condition_to_remove.as_ref(),
+    )?;
+    validate_targeted_spell_effects(state, ruleset, cast.target, &resolution.effects)
+}
+
+fn apply_delayed_spell_check(
+    state: &mut GameState,
+    event: &GameEvent,
+    ruleset: &RulesetCatalog,
+    magic_rules: &MagicRules,
+) -> bool {
+    let GameEvent::CombatSpellCastingChecked {
+        spell,
+        roll,
+        delayed,
+    } = event
+    else {
+        return false;
+    };
+    let Some(combat) = state.combat.as_ref().filter(|combat| {
+        combat.outcome.is_none()
+            && combat.pending_enemy_attack.is_none()
+            && combat.pending_enemy_spell.is_none()
+    }) else {
+        return false;
+    };
+    let Some(minimum) = delayed_action_spell_minimum(combat, ruleset, CombatTarget::Player) else {
+        return false;
+    };
+    let mut rng = rng_from_state(state);
+    if roll_attack_with_mode(&mut rng, "Spell casting delay", 0, crate::RollMode::Normal).as_ref()
+        != Some(roll.as_ref())
+        || (roll.total >= i16::from(minimum)) != delayed.is_some()
+    {
+        return false;
+    }
+    let mut projected = state.clone();
+    if let Some(pending) = delayed {
+        let Some(resolution) = delayed_spell_resolution(&pending.cast) else {
+            return false;
+        };
+        if resolution.spell != *spell
+            || !pending.cast.applications.is_empty()
+            || pending.ready_on_round != combat.round.saturating_add(1)
+            || validate_delayed_spell_target(state, ruleset, &pending.cast).is_err()
+        {
+            return false;
+        }
+        let Ok(active_rules) = magic_rules_for_state(magic_rules, ruleset, state) else {
+            return false;
+        };
+        break_sustaining_effects_on_cast(&mut projected, ruleset, spell, resolution.slot_level);
+        let (Some(original), Some(character)) =
+            (state.character.as_ref(), projected.character.as_mut())
+        else {
+            return false;
+        };
+        if validate_free_spell_cast_resource_for_resolution(original, ruleset, resolution).is_err()
+            || validate_metamagic_resources(original, ruleset, resolution).is_err()
+            || active_rules
+                .apply_events(
+                    &mut character.spellcasting,
+                    &pending.cast.magic_events,
+                    &ruleset.spells,
+                )
+                .is_err()
+            || consume_free_spell_cast(character, resolution).is_err()
+            || consume_metamagic_resources(character, resolution).is_err()
+        {
+            return false;
+        }
+        if let Some(combat) = projected.combat.as_mut() {
+            combat.pending_delayed_spell = Some(pending.clone());
+        }
+    }
+    projected.rng_counter = projected
+        .rng_counter
+        .saturating_add(u64::try_from(roll.dice.len()).unwrap_or(u64::MAX));
+    *state = projected;
+    true
+}
+
+fn apply_delayed_spell_completion(
+    state: &mut GameState,
+    ruleset: &RulesetCatalog,
+    applications: &[SpellEffectApplication],
+) -> Result<(), String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "there is no active duel".to_owned())?;
+    let pending = combat
+        .pending_delayed_spell
+        .as_ref()
+        .filter(|pending| pending.ready_on_round == combat.round)
+        .ok_or_else(|| "there is no delayed spell ready this turn".to_owned())?;
+    if combat.outcome.is_some()
+        || combat.pending_enemy_attack.is_some()
+        || combat.pending_enemy_spell.is_some()
+        || condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+    {
+        return Err("the player cannot complete a spell now".to_owned());
+    }
+    validate_delayed_spell_target(state, ruleset, &pending.cast)?;
+    let resolution = delayed_spell_resolution(&pending.cast)
+        .ok_or_else(|| "the delayed spell has no cast resolution".to_owned())?;
+    let effects = player_spell_effects(state, ruleset, &resolution.effects);
+    if effects.len() != applications.len() {
+        return Err("the delayed spell effects do not match its plan".to_owned());
+    }
+    validate_forceful_magic_bonus_order(applications, &spell_damage_feature_dice(state, ruleset))?;
+    let mut projected = state.clone();
+    for (effect, application) in effects.into_iter().zip(applications) {
+        apply_spell_effect_application(
+            &mut projected,
+            ruleset,
+            pending.cast.target,
+            effect,
+            application,
+            false,
+            SpellCastSource {
+                spell: &resolution.spell,
+                level: resolution.effective_spell_level(),
+                slot_level: resolution.slot_level,
+                resistant_level: resolution.resistant_spell_level(),
+                save_dc_override: None,
+                spell_attack_bonus_override: None,
+                casting_ability_modifier_override: None,
+                automatic_success_target: None,
+                use_player_casting_features: true,
+            },
+        )?;
+    }
+    if let Some(combat) = projected.combat.as_mut() {
+        combat.pending_delayed_spell = None;
+    }
+    *state = projected;
+    Ok(())
+}
+
+fn resolve_delayed_spell_completion(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "there is no active duel".to_owned())?;
+    let pending = combat
+        .pending_delayed_spell
+        .as_ref()
+        .filter(|pending| pending.ready_on_round == combat.round)
+        .ok_or_else(|| "there is no delayed spell ready this turn".to_owned())?;
+    if combat.pending_enemy_attack.is_some()
+        || combat.pending_enemy_spell.is_some()
+        || condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+    {
+        return Err("the player cannot complete a spell now".to_owned());
+    }
+    validate_delayed_spell_target(state, ruleset, &pending.cast)?;
+    let resolution = delayed_spell_resolution(&pending.cast)
+        .ok_or_else(|| "the delayed spell has no cast resolution".to_owned())?;
+    let context = TargetedSpellEffectsContext {
+        ruleset_catalog: ruleset,
+        magic_rules: None,
+        magic_events: &pending.cast.magic_events,
+        resolution,
+        target: pending.cast.target,
+        area_center_feet_from_player: pending.cast.area_center_feet_from_player,
+        condition_to_remove: pending.cast.condition_to_remove.as_ref(),
+        held_object_target: pending.cast.held_object_target.as_ref(),
+        object_drop_direction: pending.cast.object_drop_direction,
+    };
+    let mut candidate_rng = rng.clone();
+    let (_, applications, rolls) =
+        apply_targeted_spell_effects(state, &context, &mut candidate_rng)?;
+    let mut projected = state.clone();
+    apply_delayed_spell_completion(&mut projected, ruleset, &applications)?;
+    let mut events = vec![
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::CompleteDelayedSpell,
+        },
+        GameEvent::CombatDelayedSpellCompleted { applications },
+    ];
+    events.extend(rolls.into_iter().map(|roll| GameEvent::DiceRolled {
+        roll: Box::new(roll),
+    }));
+    let events = append_combat_response(events, &projected, ruleset, &mut candidate_rng, true)?;
+    *rng = candidate_rng;
+    Ok(events)
+}
+
 fn player_spell_effects<'a>(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -20855,6 +21178,54 @@ pub fn apply_events_with_campaign_rules(
         }
         if matches!(
             events.get(index),
+            Some(GameEvent::CombatSpellCastingChecked { .. })
+        ) {
+            let cast = match events.get(index) {
+                Some(GameEvent::CombatSpellCastingChecked {
+                    delayed: Some(pending),
+                    ..
+                }) => &pending.cast,
+                Some(GameEvent::CombatSpellCastingChecked { delayed: None, .. }) => {
+                    let Some(GameEvent::TargetedSpellCast(cast)) = events.get(index + 1) else {
+                        return;
+                    };
+                    cast
+                }
+                _ => return,
+            };
+            let Some(command) = command_for_delayed_spell_check(cast) else {
+                return;
+            };
+            let Some(applied_count) =
+                replay_command_batch(state, events, index, &runtime_rules, &command)
+            else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::CombatActionDeclared {
+                action: CombatAction::CompleteDelayedSpell
+            })
+        ) {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::CombatAction {
+                    action: CombatAction::CompleteDelayedSpell,
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
             Some(GameEvent::CombatActionDeclared {
                 action: CombatAction::UseMetamorphMagic
             })
@@ -21172,6 +21543,39 @@ fn replay_item_use(
     );
     *state = projected;
     Some(expected.len())
+}
+
+fn command_for_delayed_spell_check(cast: &TargetedSpellCast) -> Option<GameCommand> {
+    let resolution = delayed_spell_resolution(cast)?;
+    if let Some(center_feet_from_player) = cast.area_center_feet_from_player {
+        return Some(GameCommand::CastSpellAtAreaPoint {
+            spell: resolution.spell.clone(),
+            slot_level: resolution.slot_level,
+            free_cast_resource: resolution.free_cast_resource.clone(),
+            character_level: resolution.character_level,
+            target: cast.target,
+            center_feet_from_player,
+            metamagic_options: resolution.metamagic_options.clone(),
+            fierce_spell_level_increase: resolution.fierce_spell_level_increase,
+            resistant_spell_level_increase: resolution.resistant_spell_level_increase,
+            condition_to_remove: cast.condition_to_remove.clone(),
+            held_object_target: cast.held_object_target.clone(),
+            object_drop_direction: cast.object_drop_direction,
+        });
+    }
+    Some(GameCommand::CastSpellAtTargetWithAdjustments {
+        spell: resolution.spell.clone(),
+        slot_level: resolution.slot_level,
+        free_cast_resource: resolution.free_cast_resource.clone(),
+        character_level: resolution.character_level,
+        target: cast.target,
+        metamagic_options: resolution.metamagic_options.clone(),
+        fierce_spell_level_increase: resolution.fierce_spell_level_increase,
+        resistant_spell_level_increase: resolution.resistant_spell_level_increase,
+        condition_to_remove: cast.condition_to_remove.clone(),
+        held_object_target: cast.held_object_target.clone(),
+        object_drop_direction: cast.object_drop_direction,
+    })
 }
 
 fn replay_targeted_spell_cast(
@@ -22922,6 +23326,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             Some(
                                 GameEvent::CombatActionDeclared { .. }
                                     | GameEvent::TargetedSpellCast(_)
+                                    | GameEvent::CombatSpellCastingChecked { .. }
                                     | GameEvent::CombatReactionChosen { .. }
                                     | GameEvent::CombatHostileSpellDeflected(_)
                                     | GameEvent::CombatConditionResisted { .. }
@@ -22962,6 +23367,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.areas.retain(|area| area.rounds_remaining > 0);
                     reconcile_temporary_exhaustion(combat);
                     combat.round = *round;
+                    if combat
+                        .pending_delayed_spell
+                        .as_ref()
+                        .is_some_and(|pending| pending.ready_on_round < *round)
+                    {
+                        combat.pending_delayed_spell = None;
+                    }
                     combat.dedication_upkeep_due =
                         !active_dedications(combat, ruleset_catalog).is_empty();
                     combat.bonus_action_used = false;
@@ -23444,6 +23856,19 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         combat.player_reaction_used = true;
                     }
                     *state = projected;
+                }
+            }
+            GameEvent::CombatSpellCastingChecked { .. } => {
+                let _ = apply_delayed_spell_check(state, event, ruleset_catalog, magic_rules);
+            }
+            GameEvent::CombatDelayedSpellCompleted { applications } => {
+                if matches!(
+                    events.get(event_index.wrapping_sub(1)),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::CompleteDelayedSpell
+                    })
+                ) {
+                    let _ = apply_delayed_spell_completion(state, ruleset_catalog, applications);
                 }
             }
             GameEvent::CombatConditionResisted { .. } => {
@@ -49848,6 +50273,231 @@ mod tests {
             actual.combat.as_ref().unwrap(),
             &engine.ruleset_catalog
         ));
+    }
+
+    fn delayed_spell_fixture(seed: u64) -> GameEngine {
+        let mut engine = slugulus_exhaustion_engine(seed, 11, 0);
+        let spell = &mut engine.ruleset_catalog.spells[0];
+        spell.level = 1;
+        spell.effects = vec![hostile_damage_effect()];
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .spellcasting
+            .slots
+            .insert(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+        install_reaction_block(&mut engine, CombatTarget::Player);
+        engine.ruleset_catalog.conditions.last_mut().unwrap().tags =
+            vec![crate::ConditionTag::DelayActionSpell { minimum_roll: 11 }];
+        engine.state.combat.as_mut().unwrap().conditions[0].rounds_remaining = 5;
+        engine
+    }
+
+    fn delayed_spell_seed(delayed: bool) -> u64 {
+        use rand::SeedableRng;
+        (1..1000)
+            .find(|seed| {
+                let mut rng = ChaCha8Rng::seed_from_u64(*seed);
+                let roll =
+                    roll_attack_with_mode(&mut rng, "Spell casting delay", 0, RollMode::Normal)
+                        .unwrap();
+                (roll.total >= 11) == delayed
+            })
+            .unwrap()
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies both roll outcomes, resource use, save recovery, and replay"
+    )]
+    #[test]
+    fn delayed_action_spells_spend_once_complete_next_turn_and_replay() {
+        for delayed in [false, true] {
+            let mut engine = delayed_spell_fixture(delayed_spell_seed(delayed));
+            let before = engine.state().clone();
+            let spell = engine.ruleset_catalog.spells[0].id.clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell,
+                slot_level: Some(1),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            assert!(
+                matches!(events.first(), Some(GameEvent::CombatSpellCastingChecked { delayed: pending, .. })
+                if pending.is_some() == delayed),
+                "{events:?}"
+            );
+            assert_eq!(
+                engine
+                    .state()
+                    .character
+                    .as_ref()
+                    .unwrap()
+                    .spellcasting
+                    .slots[&1]
+                    .current,
+                0
+            );
+            let mut replayed = before.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.character, engine.state().character);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            if delayed {
+                let combat = engine.state().combat.as_ref().unwrap();
+                assert_eq!(combat.round, 2);
+                assert!(combat.pending_delayed_spell.is_some());
+                let saved = ron::ser::to_string(engine.state()).unwrap();
+                let restored: GameState = ron::from_str(&saved).unwrap();
+                assert_eq!(restored, *engine.state());
+                let before_completion = engine.state().clone();
+                let completed = engine.dispatch(GameCommand::CombatAction {
+                    action: CombatAction::CompleteDelayedSpell,
+                });
+                assert!(
+                    completed.iter().any(|event| matches!(
+                        event,
+                        GameEvent::CombatDelayedSpellCompleted { .. }
+                    ))
+                );
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .pending_delayed_spell
+                        .is_none()
+                );
+                assert_eq!(
+                    engine
+                        .state()
+                        .character
+                        .as_ref()
+                        .unwrap()
+                        .spellcasting
+                        .slots[&1]
+                        .current,
+                    0
+                );
+                let mut replayed = before_completion;
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &completed,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replayed.combat, engine.state().combat);
+                assert_eq!(replayed.character, engine.state().character);
+                assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            } else {
+                assert!(
+                    events
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+                );
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .pending_delayed_spell
+                        .is_none()
+                );
+            }
+            let mut forged = events.clone();
+            if let GameEvent::CombatSpellCastingChecked { roll, .. } = &mut forged[0] {
+                roll.total = if delayed { 1 } else { 20 };
+            }
+            let mut unchanged = before.clone();
+            apply_events_with_magic_rules(
+                &mut unchanged,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(unchanged.combat, before.combat);
+            assert_eq!(unchanged.character, before.character);
+            assert_eq!(unchanged.rng_counter, before.rng_counter);
+        }
+    }
+
+    #[test]
+    fn delayed_spell_expires_when_the_next_action_is_used_elsewhere() {
+        let mut engine = delayed_spell_fixture(delayed_spell_seed(true));
+        engine.state.combat.as_mut().unwrap().setup.escape_dc = 30;
+        let spell = engine.ruleset_catalog.spells[0].id.clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell,
+            slot_level: Some(1),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        });
+        assert!(
+            matches!(
+                events.first(),
+                Some(GameEvent::CombatSpellCastingChecked {
+                    delayed: Some(_),
+                    ..
+                })
+            ),
+            "{events:?}"
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_delayed_spell
+                .is_none(),
+            "{events:?}"
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::CompleteDelayedSpell
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
     }
 
     #[test]

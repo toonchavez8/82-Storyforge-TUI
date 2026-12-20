@@ -41,6 +41,8 @@ pub use zones::{SummonDefinition, SummonedAlly, TacticalZone, TimedThreat, ZoneV
 pub enum CombatAction {
     /// End the player's turn after using a bonus action.
     EndTurn,
+    /// Complete a spell delayed on the previous turn.
+    CompleteDelayedSpell,
     /// Call a temporary helper using the player's action.
     CallSummon {
         /// Index into the authored summons.
@@ -670,6 +672,9 @@ pub struct CombatState {
     /// Incoming spell waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_spell: Option<Box<PendingEnemySpell>>,
+    /// An action spell awaiting completion on the player's next turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_delayed_spell: Option<Box<PendingDelayedSpell>>,
     /// Magical conditions the player may resist before the enemy turn ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_condition_resistance: Option<PendingConditionResistance>,
@@ -731,6 +736,15 @@ pub struct PendingEnemySpell {
     /// Successful component save already resolved before this reaction window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub casting_save: Option<HostileSpellcastingSave>,
+}
+
+/// A spell whose resources were spent while its effects were delayed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingDelayedSpell {
+    /// Original selections and validated spellcasting events. Effects are still unresolved.
+    pub cast: crate::TargetedSpellCast,
+    /// The only round in which the player can complete this spell.
+    pub ready_on_round: u32,
 }
 
 /// Conditions from one hostile spell that a long-rest feature can resist.
@@ -1131,6 +1145,7 @@ impl CombatState {
             round: 1,
             pending_enemy_attack: None,
             pending_enemy_spell: None,
+            pending_delayed_spell: None,
             pending_condition_resistance: None,
             player_reaction_used: false,
             item_available: true,

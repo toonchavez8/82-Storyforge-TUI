@@ -5925,6 +5925,7 @@ fn render_combat_action_label(
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
         CombatAction::EndTurn => "End turn".to_owned(),
+        CombatAction::CompleteDelayedSpell => "Complete delayed spell".to_owned(),
         CombatAction::UseItem => format!("Use {}", combat.setup.item_name),
         CombatAction::AttemptEscape => "Attempt escape".to_owned(),
         CombatAction::AttemptStabilization => "Medicine check to stabilize".to_owned(),
@@ -8309,6 +8310,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::CastCantrip => "Cast cantrip",
         CombatAction::CastLeveledSpell => "Cast leveled spell",
         CombatAction::EndTurn => "Ended turn",
+        CombatAction::CompleteDelayedSpell => "Completed delayed spell",
         CombatAction::UseItem => "Used healing item",
         CombatAction::AttemptEscape => "Attempted escape",
         CombatAction::AttemptStabilization => "Attempted Medicine stabilization",
@@ -8366,6 +8368,22 @@ fn combat_movement_event_line(
 )]
 fn combat_event_line(event: &GameEvent) -> String {
     match event {
+        GameEvent::CombatSpellCastingChecked {
+            spell,
+            roll,
+            delayed,
+        } => {
+            format!(
+                "{spell}: casting delay roll {} — {}",
+                roll.total,
+                if delayed.is_some() {
+                    "complete on your next turn"
+                } else {
+                    "cast normally"
+                }
+            )
+        }
+        GameEvent::CombatDelayedSpellCompleted { .. } => "Delayed spell takes effect.".to_owned(),
         GameEvent::CombatStarted { combat } => {
             format!(
                 "Duel started: {} ({} HP)",

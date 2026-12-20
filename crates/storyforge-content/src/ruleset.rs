@@ -943,6 +943,20 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             || saving_throw_penalty_dice
                 .iter()
                 .any(|sides| !(2..=100).contains(sides));
+        let delay_thresholds = condition
+            .tags
+            .iter()
+            .filter_map(|tag| match tag {
+                storyforge_core::ConditionTag::DelayActionSpell { minimum_roll } => {
+                    Some(*minimum_roll)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let invalid_spell_delay = delay_thresholds.len() > 1
+            || delay_thresholds
+                .iter()
+                .any(|minimum| !(1..=20).contains(minimum));
         let light_profiles = condition
             .tags
             .iter()
@@ -1036,6 +1050,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             || invalid_save_damage_adjustment
             || duplicate_tag
             || invalid_saving_throw_penalty
+            || invalid_spell_delay
             || invalid_light_profile
             || invalid_grapple_contest
             || invalid_saving_throw_advantage_tag
@@ -4543,6 +4558,29 @@ mod tests {
     }
 
     #[test]
+    fn ruleset_validation_rejects_invalid_spell_delay_thresholds() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let condition = ruleset
+            .catalog
+            .conditions
+            .iter_mut()
+            .find(|condition| condition.id.as_str() == "ww.condition.impedimenta")
+            .expect("Impedimenta should configure a condition");
+        condition
+            .tags
+            .retain(|tag| !matches!(tag, storyforge_core::ConditionTag::DelayActionSpell { .. }));
+        condition
+            .tags
+            .push(storyforge_core::ConditionTag::DelayActionSpell { minimum_roll: 0 });
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-condition"
+                && diagnostic.message.contains("ww.condition.impedimenta")
+        }));
+    }
+
+    #[test]
     fn ruleset_validation_rejects_invalid_light_profiles() {
         let mut ruleset =
             load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
@@ -4745,7 +4783,14 @@ mod tests {
                     .tags
                     .contains(&storyforge_core::ConditionTag::PreventsReactions)
             );
-            assert!(spell.description.contains("delayed one-action spell roll"));
+            assert!(
+                condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::DelayActionSpell {
+                        minimum_roll: 11,
+                    })
+            );
+            assert!(spell.description.contains("d20 roll of 11 or higher"));
         }
     }
 

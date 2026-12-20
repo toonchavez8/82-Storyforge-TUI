@@ -2466,6 +2466,11 @@ pub enum ConditionTag {
     ActionOrBonusAction,
     /// The affected creature can make at most one melee or ranged attack on its turn.
     SingleAttackPerTurn,
+    /// Delay an action spell when the casting d20 reaches this value.
+    DelayActionSpell {
+        /// Inclusive minimum roll that delays the spell, from 1 to 20.
+        minimum_roll: u8,
+    },
 }
 
 /// A class progression entry used by generic characters.
