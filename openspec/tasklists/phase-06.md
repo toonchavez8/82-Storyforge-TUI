@@ -10,8 +10,12 @@
 - [x] Add the Academy echo practice route and verify the blocked reaction
   through a terminal save and resume. Upgrade exact `.161` Academy saves to
   `.162` without changing save schema 11.
-- [ ] Implement Impedimenta's action and bonus action restriction and delayed
-  casting behavior. The current duel resolves one attack per action.
+- [x] Enforce Impedimenta's action and bonus action choice. A player who
+  uses a bonus action can end the turn, move, or release concentration.
+  Action spells and other actions are rejected until the next turn.
+- [ ] Enforce Impedimenta's limit of one attack per turn, including spells
+  with multiple attack rolls such as Sagittario.
+- [ ] Implement Impedimenta's delayed casting behavior.
 
 Handoff context for moving this work to another account is recorded in
 [the Phase 23 continuation note](../phase23-handoff-2026-12-18.md).

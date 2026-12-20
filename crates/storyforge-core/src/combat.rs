@@ -39,6 +39,8 @@ pub use zones::{SummonDefinition, SummonedAlly, TacticalZone, TimedThreat, ZoneV
 /// A player action available during the minimal duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatAction {
+    /// End the player's turn after using a bonus action.
+    EndTurn,
     /// Call a temporary helper using the player's action.
     CallSummon {
         /// Index into the authored summons.

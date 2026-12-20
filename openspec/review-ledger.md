@@ -1,5 +1,13 @@
 # Review ledger
 
+## Impedimenta action economy
+
+Academy 0.1.151 applies the action or bonus action restriction through a
+typed condition tag. Action spells and combat actions are rejected after a
+bonus action. Movement and concentration release remain available, and End
+turn advances the duel. The exact 0.1.150 save fingerprints migrate to the
+new release. The one-attack limit and delayed casting remain open.
+
 ## Wands & Wizards reaction blocking
 
 Academy 0.1.150 includes an Impedimenta practice echo. Devicto and Impedimenta

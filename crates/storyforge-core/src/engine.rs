@@ -685,6 +685,15 @@ impl GameEngine {
         duel_stand_cost(&self.state, combat, &self.ruleset_catalog).ok()
     }
 
+    /// Whether a used bonus action prevents the player from taking an action this turn.
+    #[must_use]
+    pub fn duel_bonus_action_excludes_action(&self) -> bool {
+        self.state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| bonus_action_excludes_action(combat, &self.ruleset_catalog))
+    }
+
     /// Whether the player can attempt the active ruleset's stabilization check.
     #[must_use]
     pub fn duel_stabilization_available(&self) -> bool {
@@ -3600,6 +3609,11 @@ fn targeted_spell_casting_time(
         match time {
             crate::SpellCastingTime::BonusAction { .. } if combat.bonus_action_used => {
                 return Err("the bonus action has already been used this round".to_owned());
+            }
+            crate::SpellCastingTime::Action if bonus_action_excludes_action(combat, ruleset) => {
+                return Err(
+                    "the active condition allows an action or a bonus action this turn".to_owned(),
+                );
             }
             crate::SpellCastingTime::Action
                 if spell.level > 0 && combat.bonus_spell_limits_action =>
@@ -15467,6 +15481,7 @@ fn validate_metamorph_state(state: &GameState, ruleset: &RulesetCatalog) -> Resu
             || combat.pending_enemy_attack.is_some()
             || combat.pending_enemy_spell.is_some()
             || combat.pending_condition_resistance.is_some()
+            || bonus_action_excludes_action(combat, ruleset)
             || condition_prevents_actions(combat, CombatTarget::Player, ruleset))
     {
         return Err("the character cannot take a transformation action now".to_owned());
@@ -15828,6 +15843,42 @@ fn resolve_combat_action(
         return vec![GameEvent::CommandRejected {
             reason: "the duel has already ended".to_owned(),
         }];
+    }
+    if action == CombatAction::EndTurn {
+        if !combat.bonus_action_used {
+            return rejected_command(
+                "a bonus action must be used before ending this way".to_owned(),
+            );
+        }
+        let mut candidate_rng = rng.clone();
+        return match append_combat_response(
+            vec![GameEvent::CombatActionDeclared { action }],
+            state,
+            ruleset_catalog,
+            &mut candidate_rng,
+            true,
+        ) {
+            Ok(events) => {
+                *rng = candidate_rng;
+                events
+            }
+            Err(reason) => rejected_command(reason),
+        };
+    }
+    if bonus_action_excludes_action(combat, ruleset_catalog)
+        && !matches!(
+            action,
+            CombatAction::RespondToSurrender { .. }
+                | CombatAction::DismissBonusCondition { .. }
+                | CombatAction::ReleaseConcentration
+                | CombatAction::MoveCloser
+                | CombatAction::MoveAway
+                | CombatAction::StandUp
+        )
+    {
+        return rejected_command(
+            "the active condition allows an action or a bonus action this turn".to_owned(),
+        );
     }
     if let CombatAction::RespondToSurrender { response } = action {
         return resolve_surrender_response(state, combat, response, ruleset_catalog, rng);
@@ -16515,7 +16566,8 @@ fn resolve_combat_action(
                         Some(1),
                     )
                 }
-                CombatAction::UseItem
+                CombatAction::EndTurn
+                | CombatAction::UseItem
                 | CombatAction::RespondToSurrender { .. }
                 | CombatAction::PrepareCounter { .. }
                 | CombatAction::UseInteractable { .. }
@@ -16942,7 +16994,8 @@ fn resolve_combat_action(
                 rng,
             );
         }
-        CombatAction::PrepareCounter { .. }
+        CombatAction::EndTurn
+        | CombatAction::PrepareCounter { .. }
         | CombatAction::RespondToSurrender { .. }
         | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
@@ -19662,6 +19715,17 @@ fn player_can_react(combat: &CombatState, ruleset: &RulesetCatalog) -> bool {
                     crate::ConditionTag::PreventsReactions,
                 )
         })
+}
+
+fn bonus_action_excludes_action(combat: &CombatState, ruleset: &RulesetCatalog) -> bool {
+    combat.bonus_action_used
+        && active_condition_definitions(&combat.conditions, ruleset, CombatTarget::Player).any(
+            |condition| {
+                condition
+                    .tags
+                    .contains(&crate::ConditionTag::ActionOrBonusAction)
+            },
+        )
 }
 
 /// Appends replayable recipe-learning events for source effects made active by
@@ -49626,6 +49690,70 @@ mod tests {
             actual.combat.as_ref().unwrap(),
             &engine.ruleset_catalog
         ));
+    }
+
+    #[test]
+    fn a_used_bonus_action_blocks_actions_until_the_next_turn() {
+        let mut engine = protego_reaction_engine(protego_reaction_seed());
+        install_reaction_block(&mut engine, CombatTarget::Player);
+        let condition = engine.ruleset_catalog.conditions.last_mut().unwrap();
+        condition.tags = vec![crate::ConditionTag::ActionOrBonusAction];
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.bonus_action_used = true;
+        combat.setup.enemy_attack_bonus = -100;
+        combat.conditions[0].rounds_remaining = 1;
+        let spell = &mut engine.ruleset_catalog.spells[0];
+        spell.casting.reaction_trigger = None;
+        let spell_id = spell.id.clone();
+        assert!(engine.duel_bonus_action_excludes_action());
+        assert!(super::player_can_react(
+            engine.state().combat.as_ref().unwrap(),
+            &engine.ruleset_catalog
+        ));
+        assert!(
+            super::targeted_spell_casting_time(
+                engine.state(),
+                &engine.ruleset_catalog,
+                &spell_id,
+                CombatTarget::Player,
+                1,
+                false,
+                true,
+            )
+            .is_err()
+        );
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseItem,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let mut after = engine.state().clone();
+        after.event_log = before.event_log.clone();
+        assert_eq!(after, before);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::EndTurn,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { round: 2 }))
+        );
+        assert!(!engine.duel_bonus_action_excludes_action());
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        let mut actual = engine.state().clone();
+        actual.event_log = replayed.event_log.clone();
+        assert_eq!(replayed, actual);
     }
 
     fn remarkable_aim_fixture() -> (GameState, RulesetCatalog, DuelSetup, ContentId) {

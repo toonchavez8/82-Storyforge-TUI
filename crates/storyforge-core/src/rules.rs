@@ -2462,6 +2462,8 @@ pub enum ConditionTag {
     },
     /// The affected creature cannot take reactions while this condition lasts.
     PreventsReactions,
+    /// The affected creature can use an action or a bonus action on its turn.
+    ActionOrBonusAction,
 }
 
 /// A class progression entry used by generic characters.

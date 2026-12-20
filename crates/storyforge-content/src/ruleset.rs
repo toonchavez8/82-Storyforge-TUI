@@ -11607,6 +11607,12 @@ mod tests {
                         .tags
                         .contains(&storyforge_core::ConditionTag::PreventsReactions)
                 );
+                assert_eq!(
+                    condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::ActionOrBonusAction),
+                    id == "ww.condition.impedimenta"
+                );
             }
             let spell = ruleset
                 .catalog
