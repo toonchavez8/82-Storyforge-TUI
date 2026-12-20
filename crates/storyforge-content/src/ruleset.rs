@@ -2905,6 +2905,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::GrantTrapSavingThrowAdvantage | AtomicEffect::ResistTrapDamage => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-trap-defense",
+                        message: "trap defenses must be declared on a feature".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantAbilityChoice {
                 allowed_abilities, ..
             } => {
@@ -4909,6 +4919,45 @@ mod tests {
                 apply_option(&mut character, option, &ruleset.catalog)
                     .expect("the skill pick should grant proficiency through typed effects");
                 assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
+            }
+        }
+    }
+
+    #[test]
+    fn dungeon_delver_grants_secret_door_and_trap_benefits_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.dungeon-delver")
+                .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::GrantTrapSavingThrowAdvantage)
+            );
+            assert!(feature.effects.contains(&AtomicEffect::ResistTrapDamage));
+            for (ability, skill) in [
+                (storyforge_core::Ability::Wisdom, "ww.skill.perception"),
+                (
+                    storyforge_core::Ability::Intelligence,
+                    "ww.skill.investigation",
+                ),
+            ] {
+                assert!(
+                    feature
+                        .effects
+                        .contains(&AtomicEffect::GrantSkillCheckAdvantage {
+                            ability: Some(ability),
+                            skills: vec![ContentId::new(skill).unwrap()],
+                            tags: vec![storyforge_core::AbilityCheckTag::DetectSecretDoor],
+                        })
+                );
             }
         }
     }

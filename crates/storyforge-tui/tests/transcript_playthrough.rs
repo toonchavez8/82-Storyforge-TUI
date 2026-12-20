@@ -86,6 +86,95 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_dungeon_delver_finds_doors_and_resists_traps() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let number = |output: &str, label: &str| {
+        output
+            .lines()
+            .find_map(|line| {
+                let (number, value) = line.trim().split_once(". ")?;
+                value
+                    .starts_with(label)
+                    .then(|| number.parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{label} missing: {output}"))
+    };
+    for (name, feat, delver, damage) in [("delver", 20, true, 4), ("other", 4, false, 8)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let route = pack.join("scenes/route-found.ron");
+        let source = fs::read_to_string(&route).unwrap();
+        let anchor = "encounter_id: \"academy.encounter.rain-wraith\",";
+        assert_eq!(source.matches(anchor).count(), 1);
+        let trap = r#"battlefield: Some((cover_areas: [], tactics: Some((
+            hazards: [(id: "academy.hazard.practice-trap", warning: "A practice trap guards the floor",
+                start: 0, end: 5, duration_rounds: 5, save_ability: "core.ability.dexterity", save_dc: 30,
+                damage: 8, half_on_save: true, disabled_by: "academy.interaction.trap-switch", is_trap: true)],
+            interactables: [(id: "academy.interaction.trap-switch", title: "Disable the practice trap", position: 0, range_feet: 5)],
+            objectives: [],
+        )))),
+        "#;
+        fs::write(
+            route,
+            source
+                .replacen(anchor, &format!("{trap}{anchor}"), 1)
+                .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -20", 1)
+                .replacen("escape_dc: 13", "escape_dc: 99", 1),
+        )
+        .unwrap();
+        let prefix = "1\n".repeat(9);
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+        );
+        let arrival = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let search = number(&arrival, "Search the gate for a hidden door.");
+        let searched = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{search}\n:quit\n"),
+        ));
+        assert_eq!(searched.contains("mode:Advantage"), delver, "{searched}");
+        let route = if searched.contains("A Narrow Route") {
+            searched
+        } else {
+            let stair = number(
+                &searched,
+                "Take the service stair toward the practice ring.",
+            );
+            transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{stair}\n:quit\n"),
+            ))
+        };
+        let ring = number(&route, "Step into the practice ring.");
+        let duel = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{ring}\n:quit\n"),
+        ));
+        let escape = number(&duel, "Attempt escape");
+        let trap = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{escape}\n:quit\n"),
+        ));
+        assert!(
+            trap.contains(&format!(
+                "CombatDamageApplied(target:Player,amount:{damage},"
+            )),
+            "{trap}"
+        );
+        assert_eq!(trap.contains("mode:Advantage"), delver, "{trap}");
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(resumed.contains("Duel, round 2"), "{resumed}");
+    }
+}
+
+#[test]
 fn academy_observant_passive_checks_and_lip_reading_survive_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

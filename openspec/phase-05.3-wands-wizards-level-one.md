@@ -544,3 +544,16 @@ relaunch the same copy to verify the saved scene.
 
 Repeat in a separate copy with another feat to verify that lip-reading is
 unavailable. Passive checks still use the character's normal skill modifier.
+
+## Dungeon Delver playtest — 2026-12-20
+
+Run `./scripts/prepare-dungeon-delver-playtest.ps1` to create an isolated
+Academy copy. Start it with
+`cargo run -p storyforge-tui -- play --pack target/dungeon-delver-playtest`.
+Choose Dungeon Delver as the House Feat. At the Rain Gate, search for a hidden
+door or investigate the hinges. The roll uses Advantage. Enter the practice
+ring and attempt escape to trigger the trap. Inspect the save and damage in
+the log. Disable the trap when ready, then quit and relaunch to verify resume.
+
+Repeat in a separate copy with another feat to compare the trap save and damage.
+The script preserves existing destinations. Travel pace remains open.

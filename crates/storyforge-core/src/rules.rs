@@ -651,6 +651,10 @@ pub enum AtomicEffect {
         /// Bonus to the passive score.
         bonus: i16,
     },
+    /// Grant Advantage on saving throws to avoid or resist a trap.
+    GrantTrapSavingThrowAdvantage,
+    /// Reduce damage dealt by traps by half.
+    ResistTrapDamage,
     /// Add one ability modifier to a check when it uses a named proficient skill.
     ///
     /// This is a passive feature effect. Proficiency must already apply to the

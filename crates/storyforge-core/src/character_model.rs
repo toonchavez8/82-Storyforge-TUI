@@ -1022,6 +1022,8 @@ fn apply_effects(
             | AtomicEffect::AddProficiencyBonusToAbilityCheck { .. }
             | AtomicEffect::GrantSkillCheckAdvantage { .. }
             | AtomicEffect::AddPassiveSkillBonus { .. }
+            | AtomicEffect::GrantTrapSavingThrowAdvantage
+            | AtomicEffect::ResistTrapDamage
             | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }
             | AtomicEffect::BonusSpellHealing { .. }
             | AtomicEffect::BonusSpellDamageDice { .. }

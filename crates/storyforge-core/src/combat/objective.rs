@@ -30,6 +30,9 @@ pub struct HazardDefinition {
     pub half_on_save: bool,
     /// Interaction that disables this hazard.
     pub disabled_by: ContentId,
+    /// Whether this hazard is a trap for features that protect against traps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_trap: bool,
     /// Optional magical condition imposed on a failed save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub magical_condition: Option<MagicalHazardCondition>,

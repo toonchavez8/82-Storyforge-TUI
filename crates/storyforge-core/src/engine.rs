@@ -18740,6 +18740,28 @@ fn append_round_advance(
     }
 }
 
+fn character_has_effect(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    matches_effect: impl Fn(&crate::AtomicEffect) -> bool,
+) -> bool {
+    state.character.as_ref().is_some_and(|character| {
+        ruleset
+            .features
+            .iter()
+            .filter(|feature| character.features.contains(&feature.id))
+            .flat_map(|feature| &feature.effects)
+            .any(matches_effect)
+    })
+}
+
+fn trap_save_mode(mode: crate::RollMode) -> crate::RollMode {
+    match mode {
+        crate::RollMode::Normal | crate::RollMode::Advantage => crate::RollMode::Advantage,
+        crate::RollMode::Disadvantage => crate::RollMode::Normal,
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "hazard saves and their effects resolve in authored order"
@@ -18783,13 +18805,20 @@ fn prepare_tactical_turn(
             CombatTarget::Player,
             &hazard.save_ability,
         )?;
-        let mode = combat_save_roll_mode(
+        let mut mode = combat_save_roll_mode(
             &projected,
             combat_conditions(&projected),
             ruleset,
             CombatTarget::Player,
             &hazard.save_ability,
         );
+        if hazard.is_trap
+            && character_has_effect(&projected, ruleset, |effect| {
+                matches!(effect, crate::AtomicEffect::GrantTrapSavingThrowAdvantage)
+            })
+        {
+            mode = trap_save_mode(mode);
+        }
         let penalty = pending_saving_throw_penalty(
             combat_conditions(&projected),
             ruleset,
@@ -18837,7 +18866,7 @@ fn prepare_tactical_turn(
                 hazard: hazard.id.clone(),
             });
         }
-        let damage = if saved {
+        let mut damage = if saved {
             if hazard.half_on_save {
                 hazard.damage / 2
             } else {
@@ -18846,6 +18875,13 @@ fn prepare_tactical_turn(
         } else {
             hazard.damage
         };
+        if hazard.is_trap
+            && character_has_effect(&projected, ruleset, |effect| {
+                matches!(effect, crate::AtomicEffect::ResistTrapDamage)
+            })
+        {
+            damage /= 2;
+        }
         let hp = projected
             .player_character
             .as_ref()
@@ -26272,6 +26308,7 @@ mod tests {
                     damage: 2,
                     half_on_save: true,
                     disabled_by: switch.clone(),
+                    is_trap: false,
                     magical_condition: None,
                 }],
                 interactables: vec![crate::InteractableDefinition {
@@ -26337,6 +26374,79 @@ mod tests {
             rounds: 4,
         });
         engine
+    }
+
+    #[test]
+    fn dungeon_delver_protects_against_traps_and_replays() {
+        assert_eq!(
+            super::trap_save_mode(RollMode::Disadvantage),
+            RollMode::Normal
+        );
+        assert_eq!(super::trap_save_mode(RollMode::Normal), RollMode::Advantage);
+        for (is_trap, has_feature, expected_mode, expected_damage) in [
+            (true, true, RollMode::Advantage, 4),
+            (true, false, RollMode::Normal, 8),
+            (false, true, RollMode::Normal, 8),
+        ] {
+            let mut engine = ward_objective_engine();
+            let feature = ContentId::new("test.feature.dungeon-delver").unwrap();
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Dungeon Delver".to_owned(),
+                description: "Protect against traps.".to_owned(),
+                prerequisites: Vec::new(),
+                effects: vec![
+                    AtomicEffect::GrantTrapSavingThrowAdvantage,
+                    AtomicEffect::ResistTrapDamage,
+                ],
+            });
+            if has_feature {
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .features
+                    .insert(feature);
+            }
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.setup.escape_dc = 99;
+            let hazard = &mut combat
+                .setup
+                .battlefield
+                .as_mut()
+                .unwrap()
+                .tactics
+                .as_mut()
+                .unwrap()
+                .hazards[0];
+            hazard.is_trap = is_trap;
+            hazard.damage = 8;
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::DiceRolled { roll }
+                if roll.request.label == "Ward crackles" && roll.request.mode == expected_mode))
+            );
+            assert!(events.iter().any(|event| matches!(event, GameEvent::CombatDamageApplied { target: CombatTarget::Player, amount, .. }
+                if *amount == expected_damage)));
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.player_character, engine.state().player_character);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
     }
 
     #[test]

@@ -318,3 +318,9 @@ Phase 5.3 now offers Observant with a constrained ability increase and passive
 Perception and Investigation bonuses. The Academy signal scene exercises
 passive checks and lip-reading. The terminal and migration tests cover the
 new content and save compatibility.
+
+## Dungeon Delver — 2026-12-20
+
+Phase 5.3 now supports secret-door detection and trap protection in the
+W&W catalogs. The Academy gate and isolated duel exercise the effects.
+Travel pace and its passive Perception penalty remain open.

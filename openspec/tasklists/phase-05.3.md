@@ -486,3 +486,18 @@ The W&W source lists Observant on PDF page 55. The implementation follows the
 2014 feat in the [D&D Beyond feat index](https://www.dndbeyond.com/feats).
 Other scenes can offer lip-reading when their authors establish visibility and
 language comprehension.
+
+## Dungeon Delver — 2026-12-20
+
+- [x] Offer Dungeon Delver in both W&W catalogs. Grant Advantage on Wisdom
+  (Perception) and Intelligence (Investigation) checks to find secret doors.
+- [x] Mark authored duel hazards as traps. Apply Advantage to trap saves and
+  halve trap damage for a character with the feat. Verify other hazards remain
+  unchanged and test replay and save compatibility.
+- [x] Exercise secret-door searches and a practice trap in terminal play.
+  Upgrade exact Academy `.184` saves to `.185` and standalone W&W `.174` to
+  `.175`. Save schema 11 remains current.
+
+Travel pace and its passive Perception penalty remain open. The W&W source
+lists Dungeon Delver on PDF page 55. The [2014 feat index](https://www.dndbeyond.com/feats)
+identifies the corresponding edition.

@@ -1227,6 +1227,8 @@ pub enum SceneEffect {
 pub enum AbilityCheckTag {
     /// Resolve the check using a passive score instead of rolling a d20.
     Passive,
+    /// The check searches for the presence of a secret door.
+    DetectSecretDoor,
     /// The check is made to soothe or reduce someone's pain.
     EasePain,
     /// The check is made to help someone stay composed.

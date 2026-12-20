@@ -94,6 +94,30 @@
             label: "Watch the prefect for a silent signal.",
             target: Some("academy.scene.observant-watch"),
         ),
+        (
+            id: "search-secret-door",
+            label: "Search the gate for a hidden door.",
+            check: Some((
+                ability: Wisdom,
+                skill: Some("ww.skill.perception"),
+                tags: [DetectSecretDoor],
+                dc: 14,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.arrival"),
+            )),
+        ),
+        (
+            id: "investigate-secret-door",
+            label: "Investigate the gate's concealed hinges.",
+            check: Some((
+                ability: Intelligence,
+                skill: Some("ww.skill.investigation"),
+                tags: [DetectSecretDoor],
+                dc: 14,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.arrival"),
+            )),
+        ),
     ],
     terminal: false,
 )
