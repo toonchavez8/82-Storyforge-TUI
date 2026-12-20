@@ -33,6 +33,8 @@
 - [x] Add deterministic combat simulation reports through the real handler.
 - [x] Verify winning, losing, surrender, stealth, and objective routes.
 - [x] Resolve undetected, partial, and detected openings with opposed rolls.
+- [x] Resolve explicit boss priorities by stable ID and preserve entered phases
+  across replay and resume. Existing ordered definitions retain their behavior.
 - [ ] Review remaining boss effects and expanded AI actions against the guide.
 
 ## Verification — 2026-12-19

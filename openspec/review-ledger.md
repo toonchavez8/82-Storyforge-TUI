@@ -9,6 +9,12 @@ cover the margin boundaries, seeded routes, replay, invalid destinations, and
 the exact 0.1.0 to 0.1.1 save migration. The campaign README describes the
 terminal playtest.
 
+Boss definitions also support explicit priorities. When several phases are
+ready, the lowest priority value enters first and the stable ID breaks ties.
+Each prioritized phase enters once, including after a save and resume. Ordered
+definitions retain their earlier behavior. Focused tests cover ties, replay,
+resume, and rejection of mixed priority styles.
+
 Guides 24–27 use the shared world clock. Regional effects are applied in core
 and validated against campaign references. Companion assignments retain their
 return time and deliver authored rewards after arrival. The regional and

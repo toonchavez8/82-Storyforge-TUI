@@ -34,13 +34,17 @@ pub enum BossPhaseTrigger {
     ObjectiveCompleted(ContentId),
 }
 
-/// One ordered boss phase. Its effects last until the next phase.
+/// One boss phase. Its effects last until the next phase.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BossPhaseDefinition {
     /// Stable encounter-local identifier.
     pub id: ContentId,
     /// Name displayed in the combat panel.
     pub title: String,
+    /// Lower values enter first when multiple prioritized phases are ready.
+    /// Omit this on every phase to retain authored list order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i16>,
     /// Condition for entering this phase.
     pub when: BossPhaseTrigger,
     /// Optional replacement for the opponent's basic attack bonus.
@@ -61,7 +65,7 @@ pub struct BossPhaseDefinition {
     pub art: Vec<String>,
 }
 
-/// Ordered, one-time phases for a duel opponent.
+/// One-time phases for a duel opponent, ordered by list or explicit priority.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BossDefinition {
     /// Phases entered in order after the initial encounter state.
@@ -72,6 +76,8 @@ impl BossDefinition {
     pub(crate) fn is_valid(&self, objectives: &[CombatObjectiveDefinition]) -> bool {
         let mut ids = BTreeSet::new();
         !self.phases.is_empty()
+            && (self.phases.iter().all(|phase| phase.priority.is_some())
+                || self.phases.iter().all(|phase| phase.priority.is_none()))
             && self.phases.iter().all(|phase| {
                 ids.insert(&phase.id)
                     && !phase.title.trim().is_empty()
@@ -175,6 +181,27 @@ impl CombatState {
     pub(crate) fn next_boss_phase(&self, hp: i32) -> Option<&BossPhaseDefinition> {
         let field = self.battlefield.as_ref()?;
         let phases = &self.boss_definition()?.phases;
+        let ready = |phase: &BossPhaseDefinition| {
+            hp > 0
+                && match &phase.when {
+                    BossPhaseTrigger::HitPointsAtMostPercent(percent) => {
+                        i64::from(hp) * 100 <= i64::from(self.setup.enemy_hp) * i64::from(*percent)
+                    }
+                    BossPhaseTrigger::ObjectiveCompleted(id) => {
+                        field.completed_objectives.contains(id)
+                    }
+                }
+        };
+        if phases.first()?.priority.is_some() {
+            return phases
+                .iter()
+                .filter(|phase| {
+                    field.boss_phase.as_ref() != Some(&phase.id)
+                        && !field.entered_boss_phases.contains(&phase.id)
+                        && ready(phase)
+                })
+                .min_by_key(|phase| (phase.priority, &phase.id));
+        }
         let index = match &field.boss_phase {
             Some(id) => phases
                 .iter()
@@ -183,14 +210,21 @@ impl CombatState {
             None => 0,
         };
         let phase = phases.get(index)?;
-        let ready = hp > 0
-            && match &phase.when {
-                BossPhaseTrigger::HitPointsAtMostPercent(percent) => {
-                    i64::from(hp) * 100 <= i64::from(self.setup.enemy_hp) * i64::from(*percent)
-                }
-                BossPhaseTrigger::ObjectiveCompleted(id) => field.completed_objectives.contains(id),
-            };
-        ready.then_some(phase)
+        ready(phase).then_some(phase)
+    }
+
+    pub(crate) fn record_boss_phase(&mut self, phase: ContentId) {
+        let prioritized = self.boss_definition().is_some_and(|boss| {
+            boss.phases
+                .iter()
+                .any(|entry| entry.id == phase && entry.priority.is_some())
+        });
+        if let Some(field) = self.battlefield.as_mut() {
+            if prioritized {
+                field.entered_boss_phases.insert(phase.clone());
+            }
+            field.boss_phase = Some(phase);
+        }
     }
 }
 
@@ -218,13 +252,13 @@ pub(crate) fn advance_boss(events: &mut Vec<GameEvent>, combat: &mut CombatState
     let Some(next) = combat.next_boss_phase(hp).map(|phase| phase.id.clone()) else {
         return;
     };
-    if let Some(field) = combat.battlefield.as_mut() {
+    if let Some(field) = combat.battlefield.as_ref() {
         events.push(GameEvent::CombatBossPhaseChanged {
             previous: field.boss_phase.clone(),
             current: next.clone(),
         });
-        field.boss_phase = Some(next);
     }
+    combat.record_boss_phase(next);
     if let Some(current_hp) = combat.boss_healing(hp) {
         let phase = combat
             .active_boss_phase()

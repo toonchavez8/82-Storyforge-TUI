@@ -23443,9 +23443,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     && combat
                         .next_boss_phase(combat.enemy_hp)
                         .is_some_and(|phase| phase.id == *current)
-                    && let Some(field) = combat.battlefield.as_mut()
                 {
-                    field.boss_phase = Some(current.clone());
+                    combat.record_boss_phase(current.clone());
                 }
             }
             GameEvent::CombatBossHealed {
@@ -24159,6 +24158,7 @@ mod tests {
             phases: vec![crate::BossPhaseDefinition {
                 id: phase.clone(),
                 title: "Recover".into(),
+                priority: None,
                 when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
                 attack_bonus: None,
                 cover: None,
@@ -24808,6 +24808,7 @@ mod tests {
                 crate::BossPhaseDefinition {
                     id: first.clone(),
                     title: "Sheltered".into(),
+                    priority: None,
                     when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
                     attack_bonus: Some(7),
                     cover: Some(crate::Cover::Partial),
@@ -24819,6 +24820,7 @@ mod tests {
                 crate::BossPhaseDefinition {
                     id: second.clone(),
                     title: "Final stand".into(),
+                    priority: None,
                     when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
                     attack_bonus: None,
                     cover: Some(crate::Cover::Full),
@@ -24928,6 +24930,7 @@ mod tests {
         let phase = crate::BossPhaseDefinition {
             id: ContentId::new("test.boss.phase").unwrap(),
             title: "Phase".into(),
+            priority: None,
             when: crate::BossPhaseTrigger::ObjectiveCompleted(
                 ContentId::new("test.objective.missing").unwrap(),
             ),
@@ -24950,6 +24953,120 @@ mod tests {
         assert!(tactics.is_valid());
         tactics.boss.as_mut().unwrap().phases.push(valid);
         assert!(!tactics.is_valid());
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks priority ties, replay, and resume across three phases"
+    )]
+    fn prioritized_boss_phases_enter_once_by_priority_and_id_after_resume() {
+        let mut engine = morale_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_hp = 19;
+        combat.setup.escape_dc = 100;
+        combat.battlefield.as_mut().unwrap().morale = None;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.morale = None;
+        tactics.hazards.clear();
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.threat = Some(crate::TimedThreat {
+            id: ContentId::new("test.threat").unwrap(),
+            title: "Threat".into(),
+            rounds: 1000,
+            stopped_by: tactics.objectives[0].id.clone(),
+        });
+        let phase = |name: &str, priority| crate::BossPhaseDefinition {
+            id: ContentId::new(name).unwrap(),
+            title: name.into(),
+            priority,
+            when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+            attack_bonus: None,
+            cover: None,
+            actions: Some(vec![crate::BossAction::AdvanceObjective]),
+            entry_effect: None,
+            intent: None,
+            art: vec![],
+        };
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![
+                phase("test.boss.b", Some(1)),
+                phase("test.boss.a", Some(1)),
+                phase("test.boss.z", Some(0)),
+            ],
+        });
+        assert!(tactics.is_valid());
+        tactics.boss.as_mut().unwrap().phases[0].priority = None;
+        assert!(!tactics.is_valid());
+        tactics.boss.as_mut().unwrap().phases[0].priority = Some(1);
+        let command = || GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        for (index, expected) in ["test.boss.z", "test.boss.a", "test.boss.b"]
+            .into_iter()
+            .enumerate()
+        {
+            let before = engine.state().clone();
+            let events = engine.dispatch(command());
+            let changes: Vec<_> = events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::CombatBossPhaseChanged { current, .. } => Some(current.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(changes, vec![expected]);
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            if index == 0 {
+                let saved: GameState =
+                    ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+                engine = GameEngine::new_with_loot_rules(
+                    saved.clone(),
+                    saved.rng_seed,
+                    InventoryRules::default(),
+                    engine.ruleset_catalog.clone(),
+                    LootRules::default(),
+                );
+            }
+        }
+        let events = engine.dispatch(command());
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatBossPhaseChanged { .. }))
+        );
+        assert_eq!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .battlefield
+                .as_ref()
+                .unwrap()
+                .entered_boss_phases
+                .len(),
+            3
+        );
     }
 
     fn magical_adrenaline_engine(seed: u64) -> Result<GameEngine, crate::IdError> {
