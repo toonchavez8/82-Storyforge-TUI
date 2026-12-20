@@ -1172,6 +1172,8 @@ pub enum SceneCondition {
         /// Required leadership group.
         group: ContentId,
     },
+    /// Requires the character to have an active ruleset feature.
+    HasFeature(ContentId),
     /// Requires the character to speak a ruleset-defined language.
     SpeaksLanguage(ContentId),
     /// Requires a named condition on the player.
@@ -1238,6 +1240,8 @@ pub enum AbilityCheckTag {
     Disarm,
     /// The check relies on the sense of smell.
     Smell,
+    /// The character is trying to pass as another person.
+    Impersonation,
 }
 
 /// Additional data for a scene check opposed by an observer's detection roll.

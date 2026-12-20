@@ -629,6 +629,9 @@ pub enum AtomicEffect {
     /// This is a passive feature effect resolved from an active feature when
     /// an authored scene check names a listed skill and situation tag.
     GrantSkillCheckAdvantage {
+        /// Optional ability required for the check.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ability: Option<Ability>,
         /// Skills that qualify for Advantage.
         skills: Vec<ContentId>,
         /// Narrative situations that qualify for Advantage.

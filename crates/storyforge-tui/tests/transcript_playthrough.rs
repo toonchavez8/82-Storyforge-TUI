@@ -86,6 +86,47 @@ fn transcript_stdout(output: &Output) -> String {
 }
 
 #[test]
+fn academy_actor_rehearsal_is_available_and_survives_terminal_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, feat, actor) in [("actor", 17, true), ("other", 4, false)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let prefix = "1\n".repeat(9);
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+        );
+        let output = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let choice = output.lines().find_map(|line| {
+            let (number, label) = line.trim().split_once(". ")?;
+            label
+                .starts_with("Rehearse the prefect's voice.")
+                .then(|| number.parse::<usize>().ok())
+                .flatten()
+        });
+        assert_eq!(choice.is_some(), actor, "{output}");
+        if let Some(choice) = choice {
+            let entered = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{choice}\n:quit\n"),
+            ));
+            assert!(entered.contains("A Familiar Voice"), "{entered}");
+            let resumed = transcript_stdout(&run_transcript(&pack, &settings, "1\n:quit\n"));
+            assert!(resumed.contains("Impersonate the prefect"), "{resumed}");
+            assert!(resumed.contains("A Familiar Voice"), "{resumed}");
+            assert!(resumed.contains("DiceRolled"), "{resumed}");
+            assert!(resumed.contains("Advantage"), "{resumed}");
+            assert!(
+                resumed.contains("A Narrow Route") || resumed.contains("No Way Through"),
+                "{resumed}"
+            );
+        }
+    }
+}
+
+#[test]
 fn academy_tough_increases_hit_points_and_survives_terminal_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

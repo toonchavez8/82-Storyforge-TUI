@@ -298,3 +298,9 @@ Phase 5.3 now applies Tough's hit point increase at creation and as levels
 increase. Existing Academy characters who chose the placeholder receive the
 feature on upgrade while retaining their damage. Continue with the remaining
 source-backed feats and Phase 6 rules.
+
+## Actor — 2026-12-20
+
+Phase 5.3 now offers Actor in both W&W catalogs. Its Charisma increase and
+impersonation Advantage are ruleset-driven. An Academy rehearsal exercises the
+feature after an authored minute of listening. General voice memory remains open.

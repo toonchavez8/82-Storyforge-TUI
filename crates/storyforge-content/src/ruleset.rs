@@ -3109,9 +3109,30 @@ fn validate_effects(
                 }
             }
             AtomicEffect::GrantSkillCheckAdvantage {
+                ability,
                 skills: check_skills,
                 tags: check_tags,
             } => {
+                if let Some(ability) = ability {
+                    let id = match ability {
+                        storyforge_core::Ability::Strength => "core.ability.strength",
+                        storyforge_core::Ability::Dexterity => "core.ability.dexterity",
+                        storyforge_core::Ability::Constitution => "core.ability.constitution",
+                        storyforge_core::Ability::Intelligence => "core.ability.intelligence",
+                        storyforge_core::Ability::Wisdom => "core.ability.wisdom",
+                        storyforge_core::Ability::Charisma => "core.ability.charisma",
+                    };
+                    if !abilities.contains(id) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.missing-reference",
+                            message: format!(
+                                "skill-check Advantage references missing ability `{id}`"
+                            ),
+                            path: None,
+                        });
+                    }
+                }
                 if check_skills.is_empty() {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -4612,6 +4633,7 @@ mod tests {
                 feature
                     .effects
                     .contains(&AtomicEffect::GrantSkillCheckAdvantage {
+                        ability: None,
                         skills: vec![ContentId::new("ww.skill.perception").unwrap()],
                         tags: vec![storyforge_core::AbilityCheckTag::Smell],
                     })
@@ -4845,6 +4867,50 @@ mod tests {
                 apply_option(&mut character, option, &ruleset.catalog)
                     .expect("the skill pick should grant proficiency through typed effects");
                 assert!(character.proficiencies[&ProficiencyDomain::Skill].contains(&skill_id));
+            }
+        }
+    }
+
+    #[test]
+    fn actor_increases_charisma_and_configures_impersonation_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let option = catalog
+                .options
+                .iter()
+                .find(|option| option.id.as_str() == "ww.feat.actor")
+                .unwrap();
+            let feature = catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.actor")
+                .unwrap();
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::GrantSkillCheckAdvantage {
+                        ability: Some(storyforge_core::Ability::Charisma),
+                        skills: vec![
+                            ContentId::new("ww.skill.deception").unwrap(),
+                            ContentId::new("ww.skill.performance").unwrap()
+                        ],
+                        tags: vec![storyforge_core::AbilityCheckTag::Impersonation],
+                    })
+            );
+            let charisma = ContentId::new("core.ability.charisma").unwrap();
+            for score in [10, 19, 20] {
+                let mut character = CharacterAggregate::new(
+                    ruleset.manifest.id.clone(),
+                    ruleset.fingerprint.clone(),
+                );
+                character.abilities.insert(charisma.clone(), score);
+                apply_option(&mut character, option, catalog).unwrap();
+                assert_eq!(character.abilities[&charisma], (score + 1).min(20));
+                assert!(character.features.contains(&feature.id));
             }
         }
     }
@@ -13059,6 +13125,7 @@ mod tests {
                 .position(|feature| feature.id.as_str() == "ww.feature.school.jinxes.dark-traces")
                 .expect("both W&W packs should define Dark Traces");
             let effect = storyforge_core::AtomicEffect::GrantSkillCheckAdvantage {
+                ability: None,
                 skills: vec![
                     storyforge_core::ContentId::new("ww.skill.investigation")
                         .expect("valid skill ID"),
@@ -13077,6 +13144,7 @@ mod tests {
 
             ruleset.catalog.features[feature_index].effects =
                 vec![storyforge_core::AtomicEffect::GrantSkillCheckAdvantage {
+                    ability: None,
                     skills: vec![
                         storyforge_core::ContentId::new("ww.skill.missing").expect("valid ID"),
                     ],

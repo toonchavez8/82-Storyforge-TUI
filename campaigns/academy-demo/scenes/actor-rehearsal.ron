@@ -1,0 +1,29 @@
+(
+    id: "academy.scene.actor-rehearsal",
+    title: "A Familiar Voice",
+    body: [
+        "You spend a minute listening to the prefect give the gate instructions.",
+        "With the voice fresh in your mind, you try the prefect's greeting on Iren.",
+    ],
+    choices: [
+        (
+            id: "imitate-prefect",
+            label: "Impersonate the prefect and deliver the greeting.",
+            check: Some((
+                ability: Charisma,
+                skill: Some("ww.skill.deception"),
+                tags: [Impersonation],
+                dc: 12,
+                mode: Normal,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.route-lost"),
+            )),
+        ),
+        (
+            id: "return-to-gate",
+            label: "Return to the gate.",
+            target: Some("academy.scene.arrival"),
+        ),
+    ],
+    terminal: false,
+)

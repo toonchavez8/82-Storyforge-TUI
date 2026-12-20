@@ -14428,11 +14428,16 @@ fn scene_check_feature_advantage(
                 crate::AtomicEffect::GrantAbilityCheckAdvantage { ability, tags } => {
                     *ability == check.ability && tags.iter().any(|tag| check.tags.contains(tag))
                 }
-                crate::AtomicEffect::GrantSkillCheckAdvantage { skills, tags } => {
-                    check
-                        .skill
-                        .as_ref()
-                        .is_some_and(|skill| skills.contains(skill))
+                crate::AtomicEffect::GrantSkillCheckAdvantage {
+                    ability,
+                    skills,
+                    tags,
+                } => {
+                    ability.is_none_or(|required| required == check.ability)
+                        && check
+                            .skill
+                            .as_ref()
+                            .is_some_and(|skill| skills.contains(skill))
                         && tags.iter().any(|tag| check.tags.contains(tag))
                 }
                 _ => false,
@@ -21988,6 +21993,10 @@ pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondit
                     && active.condition == *id
                     && active.rounds_remaining > 0
             }),
+        crate::SceneCondition::HasFeature(feature) => state
+            .character
+            .as_ref()
+            .is_some_and(|character| character.features.contains(feature)),
         crate::SceneCondition::SpeaksLanguage(language) => state
             .character
             .as_ref()
@@ -29562,6 +29571,7 @@ mod tests {
                         .to_owned(),
                     prerequisites: Vec::new(),
                     effects: vec![AtomicEffect::GrantSkillCheckAdvantage {
+                        ability: None,
                         skills: vec![
                             ContentId::new("ww.skill.investigation")?,
                             ContentId::new("ww.skill.insight")?,
@@ -56869,6 +56879,85 @@ mod tests {
     }
 
     #[test]
+    fn actor_advantage_requires_charisma_a_qualifying_skill_and_impersonation()
+    -> Result<(), crate::IdError> {
+        let mut engine = ravenclaw_check_engine(
+            low_d20_seed(),
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+        )?;
+        let feature = ContentId::new("ww.feature.feat.actor")?;
+        let condition = crate::SceneCondition::HasFeature(feature.clone());
+        assert!(!super::scene_condition_matches(&engine.state, &condition));
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Actor".to_owned(),
+            description: "Impersonation practice.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantSkillCheckAdvantage {
+                ability: Some(Ability::Charisma),
+                skills: vec![
+                    ContentId::new("ww.skill.deception")?,
+                    ContentId::new("ww.skill.performance")?,
+                ],
+                tags: vec![AbilityCheckTag::Impersonation],
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert!(super::scene_condition_matches(&engine.state, &condition));
+        for (ability, skill, tags, expected) in [
+            (
+                Ability::Charisma,
+                "ww.skill.deception",
+                vec![AbilityCheckTag::Impersonation],
+                RollMode::Advantage,
+            ),
+            (
+                Ability::Charisma,
+                "ww.skill.performance",
+                vec![AbilityCheckTag::Impersonation],
+                RollMode::Advantage,
+            ),
+            (
+                Ability::Wisdom,
+                "ww.skill.deception",
+                vec![AbilityCheckTag::Impersonation],
+                RollMode::Normal,
+            ),
+            (
+                Ability::Charisma,
+                "ww.skill.persuasion",
+                vec![AbilityCheckTag::Impersonation],
+                RollMode::Normal,
+            ),
+            (
+                Ability::Charisma,
+                "ww.skill.deception",
+                vec![],
+                RollMode::Normal,
+            ),
+        ] {
+            let mut command = ability_check_command(ability, Some(ContentId::new(skill)?));
+            if let GameCommand::ChooseSceneChoice { choice } = &mut command {
+                choice.check.as_mut().unwrap().tags = tags;
+            }
+            assert_eq!(scene_roll(&engine.dispatch(command)).request.mode, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn lycanthropy_advantage_requires_a_smell_based_perception_check() -> Result<(), crate::IdError>
     {
         let mut engine = ravenclaw_check_engine(
@@ -56889,6 +56978,7 @@ mod tests {
             description: "Advantage on smell-based Perception checks.".to_owned(),
             prerequisites: Vec::new(),
             effects: vec![AtomicEffect::GrantSkillCheckAdvantage {
+                ability: None,
                 skills: vec![perception.clone()],
                 tags: vec![AbilityCheckTag::Smell],
             }],

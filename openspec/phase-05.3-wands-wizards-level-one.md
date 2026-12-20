@@ -501,3 +501,18 @@ test, copy `campaigns/academy-demo` into a new directory such as
 Choose Tough as the House Feat. After review, open the character sheet with
 `c` and check maximum health. Compare an otherwise identical character with
 another feat. Quit and relaunch the same copy to verify the saved maximum.
+
+## Actor playtest — 2026-12-20
+
+The W&W source lists Actor among the available 5e feats on PDF page 55.
+Both catalogs implement the 2014 feat's Charisma increase and its Advantage
+on Charisma (Deception or Performance) checks to impersonate another person.
+The Academy scene supplies the minute of listening needed to mimic the
+prefect's voice. General tracking of heard voices and sounds remains open.
+
+Copy `campaigns/academy-demo` into a new directory such as
+`target/actor-playtest`. Start it with
+`cargo run -p storyforge-tui -- play --pack target/actor-playtest`.
+Choose Actor as the House Feat, finish creation, and select **Rehearse the
+prefect's voice** at the Rain Gate. Attempt the greeting. Quit and relaunch
+the same copy to verify the saved scene or outcome.

@@ -83,6 +83,12 @@
             target: Some("academy.scene.arrival"),
             effects: [SetFlag(key: "academy.rune-helper", value: 1)],
         ),
+        (
+            id: "rehearse-prefect-voice",
+            label: "Rehearse the prefect's voice.",
+            condition: Some(HasFeature("ww.feature.feat.actor")),
+            target: Some("academy.scene.actor-rehearsal"),
+        ),
     ],
     terminal: false,
 )

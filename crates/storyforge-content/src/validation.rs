@@ -1850,6 +1850,12 @@ fn validate_factions(
 
 fn valid_social_condition(campaign: &LoadedCampaign, condition: &SceneCondition) -> bool {
     match condition {
+        SceneCondition::HasFeature(feature) => campaign
+            .ruleset
+            .catalog
+            .features
+            .iter()
+            .any(|entry| &entry.id == feature),
         SceneCondition::HasMemory { actor, memory, .. }
         | SceneCondition::MemoryCountAtLeast { actor, memory, .. } => {
             campaign
@@ -3127,6 +3133,25 @@ mod tests {
         assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
             diagnostic.code == "scene.missing-condition"
                 && diagnostic.message.contains("test.condition.missing")
+        }));
+    }
+
+    #[test]
+    fn scene_feature_must_be_defined_by_the_ruleset() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "rehearse-prefect-voice")
+            .unwrap();
+        choice.condition = Some(SceneCondition::HasFeature(
+            ContentId::new("test.feature.missing").unwrap(),
+        ));
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "social.invalid-condition"
+                && diagnostic.message.contains("rehearse-prefect-voice")
         }));
     }
 

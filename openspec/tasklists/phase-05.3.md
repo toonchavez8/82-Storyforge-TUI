@@ -443,3 +443,17 @@ standard feats still require their source-backed effects.
   preserving damage and defeat without applying the feature twice.
 - [x] Upgrade exact Academy `.180` saves to `.181` and standalone W&W
   `.170` to `.171`. Save schema 11 remains current.
+
+## Actor — 2026-12-20
+
+- [x] Add the source-listed Actor feat to both W&W catalogs. Charisma increases
+  by 1 up to 20. Deception and Performance gain Advantage when impersonating
+  another person.
+- [x] Add feature-gated scene choices and an Academy rehearsal after a minute
+  of listening. Validate the feature reference and test the ability, skill,
+  and situation restrictions.
+- [x] Verify terminal creation and resume, exact Academy `.181` to `.182`
+  migration, and standalone W&W `.171` to `.172` compatibility.
+
+The rehearsal supplies the listening prerequisite in its authored scene.
+General tracking of heard voices and sounds remains open.
