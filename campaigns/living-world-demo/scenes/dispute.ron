@@ -1,0 +1,7 @@
+(
+    id: "exchange.scene.dispute",
+    title: "A Public Disagreement",
+    body: ["Mira asks you to leave the discussion for now. The other stalls remain open to you."],
+    choices: [(id: "return", label: "Return to the exchange.", target: Some("exchange.scene.hall"))],
+    terminal: false,
+)

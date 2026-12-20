@@ -1,0 +1,47 @@
+(
+    schedules: [(
+        actor: "exchange.actor.clerk", default_location: "exchange.location.hall",
+        slots: [(
+            id: "field-lesson", weekdays: [Monday, Wednesday, Friday],
+            start_minute: 540, end_minute: 660, location: "exchange.location.garden", priority: 10,
+        )],
+    ), (
+        actor: "exchange.actor.tutor", default_location: "exchange.location.garden", slots: [],
+    )],
+    calendar: [(
+        id: "exchange.activity.field-lesson", title: "Field lesson", kind: Class,
+        weekdays: [Monday, Wednesday, Friday], start_minute: 540, duration_minutes: 120,
+        location: "exchange.location.garden", scene: Some("exchange.scene.hall"),
+    )],
+    restocks: [(
+        shop: "exchange.shop.supplies", policy: DailyAt(minute: 480),
+        entries: [(item: "core.item.rations", target_quantity: 3, add_per_restock: 2)],
+    )],
+    shop_hours: [(
+        shop: "exchange.shop.supplies",
+        windows: [(weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday], opens: 480, closes: 1080)],
+    )],
+    resources: [(
+        id: "exchange.resource.roots", title: "Edible roots", location: "exchange.location.garden",
+        item: "core.item.rations", capacity: 3, initial_quantity: 2,
+        harvest_quantity: 1, restock_amount: 1, policy: DailyAt(minute: 480),
+    )],
+    rumors: (
+        social_locations: ["exchange.location.hall", "exchange.location.garden"],
+        max_per_boundary: 4,
+        definitions: [(
+            id: "exchange.rumor.ledger", subject: "exchange.subject.ledger",
+            variants: [(
+                id: "exchange.variant.ledger", text: "A ledger went missing during the morning delivery.",
+            )],
+            spread_percent: 100, disproof_evidence: ["exchange.evidence.ledger"],
+        )],
+        seeds: [(
+            actor: "exchange.actor.clerk", rumor: "exchange.rumor.ledger",
+            variant: "exchange.variant.ledger", at_minute: 480,
+        )],
+        evidence: [(
+            id: "exchange.evidence.ledger", flag: "exchange_ledger_found", value: 1,
+        )],
+    ),
+)

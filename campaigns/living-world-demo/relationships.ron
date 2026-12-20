@@ -1,0 +1,56 @@
+(
+    actors: [(
+        id: "exchange.actor.clerk", name: "Mira", pronouns: "she/her",
+        relationship: {Trust: 1},
+        attitude: (
+            weights: [(axis: Trust, weight: 1)],
+            thresholds: [(minimum: -5, band: Hostile), (minimum: -2, band: Cold), (minimum: 0, band: Neutral), (minimum: 3, band: Warm)],
+        ),
+    ), (
+        id: "exchange.actor.tutor", name: "Omar", pronouns: "he/him",
+        relationship: {Trust: 0},
+        attitude: (
+            weights: [(axis: Trust, weight: 1)],
+            thresholds: [(minimum: -5, band: Cold), (minimum: 0, band: Neutral), (minimum: 4, band: Warm)],
+        ),
+    )],
+    memories: [(
+        id: "exchange.memory.gift", summary: "You shared provisions with Mira.",
+        emotion: Gratitude, arc: "exchange.arc.first", repeat: Once,
+    ), (
+        id: "exchange.memory.slight", summary: "You publicly dismissed Mira's advice.",
+        emotion: Anger, arc: "exchange.arc.first", repeat: Once,
+    )],
+    actions: [(
+        id: "exchange.action.slight", actor: "exchange.actor.clerk", scene: "exchange.scene.hall",
+        label: "Dismiss her advice", axis: Trust, amount: -10, memory: "exchange.memory.slight",
+    )],
+    gifts: [(
+        actor: "exchange.actor.clerk", scene: "exchange.scene.hall",
+        location: Some("exchange.location.hall"),
+        reactions: [(
+            preference: Loved, required_tags: ["core.inventory-tag.food"],
+            first_effects: [(axis: Trust, amount: 2)],
+            repeat_effects: [(axis: Trust, amount: 1)],
+            cooldown_minutes: 60, comment: "Mira accepts the provisions gratefully.",
+            memory: Some("exchange.memory.gift"),
+        )],
+        default_reaction: (
+            preference: Neutral, cooldown_minutes: 60,
+            comment: "Mira thanks you for the thought.",
+        ),
+    )],
+    milestones: [(
+        id: "exchange.milestone.shortcut", actor: "exchange.actor.clerk",
+        source_scene: "exchange.scene.hall", location: Some("exchange.location.hall"),
+        band: Warm, kind: Reward, scene: "exchange.scene.shortcut",
+        fallback_scene: Some("exchange.scene.hall"),
+        effects: [SetFlag(key: "exchange_shortcut", value: 1)],
+    ), (
+        id: "exchange.milestone.dispute", actor: "exchange.actor.clerk",
+        source_scene: "exchange.scene.hall", location: Some("exchange.location.hall"),
+        band: Hostile, kind: Complication, scene: "exchange.scene.dispute",
+        fallback_scene: Some("exchange.scene.hall"),
+        effects: [SetFlag(key: "exchange_dispute", value: 1)],
+    )],
+)
