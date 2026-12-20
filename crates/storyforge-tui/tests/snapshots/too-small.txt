@@ -1,0 +1,12 @@
++Storyforge----------------------------+
+|Storyforge needs at least 80 columns x|
+|         Current size: 40 x 12        |
+|Resize the terminal or press q to quit|
+|                                      |
+|                                      |
+|                                      |
+|                                      |
+|                                      |
+|                                      |
+|                                      |
++--------------------------------------+
