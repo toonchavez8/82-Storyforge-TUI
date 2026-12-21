@@ -1698,3 +1698,12 @@ terminal casting and resume, and exact 0.1.15 save migration. Plant and
 noncreature effects remain unmodeled. Prepare the isolated duel with
 `scripts/prepare-2014-blight-playtest.ps1`. The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122)
 provides the source rule.
+
+## Athlete climbing - 2026-12-21
+
+The duel's authored climbing environment charges one extra foot per foot.
+Athlete removes the climbing cost. Crawling adds its own cost. Core tests
+verify movement and replay, and the isolated Academy transcript verifies
+the movement option after resume. Academy 0.1.186 accepts exact 0.1.185 saves.
+The [playtest](phase-05.3-wands-wizards-level-one.md) documents the remaining
+running-jump limitation.

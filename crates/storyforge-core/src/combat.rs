@@ -491,6 +491,8 @@ pub enum DuelMovementEnvironment {
     Ground,
     /// Swimming movement, which costs extra without a swimming speed.
     Water,
+    /// Climbing movement, which normally costs one extra foot per foot traveled.
+    Climbing,
     /// The player is flying a broomstick throughout this encounter.
     BroomstickFlight,
 }

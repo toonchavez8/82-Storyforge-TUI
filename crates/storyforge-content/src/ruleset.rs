@@ -3058,12 +3058,13 @@ fn validate_effects(
             }
             AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::IncreaseCarryingSize(_)
-            | AtomicEffect::MoveThroughLargerCreatures => {
+            | AtomicEffect::MoveThroughLargerCreatures
+            | AtomicEffect::IgnoreClimbingMovementCost => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
                         code: "ruleset.invalid-passive-feature-effect",
-                        message: "size and occupied-space effects must be declared on a feature"
+                        message: "movement and size effects must be declared on a feature"
                             .to_owned(),
                         path: None,
                     });
@@ -5321,7 +5322,7 @@ mod tests {
     }
 
     #[test]
-    fn athlete_grants_a_constrained_increase_and_standing_cost_in_both_packs() {
+    fn athlete_grants_a_constrained_increase_and_movement_benefits_in_both_packs() {
         for root in [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
             ruleset_path("wands-wizards"),
@@ -5343,6 +5344,11 @@ mod tests {
                 feature
                     .effects
                     .contains(&AtomicEffect::SetStandingMovementCost(5))
+            );
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::IgnoreClimbingMovementCost)
             );
             let selections = std::collections::BTreeMap::from([(
                 option.category.clone(),

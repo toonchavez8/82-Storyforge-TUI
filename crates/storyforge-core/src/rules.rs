@@ -547,6 +547,8 @@ pub enum AtomicEffect {
     SetCreatureSize(crate::CreatureSize),
     /// Set the movement cost of standing from prone in feet.
     SetStandingMovementCost(u16),
+    /// Remove the extra movement cost of climbing.
+    IgnoreClimbingMovementCost,
     /// Allow movement through the occupied space of a larger creature.
     MoveThroughLargerCreatures,
     /// Count as additional size categories for carrying and lifting only.

@@ -1128,6 +1128,49 @@ fn academy_athlete_choices_and_five_foot_standing_cost_play_in_terminal() {
 }
 
 #[test]
+fn academy_athlete_climbs_with_full_movement_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    {
+        let (name, feat, destination) = ("athlete", 18, 5);
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let route = pack.join("scenes/route-found.ron");
+        let source = fs::read_to_string(&route).unwrap();
+        let anchor = "encounter_id: \"academy.encounter.rain-wraith\",";
+        assert_eq!(source.matches(anchor).count(), 1);
+        let start = source.find(anchor).unwrap();
+        let movement = start + source[start..].find("movement: Some((").unwrap();
+        let mut scene = source;
+        scene.insert_str(
+            movement + "movement: Some((".len(),
+            "environment: Climbing, ",
+        );
+        fs::write(route, scene).unwrap();
+        let prefix = "1\n".repeat(9);
+        let creation = format!(
+            "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n:quit\n"
+        );
+        run_transcript(&pack, &settings, &creation);
+        let entered = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            "2\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n4\n1\n:quit\n",
+        ));
+        assert!(
+            entered.contains(&format!("Move closer (to {destination} ft)")),
+            "{entered}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, "1\n:quit\n"));
+        assert!(
+            resumed.contains(&format!("Move closer (to {destination} ft)")),
+            "{resumed}"
+        );
+    }
+}
+
+#[test]
 fn academy_actor_rehearsal_is_available_and_survives_terminal_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

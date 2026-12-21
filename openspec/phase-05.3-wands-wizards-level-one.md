@@ -521,7 +521,7 @@ the same copy to verify the saved scene or outcome.
 
 Both W&W catalogs offer Athlete with a choice of Strength or Dexterity
 increasing by 1, up to 20. In the duel, standing from prone costs 5 feet of
-movement. Climbing and running-jump benefits remain open.
+movement. Running-jump benefits remain open.
 
 Run `./scripts/prepare-athlete-playtest.ps1` to create an isolated Academy copy.
 Start it with `cargo run -p storyforge-tui -- play --pack target/athlete-playtest`.
@@ -530,6 +530,22 @@ practice ring and attempt escape to trigger the balance ward. Choose **Stand up
 (5 ft)** when it appears. Disable the ward to prevent another fall. Quit and
 relaunch the same copy to verify the saved duel. The script preserves existing
 destinations.
+
+## Athlete climbing playtest — 2026-12-20
+
+Run `./scripts/prepare-athlete-climbing-playtest.ps1` to create an isolated
+Academy copy, then start it with
+`cargo run -p storyforge-tui -- play --pack target/athlete-climbing-playtest`.
+Choose Athlete and enter the practice ring. The **Move closer** option shows
+the distance reachable while climbing. Repeat in a fresh copy with another feat
+to compare. Quit and resume to check the movement options persist.
+
+The authored encounter uses a climbing environment throughout. Climbing
+normally costs one extra foot per foot traveled, and Athlete removes that
+extra cost. Crawling still costs extra. This follows the
+[2014 movement rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring).
+Academy `.198` accepts exact `.197` saves, and standalone W&W advances to
+`.184`. Save schema 11 remains current.
 
 ## Observant playtest — 2026-12-20
 

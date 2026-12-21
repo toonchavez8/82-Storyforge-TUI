@@ -1011,6 +1011,7 @@ fn apply_effects(
             AtomicEffect::MinimumHitDieHealing { .. }
             | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
+            | AtomicEffect::IgnoreClimbingMovementCost
             | AtomicEffect::MoveThroughLargerCreatures
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::LunarTransformation { .. }

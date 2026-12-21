@@ -22264,6 +22264,30 @@ fn occupied_space_crossing_distance(
         .ok_or_else(|| "the crossing distance exceeds the supported range".to_owned())
 }
 
+fn duel_terrain_movement_cost(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    environment: crate::DuelMovementEnvironment,
+) -> u16 {
+    match environment {
+        crate::DuelMovementEnvironment::Water
+            if !state.character.as_ref().is_some_and(|character| {
+                character.aquatic_adaptation && crate::metamorph::has_feature(character, ruleset)
+            }) =>
+        {
+            2
+        }
+        crate::DuelMovementEnvironment::Climbing
+            if !character_has_effect(state, ruleset, |effect| {
+                matches!(effect, crate::AtomicEffect::IgnoreClimbingMovementCost)
+            }) =>
+        {
+            2
+        }
+        _ => 1,
+    }
+}
+
 fn player_duel_move(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -22318,15 +22342,9 @@ fn player_duel_move(
     } else {
         1
     };
-    let swimming_cost = if movement.environment == crate::DuelMovementEnvironment::Water
-        && !state.character.as_ref().is_some_and(|character| {
-            character.aquatic_adaptation && crate::metamorph::has_feature(character, ruleset)
-        }) {
-        2
-    } else {
-        1
-    };
-    let feet_per_distance_foot = posture_cost * swimming_cost;
+    let terrain_cost = duel_terrain_movement_cost(state, ruleset, movement.environment);
+    // Crawling and difficult movement each add one foot per foot traveled.
+    let feet_per_distance_foot = posture_cost + terrain_cost - 1;
     let distance_available = movement_remaining / feet_per_distance_foot;
     if distance_available == 0 {
         return Err("no movement remains this turn".to_owned());
@@ -52827,6 +52845,81 @@ mod tests {
                 false,
             ),
             RollMode::Disadvantage
+        );
+    }
+
+    #[test]
+    fn athlete_climbs_without_extra_cost_and_replays_movement() {
+        let mut engine = duel_movement_engine(60, 30);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .movement
+            .as_mut()
+            .unwrap()
+            .environment = crate::DuelMovementEnvironment::Climbing;
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveCloser),
+            Some(45)
+        );
+        add_prone_condition(&mut engine, CombatTarget::Player);
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveCloser),
+            Some(50)
+        );
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+
+        let feature = ContentId::new("test.feature.athlete").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Athlete".to_owned(),
+            description: "Climbing costs no extra movement.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::IgnoreClimbingMovementCost],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveCloser),
+            Some(30)
+        );
+        add_prone_condition(&mut engine, CombatTarget::Player);
+        assert_eq!(
+            engine.duel_movement_destination(CombatAction::MoveCloser),
+            Some(45)
+        );
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveCloser,
+        });
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .player_movement_spent_feet,
+            30
         );
     }
 

@@ -468,7 +468,11 @@ General tracking of heard voices and sounds remains open.
 - [x] Upgrade exact Academy `.182` saves to `.183` and standalone W&W `.172`
   to `.173`. Save schema 11 remains current.
 
-Faster climbing and running jumps remain open until traversal supports them.
+Climbing now uses the authored duel movement environment. Ordinary climbing
+costs one extra foot per foot traveled. Athlete removes that extra cost, while
+crawling still adds its own cost. Verify movement, replay, terminal resume, and
+exact Academy `.197` to `.198` save migration. Standalone W&W advances from
+`.183` to `.184`. Running jumps remain open until traversal supports them.
 
 ## Observant — 2026-12-20
 
