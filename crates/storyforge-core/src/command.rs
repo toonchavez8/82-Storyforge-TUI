@@ -164,6 +164,14 @@ pub enum GameCommand {
         option: ContentId,
     },
 
+    /// Selects a missing class-feature choice already granted to the character.
+    ChooseDeferredFeature {
+        /// Category authorized by the character's class progression.
+        category: ContentId,
+        /// Eligible option selected from the category.
+        option: ContentId,
+    },
+
     /// Installs campaign world data when a new save is created.
     InstallWorld {
         /// Initial world aggregate.
@@ -489,6 +497,7 @@ impl GameCommand {
                 "install-character"
             }
             Self::ChooseDeferredRecipe { .. } => "deferred-recipe",
+            Self::ChooseDeferredFeature { .. } => "deferred-feature",
             Self::InstallWorld { .. } => "install-world",
             Self::ChooseSceneChoice { .. } => "scene-choice",
             Self::RollDice { .. } => "roll-dice",

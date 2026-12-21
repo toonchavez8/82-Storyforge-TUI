@@ -43,3 +43,13 @@ After taking damage in the practice circle, return to the library and press
 `R`. Add a Hit Die with Enter and press `R` to finish the short rest.
 Open `c` to check the remaining Hit Dice. A long rest restores the full pool.
 Quit and relaunch to verify resume.
+
+After the practice circle, choose **Record your practice** at the reading
+desk. This grants 300 XP once. Press `u` in the library to open Level Up.
+Choose two new spellbook spells and select an eligible Scholar skill.
+Review and confirm, then press `c` to check the doubled proficiency bonus.
+The spellbook includes Color Spray as another level-one option.
+
+An older level-two or higher Wizard save receives Scholar on upgrade.
+Press `E` in the library to open Pending Choices and select the skill.
+Quit and relaunch to verify the choice persists.

@@ -1950,6 +1950,32 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             &tool_ids,
             &mut diagnostics,
         );
+        if category.deferred_feature_choice
+            && (category.deferred_recipe_choice
+                || category.kind != storyforge_core::CharacterChoiceKind::Custom
+                || category.minimum != 0
+                || category.maximum != 1
+                || !ruleset.catalog.magic_profiles.iter().any(|profile| {
+                    profile.class_progression.iter().any(|row| {
+                        row.feature_choices.iter().any(|grant| {
+                            grant.category == category.id
+                                && grant.minimum == 1
+                                && grant.maximum == 1
+                                && grant.spell_level.is_none()
+                        })
+                    })
+                }))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-deferred-feature-choice",
+                message: format!(
+                    "category `{}` must be granted as a single class-feature choice",
+                    category.id
+                ),
+                path: None,
+            });
+        }
         if category.deferred_recipe_choice
             && (category.kind != storyforge_core::CharacterChoiceKind::Custom
                 || category.minimum == 0
@@ -9289,6 +9315,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn deferred_feature_categories_require_a_matching_class_grant() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        assert!(validate_ruleset(&ruleset).is_empty());
+        let profile = ruleset
+            .catalog
+            .magic_profiles
+            .iter_mut()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .unwrap();
+        profile.class_progression[1].feature_choices.clear();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-deferred-feature-choice")
+        );
     }
 
     #[test]

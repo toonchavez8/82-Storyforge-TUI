@@ -177,3 +177,11 @@ The Wands & Wizards adapter maps:
 - Bundling non-redistributable 5e books or proprietary campaign data.
 - Executing scripts supplied by ruleset packs.
 - Implementing a graphical rules editor in this phase.
+
+## 2024 Wizard Scholar
+
+At level 2 the Wizard chooses Expertise in one eligible proficient skill.
+Ruleset progression grants the choice, and the selected option adds the
+current proficiency bonus to that skill. The terminal supports the normal
+level-up choice and a pending choice for older saves. Exact published
+fingerprints govern the save upgrade.

@@ -23,6 +23,7 @@ mod ending;
 mod engine;
 mod exam;
 mod faction;
+mod feature_choices;
 mod id;
 mod inventory;
 mod item_command;
@@ -139,6 +140,7 @@ pub use faction::{
     FactionAction, FactionCommand, FactionDefinition, FactionEvent, FactionGroup, FactionRules,
     FactionState, ReputationChange, ReputationEntry, ReputationRank, SocialRules,
 };
+pub use feature_choices::available_deferred_feature_choices;
 pub use id::{ContentId, IdError};
 pub use inventory::{
     Equipment, EquipmentSlot, Inventory, InventoryError, InventoryItemRules, InventoryRules,

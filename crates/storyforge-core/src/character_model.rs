@@ -2074,6 +2074,7 @@ mod tests {
                 .collect(),
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category.clone(),
                 title: "Feat".to_owned(),
@@ -2136,6 +2137,7 @@ mod tests {
         let catalog = RulesetCatalog {
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Class".to_owned(),

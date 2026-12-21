@@ -3798,7 +3798,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::Campaign => "Review arc progress and campaign decisions.".to_owned(),
         Screen::Investigations => "Investigate available sources and review testimony.".to_owned(),
         Screen::RecipeChoices => {
-            "Select the recipes your character is entitled to learn.".to_owned()
+            "Select a choice your character has been granted.".to_owned()
         }
         Screen::Ciphers => "Write, review, or decipher messages.".to_owned(),
         Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
@@ -3819,7 +3819,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     };
 
     let title = match app.screen {
-        Screen::RecipeChoices => "Recipe Choices",
+        Screen::RecipeChoices => "Pending Choices",
         Screen::Ciphers => "Ciphers",
         Screen::MetamorphMagic => "Metamorph Magic",
         Screen::Crafting => "Crafting Preview",
@@ -5749,8 +5749,8 @@ fn append_story_hints(app: &App, lines: &mut Vec<String>) {
     if !app.world_action_removable_conditions().is_empty() {
         lines.push("[x] Dismiss a world condition".to_owned());
     }
-    if !app.deferred_recipe_choices().is_empty() {
-        lines.push("[E] Choose your remaining recipes".to_owned());
+    if !app.deferred_choices().is_empty() {
+        lines.push("[E] Choose remaining features or recipes".to_owned());
     }
     if app.engine.class_schedule().next().is_some() {
         lines.push("[K] School schedule".to_owned());
@@ -6041,7 +6041,7 @@ fn render_deferred_recipe_actions(app: &App) -> String {
     let Some(campaign) = app.campaign.as_ref() else {
         return lines.join("\n");
     };
-    for (index, (category, option)) in app.deferred_recipe_choices().iter().enumerate() {
+    for (index, (category, option)) in app.deferred_choices().iter().enumerate() {
         let catalog = &campaign.ruleset.catalog;
         let category_title = catalog
             .creation_categories

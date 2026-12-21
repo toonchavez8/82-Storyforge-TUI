@@ -1,7 +1,7 @@
 (
     id: "glass.scene.return",
     title: "The Reading Desk",
-    body: ["The echo fades. The reading desk is ready for another rest."],
-    choices: [(id: "return", label: "Return to the library.", target: Some("glass.scene.arrival"))],
+    body: ["The echo fades. The reading desk is ready for another rest.", "Record your practice to earn 300 XP and unlock the next Wizard level."],
+    choices: [(id: "return", label: "Record your practice and return to the library.", target: Some("glass.scene.arrival"), effects: [AwardExperience(reward: "srd2024.xp.practice")])],
     terminal: false,
 )

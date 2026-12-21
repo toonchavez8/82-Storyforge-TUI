@@ -2016,6 +2016,20 @@ fn handle_command_inner(
                 Err(reason) => rejected_command(reason),
             }
         }
+        GameCommand::ChooseDeferredFeature { category, option } => {
+            match crate::feature_choices::plan_choice(
+                state,
+                runtime_rules.ruleset,
+                category,
+                option,
+            ) {
+                Ok(_) => vec![GameEvent::CharacterFeatureChoiceSelected {
+                    category: category.clone(),
+                    option: option.clone(),
+                }],
+                Err(reason) => rejected_command(reason),
+            }
+        }
         GameCommand::InstallWorld { world } => {
             if state.world.is_some() {
                 vec![GameEvent::CommandRejected {
@@ -24033,6 +24047,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     state.known_recipes.insert(recipe.clone());
                 }
             }
+
+            GameEvent::CharacterFeatureChoiceSelected { category, option } => {
+                if let Ok(character) =
+                    crate::feature_choices::plan_choice(state, ruleset_catalog, category, option)
+                {
+                    state.character = Some(character);
+                }
+            }
             GameEvent::CharacterLeveledUp { .. } => {
                 crate::level_up::apply_level_up_event(state, event, ruleset_catalog);
             }
@@ -38428,6 +38450,7 @@ mod tests {
             .collect::<Vec<_>>();
         let category = CreationCategoryDefinition {
             deferred_recipe_choice: false,
+            deferred_feature_choice: false,
             prerequisites: Vec::new(),
             id: category_id.clone(),
             title: "Signature Spells".to_owned(),
@@ -39579,6 +39602,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "School of Magic".to_owned(),
@@ -39591,6 +39615,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: dependent_category_id.clone(),
                 title: "School Feature Skills".to_owned(),
@@ -39759,6 +39784,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),
@@ -39901,6 +39927,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),
@@ -40106,6 +40133,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "Metamagic".to_owned(),

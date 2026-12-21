@@ -372,6 +372,14 @@ pub enum GameEvent {
         recipe: ContentId,
     },
 
+    /// A missing class-feature choice was recorded on the character.
+    CharacterFeatureChoiceSelected {
+        /// Category authorized by the character's class progression.
+        category: ContentId,
+        /// Selected ruleset option.
+        option: ContentId,
+    },
+
     /// Campaign world data entered the game aggregate.
     WorldInstalled {
         /// Initial world aggregate.

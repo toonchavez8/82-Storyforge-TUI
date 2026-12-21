@@ -84,3 +84,8 @@ from a die. The 2024 profile restores the full pool and heals at least one hit
 point per die. Standalone and Wizard campaign copies have matching validation
 and exact-fingerprint save upgrades. Social and relationship demos retain their
 previous 2014 ruleset revision.
+
+The 2024 Wizard now gains Scholar at level 2. Choose one proficient skill
+among Arcana, History, Investigation, Medicine, Nature, and Religion for
+Expertise. The bonus follows proficiency progression. Older Wizard saves
+receive the feature and can choose their missing skill during play.

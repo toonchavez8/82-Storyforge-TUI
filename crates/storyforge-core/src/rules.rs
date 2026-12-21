@@ -250,6 +250,9 @@ pub struct CreationCategoryDefinition {
     /// Allow a completed character to make missing recipe-only choices in play.
     #[serde(default)]
     pub deferred_recipe_choice: bool,
+    /// Allow a missing, granted class-feature choice to be selected during play.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deferred_feature_choice: bool,
 }
 
 /// One pack-granted group of ability increases that must be assigned by the

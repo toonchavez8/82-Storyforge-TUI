@@ -1758,6 +1758,13 @@ fn migrate_published_save_if_needed(
     if srd_upgrade && let Some(catalog) = ruleset_catalog {
         backfill_srd_slot_recovery(&mut envelope.payload.game, catalog);
     }
+    if srd_upgrade
+        && campaign_id == "srd-2024-wizard"
+        && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
+        && (envelope.campaign_version.is_empty() || envelope.campaign_version == "0.1.0")
+    {
+        "0.1.1".clone_into(&mut envelope.campaign_version);
+    }
     if academy_upgrade {
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
     }
@@ -3989,7 +3996,7 @@ const SRD_2014: [(&str, &str); 7] = [
         "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
     ),
 ];
-const SRD_2024: [(&str, &str); 8] = [
+const SRD_2024: [(&str, &str); 9] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4022,7 +4029,41 @@ const SRD_2024: [(&str, &str); 8] = [
         "0.1.7",
         "d593a85d2afe8798084e3686c0e9cdcc9dc02914629b064525f1a33f0bea62fa",
     ),
+    (
+        "0.1.8",
+        "57fe2b8cfd7f1d20c266ac080537dbdd699d3f160d6f8002c1e3930afe656100",
+    ),
 ];
+
+const SRD_2024_WIZARD_CAMPAIGN: &str =
+    "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad";
+
+// The Glass Observatory changed its scenes and manifest in 0.1.1.
+// These hashes pair each published ruleset with the original 0.1.0 campaign.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 9] = [
+    "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
+    "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
+    "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
+    "d5a8b99a410ba496c3ef451620abd015056d1b2e7c2aab792de253f9706e08d4",
+    "717e952034a75627294766e2621a42ba740e6e3fbf27eb51166750d2fbc07ea9",
+    "39021ef9b48dc1a886b1eeeff2761129989a3f2546bcbf3fabdcf2a1692879d8",
+    "54d888f8f3bc3bcb8a907b55431593e65ab4056ded4cbc6448d0f749e7a519fa",
+    "d864f7b5882dcf653f8675b10a748120ac1d33aae3973fa61d6fb04bdace20d8",
+    "ece34411afd26763b1705fd26eecb9ac3ee4479a009a2b42b962f3eb22a2bd81",
+];
+
+fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
+    if campaign.manifest.id == "srd-2024-wizard"
+        && campaign.fingerprint == SRD_2024_WIZARD_CAMPAIGN
+        && let Some(index) = SRD_2024
+            .iter()
+            .position(|(_, fingerprint)| *fingerprint == ruleset)
+    {
+        return SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS[index].to_owned();
+    }
+    campaign.fingerprint_with_ruleset(ruleset)
+}
+
 fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
@@ -4039,14 +4080,17 @@ fn previous_srd_fingerprints(
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.8",
-            "57fe2b8cfd7f1d20c266ac080537dbdd699d3f160d6f8002c1e3930afe656100",
+            "0.1.9",
+            "d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f",
         ) => Some(&SRD_2024),
         ("storyforge.dnd5e-2014-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2014[6].1 => {
             Some(&SRD_2014[..6])
         }
         ("storyforge.dnd5e-2024-srd", "0.1.7", _) if ruleset.fingerprint == SRD_2024[7].1 => {
             Some(&SRD_2024[..7])
+        }
+        ("storyforge.dnd5e-2024-srd", "0.1.8", _) if ruleset.fingerprint == SRD_2024[8].1 => {
+            Some(&SRD_2024[..8])
         }
         ("storyforge.dnd5e-2024-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2024[6].1 => {
             Some(&SRD_2024[..6])
@@ -4097,7 +4141,10 @@ fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
             |(ruleset_version, ruleset_fingerprint)| PreviousSrdFingerprint {
                 ruleset_version,
                 ruleset_fingerprint,
-                campaign_fingerprint: campaign.fingerprint_with_ruleset(ruleset_fingerprint),
+                campaign_fingerprint: previous_srd_campaign_fingerprint(
+                    campaign,
+                    ruleset_fingerprint,
+                ),
             },
         )
         .collect::<Vec<_>>();
@@ -10664,8 +10711,25 @@ impl App {
         storyforge_core::available_deferred_recipe_choices(character, &campaign.ruleset.catalog)
     }
 
+    fn deferred_feature_choices(&self) -> Vec<(ContentId, ContentId)> {
+        let Some(campaign) = self.campaign.as_ref() else {
+            return Vec::new();
+        };
+        let Some(character) = self.engine.state().character.as_ref() else {
+            return Vec::new();
+        };
+        storyforge_core::available_deferred_feature_choices(character, &campaign.ruleset.catalog)
+    }
+
+    /// Lists choices that the ruleset grants during play.
+    pub(crate) fn deferred_choices(&self) -> Vec<(ContentId, ContentId)> {
+        let mut choices = self.deferred_recipe_choices();
+        choices.extend(self.deferred_feature_choices());
+        choices
+    }
+
     fn open_deferred_recipes(&mut self) {
-        if self.deferred_recipe_choices().is_empty() {
+        if self.deferred_choices().is_empty() {
             return;
         }
         self.screen = Screen::RecipeChoices;
@@ -10676,26 +10740,32 @@ impl App {
 
     fn confirm_deferred_recipe(&mut self) {
         let Some((category, option)) = self
-            .deferred_recipe_choices()
+            .deferred_choices()
             .get(self.recipe_choice_selected)
             .cloned()
         else {
             return;
         };
-        let events = self
-            .engine
-            .dispatch_interactive(GameCommand::ChooseDeferredRecipe { category, option });
+        let command = if self
+            .deferred_feature_choices()
+            .contains(&(category.clone(), option.clone()))
+        {
+            GameCommand::ChooseDeferredFeature { category, option }
+        } else {
+            GameCommand::ChooseDeferredRecipe { category, option }
+        };
+        let events = self.engine.dispatch_interactive(command);
         if let Some(GameEvent::CommandRejected { reason }) = events.first() {
             self.creation_message = Some(reason.clone());
             return;
         }
         self.recipe_choice_selected = 0;
-        if self.deferred_recipe_choices().is_empty() {
+        if self.deferred_choices().is_empty() {
             self.screen = Screen::Story;
         }
-        self.creation_message = Some("Recipe choice recorded.".to_owned());
+        self.creation_message = Some("Choice recorded.".to_owned());
         if let Err(error) = self.persist_save() {
-            self.creation_message = Some(format!("Recipe selected, but the save failed: {error}"));
+            self.creation_message = Some(format!("Choice recorded, but the save failed: {error}"));
         }
     }
 
@@ -12313,7 +12383,7 @@ impl App {
                 self.recipe_choice_selected = self
                     .recipe_choice_selected
                     .saturating_add(1)
-                    .min(self.deferred_recipe_choices().len().saturating_sub(1));
+                    .min(self.deferred_choices().len().saturating_sub(1));
             }
 
             UiAction::MoveUp if self.screen == Screen::WorldConditions => {
@@ -16960,6 +17030,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
                 title: "School of Magic".to_owned(),
@@ -17573,6 +17644,236 @@ mod tests {
             1
         );
         assert!(app.engine.state().player_character.as_ref().unwrap().hp >= 10);
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    fn scholar_fixture() -> (App, PathBuf) {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        for ability in &campaign.ruleset.catalog.abilities {
+            character.abilities.insert(ability.id.clone(), 10);
+        }
+        character.proficiencies.insert(
+            storyforge_core::ProficiencyDomain::Skill,
+            ["srd2024.skill.arcana", "srd2024.skill.history"]
+                .into_iter()
+                .map(|id| ContentId::new(id).unwrap())
+                .collect(),
+        );
+        character.spellcasting.known_spells = [
+            "fire-bolt",
+            "acid-splash",
+            "poison-spray",
+            "magic-missile",
+            "mage-armor",
+            "shield",
+            "burning-hands",
+            "thunderwave",
+            "ray-of-sickness",
+        ]
+        .into_iter()
+        .map(|spell| ContentId::new(format!("srd2024.spell.{spell}")).unwrap())
+        .collect();
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        (app, save_dir)
+    }
+
+    #[test]
+    fn wizard_scholar_is_chosen_at_level_two_and_scales_with_proficiency() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let mut state = app.engine.state().clone();
+        state.active_scene = ContentId::new("glass.scene.return").unwrap();
+        app.engine = campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        let rejected = app
+            .engine
+            .dispatch_interactive(GameCommand::ChooseDeferredFeature {
+                category: ContentId::new("srd2024.category.scholar").unwrap(),
+                option: ContentId::new("srd2024.option.scholar-arcana").unwrap(),
+            });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        app.confirm_story_choice();
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().experience,
+            300
+        );
+        app.update(UiAction::OpenLevelUp);
+        assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
+        assert_eq!(app.level_up_candidates().len(), 2);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::FeatureChoices(0);
+        let candidates = app.level_up_feature_choice_candidates();
+        assert_eq!(
+            candidates
+                .iter()
+                .map(|option| option.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Arcana", "History"]
+        );
+        app.level_up.as_mut().unwrap().selected = 1;
+        app.update(UiAction::Confirm);
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::Review;
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.level_up);
+        let campaign = app.campaign.as_ref().unwrap();
+        let character = app.engine.state().character.as_ref().unwrap();
+        let history = ContentId::new("srd2024.skill.history").unwrap();
+        assert_eq!(character.classes[0].level, 2);
+        assert_eq!(
+            derive_character(character, &campaign.ruleset.catalog)
+                .unwrap()
+                .skill_modifiers[&history],
+            4
+        );
+        let mut higher_level = character.clone();
+        higher_level.classes[0].level = 5;
+        assert_eq!(
+            derive_character(&higher_level, &campaign.ruleset.catalog)
+                .unwrap()
+                .skill_modifiers[&history],
+            6
+        );
+        let loaded = super::load_save(campaign).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    fn migrate_scholar_fixture(app: &mut App) {
+        let campaign = app.campaign.as_ref().unwrap();
+        let predecessors = super::previous_srd_fingerprints(
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset,
+        )
+        .unwrap();
+        let (_, fingerprint) = predecessors
+            .iter()
+            .find(|(version, _)| *version == "0.1.8")
+            .unwrap();
+        let previous = [super::PreviousSrdFingerprint {
+            ruleset_version: "0.1.8",
+            ruleset_fingerprint: fingerprint,
+            campaign_fingerprint: super::previous_srd_campaign_fingerprint(campaign, fingerprint),
+        }];
+        assert_eq!(
+            previous[0].campaign_fingerprint,
+            "ece34411afd26763b1705fd26eecb9ac3ee4479a009a2b42b962f3eb22a2bd81"
+        );
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: Some(&previous),
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        let mut state = app.engine.state().clone();
+        state.character.as_mut().unwrap().classes[0].level = 2;
+        let mut envelope = save_envelope(state, &previous[0].campaign_fingerprint);
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.campaign_version = "0.1.0".to_owned();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = "0.1.8".to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.campaign_version, "0.1.1");
+        assert!(
+            envelope
+                .payload
+                .game
+                .character
+                .as_ref()
+                .unwrap()
+                .features
+                .contains(&ContentId::new("srd2024.feature.scholar").unwrap())
+        );
+        app.engine = campaign_engine(envelope.payload.game, campaign).unwrap();
+    }
+
+    #[test]
+    fn older_wizard_saves_choose_scholar_in_play_after_migration() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        migrate_scholar_fixture(&mut app);
+        assert_eq!(app.deferred_choices().len(), 2);
+        let before = app.engine.state().clone();
+        let rejected = app
+            .engine
+            .dispatch_interactive(GameCommand::ChooseDeferredFeature {
+                category: ContentId::new("srd2024.category.scholar").unwrap(),
+                option: ContentId::new("srd2024.option.scholar-medicine").unwrap(),
+            });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(app.engine.state().character, before.character);
+        app.update(UiAction::OpenDeferredRecipes);
+        assert_eq!(app.screen, Screen::RecipeChoices);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story);
+        assert!(app.deferred_choices().is_empty());
+        let character = app.engine.state().character.as_ref().unwrap();
+        let history = ContentId::new("srd2024.skill.history").unwrap();
+        assert_eq!(
+            derive_character(character, &app.campaign.as_ref().unwrap().ruleset.catalog)
+                .unwrap()
+                .skill_modifiers[&history],
+            4
+        );
+        let event = app
+            .engine
+            .state()
+            .event_log
+            .iter()
+            .find(|event| matches!(event, GameEvent::CharacterFeatureChoiceSelected { .. }))
+            .unwrap()
+            .clone();
+        let mut replay = before;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replay,
+            &[event],
+            &InventoryRules::new(),
+            &storyforge_core::LootRules::default(),
+            &app.campaign.as_ref().unwrap().ruleset.catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replay.character, app.engine.state().character);
         let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
         assert_eq!(
             loaded.envelope.unwrap().payload.game.character,
@@ -27951,7 +28252,7 @@ mod tests {
                 (0..buffer.area.width).map(move |column| buffer[(column, row)].symbol())
             })
             .collect::<String>();
-        assert!(rendered.contains("Recipe Choices"));
+        assert!(rendered.contains("Pending Choices"));
         assert!(rendered.contains("Common Potion Recipe"));
         app.update(UiAction::Confirm);
         assert_eq!(app.screen, Screen::RecipeChoices);
@@ -32949,7 +33250,7 @@ mod tests {
             .unwrap();
             let (_, fingerprint) = predecessors.iter().find(|(v, _)| *v == version).unwrap();
             assert_eq!(
-                campaign.fingerprint_with_ruleset(fingerprint),
+                super::previous_srd_campaign_fingerprint(campaign, fingerprint),
                 expected_campaign
             );
             let previous = [super::PreviousSrdFingerprint {
@@ -33094,7 +33395,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 8 } else { 7 }
+                if name == "dnd-5e-2024-srd" { 9 } else { 7 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

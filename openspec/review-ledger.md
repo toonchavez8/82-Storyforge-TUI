@@ -1200,3 +1200,28 @@ ruleset `1.4-storyforge.193`. Doctor fingerprints are ruleset
 `de92c90114dd78ba3d8a57f97722b648940ba9e2a483933575fc9f7d00bd85dd`
 and campaign
 `b14948c2be800474f6f218c5d104bd2563d9782c701a8c46cbf4984c8a551061`.
+
+## 2024 Wizard Scholar — 2026-12-20
+
+The [SRD 5.2.1 Wizard](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=78)
+grants Expertise in one proficient Arcana, History, Investigation, Medicine,
+Nature, or Religion skill at level 2. Both 2024 ruleset copies encode the
+choice. The selected modifier follows the character's proficiency bonus.
+
+The Glass Observatory awards 300 XP once when practice is recorded. Its
+0.1.1 release accepts the exact published 0.1.0 campaign fingerprints and
+backfills Scholar for eligible characters. A pending choice preserves the
+player's selection. Save schema 11 remains current.
+
+The terminal tests cover the level-up, eligible options, scaling, save/resume,
+and the migrated choice. See the [playtest](../campaigns/srd-2024-wizard/README.md).
+
+All 1,333 workspace tests pass with formatting, locked checks, strict Clippy,
+strict Academy, W&W, and 2024 validation, and doctor. A live terminal run
+created a Wizard, recorded practice, selected History for Scholar, and
+resumed at level 2 with History at +6.
+
+The ruleset fingerprint is
+`d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f`.
+The campaign fingerprint is
+`6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad`.

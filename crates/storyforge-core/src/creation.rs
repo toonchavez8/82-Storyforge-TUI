@@ -2500,6 +2500,7 @@ mod tests {
         let categories = [
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
                 title: "Feat".to_owned(),
@@ -2510,6 +2511,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),
                 title: "Veela Charm Skill".to_owned(),
@@ -2591,6 +2593,7 @@ mod tests {
         let categories = [
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
                 title: "Feat".to_owned(),
@@ -2601,6 +2604,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: prior_category.clone(),
                 title: "Prior Skill".to_owned(),
@@ -2611,6 +2615,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),
                 title: "Veela Charm Skill".to_owned(),

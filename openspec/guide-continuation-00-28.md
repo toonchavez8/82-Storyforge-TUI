@@ -384,3 +384,10 @@ remains unconfigured.
 The Memories journal now recalls the version of a report personally heard
 during the feature's window. The Academy includes a report from Iren.
 Other information delivered outside scenes and conversations remains open.
+
+## 2024 Wizard Scholar — 2026-12-20
+
+The Glass Observatory now awards practice experience once and supports the
+level-two Scholar choice. Select an eligible proficient skill for Expertise
+in Level Up. Older saves can select it from Pending Choices after migration.
+The full 2024 baseline and later class features remain open.
