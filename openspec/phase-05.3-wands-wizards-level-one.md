@@ -913,3 +913,8 @@ condition and 0 hit points. Select **Medicine check to stabilize** and press
 a stored roll number. The result replaces the check, including its Advantage,
 and a success restores the authored hit points. In an encounter with an
 authored intimidation rule, the same selection works on **Intimidate**.
+
+For a higher-level dispel, select **Finite Incantatem** in the spellbook.
+Choose the affected creature and press a stored roll number in the cast
+preview. The casting ability modifier and dispel DC still apply. A spell
+that ends automatically has no check to replace.

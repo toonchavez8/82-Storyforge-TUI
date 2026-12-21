@@ -695,6 +695,9 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 - [x] Allow Medicine stabilization and authored combat intimidation checks to
   use a stored result. Verify both outcomes and reject altered replay events.
   The terminal exposes the same numbered selection for stabilization.
+- [x] Allow a stored result on the caster's higher-level dispel check against
+  a visible opponent or themselves. Automatic dispels leave the pool intact.
+  Verify both outcomes, self-targeting without sight, replay, and the spellbook.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

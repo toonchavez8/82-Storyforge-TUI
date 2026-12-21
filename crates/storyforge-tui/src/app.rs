@@ -8368,23 +8368,29 @@ impl App {
         self.confirm_spellbook_cast_with_foresight(None);
     }
 
+    fn spellbook_foresight_available(
+        &self,
+        target: CombatTarget,
+        resolution: &SpellCastResolution,
+    ) -> bool {
+        self.engine.can_use_spell_foresight_for_target(target)
+            && resolution.effects.iter().any(|effect| match effect {
+                SpellEffect::DispelSpell { .. } => true,
+                SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. } => {
+                    target == CombatTarget::Enemy
+                }
+                _ => false,
+            })
+    }
+
     fn spellbook_foresight_command(
         &self,
         command: GameCommand,
         resolution: &SpellCastResolution,
         roll_index: usize,
     ) -> Option<GameCommand> {
-        if !self.engine.can_use_spell_foresight()
-            || !resolution.effects.iter().any(|effect| {
-                matches!(
-                    effect,
-                    SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. }
-                )
-            })
-        {
-            return None;
-        }
-        if command.foresight_cast_target() != Some(CombatTarget::Enemy) {
+        let target = command.foresight_cast_target()?;
+        if !self.spellbook_foresight_available(target, resolution) {
             return None;
         }
         Some(match command {
@@ -8861,18 +8867,11 @@ impl App {
         if let Some(distance_feet) = self.spellbook_drop_distance_preview(&resolution) {
             preview.push(format!("Drop distance at this slot: {distance_feet} feet."));
         }
-        if self.engine.can_use_spell_foresight()
-            && self.spellbook_cast_target == CombatTarget::Enemy
-            && resolution.effects.iter().any(|effect| {
-                matches!(
-                    effect,
-                    SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. }
-                )
-            })
+        if self.spellbook_foresight_available(self.spellbook_cast_target, &resolution)
             && self
                 .spellbook_cast_command(resolution.spell.clone(), &resolution)
                 .foresight_cast_target()
-                == Some(CombatTarget::Enemy)
+                == Some(self.spellbook_cast_target)
         {
             let rolls = self
                 .engine
@@ -8884,7 +8883,7 @@ impl App {
                 .collect::<Vec<_>>()
                 .join(", ");
             preview.push(format!(
-                "Foresight {rolls}. Press a roll number to use it for the spell roll."
+                "Foresight {rolls}. Press a roll number for an eligible spell roll or dispel check."
             ));
         }
         Some(preview.join("\n"))
@@ -29977,6 +29976,83 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. }))
         );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.foresight_rolls, [1]);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_foresight_can_replace_a_dispel_check_from_the_spellbook() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        let spell = ContentId::new("ww.spell.finite-incantatem").unwrap();
+        character.spellcasting.known_spells.push(spell.clone());
+        character.spellcasting.slots.insert(
+            2,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_hp = 1000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent.as_mut().unwrap().distance_feet = 10;
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.impedimenta").unwrap(),
+            source_spell: Some(ContentId::new("ww.spell.impedimenta").unwrap()),
+            source_spell_level: Some(3),
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|entry| entry.id == spell)
+            .unwrap();
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting(), "{:?}", app.creation_message);
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("Foresight")
+        );
+        assert!(app.spellbook_foresight_available(
+            CombatTarget::Player,
+            &app.spellbook_cast_preview().unwrap()
+        ));
+        app.update(UiAction::UseForesight(0));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(event,
+            GameEvent::ForesightSpellRollUsed { roll, .. } if roll.request.label == "Finite Incantatem dispel check")));
         let saved = super::load_save(app.campaign.as_ref().unwrap())
             .unwrap()
             .envelope

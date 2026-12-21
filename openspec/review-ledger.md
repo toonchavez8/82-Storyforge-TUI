@@ -1937,3 +1937,12 @@ stored result. Focused tests cover both outcomes, replay, and altered events.
 An isolated 80x24 Academy playtest stabilized a downed opponent with a stored
 roll, then resumed at the next round with the remaining result. Its pack
 passed strict validation. Intimidation's encounter rule remains author supplied.
+
+## Foresight dispel checks
+
+A stored result can replace the caster's ability check against higher-level
+magic on a visible opponent or the caster. Automatic dispels do not spend a
+result. Focused tests cover both outcomes, self-targeting without a visible
+opponent, replay, and terminal selection. An isolated 80x24 Academy playtest
+used Finite Incantatem on an Impedimenta effect and resumed the duel with the
+remaining result. The playtest passed strict validation.

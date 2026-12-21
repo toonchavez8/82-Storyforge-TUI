@@ -5,9 +5,17 @@ use super::{
 };
 
 pub(super) fn available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    available_for_target(state, ruleset, CombatTarget::Enemy)
+}
+
+pub(super) fn available_for_target(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> bool {
     foresight_pool_size(state, ruleset).is_some()
         && !state.foresight_rolls.is_empty()
-        && can_observe_duel_opponent(state, ruleset)
+        && (target == CombatTarget::Player || can_observe_duel_opponent(state, ruleset))
         && state.combat.as_ref().is_some_and(|combat| {
             combat.foresight_used_round != Some(combat.round)
                 && combat.pending_enemy_attack.is_none()
@@ -54,9 +62,10 @@ pub(super) fn plan(
         ),
         _ => return rejected_command("the command is not a Foresight spell cast".into()),
     };
-    if cast.foresight_cast_target() != Some(CombatTarget::Enemy)
-        || !available(state, runtime.ruleset)
-    {
+    let Some(target) = cast.foresight_cast_target() else {
+        return rejected_command("the spell has no Foresight target".into());
+    };
+    if !available_for_target(state, runtime.ruleset, target) {
         return rejected_command("Foresight is unavailable for this spell target".into());
     }
     let Some(value) = state
@@ -85,7 +94,7 @@ pub(super) fn plan(
         ) {
             events
         } else {
-            rejected_command("the spell did not make an attack or saving throw".into())
+            rejected_command("the spell did not make an eligible roll".into())
         };
     }
     events.insert(0, chosen);
@@ -103,10 +112,11 @@ pub(super) fn apply(
     };
     let [die] = roll.dice.as_slice() else { return };
     let cast_roll_matches = events[..event_index].iter().any(|event| match event {
-        GameEvent::TargetedSpellCast(cast) if cast.target == CombatTarget::Enemy => {
+        GameEvent::TargetedSpellCast(cast) => {
             cast.applications.iter().any(|application| matches!(application,
                 SpellEffectApplication::RangedSpellAttack { roll: resolved, .. }
-                | SpellEffectApplication::SavingThrow { roll: resolved, .. } if resolved == roll.as_ref()))
+                | SpellEffectApplication::SavingThrow { roll: resolved, .. }
+                | SpellEffectApplication::DispelResolved { check: Some(resolved), .. } if resolved == roll.as_ref()))
         }
         _ => false,
     });

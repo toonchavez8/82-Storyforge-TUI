@@ -317,6 +317,12 @@ impl GameEngine {
     pub fn can_use_spell_foresight(&self) -> bool {
         foresight_spell::available(&self.state, &self.ruleset_catalog)
     }
+
+    /// Returns whether a spell roll for this duel target can use Foresight.
+    #[must_use]
+    pub fn can_use_spell_foresight_for_target(&self, target: CombatTarget) -> bool {
+        foresight_spell::available_for_target(&self.state, &self.ruleset_catalog, target)
+    }
     /// Creates a new game engine.
     ///
     /// # Parameters
@@ -3915,17 +3921,22 @@ fn handle_game_targeted_spell_cast(
         };
     let mut selected_roll = if let Some((index, _)) = foresight {
         if foresight_roll.get().is_some() {
-            return rejected_command("the spell did not make an attack or saving throw".into());
+            return rejected_command("the spell did not make an eligible roll".into());
         }
         let Some(roll) = applications
             .iter()
             .find_map(|application| match application {
                 SpellEffectApplication::RangedSpellAttack { roll, .. }
-                | SpellEffectApplication::SavingThrow { roll, .. } => Some(roll.clone()),
+                | SpellEffectApplication::SavingThrow { roll, .. }
+                    if request.target == CombatTarget::Enemy =>
+                {
+                    Some(roll.clone())
+                }
+                SpellEffectApplication::DispelResolved { check, .. } => check.clone(),
                 _ => None,
             })
         else {
-            return rejected_command("the spell did not make an attack or saving throw".into());
+            return rejected_command("the spell did not make an eligible roll".into());
         };
         Some((index, roll))
     } else {
@@ -9280,16 +9291,7 @@ fn resolve_dispel_spell_effect(
         && has_active_feature(state, automatic_success_feature);
     let check = if candidate.source_spell_level > cast_spell_level && !automatic_success {
         let modifier = spellcasting_ability_modifier(state, context.ruleset_catalog)?;
-        Some(roll_spell_effect(
-            context,
-            "dispel check",
-            &[crate::DiceGroup {
-                count: 1,
-                sides: 20,
-            }],
-            modifier,
-            rng,
-        )?)
+        Some(roll_dispel_check(context, modifier, rng)?)
     } else {
         None
     };
@@ -9326,6 +9328,48 @@ fn resolve_dispel_spell_effect(
         current,
     };
     Ok((application, None))
+}
+
+fn roll_dispel_check(
+    context: &SpellEffectResolutionContext<'_>,
+    modifier: i16,
+    rng: &mut ChaCha8Rng,
+) -> Result<DiceRoll, String> {
+    let foresight = if context.use_player_casting_features {
+        context.foresight_roll.and_then(Cell::take)
+    } else {
+        None
+    };
+    if foresight.is_none() {
+        return roll_spell_effect(
+            context,
+            "dispel check",
+            &[crate::DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier,
+            rng,
+        );
+    }
+    let title = context
+        .ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| spell.id == context.resolution.spell)
+        .map_or_else(
+            || context.resolution.spell.to_string(),
+            |spell| spell.title.clone(),
+        );
+    foresight_combat::roll(
+        rng,
+        &format!("{title} dispel check"),
+        modifier,
+        crate::RollMode::Normal,
+        foresight,
+    )
+    .map(|(roll, _)| roll)
+    .ok_or_else(|| "the dispel check could not be rolled".to_owned())
 }
 
 fn resolve_tagged_spell_dispel_effect(
@@ -49777,6 +49821,172 @@ mod tests {
         assert_eq!(engine.state().character, before.character);
         assert_eq!(engine.state().combat, before.combat);
         assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    fn foresight_replaces_higher_level_dispel_checks_and_replays() {
+        for (roll_index, success) in [(0, true), (1, false)] {
+            let mut active =
+                source_spell_condition("test.spell.high-charm", "test.condition.high-charm", 3);
+            active.target = CombatTarget::Enemy;
+            let mut engine = finite_incantatem_engine(42, vec![active]);
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .classes
+                .push(ClassLevel {
+                    class_id: ContentId::new("test.class.diviner").unwrap(),
+                    level: 1,
+                    hit_die: 6,
+                });
+            enable_contest_foresight(&mut engine);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTargetWithForesight {
+                spell: ContentId::new("test.spell.finite-incantatem").unwrap(),
+                slot_level: Some(2),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+                roll_index,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::TargetedSpellCast(cast) if matches!(cast.applications.as_slice(),
+                    [SpellEffectApplication::DispelResolved { check: Some(check), dc: Some(13), dispelled, .. }]
+                        if *dispelled == success && check.dice[0].value == before.foresight_rolls[roll_index]))));
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::ForesightSpellRollUsed { index, roll } if *index == roll_index && roll.request.label == "Finite Incantatem dispel check")));
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.character, engine.state().character);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            let Some(GameEvent::ForesightSpellRollUsed { roll, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. }))
+            else {
+                unreachable!()
+            };
+            roll.dice[0].value = 10;
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+            assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
+        }
+    }
+
+    #[test]
+    fn foresight_does_not_spend_a_roll_on_an_automatic_dispel() {
+        let mut active =
+            source_spell_condition("test.spell.low-charm", "test.condition.low-charm", 1);
+        active.target = CombatTarget::Enemy;
+        let mut engine = finite_incantatem_engine(42, vec![active]);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .classes
+            .push(ClassLevel {
+                class_id: ContentId::new("test.class.diviner").unwrap(),
+                level: 1,
+                hit_die: 6,
+            });
+        enable_contest_foresight(&mut engine);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTargetWithForesight {
+            spell: ContentId::new("test.spell.finite-incantatem").unwrap(),
+            slot_level: Some(2),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+            roll_index: 0,
+        });
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().foresight_rolls, before.foresight_rolls);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    fn foresight_replaces_a_self_dispel_check_without_a_visible_opponent() {
+        let active =
+            source_spell_condition("test.spell.high-charm", "test.condition.high-charm", 3);
+        let mut engine = finite_incantatem_engine(42, vec![active]);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .classes
+            .push(ClassLevel {
+                class_id: ContentId::new("test.class.diviner").unwrap(),
+                level: 1,
+                hit_die: 6,
+            });
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .visible = false;
+        enable_contest_foresight(&mut engine);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTargetWithForesight {
+            spell: ContentId::new("test.spell.finite-incantatem").unwrap(),
+            slot_level: Some(2),
+            character_level: 1,
+            target: CombatTarget::Player,
+            roll_index: 0,
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::ForesightSpellRollUsed { roll, .. } if roll.dice[0].value == 20)));
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .is_empty()
+        );
+        assert_eq!(engine.state().foresight_rolls, [1]);
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
     }
 
     #[test]
