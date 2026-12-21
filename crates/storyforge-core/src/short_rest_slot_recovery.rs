@@ -279,6 +279,7 @@ mod tests {
             preparation_capacity: None,
             allow_cantrip_replacements: false,
             allow_cantrip_exchange_on_long_rest: false,
+            short_rest_prepared_exchange_minimum_level: None,
             short_rest_slot_recovery: Some(ShortRestSlotRecoveryProfile {
                 resource,
                 minimum_class_level: 1,

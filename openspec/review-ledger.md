@@ -1225,3 +1225,27 @@ The ruleset fingerprint is
 `d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f`.
 The campaign fingerprint is
 `6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad`.
+
+## 2024 Wizard Memorize Spell — 2026-12-20
+
+The [SRD 5.2.1 Wizard](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=78)
+grants one prepared-spell exchange at the end of a short rest from level 5.
+The ruleset sets the minimum level and the engine checks the class spellbook,
+current preparation, and available slot levels. The terminal stages the choice
+with Hit Dice and Arcane Recovery.
+
+The replay batch includes the complete rest and the preparation change.
+Invalid choices, unsafe rests, and truncated or altered batches are covered by
+tests. The 0.1.10 ruleset backfills the feature in eligible published saves.
+The [isolated playtest](../campaigns/srd-2024-wizard/README.md) uses a reduced
+spellbook. Full higher-level spell content and natural progression remain open.
+
+The ruleset fingerprint is
+`ed17c8ccc2a8587ce1791584dd5f739be0c72f715ac0061b1f772c4efd894469`.
+The campaign fingerprint is
+`e3e41b3ca8b8baafdb06438246148beed8da41693c25b475f5ee29256df8444b`.
+
+All 1,337 workspace tests pass with formatting, locked checks, strict Clippy,
+strict Academy, W&W, and 2024 validation, and doctor. An isolated terminal
+transcript spent one Hit Die, recovered one slot, and exchanged Magic Missile
+for Mage Armor in one rest. Relaunching showed Mage Armor prepared.

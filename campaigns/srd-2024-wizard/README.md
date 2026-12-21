@@ -44,6 +44,21 @@ After taking damage in the practice circle, return to the library and press
 Open `c` to check the remaining Hit Dice. A long rest restores the full pool.
 Quit and relaunch to verify resume.
 
+For a focused level-five Memorize Spell playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-memorize-spell-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/memorize-spell-playtest
+```
+
+The fixture starts with a reduced spellbook, two prepared spells, damaged
+Hit Points, and expended slots. Press `R` in the library. You can select Hit
+Dice, recover slots, and choose **Memorize Spell** during the same rest.
+Select the prepared spell and its replacement, then press `R` to finish.
+Select **Memorize Spell** and press Backspace to clear the staged exchange.
+Quit and resume the same copy to check the new preparation. A new destination
+can be passed with `-Destination`.
+
 After the practice circle, choose **Record your practice** at the reading
 desk. This grants 300 XP once. Press `u` in the library to open Level Up.
 Choose two new spellbook spells and select an eligible Scholar skill.

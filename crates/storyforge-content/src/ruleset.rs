@@ -1508,6 +1508,28 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             ruleset.manifest.capabilities.maximum_level,
             &mut diagnostics,
         );
+        if let Some(level) = profile.short_rest_prepared_exchange_minimum_level
+            && (level == 0
+                || level > ruleset.manifest.capabilities.maximum_level
+                || !matches!(
+                    profile.preparation,
+                    storyforge_core::SpellPreparation::Prepared { .. }
+                )
+                || !profile
+                    .class_progression
+                    .iter()
+                    .any(|row| row.class_level == level))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-short-rest-spell-exchange",
+                message: format!(
+                    "magic profile for `{}` has an invalid short-rest spell exchange level",
+                    profile.class_id
+                ),
+                path: None,
+            });
+        }
         if let Some(capacity) = &profile.preparation_capacity {
             let valid = matches!(
                 profile.preparation,
@@ -14475,6 +14497,49 @@ mod metamagic_metadata_tests {
             .recovery = Some("short-rest".to_owned());
         super::validate_short_rest_slot_recovery(profile, &catalog, 20, &mut diagnostics);
         assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn short_rest_spell_exchange_requires_a_prepared_class_and_valid_level() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
+        let ruleset = load_ruleset(&root).unwrap();
+        let index = ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .position(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .unwrap();
+        assert_eq!(
+            ruleset.catalog.magic_profiles[index].short_rest_prepared_exchange_minimum_level,
+            Some(5)
+        );
+        for level in [0, 21] {
+            let mut invalid = load_ruleset(&root).unwrap();
+            invalid.catalog.magic_profiles[index].short_rest_prepared_exchange_minimum_level =
+                Some(level);
+            assert!(
+                super::validate_ruleset(&invalid).iter().any(
+                    |diagnostic| diagnostic.code == "ruleset.invalid-short-rest-spell-exchange"
+                )
+            );
+        }
+        let mut invalid = load_ruleset(&root).unwrap();
+        invalid.catalog.magic_profiles[index].preparation =
+            storyforge_core::SpellPreparation::KnownSpells;
+        assert!(
+            super::validate_ruleset(&invalid)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-short-rest-spell-exchange")
+        );
+        let mut invalid = ruleset;
+        invalid.catalog.magic_profiles[index]
+            .class_progression
+            .retain(|row| row.class_level != 5);
+        assert!(
+            super::validate_ruleset(&invalid)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-short-rest-spell-exchange")
+        );
     }
 
     #[test]

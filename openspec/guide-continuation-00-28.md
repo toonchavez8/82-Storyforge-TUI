@@ -391,3 +391,10 @@ The Glass Observatory now awards practice experience once and supports the
 level-two Scholar choice. Select an eligible proficient skill for Expertise
 in Level Up. Older saves can select it from Pending Choices after migration.
 The full 2024 baseline and later class features remain open.
+
+## 2024 Wizard Memorize Spell — 2026-12-20
+
+At level 5, the Wizard can exchange one prepared spell at the end of a short
+rest. The terminal combines the exchange with Hit Dice and Arcane Recovery.
+The isolated level-five playtest uses a reduced spellbook. Full spell data and
+natural progression through later levels remain open.

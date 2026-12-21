@@ -3996,7 +3996,7 @@ const SRD_2014: [(&str, &str); 7] = [
         "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
     ),
 ];
-const SRD_2024: [(&str, &str); 9] = [
+const SRD_2024: [(&str, &str); 10] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4033,14 +4033,18 @@ const SRD_2024: [(&str, &str); 9] = [
         "0.1.8",
         "57fe2b8cfd7f1d20c266ac080537dbdd699d3f160d6f8002c1e3930afe656100",
     ),
+    (
+        "0.1.9",
+        "d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad";
+    "e3e41b3ca8b8baafdb06438246148beed8da41693c25b475f5ee29256df8444b";
 
-// The Glass Observatory changed its scenes and manifest in 0.1.1.
-// These hashes pair each published ruleset with the original 0.1.0 campaign.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 9] = [
+// The first nine hashes pair the original 0.1.0 campaign with its rulesets.
+// The final hash pairs ruleset 0.1.9 with the Glass Observatory in 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 10] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4050,6 +4054,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 9] = [
     "54d888f8f3bc3bcb8a907b55431593e65ab4056ded4cbc6448d0f749e7a519fa",
     "d864f7b5882dcf653f8675b10a748120ac1d33aae3973fa61d6fb04bdace20d8",
     "ece34411afd26763b1705fd26eecb9ac3ee4479a009a2b42b962f3eb22a2bd81",
+    "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4080,9 +4085,12 @@ fn previous_srd_fingerprints(
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.9",
-            "d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f",
+            "0.1.10",
+            "ed17c8ccc2a8587ce1791584dd5f739be0c72f715ac0061b1f772c4efd894469",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2024[9].1 => {
+            Some(&SRD_2024[..9])
+        }
         ("storyforge.dnd5e-2014-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2014[6].1 => {
             Some(&SRD_2014[..6])
         }
@@ -4470,6 +4478,20 @@ pub(crate) struct ShortRestDraft {
     pub(crate) selected: usize,
     pub(crate) hit_dice: u8,
     pub(crate) slots: BTreeMap<u8, u8>,
+    pub(crate) mode: ShortRestMode,
+    pub(crate) exchange: Option<storyforge_core::ShortRestSpellExchange>,
+    previous_spell: Option<ContentId>,
+}
+
+/// The current step of a short-rest spell exchange.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShortRestMode {
+    /// Select Hit Dice and slot recovery.
+    Rest,
+    /// Select a prepared spell to replace.
+    PreviousSpell,
+    /// Select the new prepared spell.
+    ReplacementSpell,
 }
 
 #[derive(Debug, Clone)]
@@ -6101,6 +6123,7 @@ impl App {
     fn begin_short_rest(&mut self) {
         if self.engine.short_rest_slot_recovery_options().is_none()
             && self.engine.short_rest_hit_dice_options().is_none()
+            && self.engine.short_rest_spell_exchanges().is_empty()
         {
             self.dispatch_world_command(GameCommand::ShortRest);
             return;
@@ -6110,20 +6133,33 @@ impl App {
             selected: 0,
             hit_dice: 0,
             slots: BTreeMap::new(),
+            mode: ShortRestMode::Rest,
+            exchange: None,
+            previous_spell: None,
         });
         self.creation_message = None;
         self.screen = Screen::ShortRest;
     }
 
     fn update_short_rest(&mut self, action: UiAction) {
+        if self
+            .short_rest
+            .as_ref()
+            .is_some_and(|draft| draft.mode != ShortRestMode::Rest)
+        {
+            self.update_short_rest_exchange(action);
+            return;
+        }
         let hit_dice = self.engine.short_rest_hit_dice_options();
+        let can_exchange = !self.engine.short_rest_spell_exchanges().is_empty();
         let levels: Vec<_> = self
             .engine
             .short_rest_slot_recovery_options()
             .map(|options| options.available.keys().copied().collect())
             .unwrap_or_default();
         let offset = usize::from(hit_dice.is_some());
-        let rows = levels.len() + offset;
+        let exchange_row = levels.len() + offset;
+        let rows = exchange_row + usize::from(can_exchange);
         if rows == 0 {
             return;
         }
@@ -6136,7 +6172,11 @@ impl App {
                 draft.selected = (draft.selected + 1).min(rows - 1);
             }
             UiAction::Confirm => {
-                if let Some(options) = hit_dice
+                if can_exchange && draft.selected == exchange_row {
+                    draft.mode = ShortRestMode::PreviousSpell;
+                    draft.selected = 0;
+                    self.creation_message = None;
+                } else if let Some(options) = hit_dice
                     && draft.selected == 0
                 {
                     draft.hit_dice = draft.hit_dice.saturating_add(1).min(options.available);
@@ -6159,7 +6199,9 @@ impl App {
                 }
             }
             UiAction::RemoveSelection => {
-                if hit_dice.is_some() && draft.selected == 0 {
+                if can_exchange && draft.selected == exchange_row {
+                    draft.exchange = None;
+                } else if hit_dice.is_some() && draft.selected == 0 {
                     draft.hit_dice = draft.hit_dice.saturating_sub(1);
                 } else if let Some(&level) = draft
                     .selected
@@ -6174,36 +6216,122 @@ impl App {
                 }
                 self.creation_message = None;
             }
-            UiAction::ShortRest => {
-                let command = if draft.hit_dice > 0 {
-                    GameCommand::ShortRestWithHitDice {
-                        count: draft.hit_dice,
-                        slots: draft.slots.clone(),
-                    }
-                } else if draft.slots.is_empty() {
-                    GameCommand::ShortRest
-                } else {
-                    GameCommand::ShortRestWithSlotRecovery {
-                        slots: draft.slots.clone(),
-                    }
-                };
-                let events = self.engine.dispatch_interactive(command);
-                if let Some(reason) = events.iter().find_map(|event| match event {
-                    GameEvent::CommandRejected { reason } => Some(reason.clone()),
-                    _ => None,
-                }) {
-                    self.creation_message = Some(reason);
-                    return;
-                }
-                self.screen = draft.return_to;
-                self.short_rest = None;
-                self.sync_character_from_engine();
-                self.creation_message = self.persist_save().err().map(|error| error.to_string());
+            UiAction::ContextAction if can_exchange => {
+                draft.mode = ShortRestMode::PreviousSpell;
+                draft.selected = 0;
+                self.creation_message = None;
             }
+            UiAction::ShortRest => self.finish_short_rest(),
             UiAction::Back => {
                 self.screen = draft.return_to;
                 self.short_rest = None;
                 self.creation_message = None;
+            }
+            UiAction::Quit => self.should_quit = true,
+            _ => {}
+        }
+    }
+
+    fn finish_short_rest(&mut self) {
+        let Some(draft) = self.short_rest.as_ref() else {
+            return;
+        };
+        let command = if let Some(exchange) = &draft.exchange {
+            GameCommand::ShortRestWithSpellExchange {
+                exchange: exchange.clone(),
+                hit_dice: draft.hit_dice,
+                slots: draft.slots.clone(),
+            }
+        } else if draft.hit_dice > 0 {
+            GameCommand::ShortRestWithHitDice {
+                count: draft.hit_dice,
+                slots: draft.slots.clone(),
+            }
+        } else if draft.slots.is_empty() {
+            GameCommand::ShortRest
+        } else {
+            GameCommand::ShortRestWithSlotRecovery {
+                slots: draft.slots.clone(),
+            }
+        };
+        let events = self.engine.dispatch_interactive(command);
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.screen = draft.return_to;
+        self.short_rest = None;
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        self.creation_message = self.persist_save().err().map(|error| error.to_string());
+    }
+
+    pub(crate) fn short_rest_exchange_spells(&self) -> Vec<&SpellDefinition> {
+        let Some(draft) = &self.short_rest else {
+            return Vec::new();
+        };
+        let Some(campaign) = &self.campaign else {
+            return Vec::new();
+        };
+        let exchanges = self.engine.short_rest_spell_exchanges();
+        campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter()
+            .filter(|spell| match draft.mode {
+                ShortRestMode::PreviousSpell => exchanges.iter().any(|e| e.previous == spell.id),
+                ShortRestMode::ReplacementSpell => exchanges.iter().any(|e| {
+                    Some(&e.previous) == draft.previous_spell.as_ref() && e.replacement == spell.id
+                }),
+                ShortRestMode::Rest => false,
+            })
+            .collect()
+    }
+
+    fn update_short_rest_exchange(&mut self, action: UiAction) {
+        let options: Vec<_> = self
+            .short_rest_exchange_spells()
+            .into_iter()
+            .map(|s| s.id.clone())
+            .collect();
+        let Some(draft) = self.short_rest.as_mut() else {
+            return;
+        };
+        match action {
+            UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
+            UiAction::MoveDown => {
+                draft.selected = (draft.selected + 1).min(options.len().saturating_sub(1));
+            }
+            UiAction::Back => {
+                draft.mode = ShortRestMode::Rest;
+                draft.previous_spell = None;
+                draft.selected = 0;
+            }
+            UiAction::Confirm => {
+                let Some(selected) = options.get(draft.selected).cloned() else {
+                    return;
+                };
+                match draft.mode {
+                    ShortRestMode::PreviousSpell => {
+                        draft.previous_spell = Some(selected);
+                        draft.mode = ShortRestMode::ReplacementSpell;
+                    }
+                    ShortRestMode::ReplacementSpell => {
+                        if let Some(previous) = draft.previous_spell.take() {
+                            draft.exchange = Some(storyforge_core::ShortRestSpellExchange {
+                                previous,
+                                replacement: selected,
+                            });
+                        }
+                        draft.mode = ShortRestMode::Rest;
+                    }
+                    ShortRestMode::Rest => {}
+                }
+                draft.selected = 0;
             }
             UiAction::Quit => self.should_quit = true,
             _ => {}
@@ -11336,23 +11464,36 @@ impl App {
                 self.confirm_level_up_selection();
             }
             Screen::ShortRest => {
-                let rows = usize::from(self.engine.short_rest_hit_dice_options().is_some())
-                    + self
-                        .engine
-                        .short_rest_slot_recovery_options()
-                        .map_or(0, |options| options.available.len());
-                if index >= rows {
-                    return false;
-                }
-                if let Some(draft) = self.short_rest.as_mut() {
-                    draft.selected = index;
-                } else {
-                    return false;
-                }
-                self.update(UiAction::Confirm);
+                return self.transcript_select_short_rest(index);
             }
             _ => return false,
         }
+        true
+    }
+
+    fn transcript_select_short_rest(&mut self, index: usize) -> bool {
+        let rows = if self
+            .short_rest
+            .as_ref()
+            .is_some_and(|draft| draft.mode != ShortRestMode::Rest)
+        {
+            self.short_rest_exchange_spells().len()
+        } else {
+            usize::from(self.engine.short_rest_hit_dice_options().is_some())
+                + self
+                    .engine
+                    .short_rest_slot_recovery_options()
+                    .map_or(0, |options| options.available.len())
+                + usize::from(!self.engine.short_rest_spell_exchanges().is_empty())
+        };
+        if index >= rows {
+            return false;
+        }
+        let Some(draft) = self.short_rest.as_mut() else {
+            return false;
+        };
+        draft.selected = index;
+        self.update(UiAction::Confirm);
         true
     }
 
@@ -17880,6 +18021,140 @@ mod tests {
             app.engine.state().character
         );
         fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the playthrough verifies migration and the terminal workflow together"
+    )]
+    fn wizard_memorize_spell_migrates_and_plays_in_the_terminal() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let previous = super::previous_srd_fingerprints(
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset,
+        )
+        .unwrap();
+        let (version, fingerprint) = previous
+            .iter()
+            .find(|(version, _)| *version == "0.1.9")
+            .unwrap();
+        let previous_campaign = super::previous_srd_campaign_fingerprint(campaign, fingerprint);
+        assert_eq!(
+            previous_campaign,
+            "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad"
+        );
+        let mut state = app.engine.state().clone();
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 5;
+        let prepared = ContentId::new("srd2024.spell.magic-missile").unwrap();
+        character.spellcasting.prepared_spells = vec![prepared.clone()];
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 4,
+                maximum: 4,
+            },
+        );
+        let mut envelope = save_envelope(state, &previous_campaign);
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.campaign_version = "0.1.1".to_owned();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = (*version).to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        let predecessors = [super::PreviousSrdFingerprint {
+            ruleset_version: version,
+            ruleset_fingerprint: fingerprint,
+            campaign_fingerprint: previous_campaign,
+        }];
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: Some(&predecessors),
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        let character = envelope.payload.game.character.as_ref().unwrap();
+        assert!(
+            character
+                .features
+                .contains(&ContentId::new("srd2024.feature.memorize-spell").unwrap())
+        );
+        assert_eq!(
+            character.spellcasting.prepared_spells,
+            vec![prepared.clone()]
+        );
+        app.engine = campaign_engine(envelope.payload.game, campaign).unwrap();
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::ShortRest);
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.short_rest.as_ref().unwrap().mode,
+            super::ShortRestMode::PreviousSpell
+        );
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.short_rest.as_ref().unwrap().mode,
+            super::ShortRestMode::ReplacementSpell
+        );
+        app.update(UiAction::Back);
+        assert_eq!(
+            app.short_rest.as_ref().unwrap().mode,
+            super::ShortRestMode::Rest
+        );
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        let exchange = app.short_rest.as_ref().unwrap().exchange.clone().unwrap();
+        assert_eq!(exchange.previous, prepared);
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.creation_message);
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .prepared_spells,
+            vec![exchange.replacement]
+        );
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn wizard_memorize_playtest_fixture_matches_the_campaign() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let envelope: super::SaveEnvelope = ron::from_str(include_str!(
+            "../../../scripts/fixtures/srd2024-wizard-memorize.ron"
+        ))
+        .unwrap();
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        assert_eq!(envelope.ruleset_fingerprint, campaign.ruleset.fingerprint);
+        let engine = campaign_engine(envelope.payload.game, &campaign).unwrap();
+        assert!(!engine.short_rest_spell_exchanges().is_empty());
+        assert!(engine.short_rest_hit_dice_options().is_some());
+        assert!(engine.short_rest_slot_recovery_options().is_some());
     }
 
     #[test]
@@ -33395,7 +33670,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 9 } else { 7 }
+                if name == "dnd-5e-2024-srd" { 10 } else { 7 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

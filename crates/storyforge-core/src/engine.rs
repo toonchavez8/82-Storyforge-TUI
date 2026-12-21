@@ -33,6 +33,8 @@ mod short_rest_slot_recovery;
 
 #[path = "short_rest_hit_dice.rs"]
 mod short_rest_hit_dice;
+#[path = "short_rest_spell_exchange.rs"]
+mod short_rest_spell_exchange;
 
 #[path = "companion_combat.rs"]
 mod companion_combat;
@@ -1246,6 +1248,12 @@ impl GameEngine {
         short_rest_hit_dice::options(&self.state, &self.ruleset_catalog)
     }
 
+    /// Lists the prepared-spell exchanges available at the end of a short rest.
+    #[must_use]
+    pub fn short_rest_spell_exchanges(&self) -> Vec<crate::ShortRestSpellExchange> {
+        short_rest_spell_exchange::options(&self.state, &self.ruleset_catalog)
+    }
+
     /// Returns the current suggested duel action for a companion.
     ///
     /// # Errors
@@ -2151,6 +2159,20 @@ fn handle_command_inner(
             short_rest_hit_dice::resolve(state, runtime_rules.ruleset, *count, slots, rng)
                 .unwrap_or_else(rejected_command)
         }
+        GameCommand::ShortRestWithSpellExchange {
+            exchange,
+            hit_dice,
+            slots,
+        } => short_rest_spell_exchange::resolve(
+            state,
+            runtime_rules.ruleset,
+            runtime_rules.magic,
+            exchange,
+            *hit_dice,
+            slots,
+            rng,
+        )
+        .unwrap_or_else(rejected_command),
         GameCommand::UseMagicalAdrenaline => {
             use_magical_adrenaline(state, runtime_rules.ruleset, rng)
         }
@@ -22854,6 +22876,28 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(GameEvent::ShortRestSpellExchange {
+            exchange,
+            hit_dice,
+            slots,
+        }) = events.get(index)
+        {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::ShortRestWithSpellExchange {
+                    exchange: exchange.clone(),
+                    hit_dice: *hit_dice,
+                    slots: slots.clone(),
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         if let Some(GameEvent::ShortRestHitDice { rolls, slots, .. }) = events.get(index) {
             let Ok(count) = u8::try_from(rolls.len()) else {
                 return;
@@ -25795,7 +25839,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::LongRestCantripExchange { .. }
+            GameEvent::ShortRestSpellExchange { .. }
+            | GameEvent::LongRestCantripExchange { .. }
             | GameEvent::LongRestPreparation { .. }
             | GameEvent::Crafting(_)
             | GameEvent::CombatActionDeclared { .. }
@@ -30834,6 +30879,7 @@ mod tests {
             preparation_capacity: None,
             allow_cantrip_replacements: false,
             allow_cantrip_exchange_on_long_rest: false,
+            short_rest_prepared_exchange_minimum_level: None,
             short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: Some(FlexibleCastingProfile {
@@ -38262,6 +38308,7 @@ mod tests {
             preparation_capacity: None,
             allow_cantrip_replacements: false,
             allow_cantrip_exchange_on_long_rest: false,
+            short_rest_prepared_exchange_minimum_level: None,
             short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
@@ -38520,6 +38567,7 @@ mod tests {
             preparation_capacity: None,
             allow_cantrip_replacements: false,
             allow_cantrip_exchange_on_long_rest: false,
+            short_rest_prepared_exchange_minimum_level: None,
             short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
@@ -41627,6 +41675,7 @@ mod tests {
             preparation_capacity: None,
             allow_cantrip_replacements: false,
             allow_cantrip_exchange_on_long_rest: false,
+            short_rest_prepared_exchange_minimum_level: None,
             short_rest_slot_recovery: None,
             metamagic_category: None,
             flexible_casting: None,
@@ -47397,6 +47446,7 @@ mod tests {
                 preparation_capacity: None,
                 allow_cantrip_replacements: false,
                 allow_cantrip_exchange_on_long_rest: false,
+                short_rest_prepared_exchange_minimum_level: None,
                 short_rest_slot_recovery: None,
                 metamagic_category: None,
                 flexible_casting: None,

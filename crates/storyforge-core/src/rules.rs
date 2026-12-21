@@ -2625,6 +2625,9 @@ pub struct ClassMagicProfile {
     /// Optional feature that restores selected permanent slots after a short rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_rest_slot_recovery: Option<ShortRestSlotRecoveryProfile>,
+    /// Minimum class level at which one prepared spell can be exchanged on a short rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_rest_prepared_exchange_minimum_level: Option<u8>,
     /// Choice category containing options that may be learned as Metamagic.
     ///
     /// A progression table with nonzero Metamagic counts must reference a

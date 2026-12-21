@@ -507,6 +507,7 @@ mod tests {
                 preparation_capacity: None,
                 allow_cantrip_replacements: false,
                 allow_cantrip_exchange_on_long_rest: false,
+                short_rest_prepared_exchange_minimum_level: None,
                 short_rest_slot_recovery: Some(crate::ShortRestSlotRecoveryProfile {
                     resource: recovery.clone(),
                     minimum_class_level: 1,
@@ -567,5 +568,191 @@ mod tests {
         );
         assert_eq!(replayed.character, engine.state().character);
         assert_eq!(replayed.player_character, engine.state().player_character);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the combined rest verifies its complete replay and rejection paths"
+    )]
+    fn prepared_spell_exchange_shares_rest_and_replays_atomically() {
+        let mut engine = fixture(false, 42);
+        let class = id("test.class");
+        let recovery = id("test.resource.recovery");
+        let first = id("test.spell.first");
+        let second = id("test.spell.second");
+        let cantrip = id("test.spell.cantrip");
+        let bonus = id("test.spell.bonus");
+        for (spell, level) in [(&first, 1), (&second, 1), (&cantrip, 0), (&bonus, 1)] {
+            engine.ruleset_catalog.spells.push(crate::SpellDefinition {
+                id: spell.clone(),
+                title: "Test spell".to_owned(),
+                level,
+                school: "Test".to_owned(),
+                description: "Test spell.".to_owned(),
+                ritual: false,
+                effects: Vec::new(),
+                casting: crate::SpellCasting::default(),
+                cantrip_scaling: Vec::new(),
+                upcast: Vec::new(),
+            });
+        }
+        engine.ruleset_catalog.resources.push(ResourceDefinition {
+            id: recovery.clone(),
+            title: "Recovery".to_owned(),
+            maximum: RuleFormula::Constant(1),
+            recovery: Some("long-rest".to_owned()),
+            short_rest_recovery: None,
+        });
+        engine
+            .ruleset_catalog
+            .magic_profiles
+            .push(crate::ClassMagicProfile {
+                class_id: class.clone(),
+                maximum_spell_level: 1,
+                preparation: crate::SpellPreparation::Prepared { capacity: 1 },
+                preparation_capacity: None,
+                allow_cantrip_replacements: false,
+                allow_cantrip_exchange_on_long_rest: false,
+                short_rest_prepared_exchange_minimum_level: Some(5),
+                short_rest_slot_recovery: Some(crate::ShortRestSlotRecoveryProfile {
+                    resource: recovery.clone(),
+                    minimum_class_level: 1,
+                    maximum_slot_level: 1,
+                    budget: crate::SlotRecoveryBudget::Fixed(1),
+                }),
+                metamagic_category: None,
+                flexible_casting: None,
+                fierce_spell: None,
+                resistant_spell: None,
+                spell_grants: vec![crate::SpellGrant {
+                    source: class,
+                    spells: vec![
+                        first.clone(),
+                        second.clone(),
+                        cantrip.clone(),
+                        bonus.clone(),
+                    ],
+                }],
+                class_progression: Vec::new(),
+                slot_progression: Vec::new(),
+            });
+        let character = engine.state.character.as_mut().unwrap();
+        character.spellcasting.known_spells = vec![
+            first.clone(),
+            second.clone(),
+            cantrip.clone(),
+            bonus.clone(),
+        ];
+        character.spellcasting.prepared_spells = vec![first.clone()];
+        character.spellcasting.bonus_spells = vec![bonus.clone()];
+        assert!(engine.short_rest_spell_exchanges().is_empty());
+        let character = engine.state.character.as_mut().unwrap();
+        character.classes[0].level = 5;
+        character.resources.insert(
+            recovery.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 0,
+                maximum: 2,
+            },
+        );
+        let exchange = crate::ShortRestSpellExchange {
+            previous: first.clone(),
+            replacement: second.clone(),
+        };
+        assert_eq!(engine.short_rest_spell_exchanges(), vec![exchange.clone()]);
+        let before = engine.state().clone();
+        let invalid = crate::ShortRestSpellExchange {
+            previous: first,
+            replacement: cantrip,
+        };
+        let rejected = engine.dispatch(GameCommand::ShortRestWithSpellExchange {
+            exchange: invalid,
+            hit_dice: 1,
+            slots: [(1, 1)].into(),
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let mut unchanged = before.clone();
+        unchanged.event_log.clone_from(&engine.state().event_log);
+        assert_eq!(engine.state(), &unchanged);
+        let events = engine.dispatch(GameCommand::ShortRestWithSpellExchange {
+            exchange: exchange.clone(),
+            hit_dice: 1,
+            slots: [(1, 1)].into(),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::ShortRestSpellExchange { .. })
+        ));
+        let character = engine.state().character.as_ref().unwrap();
+        assert_eq!(character.spellcasting.prepared_spells, vec![second]);
+        assert_eq!(character.spellcasting.slots[&1].current, 1);
+        assert_eq!(character.resources[&recovery].current, 0);
+        assert_eq!(
+            engine.state().world.as_ref().unwrap().clock.total_minutes,
+            60
+        );
+        let restored: Vec<GameEvent> = ron::from_str(&ron::to_string(&events).unwrap()).unwrap();
+        let mut replay = before.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &restored,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        let mut expected = engine.state().clone();
+        expected.event_log.clone_from(&before.event_log);
+        assert_eq!(replay, expected);
+        let mut truncated = before.clone();
+        apply_events_with_magic_rules(
+            &mut truncated,
+            &restored[..restored.len() - 1],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(truncated, before);
+        let mut forged = before.clone();
+        let mut altered = restored;
+        if let Some(GameEvent::ShortRestSpellExchange { exchange, .. }) = altered.first_mut() {
+            exchange.replacement = bonus;
+        }
+        apply_events_with_magic_rules(
+            &mut forged,
+            &altered,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(forged, before);
+        let mut unsafe_state = before;
+        unsafe_state.world.as_mut().unwrap().can_rest = false;
+        let mut rng = super::super::rng_from_state(&unsafe_state);
+        assert!(
+            super::super::short_rest_spell_exchange::resolve(
+                &unsafe_state,
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+                &exchange,
+                1,
+                &[(1, 1)].into(),
+                &mut rng,
+            )
+            .is_err()
+        );
     }
 }

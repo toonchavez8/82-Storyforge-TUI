@@ -28,7 +28,7 @@ use storyforge_core::{
 use crate::{
     app::{
         App, CipherField, CipherOption, Focus, InventoryEntrySource, JournalTab, LevelUpMode,
-        LongRestMode, Screen, ShopMode, StartMenuPage,
+        LongRestMode, Screen, ShopMode, ShortRestMode, StartMenuPage,
     },
     layout::{LayoutMode, mode_for},
     theme::Theme,
@@ -276,6 +276,20 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
         Screen::LevelUp => transcript_level_up(app),
         Screen::ShortRest => {
             let mut actions = Vec::new();
+            if let Some(draft) = &app.short_rest
+                && draft.mode != ShortRestMode::Rest
+            {
+                return View {
+                    key: format!("short-rest:{draft:?}"),
+                    heading: "Memorize Spell".into(),
+                    body: "Select a spell to exchange. Press Esc to return.".into(),
+                    actions: app
+                        .short_rest_exchange_spells()
+                        .iter()
+                        .map(|s| s.title.clone())
+                        .collect(),
+                };
+            }
             if let Some(dice) = app.engine.short_rest_hit_dice_options() {
                 actions.push(format!("Add a d{} Hit Die", dice.sides));
             }
@@ -287,10 +301,13 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                         .map(|level| format!("Add a level {level} slot")),
                 );
             }
+            if !app.engine.short_rest_spell_exchanges().is_empty() {
+                actions.push("Memorize Spell".into());
+            }
             View {
                 key: format!("short-rest:{:?}", app.short_rest),
                 heading: "Short Rest".into(),
-                body: "Select a Hit Die or slot to add one. Press R to finish or Esc to cancel."
+                body: "Select Hit Dice, slots, or Memorize Spell. Use :keys R to finish or Esc to cancel."
                     .into(),
                 actions,
             }
@@ -2162,6 +2179,10 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     let slots = app.engine.short_rest_slot_recovery_options();
     let [list_area, details_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
+    if draft.mode != ShortRestMode::Rest {
+        render_short_rest_exchange(frame, list_area, details_area, app, draft);
+        return;
+    }
     let mut lines = Vec::new();
     let cursor = |index| if index == draft.selected { '>' } else { ' ' };
     if let Some(dice) = hit_dice {
@@ -2181,6 +2202,9 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
                 cursor(lines.len())
             ));
         }
+    }
+    if !app.engine.short_rest_spell_exchanges().is_empty() {
+        lines.push(format!("{} Memorize Spell", cursor(lines.len())));
     }
     render_pane_with_selected_line(
         frame,
@@ -2203,6 +2227,13 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(options) = slots {
         details.insert(0, format!("Recovery budget {}", options.budget));
     }
+    if let Some(exchange) = &draft.exchange {
+        details.push(format!(
+            "Exchange {} for {}",
+            app.long_rest_spell_title(&exchange.previous),
+            app.long_rest_spell_title(&exchange.replacement)
+        ));
+    }
     if let Some(message) = &app.creation_message {
         details.push(message.clone());
     }
@@ -2210,6 +2241,59 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
         frame,
         details_area,
         "Short Rest",
+        details.join("\n"),
+        app.theme,
+        false,
+        0,
+    );
+}
+
+fn render_short_rest_exchange(
+    frame: &mut Frame,
+    list_area: Rect,
+    details_area: Rect,
+    app: &App,
+    draft: &crate::app::ShortRestDraft,
+) {
+    let options = app.short_rest_exchange_spells();
+    let list = options
+        .iter()
+        .enumerate()
+        .map(|(index, spell)| {
+            let cursor = if index == draft.selected { '>' } else { ' ' };
+            format!("{cursor} {} (Lv {})", spell.title, spell.level)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let title = if draft.mode == ShortRestMode::PreviousSpell {
+        "Prepared Spell to Replace"
+    } else {
+        "New Prepared Spell"
+    };
+    render_pane_with_selected_line(
+        frame,
+        list_area,
+        title,
+        list,
+        PaneRenderOptions {
+            theme: app.theme,
+            focused: true,
+            scroll_offset: 0,
+            selected_line: Some(draft.selected),
+        },
+    );
+    let mut details = vec!["Enter  Select · Esc  Return".to_owned()];
+    if let Some(spell) = options.get(draft.selected) {
+        details.extend([
+            String::new(),
+            spell.title.clone(),
+            spell.description.clone(),
+        ]);
+    }
+    render_pane(
+        frame,
+        details_area,
+        "Memorize Spell",
         details.join("\n"),
         app.theme,
         false,

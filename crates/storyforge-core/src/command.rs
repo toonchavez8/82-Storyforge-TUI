@@ -39,6 +39,15 @@ pub struct LongRestCantripExchange {
     pub replacement: ContentId,
 }
 
+/// One prepared spell exchanged for another class spell at the end of a short rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShortRestSpellExchange {
+    /// Currently prepared leveled spell to remove.
+    pub previous: ContentId,
+    /// Unprepared leveled spell from the same class's spellbook.
+    pub replacement: ContentId,
+}
+
 /// Choices made as part of one atomic class level-up command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LevelUpSelection {
@@ -283,6 +292,16 @@ pub enum GameCommand {
         slots: std::collections::BTreeMap<u8, u8>,
     },
 
+    /// Complete a short rest with an authorized prepared-spell exchange.
+    ShortRestWithSpellExchange {
+        /// The single spell to exchange.
+        exchange: ShortRestSpellExchange,
+        /// Number of Hit Dice to spend, if any.
+        hit_dice: u8,
+        /// Optional recovery of expended spell slots.
+        slots: std::collections::BTreeMap<u8, u8>,
+    },
+
     /// Uses Magical Adrenaline as a bonus action during a duel.
     UseMagicalAdrenaline,
 
@@ -516,7 +535,8 @@ impl GameCommand {
             | Self::RestWithCantripExchange { .. }
             | Self::ShortRest
             | Self::ShortRestWithSlotRecovery { .. }
-            | Self::ShortRestWithHitDice { .. } => "rest",
+            | Self::ShortRestWithHitDice { .. }
+            | Self::ShortRestWithSpellExchange { .. } => "rest",
             Self::UseMagicalAdrenaline => "magical-adrenaline",
             Self::Item(_) => "item",
             Self::Magic(_)

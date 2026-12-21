@@ -1117,6 +1117,15 @@ pub enum GameEvent {
         /// Hit points after the rest.
         current_hp: i32,
     },
+    /// Begins a replay-checked short rest with a prepared-spell exchange.
+    ShortRestSpellExchange {
+        /// The requested spell exchange.
+        exchange: crate::ShortRestSpellExchange,
+        /// Number of Hit Dice spent during the same rest.
+        hit_dice: u8,
+        /// Spell-slot recovery during the same rest.
+        slots: BTreeMap<u8, u8>,
+    },
     /// Begins a replay-checked short rest and records the slot recovery.
     ShortRestSlotRecovery {
         /// Number of slots recovered at each level.

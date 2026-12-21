@@ -185,3 +185,10 @@ Ruleset progression grants the choice, and the selected option adds the
 current proficiency bonus to that skill. The terminal supports the normal
 level-up choice and a pending choice for older saves. Exact published
 fingerprints govern the save upgrade.
+
+## 2024 Wizard Memorize Spell
+
+At level 5, the Wizard can exchange one prepared spell for another leveled
+spell from the spellbook at the end of a short rest. The terminal stages this
+choice with Hit Dice and Arcane Recovery. A complete rest batch is required
+for replay. Published saves receive the class feature during migration.
