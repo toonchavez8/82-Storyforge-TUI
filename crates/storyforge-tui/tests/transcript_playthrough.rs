@@ -140,6 +140,42 @@ fn passive_watch_total(output: &str) -> i16 {
 }
 
 #[test]
+fn wizard_2014_travel_paces_change_duration_and_passive_perception() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let mut totals = Vec::new();
+    for (name, pace_keys, minutes) in [("fast", " x", 45), ("normal", "", 60), ("slow", " x x", 90)]
+    {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/srd-2014-wizard"), &pack);
+        fs::write(
+            pack.join("world.ron"),
+            include_str!("../../../scripts/fixtures/srd2014-travel-world.ron"),
+        )
+        .unwrap();
+        fs::write(
+            pack.join("scenes/road-watch.ron"),
+            include_str!("../../../scripts/fixtures/srd2014-travel-watch.ron"),
+        )
+        .unwrap();
+        let creation = "1\n1\n1\n1\n2\n1\n2\n3\n1\n1\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n1\n2\n3\n1\n2\n3\n4\n5\n6\n:confirm\n";
+        let input = format!("{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n:quit\n");
+        let output = transcript_stdout(&run_transcript(&pack, &settings, &input));
+        assert!(output.contains("Your character is ready"), "{output}");
+        assert!(
+            output.contains(&format!("ClockAdvanced(minutes:{minutes})")),
+            "{output}"
+        );
+        totals.push(passive_watch_total(&output));
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
+        assert!(resumed.contains("Journey active"), "{resumed}");
+    }
+    assert_eq!(totals[0] + 5, totals[1]);
+    assert_eq!(totals[1], totals[2]);
+}
+
+#[test]
 fn academy_dungeon_delver_preserves_passive_perception_at_fast_pace() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

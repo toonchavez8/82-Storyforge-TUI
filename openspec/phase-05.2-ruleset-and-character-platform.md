@@ -298,3 +298,12 @@ the 8d8 necrotic damage, and higher slots add 1d8 each. The duel does not
 model plants as creatures or objects. Version 0.1.19 accepts exact 0.1.18 saves.
 The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#Blight)
 describe the source rule.
+
+## 2014 travel pace
+
+The 2014 SRD packs configure fast, normal, and slow travel durations. Fast travel
+reduces passive Wisdom (Perception) by 5 while a journey is active. The isolated
+Observatory route verifies each duration, the penalty, and resume. Version
+0.1.14 accepts exact 0.1.13 saves. Slow-pace stealth remains open. The
+[2014 travel rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring)
+describe the source rule.

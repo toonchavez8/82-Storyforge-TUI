@@ -1,5 +1,6 @@
 (
     hit_dice: Some((resource: "srd2014.resource.hit-dice", ability: "core.ability.constitution", minimum_healing: 0)),
+    travel_pace: Some((fast_time_percent: 75, slow_time_percent: 150, perception_skill: "srd2014.skill.perception", fast_passive_penalty: 5)),
     exhaustion: Some((
         maximum_level: 6,
         death_level: 6,

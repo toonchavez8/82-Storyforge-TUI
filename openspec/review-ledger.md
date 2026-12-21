@@ -1544,3 +1544,9 @@ Dungeon Delver removes the fast-pace penalty. The Academy travel-watch
 fixture exercises the difference and resumes a saved journey. Core tests
 cover duration, replay, and feature gating. Exact predecessor saves migrate
 with Normal as the default for older journeys. Slow-pace stealth remains open.
+
+## 2014 SRD travel pace — 2026-12-20
+
+Both 2014 packs use the shared travel pace rules. An isolated Observatory
+route verifies each duration and passive Perception in the terminal. Version
+0.1.14 accepts exact 0.1.13 saves. Slow-pace stealth remains open.

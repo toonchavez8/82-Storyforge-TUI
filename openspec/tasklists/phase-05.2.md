@@ -161,3 +161,9 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Verify both 2024 catalogs, terminal casting and resume, and exact
   0.1.18 save migration to 0.1.19. Plant creatures and noncreature plants
   remain unmodeled.
+
+## 2014 travel pace
+
+- [x] Configure fast, normal, and slow durations in both 2014 SRD packs.
+- [x] Verify passive Perception, terminal travel and resume, and exact 0.1.13
+  save migration to 0.1.14. Slow-pace stealth remains open.

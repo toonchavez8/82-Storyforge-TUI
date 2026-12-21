@@ -1,0 +1,21 @@
+(
+    starting_location: Some("observatory.location.library"),
+    locations: [
+        (id: "observatory.location.library", title: "Observatory Library", description: "A quiet library with a reading desk.", can_rest: true),
+        (id: "observatory.location.gate", title: "Observatory Gate", description: "A gate on the hill.", can_rest: true),
+    ],
+    routes: [
+        (
+            id: "observatory.route.library-to-gate",
+            from: "observatory.location.library",
+            to: "observatory.location.gate",
+            distance: 3,
+            event_slots: [
+                [(id: "observatory.event.road-watch", title: "A signal on the road", description: "A keeper raises a hand beside the path.", flag_key: None, flag_value: None, target_scene: Some("observatory.scene.road-watch"))],
+                [],
+                [],
+            ],
+        ),
+    ],
+    schedules: [],
+)

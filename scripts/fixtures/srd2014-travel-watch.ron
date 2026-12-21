@@ -1,0 +1,20 @@
+(
+    id: "observatory.scene.road-watch",
+    title: "A Signal on the Road",
+    body: ["A keeper raises a hand beside the path. Watch for the signal as you travel."],
+    choices: [
+        (
+            id: "watch",
+            label: "Watch the keeper's signal.",
+            check: Some((
+                ability: Wisdom,
+                skill: Some("srd2014.skill.perception"),
+                tags: [Passive],
+                dc: 12,
+                success_target: Some("observatory.scene.arrival"),
+                failure_target: Some("observatory.scene.arrival"),
+            )),
+        ),
+    ],
+    terminal: false,
+)

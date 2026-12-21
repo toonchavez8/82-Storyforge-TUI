@@ -76,3 +76,16 @@ Press `p` to open the spellbook, select **Stoneskin**, then press `z` and
 confirm. The practice echo's slashing attack is reduced while you concentrate.
 Quit and relaunch to check the saved duel. The duel models the caster.
 Other willing targets and costly material components are untracked.
+
+To playtest 2014 travel pace, prepare an isolated Observatory route.
+
+```powershell
+./scripts/prepare-2014-travel-pace-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-travel-pace-playtest
+```
+
+After creating a character, press `m` for the map. Press `x` to cycle through
+Fast, Slow, and Normal. Start the route and press `n` to advance. Return to the
+story and watch the keeper's signal. Fast travel reduces passive Perception by
+5. Quit and relaunch while traveling to check the saved pace. Use a fresh
+destination for another playtest.
