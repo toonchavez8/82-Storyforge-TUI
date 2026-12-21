@@ -59,8 +59,54 @@ fn actions(engine: &GameEngine) -> Vec<CombatAction> {
             }
         }
     }
+    if choices.is_empty()
+        && let Some(tactics) = tactics
+        && let Some(field) = combat.battlefield.as_ref()
+        && let Some(zone) = tactics
+            .objectives
+            .iter()
+            .filter(|objective| {
+                objective.required && !field.completed_objectives.contains(&objective.id)
+            })
+            .find_map(|objective| match &objective.kind {
+                CombatObjectiveKind::ReachZone(id) => {
+                    tactics.zones.iter().find(|zone| zone.id == *id)
+                }
+                _ => None,
+            })
+        && let Some(movement) = movement_toward_zone(engine, zone.start, zone.end)
+    {
+        choices.push(movement);
+    }
     choices.push(CombatAction::CastCantrip);
     choices
+}
+
+fn movement_toward_zone(engine: &GameEngine, start: i32, end: i32) -> Option<CombatAction> {
+    let field = engine.state().combat.as_ref()?.battlefield.as_ref()?;
+    let player = *field.positions.get(&BattlefieldActor::Player)?;
+    let opponent = *field.positions.get(&BattlefieldActor::Opponent)?;
+    let direction = if player > opponent { -1 } else { 1 };
+    let distance = i32::try_from(player.abs_diff(opponent)).ok()?;
+    let zone_distance = |position: i32| {
+        if position < start {
+            position.abs_diff(start)
+        } else if position > end {
+            position.abs_diff(end)
+        } else {
+            0
+        }
+    };
+    [CombatAction::MoveCloser, CombatAction::MoveAway]
+        .into_iter()
+        .filter_map(|action| {
+            let remaining = i32::from(engine.duel_movement_destination(action)?);
+            let destination = player.saturating_add((distance - remaining) * direction);
+            let remaining_distance = zone_distance(destination);
+            (remaining_distance < zone_distance(player)).then_some((remaining_distance, action))
+        })
+        .min_by_key(|(remaining_distance, _)| *remaining_distance)
+        .map(|(_, action)| action)
 }
 
 fn count_magic(events: &[MagicEvent], run: &mut Run) {

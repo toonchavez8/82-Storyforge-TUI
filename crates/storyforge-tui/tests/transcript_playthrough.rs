@@ -2002,6 +2002,61 @@ fn boss_condition_clearing_is_playable_and_survives_resume() {
 }
 
 #[test]
+fn named_zone_objective_is_playable_and_simulatable() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+    let scene_path = pack.join("scenes/courtyard.ron");
+    let scene = fs::read_to_string(&scene_path).unwrap();
+    let anchor = r#"hazards: [], interactables: [], objectives: [(id: "tactics.objective.survive""#;
+    assert_eq!(scene.matches(anchor).count(), 1);
+    let scene = scene
+        .replace(anchor, &format!(r#"zones: [(id: "tactics.zone.shelter", title: "Courtyard shelter", start: -30, end: -25)], {anchor}"#))
+        .replace("SurviveRounds(2)", r#"ReachZone("tactics.zone.shelter")"#)
+        .replace("Practice holding the courtyard for two rounds.", "Practice reaching the shelter.")
+        .replace("Hold for two rounds", "Reach the shelter");
+    fs::write(scene_path, scene).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let story = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n:quit\n"),
+    ));
+    let drill = action_number(&story, "Practice reaching the shelter.");
+    let combat = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{drill}\n:quit\n"),
+    ));
+    let movement = action_number(&combat, "Move away");
+    let result = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{movement}\n:quit\n"),
+    ));
+    assert!(result.contains("CombatObjectiveCompleted"), "{result}");
+    assert!(result.contains("CombatEnded(outcome:Victory"), "{result}");
+    let simulation = std::process::Command::new(env!("CARGO_BIN_EXE_storyforge-tui"))
+        .args(["simulate", "combat", "tactics.encounter.survive", "--pack"])
+        .arg(&pack)
+        .args(["--runs", "1", "--first-seed", "1", "--max-rounds", "10"])
+        .output()
+        .unwrap();
+    assert!(
+        simulation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&simulation.stderr)
+    );
+    assert!(String::from_utf8_lossy(&simulation.stdout).contains("Victories: 1"));
+}
+
+#[test]
 fn observatory_zone_goal_moves_the_keeper_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

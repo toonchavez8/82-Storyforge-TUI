@@ -40,6 +40,8 @@
 - [x] Add target-validated ReachZone goals and speed-limited movement. Verify
   the isolated Observatory playtest and resume.
 - [x] Score uncontested zone control while allowing attacks and objectives.
+- [x] Complete authored player objectives on entering a named zone. Verify
+  validation, terminal play, replay, and objective-first simulation.
 - [x] Apply an authored condition-clearing boss entry effect once, with
   ruleset validation and replay coverage.
 - [ ] Add AI actions for escape and surrender, and review remaining boss

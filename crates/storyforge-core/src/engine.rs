@@ -27294,6 +27294,60 @@ mod tests {
         engine
     }
 
+    #[test]
+    fn named_zone_objective_validates_completes_and_replays() {
+        let mut engine = ward_objective_engine();
+        let zone = ContentId::new("test.zone.shelter").unwrap();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::ReachZone(zone.clone());
+        assert!(!tactics.is_valid());
+        tactics.zones.push(crate::TacticalZone {
+            id: zone,
+            title: "Shelter".to_owned(),
+            start: -30,
+            end: -25,
+        });
+        assert!(tactics.is_valid());
+        let initial = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.active_scene, engine.state().active_scene);
+    }
+
     fn magical_hazard_resistance_engine() -> GameEngine {
         let mut engine = ward_objective_engine();
         let source = giants_blood_condition_engine(781).expect("valid resistance fixture");

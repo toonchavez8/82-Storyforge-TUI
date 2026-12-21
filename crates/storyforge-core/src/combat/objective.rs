@@ -82,6 +82,8 @@ pub enum CombatObjectiveKind {
         /// Inclusive ending coordinate.
         end: i32,
     },
+    /// Reach a named tactical zone.
+    ReachZone(ContentId),
     /// Remain in the encounter for this many completed rounds.
     SurviveRounds(u16),
     /// Obtain and accept the opponent's surrender.
@@ -218,6 +220,9 @@ impl TacticalDefinition {
                         CombatObjectiveKind::Reach { start, end } => {
                             start <= end && valid_coordinate(*start) && valid_coordinate(*end)
                         }
+                        CombatObjectiveKind::ReachZone(id) => {
+                            self.zones.iter().any(|zone| zone.id == *id)
+                        }
                         CombatObjectiveKind::SurviveRounds(rounds) => (1..=1000).contains(rounds),
                         CombatObjectiveKind::ForceSurrender => self.morale.is_some(),
                     }
@@ -283,6 +288,9 @@ impl CombatState {
                             .positions
                             .get(&BattlefieldActor::Player)
                             .is_some_and(|position| (start..=end).contains(&position)),
+                        CombatObjectiveKind::ReachZone(id) => self
+                            .zone_for(&BattlefieldActor::Player)
+                            .is_some_and(|zone| zone.id == *id),
                         CombatObjectiveKind::SurviveRounds(rounds) => {
                             self.round.saturating_sub(1) >= u32::from(*rounds)
                         }

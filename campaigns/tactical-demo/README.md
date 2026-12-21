@@ -63,3 +63,15 @@ the challenger and accept its offer to complete the objective.
 
 For a fresh run, copy this folder under `target` and use the copy as `--pack`.
 The ruleset is contained in the folder.
+
+To play a named-zone objective, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-reach-zone-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/reach-zone-playtest
+```
+
+Choose **Practice reaching the shelter**, then **Move away**. Entering the
+Courtyard shelter completes the objective. Quit before moving and reopen the
+copy to check that the encounter resumes. The simulation command also supports
+this drill through `tactics.encounter.survive`.

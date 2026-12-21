@@ -1569,3 +1569,9 @@ The Memories journal includes authored recipe-learning events within the
 recall window. The Academy terminal route copies Iren's Mending Tonic recipe
 and resumes its journal entry. Core tests cover expiry and save restoration.
 The current pack supplies ingredient names and quantities.
+
+## Named-zone objectives — 2026-12-20
+
+Phase 9 can complete a player objective on entering an authored tactical zone.
+The isolated courtyard drill covers movement, completion, resume, and the
+simulation policy. Invalid zone references are rejected during validation.

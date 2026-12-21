@@ -87,3 +87,11 @@
   the encounter definition.
 - [x] Test event replay and save round trips. Play both tactical drills,
   including a resumed survival round and a migrated prior tactical save.
+
+## Named-zone objectives — 2026-12-20
+
+- [x] Allow a required or optional objective to reference a named tactical zone.
+  Validate the reference and complete the objective when the player enters it.
+- [x] Guide the simulation policy toward the zone using legal movement. Test
+  validation, completion, replay, terminal play, and simulation in an isolated
+  courtyard drill.
