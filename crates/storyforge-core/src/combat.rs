@@ -161,7 +161,7 @@ pub enum CombatOutcome {
     Victory,
     /// The player escaped successfully.
     Escaped,
-    /// The enemy reduced the player to zero hit points.
+    /// The player fell, surrendered, or failed a required encounter objective.
     Defeat,
     /// The opponent escaped through an authored exit.
     OpponentEscaped,

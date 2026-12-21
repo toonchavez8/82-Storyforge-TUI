@@ -3453,3 +3453,48 @@ fn opponent_surrender_demand_is_playable_after_resume() {
         );
     }
 }
+
+#[test]
+fn protected_target_drill_is_playable() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let anchor = "        (id: \"counter\", label: \"Practice preparing a counter.\"";
+    let drill = include_str!("../../../scripts/fixtures/tactical-protected-target.ron");
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (name, response, expected, disabled) in [
+        ("spell", "1", "CombatEnded(outcome:Defeat", true),
+        ("escape", "4", "CombatEnded(outcome:Victory", false),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+        let path = pack.join("scenes/courtyard.ron");
+        let scene = fs::read_to_string(&path).unwrap();
+        assert_eq!(scene.matches(anchor).count(), 1);
+        fs::write(path, scene.replace(anchor, &format!("{drill}{anchor}"))).unwrap();
+        let started = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{creation}\n7\n4\n:quit\n"),
+        ));
+        assert!(
+            !started.contains("Event: CombatOpponentDisabledTarget"),
+            "{started}"
+        );
+        let resumed = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{response}\n:quit\n"),
+        ));
+        assert_eq!(
+            resumed.contains("Event: CombatOpponentDisabledTarget"),
+            disabled,
+            "{resumed}"
+        );
+        assert!(resumed.contains(expected), "{resumed}");
+    }
+}

@@ -1,0 +1,17 @@
+        (id: "protect-target", label: "Practice protecting a target.", target: Some("tactics.scene.drill"), combat: Some((
+            encounter_id: "tactics.encounter.protect-target", enemy_name: "Practice Saboteur", enemy_hp: 50,
+            enemy_ac: 11, enemy_attack_bonus: 1,
+            opponent: Some((kind: Construct, distance_feet: 30, visible: true)),
+            movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 0, enemy_attack_range_feet: 5, player_basic_range_feet: 60)),
+            battlefield: Some((cover_areas: [], tactics: Some((
+                ai: Some((personality: Strategic)),
+                ai_goals: [(id: "tactics.goal.disable-target", kind: DisableTarget, target: Some("tactics.interaction.beacon"), weight: 10, when: [ObservedSpell])],
+                hazards: [],
+                interactables: [(id: "tactics.interaction.beacon", title: "Courtyard beacon", position: 30, range_feet: 5)],
+                objectives: [(id: "tactics.objective.protect-beacon", title: "Protect the beacon for two rounds", required: true,
+                    kind: ProtectInteractable(interactable: "tactics.interaction.beacon", rounds: 2))],
+            )))),
+            enemy_damage: (label: "Practice spark", dice: [(count: 1, sides: 4)]), escape_dc: 30,
+            victory_target: Some("tactics.scene.courtyard"), escape_target: Some("tactics.scene.courtyard"),
+            defeat_target: Some("tactics.scene.courtyard"), item_name: "Practice restorative", item_heal: 4,
+        ))),

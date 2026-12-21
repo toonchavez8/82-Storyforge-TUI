@@ -77,4 +77,5 @@ victories in two rounds each. This measures that policy only.
   coverage in the isolated courtyard drill.
 - [x] Add an opt-in Force Surrender goal with a saved player response. Verify
   visibility, boss restrictions, replay, and terminal resume.
-- [ ] Review remaining supported AI choices.
+- [x] Add Disable Target for protected interactions, with range checks,
+  required-objective failure, replay, and terminal play.

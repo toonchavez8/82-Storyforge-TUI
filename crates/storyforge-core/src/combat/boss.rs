@@ -22,16 +22,19 @@ pub enum BossAction {
     Escape,
     /// Demand the player's surrender.
     DemandSurrender,
+    /// Disable a protected interaction.
+    DisableTarget,
 }
 
 impl BossAction {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::AdvanceObjective,
         Self::BasicAttack,
         Self::CastSpell,
         Self::MoveToZone,
         Self::Escape,
         Self::DemandSurrender,
+        Self::DisableTarget,
     ];
 }
 

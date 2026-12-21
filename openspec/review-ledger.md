@@ -1770,3 +1770,15 @@ The optional saved status defaults to absent in older saves. Core tests cover
 goal conditions, visibility, boss restrictions, replay, and both responses.
 The [courtyard drill](../campaigns/tactical-demo/README.md) exercises the prompt
 and terminal resume.
+
+## Protected interactions
+
+A protected interaction stays intact for its authored number of full rounds.
+An opponent with a matching Disable Target goal can disable it within reach,
+subject to boss action restrictions. Failure of a required protection objective
+uses the encounter's defeat route. Optional protection remains marked failed.
+
+Protected interactions cannot also be used by the player or a helper, disable a
+hazard, or satisfy another interaction objective. The optional saved target set
+defaults to empty for older saves. The isolated courtyard drill demonstrates
+the failure route, and core tests cover protection, range, validation, and replay.

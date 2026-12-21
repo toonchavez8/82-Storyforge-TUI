@@ -81,6 +81,8 @@ pub enum AiGoalKind {
     ReachZone,
     /// Hold an uncontested tactical zone or move toward it.
     ControlZone,
+    /// Disable a named protected interaction within reach.
+    DisableTarget,
     /// Move to the named exit and escape the encounter.
     Escape,
     /// Demand the player's surrender when the opponent can communicate.
@@ -124,7 +126,10 @@ impl AiGoalDefinition {
         (1..=10).contains(&self.weight)
             && (matches!(
                 self.kind,
-                AiGoalKind::ReachZone | AiGoalKind::ControlZone | AiGoalKind::Escape
+                AiGoalKind::ReachZone
+                    | AiGoalKind::ControlZone
+                    | AiGoalKind::DisableTarget
+                    | AiGoalKind::Escape
             ) == self.target.is_some())
             && self.when.iter().all(|condition| match condition {
                 AiGoalCondition::OwnHitPointsAtMostPercent(percent) => (1..100).contains(percent),
@@ -159,6 +164,9 @@ impl AiGoalDefinition {
                 i32::from(candidate.objective)
             }
             AiGoalKind::ControlZone if candidate.zone_control == self.target => 10,
+            AiGoalKind::DisableTarget if matches!(&candidate.action, AiAction::DisableTarget(id) if Some(id) == self.target.as_ref()) => {
+                10
+            }
             AiGoalKind::Escape if matches!(&candidate.action, AiAction::MoveToZone(zone) | AiAction::Escape(zone) if Some(zone) == self.target.as_ref()) => {
                 i32::from(candidate.objective)
             }
@@ -167,6 +175,7 @@ impl AiGoalDefinition {
             | AiGoalKind::CompleteObjective
             | AiGoalKind::ReachZone
             | AiGoalKind::ControlZone
+            | AiGoalKind::DisableTarget
             | AiGoalKind::Escape
             | AiGoalKind::ForceSurrender => 0,
             AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
@@ -242,6 +251,8 @@ pub enum AiAction {
     Escape(ContentId),
     /// Offer the player a choice to surrender or continue fighting.
     DemandSurrender,
+    /// Disable the named protected interaction.
+    DisableTarget(ContentId),
     /// Take no action when no attack or spell is available.
     Wait,
 }

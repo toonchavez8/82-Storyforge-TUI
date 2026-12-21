@@ -180,3 +180,11 @@
   within range and subject to boss action restrictions.
 - [x] Save the pending response. Accept through the defeat route or refuse and
   advance the round. Verify replay, invalid actions, and terminal resume.
+
+## Protected targets
+
+- [x] Add a timed protection objective and an opt-in Disable Target AI goal.
+  Validate target references and prevent conflicts with player interactions.
+- [x] Require the opponent to be in range and respect boss restrictions. Route
+  failure of a required objective through defeat and preserve the result.
+- [x] Test protection, failure, replay, and the isolated terminal drill.

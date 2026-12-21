@@ -138,6 +138,82 @@ pub(super) fn demand_is_legal(
             .any(|goal| goal.kind == crate::AiGoalKind::ForceSurrender && goal.is_active(view))
 }
 
+pub(super) fn disable_is_legal(
+    events: &[GameEvent],
+    state: &GameState,
+    combat: &CombatState,
+    target: &crate::ContentId,
+) -> bool {
+    let Some(field) = combat.battlefield.as_ref() else {
+        return false;
+    };
+    let Some(tactics) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|f| f.tactics.as_ref())
+    else {
+        return false;
+    };
+    let Some(position) = field.positions.get(&crate::BattlefieldActor::Opponent) else {
+        return false;
+    };
+    let view = view(events, state, combat);
+    combat.boss_allows(crate::BossAction::DisableTarget)
+        && !field.opponent_disabled_targets.contains(target)
+        && tactics.ai.is_some()
+        && tactics.ai_goals.iter().any(|goal| {
+            goal.kind == crate::AiGoalKind::DisableTarget
+                && goal.target.as_ref() == Some(target)
+                && goal.is_active(view)
+        })
+        && tactics.objectives.iter().any(|objective| {
+            matches!(&objective.kind, crate::CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                if interactable == target)
+                && !field.completed_objectives.contains(&objective.id)
+        })
+        && tactics.interactables.iter().any(|item| {
+            item.id == *target && position.abs_diff(item.position) <= u32::from(item.range_feet)
+        })
+}
+
+pub(super) fn disable_target_required(combat: &CombatState, target: &crate::ContentId) -> bool {
+    combat.setup.battlefield.as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .is_some_and(|tactics| tactics.objectives.iter().any(|objective| {
+            objective.required && matches!(
+                &objective.kind,
+                crate::CombatObjectiveKind::ProtectInteractable { interactable, .. } if interactable == target
+            )
+        }))
+}
+
+fn disable_candidates(
+    events: &[GameEvent],
+    state: &GameState,
+    combat: &CombatState,
+    goals: &[crate::AiGoalDefinition],
+) -> Vec<AiCandidate> {
+    let mut targets = std::collections::BTreeSet::new();
+    goals
+        .iter()
+        .filter_map(|goal| {
+            let target = goal.target.as_ref()?;
+            (goal.kind == crate::AiGoalKind::DisableTarget
+                && targets.insert(target)
+                && disable_is_legal(events, state, combat, target))
+            .then(|| AiCandidate {
+                action: AiAction::DisableTarget(target.clone()),
+                objective: 10,
+                zone_control: None,
+                damage: 0,
+                support: 0,
+                resource_cost: 0,
+            })
+        })
+        .collect()
+}
+
 // Estimate only the opponent's authored spell effects. Player resources and
 // unobserved spells never enter the decision view.
 fn spell_values(effects: &[SpellEffect]) -> (u8, u8) {
@@ -272,6 +348,7 @@ pub(super) fn select(
             resource_cost: 0,
         });
     }
+    candidates.extend(disable_candidates(events, state, combat, goals));
     if combat.next_threat_step().is_some()
         && combat.boss_allows(crate::BossAction::AdvanceObjective)
     {

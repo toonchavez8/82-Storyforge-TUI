@@ -82,6 +82,13 @@ pub enum CombatObjectiveKind {
         /// Inventory definition awarded once on retrieval.
         item: ContentId,
     },
+    /// Keep an interaction intact for the specified number of full rounds.
+    ProtectInteractable {
+        /// Interaction the opponent may disable.
+        interactable: ContentId,
+        /// Number of full rounds to protect it.
+        rounds: u16,
+    },
     /// Reach an inclusive interval on the battlefield axis.
     Reach {
         /// Inclusive starting coordinate.
@@ -157,11 +164,62 @@ pub struct TacticalDefinition {
 }
 
 impl TacticalDefinition {
+    fn valid_objectives<'a>(
+        &'a self,
+        ids: &mut BTreeSet<&'a ContentId>,
+        interactions: &BTreeSet<&'a ContentId>,
+    ) -> bool {
+        let mut retrievals = BTreeSet::new();
+        let mut protected = BTreeSet::new();
+        let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
+        self.objectives.iter().all(|objective| {
+            ids.insert(&objective.id)
+                && !objective.title.trim().is_empty()
+                && match &objective.kind {
+                    CombatObjectiveKind::DisableInteractable(id) => interactions.contains(id),
+                    CombatObjectiveKind::RetrieveItem { interactable, .. } => {
+                        interactions.contains(interactable) && retrievals.insert(interactable)
+                    }
+                    CombatObjectiveKind::ProtectInteractable {
+                        interactable,
+                        rounds,
+                    } => {
+                        interactions.contains(interactable)
+                            && (1..=1000).contains(rounds)
+                            && protected.insert(interactable)
+                            && !self
+                                .hazards
+                                .iter()
+                                .any(|hazard| hazard.disabled_by == *interactable)
+                            && !self
+                                .summons
+                                .iter()
+                                .any(|summon| summon.interactions.contains(interactable))
+                            && !self.objectives.iter().any(|other| {
+                                matches!(
+                                    &other.kind,
+                                    CombatObjectiveKind::DisableInteractable(id)
+                                        | CombatObjectiveKind::RetrieveItem { interactable: id, .. }
+                                        if id == interactable
+                                )
+                            })
+                    }
+                    CombatObjectiveKind::Reach { start, end } => {
+                        start <= end && valid_coordinate(*start) && valid_coordinate(*end)
+                    }
+                    CombatObjectiveKind::ReachZone(id) | CombatObjectiveKind::EscapeZone(id) => {
+                        self.zones.iter().any(|zone| zone.id == *id)
+                    }
+                    CombatObjectiveKind::SurviveRounds(rounds) => (1..=1000).contains(rounds),
+                    CombatObjectiveKind::ForceSurrender => self.morale.is_some(),
+                }
+        })
+    }
+
     /// Checks identifiers, ranges, timing, and objective references.
     #[must_use]
     pub fn is_valid(&self) -> bool {
         let mut ids = BTreeSet::new();
-        let mut retrievals = BTreeSet::new();
         let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
         let interactions: BTreeSet<_> = self.interactables.iter().map(|item| &item.id).collect();
         super::zones::valid_zones(&self.zones, &self.visibility)
@@ -198,10 +256,19 @@ impl TacticalDefinition {
             && self.ai_goals.iter().all(|goal| {
                 goal.is_valid()
                     && ids.insert(&goal.id)
-                    && goal
-                        .target
-                        .as_ref()
-                        .is_none_or(|target| self.zones.iter().any(|zone| zone.id == *target))
+                    && goal.target.as_ref().is_none_or(|target| {
+                        if goal.kind == crate::AiGoalKind::DisableTarget {
+                            self.objectives.iter().any(|objective| {
+                                matches!(
+                                    &objective.kind,
+                                    CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                                        if interactable == target
+                                )
+                            })
+                        } else {
+                            self.zones.iter().any(|zone| zone.id == *target)
+                        }
+                    })
             })
             && u16::try_from(self.interactables.len()).is_ok()
             && self.interactables.iter().all(|item| {
@@ -239,25 +306,7 @@ impl TacticalDefinition {
                         .is_none_or(|effect| effect.rounds > 0)
                     && interactions.contains(&hazard.disabled_by)
             })
-            && self.objectives.iter().all(|objective| {
-                ids.insert(&objective.id)
-                    && !objective.title.trim().is_empty()
-                    && match &objective.kind {
-                        CombatObjectiveKind::DisableInteractable(id) => interactions.contains(id),
-                        CombatObjectiveKind::RetrieveItem { interactable, .. } => {
-                            interactions.contains(interactable) && retrievals.insert(interactable)
-                        }
-                        CombatObjectiveKind::Reach { start, end } => {
-                            start <= end && valid_coordinate(*start) && valid_coordinate(*end)
-                        }
-                        CombatObjectiveKind::ReachZone(id)
-                        | CombatObjectiveKind::EscapeZone(id) => {
-                            self.zones.iter().any(|zone| zone.id == *id)
-                        }
-                        CombatObjectiveKind::SurviveRounds(rounds) => (1..=1000).contains(rounds),
-                        CombatObjectiveKind::ForceSurrender => self.morale.is_some(),
-                    }
-            })
+            && self.valid_objectives(&mut ids, &interactions)
     }
 }
 
@@ -304,6 +353,13 @@ impl CombatState {
             .enumerate()
             .filter_map(|(index, item)| {
                 if field.disabled_interactables.contains(&item.id)
+                    || tactics.objectives.iter().any(|objective| {
+                        matches!(
+                            &objective.kind,
+                            CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                                if *interactable == item.id
+                        )
+                    })
                     || position.abs_diff(item.position) > u32::from(item.range_feet)
                 {
                     return None;
@@ -359,6 +415,13 @@ impl CombatState {
                         }
                         CombatObjectiveKind::SurviveRounds(rounds) => {
                             self.round.saturating_sub(1) >= u32::from(*rounds)
+                        }
+                        CombatObjectiveKind::ProtectInteractable {
+                            interactable,
+                            rounds,
+                        } => {
+                            !field.opponent_disabled_targets.contains(interactable)
+                                && self.round.saturating_sub(1) >= u32::from(*rounds)
                         }
                         CombatObjectiveKind::ForceSurrender => field
                             .morale

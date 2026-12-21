@@ -841,6 +841,11 @@ pub enum GameEvent {
         /// Authored interaction ID.
         interactable: ContentId,
     },
+    /// The opponent disabled a protected interaction.
+    CombatOpponentDisabledTarget {
+        /// Authored interaction ID.
+        target: ContentId,
+    },
     /// A temporary helper was called.
     CombatSummonCalled {
         /// Authored helper identifier.

@@ -6767,14 +6767,41 @@ fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_
                     ));
                 }
             }
-            for objective in &tactics.objectives {
-                let status = if field.completed_objectives.contains(&objective.id) {
-                    "complete"
-                } else {
-                    "active"
-                };
-                lines.push(format!("Objective: {} ({status})", objective.title));
-            }
+            append_tactical_objective_status(lines, tactics, field);
+        }
+    }
+}
+
+fn append_tactical_objective_status(
+    lines: &mut Vec<String>,
+    tactics: &storyforge_core::TacticalDefinition,
+    field: &storyforge_core::BattlefieldState,
+) {
+    for objective in &tactics.objectives {
+        let status = if field.completed_objectives.contains(&objective.id) {
+            "complete"
+        } else if matches!(&objective.kind,
+            storyforge_core::CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                if field.opponent_disabled_targets.contains(interactable))
+        {
+            "failed"
+        } else {
+            "active"
+        };
+        lines.push(format!("Objective: {} ({status})", objective.title));
+        if let storyforge_core::CombatObjectiveKind::ProtectInteractable {
+            interactable,
+            rounds,
+        } = &objective.kind
+            && let Some(item) = tactics
+                .interactables
+                .iter()
+                .find(|item| item.id == *interactable)
+        {
+            lines.push(format!(
+                "Protect {} at {} ft for {} rounds",
+                item.title, item.position, rounds
+            ));
         }
     }
 }
@@ -9387,6 +9414,9 @@ fn combat_event_line(event: &GameEvent) -> String {
             format!("Left the condition from {hazard} in place")
         }
         GameEvent::CombatInteractableUsed { interactable } => format!("Used {interactable}"),
+        GameEvent::CombatOpponentDisabledTarget { target } => {
+            format!("The opponent disabled {target}")
+        }
         GameEvent::CombatSummonCalled { summon, .. } => format!("Called {summon}"),
         GameEvent::CombatSummonExpired { summon } => format!("{summon} expired"),
         GameEvent::CombatSummonDismissed { summon } => format!("Dismissed {summon}"),

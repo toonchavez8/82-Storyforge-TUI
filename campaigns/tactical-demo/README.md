@@ -135,3 +135,13 @@ Finish creation, choose **Practice a surrender demand**, and prepare Focus.
 The opponent demands your surrender. Quit and reopen the same copy while the
 prompt is open. Accept to take the encounter's defeat route, or refuse to
 continue on the next round. The opponent can make the demand only once.
+
+## Protected target playtest
+
+Prepare a fresh drill with `./scripts/prepare-protected-target-playtest.ps1`.
+Run `cargo run -p storyforge-tui -- play --pack target/protected-target-playtest`.
+Finish creation and choose **Practice protecting a target**. Attempt escape once
+and quit. Resume the drill and cast a cantrip. The saboteur reacts to the spell by
+disabling the beacon, sending you through the defeat route. In a fresh copy,
+avoid casting for two rounds to complete the protection objective. Choose a new
+`-Destination` to preserve an earlier playtest.

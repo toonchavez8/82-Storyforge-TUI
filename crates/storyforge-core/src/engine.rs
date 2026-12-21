@@ -20013,6 +20013,14 @@ fn append_enemy_turn_inner(
     {
         return events;
     }
+    if events.iter().any(|event| {
+        matches!(event,
+            GameEvent::CombatOpponentDisabledTarget { target }
+                if combat_ai::disable_target_required(&turn_combat, target)
+        )
+    }) {
+        return append_combat_end(events, &turn_combat, CombatOutcome::Defeat, state);
+    }
     if events.iter().any(|event| match event {
         GameEvent::CombatAiDecision { decision } => decision
             .scores
@@ -20226,6 +20234,15 @@ fn append_enemy_action(
     }
     if ai_action == Some(crate::AiAction::DemandSurrender) {
         events.push(GameEvent::CombatPlayerSurrenderDemanded);
+        return Ok((events, None, false));
+    }
+    if let Some(crate::AiAction::DisableTarget(target)) = ai_action.as_ref() {
+        events.push(GameEvent::CombatOpponentDisabledTarget {
+            target: target.clone(),
+        });
+        if let Some(field) = turn_combat.battlefield.as_mut() {
+            field.opponent_disabled_targets.insert(target.clone());
+        }
         return Ok((events, None, false));
     }
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
@@ -23937,6 +23954,7 @@ pub fn apply_events_with_campaign_rules(
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
                         | GameEvent::CombatMartialGrappleOffered
                         | GameEvent::CombatPlayerSurrenderDemanded
+                        | GameEvent::CombatOpponentDisabledTarget { .. }
                 )
             }) || state.combat.as_ref().is_some_and(|combat| {
                 combat.pending_martial_grapple
@@ -27296,6 +27314,19 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     field.disabled_interactables.insert(interactable.clone());
                 }
             }
+            GameEvent::CombatOpponentDisabledTarget { target } => {
+                let selected = event_index.checked_sub(1).is_some_and(|index| matches!(
+                    &events[index], GameEvent::CombatAiDecision { decision }
+                        if decision.scores.get(decision.winning_index).is_some_and(|score|
+                            score.action == crate::AiAction::DisableTarget(target.clone()))
+                ));
+                if selected && state.combat.as_ref().is_some_and(|combat|
+                    combat_ai::disable_is_legal(&events[..event_index], state, combat, target))
+                    && let Some(field) = state.combat.as_mut().and_then(|c| c.battlefield.as_mut())
+                {
+                    field.opponent_disabled_targets.insert(target.clone());
+                }
+            }
             GameEvent::CombatSummonCalled { summon, ally } => {
                 if let Some(combat) = state.combat.as_mut() {
                     let valid = combat
@@ -29598,6 +29629,199 @@ mod tests {
             )),
             "{events:#?}"
         );
+    }
+
+    fn protected_target_engine(required: bool) -> (GameEngine, ContentId) {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 100;
+        combat.setup.movement.as_mut().unwrap().enemy_speed_feet = 0;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        let target = tactics.interactables[0].id.clone();
+        tactics.interactables[0].position = 30;
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::ProtectInteractable {
+            interactable: target.clone(),
+            rounds: 2,
+        };
+        tactics.objectives[0].required = required;
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.ai_goals = vec![crate::AiGoalDefinition {
+            id: ContentId::new("test.goal.disable").unwrap(),
+            kind: crate::AiGoalKind::DisableTarget,
+            target: Some(target.clone()),
+            weight: 10,
+            when: Vec::new(),
+        }];
+        assert!(tactics.is_valid());
+        (engine, target)
+    }
+
+    #[test]
+    fn protected_target_disabling_ends_required_objectives_and_replays() {
+        let (mut engine, target) = protected_target_engine(true);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events.contains(&GameEvent::CombatOpponentDisabledTarget { target }),
+            "{events:#?}"
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Defeat,
+                ..
+            }
+        )));
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.active_scene, engine.state().active_scene);
+        let mut forged = events;
+        if let Some(GameEvent::CombatAiDecision { decision }) = forged
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::CombatAiDecision { .. }))
+        {
+            decision.scores[decision.winning_index].action = crate::AiAction::BasicAttack;
+        }
+        let mut rejected = before;
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert!(
+            rejected
+                .combat
+                .as_ref()
+                .unwrap()
+                .battlefield
+                .as_ref()
+                .unwrap()
+                .opponent_disabled_targets
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn protected_targets_validate_range_goals_and_boss_restrictions() {
+        let (mut engine, target) = protected_target_engine(false);
+        let state = engine.state().clone();
+        let combat = engine.state.combat.as_mut().unwrap();
+        assert!(super::combat_ai::disable_is_legal(
+            &[],
+            &state,
+            combat,
+            &target
+        ));
+        combat
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions
+            .insert(crate::BattlefieldActor::Opponent, 15);
+        assert!(!super::combat_ai::disable_is_legal(
+            &[],
+            &state,
+            combat,
+            &target
+        ));
+        combat
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions
+            .insert(crate::BattlefieldActor::Opponent, 30);
+        combat.battlefield.as_mut().unwrap().boss_actions =
+            Some([crate::BossAction::BasicAttack].into());
+        assert!(!super::combat_ai::disable_is_legal(
+            &[],
+            &state,
+            combat,
+            &target
+        ));
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.ai_goals[0].target = Some(ContentId::new("test.missing").unwrap());
+        assert!(!tactics.is_valid());
+        tactics.ai_goals[0].target = Some(target.clone());
+        tactics.hazards.push(crate::HazardDefinition {
+            id: ContentId::new("test.hazard.invalid").unwrap(),
+            warning: "Invalid".into(),
+            start: 0,
+            end: 5,
+            duration_rounds: 1,
+            save_ability: ContentId::new("core.ability.dexterity").unwrap(),
+            save_dc: 10,
+            damage: 1,
+            half_on_save: false,
+            disabled_by: target,
+            is_trap: false,
+            magical_condition: None,
+        });
+        assert!(!tactics.is_valid());
+    }
+
+    #[test]
+    fn protected_target_survives_when_the_opponent_cannot_disable_it() {
+        let (mut engine, _) = protected_target_engine(true);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .boss_actions = Some([crate::BossAction::BasicAttack].into());
+        for round in 2..=3 {
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatOpponentDisabledTarget { .. }))
+            );
+            assert!(events.contains(&GameEvent::CombatRoundAdvanced { round }));
+            if round == 3 {
+                assert!(events.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatEnded {
+                        outcome: CombatOutcome::Victory,
+                        ..
+                    }
+                )));
+            }
+        }
     }
 
     fn surrender_demand_engine() -> GameEngine {
