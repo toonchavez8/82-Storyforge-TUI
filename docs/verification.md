@@ -18,6 +18,15 @@ actual binary. Layout snapshots cover compact, standard, and accessibility
 settings. Run a manual terminal check after changing input, layout, or terminal
 lifecycle behavior.
 
+The terminal lifecycle integration test uses an isolated pseudo-terminal to
+check normal and panic exits. It verifies raw mode is disabled, the alternate
+screen is left before control returns, and panic diagnostics reach the local log.
+Run it independently with the following command.
+
+```powershell
+cargo test -p storyforge-tui --test terminal_lifecycle --locked
+```
+
 ## Local diagnostics
 
 ```powershell

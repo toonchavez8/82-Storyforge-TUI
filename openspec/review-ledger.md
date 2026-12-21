@@ -1433,3 +1433,11 @@ terminal playtest verifies casting and resume.
 `000a674862213b897b4c971edc11379813c4e6d0c07290f4c74f1ce5d1312415`.
 2024 campaign fingerprint
 `84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58`.
+
+## Terminal restoration tests — 2026-12-20
+
+Phase 13 / Guide 20 now exercises the shared interactive terminal lifecycle in
+an isolated pseudo-terminal. Normal return and a caught panic both restore
+raw mode and leave the alternate screen. The panic also reaches the local
+diagnostic log. The test runs in a child process and supplies cursor-position
+replies to the terminal. Performance budget measurements remain open.

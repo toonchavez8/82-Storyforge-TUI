@@ -6,7 +6,8 @@
 - [x] Add save migration fixtures.
 - [x] Add structured logs and `doctor`.
 - [ ] Complete measured performance budgets across all hot paths.
-- [ ] Test terminal restoration on normal and panic exits.
+- [x] Test terminal restoration on normal and panic exits in isolated
+  pseudo-terminals. Verify raw mode, alternate-screen exit, and panic logging.
 
 The [verification guide](../../docs/verification.md) records the local checks,
 diagnostic privacy boundary, and measurement commands. The Windows and Linux

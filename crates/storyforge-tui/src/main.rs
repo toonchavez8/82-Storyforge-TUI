@@ -26,6 +26,7 @@ mod diagnostics;
 mod dice_tray;
 mod layout;
 mod simulate;
+mod terminal;
 mod theme;
 mod transcript;
 mod ui;
@@ -506,7 +507,7 @@ fn play_pack(pack: &Path, transcript: bool, with_mods: bool) -> Result<()> {
     if transcript {
         return transcript::run(&mut app, std::io::stdin().lock(), std::io::stdout().lock());
     }
-    ratatui::run(|terminal| app.run(terminal))?;
+    terminal::run(|terminal| app.run(terminal))?;
     Ok(())
 }
 
@@ -514,7 +515,7 @@ fn play_pack(pack: &Path, transcript: bool, with_mods: bool) -> Result<()> {
 fn play_campaign_menu(root: &Path) -> Result<()> {
     let mut app = App::campaign_menu(root)?;
     app.configure_settings(AccessibilitySettings::load()?);
-    ratatui::run(|terminal| app.run(terminal))?;
+    terminal::run(|terminal| app.run(terminal))?;
     Ok(())
 }
 
