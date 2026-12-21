@@ -1848,3 +1848,9 @@ saving throws, and visible creatures remain open.
 The player can spend a stored result on an opposed stealth approach. The
 observer's detection roll still advances the random stream. Replay checks the
 spent result and preserves the outcome. The isolated playtest supports this path.
+
+## Foresight basic spell attacks
+
+The duel's cantrip and leveled attack actions accept stored results before
+rolling. Replay verifies the attack and damage, and the leveled action still
+spends its slot. Named spellbook attacks remain pending.

@@ -156,6 +156,17 @@ pub enum CombatAction {
     StandUp,
 }
 
+impl CombatAction {
+    /// Returns whether this action makes an attack that can use Foresight.
+    #[must_use]
+    pub const fn supports_foresight_attack(self) -> bool {
+        matches!(
+            self,
+            Self::WeaponStrike | Self::UnarmedStrike | Self::CastCantrip | Self::CastLeveledSpell
+        )
+    }
+}
+
 /// Terminal outcomes of the duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatOutcome {

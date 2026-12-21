@@ -810,8 +810,9 @@ gameplay random stream. Using a result on an active scene check consumes it
 without advancing that stream. In a duel, select a weapon or unarmed strike
 and press the number of the stored roll before confirming. The first attack
 uses the result, and the duel records its round. The player's stealth approach
-can also use a stored result. Detection still rolls independently. Other attacks,
-saving throws, and visible creatures remain pending. Passive checks have no roll.
+can also use a stored result. Detection still rolls independently. Basic duel
+spell attacks can use a result. Named spell attacks, saving throws, and visible
+creatures remain pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -842,3 +843,7 @@ cargo run -p storyforge-tui -- play --pack target/foresight-stealth-playtest
 Choose the Divination and Sensing Danger features during creation, then rest.
 Select **Slip toward the service stair** and press a stored roll number. The
 log shows the independent detection roll and the resulting opening.
+
+In the duel, select **Cast cantrip** or **Cast leveled spell** and press a
+stored roll number before confirming. The leveled action spends its normal slot.
+Named spells selected from the spellbook still use their own attack resolution.

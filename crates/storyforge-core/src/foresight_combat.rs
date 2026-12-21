@@ -13,10 +13,8 @@ pub(super) fn plan(
     inventory: &InventoryRules,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    if !matches!(
-        action,
-        CombatAction::WeaponStrike | CombatAction::UnarmedStrike
-    ) || foresight_pool_size(state, ruleset).is_none()
+    if !action.supports_foresight_attack()
+        || foresight_pool_size(state, ruleset).is_none()
         || state
             .combat
             .as_ref()
@@ -138,12 +136,7 @@ pub(super) fn apply(
         && state.foresight_rolls.get(*pool_index) == Some(&die.value)
         && matches_roll(roll, &roll.request)
         && events[..index].iter().any(|event| {
-            matches!(
-                event,
-                GameEvent::CombatActionDeclared {
-                    action: CombatAction::WeaponStrike | CombatAction::UnarmedStrike
-                }
-            )
+            matches!(event, GameEvent::CombatActionDeclared { action } if action.supports_foresight_attack())
         })
         && matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..

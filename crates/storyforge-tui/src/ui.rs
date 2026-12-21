@@ -5259,7 +5259,7 @@ fn render_combat_with_foresight(
 ) -> String {
     let mut text = render_combat_battle(app, combat, width);
     if combat.foresight_used_round != Some(combat.round)
-        && let Some(hint) = foresight_story_hint(app.engine.state(), "a weapon or unarmed attack")
+        && let Some(hint) = foresight_story_hint(app.engine.state(), "a duel attack")
     {
         text.push_str(&hint);
     }

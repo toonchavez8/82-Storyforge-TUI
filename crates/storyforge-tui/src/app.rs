@@ -14355,10 +14355,8 @@ impl App {
                     .map(|(_, index)| index)
             });
             if let Some(index) = foresight {
-                if !matches!(
-                    action,
-                    CombatAction::WeaponStrike | CombatAction::UnarmedStrike
-                ) || self.engine.state().foresight_rolls.get(index).is_none()
+                if !action.supports_foresight_attack()
+                    || self.engine.state().foresight_rolls.get(index).is_none()
                 {
                     return;
                 }
@@ -29608,62 +29606,68 @@ mod tests {
 
     #[test]
     fn academy_foresight_duel_attack_can_be_confirmed_in_the_terminal() {
-        let (mut app, save_dir) = level_up_fixture(6);
-        let campaign = app.campaign.as_ref().unwrap();
-        let mut state = app.engine.state().clone();
-        state
-            .character
-            .as_mut()
-            .unwrap()
-            .features
-            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
-        state.foresight_rolls = vec![20, 1];
-        state.player_character = Some(crate::headless_character(20));
-        let scene = campaign
-            .scene(&ContentId::new("academy.scene.route-found").unwrap())
-            .unwrap();
-        let mut combat = CombatState::from_setup(
-            scene
-                .choices
+        for action in [
+            storyforge_core::CombatAction::UnarmedStrike,
+            storyforge_core::CombatAction::CastCantrip,
+            storyforge_core::CombatAction::CastLeveledSpell,
+        ] {
+            let (mut app, save_dir) = level_up_fixture(6);
+            let campaign = app.campaign.as_ref().unwrap();
+            let mut state = app.engine.state().clone();
+            state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+            state.foresight_rolls = vec![20, 1];
+            state.player_character = Some(crate::headless_character(20));
+            let scene = campaign
+                .scene(&ContentId::new("academy.scene.route-found").unwrap())
+                .unwrap();
+            let mut combat = CombatState::from_setup(
+                scene
+                    .choices
+                    .iter()
+                    .find_map(|choice| choice.combat.clone())
+                    .unwrap(),
+            );
+            combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
+            combat.setup.enemy_attack_bonus = -20;
+            state.combat = Some(combat);
+            app.engine = campaign_engine(state, campaign).unwrap();
+            app.screen = super::Screen::Story;
+            app.focus = super::Focus::Actions;
+            app.settings.confirm_combat_actions = true;
+            let actions = app.combat_actions();
+            let index = actions
                 .iter()
-                .find_map(|choice| choice.combat.clone())
-                .unwrap(),
-        );
-        combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
-        combat.setup.enemy_attack_bonus = -20;
-        state.combat = Some(combat);
-        app.engine = campaign_engine(state, campaign).unwrap();
-        app.screen = super::Screen::Story;
-        app.focus = super::Focus::Actions;
-        app.settings.confirm_combat_actions = true;
-        let actions = app.combat_actions();
-        let index = actions
-            .iter()
-            .position(|action| *action == storyforge_core::CombatAction::UnarmedStrike)
-            .unwrap();
-        for _ in 0..index {
-            app.engine.dispatch(GameCommand::SelectNextChoice {
-                choice_count: actions.len(),
-            });
+                .position(|candidate| *candidate == action)
+                .unwrap();
+            for _ in 0..index {
+                app.engine.dispatch(GameCommand::SelectNextChoice {
+                    choice_count: actions.len(),
+                });
+            }
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Char('1'),
+                KeyModifiers::NONE,
+            )));
+            assert_eq!(app.engine.state().foresight_rolls, vec![20, 1]);
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+            )));
+            assert_eq!(app.engine.state().foresight_rolls, vec![1]);
+            assert!(
+                app.engine
+                    .state()
+                    .event_log
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+            );
+            fs::remove_dir_all(save_dir).unwrap();
         }
-        app.handle_event(&Event::Key(KeyEvent::new(
-            KeyCode::Char('1'),
-            KeyModifiers::NONE,
-        )));
-        assert_eq!(app.engine.state().foresight_rolls, vec![20, 1]);
-        app.handle_event(&Event::Key(KeyEvent::new(
-            KeyCode::Enter,
-            KeyModifiers::NONE,
-        )));
-        assert_eq!(app.engine.state().foresight_rolls, vec![1]);
-        assert!(
-            app.engine
-                .state()
-                .event_log
-                .iter()
-                .any(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
-        );
-        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

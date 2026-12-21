@@ -18413,13 +18413,14 @@ fn resolve_combat_action(
                 CombatTarget::Enemy,
                 ruleset_catalog,
             );
-            let attack = roll_attack_with_mode(
+            let attack = foresight_combat::roll(
                 rng,
                 &format!("{} attack", combat.setup.enemy_name),
                 attack_modifier,
                 attack_mode,
+                foresight.take(),
             );
-            let Some(attack) = attack else {
+            let Some((attack, attack_event)) = attack else {
                 return vec![GameEvent::CommandRejected {
                     reason: "the attack dice could not be rolled".to_owned(),
                 }];
@@ -18434,9 +18435,7 @@ fn resolve_combat_action(
                 Err(reason) => return rejected_command(reason),
             };
             let hit = attack_hits(&attack, enemy_ac);
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(attack.clone()),
-            });
+            events.push(attack_event);
             events.push(GameEvent::CombatAttackResolved {
                 attacker: CombatActor::Player,
                 total: attack.total,
@@ -28069,7 +28068,12 @@ mod tests {
 
     #[test]
     fn foresight_replaces_duel_attacks_once_per_round_and_replays() {
-        for action in [CombatAction::WeaponStrike, CombatAction::UnarmedStrike] {
+        for action in [
+            CombatAction::WeaponStrike,
+            CombatAction::UnarmedStrike,
+            CombatAction::CastCantrip,
+            CombatAction::CastLeveledSpell,
+        ] {
             let mut engine = weapon_strike_engine(5, 42, false);
             let feature = ContentId::new("test.feature.foresight").unwrap();
             let class = engine.state.character.as_ref().unwrap().classes[0]
