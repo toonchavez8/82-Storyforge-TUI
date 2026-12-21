@@ -800,3 +800,27 @@ visible. The story pane counts observation time. Choose **Sense hit points**
 when it reaches 30 seconds. The reading appears in the combat log. Quit and
 resume to verify the observation and reading persist. The isolated copy gives
 the opponent extra hit points and reduces its attack bonus for the playtest.
+
+## Foresight scene checks
+
+Wands & Wizards page 23 grants two stored d20 results after a long rest, rising
+to three at casting-style level 10. Both catalogs use the typed feature effect.
+The pool is saved, and replay verifies the generated results against the
+gameplay random stream. Using a result on an active scene check consumes it
+without advancing that stream. Combat attacks and saving throws still need
+pre-roll choices and a per-turn limit. Passive and opposed stealth checks are
+also pending.
+
+For an isolated terminal playtest, prepare a copy and launch it.
+
+```powershell
+.\scripts\prepare-foresight-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/foresight-playtest
+```
+
+Choose Willpower or Technique, then Divination and Sensing Danger during creation.
+This copy grants
+Foresight with Sensing Danger for early testing. Press `r` to take a long rest.
+Select **Search for another route** in the story choices and press `1` or `2`
+to use the displayed result. Rest again in a resting location to refresh the
+pool. Quit and resume to verify the unspent results persist.

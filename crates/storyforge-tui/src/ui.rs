@@ -3869,6 +3869,22 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Main narrative panel. Shows placeholder text per screen until the story
 /// content model is wired in.
+fn foresight_story_hint(state: &storyforge_core::GameState) -> Option<String> {
+    if state.foresight_rolls.is_empty() {
+        return None;
+    }
+    let rolls = state
+        .foresight_rolls
+        .iter()
+        .enumerate()
+        .map(|(index, value)| format!("{}={value}", index + 1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "\n\nForesight {rolls}. Select an active check and press 1–3 to use a roll."
+    ))
+}
+
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Story;
@@ -3885,6 +3901,9 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
                     || "No active scene loaded.".to_owned(),
                     |scene| {
                         let mut text = app.visible_scene_text(scene);
+                        if let Some(hint) = foresight_story_hint(app.engine.state()) {
+                            text.push_str(&hint);
+                        }
                         if let Some(check) = &app.engine.state().last_check {
                             text.push_str("\n\n");
                             let _ = write!(
@@ -8902,6 +8921,8 @@ fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
+        GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::CipherDiscovered { .. }
         | GameEvent::CipherAccessGranted { .. }

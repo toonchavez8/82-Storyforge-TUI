@@ -1825,3 +1825,12 @@ progress when sight or consciousness is lost. The action records the opponent's
 current hit points. The normal duel view shows a health bar and damage without
 exact opponent hit points. Both catalogs, replay, migration, and terminal
 rendering have focused checks.
+
+## Foresight scene checks
+
+Both W&W catalogs grant a saved pool of two d20 results after a long rest,
+with three at casting-style level 10. A scene choice can spend a recorded
+result before its active ability check. Replay verifies the rest rolls and
+preserves the random stream when a result is spent. The terminal displays the
+pool and accepts numbered choices. Combat use, visible creatures, turn limits,
+and opposed checks remain open. Academy 0.1.191 accepts exact 0.1.190 saves.

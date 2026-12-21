@@ -696,6 +696,17 @@ pub enum AtomicEffect {
         /// Required uninterrupted observation time in seconds.
         seconds: u16,
     },
+    /// Grant stored d20 results after a long rest, with an improved pool at a later level.
+    GrantForesight {
+        /// Classes whose levels determine the size of the pool.
+        classes: Vec<ContentId>,
+        /// Number of d20 results before the improvement.
+        rolls: u8,
+        /// Class level at which the improved pool becomes available.
+        improved_at_level: u8,
+        /// Number of results in the improved pool.
+        improved_rolls: u8,
+    },
     /// Grant Advantage on saving throws to avoid or resist a trap.
     GrantTrapSavingThrowAdvantage,
     /// Reduce damage dealt by traps by half.

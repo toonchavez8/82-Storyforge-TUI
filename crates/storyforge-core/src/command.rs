@@ -199,6 +199,13 @@ pub enum GameCommand {
         /// Choice payload supplied by the validated content pack.
         choice: Box<SceneChoiceSelection>,
     },
+    /// Resolve an active scene check using a recorded Foresight roll.
+    ChooseSceneChoiceWithForesight {
+        /// Validated content choice to resolve.
+        choice: Box<SceneChoiceSelection>,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
 
     /// Rolls a generic dice request through the authoritative gameplay stream.
     RollDice {
@@ -537,6 +544,7 @@ impl GameCommand {
             Self::ChooseDeferredFeature { .. } => "deferred-feature",
             Self::InstallWorld { .. } => "install-world",
             Self::ChooseSceneChoice { .. } => "scene-choice",
+            Self::ChooseSceneChoiceWithForesight { .. } => "scene-choice-foresight",
             Self::RollDice { .. } => "roll-dice",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",

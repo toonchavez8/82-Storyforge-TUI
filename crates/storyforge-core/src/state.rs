@@ -24,6 +24,9 @@ const fn is_zero_u64(value: &u64) -> bool {
 /// including character aggregates, inventory, equipment, combat, and world time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
+    /// Unspent Foresight rolls, in the order recorded at the last long rest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foresight_rolls: Vec<u8>,
     /// Hit Dice already spent during the current short rest, while it awaits completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_rest_hit_dice_spent: Option<u8>,
@@ -205,6 +208,7 @@ impl GameState {
     pub fn new(active_scene: ContentId) -> Self {
         let scene_history = vec![active_scene.clone()];
         Self {
+            foresight_rolls: Vec::new(),
             short_rest_hit_dice_spent: None,
             companion_world: crate::CompanionWorldState::default(),
             regions: crate::RegionalState::default(),
@@ -289,6 +293,18 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// A long rest recorded new Foresight rolls.
+    ForesightRefreshed {
+        /// Recorded d20 faces.
+        rolls: Vec<u8>,
+    },
+    /// A recorded Foresight roll replaced an ability check roll.
+    ForesightRollUsed {
+        /// Position in the current pool.
+        index: usize,
+        /// Recorded d20 face used for the check.
+        value: u8,
+    },
     /// A validated action was chosen by the Headmaster during a transformation.
     HeadmasterActionChosen {
         /// The action the Headmaster chose for the transformed character.

@@ -3061,6 +3061,41 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::GrantForesight {
+                classes: configured_classes,
+                rolls,
+                improved_at_level,
+                improved_rolls,
+            } => {
+                let mut seen = BTreeSet::new();
+                for class in configured_classes {
+                    if !classes.contains(class.as_str()) {
+                        missing_reference("foresight class", class, diagnostics);
+                    }
+                    if !seen.insert(class) {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "ruleset.invalid-foresight",
+                            message: "foresight classes must be unique".to_owned(),
+                            path: None,
+                        });
+                    }
+                }
+                if !allow_feature_passives
+                    || configured_classes.is_empty()
+                    || !(1..=4).contains(rolls)
+                    || !(1..=20).contains(improved_at_level)
+                    || *improved_rolls < *rolls
+                    || *improved_rolls > 4
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-foresight",
+                        message: "foresight must be a feature with a valid class, level, and one to four rolls".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantTrapSavingThrowAdvantage | AtomicEffect::ResistTrapDamage => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -5465,6 +5500,66 @@ mod tests {
                 assert_eq!(character.abilities[&charisma], (score + 1).min(20));
                 assert!(character.features.contains(&feature.id));
             }
+        }
+    }
+
+    #[test]
+    fn foresight_validation_rejects_unknown_classes_and_invalid_pools() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "ww.feature.school.divination.foresight")
+            .unwrap();
+        feature.effects = vec![AtomicEffect::GrantForesight {
+            classes: vec![ContentId::new("test.class.missing").unwrap()],
+            rolls: 0,
+            improved_at_level: 21,
+            improved_rolls: 5,
+        }];
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-foresight")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("test.class.missing"))
+        );
+    }
+
+    #[test]
+    fn foresight_uses_class_levels_in_both_wands_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.divination.foresight")
+                .expect("Foresight should be defined");
+            assert_eq!(
+                feature.effects,
+                vec![AtomicEffect::GrantForesight {
+                    classes: [
+                        "ww.casting.willpower",
+                        "ww.casting.technique",
+                        "ww.casting.intellect"
+                    ]
+                    .into_iter()
+                    .map(|id| ContentId::new(id).unwrap())
+                    .collect(),
+                    rolls: 2,
+                    improved_at_level: 10,
+                    improved_rolls: 3,
+                }]
+            );
         }
     }
 

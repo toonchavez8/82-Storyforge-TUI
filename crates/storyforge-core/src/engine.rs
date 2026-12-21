@@ -1807,7 +1807,18 @@ fn handle_command_with_rng(
         return rejected_command("the destination's campaign pack is locked".into());
     }
     let mut candidate_rng = rng.clone();
-    let events = handle_command_inner(state, command, runtime_rules, &mut candidate_rng);
+    let mut events = handle_command_inner(state, command, runtime_rules, &mut candidate_rng);
+    if events
+        .iter()
+        .any(|event| matches!(event, GameEvent::Rested { .. }))
+        && !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::ForesightRefreshed { .. }))
+        && let Some(refresh) =
+            plan_foresight_refresh(state, runtime_rules.ruleset, &mut candidate_rng)
+    {
+        events.push(refresh);
+    }
     let transitioning = matches!(command, GameCommand::Campaign(command)
         if matches!(command.as_ref(), crate::CampaignCommand::ConfirmTransition));
     if !transitioning
@@ -2190,6 +2201,16 @@ fn handle_command_inner(
             &runtime_rules.social.relationships,
             &runtime_rules.social.regions,
             rng,
+            None,
+        ),
+        GameCommand::ChooseSceneChoiceWithForesight { choice, roll_index } => resolve_scene_choice(
+            state,
+            choice,
+            runtime_rules.ruleset,
+            &runtime_rules.social.relationships,
+            &runtime_rules.social.regions,
+            rng,
+            Some(*roll_index),
         ),
         GameCommand::RollDice { request } => roll_request(request, rng),
         GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset, rng),
@@ -14637,6 +14658,7 @@ fn handle_exam_command(
             ruleset,
             regions,
             rng,
+            None,
         ) {
             Ok((events, _)) => events,
             Err(reason) => return rejected_command(reason),
@@ -14710,6 +14732,7 @@ fn resolve_scene_ability_check(
     ruleset_catalog: &RulesetCatalog,
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Result<(Vec<GameEvent>, Option<crate::ContentId>), String> {
     if check.stealth.is_some() {
         return Err("opposed stealth openings require a scene choice".to_owned());
@@ -14773,9 +14796,7 @@ fn resolve_scene_ability_check(
         drop_highest: 0,
         d20_floor,
     };
-    let Some(roll) = roll_dice(rng, &request) else {
-        return Err("that ability check could not be rolled".to_owned());
-    };
+    let (roll, roll_event) = roll_scene_check(request, rng, foresight)?;
     let total = roll.total;
     let success = total >= i16::from(check.dc);
     let selected_roll = roll
@@ -14784,9 +14805,7 @@ fn resolve_scene_ability_check(
         .find(|die| die.kept)
         .map_or(0, |die| die.value);
     let events = vec![
-        GameEvent::DiceRolled {
-            roll: Box::new(roll.clone()),
-        },
+        roll_event,
         GameEvent::AbilityCheckRolled {
             ability: check.ability,
             dc: check.dc,
@@ -14870,6 +14889,36 @@ fn travel_passive_modifier(
     }
 }
 
+fn roll_scene_check(
+    request: DiceRollRequest,
+    rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
+) -> Result<(DiceRoll, GameEvent), String> {
+    if let Some((index, value)) = foresight {
+        let mut request = request;
+        request.mode = crate::RollMode::Normal;
+        request.d20_floor = None;
+        let total = i16::from(value).saturating_add(request.modifier);
+        let roll = DiceRoll {
+            request,
+            dice: vec![crate::RolledDie {
+                sides: 20,
+                value,
+                kept: true,
+            }],
+            total,
+        };
+        Ok((roll, GameEvent::ForesightRollUsed { index, value }))
+    } else {
+        let roll = roll_dice(rng, &request)
+            .ok_or_else(|| "that ability check could not be rolled".to_owned())?;
+        let event = GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        };
+        Ok((roll, event))
+    }
+}
+
 fn resolve_passive_scene_check(
     check: &crate::AbilityCheckDefinition,
     choice: &SceneChoiceSelection,
@@ -14911,12 +14960,13 @@ fn resolve_scene_choice_check(
     ruleset: &RulesetCatalog,
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Result<(Vec<GameEvent>, Option<ContentId>), String> {
     if check.stealth.is_some() && check.tags.contains(&crate::AbilityCheckTag::Passive) {
         return Err("a stealth opening cannot use a passive approach".to_owned());
     }
     let Some(stealth) = &check.stealth else {
-        return resolve_scene_ability_check(state, choice, check, ruleset, regions, rng);
+        return resolve_scene_ability_check(state, choice, check, ruleset, regions, rng, foresight);
     };
     let (Some(undetected), Some(detected)) = (&check.success_target, &check.failure_target) else {
         return Err("a stealth opening needs all three destination scenes".to_owned());
@@ -14933,7 +14983,7 @@ fn resolve_scene_choice_check(
     let mut ordinary = check.clone();
     ordinary.stealth = None;
     let (mut events, _) =
-        resolve_scene_ability_check(state, choice, &ordinary, ruleset, regions, rng)?;
+        resolve_scene_ability_check(state, choice, &ordinary, ruleset, regions, rng, None)?;
     let [
         GameEvent::DiceRolled { roll: approach },
         GameEvent::AbilityCheckRolled { .. },
@@ -15015,6 +15065,7 @@ fn investigate_secret(
             catalog,
             regions,
             &mut candidate,
+            None,
         ) {
             Ok(result) => result,
             Err(reason) => return rejected_command(reason),
@@ -15205,6 +15256,7 @@ fn resolve_scene_choice(
     relationships: &crate::RelationshipRules,
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
+    foresight_index: Option<usize>,
 ) -> Vec<GameEvent> {
     if choice.combat.as_ref().is_some_and(|setup| {
         !setup.has_valid_movement() || !setup.has_valid_battlefield(ruleset_catalog)
@@ -15221,6 +15273,26 @@ fn resolve_scene_choice(
             reason: "that choice is not currently available".to_owned(),
         }];
     }
+    let foresight = if let Some(index) = foresight_index {
+        if foresight_pool_size(state, ruleset_catalog).is_none()
+            || choice.check.as_ref().is_none_or(|check| {
+                check.stealth.is_some() || check.tags.contains(&crate::AbilityCheckTag::Passive)
+            })
+        {
+            return rejected_command("Foresight is unavailable for this choice".to_owned());
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(index)
+            .copied()
+            .filter(|v| (1..=20).contains(v))
+        else {
+            return rejected_command("that Foresight roll is unavailable".to_owned());
+        };
+        Some((index, value))
+    } else {
+        None
+    };
     let mut events = vec![GameEvent::SceneChoiceResolved {
         choice_id: choice.choice_id.clone(),
     }];
@@ -15230,7 +15302,15 @@ fn resolve_scene_choice(
     }
 
     let target = if let Some(check) = &choice.check {
-        match resolve_scene_choice_check(state, choice, check, ruleset_catalog, regions, rng) {
+        match resolve_scene_choice_check(
+            state,
+            choice,
+            check,
+            ruleset_catalog,
+            regions,
+            rng,
+            foresight,
+        ) {
             Ok((check_events, target)) => {
                 events.extend(check_events);
                 target
@@ -19487,6 +19567,55 @@ fn unarmed_strike_damage_die(state: &GameState, ruleset_catalog: &RulesetCatalog
         .max()
 }
 
+fn foresight_pool_size(state: &GameState, catalog: &RulesetCatalog) -> Option<u8> {
+    let character = state.character.as_ref()?;
+    active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::GrantForesight {
+                classes,
+                rolls,
+                improved_at_level,
+                improved_rolls,
+            } => {
+                let level = character
+                    .classes
+                    .iter()
+                    .filter(|entry| classes.contains(&entry.class_id))
+                    .map(|entry| entry.level)
+                    .max()?;
+                Some(if level >= *improved_at_level {
+                    *improved_rolls
+                } else {
+                    *rolls
+                })
+            }
+            _ => None,
+        })
+        .max()
+}
+
+fn plan_foresight_refresh(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Option<GameEvent> {
+    let count = foresight_pool_size(state, catalog)?;
+    let request = DiceRollRequest {
+        label: "Foresight".to_owned(),
+        dice: vec![DiceGroup { count, sides: 20 }],
+        modifier: 0,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    let roll = roll_dice(rng, &request)?;
+    Some(GameEvent::ForesightRefreshed {
+        rolls: roll.dice.iter().map(|die| die.value).collect(),
+    })
+}
+
 fn active_character_features<'a>(
     state: &'a GameState,
     ruleset_catalog: &'a RulesetCatalog,
@@ -23737,6 +23866,14 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if matches!(
+            events.get(index),
+            Some(GameEvent::ForesightRefreshed { .. } | GameEvent::ForesightRollUsed { .. })
+        ) {
+            apply_foresight_event(state, events, index, ruleset_catalog);
+            index += 1;
+            continue;
+        }
         if let Some(GameEvent::CombatStarted { combat }) = events.get(index)
             && combat.setup.player_surprised
         {
@@ -25251,13 +25388,60 @@ fn clear_matching_pending_hostile_spell(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the event applier keeps the complete state transition table auditable"
-)]
+fn apply_foresight_event(
+    state: &mut GameState,
+    events: &[GameEvent],
+    event_index: usize,
+    ruleset_catalog: &RulesetCatalog,
+) {
+    let Some(event) = events.get(event_index) else {
+        return;
+    };
+    match event {
+        GameEvent::ForesightRefreshed { rolls } => {
+            let prior = &events[..event_index];
+            if prior
+                .iter()
+                .any(|entry| matches!(entry, GameEvent::Rested { .. }))
+                && !prior
+                    .iter()
+                    .any(|entry| matches!(entry, GameEvent::ForesightRefreshed { .. }))
+                && plan_foresight_refresh(state, ruleset_catalog, &mut rng_from_state(state))
+                    .as_ref()
+                    == Some(event)
+            {
+                state.foresight_rolls.clone_from(rolls);
+                state.rng_counter = state
+                    .rng_counter
+                    .saturating_add(u64::try_from(rolls.len()).unwrap_or(u64::MAX));
+            }
+        }
+        GameEvent::ForesightRollUsed { index, value } => {
+            let valid_check = matches!(events.get(event_index + 1),
+                    Some(GameEvent::AbilityCheckRolled { roll, dice: Some(dice), .. })
+                        if roll == value && dice.dice.len() == 1
+                            && dice.dice[0].sides == 20 && dice.dice[0].value == *value);
+            if foresight_pool_size(state, ruleset_catalog).is_some()
+                && valid_check
+                && events[..event_index]
+                    .iter()
+                    .any(|entry| matches!(entry, GameEvent::SceneChoiceResolved { .. }))
+                && state.foresight_rolls.get(*index) == Some(value)
+            {
+                state.foresight_rolls.remove(*index);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "event replay needs every active rules catalog to recheck its transitions"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the event applier keeps the complete state transition table auditable"
 )]
 fn apply_events_with_magic_rules_and_shop_locations(
     state: &mut GameState,
@@ -25274,6 +25458,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
     let mut pending_boss_entry = std::collections::VecDeque::new();
     for (event_index, event) in events.iter().enumerate() {
         match event {
+            GameEvent::ForesightRefreshed { .. } | GameEvent::ForesightRollUsed { .. } => {
+                apply_foresight_event(state, events, event_index, ruleset_catalog);
+            }
             GameEvent::LivingWorld(event) => {
                 crate::simulation::apply_event(state, event, inventory_rules);
             }
@@ -54359,6 +54546,147 @@ mod tests {
                 false,
             ),
             RollMode::Disadvantage
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the scenario checks rest, replay, spending, and resume together"
+    )]
+    fn foresight_refreshes_on_long_rest_and_replaces_checks_without_randomness() {
+        let mut engine =
+            ravenclaw_check_engine(42, true, false, false, false, false, false, false).unwrap();
+        let feature = ContentId::new("test.feature.foresight").unwrap();
+        let class = ContentId::new("ww.class.intellect").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: "Stored rolls".into(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        engine.state.world = Some(WorldState::new(
+            ContentId::new("test.location.rest").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        assert_eq!(
+            super::foresight_pool_size(engine.state(), &engine.ruleset_catalog),
+            Some(2)
+        );
+        engine.state.character.as_mut().unwrap().classes[0].level = 10;
+        assert_eq!(
+            super::foresight_pool_size(engine.state(), &engine.ruleset_catalog),
+            Some(3)
+        );
+        engine.state.character.as_mut().unwrap().classes[0].level = 5;
+        let before = engine.state().clone();
+        let rested = engine.dispatch(GameCommand::Rest);
+        let rolls = engine.state().foresight_rolls.clone();
+        assert_eq!(rolls.len(), 2);
+        assert!(rolls.iter().all(|roll| (1..=20).contains(roll)));
+        assert_eq!(engine.state().rng_counter, before.rng_counter + 2);
+        let mut replay = before.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &rested,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.foresight_rolls, rolls);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        let mut forged = rested.clone();
+        if let Some(GameEvent::ForesightRefreshed { rolls }) = forged.last_mut() {
+            rolls[0] = if rolls[0] == 20 { 1 } else { rolls[0] + 1 };
+        } else {
+            panic!("long rest should refresh Foresight");
+        }
+        let mut rejected_replay = before;
+        apply_events_with_magic_rules(
+            &mut rejected_replay,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert!(rejected_replay.foresight_rolls.is_empty());
+
+        let GameCommand::ChooseSceneChoice { choice } =
+            ability_check_command(Ability::Intelligence, None)
+        else {
+            unreachable!()
+        };
+        let before_use = engine.state().clone();
+        let invalid = engine.dispatch(GameCommand::ChooseSceneChoiceWithForesight {
+            choice: choice.clone(),
+            roll_index: 2,
+        });
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().foresight_rolls, rolls);
+        let used = engine.dispatch(GameCommand::ChooseSceneChoiceWithForesight {
+            choice,
+            roll_index: 0,
+        });
+        assert!(used.iter().any(|event| matches!(event, GameEvent::ForesightRollUsed { index: 0, value } if *value == rolls[0])));
+        assert_eq!(engine.state().foresight_rolls, rolls[1..]);
+        assert_eq!(engine.state().rng_counter, before_use.rng_counter);
+        let mut replay = before_use;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &used,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replay.last_check, engine.state().last_check);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        assert_eq!(saved.foresight_rolls, engine.state().foresight_rolls);
+        let mut resumed = GameEngine::new_with_ruleset(
+            saved,
+            42,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+        );
+        let request = DiceRollRequest {
+            label: "resume".into(),
+            dice: vec![DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier: 0,
+            mode: RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: None,
+        };
+        assert_eq!(
+            engine.dispatch(GameCommand::RollDice {
+                request: Box::new(request.clone())
+            }),
+            resumed.dispatch(GameCommand::RollDice {
+                request: Box::new(request)
+            })
         );
     }
 

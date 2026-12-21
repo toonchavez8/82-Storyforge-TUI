@@ -92,6 +92,9 @@ pub enum UiAction {
     /// Perform the action bound to the current screen's context menu.
     ContextAction,
 
+    /// Use the numbered Foresight roll on the selected scene check.
+    UseForesight(u8),
+
     /// Switch to the next color theme.
     NextTheme,
 
@@ -196,6 +199,9 @@ impl From<KeyEvent> for UiAction {
 
             // x performs the screen-specific contextual action.
             KeyCode::Char('x') => Self::ContextAction,
+            KeyCode::Char('1') => Self::UseForesight(0),
+            KeyCode::Char('2') => Self::UseForesight(1),
+            KeyCode::Char('3') => Self::UseForesight(2),
 
             // v keeps the dice tray discoverable without colliding with movement keys.
             KeyCode::Char('v') => Self::ToggleDiceTray,
