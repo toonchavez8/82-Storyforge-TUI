@@ -4053,7 +4053,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 17] = [
+const SRD_2014: [(&str, &str); 18] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4121,6 +4121,10 @@ const SRD_2014: [(&str, &str); 17] = [
     (
         "0.1.16",
         "7bf6174639b729a6646154797b5ef9417f676624b7717c89b8b29a539aaa0ff0",
+    ),
+    (
+        "0.1.17",
+        "0acdf3d07ce7bf8e4c80f38e89bb7012292e88312842dd384f7f7866e68d7614",
     ),
 ];
 const SRD_2024: [(&str, &str); 23] = [
@@ -4270,8 +4274,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.17",
-            "0acdf3d07ce7bf8e4c80f38e89bb7012292e88312842dd384f7f7866e68d7614",
+            "0.1.18",
+            "f7b61f5c262e50086fd7d463fbbcfd2be30323440f784b1467e0bf4496602f4a",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -15573,6 +15577,7 @@ fn condition_spell_effect_preview(
             storyforge_core::DuelCreatureKind::Beast => "beasts",
             storyforge_core::DuelCreatureKind::Undead => "undead targets",
             storyforge_core::DuelCreatureKind::Construct => "constructs",
+            storyforge_core::DuelCreatureKind::Ooze => "oozes",
         };
         write!(
             target_durations,
@@ -34095,6 +34100,11 @@ mod tests {
     fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
             (
+                "2014",
+                "0.1.17",
+                "fae21756b76807213a40b61b76dc680cabcdc5f770c84ee0182a61bb13b7708d",
+            ),
+            (
                 "2024",
                 "0.1.22",
                 "d60f755dd5ef894be6fd8e6fca63f2748c21f83545edd2ed4dd1e0ece8276baa",
@@ -34369,7 +34379,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 23 } else { 17 }
+                if name == "dnd-5e-2024-srd" { 23 } else { 18 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

@@ -362,6 +362,7 @@ Other spheres and object ignition remain unmodeled. The
 [2024 playtest](../campaigns/srd-2024-wizard/README.md) describe casting and
 resume in isolated copies. The catalog and save versions are recorded in the
 [tasklist](tasklists/phase-05.2.md).
+
 ## 2024 Wizard Sunburst
 
 Sunburst targets a point within 150 feet. Creatures within 60 feet make a
@@ -370,7 +371,17 @@ save also blinds the creature for up to one minute, with another save at the
 end of each turn. Area saves share the damage roll and record each creature's
 outcome for replay.
 
-The duel does not model dispelling Darkness. The 2014 version's
-creature-specific save modifier remains pending. Version 0.1.23 accepts exact
+The duel does not model dispelling Darkness. Version 0.1.23 accepts exact
 0.1.22 saves. The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions)
 provide the source rule.
+
+## 2014 Wizard Sunburst
+
+The 2014 spell uses the same area, damage, and repeat-save blindness as the
+2024 version. Undead and oozes have Disadvantage on the initial save. A
+ruleset can name multiple creature kinds for this modifier. Repeat saves
+follow the normal condition rules.
+
+Version 0.1.18 accepts exact 0.1.17 saves. The duel does not model dispelling
+magical darkness. The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=184)
+provides the source rule.

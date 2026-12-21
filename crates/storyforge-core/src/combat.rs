@@ -208,7 +208,7 @@ pub enum CombatActor {
     Enemy,
 }
 
-/// Creature type relevant to effects that exclude undead and constructs.
+/// Creature type used by duel targeting and spell effects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DuelCreatureKind {
     /// A creature other than undead or a construct.
@@ -221,6 +221,8 @@ pub enum DuelCreatureKind {
     Undead,
     /// A construct.
     Construct,
+    /// An ooze, distinguished from other living creatures for spell effects.
+    Ooze,
 }
 
 /// Encounter facts used by spells that require a visible target in range.

@@ -126,3 +126,13 @@ Open the spellbook with `p`, select Meteor Swarm, and confirm. The opponent
 makes one Dexterity save against fire and bludgeoning damage. Quit and resume
 the same copy to check the spent ninth-level slot. The duel models one visible
 opponent and one sphere. Other spheres and object ignition remain unmodeled.
+
+## Sunburst playtest
+
+Run `./scripts/prepare-sunburst-playtest.ps1 -Edition 2014`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-sunburst-playtest`.
+Open the spellbook with `p`, select Sunburst, and confirm the target point.
+The practice opponent is Undead, so its initial Constitution save has
+Disadvantage. A failed save applies Blinded and allows another save at the end
+of the turn. Quit and resume the same copy to check the spent eighth-level
+slot. Dispelling magical darkness is unmodeled.

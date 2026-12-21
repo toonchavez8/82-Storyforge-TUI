@@ -1714,10 +1714,18 @@ Both SRD Wizard catalogs grant the ninth-level spell. A Dexterity save halves
 fire and bludgeoning damage. The isolated terminal fixtures verify casting
 and resume. Exact predecessor saves remain compatible. The duel represents
 one visible opponent and omits additional spheres and object ignition.
+
 ## 2024 Wizard Sunburst
 
 Both 2024 catalogs grant Sunburst. Core tests cover shared damage, successful
 and failed Constitution saves, repeat-save blindness, and replay. The
 [isolated playtest](../campaigns/srd-2024-wizard/README.md) covers terminal
-casting and resume. Dispelling Darkness and the 2014 creature-specific save
-modifier remain unmodeled.
+casting and resume. Dispelling Darkness remains unmodeled.
+
+## 2014 Wizard Sunburst
+
+Both 2014 catalogs grant Sunburst. Core tests cover the Undead and Ooze
+Disadvantage, normal saves for other kinds, and replay. The isolated
+[terminal playtest](../campaigns/srd-2014-wizard/README.md) checks the initial
+Disadvantage and the normal end-of-turn save. Magical darkness remains
+unmodeled.

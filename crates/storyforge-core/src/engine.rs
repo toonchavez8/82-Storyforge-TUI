@@ -5759,8 +5759,15 @@ fn spell_save_disadvantage_for_target(
         .spells
         .iter()
         .find(|definition| &definition.id == spell)
-        .and_then(|definition| definition.casting.save_disadvantage_for)
-        .is_some_and(|required| Some(required) == kind)
+        .is_some_and(|definition| {
+            kind.is_some_and(|kind| {
+                definition.casting.save_disadvantage_for == Some(kind)
+                    || definition
+                        .casting
+                        .save_disadvantage_for_kinds
+                        .contains(&kind)
+            })
+        })
 }
 
 struct SavingThrowRollFactors {
@@ -54986,7 +54993,7 @@ mod tests {
         reason = "the test verifies target-specific saves and complete area replay together"
     )]
     #[test]
-    fn spell_save_disadvantage_applies_to_constructs_and_replays() {
+    fn spell_save_disadvantage_matches_creature_kinds_and_replays() {
         let spell_id = ContentId::new("test.spell.shatter").unwrap();
         let ability = ContentId::new("core.ability.constitution").unwrap();
         let damage = SpellEffect::Damage {
@@ -54998,7 +55005,6 @@ mod tests {
         let spell = &mut ruleset.spells[0];
         spell.level = 2;
         spell.casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 60 };
-        spell.casting.save_disadvantage_for = Some(crate::DuelCreatureKind::Construct);
         spell.effects = vec![SpellEffect::Area {
             radius_feet: 10,
             radius_feet_per_slot_above: 0,
@@ -55012,11 +55018,49 @@ mod tests {
             }],
         }];
 
-        for (kind, expected_mode) in [
-            (crate::DuelCreatureKind::Construct, RollMode::Disadvantage),
-            (crate::DuelCreatureKind::Undead, RollMode::Normal),
-            (crate::DuelCreatureKind::Humanoid, RollMode::Normal),
+        for (single, kinds, kind, expected_mode) in [
+            (
+                Some(crate::DuelCreatureKind::Construct),
+                vec![],
+                crate::DuelCreatureKind::Construct,
+                RollMode::Disadvantage,
+            ),
+            (
+                Some(crate::DuelCreatureKind::Construct),
+                vec![],
+                crate::DuelCreatureKind::Undead,
+                RollMode::Normal,
+            ),
+            (
+                None,
+                vec![
+                    crate::DuelCreatureKind::Undead,
+                    crate::DuelCreatureKind::Ooze,
+                ],
+                crate::DuelCreatureKind::Undead,
+                RollMode::Disadvantage,
+            ),
+            (
+                None,
+                vec![
+                    crate::DuelCreatureKind::Undead,
+                    crate::DuelCreatureKind::Ooze,
+                ],
+                crate::DuelCreatureKind::Ooze,
+                RollMode::Disadvantage,
+            ),
+            (
+                None,
+                vec![
+                    crate::DuelCreatureKind::Undead,
+                    crate::DuelCreatureKind::Ooze,
+                ],
+                crate::DuelCreatureKind::Humanoid,
+                RollMode::Normal,
+            ),
         ] {
+            ruleset.spells[0].casting.save_disadvantage_for = single;
+            ruleset.spells[0].casting.save_disadvantage_for_kinds = kinds;
             let mut setup = duel_setup();
             setup.enemy_hp = 100;
             setup.victory_target = None;

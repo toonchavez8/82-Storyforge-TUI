@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("2024")]
+    [ValidateSet("2014", "2024")]
     [string]$Edition = "2024",
     [string]$Destination = ""
 )

@@ -1012,8 +1012,21 @@ impl SpellDefinition {
         if self.ritual && self.level == 0 {
             return false;
         }
-        if self.casting.save_disadvantage_for.is_some()
+        if (self.casting.save_disadvantage_for.is_some()
+            || !self.casting.save_disadvantage_for_kinds.is_empty())
             && !crate::magic::spell_effects_contain_saving_throw(&self.effects)
+        {
+            return false;
+        }
+        if self
+            .casting
+            .save_disadvantage_for_kinds
+            .iter()
+            .enumerate()
+            .any(|(index, kind)| {
+                Some(*kind) == self.casting.save_disadvantage_for
+                    || self.casting.save_disadvantage_for_kinds[..index].contains(kind)
+            })
         {
             return false;
         }
@@ -1550,7 +1563,7 @@ const fn default_spell_component() -> bool {
 }
 
 /// Cast timing and targeting policy for a spell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "these independent casting flags describe separate pack-authored spell rules"
@@ -1565,6 +1578,9 @@ pub struct SpellCasting {
     /// Creature kind that makes saving throws against this spell with Disadvantage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_disadvantage_for: Option<crate::DuelCreatureKind>,
+    /// Additional creature kinds that roll this spell's saves with Disadvantage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub save_disadvantage_for_kinds: Vec<crate::DuelCreatureKind>,
     /// Whether this cantrip may consume a higher-level slot to gain its
     /// configured slot scaling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1601,6 +1617,7 @@ impl Default for SpellCasting {
             time: SpellCastingTime::default(),
             targets: SpellTargets::default(),
             save_disadvantage_for: None,
+            save_disadvantage_for_kinds: Vec::new(),
             cantrip_slot_upcast: false,
             concentration: false,
             concentration_required_through_slot_level: None,
@@ -1777,6 +1794,7 @@ impl SpellTargets {
                         crate::DuelCreatureKind::Living
                             | crate::DuelCreatureKind::Humanoid
                             | crate::DuelCreatureKind::Beast
+                            | crate::DuelCreatureKind::Ooze
                     )
             }),
             Self::VisibleBeingWithin { feet } => opponent.is_some_and(|opponent| {
@@ -1842,9 +1860,9 @@ impl SpellTargets {
                     && match opponent.kind {
                         crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Humanoid => true,
                         crate::DuelCreatureKind::Beast => effective_spell_level >= beasts_from_slot,
-                        crate::DuelCreatureKind::Undead | crate::DuelCreatureKind::Construct => {
-                            false
-                        }
+                        crate::DuelCreatureKind::Undead
+                        | crate::DuelCreatureKind::Construct
+                        | crate::DuelCreatureKind::Ooze => false,
                     }
             }),
         }
@@ -2108,8 +2126,8 @@ pub enum SpellEffect {
     /// combatant inside a duel-centered sphere.
     ///
     /// Current duel geometry only represents the player and one opponent.
-    /// This effect requires an active duel and accepts a combatant as the
-    /// sphere center; it cannot target an empty point or additional creatures.
+    /// This effect requires an active duel and can center on a combatant or a
+    /// selected point along the duel axis.
     Area {
         /// Base radius of the sphere in feet.
         radius_feet: u16,
@@ -3881,6 +3899,46 @@ mod tests {
         target_duration_overrides[0].rounds = 0;
         let _ = target_duration_overrides;
         assert!(!super::valid_spell_effect(&effect, 2));
+    }
+
+    #[test]
+    fn spell_save_disadvantage_kinds_require_a_save_and_unique_kinds() {
+        let mut spell = crate::SpellDefinition {
+            id: ContentId::new("test.spell.sunburst").unwrap(),
+            title: "Sunburst".to_owned(),
+            level: 8,
+            school: "Evocation".to_owned(),
+            description: "A creature makes a save.".to_owned(),
+            ritual: false,
+            casting: SpellCasting::default(),
+            effects: vec![SpellEffect::SavingThrow {
+                ability: ContentId::new("core.ability.constitution").unwrap(),
+                on_success: Vec::new(),
+                on_failure: vec![SpellEffect::Damage {
+                    dice: vec![crate::DiceGroup { count: 1, sides: 6 }],
+                    damage_type: ContentId::new("test.damage.radiant").unwrap(),
+                    double_damage_to_magic_resistance: false,
+                }],
+                half_damage_on_success: false,
+                upcast: Vec::new(),
+            }],
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        };
+        spell.casting.save_disadvantage_for_kinds =
+            vec![DuelCreatureKind::Undead, DuelCreatureKind::Ooze];
+        assert!(spell.has_valid_effects());
+        spell
+            .casting
+            .save_disadvantage_for_kinds
+            .push(DuelCreatureKind::Ooze);
+        assert!(!spell.has_valid_effects());
+        spell.casting.save_disadvantage_for_kinds.pop();
+        spell.casting.save_disadvantage_for = Some(DuelCreatureKind::Undead);
+        assert!(!spell.has_valid_effects());
+        spell.casting.save_disadvantage_for = None;
+        spell.effects.clear();
+        assert!(!spell.has_valid_effects());
     }
 
     #[test]
