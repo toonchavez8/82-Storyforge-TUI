@@ -466,6 +466,9 @@ pub struct WeaponProfile {
     pub reach_feet: u16,
     /// Weapon proficiency identifier that grants proficiency bonus when known.
     pub proficiency: ContentId,
+    /// Whether attacks with this weapon count as magical for damage resistance.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub magical: bool,
 }
 
 impl ItemDefinition {
@@ -2458,6 +2461,9 @@ pub struct ConditionDamageResistance {
     pub condition: ContentId,
     /// Damage type reduced by this condition.
     pub damage_type: ContentId,
+    /// Restrict this resistance to damage from nonmagical sources.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nonmagical_only: bool,
 }
 
 /// A damage type prevented while a named combat condition is active.

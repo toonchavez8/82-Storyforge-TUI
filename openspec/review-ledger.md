@@ -1478,3 +1478,17 @@ resistance and the concentration save. Exact 0.1.17 saves migrate to 0.1.18.
 `312879f001dbfad050896f92b67983873cb845fa0845dfb5ac877965d949e396`.
 2024 campaign fingerprint
 `e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c`.
+
+## 2014 Wizard Stoneskin — 2026-12-20
+
+Both 2014 catalogs grant Stoneskin. Its concentration condition resists
+nonmagical bludgeoning, piercing, and slashing damage. Spells bypass this
+restriction, as do weapons and enemy attacks marked magical. Replay checks
+the same source facts. The terminal fixture verifies a slashing hit and
+concentration after resume. Other willing targets and costly components
+remain unmodeled.
+
+Version 0.1.13 accepts exact 0.1.12 saves. The 2014 ruleset fingerprint is
+`8a1188527d528bf7175136f8d4f6dda377ddd8020c4bce0cd107e5ca85576776`.
+The campaign fingerprint is
+`a2335331894284d4c5f62c340a68fa6eea32a590f036655b51848b30fc151662`.

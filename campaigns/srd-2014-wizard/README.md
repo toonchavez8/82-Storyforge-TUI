@@ -64,3 +64,15 @@ Enter the practice circle and press `p`. Select **Blur**, **Scorching Ray**,
 **Shatter**, or **Fog Cloud**. Press `z` and confirm. For Shatter, press `o`
 to move the center. Use a fresh copy for each spell and relaunch to verify
 the saved duel.
+
+To playtest 2014 Stoneskin, prepare an isolated duel.
+
+```powershell
+./scripts/prepare-2014-stoneskin-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-stoneskin-playtest
+```
+
+Press `p` to open the spellbook, select **Stoneskin**, then press `z` and
+confirm. The practice echo's slashing attack is reduced while you concentrate.
+Quit and relaunch to check the saved duel. The duel models the caster.
+Other willing targets and costly material components are untracked.

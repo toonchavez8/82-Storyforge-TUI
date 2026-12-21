@@ -279,3 +279,14 @@ one hour. The duel does not track other willing targets or costly material
 components. The 2014 version still requires a distinction between magical and
 nonmagical damage. The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#Stoneskin)
 describe the source rule. Version 0.1.18 accepts exact 0.1.17 saves.
+
+## 2014 Wizard Stoneskin
+
+The 2014 version grants resistance to nonmagical bludgeoning, piercing, and
+slashing damage while concentrating. Typed condition resistance can restrict
+damage to nonmagical sources. Spells count as magical, and weapon profiles and
+enemy basic attacks can declare magical damage. The duel models the caster.
+Other willing targets and costly material components remain unmodeled.
+Version 0.1.13 accepts exact 0.1.12 saves. The
+[2014 SRD](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#Stoneskin)
+describes the source rule.

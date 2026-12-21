@@ -145,3 +145,11 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Accept exact 0.1.17 saves in version 0.1.18. Other willing targets and
   costly material components remain unmodeled. The 2014 version also needs
   nonmagical damage distinctions.
+
+## 2014 Wizard Stoneskin
+
+- [x] Add nonmagical-only physical resistance through the typed condition DSL.
+  Distinguish spells, ordinary attacks, and authored magical weapons.
+- [x] Verify both 2014 catalogs, damage replay, terminal casting and resume,
+  and exact 0.1.12 save migration to 0.1.13. Other willing targets and costly
+  material components remain unmodeled.

@@ -8082,6 +8082,7 @@ mod tests {
         let resistance = storyforge_core::ConditionDamageResistance {
             condition: ruleset.catalog.conditions[0].id.clone(),
             damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+            nonmagical_only: false,
         };
         ruleset
             .catalog
@@ -9095,6 +9096,7 @@ mod tests {
                 damage_type: ContentId::new("core.damage.slashing").unwrap(),
                 reach_feet: 10,
                 proficiency: ContentId::new("test.weapon.simple").unwrap(),
+                magical: false,
             }),
         });
 
@@ -11167,6 +11169,55 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_stoneskin_grants_only_nonmagical_physical_resistance() {
+        for root in [
+            "../../rulesets/dnd-5e-2014-srd",
+            "../../campaigns/srd-2014-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2014.spell.stoneskin")
+                .unwrap();
+            assert_eq!(spell.level, 4);
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            assert!(spell.casting.concentration);
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition { condition, rounds: 600, .. }]
+                    if condition.as_str() == "srd2014.condition.stoneskin"
+            ));
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2014.class.wizard"
+                        && grant.spells.contains(&spell.id))
+            );
+            let mut resistances: Vec<_> = ruleset
+                .catalog
+                .condition_damage_resistances
+                .iter()
+                .filter(|resistance| resistance.condition.as_str() == "srd2014.condition.stoneskin")
+                .map(|resistance| (resistance.damage_type.as_str(), resistance.nonmagical_only))
+                .collect();
+            resistances.sort_unstable();
+            assert_eq!(
+                resistances,
+                [
+                    ("srd2014.damage.bludgeoning", true),
+                    ("srd2014.damage.piercing", true),
+                    ("srd2014.damage.slashing", true),
+                ]
+            );
+        }
+    }
+
+    #[test]
     fn srd_2024_stoneskin_grants_only_physical_resistance() {
         for root in [
             "../../rulesets/dnd-5e-2024-srd",
@@ -11201,6 +11252,7 @@ mod tests {
                 .condition_damage_resistances
                 .iter()
                 .filter(|resistance| resistance.condition.as_str() == "srd2024.condition.stoneskin")
+                .inspect(|resistance| assert!(!resistance.nonmagical_only))
                 .map(|resistance| resistance.damage_type.as_str())
                 .collect();
             damage_types.sort_unstable();

@@ -490,3 +490,11 @@ The 2024 spellbook offers Stoneskin in the duel. The caster concentrates to
 resist physical damage, and the terminal fixture verifies a slashing hit and
 resume. Other willing targets and costly components remain unmodeled.
 Version 0.1.18 accepts exact 0.1.17 saves.
+
+## 2014 Wizard Stoneskin — 2026-12-20
+
+The 2014 spell protects the caster against nonmagical physical damage.
+Condition resistance distinguishes spell damage and authored magical weapons
+from ordinary attacks. The terminal playtest verifies casting and resume.
+Other willing targets and costly components remain unmodeled. Version 0.1.13
+accepts exact 0.1.12 saves.

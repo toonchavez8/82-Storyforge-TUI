@@ -9305,6 +9305,24 @@ fn spell_damage_adjustments(
     damage_type: &crate::ContentId,
     double_damage_to_magic_resistance: bool,
 ) -> TypedDamageAdjustment {
+    typed_damage_adjustments(
+        state,
+        ruleset_catalog,
+        target,
+        damage_type,
+        true,
+        double_damage_to_magic_resistance,
+    )
+}
+
+fn typed_damage_adjustments(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    damage_type: &crate::ContentId,
+    magical: bool,
+    double_damage_to_magic_resistance: bool,
+) -> TypedDamageAdjustment {
     let immune = target_is_immune_to_damage_type(state, ruleset_catalog, target, damage_type);
     if immune {
         return TypedDamageAdjustment {
@@ -9316,7 +9334,9 @@ fn spell_damage_adjustments(
     }
 
     let resisted = match target {
-        CombatTarget::Player => player_resists_damage_type(state, ruleset_catalog, damage_type),
+        CombatTarget::Player => {
+            player_resists_damage_type(state, ruleset_catalog, damage_type, magical)
+        }
         CombatTarget::Enemy => {
             state.combat.as_ref().is_some_and(|combat| {
                 combat
@@ -9329,6 +9349,7 @@ fn spell_damage_adjustments(
                 ruleset_catalog,
                 CombatTarget::Enemy,
                 damage_type,
+                magical,
             )
         }
     };
@@ -9457,6 +9478,7 @@ fn player_resists_damage_type(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     damage_type: &crate::ContentId,
+    magical: bool,
 ) -> bool {
     let feature_resistance = state.character.as_ref().is_some_and(|character| {
         ruleset_catalog
@@ -9474,7 +9496,13 @@ fn player_resists_damage_type(
             })
     });
     feature_resistance
-        || condition_resists_damage_type(state, ruleset_catalog, CombatTarget::Player, damage_type)
+        || condition_resists_damage_type(
+            state,
+            ruleset_catalog,
+            CombatTarget::Player,
+            damage_type,
+            magical,
+        )
 }
 
 fn player_is_vulnerable_to_damage_type(
@@ -9511,6 +9539,7 @@ fn condition_resists_damage_type(
     ruleset_catalog: &RulesetCatalog,
     target: CombatTarget,
     damage_type: &crate::ContentId,
+    magical: bool,
 ) -> bool {
     state.combat.as_ref().is_some_and(|combat| {
         combat.conditions.iter().any(|active| {
@@ -9522,6 +9551,7 @@ fn condition_resists_damage_type(
                     .any(|resistance| {
                         resistance.condition == active.condition
                             && damage_types_match(&resistance.damage_type, damage_type)
+                            && !(resistance.nonmagical_only && magical)
                     })
         })
     })
@@ -17845,11 +17875,12 @@ fn resolve_combat_action(
             let Ok(damage_type) = ContentId::new("core.damage.bludgeoning") else {
                 return rejected_command("the bludgeoning damage type is invalid".to_owned());
             };
-            let defenses = spell_damage_adjustments(
+            let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
                 CombatTarget::Enemy,
                 &damage_type,
+                false,
                 false,
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
@@ -18022,11 +18053,12 @@ fn resolve_combat_action(
                 CombatTarget::Enemy,
                 ruleset_catalog,
             );
-            let defenses = spell_damage_adjustments(
+            let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
                 CombatTarget::Enemy,
                 &profile.damage_type,
+                profile.magical,
                 false,
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
@@ -20833,7 +20865,17 @@ fn append_enemy_basic_attack_damage_event(
             immune: false,
         },
         |damage_type| {
-            spell_damage_adjustments(state, ruleset, CombatTarget::Player, damage_type, false)
+            typed_damage_adjustments(
+                state,
+                ruleset,
+                CombatTarget::Player,
+                damage_type,
+                state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.setup.enemy_basic_attack_magical),
+                false,
+            )
         },
     );
     let damage_before_cap = damage_after_typed_adjustments(
@@ -24591,11 +24633,25 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             }
                             CombatTarget::Enemy => false,
                         };
-                        let defenses = spell_damage_adjustments(
+                        let magical = if expected_basic_attack_type.is_some() {
+                            state
+                                .combat
+                                .as_ref()
+                                .is_some_and(|combat| combat.setup.enemy_basic_attack_magical)
+                        } else if *target == CombatTarget::Enemy && unarmed_strike {
+                            false
+                        } else if *target == CombatTarget::Enemy && weapon_strike {
+                            equipped_weapon_profile(state, ruleset_catalog)
+                                .is_some_and(|profile| profile.magical)
+                        } else {
+                            true
+                        };
+                        let defenses = typed_damage_adjustments(
                             state,
                             ruleset_catalog,
                             *target,
                             &adjustment.damage_type,
+                            magical,
                             false,
                         );
                         let strike_damage_valid = if unarmed_strike {
@@ -29171,6 +29227,123 @@ mod tests {
 
     #[expect(
         clippy::too_many_lines,
+        reason = "the test compares magical and nonmagical attacks and their replay"
+    )]
+    #[test]
+    fn nonmagical_condition_resistance_distinguishes_spells_and_basic_attacks()
+    -> Result<(), crate::IdError> {
+        let condition = ContentId::new("test.condition.stoneskin")?;
+        let damage_type = ContentId::new("core.damage.slashing")?;
+        let mut ruleset = spell_catalog(ContentId::new("test.spell.unused")?);
+        ruleset
+            .condition_damage_resistances
+            .push(crate::ConditionDamageResistance {
+                condition: condition.clone(),
+                damage_type: damage_type.clone(),
+                nonmagical_only: true,
+            });
+        for magical in [false, true] {
+            let mut setup = duel_setup();
+            setup.enemy_hp = 100;
+            setup.enemy_attack_bonus = 120;
+            setup.escape_dc = 30;
+            setup.enemy_damage.modifier = 7;
+            setup.enemy_basic_attack_damage_type = Some(Box::new(damage_type.clone()));
+            setup.enemy_basic_attack_magical = magical;
+            let mut state = GameState::new(ContentId::new("test.scene.duel")?);
+            state.player_character = Some(combat_character(30, 1));
+            let mut combat = CombatState::from_setup(setup);
+            combat.conditions.push(CombatCondition {
+                target: CombatTarget::Player,
+                condition: condition.clone(),
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 2,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+            state.combat = Some(combat);
+            assert!(
+                !super::spell_damage_adjustments(
+                    &state,
+                    &ruleset,
+                    CombatTarget::Player,
+                    &damage_type,
+                    false
+                )
+                .resisted
+            );
+            assert!(
+                super::typed_damage_adjustments(
+                    &state,
+                    &ruleset,
+                    CombatTarget::Player,
+                    &damage_type,
+                    false,
+                    false
+                )
+                .resisted
+            );
+            let mut engine = GameEngine::new_with_loot_rules(
+                state.clone(),
+                704,
+                InventoryRules::default(),
+                ruleset.clone(),
+                LootRules::default(),
+            );
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::AttemptEscape,
+            });
+            let Some(GameEvent::CombatDamageApplied {
+                amount,
+                damage_adjustment: Some(adjustment),
+                ..
+            }) = events.iter().find(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Player,
+                        ..
+                    }
+                )
+            })
+            else {
+                panic!("the enemy should hit the player: {events:?}");
+            };
+            assert_eq!(adjustment.resisted, !magical);
+            assert_eq!(
+                *amount,
+                if magical {
+                    adjustment.rolled_damage
+                } else {
+                    adjustment.rolled_damage / 2
+                }
+            );
+            let mut replayed = before;
+            super::apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &ruleset,
+                &MagicRules::default(),
+            );
+            assert_eq!(
+                replayed.player_character,
+                engine.state().player_character,
+                "{events:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_lines,
         reason = "the integration test verifies condition resistance, replay, and forged-event rejection"
     )]
     #[test]
@@ -29214,6 +29387,7 @@ mod tests {
             .push(crate::ConditionDamageResistance {
                 condition: condition_id.clone(),
                 damage_type: damage_type.clone(),
+                nonmagical_only: false,
             });
         ruleset
             .condition_damage_vulnerabilities
@@ -42843,6 +43017,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -47862,6 +48037,7 @@ mod tests {
                 damage_type,
                 reach_feet: 10,
                 proficiency: proficiency.clone(),
+                magical: false,
             }),
         });
         let mut character = CharacterAggregate::new(
@@ -48911,6 +49087,85 @@ mod tests {
             20,
             "replay must reject forged weapon damage"
         );
+    }
+
+    #[test]
+    fn magical_weapons_bypass_nonmagical_condition_resistance() {
+        for magical in [false, true] {
+            let mut engine = weapon_strike_engine(5, weapon_critical_seed(), false);
+            let condition = ContentId::new("test.condition.stoneskin").unwrap();
+            let damage_type = ContentId::new("core.damage.slashing").unwrap();
+            engine
+                .ruleset_catalog
+                .items
+                .last_mut()
+                .unwrap()
+                .weapon_profile
+                .as_mut()
+                .unwrap()
+                .magical = magical;
+            engine.ruleset_catalog.condition_damage_resistances.push(
+                crate::ConditionDamageResistance {
+                    condition: condition.clone(),
+                    damage_type,
+                    nonmagical_only: true,
+                },
+            );
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.enemy_hp = 200;
+            combat.conditions.push(CombatCondition {
+                target: CombatTarget::Enemy,
+                condition,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 2,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrike,
+            });
+            let Some(GameEvent::CombatDamageApplied {
+                amount,
+                damage_adjustment: Some(adjustment),
+                ..
+            }) = events.iter().find(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        ..
+                    }
+                )
+            })
+            else {
+                panic!("the weapon should hit the enemy: {events:?}");
+            };
+            assert_eq!(adjustment.resisted, !magical);
+            assert_eq!(
+                *amount,
+                if magical {
+                    adjustment.rolled_damage
+                } else {
+                    adjustment.rolled_damage / 2
+                }
+            );
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+        }
     }
 
     #[test]

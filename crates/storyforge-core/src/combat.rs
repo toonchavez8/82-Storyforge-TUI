@@ -352,6 +352,9 @@ pub struct DuelSetup {
     /// this damage. Missing values keep older encounter content untyped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemy_basic_attack_damage_type: Option<Box<ContentId>>,
+    /// Whether the opponent's basic attack deals magical damage.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enemy_basic_attack_magical: bool,
     /// Targeting facts, when authored for the encounter.
     #[serde(default)]
     pub opponent: Option<DuelOpponent>,
@@ -1420,6 +1423,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,

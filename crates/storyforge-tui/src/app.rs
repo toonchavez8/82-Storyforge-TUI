@@ -4002,7 +4002,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 12] = [
+const SRD_2014: [(&str, &str); 13] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4050,6 +4050,10 @@ const SRD_2014: [(&str, &str); 12] = [
     (
         "0.1.11",
         "4d896749fe4c77b1f4006a151cc3a5f7ad9676ff9f80e4fe99503c1bcf304acb",
+    ),
+    (
+        "0.1.12",
+        "f8d54f98735101d37d5236daf3ed12067f94f90e6bf54b0693e987fd139924a3",
     ),
 ];
 const SRD_2024: [(&str, &str); 18] = [
@@ -4176,9 +4180,12 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "0.1.12",
-            "f8d54f98735101d37d5236daf3ed12067f94f90e6bf54b0693e987fd139924a3",
+            "0.1.13",
+            "8a1188527d528bf7175136f8d4f6dda377ddd8020c4bce0cd107e5ca85576776",
         ) => Some(&SRD_2014),
+        ("storyforge.dnd5e-2014-srd", "0.1.12", _) if ruleset.fingerprint == SRD_2014[12].1 => {
+            Some(&SRD_2014[..12])
+        }
         (
             "storyforge.dnd5e-2014-srd",
             "0.1.10",
@@ -15576,6 +15583,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -16372,6 +16380,7 @@ mod tests {
                     d20_floor: None,
                 },
                 enemy_basic_attack_damage_type: None,
+                enemy_basic_attack_magical: false,
                 opponent: Some(storyforge_core::DuelOpponent {
                     kind: storyforge_core::DuelCreatureKind::Living,
                     distance_feet: 30,
@@ -16617,6 +16626,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -16826,6 +16836,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             enemy_damage: storyforge_core::DiceRollRequest {
                 label: "opponent damage".to_owned(),
@@ -21247,6 +21258,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -21488,6 +21500,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -33797,6 +33810,11 @@ mod tests {
     fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
             (
+                "2014",
+                "0.1.12",
+                "9a6be92fdc31a4e0fe525b9099e27c17e010ac81355dbc92c2b24cfdc1530dc4",
+            ),
+            (
                 "2024",
                 "0.1.17",
                 "84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58",
@@ -34064,7 +34082,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 18 } else { 12 }
+                if name == "dnd-5e-2024-srd" { 18 } else { 13 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
@@ -34660,6 +34678,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
@@ -35725,6 +35744,7 @@ mod tests {
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
             movement: None,
             enemy_spell_action: None,
