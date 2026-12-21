@@ -138,7 +138,7 @@ pub enum CombatAction {
     StandUp,
 }
 
-/// The three terminal outcomes of the duel.
+/// Terminal outcomes of the duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CombatOutcome {
     /// The player reduced the enemy to zero hit points.
@@ -147,6 +147,8 @@ pub enum CombatOutcome {
     Escaped,
     /// The enemy reduced the player to zero hit points.
     Defeat,
+    /// The opponent escaped through an authored exit.
+    OpponentEscaped,
 }
 
 /// Identifies the combatant affected by damage.

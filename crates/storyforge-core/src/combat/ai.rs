@@ -81,6 +81,8 @@ pub enum AiGoalKind {
     ReachZone,
     /// Hold an uncontested tactical zone or move toward it.
     ControlZone,
+    /// Move to the named exit and escape the encounter.
+    Escape,
     /// Penalize spending a limited resource.
     ConserveResources,
 }
@@ -118,8 +120,10 @@ impl AiGoalDefinition {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         (1..=10).contains(&self.weight)
-            && (matches!(self.kind, AiGoalKind::ReachZone | AiGoalKind::ControlZone)
-                == self.target.is_some())
+            && (matches!(
+                self.kind,
+                AiGoalKind::ReachZone | AiGoalKind::ControlZone | AiGoalKind::Escape
+            ) == self.target.is_some())
             && self.when.iter().all(|condition| match condition {
                 AiGoalCondition::OwnHitPointsAtMostPercent(percent) => (1..100).contains(percent),
                 _ => true,
@@ -153,10 +157,14 @@ impl AiGoalDefinition {
                 i32::from(candidate.objective)
             }
             AiGoalKind::ControlZone if candidate.zone_control == self.target => 10,
+            AiGoalKind::Escape if matches!(&candidate.action, AiAction::MoveToZone(zone) | AiAction::Escape(zone) if Some(zone) == self.target.as_ref()) => {
+                i32::from(candidate.objective)
+            }
             AiGoalKind::Survive
             | AiGoalKind::CompleteObjective
             | AiGoalKind::ReachZone
-            | AiGoalKind::ControlZone => 0,
+            | AiGoalKind::ControlZone
+            | AiGoalKind::Escape => 0,
             AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
         };
         value * i32::from(self.weight)
@@ -226,6 +234,8 @@ pub enum AiAction {
     CastSpell,
     /// Move toward the named tactical zone using the opponent's available speed.
     MoveToZone(ContentId),
+    /// Leave the encounter from the named exit zone.
+    Escape(ContentId),
     /// Take no action when no attack or spell is available.
     Wait,
 }

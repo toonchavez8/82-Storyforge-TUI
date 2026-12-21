@@ -18,6 +18,8 @@ pub enum BossAction {
     CastSpell,
     /// Move toward an authored tactical zone.
     MoveToZone,
+    /// Escape from an authored exit zone.
+    Escape,
 }
 
 /// An explicit effect applied once when a boss enters a phase.

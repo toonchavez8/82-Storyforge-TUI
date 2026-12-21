@@ -1609,3 +1609,9 @@ The condition uses the ruleset definition and replaces the same condition
 on the opponent. Replay validates the phase, condition, and duration.
 The isolated tactical drill applies Shield for three rounds and verifies
 terminal resume. Existing saves retain their active conditions.
+
+## Opponent escape goals — 2026-12-21
+
+Phase 9 and Guide 28 let an opponent pursue an authored exit zone and escape.
+The outcome uses the optional opponent-escape scene or the victory route.
+The isolated Observatory drill verifies movement, escape, and resume.

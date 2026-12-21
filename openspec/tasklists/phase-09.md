@@ -108,3 +108,10 @@
   bounded number of rounds. Validate references and duration.
 - [x] Record the effect once, verify replay and forged events, and play the
   isolated Shield drill through resume.
+
+## Opponent escape goals — 2026-12-21
+
+- [x] Score an authored escape goal toward a named zone, then let the
+  opponent escape from that zone. Respect boss action restrictions.
+- [x] Validate the optional escape scene route and verify movement, outcome,
+  replay, resume, and isolated terminal play.

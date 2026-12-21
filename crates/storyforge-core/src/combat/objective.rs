@@ -135,6 +135,9 @@ pub struct TacticalDefinition {
     /// Optional public goals that replace the profile's default action weights.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_goals: Vec<crate::AiGoalDefinition>,
+    /// Optional scene entered when the opponent escapes. Defaults to the victory route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opponent_escape_target: Option<ContentId>,
     /// Hazards in stable initiative order.
     pub hazards: Vec<HazardDefinition>,
     /// Available battlefield interactions.

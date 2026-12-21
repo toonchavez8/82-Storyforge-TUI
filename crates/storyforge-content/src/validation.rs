@@ -1422,6 +1422,14 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     ("victory", combat.victory_target.as_ref()),
                     ("escape", combat.escape_target.as_ref()),
                     ("defeat", combat.defeat_target.as_ref()),
+                    (
+                        "opponent escape",
+                        combat
+                            .battlefield
+                            .as_ref()
+                            .and_then(|field| field.tactics.as_ref())
+                            .and_then(|tactics| tactics.opponent_escape_target.as_ref()),
+                    ),
                 ] {
                     if let Some(target) = target
                         && !scene_ids.contains(target.as_str())
@@ -2751,6 +2759,28 @@ mod tests {
         HostileSpellActionValidation, collect_hostile_spell_definition_rules, validate_campaign,
         validate_hostile_spell_action,
     };
+
+    #[test]
+    fn opponent_escape_route_must_reference_a_scene() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let tactics = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .filter_map(|choice| choice.combat.as_mut())
+            .filter_map(|combat| combat.battlefield.as_mut())
+            .find_map(|field| field.tactics.as_mut())
+            .unwrap();
+        tactics.opponent_escape_target = Some(ContentId::new("test.scene.missing").unwrap());
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "combat.missing-route"
+                    && diagnostic.message.contains("opponent escape")
+                    && diagnostic.message.contains("test.scene.missing"))
+        );
+    }
 
     #[test]
     fn arc_fixture_validates_and_reports_dangling_references() {

@@ -68,3 +68,9 @@ victories in two rounds each. This measures that policy only.
 
 - [x] Support validated, timed condition application on boss phase entry.
   Verify the isolated tactical drill, replay, and resume.
+
+## Opponent escape goals — 2026-12-21
+
+- [x] Add a named-zone escape goal and a distinct opponent escape outcome.
+  Verify the isolated Observatory route and resume.
+- [ ] Review forced player surrender and remaining supported AI choices.

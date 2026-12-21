@@ -19744,6 +19744,15 @@ fn append_enemy_turn_inner(
         Err(reason) => return rejected_command(reason),
     };
     events = next_events;
+    if events.iter().any(|event| match event {
+        GameEvent::CombatAiDecision { decision } => decision
+            .scores
+            .get(decision.winning_index)
+            .is_some_and(|score| matches!(score.action, crate::AiAction::Escape(_))),
+        _ => false,
+    }) {
+        return append_combat_end(events, &turn_combat, CombatOutcome::OpponentEscaped, state);
+    }
     if turn_combat.enemy_hp <= 0 {
         return append_combat_end(events, &turn_combat, CombatOutcome::Victory, state);
     }
@@ -19941,6 +19950,9 @@ fn append_enemy_action(
             ruleset_catalog,
             rng,
         )?;
+        return Ok((events, None, false));
+    }
+    if matches!(ai_action, Some(crate::AiAction::Escape(_))) {
         return Ok((events, None, false));
     }
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
@@ -20695,21 +20707,7 @@ fn append_enemy_movement(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<bool, String> {
-    if combat
-        .setup
-        .battlefield
-        .as_ref()
-        .and_then(|field| field.tactics.as_ref())
-        .is_some_and(|tactics| {
-            tactics.ai.is_some()
-                && tactics.ai_goals.iter().any(|goal| {
-                    matches!(
-                        goal.kind,
-                        crate::AiGoalKind::ReachZone | crate::AiGoalKind::ControlZone
-                    )
-                })
-        })
-    {
+    if combat_ai::controls_zone_movement(events, state, combat) {
         return Ok(false);
     }
     let Some(change) = enemy_duel_move(state, combat, ruleset) else {
@@ -22661,6 +22659,13 @@ fn append_combat_end(
         CombatOutcome::Victory => combat.setup.victory_target.clone(),
         CombatOutcome::Escaped => combat.setup.escape_target.clone(),
         CombatOutcome::Defeat => combat.setup.defeat_target.clone(),
+        CombatOutcome::OpponentEscaped => combat
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+            .and_then(|tactics| tactics.opponent_escape_target.clone())
+            .or_else(|| combat.setup.victory_target.clone()),
     };
     if let Some(to) = target {
         events.push(GameEvent::SceneEntered {
@@ -28579,6 +28584,143 @@ mod tests {
         assert_eq!(replayed.combat, engine.state().combat);
         assert_eq!(replayed.player_character, engine.state().player_character);
         assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    fn inactive_escape_goal_allows_normal_approach() {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 100;
+        let movement = combat.setup.movement.as_mut().unwrap();
+        movement.enemy_speed_feet = 10;
+        movement.enemy_attack_range_feet = 5;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.zones = vec![crate::TacticalZone {
+            id: ContentId::new("test.zone.exit").unwrap(),
+            title: "Exit".into(),
+            start: 45,
+            end: 50,
+        }];
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Cowardly,
+            weights: None,
+        });
+        tactics.ai_goals = vec![crate::AiGoalDefinition {
+            id: ContentId::new("test.goal.escape").unwrap(),
+            kind: crate::AiGoalKind::Escape,
+            target: Some(ContentId::new("test.zone.exit").unwrap()),
+            weight: 10,
+            when: vec![crate::AiGoalCondition::OwnHitPointsAtMostPercent(50)],
+        }];
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatMoved {
+                    actor: CombatActor::Enemy,
+                    previous_distance_feet: 30,
+                    current_distance_feet: 20,
+                    ..
+                }
+            )),
+            "{events:#?}"
+        );
+    }
+
+    #[test]
+    fn tactical_ai_escapes_through_a_named_zone_after_resume() {
+        let mut engine = ward_objective_engine();
+        let zone = ContentId::new("test.zone.exit").unwrap();
+        let route = ContentId::new("test.scene.opponent-escape").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 100;
+        combat.setup.movement.as_mut().unwrap().enemy_speed_feet = 10;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.zones = vec![crate::TacticalZone {
+            id: zone.clone(),
+            title: "Exit".into(),
+            start: 45,
+            end: 50,
+        }];
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.ai_goals = vec![crate::AiGoalDefinition {
+            id: ContentId::new("test.goal.escape").unwrap(),
+            kind: crate::AiGoalKind::Escape,
+            target: Some(zone.clone()),
+            weight: 10,
+            when: Vec::new(),
+        }];
+        tactics.opponent_escape_target = Some(route.clone());
+        assert!(tactics.is_valid());
+        let command = GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        let first = engine.dispatch(command.clone());
+        assert!(first.iter().any(|event| matches!(event,
+            GameEvent::CombatAiDecision { decision }
+                if decision.scores[decision.winning_index].action == crate::AiAction::MoveToZone(zone.clone())
+        )));
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_loot_rules(
+            saved,
+            engine.state().rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        assert_eq!(
+            engine.dispatch(command.clone()),
+            resumed.dispatch(command.clone())
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(command.clone());
+        assert_eq!(events, resumed.dispatch(command));
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatAiDecision { decision }
+                if decision.scores[decision.winning_index].action == crate::AiAction::Escape(zone.clone())
+        )), "{events:#?}");
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::OpponentEscaped,
+                ..
+            }
+        )));
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::SceneEntered { to, .. } if *to == route
+        )));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.active_scene, engine.state().active_scene);
     }
 
     #[test]

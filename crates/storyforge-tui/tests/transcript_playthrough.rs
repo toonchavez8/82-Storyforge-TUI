@@ -2128,6 +2128,44 @@ fn zone_objective_playtest(escape: bool) {
 }
 
 #[test]
+fn observatory_opponent_escapes_from_a_named_zone_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene_path = pack.join("scenes/floor.ron");
+    let scene = fs::read_to_string(&scene_path).unwrap();
+    let goal = include_str!("../../../scripts/fixtures/observatory-escape-goal.ron").trim();
+    assert_eq!(scene.matches("ai_goals: [").count(), 1);
+    let scene = scene
+        .replace(
+            "ai_goals: [",
+            &format!(
+                "opponent_escape_target: Some(\"observatory.scene.entry\"), ai_goals: [\n{goal}"
+            ),
+        )
+        .replace("enemy_speed_feet: 0", "enemy_speed_feet: 15")
+        .replace("escape_dc: 12", "escape_dc: 100");
+    fs::write(scene_path, scene).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let initial = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n1\n1\n4\n:quit\n"),
+    ));
+    assert!(initial.contains("MoveToZone"), "{initial}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, "4\n4\n:quit\n"));
+    assert!(resumed.contains("Escape("), "{resumed}");
+    assert!(resumed.contains("OpponentEscaped"), "{resumed}");
+    assert!(resumed.contains("observatory.scene.entry"), "{resumed}");
+}
+
+#[test]
 fn observatory_zone_goal_moves_the_keeper_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

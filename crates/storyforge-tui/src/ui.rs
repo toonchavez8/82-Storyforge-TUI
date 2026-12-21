@@ -5466,6 +5466,7 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                     storyforge_core::CombatOutcome::Victory => "Victory. The ring falls silent.",
                     storyforge_core::CombatOutcome::Escaped => "You escape the ring.",
                     storyforge_core::CombatOutcome::Defeat => "Defeat. The rain closes in.",
+                    storyforge_core::CombatOutcome::OpponentEscaped => "The opponent escapes.",
                 }
                 .to_owned(),
             ),
@@ -9441,6 +9442,7 @@ fn combat_event_line(event: &GameEvent) -> String {
                 CombatOutcome::Victory => "victory",
                 CombatOutcome::Escaped => "escaped",
                 CombatOutcome::Defeat => "defeat",
+                CombatOutcome::OpponentEscaped => "opponent escaped",
             }
         ),
         _ => String::new(),

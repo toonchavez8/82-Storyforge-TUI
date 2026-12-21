@@ -1,0 +1,1 @@
+                    (id: "observatory.goal.escape", kind: Escape, target: Some("observatory.zone.dais"), weight: 10),

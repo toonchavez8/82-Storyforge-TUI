@@ -236,6 +236,7 @@ fn run_encounter(
                     .into(),
                 ),
                 CombatOutcome::Escaped => (Outcome::Other, "escaped".into()),
+                CombatOutcome::OpponentEscaped => (Outcome::Other, "opponent escaped".into()),
             };
             break;
         }

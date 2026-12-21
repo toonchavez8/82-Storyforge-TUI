@@ -59,3 +59,16 @@ cargo run -p storyforge-tui -- simulate combat observatory.encounter.shattered-o
 
 Create the output directory first. The simulation is a balance aid. Use the
 terminal routes above to evaluate pacing and readability.
+
+To play an opponent escape goal, prepare an isolated Observatory.
+
+```powershell
+./scripts/prepare-escape-ai-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/escape-ai-playtest
+```
+
+Take the open approach. Choose **Attempt escape** to advance turns. The drill
+sets a high player escape difficulty. The keeper moves
+toward the mirror dais and escapes from there. Quit after the first move and
+relaunch to verify the remaining route. The drill returns to the approach when
+the keeper escapes.

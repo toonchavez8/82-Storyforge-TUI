@@ -64,6 +64,47 @@ fn observed_action(events: &[GameEvent], state: &GameState) -> AiObservedAction 
     AiObservedAction::Other
 }
 
+fn view(events: &[GameEvent], state: &GameState, combat: &CombatState) -> AiView {
+    AiView {
+        own_hp: combat.enemy_hp,
+        own_max_hp: combat.setup.enemy_hp,
+        distance_feet: combat
+            .setup
+            .opponent
+            .map_or(5, |opponent| opponent.distance_feet),
+        cover: duel_cover(combat, CombatTarget::Enemy),
+        objective_active: combat.next_threat_step().is_some(),
+        observed: observed_action(events, state),
+    }
+}
+
+pub(super) fn controls_zone_movement(
+    events: &[GameEvent],
+    state: &GameState,
+    combat: &CombatState,
+) -> bool {
+    let Some(tactics) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+    else {
+        return false;
+    };
+    if tactics.ai.is_none() {
+        return false;
+    }
+    let view = view(events, state, combat);
+    tactics.ai_goals.iter().any(|goal| {
+        matches!(
+            goal.kind,
+            crate::AiGoalKind::ReachZone
+                | crate::AiGoalKind::ControlZone
+                | crate::AiGoalKind::Escape
+        ) && goal.is_active(view)
+    })
+}
+
 // Estimate only the opponent's authored spell effects. Player resources and
 // unobserved spells never enter the decision view.
 fn spell_values(effects: &[SpellEffect]) -> (u8, u8) {
@@ -103,25 +144,43 @@ fn zone_candidates(
     goals: &[crate::AiGoalDefinition],
     view: AiView,
 ) -> Vec<AiCandidate> {
-    if !combat.boss_allows(crate::BossAction::MoveToZone) {
-        return Vec::new();
-    }
     let mut zones = std::collections::BTreeSet::new();
+    let mut exits = std::collections::BTreeSet::new();
     let player_zone = combat
         .zone_for(&crate::BattlefieldActor::Player)
+        .map(|zone| &zone.id);
+    let opponent_zone = combat
+        .zone_for(&crate::BattlefieldActor::Opponent)
         .map(|zone| &zone.id);
     goals
         .iter()
         .filter(|goal| {
             matches!(
                 goal.kind,
-                crate::AiGoalKind::ReachZone | crate::AiGoalKind::ControlZone
+                crate::AiGoalKind::ReachZone
+                    | crate::AiGoalKind::ControlZone
+                    | crate::AiGoalKind::Escape
             ) && goal.is_active(view)
         })
         .filter_map(|goal| {
             let zone = goal.target.as_ref()?;
             if goal.kind == crate::AiGoalKind::ControlZone && player_zone == Some(zone) {
                 return None;
+            }
+            if goal.kind == crate::AiGoalKind::Escape {
+                if !combat.boss_allows(crate::BossAction::Escape) {
+                    return None;
+                }
+                if opponent_zone == Some(zone) {
+                    return exits.insert(zone).then(|| AiCandidate {
+                        action: AiAction::Escape(zone.clone()),
+                        objective: 10,
+                        zone_control: None,
+                        damage: 0,
+                        support: 0,
+                        resource_cost: 0,
+                    });
+                }
             }
             (zones.insert(zone) && super::enemy_zone_move(state, combat, catalog, zone).is_some())
                 .then(|| AiCandidate {
@@ -160,27 +219,15 @@ pub(super) fn select(
     catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<AiAction, String> {
-    let cover = duel_cover(combat, CombatTarget::Enemy);
     let player_cover = duel_cover(combat, CombatTarget::Player);
-    let distance = combat
-        .setup
-        .opponent
-        .map_or(5, |opponent| opponent.distance_feet);
+    let view = view(events, state, combat);
+    let distance = view.distance_feet;
     let goals = combat
         .setup
         .battlefield
         .as_ref()
         .and_then(|field| field.tactics.as_ref())
         .map_or(&[][..], |tactics| tactics.ai_goals.as_slice());
-    let objective_active = combat.next_threat_step().is_some();
-    let view = AiView {
-        own_hp: combat.enemy_hp,
-        own_max_hp: combat.setup.enemy_hp,
-        distance_feet: distance,
-        cover,
-        objective_active,
-        observed: observed_action(events, state),
-    };
     let mut candidates = Vec::new();
     if combat.next_threat_step().is_some()
         && combat.boss_allows(crate::BossAction::AdvanceObjective)
