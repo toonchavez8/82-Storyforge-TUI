@@ -5439,15 +5439,7 @@ fn resolve_spell_saving_throw_roll(
         "{spell_name}: {} save",
         ability_name(context.ruleset_catalog, ability)
     );
-    let roll_mode = saving_throw_roll_mode(
-        state,
-        context.ruleset_catalog,
-        context.target,
-        ability,
-        context.heightened_target,
-        context.heightened_save_pending,
-        on_failure,
-    );
+    let roll_mode = spell_saving_throw_roll_mode(state, context, ability, on_failure);
     let roll = roll_attack_with_mode(rng, &label, modifier, roll_mode)
         .ok_or_else(|| "the saving throw dice could not be rolled".to_owned())?;
     let success = !auto_failed && roll.total >= i16::from(dc);
@@ -5527,6 +5519,30 @@ fn saving_throw_halves_effect(effect: &SpellEffect, half_damage: bool) -> bool {
         )
 }
 
+fn spell_saving_throw_roll_mode(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    ability: &ContentId,
+    failure_effects: &[SpellEffect],
+) -> crate::RollMode {
+    let factors = saving_throw_roll_factors(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        ability,
+        context.heightened_target,
+        context.heightened_save_pending,
+        failure_effects,
+    );
+    factors.mode(spell_save_disadvantage_for_target(
+        state,
+        context.ruleset_catalog,
+        &context.resolution.spell,
+        context.target,
+    ))
+}
+
+#[cfg(test)]
 fn saving_throw_roll_mode(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
@@ -5536,6 +5552,64 @@ fn saving_throw_roll_mode(
     heightened_save_pending: &Cell<bool>,
     failure_effects: &[SpellEffect],
 ) -> crate::RollMode {
+    saving_throw_roll_factors(
+        state,
+        ruleset_catalog,
+        target,
+        ability,
+        heightened_target,
+        heightened_save_pending,
+        failure_effects,
+    )
+    .mode(false)
+}
+
+fn spell_save_disadvantage_for_target(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    spell: &ContentId,
+    target: CombatTarget,
+) -> bool {
+    let kind = match target {
+        CombatTarget::Player => Some(crate::DuelCreatureKind::Living),
+        CombatTarget::Enemy => state
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.setup.opponent)
+            .map(|opponent| opponent.kind),
+    };
+    catalog
+        .spells
+        .iter()
+        .find(|definition| &definition.id == spell)
+        .and_then(|definition| definition.casting.save_disadvantage_for)
+        .is_some_and(|required| Some(required) == kind)
+}
+
+struct SavingThrowRollFactors {
+    advantage: bool,
+    disadvantage: bool,
+}
+
+impl SavingThrowRollFactors {
+    fn mode(self, spell_disadvantage: bool) -> crate::RollMode {
+        match (self.advantage, self.disadvantage || spell_disadvantage) {
+            (true, false) => crate::RollMode::Advantage,
+            (false, true) => crate::RollMode::Disadvantage,
+            (true, true) | (false, false) => crate::RollMode::Normal,
+        }
+    }
+}
+
+fn saving_throw_roll_factors(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+    heightened_target: CombatTarget,
+    heightened_save_pending: &Cell<bool>,
+    failure_effects: &[SpellEffect],
+) -> SavingThrowRollFactors {
     let feature_advantage = target == CombatTarget::Player
         && state.character.as_ref().is_some_and(|character| {
             character.features.iter().any(|feature_id| {
@@ -5586,10 +5660,9 @@ fn saving_throw_roll_mode(
             .attack_and_save_disadvantage
         || condition_save_roll_mode(conditions, ruleset_catalog, target, ability)
             == crate::RollMode::Disadvantage;
-    match (advantage, disadvantage) {
-        (true, false) => crate::RollMode::Advantage,
-        (false, true) => crate::RollMode::Disadvantage,
-        (true, true) | (false, false) => crate::RollMode::Normal,
+    SavingThrowRollFactors {
+        advantage,
+        disadvantage,
     }
 }
 
@@ -52203,6 +52276,151 @@ mod tests {
             ),
             RollMode::Normal
         );
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies target-specific saves and complete area replay together"
+    )]
+    #[test]
+    fn spell_save_disadvantage_applies_to_constructs_and_replays() {
+        let spell_id = ContentId::new("test.spell.shatter").unwrap();
+        let ability = ContentId::new("core.ability.constitution").unwrap();
+        let damage = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 3, sides: 8 }],
+            damage_type: ContentId::new("test.damage.thunder").unwrap(),
+            double_damage_to_magic_resistance: false,
+        };
+        let mut ruleset = spell_catalog(spell_id.clone());
+        let spell = &mut ruleset.spells[0];
+        spell.level = 2;
+        spell.casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 60 };
+        spell.casting.save_disadvantage_for = Some(crate::DuelCreatureKind::Construct);
+        spell.effects = vec![SpellEffect::Area {
+            radius_feet: 10,
+            radius_feet_per_slot_above: 0,
+            push_non_center_on_failure_feet: None,
+            effects: vec![SpellEffect::SavingThrow {
+                ability: ability.clone(),
+                on_success: vec![damage.clone()],
+                on_failure: vec![damage],
+                half_damage_on_success: true,
+                upcast: Vec::new(),
+            }],
+        }];
+
+        for (kind, expected_mode) in [
+            (crate::DuelCreatureKind::Construct, RollMode::Disadvantage),
+            (crate::DuelCreatureKind::Undead, RollMode::Normal),
+            (crate::DuelCreatureKind::Humanoid, RollMode::Normal),
+        ] {
+            let mut setup = duel_setup();
+            setup.enemy_hp = 100;
+            setup.victory_target = None;
+            setup
+                .enemy_saving_throw_modifiers
+                .insert(ability.clone(), 0);
+            setup.opponent = Some(crate::DuelOpponent {
+                kind,
+                distance_feet: 30,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            });
+            let mut character = character_with_known_spell(spell_id.clone()).unwrap();
+            character.spellcasting.slots.insert(
+                2,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+            let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
+            state.character = Some(character);
+            state.player_character = Some(combat_character(30, 1));
+            state.combat = Some(CombatState::from_setup(setup));
+            assert!(!super::spell_save_disadvantage_for_target(
+                &state,
+                &ruleset,
+                &spell_id,
+                CombatTarget::Player
+            ));
+            let mut engine = GameEngine::new_with_magic_rules(
+                state.clone(),
+                47,
+                InventoryRules::default(),
+                ruleset.clone(),
+                LootRules::default(),
+                MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+            );
+            let mut replayed = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: spell_id.clone(),
+                slot_level: Some(2),
+                character_level: 3,
+                target: CombatTarget::Enemy,
+            });
+            let cast = events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::TargetedSpellCast(cast) => Some(cast),
+                    _ => None,
+                })
+                .expect("Shatter should be cast");
+            let [SpellEffectApplication::Area { targets, .. }] = cast.applications.as_slice()
+            else {
+                panic!("Shatter should resolve as an area")
+            };
+            let [target] = targets.as_slice() else {
+                panic!("one creature should be in the area")
+            };
+            let [
+                SpellEffectApplication::SavingThrow {
+                    roll_mode,
+                    success,
+                    effects,
+                    ..
+                },
+            ] = target.effects.as_slice()
+            else {
+                panic!("the target should make one saving throw")
+            };
+            assert_eq!(*roll_mode, expected_mode);
+            assert!(
+                matches!(effects.as_slice(), [SpellEffectApplication::Damage { half_damage, .. }] if half_damage == success)
+            );
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &ruleset,
+                &MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
+    }
+
+    #[test]
+    fn spell_save_disadvantage_cancels_advantage() {
+        for (advantage, disadvantage, spell_disadvantage, expected) in [
+            (false, false, true, RollMode::Disadvantage),
+            (true, false, true, RollMode::Normal),
+            (true, true, true, RollMode::Normal),
+            (true, false, false, RollMode::Advantage),
+            (false, true, false, RollMode::Disadvantage),
+        ] {
+            let factors = super::SavingThrowRollFactors {
+                advantage,
+                disadvantage,
+            };
+            assert_eq!(factors.mode(spell_disadvantage), expected);
+        }
     }
 
     #[expect(

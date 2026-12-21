@@ -11078,6 +11078,111 @@ mod tests {
     }
 
     #[test]
+    fn spell_save_disadvantage_requires_a_saving_throw() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.magic-missile")
+            .unwrap();
+        spell.casting.save_disadvantage_for = Some(storyforge_core::DuelCreatureKind::Construct);
+        assert!(!spell.has_valid_effects());
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-effect")
+        );
+    }
+
+    #[test]
+    fn srd_2024_scorching_ray_and_shatter_match_the_source_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("2024 SRD pack should load");
+            let wizard = ruleset
+                .catalog
+                .magic_profiles
+                .iter()
+                .flat_map(|profile| &profile.spell_grants)
+                .find(|grant| grant.source.as_str() == "srd2024.class.wizard")
+                .expect("Wizard spell grants should exist");
+            let find_spell = |id: &str| {
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .expect("spell should exist");
+                assert_eq!(spell.level, 2);
+                assert!(wizard.spells.contains(&spell.id));
+                spell
+            };
+            let ray = find_spell("srd2024.spell.scorching-ray");
+            assert_eq!(
+                ray.casting.targets,
+                SpellTargets::OpponentWithin { feet: 120 }
+            );
+            assert_eq!(ray.casting.save_disadvantage_for, None);
+            for (slot, attacks) in [(2, 3), (3, 4), (9, 10)] {
+                let effects = storyforge_core::spell_effects_for_cast_level(ray, slot, 5).unwrap();
+                assert_eq!(effects.len(), attacks);
+                assert!(effects.iter().all(|effect| matches!(effect,
+                    SpellEffect::RangedSpellAttack { on_hit, .. }
+                        if matches!(on_hit.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
+                            if dice == &[storyforge_core::DiceGroup { count: 2, sides: 6 }]
+                                && damage_type.as_str() == "srd2024.damage.fire")
+                )));
+            }
+            let shatter = find_spell("srd2024.spell.shatter");
+            assert_eq!(
+                shatter.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 60 }
+            );
+            assert_eq!(
+                shatter.casting.save_disadvantage_for,
+                Some(storyforge_core::DuelCreatureKind::Construct)
+            );
+            for (slot, count) in [(2, 3), (3, 4), (9, 10)] {
+                let effects =
+                    storyforge_core::spell_effects_for_cast_level(shatter, slot, 5).unwrap();
+                let [
+                    SpellEffect::Area {
+                        radius_feet: 10,
+                        effects,
+                        ..
+                    },
+                ] = effects.as_slice()
+                else {
+                    panic!("Shatter should have a ten-foot sphere")
+                };
+                let [
+                    SpellEffect::SavingThrow {
+                        ability,
+                        on_success,
+                        on_failure,
+                        half_damage_on_success: true,
+                        ..
+                    },
+                ] = effects.as_slice()
+                else {
+                    panic!("Shatter should allow a Constitution save for half damage")
+                };
+                assert_eq!(ability.as_str(), "core.ability.constitution");
+                assert_eq!(on_success, on_failure);
+                assert!(
+                    matches!(on_success.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[storyforge_core::DiceGroup { count, sides: 8 }]
+                        && damage_type.as_str() == "srd2024.damage.thunder")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn tarantallegra_matches_pdf_page_87_and_class_spell_grants_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),

@@ -1005,6 +1005,11 @@ impl SpellDefinition {
         if self.ritual && self.level == 0 {
             return false;
         }
+        if self.casting.save_disadvantage_for.is_some()
+            && !crate::magic::spell_effects_contain_saving_throw(&self.effects)
+        {
+            return false;
+        }
         if self.casting != SpellCasting::default()
             && !self.effects.iter().any(SpellEffect::requires_target)
             && self.casting.targets != SpellTargets::SelfOnly
@@ -1546,6 +1551,9 @@ pub struct SpellCasting {
     /// Additional restrictions for an actor target.
     #[serde(default)]
     pub targets: SpellTargets,
+    /// Creature kind that makes saving throws against this spell with Disadvantage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_disadvantage_for: Option<crate::DuelCreatureKind>,
     /// Whether this cantrip may consume a higher-level slot to gain its
     /// configured slot scaling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1581,6 +1589,7 @@ impl Default for SpellCasting {
         Self {
             time: SpellCastingTime::default(),
             targets: SpellTargets::default(),
+            save_disadvantage_for: None,
             cantrip_slot_upcast: false,
             concentration: false,
             concentration_required_through_slot_level: None,

@@ -68,3 +68,19 @@ The spellbook includes Color Spray as another level-one option.
 An older level-two or higher Wizard save receives Scholar on upgrade.
 Press `E` in the library to open Pending Choices and select the skill.
 Quit and relaunch to verify the choice persists.
+
+For a focused level-two spell playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-level-two-spells-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/level-two-spells-playtest
+```
+
+Enter the practice circle, press `p`, and select **Scorching Ray**. Press `z`
+and confirm to resolve the three attacks. For Shatter, prepare a fresh copy
+with `-Destination` pointing to a new directory. Select **Shatter** in the
+spellbook and confirm. The Practice Echo is a construct, so its Constitution
+save rolls with Disadvantage. Quit and relaunch to check the saved preparation.
+
+The duel represents the player and one opponent. Scorching Ray directs its
+rays at that opponent, and Shatter excludes unattended objects.

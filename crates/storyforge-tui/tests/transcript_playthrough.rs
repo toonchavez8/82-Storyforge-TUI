@@ -1556,6 +1556,52 @@ fn observatory_stealth_and_helper_survive_resume() {
 }
 
 #[test]
+fn wizard_level_two_spells_are_playable_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, input, expected) in [
+        (
+            "ray",
+            "1\n:keys p\n:keys z\n:confirm\n:quit\n",
+            "RangedSpellAttack(roll:",
+        ),
+        (
+            "shatter",
+            "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
+            "roll_mode:Disadvantage",
+        ),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+        fs::write(
+            pack.join(".storyforge-save.ron"),
+            include_str!("../../../scripts/fixtures/srd2024-wizard-level-two-spells.ron"),
+        )
+        .unwrap();
+        let output = transcript_stdout(&run_transcript(&pack, &settings, input));
+        assert!(output.contains("Spell cast resolved."), "{output}");
+        assert!(output.contains(expected), "{output}");
+        if name == "ray" {
+            assert_eq!(output.matches("RangedSpellAttack(roll:").count(), 3);
+        } else {
+            assert!(output.contains("Shatter shared area damage"), "{output}");
+        }
+        let resume_input = if name == "shatter" {
+            ":back\n:keys p\n:quit\n"
+        } else {
+            ":keys p\n:quit\n"
+        };
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, resume_input));
+        assert!(
+            resumed.contains("Level 2: Scorching Ray [prepared]"),
+            "{resumed}"
+        );
+        assert!(resumed.contains("Level 2: Shatter [prepared]"), "{resumed}");
+    }
+}
+
+#[test]
 fn observatory_surrender_terms_survive_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

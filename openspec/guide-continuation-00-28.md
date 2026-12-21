@@ -398,3 +398,17 @@ At level 5, the Wizard can exchange one prepared spell at the end of a short
 rest. The terminal combines the exchange with Hit Dice and Arcane Recovery.
 The isolated level-five playtest uses a reduced spellbook. Full spell data and
 natural progression through later levels remain open.
+
+## 2024 Wizard level-two spells — 2026-12-20
+
+The 2024 SRD Wizard spellbook now includes Scorching Ray and Shatter.
+Scorching Ray resolves independent attacks and scales by one ray per higher
+slot. Shatter shares its damage roll across the duel and imposes Disadvantage
+on construct saves. The current duel models two creatures and excludes
+unattended objects.
+
+The [SRD 5.2.1 spell descriptions](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=158)
+are reflected in both packs. Version 0.1.11 accepts exact published predecessor
+fingerprints. The [isolated playtest](../campaigns/srd-2024-wizard/README.md)
+exercises both spells in the terminal. Additional higher-level spell content
+and natural progression remain open.

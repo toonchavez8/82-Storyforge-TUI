@@ -1249,3 +1249,25 @@ All 1,337 workspace tests pass with formatting, locked checks, strict Clippy,
 strict Academy, W&W, and 2024 validation, and doctor. An isolated terminal
 transcript spent one Hit Die, recovered one slot, and exchanged Magic Missile
 for Mage Armor in one rest. Relaunching showed Mage Armor prepared.
+
+## 2024 Wizard level-two spells — 2026-12-20
+
+The [SRD 5.2.1 Scorching Ray](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=158)
+uses independent ranged spell attacks and one additional ray per higher slot.
+[Shatter](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=160)
+uses a Constitution save for half of 3d8 thunder damage, with Disadvantage for
+constructs and an additional d8 per higher slot.
+
+Both published packs expose the spells to Wizards. Focused tests check scaling
+through level 9, creature-specific save modes, advantage cancellation, replay,
+and terminal casting and resume. The duel represents two creatures and excludes
+unattended objects. Version 0.1.11 migrates exact 0.1.10 saves.
+
+Formatting, locked checks, strict Clippy, and all 1,342 workspace tests pass.
+Strict Academy, Wands & Wizards, and both SRD validations pass with doctor.
+Terminal transcripts cast both spells and resume the prepared spellbook.
+
+The ruleset fingerprint is
+`5fbc91d37e147d8274dc16ca81fc5e9889cb4c9f45f19f784eb9899a608ee7ac`.
+The campaign fingerprint is
+`ddc7efd6bffc5e8f44252f7b55558c5b3d21150c584b10e8da6a5ec9e370fe2d`.

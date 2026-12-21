@@ -3996,7 +3996,7 @@ const SRD_2014: [(&str, &str); 7] = [
         "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
     ),
 ];
-const SRD_2024: [(&str, &str); 10] = [
+const SRD_2024: [(&str, &str); 11] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4037,14 +4037,18 @@ const SRD_2024: [(&str, &str); 10] = [
         "0.1.9",
         "d21ffd77729f52a6f8b86d80d73144e36e34d5ea1092ceb91a6f4586117c329f",
     ),
+    (
+        "0.1.10",
+        "ed17c8ccc2a8587ce1791584dd5f739be0c72f715ac0061b1f772c4efd894469",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "e3e41b3ca8b8baafdb06438246148beed8da41693c25b475f5ee29256df8444b";
+    "ddc7efd6bffc5e8f44252f7b55558c5b3d21150c584b10e8da6a5ec9e370fe2d";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The final hash pairs ruleset 0.1.9 with the Glass Observatory in 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 10] = [
+// The final two hashes pair rulesets 0.1.9 and 0.1.10 with the Glass Observatory in 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 11] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4055,6 +4059,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 10] = [
     "d864f7b5882dcf653f8675b10a748120ac1d33aae3973fa61d6fb04bdace20d8",
     "ece34411afd26763b1705fd26eecb9ac3ee4479a009a2b42b962f3eb22a2bd81",
     "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad",
+    "e3e41b3ca8b8baafdb06438246148beed8da41693c25b475f5ee29256df8444b",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4085,9 +4090,12 @@ fn previous_srd_fingerprints(
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.10",
-            "ed17c8ccc2a8587ce1791584dd5f739be0c72f715ac0061b1f772c4efd894469",
+            "0.1.11",
+            "5fbc91d37e147d8274dc16ca81fc5e9889cb4c9f45f19f784eb9899a608ee7ac",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.10", _) if ruleset.fingerprint == SRD_2024[10].1 => {
+            Some(&SRD_2024[..10])
+        }
         ("storyforge.dnd5e-2024-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2024[9].1 => {
             Some(&SRD_2024[..9])
         }
@@ -18142,19 +18150,26 @@ mod tests {
     }
 
     #[test]
-    fn wizard_memorize_playtest_fixture_matches_the_campaign() {
+    fn wizard_memorize_playtest_fixture_migrates_to_the_campaign() {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
-        let campaign = storyforge_content::load_campaign(&pack).unwrap();
-        let envelope: super::SaveEnvelope = ron::from_str(include_str!(
-            "../../../scripts/fixtures/srd2024-wizard-memorize.ron"
-        ))
+        let mut campaign = storyforge_content::load_campaign(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        campaign.root = save_dir.clone();
+        fs::write(
+            super::save_path(&campaign),
+            include_str!("../../../scripts/fixtures/srd2024-wizard-memorize.ron"),
+        )
         .unwrap();
+        let loaded = super::load_save(&campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let envelope = loaded.envelope.unwrap();
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
         assert_eq!(envelope.ruleset_fingerprint, campaign.ruleset.fingerprint);
         let engine = campaign_engine(envelope.payload.game, &campaign).unwrap();
         assert!(!engine.short_rest_spell_exchanges().is_empty());
         assert!(engine.short_rest_hit_dice_options().is_some());
         assert!(engine.short_rest_slot_recovery_options().is_some());
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]
@@ -33670,7 +33685,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 10 } else { 7 }
+                if name == "dnd-5e-2024-srd" { 11 } else { 7 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

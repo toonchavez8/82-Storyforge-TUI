@@ -192,3 +192,12 @@ At level 5, the Wizard can exchange one prepared spell for another leveled
 spell from the spellbook at the end of a short rest. The terminal stages this
 choice with Hit Dice and Arcane Recovery. A complete rest batch is required
 for replay. Published saves receive the class feature during migration.
+
+## 2024 Wizard level-two spells
+
+Scorching Ray and Shatter are available to the Wizard in both 2024 SRD packs.
+Scorching Ray makes three independent attacks and adds one per higher slot.
+Shatter uses a shared area damage roll and gives constructs Disadvantage on
+Constitution saves. The spell definition carries the creature-kind restriction.
+The duel represents the player and one opponent. Unattended objects are outside
+its current model. Published 0.1.10 saves migrate to 0.1.11.
