@@ -161,8 +161,8 @@
         (id: "srd2014.skill.survival", title: "Survival", ability: "core.ability.wisdom"),
     ],
     classes: [
-        (id: "srd2014.class.fighter", title: "Fighter", hit_die: 10, hit_point_ability: Some("core.ability.constitution")),
-        (id: "srd2014.class.wizard", title: "Wizard", hit_die: 6, hit_point_ability: Some("core.ability.constitution")),
+        (id: "srd2014.class.fighter", title: "Fighter", hit_die: 10, hit_point_ability: Some("core.ability.constitution"), multiclass_prerequisites: [Any([MinimumAbility(ability: "core.ability.strength", score: 13), MinimumAbility(ability: "core.ability.dexterity", score: 13)])]),
+        (id: "srd2014.class.wizard", title: "Wizard", hit_die: 6, hit_point_ability: Some("core.ability.constitution"), multiclass_prerequisites: [MinimumAbility(ability: "core.ability.intelligence", score: 13)]),
     ],
     features: [
         (id: "srd2014.feature.arcane-recovery", title: "Arcane Recovery", description: "Once per day, recover expended spell slots after a short rest. Their combined levels can be at most half your Wizard level, rounded up. Each slot must be level 5 or lower.", effects: [GrantResource(resource: "srd2014.resource.arcane-recovery", maximum: Constant(1))]),

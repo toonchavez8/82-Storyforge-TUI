@@ -4,10 +4,10 @@
     campaign_version: "0.1.0",
     campaign_schema_version: Some(1),
     ruleset_id: "storyforge.dnd5e-2014-srd",
-    ruleset_version: "0.1.20",
-    ruleset_fingerprint: "fb10841ab405a95549846f1238aa5de73b184c40dd1d62d8525a8d7018d0b378",
+    ruleset_version: "0.1.21",
+    ruleset_fingerprint: "ec416f05bb01720bfcc1a8dd4379eacc71302fc95c3959e9232454de819924d5",
     slot: autosave,
-    content_fingerprint: "8c12d622f1e0b1ae34eddee43c637a0e6cf28b1bf1152273cd7d97725b6bd732",
+    content_fingerprint: "f7af6c0968a63985fb1af6948fef9c33a0514d9c25933e0f790c8d698aeaefb5",
     payload: (
         creation: (
             stage: Complete,
@@ -130,7 +130,7 @@
             )),
             character: Some((
                 ruleset_id: "storyforge.dnd5e-2014-srd",
-                ruleset_fingerprint: "fb10841ab405a95549846f1238aa5de73b184c40dd1d62d8525a8d7018d0b378",
+                ruleset_fingerprint: "ec416f05bb01720bfcc1a8dd4379eacc71302fc95c3959e9232454de819924d5",
                 origin: Created,
                 identity: (
                     name: "",

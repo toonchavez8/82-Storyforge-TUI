@@ -38,6 +38,9 @@ their first class level. The existing save field can store those rolls.
 - [ ] Add a new class during play with its multiclass prerequisites and
   starting grants. Define combined slots and preparation for multiple
   casting classes.
+- [x] Validate the multiclass prerequisites of every current class and the
+  proposed class. Configure Fighter and Wizard thresholds in both SRD editions
+  and verify the standalone and campaign packs.
 - [x] Track spent Hit Dice by size for existing multiclass characters. Offer
   each available size during a short rest and preserve the selection on replay
   and resume. Long rests recover dice according to the profile.
@@ -45,6 +48,11 @@ their first class level. The existing save field can store those rolls.
 Older saves with a pooled Hit Dice resource assign spent dice in class order.
 The 2014 half-pool recovery currently restores smaller dice first. The 2024
 profile restores the full pool.
+
+The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
+and Intelligence 13 for Wizard when adding a class. Initial class selection
+continues to use the class's creation prerequisites. Class-entry grants and
+the terminal workflow remain open.
 
 ## 5.2.3 Effect and derivation engine
 

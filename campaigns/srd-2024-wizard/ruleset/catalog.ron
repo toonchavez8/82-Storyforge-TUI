@@ -222,8 +222,8 @@
         (id: "srd2024.skill.survival", title: "Survival", ability: "core.ability.wisdom"),
     ],
     classes: [
-        (id: "srd2024.class.fighter", title: "Fighter", hit_die: 10, hit_point_ability: Some("core.ability.constitution")),
-        (id: "srd2024.class.wizard", title: "Wizard", hit_die: 6, hit_point_ability: Some("core.ability.constitution")),
+        (id: "srd2024.class.fighter", title: "Fighter", hit_die: 10, hit_point_ability: Some("core.ability.constitution"), multiclass_prerequisites: [Any([MinimumAbility(ability: "core.ability.strength", score: 13), MinimumAbility(ability: "core.ability.dexterity", score: 13)])]),
+        (id: "srd2024.class.wizard", title: "Wizard", hit_die: 6, hit_point_ability: Some("core.ability.constitution"), multiclass_prerequisites: [MinimumAbility(ability: "core.ability.intelligence", score: 13)]),
     ],
     features: [
         (id: "srd2024.feature.memorize-spell", title: "Memorize Spell", description: "After a short rest, exchange one prepared Wizard spell for another leveled spell in your spellbook."),

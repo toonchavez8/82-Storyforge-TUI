@@ -1980,3 +1980,13 @@ smaller dice first, while the full-pool profile restores all dice.
 Focused tests cover selection, rejected dice, replay, save and resume, and
 half-pool recovery. The isolated multiclass playtest script accepts
 `-HitPoints 2` to make both die choices available for terminal review.
+
+## Multiclass prerequisites
+
+The 2014 and 2024 SRD packs now require Fighter's Strength or Dexterity
+threshold and Wizard's Intelligence threshold when entering a new class.
+Validation checks every current class as well as the proposed class.
+Initial class selection and existing-class advancement retain their rules.
+
+The versioned packs retain exact predecessor fingerprints for save upgrades.
+Class-entry grants and the terminal entry workflow remain open.

@@ -333,7 +333,7 @@ impl CharacterAggregate {
                 }
                 apply_option(&mut aggregate, option, catalog)?;
                 if let Some(class) = catalog.classes.iter().find(|class| &class.id == option_id) {
-                    aggregate.add_class_level(class, capabilities)?;
+                    aggregate.add_class_level(class, capabilities, catalog)?;
                 }
             }
         }
@@ -397,26 +397,25 @@ impl CharacterAggregate {
         }
     }
 
-    /// Adds one level after checking ruleset multiclass and prerequisites.
+    /// Checks whether a class level can be added under the active ruleset.
     ///
     /// # Errors
     ///
     /// Returns a character error when the level cap, multiclass capability, or
     /// class prerequisites reject the requested level.
-    pub fn add_class_level(
-        &mut self,
+    pub fn validate_class_level(
+        &self,
         class: &ClassDefinition,
         capabilities: &RulesetCapabilities,
+        catalog: &RulesetCatalog,
     ) -> Result<(), CharacterError> {
         if self.total_level() >= capabilities.maximum_level {
             return Err(CharacterError::MaximumLevel);
         }
-        if let Some(existing) = self
-            .classes
-            .iter_mut()
-            .find(|entry| entry.class_id == class.id)
-        {
-            existing.level = existing.level.saturating_add(1);
+        if self.classes.iter().any(|entry| entry.class_id == class.id) {
+            if self.classes.len() > 1 && !capabilities.multiclass {
+                return Err(CharacterError::MulticlassNotAllowed);
+            }
             return Ok(());
         }
         let prerequisites = if self.classes.is_empty() {
@@ -425,6 +424,24 @@ impl CharacterAggregate {
             if !capabilities.multiclass {
                 return Err(CharacterError::MulticlassNotAllowed);
             }
+            // Entering a class requires the prerequisites of every current
+            // class as well as those of the new class.
+            for existing in &self.classes {
+                let definition = catalog
+                    .classes
+                    .iter()
+                    .find(|definition| definition.id == existing.class_id)
+                    .ok_or_else(|| {
+                        CharacterError::MissingRuleReference(existing.class_id.clone())
+                    })?;
+                if !definition
+                    .multiclass_prerequisites
+                    .iter()
+                    .all(|predicate| self.satisfies(predicate))
+                {
+                    return Err(CharacterError::ClassPrerequisites(definition.id.clone()));
+                }
+            }
             &class.multiclass_prerequisites
         };
         if !prerequisites
@@ -432,6 +449,29 @@ impl CharacterAggregate {
             .all(|predicate| self.satisfies(predicate))
         {
             return Err(CharacterError::ClassPrerequisites(class.id.clone()));
+        }
+        Ok(())
+    }
+
+    /// Adds one level after checking the level cap and multiclass prerequisites.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the ruleset forbids the level or prerequisites fail.
+    pub fn add_class_level(
+        &mut self,
+        class: &ClassDefinition,
+        capabilities: &RulesetCapabilities,
+        catalog: &RulesetCatalog,
+    ) -> Result<(), CharacterError> {
+        self.validate_class_level(class, capabilities, catalog)?;
+        if let Some(existing) = self
+            .classes
+            .iter_mut()
+            .find(|entry| entry.class_id == class.id)
+        {
+            existing.level = existing.level.saturating_add(1);
+            return Ok(());
         }
         self.classes.push(ClassLevel {
             class_id: class.id.clone(),
@@ -1859,12 +1899,13 @@ mod tests {
             maximum_spell_level: 9,
             attunement_limit: None,
         };
+        let catalog = RulesetCatalog::default();
 
         aggregate
-            .add_class_level(&first, &capabilities)
+            .add_class_level(&first, &capabilities, &catalog)
             .expect("first class should be allowed");
         let error = aggregate
-            .add_class_level(&second, &capabilities)
+            .add_class_level(&second, &capabilities, &catalog)
             .expect_err("second class should be rejected");
 
         assert_eq!(error, CharacterError::MulticlassNotAllowed);
@@ -1898,14 +1939,40 @@ mod tests {
             maximum_spell_level: 9,
             attunement_limit: None,
         };
+        let mut catalog = RulesetCatalog::default();
+        catalog.classes.push(ClassDefinition {
+            id: id("class.first"),
+            title: "First".to_owned(),
+            hit_die: 8,
+            hit_point_ability: None,
+            prerequisites: Vec::new(),
+            multiclass_prerequisites: Vec::new(),
+        });
 
         let error = aggregate
-            .add_class_level(&class, &capabilities)
+            .add_class_level(&class, &capabilities, &catalog)
             .expect_err("ability prerequisite should be enforced");
 
         assert_eq!(
             error,
             CharacterError::ClassPrerequisites(id("class.scholar"))
+        );
+        aggregate
+            .abilities
+            .insert(id("core.ability.intelligence"), 15);
+        catalog.classes[0].multiclass_prerequisites = vec![RulePredicate::MinimumAbility {
+            ability: id("core.ability.strength"),
+            score: 13,
+        }];
+        assert_eq!(
+            aggregate.validate_class_level(&class, &capabilities, &catalog),
+            Err(CharacterError::ClassPrerequisites(id("class.first")))
+        );
+        aggregate.abilities.insert(id("core.ability.strength"), 13);
+        assert!(
+            aggregate
+                .add_class_level(&class, &capabilities, &catalog)
+                .is_ok()
         );
     }
 

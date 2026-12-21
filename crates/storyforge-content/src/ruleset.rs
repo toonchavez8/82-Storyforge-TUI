@@ -5650,7 +5650,7 @@ mod tests {
                 );
                 for level in 1..=20 {
                     character
-                        .add_class_level(class, &ruleset.manifest.capabilities)
+                        .add_class_level(class, &ruleset.manifest.capabilities, catalog)
                         .unwrap();
                     if level == 3 {
                         apply_option(&mut character, option, catalog).unwrap();
@@ -5701,7 +5701,7 @@ mod tests {
                 character.abilities.insert(ability.id.clone(), 10);
             }
             character
-                .add_class_level(class, &ruleset.manifest.capabilities)
+                .add_class_level(class, &ruleset.manifest.capabilities, catalog)
                 .unwrap();
             let base = derive_character(&character, catalog).unwrap().values[&hp];
             apply_option(&mut character, option, catalog).unwrap();
@@ -5710,7 +5710,7 @@ mod tests {
                 base + 2
             );
             character
-                .add_class_level(class, &ruleset.manifest.capabilities)
+                .add_class_level(class, &ruleset.manifest.capabilities, catalog)
                 .unwrap();
             let boosted = derive_character(&character, catalog).unwrap().values[&hp];
             let mut untrained = character.clone();
@@ -9361,6 +9361,69 @@ mod tests {
                 ruleset.catalog.runtime_capabilities.as_ref(),
                 Some(&ruleset.manifest.capabilities)
             );
+        }
+    }
+
+    #[test]
+    fn srd_multiclass_entry_requires_both_classes_ability_scores() {
+        for edition in ["2014", "2024"] {
+            for root in [
+                ruleset_path(&format!("dnd-5e-{edition}-srd")),
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("../../campaigns/srd-{edition}-wizard/ruleset")),
+            ] {
+                let ruleset = load_ruleset(&root).unwrap();
+                let catalog = &ruleset.catalog;
+                let fighter = catalog
+                    .classes
+                    .iter()
+                    .find(|class| class.title == "Fighter")
+                    .unwrap();
+                let wizard = catalog
+                    .classes
+                    .iter()
+                    .find(|class| class.title == "Wizard")
+                    .unwrap();
+                let ability = |name: &str| ContentId::new(format!("core.ability.{name}")).unwrap();
+                let mut character = storyforge_core::CharacterAggregate::new(
+                    ruleset.manifest.id.clone(),
+                    ruleset.fingerprint.clone(),
+                );
+                character.abilities.insert(ability("strength"), 13);
+                character.abilities.insert(ability("dexterity"), 12);
+                character.abilities.insert(ability("intelligence"), 12);
+                character
+                    .add_class_level(wizard, &ruleset.manifest.capabilities, catalog)
+                    .unwrap();
+                assert!(
+                    character
+                        .validate_class_level(fighter, &ruleset.manifest.capabilities, catalog)
+                        .is_err()
+                );
+                character.abilities.insert(ability("intelligence"), 13);
+                character.abilities.insert(ability("strength"), 12);
+                assert!(
+                    character
+                        .validate_class_level(fighter, &ruleset.manifest.capabilities, catalog)
+                        .is_err()
+                );
+                character.abilities.insert(ability("dexterity"), 13);
+                character
+                    .add_class_level(fighter, &ruleset.manifest.capabilities, catalog)
+                    .unwrap();
+
+                character.classes.reverse();
+                character.abilities.insert(ability("strength"), 12);
+                character.abilities.insert(ability("dexterity"), 12);
+                character
+                    .classes
+                    .retain(|class| class.class_id == fighter.id);
+                assert!(
+                    character
+                        .validate_class_level(wizard, &ruleset.manifest.capabilities, catalog)
+                        .is_err()
+                );
+            }
         }
     }
 
