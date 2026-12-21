@@ -3253,3 +3253,41 @@ fn observatory_surrender_terms_survive_resume() {
         }
     }
 }
+
+#[test]
+fn wizard_ice_storm_casts_and_resumes_in_both_editions() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (edition, fixture) in [
+        (
+            "2014",
+            include_str!("../../../scripts/fixtures/srd2014-wizard-ice-storm.ron"),
+        ),
+        (
+            "2024",
+            include_str!("../../../scripts/fixtures/srd2024-wizard-ice-storm.ron"),
+        ),
+    ] {
+        let pack = temporary.0.join(edition);
+        let settings = temporary.0.join(format!("{edition}.ron"));
+        copy_pack(&root.join(format!("campaigns/srd-{edition}-wizard")), &pack);
+        fs::write(pack.join(".storyforge-save.ron"), fixture).unwrap();
+        let cast = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            ":keys p\n:keys z\n:confirm\n:quit\n",
+        ));
+        assert!(cast.contains("Spell cast resolved."), "{cast}");
+        assert!(cast.contains("core.ability.dexterity"), "{cast}");
+        assert!(
+            cast.contains(&format!("srd{edition}.damage.cold")),
+            "{cast}"
+        );
+        assert!(
+            cast.contains(&format!("srd{edition}.damage.bludgeoning")),
+            "{cast}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
+    }
+}

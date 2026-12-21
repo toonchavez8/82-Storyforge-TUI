@@ -385,3 +385,21 @@ follow the normal condition rules.
 Version 0.1.18 accepts exact 0.1.17 saves. The duel does not model dispelling
 magical darkness. The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=184)
 provides the source rule.
+
+
+## Wizard Ice Storm
+
+Ice Storm targets a point within 300 feet and affects a 20-foot-radius,
+40-foot-high cylinder. The duel projects that area onto its distance line.
+Each creature makes a Dexterity save for half of the bludgeoning and cold
+damage. Each damage type is rolled once for the area and recorded for replay.
+
+The 2014 spell deals 2d8 bludgeoning and 4d6 cold damage. The 2024 spell
+uses 2d10 bludgeoning and 4d6 cold damage. Each slot above fourth adds one
+bludgeoning die of the edition's size. The spell's temporary difficult
+terrain remains unmodeled until the duel supports terrain durations.
+
+Ruleset versions 0.1.19 and 0.1.24 accept exact predecessor fingerprints.
+The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
+and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions)
+provide the source rules.

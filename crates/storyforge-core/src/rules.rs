@@ -1386,6 +1386,20 @@ fn valid_saving_throw_spell_effect(
         && valid_save_upcast_steps(upcast, spell_level)
 }
 
+pub(crate) fn area_save_shares_damage(
+    on_success: &[SpellEffect],
+    on_failure: &[SpellEffect],
+) -> bool {
+    !on_success.is_empty()
+        && on_success
+            .iter()
+            .all(|effect| matches!(effect, SpellEffect::Damage { .. }))
+        && on_failure.starts_with(on_success)
+        && on_failure[on_success.len()..]
+            .iter()
+            .all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }))
+}
+
 fn valid_area_spell_effect(
     radius_feet: u16,
     radius_feet_per_slot_above: u16,
@@ -1416,38 +1430,16 @@ fn valid_area_spell_effect(
     else {
         return false;
     };
-    let (
-        [
-            SpellEffect::Damage {
-                dice: success_dice,
-                damage_type: success_type,
-                double_damage_to_magic_resistance: success_resistance,
-            },
-        ],
-        [
-            SpellEffect::Damage {
-                dice: failure_dice,
-                damage_type: failure_type,
-                double_damage_to_magic_resistance: failure_resistance,
-            },
-            conditions @ ..,
-        ],
-    ) = (on_success.as_slice(), on_failure.as_slice())
-    else {
-        return false;
-    };
     *half_damage_on_success
-        && success_dice == failure_dice
-        && success_type == failure_type
-        && success_resistance == failure_resistance
-        && conditions
-            .iter()
-            .all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }))
+        && area_save_shares_damage(on_success, on_failure)
         && valid_spell_effect(&effects[0], spell_level)
         && upcast.iter().all(|step| {
             matches!(
                 step.additional_effects.as_slice(),
-                [SpellEffect::Damage { .. }]
+                [SpellEffect::Damage { damage_type, double_damage_to_magic_resistance, .. }]
+                    if on_success.iter().any(|effect| matches!(effect,
+                        SpellEffect::Damage { damage_type: existing_type, double_damage_to_magic_resistance: existing_resistance, .. }
+                            if existing_type == damage_type && existing_resistance == double_damage_to_magic_resistance))
             )
         })
 }
@@ -3979,6 +3971,12 @@ mod tests {
         ] {
             assert!(!super::valid_spell_effect(&area(failure), 8));
         }
+        let success = vec![damage("test.damage.radiant"), damage("test.damage.cold")];
+        let mut failure = success.clone();
+        failure.push(condition(10));
+        assert!(super::area_save_shares_damage(&success, &failure));
+        failure.swap(0, 1);
+        assert!(!super::area_save_shares_damage(&success, &failure));
     }
 
     #[test]

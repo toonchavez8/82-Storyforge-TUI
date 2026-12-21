@@ -136,3 +136,14 @@ The practice opponent is Undead, so its initial Constitution save has
 Disadvantage. A failed save applies Blinded and allows another save at the end
 of the turn. Quit and resume the same copy to check the spent eighth-level
 slot. Dispelling magical darkness is unmodeled.
+
+
+## Ice Storm playtest
+
+Run `./scripts/prepare-ice-storm-playtest.ps1 -Edition 2014`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-ice-storm-playtest`.
+Open the spellbook with `p`, select Ice Storm, press `z`, and confirm the
+target point. Check the Dexterity save and the bludgeoning and cold damage.
+Quit and resume the same copy to check the spent fourth-level slot.
+The duel projects the cylinder onto its distance line and omits temporary
+difficult terrain.

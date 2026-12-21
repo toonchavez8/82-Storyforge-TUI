@@ -208,3 +208,14 @@ Open the spellbook with `p`, select Sunburst, and confirm the target point.
 Check the Constitution save and radiant damage. A failed save also applies
 Blinded with a repeat save at the end of each turn. Quit and resume the same
 copy to check the spent eighth-level slot. Dispelling Darkness is unmodeled.
+
+
+## Ice Storm playtest
+
+Run `./scripts/prepare-ice-storm-playtest.ps1 -Edition 2024`, then
+`cargo run -p storyforge-tui -- play --pack target/2024-ice-storm-playtest`.
+Open the spellbook with `p`, select Ice Storm, press `z`, and confirm the
+target point. Check the Dexterity save and the bludgeoning and cold damage.
+Quit and resume the same copy to check the spent fourth-level slot.
+The duel projects the cylinder onto its distance line and omits temporary
+difficult terrain.

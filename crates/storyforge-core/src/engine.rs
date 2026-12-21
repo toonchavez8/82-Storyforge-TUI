@@ -3322,7 +3322,7 @@ struct SpellSavingThrow<'a> {
     on_success: &'a [SpellEffect],
     on_failure: &'a [SpellEffect],
     half_damage_on_success: bool,
-    shared_damage_roll: Option<&'a DiceRoll>,
+    shared_damage_rolls: Option<&'a [DiceRoll]>,
     shared_damage_bonus_dice: Option<&'a [crate::DiceGroup]>,
 }
 
@@ -4589,7 +4589,7 @@ fn apply_targeted_spell_effects(
                     on_success,
                     on_failure,
                     half_damage_on_success: *half_damage_on_success,
-                    shared_damage_roll: None,
+                    shared_damage_rolls: None,
                     shared_damage_bonus_dice: None,
                 },
                 rng,
@@ -4751,7 +4751,7 @@ fn resolve_ranged_spell_attack(
                         on_success,
                         on_failure,
                         half_damage_on_success: *half_damage_on_success,
-                        shared_damage_roll: None,
+                        shared_damage_rolls: None,
                         shared_damage_bonus_dice: None,
                     },
                     rng,
@@ -4834,14 +4834,8 @@ fn resolve_area_spell_effect(
     else {
         return Err("area spell effect has an unsupported save structure".to_owned());
     };
-    let [SpellEffect::Damage { dice, .. }] = on_success.as_slice() else {
-        return Err("area spell effect has no shared damage expression".to_owned());
-    };
-    if !matches!(on_failure.as_slice(), [SpellEffect::Damage { dice: failed_dice, .. }, conditions @ ..]
-        if failed_dice == dice && conditions.iter().all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. })))
-        || !half_damage_on_success
-    {
-        return Err("area spell effect save outcomes must share one damage roll".to_owned());
+    if !crate::rules::area_save_shares_damage(on_success, on_failure) || !half_damage_on_success {
+        return Err("area spell save outcomes must share their damage rolls".to_owned());
     }
     let targets = area_affected_targets_for_spell(
         state,
@@ -4863,11 +4857,24 @@ fn resolve_area_spell_effect(
         ));
     }
     let shared_damage_bonus_dice = take_spell_damage_bonus_dice(context);
-    let mut shared_damage_dice = dice.clone();
-    shared_damage_dice.extend(shared_damage_bonus_dice.iter().copied());
-    let shared_damage_roll =
-        roll_spell_effect(context, "shared area damage", &shared_damage_dice, 0, rng)?;
-    let mut dice_rolls = vec![shared_damage_roll.clone()];
+    let mut shared_damage_rolls = Vec::with_capacity(on_success.len());
+    for (index, effect) in on_success.iter().enumerate() {
+        let SpellEffect::Damage { dice, .. } = effect else {
+            return Err("area spell save has an unsupported damage effect".to_owned());
+        };
+        let mut shared_damage_dice = dice.clone();
+        if index == 0 {
+            shared_damage_dice.extend(shared_damage_bonus_dice.iter().copied());
+        }
+        shared_damage_rolls.push(roll_spell_effect(
+            context,
+            "shared area damage",
+            &shared_damage_dice,
+            0,
+            rng,
+        )?);
+    }
+    let mut dice_rolls = shared_damage_rolls.clone();
     let mut applications = Vec::with_capacity(targets.len());
     let mut projected_state = state.clone();
     for target in targets {
@@ -4896,7 +4903,7 @@ fn resolve_area_spell_effect(
                 on_success,
                 on_failure,
                 half_damage_on_success: *half_damage_on_success,
-                shared_damage_roll: Some(&shared_damage_roll),
+                shared_damage_rolls: Some(&shared_damage_rolls),
                 shared_damage_bonus_dice: Some(&shared_damage_bonus_dice),
             },
             rng,
@@ -5330,7 +5337,7 @@ fn spell_area_radius_for_cast_with_features(
     }
 }
 
-fn area_target_damage_roll(target: &AreaTargetApplication) -> Option<&DiceRoll> {
+fn area_target_damage_rolls(target: &AreaTargetApplication) -> Option<Vec<&DiceRoll>> {
     let [
         SpellEffectApplication::SavingThrow { effects, .. }
         | SpellEffectApplication::SavingThrowAutomaticallySucceeded { effects, .. },
@@ -5338,10 +5345,14 @@ fn area_target_damage_roll(target: &AreaTargetApplication) -> Option<&DiceRoll> 
     else {
         return None;
     };
-    let [SpellEffectApplication::Damage { roll, .. }, ..] = effects.as_slice() else {
-        return None;
-    };
-    Some(roll)
+    let rolls: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            SpellEffectApplication::Damage { roll, .. } => Some(roll),
+            _ => None,
+        })
+        .collect();
+    (!rolls.is_empty()).then_some(rolls)
 }
 
 #[expect(
@@ -5359,7 +5370,7 @@ fn resolve_saving_throw(
         on_success,
         on_failure,
         half_damage_on_success,
-        shared_damage_roll,
+        shared_damage_rolls,
         shared_damage_bonus_dice,
     } = save;
     let ResolvedSpellSavingThrow {
@@ -5397,8 +5408,25 @@ fn resolve_saving_throw(
     if let Some((condition, _)) = &penalty_condition {
         consume_saving_throw_penalty(&mut projected_state, context.target, condition);
     }
+    let mut damage_index = 0;
     for effect in branch {
         let effect_damage = save_damage.for_effect(effect);
+        let (shared_damage_roll, damage_bonus) = if matches!(effect, SpellEffect::Damage { .. }) {
+            let roll = shared_damage_rolls
+                .map(|rolls| {
+                    rolls
+                        .get(damage_index)
+                        .ok_or_else(|| "area save is missing a shared damage roll".to_owned())
+                })
+                .transpose()?;
+            let bonus = (damage_index == 0)
+                .then_some(shared_damage_bonus_dice)
+                .flatten();
+            damage_index += 1;
+            (roll, bonus)
+        } else {
+            (None, None)
+        };
         let (application, effect_roll) = match effect {
             SpellEffect::ApplyConditionOnSaveFailureBy {
                 minimum_failure_by,
@@ -5429,7 +5457,7 @@ fn resolve_saving_throw(
                         effect,
                         effect_damage,
                         shared_damage_roll,
-                        shared_damage_bonus_dice,
+                        damage_bonus,
                         rng,
                     )?
                 }
@@ -5443,7 +5471,7 @@ fn resolve_saving_throw(
                 effect,
                 effect_damage,
                 shared_damage_roll,
-                shared_damage_bonus_dice,
+                damage_bonus,
                 rng,
             )?,
         };
@@ -11658,12 +11686,11 @@ fn apply_spell_effect_application_with_damage_override(
                     "area spell snapshot does not match the current duel geometry".to_owned(),
                 );
             }
-            if let Some(shared_roll) = targets.first().and_then(area_target_damage_roll) {
-                if targets
-                    .iter()
-                    .any(|area_target| area_target_damage_roll(area_target) != Some(shared_roll))
-                {
-                    return Err("area spell targets must share one damage roll".to_owned());
+            if let Some(shared_rolls) = targets.first().and_then(area_target_damage_rolls) {
+                if targets.iter().any(|area_target| {
+                    area_target_damage_rolls(area_target).as_ref() != Some(&shared_rolls)
+                }) {
+                    return Err("area spell targets must share their damage rolls".to_owned());
                 }
             } else if !targets.is_empty() || center_feet_from_player.is_none() {
                 return Err("area spell snapshot is missing its shared damage roll".to_owned());
@@ -20674,7 +20701,7 @@ fn resolve_hostile_spell_effect(
                 on_success,
                 on_failure,
                 half_damage_on_success: *half_damage_on_success,
-                shared_damage_roll: None,
+                shared_damage_rolls: None,
                 shared_damage_bonus_dice: None,
             },
             rng,
@@ -35230,7 +35257,7 @@ mod tests {
                 on_success: &[],
                 on_failure: &[],
                 half_damage_on_success: false,
-                shared_damage_roll: None,
+                shared_damage_rolls: None,
                 shared_damage_bonus_dice: None,
             },
             &mut rng,
@@ -35564,7 +35591,7 @@ mod tests {
                     _ => unreachable!(),
                 },
                 half_damage_on_success: false,
-                shared_damage_roll: None,
+                shared_damage_rolls: None,
                 shared_damage_bonus_dice: None,
             },
             &mut rng,
@@ -45807,6 +45834,11 @@ mod tests {
             damage_type: ContentId::new("test.damage.fire")?,
             double_damage_to_magic_resistance: false,
         };
+        let cold = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 1, sides: 8 }],
+            damage_type: ContentId::new("test.damage.cold")?,
+            double_damage_to_magic_resistance: false,
+        };
         let mut ruleset = spell_catalog(spell_id.clone());
         ruleset.conditions.push(crate::ConditionDefinition {
             id: automatic_failure.clone(),
@@ -45837,8 +45869,8 @@ mod tests {
             push_non_center_on_failure_feet: None,
             effects: vec![SpellEffect::SavingThrow {
                 ability: save_ability.clone(),
-                on_success: vec![damage.clone()],
-                on_failure: vec![damage],
+                on_success: vec![damage.clone(), cold.clone()],
+                on_failure: vec![damage, cold],
                 half_damage_on_success: true,
                 upcast: Vec::new(),
             }],
@@ -45937,7 +45969,7 @@ mod tests {
         };
         assert_eq!(*radius_feet, 6, "Protective Enchantments doubles radius");
         assert_eq!(targets.len(), 2, "both creatures should be in the area");
-        let mut shared_roll = None;
+        let mut shared_rolls = None;
         for target in targets {
             let [SpellEffectApplication::SavingThrow { effects, .. }] = target.effects.as_slice()
             else {
@@ -45947,11 +45979,18 @@ mod tests {
                 SpellEffectApplication::Damage {
                     roll, bonus_dice, ..
                 },
+                SpellEffectApplication::Damage {
+                    roll: cold_roll,
+                    bonus_dice: cold_bonus,
+                    ..
+                },
             ] = effects.as_slice()
             else {
                 panic!("each area save should record its damage application");
             };
             assert_eq!(*bonus_dice, [DiceGroup { count: 1, sides: 6 }]);
+            assert!(cold_bonus.is_empty());
+            assert_eq!(cold_roll.request.dice, [DiceGroup { count: 1, sides: 8 }]);
             assert_eq!(
                 roll.request.dice,
                 [
@@ -45959,10 +45998,14 @@ mod tests {
                     DiceGroup { count: 1, sides: 6 }
                 ]
             );
-            if let Some(shared_roll) = shared_roll {
-                assert_eq!(roll, shared_roll, "area targets share the same roll");
+            if let Some(shared_rolls) = shared_rolls {
+                assert_eq!(
+                    (roll, cold_roll),
+                    shared_rolls,
+                    "area targets share both rolls"
+                );
             } else {
-                shared_roll = Some(roll);
+                shared_rolls = Some((roll, cold_roll));
             }
         }
 

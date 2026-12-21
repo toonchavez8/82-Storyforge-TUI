@@ -1729,3 +1729,12 @@ Disadvantage, normal saves for other kinds, and replay. The isolated
 [terminal playtest](../campaigns/srd-2014-wizard/README.md) checks the initial
 Disadvantage and the normal end-of-turn save. Magical darkness remains
 unmodeled.
+
+
+## Wizard Ice Storm
+
+Both editions include Ice Storm with separate shared bludgeoning and cold
+rolls, Dexterity saves, and edition-specific bludgeoning upcasts. Core replay,
+catalog validation, and terminal cast and resume have focused tests. The duel
+projects the cylinder onto its distance line and does not yet track the
+spell's temporary difficult terrain.

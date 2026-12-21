@@ -230,3 +230,14 @@ The duel does not model dispelling Darkness.
   migration, and isolated terminal casting and resume.
 
 Dispelling magical darkness remains unmodeled.
+
+
+## Wizard Ice Storm
+
+- [x] Add Ice Storm to both edition catalogs with separate bludgeoning and
+  cold damage and the edition's upcast dice.
+- [x] Share each area damage roll across targets and retain both rolls for replay.
+- [x] Validate the catalogs and test casting and resume in the terminal.
+- [x] Record exact prior ruleset fingerprints for save compatibility.
+- [ ] Model the temporary difficult terrain after the duel supports terrain
+  durations. The current duel also projects the cylinder onto its distance line.

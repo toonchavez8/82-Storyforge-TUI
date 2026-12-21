@@ -11414,6 +11414,83 @@ mod tests {
     }
 
     #[test]
+    fn srd_wizards_grant_ice_storm_with_edition_specific_upcasts() {
+        for (edition, die, root) in [
+            ("2014", 8, "../../rulesets/dnd-5e-2014-srd"),
+            ("2014", 8, "../../campaigns/srd-2014-wizard/ruleset"),
+            ("2024", 10, "../../rulesets/dnd-5e-2024-srd"),
+            ("2024", 10, "../../campaigns/srd-2024-wizard/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == format!("srd{edition}.spell.ice-storm"))
+                .unwrap();
+            assert_eq!(spell.level, 4);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::PointWithin { feet: 300 }
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(
+                        |grant| grant.source.as_str() == format!("srd{edition}.class.wizard")
+                            && grant.spells.contains(&spell.id)
+                    )
+            );
+            let [
+                SpellEffect::Area {
+                    radius_feet: 20,
+                    effects,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("expected a 20-foot area")
+            };
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: true,
+                    upcast,
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("expected a Dexterity save for half damage")
+            };
+            assert_eq!(ability.as_str(), "core.ability.dexterity");
+            assert_eq!(on_success, on_failure);
+            assert_eq!(on_success.len(), 2);
+            for (effect, count, sides, damage_type) in [
+                (&on_success[0], 2, die, "bludgeoning"),
+                (&on_success[1], 4, 6, "cold"),
+            ] {
+                assert!(
+                    matches!(effect, SpellEffect::Damage { dice, damage_type: actual, .. }
+                    if dice == &[storyforge_core::DiceGroup { count, sides }]
+                    && actual.as_str() == format!("srd{edition}.damage.{damage_type}"))
+                );
+            }
+            assert_eq!(upcast.len(), 5);
+            for (level, step) in (5..=9).zip(upcast) {
+                assert_eq!(step.slot_level, level);
+                assert!(matches!(step.additional_effects.as_slice(),
+                    [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[storyforge_core::DiceGroup { count: 1, sides: die }]
+                        && damage_type.as_str() == format!("srd{edition}.damage.bludgeoning")));
+            }
+        }
+    }
+
+    #[test]
     fn srd_2014_wizard_grants_sunburst_with_creature_specific_saves() {
         for root in [
             "../../rulesets/dnd-5e-2014-srd",
