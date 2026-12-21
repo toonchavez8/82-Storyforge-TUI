@@ -97,3 +97,17 @@ The Practice Echo attacks with Disadvantage. Quit and resume to check that
 concentration persists. Choose **Release concentration/dedication**, then use
 the restorative to see a normal attack roll. The duel does not model
 Blindsight or Truesight.
+
+For a focused level-three damage spell playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-level-three-spells-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/level-three-spells-playtest
+```
+
+Enter the practice circle, press `p`, and select **Fireball**. Press `z` to
+start casting. The center begins at the Practice Echo. Press `o` to cycle
+five-foot points, then confirm. A center close to you can also affect you.
+For **Lightning Bolt**, start with a fresh destination using `-Destination`,
+select it in the spellbook, and confirm. The duel represents the opponent in
+the line. Quit and relaunch to check the saved duel.

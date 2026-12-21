@@ -99,3 +99,9 @@ receive the feature and can choose their missing skill during play.
 - [x] Migrate exact published 0.1.10 and 0.1.11 saves to the current pack.
 
 The full edition adapters, class features, and spell catalogs remain open.
+
+## 2024 Wizard level-three damage spells
+
+- [x] Add Fireball and Lightning Bolt to both 2024 SRD packs with slot scaling.
+- [x] Support ranged area points, validate their bounds, and replay their targets.
+- [x] Verify terminal casting, point selection, and resume. Migrate exact 0.1.12 saves.

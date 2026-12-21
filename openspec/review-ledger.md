@@ -1291,3 +1291,22 @@ The ruleset fingerprint is
 `1fe3c322eaba7b2369779548710c4d591afa4db92804173fdd7eb9de2b3b276d`.
 The campaign fingerprint is
 `d555810776ac619ad585b5e864952a38f3d8e2941f3598a8520215774ec80930`.
+
+## 2024 Wizard level-three damage spells
+
+[Fireball](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=130)
+and [Lightning Bolt](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=143)
+use Dexterity saves for half damage and add one d6 per higher slot. Fireball
+uses a selectable point and shared area damage. The duel represents Lightning
+Bolt as a line aimed at its single opponent. Object ignition and other creatures
+remain outside the duel model.
+
+Both packs have source and scaling tests. The terminal transcript selects a
+Fireball point, casts each spell, and resumes. Version 0.1.13 accepts exact
+0.1.12 fingerprints. The
+[isolated playtest](../campaigns/srd-2024-wizard/README.md) covers both spells.
+
+Ruleset fingerprint
+`a4fd20548534e2a85aab5ac2326815e23595543606f22d13f0adae69c8c4cc8c`.
+Campaign fingerprint
+`99ae06379873fafb55d39079c425d7df612c7f896ac8b962fd0343dafb4d6017`.

@@ -3996,7 +3996,7 @@ const SRD_2014: [(&str, &str); 7] = [
         "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
     ),
 ];
-const SRD_2024: [(&str, &str); 12] = [
+const SRD_2024: [(&str, &str); 13] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4045,14 +4045,18 @@ const SRD_2024: [(&str, &str); 12] = [
         "0.1.11",
         "5fbc91d37e147d8274dc16ca81fc5e9889cb4c9f45f19f784eb9899a608ee7ac",
     ),
+    (
+        "0.1.12",
+        "1fe3c322eaba7b2369779548710c4d591afa4db92804173fdd7eb9de2b3b276d",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "d555810776ac619ad585b5e864952a38f3d8e2941f3598a8520215774ec80930";
+    "99ae06379873fafb55d39079c425d7df612c7f896ac8b962fd0343dafb4d6017";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The final three hashes pair rulesets 0.1.9 through 0.1.11 with the Glass Observatory in 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 12] = [
+// The final four hashes pair rulesets 0.1.9 through 0.1.12 with the Glass Observatory in 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 13] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4065,6 +4069,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 12] = [
     "6d42ed26ab55ce35dc76ad78f145cdd63015936dd30269a01c0d531e64a940ad",
     "e3e41b3ca8b8baafdb06438246148beed8da41693c25b475f5ee29256df8444b",
     "ddc7efd6bffc5e8f44252f7b55558c5b3d21150c584b10e8da6a5ec9e370fe2d",
+    "d555810776ac619ad585b5e864952a38f3d8e2941f3598a8520215774ec80930",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4095,9 +4100,12 @@ fn previous_srd_fingerprints(
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.12",
-            "1fe3c322eaba7b2369779548710c4d591afa4db92804173fdd7eb9de2b3b276d",
+            "0.1.13",
+            "a4fd20548534e2a85aab5ac2326815e23595543606f22d13f0adae69c8c4cc8c",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.12", _) if ruleset.fingerprint == SRD_2024[12].1 => {
+            Some(&SRD_2024[..12])
+        }
         ("storyforge.dnd5e-2024-srd", "0.1.11", _) if ruleset.fingerprint == SRD_2024[11].1 => {
             Some(&SRD_2024[..11])
         }
@@ -7392,6 +7400,7 @@ impl App {
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWearingShoesWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. }
+                | storyforge_core::SpellTargets::PointWithin { feet }
                 | storyforge_core::SpellTargets::OpponentWithin { feet }
                 | storyforge_core::SpellTargets::VisibleGroundedOpponentAtMostSizeWithin {
                     feet,
@@ -7430,7 +7439,8 @@ impl App {
             } else {
                 CombatTarget::Player
             };
-        self.spellbook_cast_area_center_feet_from_player = None;
+        self.spellbook_cast_area_center_feet_from_player =
+            self.initial_spellbook_area_center(targets);
         self.spellbook_cast_pending = true;
         self.spellbook_cast_ritual = false;
         self.spellbook_cast_condition = None;
@@ -7553,6 +7563,29 @@ impl App {
         self.spellbook_cast_condition = None;
     }
 
+    fn initial_spellbook_area_center(&self, targets: storyforge_core::SpellTargets) -> Option<u16> {
+        match targets {
+            storyforge_core::SpellTargets::PointWithin { feet } => Some(
+                self.engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .and_then(|combat| combat.setup.opponent)
+                    .map_or(0, |opponent| opponent.distance_feet.min(feet) / 5 * 5),
+            ),
+            _ => None,
+        }
+    }
+
+    fn spellbook_point_range(&self) -> Option<u16> {
+        self.spellbook_entries()
+            .get(self.spellbook_selected)
+            .and_then(|spell| match spell.casting.targets {
+                storyforge_core::SpellTargets::PointWithin { feet } => Some(feet),
+                _ => None,
+            })
+    }
+
     fn cycle_spellbook_area_center(&mut self) {
         if self.spellbook_cast_ritual || !self.spellbook_can_cycle_area_center() {
             return;
@@ -7564,7 +7597,9 @@ impl App {
             .effects
             .iter()
             .any(|effect| matches!(effect, SpellEffect::CreateCombatArea { .. }));
-        let options = if point_targeted {
+        let options = if let Some(range) = self.spellbook_point_range() {
+            (0..=range).step_by(5).collect::<Vec<_>>()
+        } else if point_targeted {
             (0..=120).step_by(5).collect::<Vec<_>>()
         } else {
             let Some(distance_feet) = self
@@ -7948,7 +7983,10 @@ impl App {
                         .is_some_and(|resolution| {
                             resolution.effects.iter().any(|effect| match effect {
                                 SpellEffect::CreateCombatArea { .. } => true,
-                                SpellEffect::Area { .. } => opponent.distance_feet > 5,
+                                SpellEffect::Area { .. } => {
+                                    self.spellbook_point_range().is_some()
+                                        || opponent.distance_feet > 5
+                                }
                                 _ => false,
                             })
                         })
@@ -33693,7 +33731,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 12 } else { 7 }
+                if name == "dnd-5e-2024-srd" { 13 } else { 7 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

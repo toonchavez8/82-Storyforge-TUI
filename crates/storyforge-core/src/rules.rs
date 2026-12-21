@@ -1686,6 +1686,11 @@ pub enum SpellTargets {
         /// Size categories added for each slot level above the base.
         size_increases_per_slot_above: u8,
     },
+    /// Select a five-foot point within range for an area spell.
+    PointWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
     /// Require the selected target to be the duel opponent within range.
     OpponentWithin {
         /// Maximum distance from the caster in feet.
@@ -1740,7 +1745,7 @@ impl SpellTargets {
     ) -> bool {
         match self {
             Self::AnyActor => true,
-            Self::SelfOnly => false,
+            Self::SelfOnly | Self::PointWithin { .. } => false,
             Self::VisibleLivingWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
                     && opponent.distance_feet <= feet
@@ -1851,6 +1856,7 @@ impl SpellTargets {
             | Self::VisibleCreatureWithin { .. }
             | Self::VisibleCreatureWithinRangeBySlot { .. }
             | Self::VisibleCreatureWearingShoesWithin { .. }
+            | Self::PointWithin { .. }
             | Self::OpponentWithin { .. }
             | Self::BeingOrBeastWithin { .. } => None,
         }

@@ -1306,6 +1306,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 | SpellTargets::VisibleCreatureWithinRangeBySlot { base_feet: 0, .. }
                 | SpellTargets::VisibleCreatureWearingShoesWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithinSizeBySlot { feet: 0, .. }
+                | SpellTargets::PointWithin { feet: 0 }
                 | SpellTargets::OpponentWithin { feet: 0 }
                 | SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { feet: 0, .. }
                 | SpellTargets::BeingOrBeastWithin { feet: 0, .. }
@@ -1314,6 +1315,22 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 severity: Severity::Error,
                 code: "ruleset.invalid-spell-target-range",
                 message: format!("spell `{}` must have a positive target range", spell.id),
+                path: None,
+            });
+        }
+        if matches!(spell.casting.targets, SpellTargets::PointWithin { .. })
+            && !spell
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::Area { .. }))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-spell-point-target",
+                message: format!(
+                    "spell `{}` requires an area effect for point targeting",
+                    spell.id
+                ),
                 path: None,
             });
         }
@@ -11138,6 +11155,110 @@ mod tests {
             validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-effect")
+        );
+    }
+
+    #[test]
+    fn srd_2024_level_three_damage_spells_match_the_source_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).unwrap();
+            let wizard = ruleset
+                .catalog
+                .magic_profiles
+                .iter()
+                .flat_map(|profile| &profile.spell_grants)
+                .find(|grant| grant.source.as_str() == "srd2024.class.wizard")
+                .unwrap();
+            for (id, damage_type, targeting, radius) in [
+                (
+                    "srd2024.spell.fireball",
+                    "srd2024.damage.fire",
+                    SpellTargets::PointWithin { feet: 150 },
+                    Some(20),
+                ),
+                (
+                    "srd2024.spell.lightning-bolt",
+                    "srd2024.damage.lightning",
+                    SpellTargets::OpponentWithin { feet: 100 },
+                    None,
+                ),
+            ] {
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .unwrap();
+                assert_eq!(spell.level, 3);
+                assert_eq!(spell.casting.targets, targeting);
+                assert!(wizard.spells.contains(&spell.id));
+                for slot in [3, 4, 9] {
+                    let effects =
+                        storyforge_core::spell_effects_for_cast_level(spell, slot, 5).unwrap();
+                    let effects = if let Some(expected_radius) = radius {
+                        let [
+                            SpellEffect::Area {
+                                radius_feet,
+                                effects,
+                                ..
+                            },
+                        ] = effects.as_slice()
+                        else {
+                            panic!("Fireball should have a sphere")
+                        };
+                        assert_eq!(*radius_feet, expected_radius);
+                        effects.as_slice()
+                    } else {
+                        effects.as_slice()
+                    };
+                    let [
+                        SpellEffect::SavingThrow {
+                            ability,
+                            on_success,
+                            on_failure,
+                            half_damage_on_success: true,
+                            ..
+                        },
+                    ] = effects
+                    else {
+                        panic!("the spell should allow a Dexterity save for half damage")
+                    };
+                    assert_eq!(ability.as_str(), "core.ability.dexterity");
+                    assert_eq!(on_success, on_failure);
+                    assert!(
+                        matches!(on_success.as_slice(), [SpellEffect::Damage { dice, damage_type: actual, .. }]
+                        if dice == &[storyforge_core::DiceGroup { count: 8 + slot - 3, sides: 6 }]
+                            && actual.as_str() == damage_type)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn point_targeting_requires_an_area_and_positive_range() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.magic-missile")
+            .unwrap();
+        spell.casting.targets = SpellTargets::PointWithin { feet: 0 };
+        let diagnostics = validate_ruleset(&ruleset);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-point-target")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-target-range")
         );
     }
 

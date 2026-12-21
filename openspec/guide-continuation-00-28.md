@@ -422,3 +422,12 @@ accepts exact published predecessor fingerprints.
 
 The [isolated playtest](../campaigns/srd-2024-wizard/README.md) demonstrates
 Disadvantage and releasing concentration. Further spell content remains open.
+
+## 2024 Wizard level-three damage spells
+
+Fireball and Lightning Bolt are available in both 2024 SRD packs. Fireball
+supports selectable five-foot points within 150 feet and can affect the caster.
+Lightning Bolt represents the opponent in its line. Both spells scale by slot
+and allow Dexterity saves for half damage. The duel does not track unattended
+object ignition or additional creatures. The isolated terminal playtest covers
+casting and resume. Version 0.1.13 migrates exact 0.1.12 saves.

@@ -1556,6 +1556,49 @@ fn observatory_stealth_and_helper_survive_resume() {
 }
 
 #[test]
+fn wizard_level_three_spells_are_playable_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, input, expected) in [
+        (
+            "fireball",
+            "1\n:keys p\n:keys z\n:keys o\n:confirm\n:quit\n",
+            "srd2024.damage.fire",
+        ),
+        (
+            "lightning",
+            "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
+            "srd2024.damage.lightning",
+        ),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+        fs::write(
+            pack.join(".storyforge-save.ron"),
+            include_str!("../../../scripts/fixtures/srd2024-wizard-level-three-spells.ron"),
+        )
+        .unwrap();
+        let output = transcript_stdout(&run_transcript(&pack, &settings, input));
+        assert!(output.contains("Spell cast resolved."), "{output}");
+        assert!(output.contains(expected), "{output}");
+        assert!(output.contains("SavingThrow"), "{output}");
+        if name == "fireball" {
+            assert!(
+                output.contains("area_center_feet_from_player:Some(35)"),
+                "{output}"
+            );
+        }
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(
+            resumed.contains("Duel") || resumed.contains("Practice Echo"),
+            "{resumed}"
+        );
+        assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
+    }
+}
+
+#[test]
 fn wizard_blur_affects_attacks_and_releases_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

@@ -3501,6 +3501,22 @@ fn handle_game_targeted_spell_cast(
     {
         return rejected_command(reason);
     }
+    if let Some(crate::SpellTargets::PointWithin { .. }) = ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| spell.id == resolution.spell)
+        .map(|spell| spell.casting.targets)
+        && let Err(reason) = area_affected_targets_for_spell(
+            state,
+            ruleset_catalog,
+            &resolution.spell,
+            request.target,
+            0,
+            request.area_center_feet_from_player,
+        )
+    {
+        return rejected_command(reason);
+    }
     if request.area_center_feet_from_player.is_some()
         && !resolution.effects.iter().any(|effect| {
             matches!(
@@ -4713,8 +4729,14 @@ fn resolve_area_spell_effect(
     {
         return Err("area spell effect save outcomes must share one damage roll".to_owned());
     }
-    let targets =
-        area_affected_targets(state, context.target, radius_feet, center_feet_from_player)?;
+    let targets = area_affected_targets_for_spell(
+        state,
+        context.ruleset_catalog,
+        &context.resolution.spell,
+        context.target,
+        radius_feet,
+        center_feet_from_player,
+    )?;
     if targets.is_empty() {
         return Ok((
             SpellEffectApplication::Area {
@@ -5057,6 +5079,47 @@ fn apply_area_push(
         })?;
     opponent.distance_feet = snapshot.current_distance_feet;
     Ok(())
+}
+
+fn area_affected_targets_for_spell(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    spell_id: &crate::ContentId,
+    center: CombatTarget,
+    radius_feet: u16,
+    center_feet_from_player: Option<u16>,
+) -> Result<Vec<CombatTarget>, String> {
+    let point_range = ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| &spell.id == spell_id)
+        .and_then(|spell| match spell.casting.targets {
+            crate::SpellTargets::PointWithin { feet } => Some(feet),
+            _ => None,
+        });
+    let Some(range) = point_range else {
+        return area_affected_targets(state, center, radius_feet, center_feet_from_player);
+    };
+    let point = center_feet_from_player.unwrap_or(0);
+    if center != CombatTarget::Player || point > range || !point.is_multiple_of(5) {
+        return Err(format!(
+            "the area center must be a 5-foot point within {range} feet"
+        ));
+    }
+    let opponent = state
+        .combat
+        .as_ref()
+        .filter(|combat| combat.outcome.is_none())
+        .and_then(|combat| combat.setup.opponent)
+        .ok_or_else(|| "area spells require an active duel with a modeled opponent".to_owned())?;
+    let mut targets = Vec::with_capacity(2);
+    if point <= radius_feet {
+        targets.push(CombatTarget::Player);
+    }
+    if opponent.distance_feet.abs_diff(point) <= radius_feet {
+        targets.push(CombatTarget::Enemy);
+    }
+    Ok(targets)
 }
 
 fn area_affected_targets(
@@ -11427,8 +11490,14 @@ fn apply_spell_effect_application_with_damage_override(
                     "area spell snapshot radius does not match its active features".to_owned(),
                 );
             }
-            let expected_targets =
-                area_affected_targets(state, *center, *radius_feet, *center_feet_from_player)?;
+            let expected_targets = area_affected_targets_for_spell(
+                state,
+                ruleset_catalog,
+                cast_source.spell,
+                *center,
+                *radius_feet,
+                *center_feet_from_player,
+            )?;
             if targets
                 .iter()
                 .map(|area_target| area_target.target)
@@ -43821,6 +43890,62 @@ mod tests {
         assert!(super::spell_area_radius_for_cast(&state, &ruleset, &spell_id, u16::MAX).is_ok());
         ruleset.spells[0].school = "Charms".to_owned();
         assert!(super::spell_area_radius_for_cast(&state, &ruleset, &spell_id, u16::MAX).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn point_targeted_areas_include_combatants_at_and_beyond_the_opponent()
+    -> Result<(), crate::IdError> {
+        let spell_id = ContentId::new("test.spell.fireball")?;
+        let mut ruleset = spell_catalog(spell_id.clone());
+        ruleset.spells[0].casting.targets = crate::SpellTargets::PointWithin { feet: 150 };
+        let mut setup = duel_setup();
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: false,
+            hostile: true,
+            attracted_to_character: false,
+            kind: crate::DuelCreatureKind::Living,
+            distance_feet: 30,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        let mut state = GameState::new(ContentId::new("test.scene.start")?);
+        state.combat = Some(CombatState::from_setup(setup));
+        let targets = |center| {
+            super::area_affected_targets_for_spell(
+                &state,
+                &ruleset,
+                &spell_id,
+                CombatTarget::Player,
+                20,
+                center,
+            )
+        };
+        assert_eq!(targets(None).unwrap(), [CombatTarget::Player]);
+        assert_eq!(
+            targets(Some(10)).unwrap(),
+            [CombatTarget::Player, CombatTarget::Enemy]
+        );
+        assert_eq!(targets(Some(30)).unwrap(), [CombatTarget::Enemy]);
+        assert_eq!(targets(Some(50)).unwrap(), [CombatTarget::Enemy]);
+        assert!(targets(Some(55)).unwrap().is_empty());
+        assert!(targets(Some(150)).unwrap().is_empty());
+        for invalid in [7, 151, 155] {
+            assert!(targets(Some(invalid)).is_err());
+        }
+        assert!(
+            super::area_affected_targets_for_spell(
+                &state,
+                &ruleset,
+                &spell_id,
+                CombatTarget::Enemy,
+                20,
+                Some(30),
+            )
+            .is_err()
+        );
         Ok(())
     }
 

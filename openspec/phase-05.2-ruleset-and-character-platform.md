@@ -208,3 +208,13 @@ Blur is a level-two Wizard spell with a verbal component and concentration for
 up to one minute. The condition gives attacks against the caster Disadvantage.
 The duel does not yet model Blindsight or Truesight. Published 0.1.11 saves
 migrate to 0.1.12.
+
+## 2024 Wizard level-three damage spells
+
+Fireball uses a point within 150 feet and a 20-foot radius. The terminal
+initially selects the opponent's position and lets the player cycle points with
+`o`. Both combatants can be affected. Lightning Bolt represents a line aimed
+at the duel opponent within 100 feet. Both spells use Dexterity saves for half
+damage and add one d6 per slot above level three. The duel has no unattended
+object ignition or additional creatures. Version 0.1.13 accepts exact 0.1.12
+saves.
