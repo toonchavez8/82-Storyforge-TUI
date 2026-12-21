@@ -59,15 +59,24 @@ fn movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32,
     {
         return None;
     }
-    let step = i32::from(speed).min(i32::try_from(from.abs_diff(to).saturating_sub(5)).ok()?);
-    Some((
-        from,
-        if from < to {
-            from.saturating_add(step)
-        } else {
-            from.saturating_sub(step)
-        },
-    ))
+    let field = combat.battlefield.as_ref()?;
+    let player = *field.positions.get(&BattlefieldActor::Player)?;
+    let opponent = *field.positions.get(&BattlefieldActor::Opponent)?;
+    let axis = if player > opponent { -1 } else { 1 };
+    let direction = if from < to { 1 } else { -1 };
+    let maximum = u16::try_from(from.abs_diff(to).saturating_sub(5)).unwrap_or(u16::MAX);
+    let destination = from.saturating_add(i32::from(maximum.min(speed)) * direction);
+    // Areas use the player-relative axis, which reverses after crossing.
+    let relative = |position: i32| position.saturating_sub(player).saturating_mul(axis);
+    let step = super::duel_distance_with_budget(
+        combat,
+        relative(from),
+        relative(destination),
+        speed,
+        1,
+        true,
+    );
+    (step > 0).then(|| (from, from.saturating_add(i32::from(step) * direction)))
 }
 
 pub(super) fn available(
@@ -998,7 +1007,7 @@ mod tests {
         let actor = id("test.actor.one");
         let mut rules = social();
         let mut definition = rules.companions.definition(&actor).unwrap().clone();
-        definition.movement_feet = 30;
+        definition.movement_feet = 35;
         definition.strike.as_mut().unwrap().range_feet = 5;
         rules.companions =
             CompanionRules::new(vec![definition], vec![], &rules.relationships).unwrap();
@@ -1028,6 +1037,23 @@ mod tests {
         engine.dispatch(GameCommand::StartDuel {
             setup: Box::new(setup),
         });
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.areas.push(crate::CombatArea {
+            kind: crate::CombatAreaKind::DifficultTerrain,
+            source_spell: id("test.spell.ice-storm"),
+            center_feet_from_player: 10,
+            radius_feet: 5,
+            rounds_remaining: 2,
+            requires_concentration: false,
+            disperses_at_wind_speed_mph: None,
+        });
+        assert_eq!(movement(combat, &actor, 30), Some((0, 20)));
+        let mut mirrored = combat.clone();
+        let positions = &mut mirrored.battlefield.as_mut().unwrap().positions;
+        positions.insert(BattlefieldActor::Player, 100);
+        positions.insert(BattlefieldActor::Opponent, 70);
+        positions.insert(BattlefieldActor::Companion(actor.clone()), 100);
+        assert_eq!(movement(&mirrored, &actor, 30), Some((100, 80)));
         assert!(
             engine
                 .companion_actions(&actor)

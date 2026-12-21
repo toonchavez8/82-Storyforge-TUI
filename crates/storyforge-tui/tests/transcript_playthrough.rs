@@ -2049,6 +2049,66 @@ fn companion_goal_and_downtime_return_survive_resume() {
 }
 
 #[test]
+fn companion_crosses_difficult_terrain_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/social-demo"), &pack);
+    let catalog_path = pack.join("ruleset/catalog.ron");
+    let mut catalog = fs::read_to_string(&catalog_path).unwrap();
+    let anchors = [
+        "        (id: \"srd2014.option.spell-sleep\"",
+        "        (id: \"srd2014.spell.sleep\"",
+    ];
+    let replacements: Vec<_> = include_str!("../../../scripts/fixtures/companion-frost-path.ron")
+        .lines()
+        .collect();
+    assert_eq!(anchors.len(), replacements.len());
+    for (anchor, replacement) in anchors.into_iter().zip(replacements) {
+        let original = catalog
+            .lines()
+            .find(|line| line.starts_with(anchor))
+            .unwrap();
+        assert_eq!(catalog.matches(original).count(), 1);
+        catalog = catalog.replace(original, replacement);
+    }
+    catalog = catalog
+        .replace(
+            "\"srd2014.option.spell-sleep\"",
+            "\"lantern.option.frost-path\"",
+        )
+        .replace("\"srd2014.spell.sleep\"", "\"lantern.spell.frost-path\"");
+    fs::write(catalog_path, catalog).unwrap();
+    let scene_path = pack.join("scenes/yard.ron");
+    let scene = fs::read_to_string(&scene_path).unwrap();
+    assert_eq!(scene.matches("enemy_speed_feet: 30").count(), 1);
+    fs::write(
+        scene_path,
+        scene.replace("enemy_speed_feet: 30", "enemy_speed_feet: 0"),
+    )
+    .unwrap();
+
+    let creation = "1\n1\n1\n1\n2\n1\n2\n3\n1\n1\n:type Mira\n:confirm\n1\n1\n:keys d\n2\n:keys d\n3\n:keys d\n4\n:keys d\n5\n:keys d\n6\n7\n1\n1\n2\n3\n1\n2\n3\n4\n5\n7\n1\n";
+    let route = ":keys O\n1\n3\n:back\n:keys U\n1\n4\n:back\n:keys r Down Down Down Down Down Enter r\n1\n1\n:keys p Down Down Down Down Down Down Down Down z o o o o o o o o Enter\n:back\n:keys U\n1\n:back\n:quit\n";
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}{route}"),
+    ));
+    assert!(
+        output.contains("CombatAreaCreated(area:(kind:DifficultTerrain"),
+        "{output}"
+    );
+    assert!(output.contains("movement:Some((0,25))"), "{output}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys U\n:quit\n"));
+    assert!(resumed.contains("Companions"), "{resumed}");
+    assert!(!resumed.contains("Act · MoveToward"), "{resumed}");
+    let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(save.contains("Companion(\"lantern.actor.keeper\"): 25"));
+}
+
+#[test]
 fn observatory_objectives_and_ritual_defeat_are_playable() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

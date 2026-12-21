@@ -166,3 +166,10 @@
   and inventory failures before consuming the interaction.
 - [x] Test inventory changes, replay, save round trips, and the isolated
   courtyard terminal route.
+
+## Companion terrain movement
+
+- [x] Charge companions for difficult terrain along their movement path,
+  including when the player and opponent have crossed.
+- [x] Verify movement, replay, save resume, and the isolated Lantern Council
+  terminal drill.

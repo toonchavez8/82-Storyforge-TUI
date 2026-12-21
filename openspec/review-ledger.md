@@ -1751,3 +1751,10 @@ Both player and helper interactions use the same award checks.
 The [courtyard playtest](../campaigns/tactical-demo/README.md) covers retrieval
 and resume. Existing saves retain their prior objective types. The new
 objective is stored in the encounter definition when present.
+
+## Companion terrain movement
+
+Companions walking through difficult terrain spend the same extra movement as
+the duel combatants. Tests cover both axis directions, event replay, and save
+resume. The [Lantern Council drill](../campaigns/social-demo/README.md) uses
+an isolated Frost Path spell and a stationary opponent to show the 25-foot move.

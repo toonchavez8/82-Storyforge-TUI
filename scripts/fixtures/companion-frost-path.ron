@@ -1,0 +1,2 @@
+        (id: "lantern.option.frost-path", category: "srd2014.category.spellbook", title: "Frost Path", description: "Create difficult terrain for two rounds in the practice duel.", effects: [LearnSpell("lantern.spell.frost-path")]),
+        (id: "lantern.spell.frost-path", title: "Frost Path", level: 1, school: "Transmutation", description: "Create a patch of difficult terrain for two rounds.", casting: (targets: PointWithin(feet: 60)), effects: [CreateCombatArea(kind: DifficultTerrain, radius_feet: 5, duration_rounds: 2, range_feet: 60)]),

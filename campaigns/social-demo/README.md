@@ -45,6 +45,20 @@ The practice circle records each active companion's position. Choose MoveToward
 in direct control to move Iona toward the echo, then inspect her position in
 the combat panel. Movement uses her action for the round.
 
+## Difficult terrain playtest
+
+Prepare a fresh copy with `./scripts/prepare-companion-terrain-playtest.ps1`.
+Run `cargo run -p storyforge-tui -- play --pack target/companion-terrain-playtest`.
+Choose Wizard and include Frost Path in the spellbook. Help Iona trim the
+lantern through `O`, discuss the memory, and recruit her through `U`. Set her
+control to Direct. Press `r` for a long rest and prepare Frost Path.
+
+Enter the courtyard and the practice circle. Open `p`, select Frost Path, and
+begin casting. Cycle the target point with `o` until it reads 0 feet, then
+confirm. Return to the duel, open `U`, and choose MoveToward. Iona travels
+25 feet because the first 5 feet cost extra. Quit and reopen the same pack to
+verify that her turn remains spent. The isolated practice opponent stays put.
+
 Iona's aid costs one first-level slot. Suggested and autonomous choices skip
 aid when no slots remain. Protect Player preserves the last slot while you
 have more than half your hit points and a strike is available. A long rest
