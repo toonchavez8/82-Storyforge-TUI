@@ -22,6 +22,9 @@ material remains in user-owned or imported packs.
 - Both 2014 and 2024 5e editions are explicit, versioned profiles.
 - Generic 5e characters support multiclass progression; individual rulesets
   may forbid multiclassing. Wands & Wizards forbids it.
+- Class hit-point formulas maximize the first character level's die. Each
+  later class level uses its fixed gain or a recorded roll, including the first
+  level of a secondary class. Existing saves retain their recorded rolls.
 - Features use a typed declarative effect DSL. Executable scripts are out of
   scope for this phase.
 - Character-sheet sections, labels, fields, and visibility are ruleset data.

@@ -27,6 +27,10 @@ projection, class additions enforce ruleset capabilities and prerequisites,
 schema 1 saves migrate to schema 2 metadata, and legacy choices are preserved
 under `legacy.*` categories with provenance.
 
+Multiclass hit-point derivation now uses the maximum die only for the first
+character level. Later classes use the fixed gain or a recorded roll even at
+their first class level. The existing save field can store those rolls.
+
 ## 5.2.3 Effect and derivation engine
 
 - [x] Compile and apply declarative effects.

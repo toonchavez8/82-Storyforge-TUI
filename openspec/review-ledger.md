@@ -1946,3 +1946,12 @@ result. Focused tests cover both outcomes, self-targeting without a visible
 opponent, replay, and terminal selection. An isolated 80x24 Academy playtest
 used Finite Incantatem on an Impedimenta effect and resumed the duel with the
 remaining result. The playtest passed strict validation.
+
+## Multiclass hit-point derivation
+
+The first class receives the maximum die at character level one. A secondary
+class uses its fixed gain or recorded roll from its first class level. Tests
+cover both classes, invalid rolls, and serialization. The save shape is
+unchanged. Existing multiclass characters recalculate their derived maximum
+using the corrected formula, with current resources clamped to that maximum.
+Level-up and terminal multiclass selection remain open.

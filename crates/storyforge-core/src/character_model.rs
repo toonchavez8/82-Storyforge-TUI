@@ -106,6 +106,7 @@ pub struct CharacterAggregate {
     /// Class levels, in stable selection order.
     pub classes: Vec<ClassLevel>,
     /// Hit die results by class and class level. Missing levels use the fixed gain.
+    /// The first character level uses the maximum die and cannot be rolled.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hit_point_rolls: BTreeMap<ContentId, BTreeMap<u8, u8>>,
     /// Proficiencies grouped by domain.
@@ -1526,9 +1527,15 @@ fn class_hit_points(
     let modifier = ability_modifier_value(character, ability);
     let fixed = i32::from(definition.hit_die / 2 + 1);
     let rolls = character.hit_point_rolls.get(class_id);
+    // Only the character's first class receives the maximum at level one.
+    let first_character_class = character
+        .classes
+        .first()
+        .is_some_and(|first| first.class_id == *class_id);
+    let first_roll_level = if first_character_class { 2 } else { 1 };
     if rolls.is_some_and(|rolls| {
         rolls.iter().any(|(level, roll)| {
-            !(2..=class.level).contains(level)
+            !(first_roll_level..=class.level).contains(level)
                 || *roll == 0
                 || u16::from(*roll) > definition.hit_die
         })
@@ -1537,7 +1544,7 @@ fn class_hit_points(
     }
     Ok((1..=class.level)
         .map(|level| {
-            let die = if level == 1 {
+            let die = if first_character_class && level == 1 {
                 i32::from(definition.hit_die)
             } else {
                 rolls
@@ -1634,6 +1641,84 @@ mod tests {
 
     fn id(value: &str) -> ContentId {
         ContentId::new(value).expect("test ID should be valid")
+    }
+
+    #[test]
+    fn multiclass_hit_points_use_the_maximum_only_for_the_first_character_level() {
+        let ability = id("test.ability.constitution");
+        let first = id("test.class.first");
+        let second = id("test.class.second");
+        let mut character = CharacterAggregate::new(id("test.ruleset"), "fixture".to_owned());
+        character.abilities.insert(ability.clone(), 14);
+        character.classes = vec![
+            ClassLevel {
+                class_id: first.clone(),
+                level: 2,
+                hit_die: 6,
+            },
+            ClassLevel {
+                class_id: second.clone(),
+                level: 2,
+                hit_die: 10,
+            },
+        ];
+        let catalog = RulesetCatalog {
+            classes: vec![
+                ClassDefinition {
+                    id: first.clone(),
+                    title: "First".to_owned(),
+                    hit_die: 6,
+                    hit_point_ability: Some(ability.clone()),
+                    prerequisites: Vec::new(),
+                    multiclass_prerequisites: Vec::new(),
+                },
+                ClassDefinition {
+                    id: second.clone(),
+                    title: "Second".to_owned(),
+                    hit_die: 10,
+                    hit_point_ability: Some(ability),
+                    prerequisites: Vec::new(),
+                    multiclass_prerequisites: Vec::new(),
+                },
+            ],
+            ..RulesetCatalog::default()
+        };
+        assert_eq!(class_hit_points(&character, &catalog, &first), Ok(14));
+        assert_eq!(class_hit_points(&character, &catalog, &second), Ok(16));
+        let saved = ron::to_string(&character).unwrap();
+        let restored: CharacterAggregate = ron::from_str(&saved).unwrap();
+        assert_eq!(class_hit_points(&restored, &catalog, &second), Ok(16));
+
+        character
+            .hit_point_rolls
+            .insert(first.clone(), [(2, 5)].into());
+        character
+            .hit_point_rolls
+            .insert(second.clone(), [(1, 2), (2, 8)].into());
+        assert_eq!(class_hit_points(&character, &catalog, &first), Ok(15));
+        assert_eq!(class_hit_points(&character, &catalog, &second), Ok(14));
+        let saved = ron::to_string(&character).unwrap();
+        let restored: CharacterAggregate = ron::from_str(&saved).unwrap();
+        assert_eq!(class_hit_points(&restored, &catalog, &second), Ok(14));
+
+        character
+            .hit_point_rolls
+            .get_mut(&first)
+            .unwrap()
+            .insert(1, 3);
+        assert_eq!(
+            class_hit_points(&character, &catalog, &first),
+            Err(CharacterError::InvalidHitPointRoll(first))
+        );
+        character
+            .hit_point_rolls
+            .get_mut(&second)
+            .unwrap()
+            .insert(1, 11);
+        assert_eq!(
+            class_hit_points(&character, &catalog, &second),
+            Err(CharacterError::InvalidHitPointRoll(second))
+        );
     }
 
     #[test]
