@@ -5280,7 +5280,7 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
     let mut enemy = [
         "ENEMY 01 / 01 // WRAITH".to_owned(),
         combat.setup.enemy_name.clone(),
-        hp_bar(combat.enemy_hp, combat.setup.enemy_hp),
+        opponent_hp_bar(combat.enemy_hp, combat.setup.enemy_hp),
         enemy_life_label,
         "       .-~~~~-.".to_owned(),
         "     .'  .--.  '.".to_owned(),
@@ -5312,6 +5312,9 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
     );
     if let Some(aura) = app.engine.visible_duel_aura() {
         lines.push(format!("Aura · {} · {aura:?}", combat.setup.enemy_name));
+    }
+    if let Some((elapsed, required)) = app.engine.duel_observation_progress() {
+        lines.push(format!("Observation · {elapsed}/{required}s"));
     }
     lines.extend([
         String::new(),
@@ -5395,6 +5398,13 @@ fn hp_bar(current: i32, maximum: i32) -> String {
     )
 }
 
+/// Shows an opponent's condition without exposing its exact hit points.
+fn opponent_hp_bar(current: i32, maximum: i32) -> String {
+    let bar = hp_bar(current, maximum);
+    bar.rsplit_once(' ')
+        .map_or_else(|| bar.clone(), |(gauge, _)| gauge.to_owned())
+}
+
 /// Returns the last two meaningful exchanges in chronological order.
 fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -> Vec<String> {
     let mut updates = state
@@ -5402,6 +5412,11 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
         .iter()
         .rev()
         .filter_map(|event| match event {
+            GameEvent::CombatDamageApplied { target, amount, .. }
+                if *target == CombatTarget::Enemy =>
+            {
+                Some(format!("{enemy_name} takes {amount} damage."))
+            }
             GameEvent::CombatDamageApplied {
                 target,
                 amount,
@@ -5415,6 +5430,9 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                 },
                 amount,
                 remaining_hp
+            )),
+            GameEvent::CombatHitPointsSensed { hit_points } => Some(format!(
+                "Hit point reading · {enemy_name}: {hit_points} HP."
             )),
             GameEvent::CombatAttackResolved {
                 attacker,
@@ -6371,10 +6389,7 @@ fn render_combat_actions(app: &App, combat: &storyforge_core::CombatState) -> St
     let selected = app.engine.state().selected_choice % actions.len();
     let mut lines = vec![
         String::new(),
-        format!(
-            "DUEL: {}  HP {}/{}",
-            combat.setup.enemy_name, combat.enemy_hp, combat.setup.enemy_hp
-        ),
+        format!("DUEL: {}", combat.setup.enemy_name),
         format!("Round {}", combat.round),
         String::new(),
     ];
@@ -6516,6 +6531,7 @@ fn render_combat_action_label(
         CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
+        CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
@@ -9203,6 +9219,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::UnarmedStrike => "Attempted unarmed strike",
         CombatAction::UseCharmAction => "Used charm feature",
         CombatAction::UseMetamorphMagic => "Used Metamorph Magic",
+        CombatAction::SenseHitPoints => "Sensed hit points",
         CombatAction::WeaponStrike => "Attempted weapon strike",
         CombatAction::CastCantrip => "Cast cantrip",
         CombatAction::CastLeveledSpell => "Cast leveled spell",
@@ -9300,10 +9317,7 @@ fn combat_event_line(event: &GameEvent) -> String {
         }
         GameEvent::CombatDelayedSpellCompleted { .. } => "Delayed spell takes effect.".to_owned(),
         GameEvent::CombatStarted { combat } => {
-            format!(
-                "Duel started: {} ({} HP)",
-                combat.setup.enemy_name, combat.enemy_hp
-            )
+            format!("Duel started: {}", combat.setup.enemy_name)
         }
         GameEvent::CombatOpeningSurpriseResolved { prevented } => {
             if *prevented {
@@ -9453,6 +9467,9 @@ fn combat_event_line(event: &GameEvent) -> String {
             *current_distance_feet,
             *movement_spent_feet,
         ),
+        GameEvent::CombatDamageApplied { target, amount, .. } if *target == CombatTarget::Enemy => {
+            format!("Enemy took {amount} damage")
+        }
         GameEvent::CombatDamageApplied {
             target,
             amount,
@@ -9470,6 +9487,9 @@ fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatItemConsumed => "Healing item consumed".to_owned(),
         GameEvent::CombatSpellSlotSpent { level } => format!("Level {level} slot spent"),
         GameEvent::CombatPlayerHealed { hp } => format!("Player healed to {hp} HP"),
+        GameEvent::CombatHitPointsSensed { hit_points } => {
+            format!("Hit point reading: {hit_points} HP")
+        }
         GameEvent::MagicalAdrenalineUsed { .. } => magical_adrenaline_event_line(event),
         GameEvent::CombatEscapeResolved { total, dc, success } => format!(
             "Escape {} vs DC {} ({})",
@@ -9770,6 +9790,13 @@ mod tests {
     };
     use crate::app::{App, Focus, Screen};
     use crate::theme::Theme;
+
+    #[test]
+    fn opponent_health_display_hides_exact_hit_points_until_sensed() {
+        assert_eq!(super::opponent_hp_bar(7, 12), "HP [########......]");
+        let reading = GameEvent::CombatHitPointsSensed { hit_points: 7 };
+        assert_eq!(game_event_line(&reading, &[]), "Hit point reading: 7 HP");
+    }
 
     #[test]
     fn accessibility_layout_snapshots() {

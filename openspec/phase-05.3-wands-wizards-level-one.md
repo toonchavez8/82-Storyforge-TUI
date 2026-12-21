@@ -784,3 +784,19 @@ Humanoids default to their hostility when no aura is authored. Blinding and
 blocked sight prevent sensing.
 Academy 0.1.189 accepts exact 0.1.188 saves. Standalone W&W advances to
 1.4-storyforge.187. Save schema 11 remains current.
+
+## Palmistry playtest
+
+Prepare an isolated Academy copy with a durable practice opponent.
+
+```powershell
+.\scripts\prepare-palmistry-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/palmistry-playtest
+```
+
+Use a level-10 Divination character with Palmistry. Take the service stair and
+enter the practice ring. Complete five rounds while the opponent remains
+visible. The story pane counts observation time. Choose **Sense hit points**
+when it reaches 30 seconds. The reading appears in the combat log. Quit and
+resume to verify the observation and reading persist. The isolated copy gives
+the opponent extra hit points and reduces its attack bonus for the playtest.

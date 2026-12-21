@@ -646,3 +646,16 @@ covers scheduled social actors and visible intelligent duel opponents. Authors
 can specify `enemy_aura` for other intelligent opponents. Humanoids without an
 explicit aura use their hostility. Blinding and blocked sight prevent sensing.
 Standalone W&W advances to 1.4-storyforge.187. Save schema 11 remains current.
+
+## Palmistry
+
+- [x] Add the Divination feature to both W&W catalogs as a typed hit-point
+  sensing effect requiring 30 seconds of observation.
+- [x] Track five consecutive visible duel rounds, reset on lost sight, and
+  spend an action to reveal current hit points. Verify replay and resume.
+- [x] Show observation progress and the reading in the terminal. Keep exact
+  opponent hit points out of the normal duel display and damage log.
+
+Wands & Wizards page 23 supplies the feature. A duel round represents six
+seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
+1.4-storyforge.188. Save schema 11 remains current.

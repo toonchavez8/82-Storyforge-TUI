@@ -797,6 +797,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.199"
                 | "1.4-storyforge.200"
                 | "1.4-storyforge.201"
+                | "1.4-storyforge.202"
         )
     {
         return Ok(());
@@ -873,6 +874,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.199"
                 | "1.4-storyforge.200"
                 | "1.4-storyforge.201"
+                | "1.4-storyforge.202"
         )
     {
         return Ok(());
@@ -958,6 +960,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.199"
                 | "1.4-storyforge.200"
                 | "1.4-storyforge.201"
+                | "1.4-storyforge.202"
         )
     {
         return Ok(());
@@ -988,7 +991,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=201).contains(&number))
+                    .is_ok_and(|number| (27..=202).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1216,6 +1219,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.184", "1.4-storyforge.185")
                     | ("1.4-storyforge.185", "1.4-storyforge.186")
                     | ("1.4-storyforge.186", "1.4-storyforge.187")
+                    | ("1.4-storyforge.187", "1.4-storyforge.188")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1295,6 +1299,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.185"
                         | "1.4-storyforge.186"
                         | "1.4-storyforge.187"
+                        | "1.4-storyforge.188"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1722,7 +1727,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=201).contains(&number))
+                    .is_ok_and(|number| (154..=202).contains(&number))
         })
 }
 
@@ -1874,6 +1879,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.199"
             | "1.4-storyforge.200"
             | "1.4-storyforge.201"
+            | "1.4-storyforge.202"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1978,6 +1984,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.199"
                     | "1.4-storyforge.200"
                     | "1.4-storyforge.201"
+                    | "1.4-storyforge.202"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -2390,6 +2397,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.202" {
+        if previous_version == "1.4-storyforge.201" {
+            return envelope.ruleset_fingerprint
+                == "5d6030aa99eb2828b749dddbcd90215743f62afc74f9b2930e7bacdd4764e601"
+                && envelope.content_fingerprint
+                    == "3309e3f6662bac47b9f4183f3e72f33b875df41172f241894d3a363efde63f95";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.201");
+    }
     if current_version == "1.4-storyforge.201" {
         if previous_version == "1.4-storyforge.200" {
             return envelope.ruleset_fingerprint
@@ -14837,6 +14853,9 @@ impl App {
 
     fn add_combat_scene_actions(&self, actions: &mut Vec<CombatAction>) {
         if let Some(combat) = self.engine.state().combat.as_ref() {
+            if self.engine.duel_hit_point_sensing_available() {
+                actions.push(CombatAction::SenseHitPoints);
+            }
             if combat
                 .pending_delayed_spell
                 .as_ref()
@@ -29519,6 +29538,122 @@ mod tests {
                 .collect::<String>()
                 .contains("Aura · Rain Wraith · Hostile")
         }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_palmistry_action_is_playable_and_persists() {
+        let (mut app, save_dir) = level_up_fixture(10);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.palmistry").unwrap());
+        let placeholder = ContentId::new("test.placeholder").unwrap();
+        state.player_character = Some(super::PlayerCharacter {
+            name: "Test".into(),
+            pronouns: "they/them".into(),
+            level: 10,
+            experience: 0,
+            abilities: super::AbilityScores::point_buy_default(),
+            background: placeholder.clone(),
+            casting_style: super::CastingStyle::Willpower,
+            study_interest: placeholder.clone(),
+            affiliation: placeholder.clone(),
+            equipment_package: placeholder.clone(),
+            wand: placeholder.clone(),
+            companion: placeholder,
+            traits: Vec::new(),
+            skill_proficiencies: Vec::new(),
+            hp: 20,
+            spellcasting: storyforge_core::SpellcastingState {
+                casting_ability: storyforge_core::Ability::Charisma,
+                known_cantrips: Vec::new(),
+                known_spells: Vec::new(),
+                prepared_spells: Vec::new(),
+                slots: [storyforge_core::SpellSlotState {
+                    remaining: 0,
+                    maximum: 0,
+                }; 9],
+            },
+        });
+        let scene = campaign
+            .scene(&ContentId::new("academy.scene.route-found").unwrap())
+            .unwrap();
+        let mut combat = CombatState::from_setup(
+            scene
+                .choices
+                .iter()
+                .find_map(|choice| choice.combat.clone())
+                .unwrap(),
+        );
+        combat.setup.enemy_attack_bonus = -20;
+        combat.observed_rounds = 5;
+        state.combat = Some(combat);
+        app.engine = campaign_engine(
+            ron::from_str(&ron::to_string(&state).unwrap()).unwrap(),
+            campaign,
+        )
+        .unwrap();
+        let actions = app.combat_actions();
+        let index = actions
+            .iter()
+            .position(|action| *action == storyforge_core::CombatAction::SenseHitPoints)
+            .unwrap();
+        for _ in 0..index {
+            app.engine.dispatch(GameCommand::SelectNextChoice {
+                choice_count: actions.len(),
+            });
+        }
+        app.confirm_story_choice();
+        assert!(
+            app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHitPointsSensed { hit_points: 16 }))
+        );
+        let saved = ron::to_string(app.engine.state()).unwrap();
+        let resumed: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(resumed.combat, app.engine.state().combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_202_palmistry_release_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "3309e3f6662bac47b9f4183f3e72f33b875df41172f241894d3a363efde63f95",
+        );
+        previous.ruleset_version = "1.4-storyforge.201".to_owned();
+        previous.ruleset_fingerprint =
+            "5d6030aa99eb2828b749dddbcd90215743f62afc74f9b2930e7bacdd4764e601".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.201",
+            "1.4-storyforge.202"
+        ));
+        let mut unknown = previous.clone();
+        unknown.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.201",
+            "1.4-storyforge.202"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

@@ -1036,6 +1036,7 @@ fn apply_effects(
             | AtomicEffect::IgnoreFastTravelPassivePenalty
             | AtomicEffect::PreventSurpriseWhileConscious
             | AtomicEffect::SenseIntelligentAttitudes
+            | AtomicEffect::SenseHitPointsAfterObservation { .. }
             | AtomicEffect::GrantTrapSavingThrowAdvantage
             | AtomicEffect::ResistTrapDamage
             | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }

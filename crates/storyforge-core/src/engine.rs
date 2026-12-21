@@ -570,6 +570,28 @@ impl GameEngine {
         })
     }
 
+    /// Returns consecutive observation time and the required time in seconds.
+    /// Observation starts when a visible duel opponent is present.
+    #[must_use]
+    pub fn duel_observation_progress(&self) -> Option<(u16, u16)> {
+        let combat = self.state.combat.as_ref()?;
+        let required = duel_observation_seconds(&self.state, &self.ruleset_catalog)?;
+        let elapsed = combat.observed_rounds.saturating_mul(6).min(required);
+        Some((elapsed, required))
+    }
+
+    /// Reports whether the player can spend an action to sense the opponent's hit points.
+    #[must_use]
+    pub fn duel_hit_point_sensing_available(&self) -> bool {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        self.duel_observation_progress()
+            .is_some_and(|(elapsed, required)| elapsed >= required)
+            && can_observe_duel_opponent(&self.state, &self.ruleset_catalog)
+            && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
+    }
+
     /// Returns the inventory rules used to validate item transfers.
     #[must_use]
     pub const fn inventory_rules(&self) -> &InventoryRules {
@@ -17652,6 +17674,42 @@ fn resolve_combat_action(
     let Some(combat) = state.combat.as_ref() else {
         return rejected_command("there is no active duel".to_owned());
     };
+    if action == CombatAction::SenseHitPoints {
+        let ready = duel_observation_seconds(state, ruleset_catalog)
+            .is_some_and(|seconds| combat.observed_rounds >= seconds / 6);
+        if !ready || !can_observe_duel_opponent(state, ruleset_catalog) {
+            return rejected_command(
+                "hit point sensing requires the feature and enough uninterrupted observation"
+                    .to_owned(),
+            );
+        }
+        let mut events = vec![GameEvent::CombatActionDeclared { action }];
+        if !ending_dedications.is_empty() {
+            events.push(GameEvent::DedicationEnded {
+                spells: ending_dedications,
+            });
+        }
+        events.push(GameEvent::CombatHitPointsSensed {
+            hit_points: combat.enemy_hp,
+        });
+        let hp = state
+            .player_character
+            .as_ref()
+            .map_or(0, |player| player.hp);
+        let ac = match spell_target_armor_class(state, ruleset_catalog, CombatTarget::Player) {
+            Ok(ac) => ac,
+            Err(reason) => return rejected_command(reason),
+        };
+        return append_enemy_turn(
+            events,
+            state,
+            combat,
+            hp,
+            i16::from(ac),
+            ruleset_catalog,
+            rng,
+        );
+    }
     if let CombatAction::PrepareCounter { index } = action {
         if state
             .player_character
@@ -18215,6 +18273,7 @@ fn resolve_combat_action(
                 | CombatAction::CallSummon { .. }
                 | CombatAction::DismissSummon { .. }
                 | CombatAction::Intimidate
+                | CombatAction::SenseHitPoints
                 | CombatAction::RespondToSurrenderDemand { .. }
                 | CombatAction::UseSummon { .. }
                 | CombatAction::AttemptEscape
@@ -18749,6 +18808,7 @@ fn resolve_combat_action(
         | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
         | CombatAction::UseMetamorphMagic
+        | CombatAction::SenseHitPoints
         | CombatAction::AttemptStabilization
         | CombatAction::ReleaseConcentration
         | CombatAction::ReleaseGrapple
@@ -19445,6 +19505,39 @@ fn active_character_features<'a>(
                 })
         })
     })
+}
+
+fn duel_observation_seconds(state: &GameState, catalog: &RulesetCatalog) -> Option<u16> {
+    active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::SenseHitPointsAfterObservation { seconds }
+                if *seconds > 0 && *seconds <= 3600 && seconds % 6 == 0 =>
+            {
+                Some(*seconds)
+            }
+            _ => None,
+        })
+        .min()
+}
+
+fn can_observe_duel_opponent(state: &GameState, catalog: &RulesetCatalog) -> bool {
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    combat.outcome.is_none()
+        && combat.enemy_hp > 0
+        && state
+            .player_character
+            .as_ref()
+            .is_some_and(|player| player.hp > 0)
+        && combat
+            .setup
+            .opponent
+            .is_some_and(|opponent| opponent.visible)
+        && !player_has_condition_tag(combat, catalog, crate::ConditionTag::Blinded)
+        && !condition_prevents_actions(combat, CombatTarget::Player, catalog)
+        && !combat.area_blocks_sight_between(CombatTarget::Player, CombatTarget::Enemy)
 }
 
 fn unarmed_strike_damage_request(
@@ -24112,6 +24205,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::ReleaseConcentration
                     | CombatAction::DismissSummon { .. }
                     | CombatAction::Intimidate
+                    | CombatAction::SenseHitPoints
                     | CombatAction::RespondToSurrenderDemand { .. }
                     | CombatAction::AttemptStabilization
                     | CombatAction::RemoveActionRemovableCondition { .. }
@@ -26376,6 +26470,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::CombatRoundAdvanced { round } => {
                 let skipped_opening =
                     opening_surprise_skipped(&events[..event_index], state, ruleset_catalog);
+                let observing = duel_observation_seconds(state, ruleset_catalog).is_some()
+                    && can_observe_duel_opponent(state, ruleset_catalog);
                 if let Some(combat) = state.combat.as_mut()
                     && (combat.setup.movement.is_none()
                         || skipped_opening
@@ -26394,6 +26490,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             )
                         ))
                 {
+                    combat.observed_rounds =
+                        if observing && *round == combat.round.saturating_add(1) {
+                            combat.observed_rounds.saturating_add(1).min(600)
+                        } else {
+                            0
+                        };
                     if *round > combat.round {
                         state.companions.acted.clear();
                     }
@@ -27065,7 +27167,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::CombatOpeningSurpriseResolved { .. }
+            GameEvent::CombatHitPointsSensed { .. }
+            | GameEvent::CombatOpeningSurpriseResolved { .. }
             | GameEvent::ShortRestSpellExchange { .. }
             | GameEvent::LongRestCantripExchange { .. }
             | GameEvent::LongRestPreparation { .. }
@@ -27606,6 +27709,15 @@ fn apply_events_with_magic_rules_and_shop_locations(
         }
         if let Some(combat) = state.combat.as_mut() {
             clear_orphaned_grapple_pins(combat, ruleset_catalog);
+        }
+        if state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.observed_rounds > 0)
+            && !can_observe_duel_opponent(state, ruleset_catalog)
+            && let Some(combat) = state.combat.as_mut()
+        {
+            combat.observed_rounds = 0;
         }
     }
 }
@@ -54248,6 +54360,81 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    #[test]
+    fn hit_point_sensing_requires_five_visible_rounds_and_replays() {
+        let mut engine = duel_movement_engine(5, 0);
+        let feature = ContentId::new("test.feature.palmistry").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Palmistry".into(),
+            description: "Sense hit points after observation".into(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::SenseHitPointsAfterObservation { seconds: 30 }],
+        });
+        {
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.enemy_hp = 999;
+            combat.setup.enemy_hp = 999;
+            combat.setup.enemy_attack_bonus = -128;
+        }
+        let sense = GameCommand::CombatAction {
+            action: CombatAction::SenseHitPoints,
+        };
+        assert!(matches!(
+            engine.dispatch(sense.clone()).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let strike = GameCommand::CombatAction {
+            action: CombatAction::UnarmedStrike,
+        };
+        for elapsed in [6, 12] {
+            engine.dispatch(strike.clone());
+            assert_eq!(engine.duel_observation_progress(), Some((elapsed, 30)));
+        }
+        let condition = add_prone_condition(&mut engine, CombatTarget::Player);
+        engine
+            .ruleset_catalog
+            .conditions
+            .iter_mut()
+            .find(|entry| entry.id == condition)
+            .unwrap()
+            .tags = vec![crate::ConditionTag::Blinded];
+        assert!(!engine.duel_hit_point_sensing_available());
+        engine.dispatch(strike.clone());
+        assert_eq!(engine.duel_observation_progress(), Some((0, 30)));
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        for elapsed in [6, 12, 18, 24, 30] {
+            engine.dispatch(strike.clone());
+            assert_eq!(engine.duel_observation_progress(), Some((elapsed, 30)));
+        }
+        assert!(engine.duel_hit_point_sensing_available());
+        let before = engine.state().clone();
+        let hit_points = before.combat.as_ref().unwrap().enemy_hp;
+        let events = engine.dispatch(sense);
+        assert!(events.contains(&GameEvent::CombatHitPointsSensed { hit_points }));
+        let mut replayed = before;
+        crate::apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(restored.combat, engine.state().combat);
     }
 
     #[test]

@@ -690,6 +690,12 @@ pub enum AtomicEffect {
     PreventSurpriseWhileConscious,
     /// Reveal the broad attitude of present social actors.
     SenseIntelligentAttitudes,
+    /// Sense a visible creature's current hit points after observing it for
+    /// this many seconds. A duel round represents six seconds.
+    SenseHitPointsAfterObservation {
+        /// Required uninterrupted observation time in seconds.
+        seconds: u16,
+    },
     /// Grant Advantage on saving throws to avoid or resist a trap.
     GrantTrapSavingThrowAdvantage,
     /// Reduce damage dealt by traps by half.

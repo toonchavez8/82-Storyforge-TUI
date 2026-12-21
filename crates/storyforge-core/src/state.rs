@@ -914,6 +914,11 @@ pub enum GameEvent {
         /// New player hit points.
         hp: i32,
     },
+    /// A feature revealed the opponent's hit points at the time of the action.
+    CombatHitPointsSensed {
+        /// Current hit points of the observed opponent.
+        hit_points: i32,
+    },
     /// The player spent a Hit Die and a Magical Adrenaline use to heal.
     MagicalAdrenalineUsed {
         /// Hit Die result, including the Constitution modifier.

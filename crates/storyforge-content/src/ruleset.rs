@@ -3051,6 +3051,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::SenseHitPointsAfterObservation { seconds } => {
+                if !allow_feature_passives || *seconds == 0 || *seconds > 3600 || seconds % 6 != 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-hit-point-sensing",
+                        message: "hit point sensing must be a feature with an observation time of 6 to 3600 seconds in whole rounds".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantTrapSavingThrowAdvantage | AtomicEffect::ResistTrapDamage => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -5455,6 +5465,26 @@ mod tests {
                 assert_eq!(character.abilities[&charisma], (score + 1).min(20));
                 assert!(character.features.contains(&feature.id));
             }
+        }
+    }
+
+    #[test]
+    fn palmistry_requires_thirty_seconds_in_both_wands_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.divination.palmistry")
+                .expect("Palmistry should be defined");
+            assert_eq!(
+                feature.effects,
+                vec![AtomicEffect::SenseHitPointsAfterObservation { seconds: 30 }]
+            );
         }
     }
 

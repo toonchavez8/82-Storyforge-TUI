@@ -895,7 +895,7 @@
         (id: "ww.feature.school.healing.healing-pulse", title: "Healing Pulse", description: "When you cast a Defensive spell, heal each non-hostile creature within 30 feet for half its level."),
         (id: "ww.feature.school.divination.foresight", title: "Foresight", description: "After a long rest, roll two d20s and use them to replace later attack rolls, saving throws, or ability checks you can see."),
         (id: "ww.feature.school.divination.legilimency", title: "Legilimency", description: "Add the Legilimens spell to your known spells without using your known-spell limit."),
-        (id: "ww.feature.school.divination.palmistry", title: "Palmistry", description: "After observing a creature for 30 seconds, use an action to sense its current hit points."),
+        (id: "ww.feature.school.divination.palmistry", title: "Palmistry", description: "After observing a creature for 30 seconds, use an action to sense its current hit points.", effects: [SenseHitPointsAfterObservation(seconds: 30)]),
         (id: "ww.feature.school.divination.skilled-occlumens", title: "Skilled Occlumens", description: "Legilimens and Veritaserum do not work on you unless you allow them; you can also present chosen false information."),
         (id: "ww.feature.school.divination.aura-reading", title: "Aura Reading", description: "Immediately sense whether an intelligent being is hostile, friendly, or neutral.", effects: [SenseIntelligentAttitudes]),
         (id: "ww.feature.school.divination.darting-eyes", title: "Darting Eyes", description: "Legilimency required. As a bonus action in combat, cast Legilimens to learn a creature's next planned spell or action."),

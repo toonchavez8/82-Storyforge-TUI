@@ -1816,3 +1816,12 @@ Visible intelligent duel opponents show an authored aura. Humanoids default to
 hostile or neutral using their hostility. Sight restrictions prevent sensing.
 Focused tests cover both catalogs, presence, feature gating, duel visibility,
 terminal rendering, and save resume.
+
+## Palmistry
+
+Wands & Wizards page 23 requires 30 seconds of observation followed by an
+action. The duel tracks consecutive visible six-second rounds and clears the
+progress when sight or consciousness is lost. The action records the opponent's
+current hit points. The normal duel view shows a health bar and damage without
+exact opponent hit points. Both catalogs, replay, migration, and terminal
+rendering have focused checks.

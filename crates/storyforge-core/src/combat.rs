@@ -114,6 +114,8 @@ pub enum CombatAction {
     UnarmedStrike,
     /// Use an active ruleset feature that charms an eligible humanoid.
     UseCharmAction,
+    /// Sense the visible opponent's hit points after sufficient observation.
+    SenseHitPoints,
     /// Attack with the currently equipped, pack-defined weapon.
     WeaponStrike,
     /// Cast a repeatable low-power spell.
@@ -759,6 +761,9 @@ pub struct CombatState {
     pub enemy_life_state: Option<CombatLifeState>,
     /// Current round number, beginning at one.
     pub round: u32,
+    /// Consecutive complete rounds spent observing the opponent.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub observed_rounds: u16,
     /// Incoming attack waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_attack: Option<PendingEnemyAttack>,
@@ -1265,6 +1270,7 @@ impl CombatState {
             enemy_life_state: Some(CombatLifeState::Conscious),
             setup,
             round: 1,
+            observed_rounds: 0,
             pending_enemy_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,
