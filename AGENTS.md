@@ -73,11 +73,12 @@
 
 ## Git Rules
 
-- Commit coherent changes continuously as OpenSpec work progresses. Use
+- The user authorizes continuous commits for this project. Commit each coherent
+  OpenSpec change as it is completed, patched, fixed, or removed. Use
   Conventional Commit subjects and descriptive bodies naming the OpenSpec,
   the problem addressed, and the verification performed or still pending.
-- Group shared files with the OpenSpecs they implement and commit each file
-  once. Check history for work already committed. Include deletions only when
+- Group shared files with the OpenSpecs they implement and avoid duplicate
+  commits. Check history for work already committed. Include deletions only when
   they belong to the change. Inspect the staged diff before each commit.
 - Stage only attributable project changes. Preserve unrelated user work and
   private content. Do not amend, push, or create a PR without an explicit request.

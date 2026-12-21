@@ -8,10 +8,12 @@ when its rules are covered by deterministic tests, its content validates, and
 its player-facing path works in the terminal. Record save compatibility and
 manual playtest evidence for changes that affect saves or interaction.
 
-Commit each coherent OpenSpec change as work progresses. Use Conventional
-Commit subjects and descriptive bodies identifying the OpenSpec, the change,
-and its verification. Group shared files with the specs they serve and check
-history before committing. Preserve unrelated work and private content.
+Commit continuously as each coherent OpenSpec change is completed, patched,
+fixed, or removed. Use Conventional Commit subjects and descriptive bodies
+identifying the OpenSpec, the change, and its verification. Group shared files
+with the specs they serve. Check history for work already committed and include
+completed OpenSpec deletions that remain uncommitted. Preserve unrelated work
+and private content.
 
 The earlier target remains Guide 23 / Phase 23 / planning version `1.23.1`.
 The updated vault also contains Guides 24–28. Their release labels describe the
