@@ -1968,3 +1968,15 @@ Fighter gained 6 hit points and retained its spent Wizard slot. The resumed
 sheet showed Wizard 1 and Fighter 2. Wizard advancement selected two spells
 and Scholar, then saved at 13/16 hit points. Focused tests cover selection,
 staged-choice clearing, XP gates, replay, and resume.
+
+## Multiclass Hit Dice
+
+Short rests now offer each available class die size and commit the chosen die
+before the rest ends. The pooled resource remains the sheet's total. Older
+characters assign previously spent dice in class order when first used.
+Long-rest recovery updates the tracked sizes. The half-pool profile restores
+smaller dice first, while the full-pool profile restores all dice.
+
+Focused tests cover selection, rejected dice, replay, save and resume, and
+half-pool recovery. The isolated multiclass playtest script accepts
+`-HitPoints 2` to make both die choices available for terminal review.

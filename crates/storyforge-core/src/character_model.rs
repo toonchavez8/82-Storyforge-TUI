@@ -109,6 +109,10 @@ pub struct CharacterAggregate {
     /// The first character level uses the maximum die and cannot be rolled.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hit_point_rolls: BTreeMap<ContentId, BTreeMap<u8, u8>>,
+    /// Spent Hit Dice by number of sides. Older saves retain only the pooled
+    /// resource and assign its spent dice in class order when first used.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hit_dice_spent_by_size: BTreeMap<u8, u8>,
     /// Proficiencies grouped by domain.
     pub proficiencies: BTreeMap<ProficiencyDomain, BTreeSet<ContentId>>,
     /// Granted atomic feature IDs.
@@ -190,6 +194,7 @@ impl CharacterAggregate {
             selections: BTreeMap::new(),
             classes: Vec::new(),
             hit_point_rolls: BTreeMap::new(),
+            hit_dice_spent_by_size: BTreeMap::new(),
             proficiencies: BTreeMap::new(),
             features: BTreeSet::new(),
             resources: BTreeMap::new(),

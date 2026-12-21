@@ -7,21 +7,137 @@ use super::{
     set_player_hit_points, short_rest, target_hit_points,
 };
 use crate::{
-    AtomicEffect, CharacterResource, CombatTarget, DiceGroup, DiceRollRequest, RollMode,
-    ShortRestHitDiceOptions,
+    AtomicEffect, CharacterAggregate, CharacterResource, CombatTarget, DiceGroup, DiceRollRequest,
+    RollMode, ShortRestHitDiceOptions,
 };
 
 struct Context {
     resource: crate::ContentId,
     dice: CharacterResource,
     sides: u8,
+    available: u8,
     modifier: i16,
     minimum: i32,
     hp: i32,
     max_hp: i32,
 }
 
-fn context(state: &GameState, catalog: &RulesetCatalog) -> Result<Context, String> {
+fn capacities(character: &CharacterAggregate) -> Result<BTreeMap<u8, u8>, String> {
+    let mut dice = BTreeMap::<u8, u8>::new();
+    for class in &character.classes {
+        let sides = u8::try_from(class.hit_die)
+            .ok()
+            .filter(|sides| *sides >= 2)
+            .ok_or_else(|| "the character's Hit Die is invalid".to_owned())?;
+        let count = dice.entry(sides).or_default();
+        *count = count
+            .checked_add(class.level)
+            .ok_or_else(|| "the character has too many Hit Dice".to_owned())?;
+    }
+    if dice.is_empty() {
+        return Err("the character has no class Hit Dice".to_owned());
+    }
+    Ok(dice)
+}
+
+/// Reconciles the pooled resource with the individual dice. Old saves contain
+/// only the pool, so assign their spent dice in the original class order.
+fn spent_dice(
+    character: &CharacterAggregate,
+    pool: CharacterResource,
+) -> Result<BTreeMap<u8, u8>, String> {
+    let capacity = capacities(character)?;
+    let total: i32 = capacity.values().map(|count| i32::from(*count)).sum();
+    if pool.maximum != total || !(0..=total).contains(&pool.current) {
+        return Err("the Hit Dice resource does not match the character's classes".to_owned());
+    }
+    let mut spent = character.hit_dice_spent_by_size.clone();
+    if spent.is_empty() {
+        let mut missing = total - pool.current;
+        for class in &character.classes {
+            let sides = u8::try_from(class.hit_die).map_err(|_| "invalid Hit Die")?;
+            let count = missing.min(i32::from(class.level));
+            if count > 0 {
+                *spent.entry(sides).or_default() +=
+                    u8::try_from(count).map_err(|_| "invalid Hit Dice count")?;
+                missing -= count;
+            }
+        }
+    }
+    if spent
+        .iter()
+        .any(|(sides, count)| capacity.get(sides).is_none_or(|max| count > max))
+        || spent.values().map(|count| i32::from(*count)).sum::<i32>() != total - pool.current
+    {
+        return Err("the tracked Hit Dice do not match the pooled resource".to_owned());
+    }
+    spent.retain(|_, count| *count > 0);
+    Ok(spent)
+}
+
+fn available_dice(
+    character: &CharacterAggregate,
+    pool: CharacterResource,
+) -> Result<BTreeMap<u8, u8>, String> {
+    let spent = spent_dice(character, pool)?;
+    let mut available = capacities(character)?;
+    for (sides, count) in spent {
+        if let Some(remaining) = available.get_mut(&sides) {
+            *remaining -= count;
+        }
+    }
+    available.retain(|_, count| *count > 0);
+    Ok(available)
+}
+
+pub(super) fn record_spend(
+    character: &mut CharacterAggregate,
+    pool: CharacterResource,
+    sides: u8,
+    count: u8,
+) -> bool {
+    let Ok(available) = available_dice(character, pool) else {
+        return false;
+    };
+    if count == 0
+        || available
+            .get(&sides)
+            .is_none_or(|remaining| *remaining < count)
+    {
+        return false;
+    }
+    let Ok(mut spent) = spent_dice(character, pool) else {
+        return false;
+    };
+    *spent.entry(sides).or_default() += count;
+    character.hit_dice_spent_by_size = spent;
+    true
+}
+
+pub(super) fn recover_dice(
+    character: &mut CharacterAggregate,
+    previous: CharacterResource,
+    current: CharacterResource,
+) {
+    let Ok(mut spent) = spent_dice(character, previous) else {
+        return;
+    };
+    let mut recovery = current.current.saturating_sub(previous.current).max(0);
+    // Recover smaller dice first when the rest does not specify a choice.
+    for count in spent.values_mut() {
+        let recovered = recovery.min(i32::from(*count));
+        *count -= u8::try_from(recovered).unwrap_or(0);
+        recovery -= recovered;
+    }
+    spent.retain(|_, count| *count > 0);
+    character.hit_dice_spent_by_size = spent;
+}
+
+fn context(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    selected: Option<u8>,
+) -> Result<Context, String> {
     let profile = catalog
         .hit_dice
         .as_ref()
@@ -30,19 +146,23 @@ fn context(state: &GameState, catalog: &RulesetCatalog) -> Result<Context, Strin
         .character
         .as_ref()
         .ok_or_else(|| "a ruleset-aware character is required".to_owned())?;
-    let [class] = character.classes.as_slice() else {
-        return Err("spending Hit Dice currently requires a single class".to_owned());
-    };
-    let sides = u8::try_from(class.hit_die)
-        .ok()
-        .filter(|sides| *sides >= 2)
-        .ok_or_else(|| "the character's Hit Die is invalid".to_owned())?;
     let derived = derive_current_character(state, catalog)?
         .ok_or_else(|| "character values are unavailable".to_owned())?;
     let dice = *derived
         .resources
         .get(&profile.resource)
         .ok_or_else(|| "the Hit Dice resource is unavailable".to_owned())?;
+    let available = available_dice(character, dice)?;
+    let sides = match selected {
+        Some(sides) if available.contains_key(&sides) => sides,
+        Some(_) => return Err("the selected Hit Die is unavailable".to_owned()),
+        None => character
+            .classes
+            .iter()
+            .filter_map(|class| u8::try_from(class.hit_die).ok())
+            .find(|sides| available.contains_key(sides))
+            .ok_or_else(|| "no Hit Dice remain".to_owned())?,
+    };
     let modifier = derived
         .ability_modifiers
         .get(&profile.ability)
@@ -55,6 +175,7 @@ fn context(state: &GameState, catalog: &RulesetCatalog) -> Result<Context, Strin
         resource: profile.resource.clone(),
         dice,
         sides,
+        available: available[&sides],
         modifier,
         minimum,
         hp,
@@ -88,12 +209,39 @@ pub(super) fn options(
     state: &GameState,
     catalog: &RulesetCatalog,
 ) -> Option<ShortRestHitDiceOptions> {
-    let context = context(state, catalog).ok()?;
-    let available = u8::try_from(context.dice.current).ok()?;
-    (available > 0 && context.hp < context.max_hp).then_some(ShortRestHitDiceOptions {
-        sides: context.sides,
-        available,
-    })
+    choices(state, catalog).into_iter().next()
+}
+
+pub(super) fn choices(state: &GameState, catalog: &RulesetCatalog) -> Vec<ShortRestHitDiceOptions> {
+    let Ok(context) = context(state, catalog, None) else {
+        return Vec::new();
+    };
+    if context.hp >= context.max_hp {
+        return Vec::new();
+    }
+    let Some(character) = state.character.as_ref() else {
+        return Vec::new();
+    };
+    let Ok(available) = available_dice(character, context.dice) else {
+        return Vec::new();
+    };
+    let mut choices = Vec::new();
+    for class in &character.classes {
+        let Ok(sides) = u8::try_from(class.hit_die) else {
+            continue;
+        };
+        if let Some(&count) = available.get(&sides)
+            && !choices
+                .iter()
+                .any(|choice: &ShortRestHitDiceOptions| choice.sides == sides)
+        {
+            choices.push(ShortRestHitDiceOptions {
+                sides,
+                available: count,
+            });
+        }
+    }
+    choices
 }
 
 fn request(context: &Context) -> DiceRollRequest {
@@ -114,9 +262,10 @@ fn request(context: &Context) -> DiceRollRequest {
 pub(super) fn spend(
     state: &GameState,
     catalog: &RulesetCatalog,
+    selected: Option<u8>,
     rng: &mut ChaCha8Rng,
 ) -> Result<Vec<GameEvent>, String> {
-    let context = context(state, catalog)?;
+    let context = context(state, catalog, selected)?;
     if context.dice.current <= 0
         || context.hp >= context.max_hp
         || state.short_rest_hit_dice_spent == Some(u8::MAX)
@@ -163,8 +312,8 @@ pub(super) fn resolve(
     slots: &BTreeMap<u8, u8>,
     rng: &mut ChaCha8Rng,
 ) -> Result<Vec<GameEvent>, String> {
-    let context = context(state, catalog)?;
-    if count == 0 || i32::from(count) > context.dice.current || context.hp >= context.max_hp {
+    let context = context(state, catalog, None)?;
+    if count == 0 || count > context.available || context.hp >= context.max_hp {
         return Err("the selected Hit Dice cannot be spent".to_owned());
     }
     let rest = if slots.is_empty() {
@@ -223,7 +372,14 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
     else {
         return false;
     };
-    let Ok(context) = context(state, catalog) else {
+    let Some(sides) = rolls
+        .first()
+        .and_then(|roll| roll.request.dice.first())
+        .map(|die| die.sides)
+    else {
+        return false;
+    };
+    let Ok(context) = context(state, catalog, Some(sides)) else {
         return false;
     };
     let Ok(count) = i32::try_from(rolls.len()) else {
@@ -258,11 +414,18 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
     {
         return false;
     }
-    if let Some(character) = state.character.as_mut() {
-        character
-            .resources
-            .insert(context.resource, *current_hit_dice);
+    let Some(character) = state.character.as_mut() else {
+        return false;
+    };
+    let Ok(count) = u8::try_from(count) else {
+        return false;
+    };
+    if !record_spend(character, context.dice, sides, count) {
+        return false;
     }
+    character
+        .resources
+        .insert(context.resource, *current_hit_dice);
     set_player_hit_points(state, *current_hp);
     true
 }
@@ -454,6 +617,92 @@ mod tests {
         assert_eq!(replayed.character, resumed.state().character);
         assert_eq!(replayed.world, resumed.state().world);
         assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
+    }
+
+    #[test]
+    fn multiclass_dice_are_selected_replayed_and_recovered_by_size() {
+        let mut engine = fixture(false, 42);
+        let resource = id("test.resource.hit-dice");
+        engine.ruleset_catalog.resources[0].recovery = Some("long-rest-half".to_owned());
+        let character = engine.state.character.as_mut().unwrap();
+        character.classes[0].level = 2;
+        character.classes[0].hit_die = 10;
+        character.classes.push(ClassLevel {
+            class_id: id("test.other-class"),
+            level: 2,
+            hit_die: 6,
+        });
+        // A pre-tracking save has one spent die, assigned to the first class.
+        assert!(character.hit_dice_spent_by_size.is_empty());
+        let mut replayed = engine.state().clone();
+        let choices = engine.short_rest_hit_dice_choices();
+        assert_eq!(
+            choices
+                .iter()
+                .map(|die| (die.sides, die.available))
+                .collect::<Vec<_>>(),
+            [(10, 1), (6, 2)]
+        );
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::SpendShortRestHitDieOf { sides: 8 })
+                .first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+        assert_eq!(engine.state().player_character, before.player_character);
+        for sides in [6, 10] {
+            let events = engine.dispatch(GameCommand::SpendShortRestHitDieOf { sides });
+            assert!(matches!(
+                events.first(),
+                Some(GameEvent::ShortRestHitDieSpent { .. })
+            ));
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(replayed.character, engine.state().character);
+        }
+        let character = engine.state().character.as_ref().unwrap();
+        assert_eq!(character.hit_dice_spent_by_size, [(6, 1), (10, 2)].into());
+        assert_eq!(character.resources[&resource].current, 1);
+        assert_eq!(engine.short_rest_hit_dice_choices()[0].sides, 6);
+
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_magic_rules(
+            saved,
+            42,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+            MagicRules::default(),
+        );
+        let finished = resumed.dispatch(GameCommand::ShortRest);
+        let rested = resumed.dispatch(GameCommand::Rest);
+        for events in [&finished, &rested] {
+            apply_events_with_magic_rules(
+                &mut replayed,
+                events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+        }
+        let character = resumed.state().character.as_ref().unwrap();
+        assert_eq!(character.resources[&resource].current, 3);
+        assert_eq!(character.hit_dice_spent_by_size, [(10, 1)].into());
+        assert_eq!(replayed.character, resumed.state().character);
+        assert_eq!(
+            available_dice(character, character.resources[&resource]).unwrap(),
+            [(6, 2), (10, 1)].into()
+        );
     }
 
     #[test]

@@ -1360,6 +1360,12 @@ impl GameEngine {
         short_rest_hit_dice::options(&self.state, &self.ruleset_catalog)
     }
 
+    /// Available Hit Dice grouped by size, in class selection order.
+    #[must_use]
+    pub fn short_rest_hit_dice_choices(&self) -> Vec<crate::ShortRestHitDiceOptions> {
+        short_rest_hit_dice::choices(&self.state, &self.ruleset_catalog)
+    }
+
     /// Lists the prepared-spell exchanges available at the end of a short rest.
     #[must_use]
     pub fn short_rest_spell_exchanges(&self) -> Vec<crate::ShortRestSpellExchange> {
@@ -1816,6 +1822,7 @@ fn handle_command_with_rng(
         && !matches!(
             command,
             GameCommand::SpendShortRestHitDie
+                | GameCommand::SpendShortRestHitDieOf { .. }
                 | GameCommand::ShortRest
                 | GameCommand::ShortRestWithSlotRecovery { .. }
                 | GameCommand::ShortRestWithSpellExchange { hit_dice: 0, .. }
@@ -2382,7 +2389,11 @@ fn handle_command_inner(
                 .unwrap_or_else(rejected_command)
         }
         GameCommand::SpendShortRestHitDie => {
-            short_rest_hit_dice::spend(state, runtime_rules.ruleset, rng)
+            short_rest_hit_dice::spend(state, runtime_rules.ruleset, None, rng)
+                .unwrap_or_else(rejected_command)
+        }
+        GameCommand::SpendShortRestHitDieOf { sides } => {
+            short_rest_hit_dice::spend(state, runtime_rules.ruleset, Some(*sides), rng)
                 .unwrap_or_else(rejected_command)
         }
         GameCommand::ShortRestWithSpellExchange {
@@ -17167,6 +17178,9 @@ fn apply_magical_adrenaline_event(
     let Some(character) = state.character.as_mut() else {
         return;
     };
+    if !short_rest_hit_dice::record_spend(character, context.hit_dice, context.hit_die_sides, 1) {
+        return;
+    }
     character
         .resources
         .insert(context.hit_dice_id, *current_hit_dice);
@@ -24555,16 +24569,16 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::ShortRestHitDieSpent { .. })
-        ) {
+        if let Some(GameEvent::ShortRestHitDieSpent { roll, .. }) = events.get(index) {
+            let Some(die) = roll.request.dice.first() else {
+                return;
+            };
             let Some(applied_count) = replay_command_batch(
                 state,
                 events,
                 index,
                 &runtime_rules,
-                &GameCommand::SpendShortRestHitDie,
+                &GameCommand::SpendShortRestHitDieOf { sides: die.sides },
             ) else {
                 return;
             };
@@ -26262,6 +26276,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     }
                 }
                 if let Some(character) = state.character.as_mut() {
+                    if let Some(profile) = ruleset_catalog.hit_dice.as_ref()
+                        && let (Some(previous), Some(current)) = (
+                            character.resources.get(&profile.resource).copied(),
+                            resources.get(&profile.resource).copied(),
+                        )
+                    {
+                        short_rest_hit_dice::recover_dice(character, previous, current);
+                    }
                     character.resources.extend(resources.clone());
                     if !spell_slots.is_empty() {
                         character.spellcasting.slots.clone_from(spell_slots);

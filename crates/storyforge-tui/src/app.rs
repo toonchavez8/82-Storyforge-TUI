@@ -6473,27 +6473,26 @@ impl App {
         if self.handle_short_rest_navigation(action) {
             return;
         }
-        let hit_dice = self.engine.short_rest_hit_dice_options();
+        let hit_dice = self.engine.short_rest_hit_dice_choices();
         let can_exchange = !self.engine.short_rest_spell_exchanges().is_empty();
         let levels: Vec<_> = self
             .engine
             .short_rest_slot_recovery_options()
             .map(|options| options.available.keys().copied().collect())
             .unwrap_or_default();
-        let offset = usize::from(hit_dice.is_some());
+        let offset = hit_dice.len();
         let exchange_row = levels.len() + offset;
         let rows = exchange_row + usize::from(can_exchange);
         if rows == 0 {
             return;
         }
         if action == UiAction::Confirm
-            && hit_dice.is_some()
-            && self
+            && let Some(die) = self
                 .short_rest
                 .as_ref()
-                .is_some_and(|draft| draft.selected == 0)
+                .and_then(|draft| hit_dice.get(draft.selected))
         {
-            self.spend_short_rest_hit_die();
+            self.spend_short_rest_hit_die(die.sides);
             return;
         }
         let Some(draft) = self.short_rest.as_mut() else {
@@ -6529,7 +6528,7 @@ impl App {
             UiAction::RemoveSelection => {
                 if can_exchange && draft.selected == exchange_row {
                     draft.exchange = None;
-                } else if hit_dice.is_some() && draft.selected == 0 {
+                } else if draft.selected < offset {
                     return;
                 } else if let Some(&level) = draft
                     .selected
@@ -6572,10 +6571,10 @@ impl App {
         true
     }
 
-    fn spend_short_rest_hit_die(&mut self) {
+    fn spend_short_rest_hit_die(&mut self, sides: u8) {
         let events = self
             .engine
-            .dispatch_interactive(GameCommand::SpendShortRestHitDie);
+            .dispatch_interactive(GameCommand::SpendShortRestHitDieOf { sides });
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason),
             _ => None,
@@ -12201,7 +12200,7 @@ impl App {
         {
             self.short_rest_exchange_spells().len()
         } else {
-            usize::from(self.engine.short_rest_hit_dice_options().is_some())
+            self.engine.short_rest_hit_dice_choices().len()
                 + self
                     .engine
                     .short_rest_slot_recovery_options()
@@ -18720,6 +18719,62 @@ mod tests {
             loaded.envelope.unwrap().payload.game.character,
             app.engine.state().character
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn multiclass_short_rest_selects_and_saves_the_chosen_die() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(3);
+        let campaign = app.campaign.take().unwrap();
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(2));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        let dice = ContentId::new("ww.resource.hit-dice").unwrap();
+        character.classes[0].level = 2;
+        character.classes[0].hit_die = 10;
+        character.classes.push(storyforge_core::ClassLevel {
+            class_id: ContentId::new("test.class.second").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        character.resources.insert(
+            dice,
+            CharacterResource {
+                current: 3,
+                maximum: 3,
+            },
+        );
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::ShortRest);
+        assert_eq!(app.engine.short_rest_hit_dice_choices().len(), 2);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .hit_dice_spent_by_size,
+            [(6, 1)].into()
+        );
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
+        );
+        app.update(UiAction::ShortRest);
+        assert_eq!(app.screen, Screen::Story);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

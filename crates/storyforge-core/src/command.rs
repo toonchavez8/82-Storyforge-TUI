@@ -332,6 +332,12 @@ pub enum GameCommand {
     /// Spend one Hit Die and decide whether to spend another before finishing the rest.
     SpendShortRestHitDie,
 
+    /// Spend one Hit Die of the selected size during a short rest.
+    SpendShortRestHitDieOf {
+        /// Number of sides on the selected die.
+        sides: u8,
+    },
+
     /// Complete a short rest with an authorized prepared-spell exchange.
     ShortRestWithSpellExchange {
         /// The single spell to exchange.
@@ -617,6 +623,7 @@ impl GameCommand {
             | Self::ShortRestWithSlotRecovery { .. }
             | Self::ShortRestWithHitDice { .. }
             | Self::SpendShortRestHitDie
+            | Self::SpendShortRestHitDieOf { .. }
             | Self::ShortRestWithSpellExchange { .. } => "rest",
             Self::UseMagicalAdrenaline => "magical-adrenaline",
             Self::Item(_) => "item",

@@ -325,7 +325,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                         .collect(),
                 };
             }
-            if let Some(dice) = app.engine.short_rest_hit_dice_options() {
+            for dice in app.engine.short_rest_hit_dice_choices() {
                 actions.push(format!("Roll a d{} Hit Die", dice.sides));
             }
             if let Some(slots) = app.engine.short_rest_slot_recovery_options() {
@@ -2217,7 +2217,7 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     let Some(draft) = &app.short_rest else {
         return;
     };
-    let hit_dice = app.engine.short_rest_hit_dice_options();
+    let hit_dice = app.engine.short_rest_hit_dice_choices();
     let slots = app.engine.short_rest_slot_recovery_options();
     let [list_area, details_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
@@ -2227,10 +2227,10 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     }
     let mut lines = Vec::new();
     let cursor = |index| if index == draft.selected { '>' } else { ' ' };
-    if let Some(dice) = hit_dice {
+    for dice in hit_dice {
         lines.push(format!(
             "{} Roll d{} Hit Die  ({} remaining)",
-            cursor(0),
+            cursor(lines.len()),
             dice.sides,
             dice.available
         ));

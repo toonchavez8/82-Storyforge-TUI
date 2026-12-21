@@ -3757,3 +3757,17 @@ Use the Wizard campaign playtest instructions in
 circle and returning to the library, press `R`, add a Hit Die with Enter,
 and press `R` to finish the short rest. Check `c` for the remaining pool.
 Long rests recover half the 2014 pool or all of the 2024 pool.
+
+## Multiclass Hit Dice
+
+- [x] Offer each available class Hit Die size during a short rest. Commit each
+  choice immediately and retain it across save and resume.
+- [x] Reconcile older pooled saves in class order. Track spent dice by size
+  after the first choice and update the tracking on long-rest recovery.
+- [x] Verify mixed dice, invalid choices, replay, and half-pool recovery with
+  focused tests. Use `scripts/prepare-multiclass-playtest.ps1 -Destination
+  target/multiclass-dice-playtest -HitPoints 2` for a terminal playtest.
+
+Open the prepared campaign with `play --pack target/multiclass-dice-playtest`.
+Press `S` for a short rest, select the d10 or d6, and press Enter to roll.
+Press `R` to finish. Relaunch and check the remaining dice on the sheet.

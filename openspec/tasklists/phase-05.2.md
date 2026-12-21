@@ -38,6 +38,13 @@ their first class level. The existing save field can store those rolls.
 - [ ] Add a new class during play with its multiclass prerequisites and
   starting grants. Define combined slots and preparation for multiple
   casting classes.
+- [x] Track spent Hit Dice by size for existing multiclass characters. Offer
+  each available size during a short rest and preserve the selection on replay
+  and resume. Long rests recover dice according to the profile.
+
+Older saves with a pooled Hit Dice resource assign spent dice in class order.
+The 2014 half-pool recovery currently restores smaller dice first. The 2024
+profile restores the full pool.
 
 ## 5.2.3 Effect and derivation engine
 
