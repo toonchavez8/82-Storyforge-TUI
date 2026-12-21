@@ -759,3 +759,15 @@ Take the service stair and step into the practice ring. Sensing Danger lets
 you act in round one. A character with Fortune Teller skips the opening turn.
 Quit and relaunch the copy to verify the round persists. The encounter author
 sets the initial surprise flag. The duel keeps its player-first turn order.
+
+## Aura Reading playtest
+
+In an isolated Academy copy, level a Divination character to 14 and choose
+Aura Reading. Return to the Arrival Hall while Iren is at the grounds. The
+story pane shows Iren's broad attitude under **Auras**. Ask Iren for advice
+and check the label again. Quit and relaunch to verify the view resumes.
+
+The source is Wands & Wizards page 24. The view uses authored social actors and
+their schedules. Duel opponents without relationship data have no aura label.
+Academy 0.1.189 accepts exact 0.1.188 saves. Standalone W&W advances to
+1.4-storyforge.187. Save schema 11 remains current.

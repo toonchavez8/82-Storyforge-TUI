@@ -1805,3 +1805,11 @@ the character is conscious and has the protection. The encounter author supplies
 awareness. The duel uses its existing player-first order. Tests cover the opening,
 replay, and terminal resume. The [2014 combat rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#Surprise)
 describe the first-turn restriction.
+
+## Aura Reading
+
+The W&W Divination feature reveals a present social actor's broad attitude in
+the story pane. Hostile and adversarial bands read as hostile, cold and neutral
+as neutral, and warm and devoted as friendly. The view follows schedules and
+current relationship changes. It omits actors during travel and combat.
+Focused tests cover both catalogs, presence, feature gating, and save resume.

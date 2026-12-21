@@ -1035,6 +1035,7 @@ fn apply_effects(
             | AtomicEffect::AddPassiveSkillBonus { .. }
             | AtomicEffect::IgnoreFastTravelPassivePenalty
             | AtomicEffect::PreventSurpriseWhileConscious
+            | AtomicEffect::SenseIntelligentAttitudes
             | AtomicEffect::GrantTrapSavingThrowAdvantage
             | AtomicEffect::ResistTrapDamage
             | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }

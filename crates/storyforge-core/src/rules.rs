@@ -688,6 +688,8 @@ pub enum AtomicEffect {
     IgnoreFastTravelPassivePenalty,
     /// Prevent surprise at the beginning of combat while the character is conscious.
     PreventSurpriseWhileConscious,
+    /// Reveal the broad attitude of present social actors.
+    SenseIntelligentAttitudes,
     /// Grant Advantage on saving throws to avoid or resist a trap.
     GrantTrapSavingThrowAdvantage,
     /// Reduce damage dealt by traps by half.

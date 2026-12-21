@@ -517,6 +517,33 @@ impl GameEngine {
         &self.social_rules.relationships
     }
 
+    /// Returns the broad attitudes of present campaign actors when a feature reveals them.
+    #[must_use]
+    pub fn visible_auras(&self) -> Vec<crate::VisibleAura> {
+        let Some(character) = self.state.character.as_ref() else {
+            return Vec::new();
+        };
+        let can_sense = self.ruleset_catalog.features.iter().any(|feature| {
+            character.features.contains(&feature.id)
+                && feature
+                    .effects
+                    .contains(&crate::AtomicEffect::SenseIntelligentAttitudes)
+        });
+        if !can_sense
+            || self.state.combat.is_some()
+            || self
+                .state
+                .world
+                .as_ref()
+                .is_some_and(|world| world.journey.is_some())
+        {
+            return Vec::new();
+        }
+        self.social_rules
+            .relationships
+            .visible_auras(&self.state, &self.living_world)
+    }
+
     /// Returns the inventory rules used to validate item transfers.
     #[must_use]
     pub const fn inventory_rules(&self) -> &InventoryRules {

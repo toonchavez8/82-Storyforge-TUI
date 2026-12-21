@@ -184,10 +184,10 @@ pub use recipe_choices::available_deferred_recipe_choices;
 pub use regions::*;
 pub use relationship::{
     ActorDefinition, ActorState, AttitudeBand, AttitudeProfile, AttitudeThreshold, AttitudeWeight,
-    GiftImpact, GiftPreference, GiftProfile, GiftReaction, GiftRecord, GiftResolution, Memory,
-    MemoryDefinition, MemoryEmotion, MemoryRepeat, RelationshipAction, RelationshipAxis,
-    RelationshipCommand, RelationshipEvent, RelationshipMilestone, RelationshipMilestoneKind,
-    RelationshipRules, RelationshipState,
+    AuraDisposition, GiftImpact, GiftPreference, GiftProfile, GiftReaction, GiftRecord,
+    GiftResolution, Memory, MemoryDefinition, MemoryEmotion, MemoryRepeat, RelationshipAction,
+    RelationshipAxis, RelationshipCommand, RelationshipEvent, RelationshipMilestone,
+    RelationshipMilestoneKind, RelationshipRules, RelationshipState, VisibleAura,
 };
 pub use rules::{
     AbilityAdjustmentGrant, AbilityDefinition, AtomicEffect, BonusSpellGrant, BonusSpellSourceKind,

@@ -631,3 +631,15 @@ components and no separate effects, scaling, or ritual behavior.
 The Divination feature appears on page 23 of the user-provided Wands & Wizards
 guide. Standalone W&W advances to 1.4-storyforge.186. Academy 0.1.188 accepts
 exact 0.1.187 saves. Save schema 11 remains current.
+
+## Aura Reading
+
+- [x] Reveal broad attitudes for present campaign actors with the Divination
+  feature. Derive the result from current relationship bands and schedules.
+- [x] Verify feature gating, changing attitudes, actor presence, both catalogs,
+  terminal rendering, and exact Academy 0.1.188 save compatibility.
+
+The source describes immediate sensing on Wands & Wizards page 24. The current
+view covers campaign social actors in scenes and scheduled locations. Duel
+opponents without a social actor definition have no authored attitude to reveal.
+Standalone W&W advances to 1.4-storyforge.187. Save schema 11 remains current.

@@ -45,6 +45,38 @@ pub enum AttitudeBand {
     Devoted,
 }
 
+/// The broad attitude revealed by an aura-reading feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuraDisposition {
+    /// The actor is actively hostile or opposed.
+    Hostile,
+    /// The actor is neutral, distant, or wary.
+    Neutral,
+    /// The actor is friendly or loyal.
+    Friendly,
+}
+
+impl From<AttitudeBand> for AuraDisposition {
+    fn from(band: AttitudeBand) -> Self {
+        match band {
+            AttitudeBand::Hostile | AttitudeBand::Adversarial => Self::Hostile,
+            AttitudeBand::Cold | AttitudeBand::Neutral => Self::Neutral,
+            AttitudeBand::Warm | AttitudeBand::Devoted => Self::Friendly,
+        }
+    }
+}
+
+/// An actor whose broad attitude can currently be sensed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisibleAura {
+    /// Stable actor identifier.
+    pub actor: ContentId,
+    /// Display name of the actor.
+    pub name: String,
+    /// Broad attitude toward the player.
+    pub disposition: AuraDisposition,
+}
+
 /// One axis's contribution to an actor's attitude score.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttitudeWeight {
@@ -475,6 +507,39 @@ impl RelationshipRules {
         profile.band(profile.score(&axes)?)
     }
 
+    pub(crate) fn visible_auras(
+        &self,
+        state: &GameState,
+        world: &crate::simulation::LivingWorldDefinition,
+    ) -> Vec<VisibleAura> {
+        let mut present = self
+            .actions()
+            .filter(|action| action.scene == state.active_scene)
+            .map(|action| action.actor.clone())
+            .collect::<BTreeSet<_>>();
+        if state.world.is_some() {
+            present.extend(
+                world
+                    .schedules
+                    .iter()
+                    .map(|schedule| schedule.actor.clone()),
+            );
+        }
+        present
+            .into_iter()
+            .filter(|actor| world.actor_present(state, actor))
+            .filter_map(|actor| {
+                let name = self.actor(&actor)?.name.clone();
+                let disposition = self.attitude(state, &actor)?.into();
+                Some(VisibleAura {
+                    actor,
+                    name,
+                    disposition,
+                })
+            })
+            .collect()
+    }
+
     /// Previews a command without changing state.
     ///
     /// # Errors
@@ -785,6 +850,76 @@ mod tests {
         RelationshipCommand::Interact {
             action: id("test.action.help"),
         }
+    }
+
+    #[test]
+    fn aura_reading_reveals_only_present_actors_and_uses_current_attitudes() {
+        let feature = id("test.feature.aura");
+        let mut initial = state();
+        let mut character = crate::CharacterAggregate::new(id("test.rules"), "test".into());
+        character.features.insert(feature.clone());
+        initial.character = Some(character);
+        let catalog = crate::RulesetCatalog {
+            features: vec![crate::FeatureDefinition {
+                id: feature,
+                title: "Aura Reading".into(),
+                description: "Sense attitudes".into(),
+                prerequisites: Vec::new(),
+                effects: vec![crate::AtomicEffect::SenseIntelligentAttitudes],
+            }],
+            ..Default::default()
+        };
+        let world = crate::simulation::LivingWorldDefinition {
+            schedules: vec![crate::simulation::NpcScheduleDefinition {
+                actor: id("test.actor.iona"),
+                default_location: id("test.location.hall"),
+                slots: Vec::new(),
+                known_when: None,
+            }],
+            ..Default::default()
+        };
+        let engine = |state| {
+            GameEngine::new_with_ruleset(
+                state,
+                42,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            )
+            .with_relationship_rules(rules())
+            .with_living_world(world.clone())
+        };
+        let visible = engine(initial.clone()).visible_auras();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].disposition, AuraDisposition::Friendly);
+        let mut away = initial.clone();
+        away.world.as_mut().unwrap().current_location = id("test.location.away");
+        assert!(engine(away).visible_auras().is_empty());
+        let mut unaware = initial.clone();
+        unaware.character.as_mut().unwrap().features.clear();
+        assert!(engine(unaware).visible_auras().is_empty());
+        initial.relationships.actors.insert(
+            id("test.actor.iona"),
+            ActorState {
+                relationship: [(RelationshipAxis::Trust, -4)].into(),
+                memories: Vec::new(),
+            },
+        );
+        assert_eq!(
+            engine(initial).visible_auras()[0].disposition,
+            AuraDisposition::Hostile
+        );
+        assert_eq!(
+            AuraDisposition::from(AttitudeBand::Adversarial),
+            AuraDisposition::Hostile
+        );
+        assert_eq!(
+            AuraDisposition::from(AttitudeBand::Cold),
+            AuraDisposition::Neutral
+        );
+        assert_eq!(
+            AuraDisposition::from(AttitudeBand::Devoted),
+            AuraDisposition::Friendly
+        );
     }
 
     #[test]

@@ -170,7 +170,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                     |scene| format!("story:{}", scene.id),
                 ),
                 heading: scene.map_or_else(|| "Story".into(), |scene| scene.title.clone()),
-                body: scene.map_or_else(String::new, |scene| app.scene_body(scene)),
+                body: scene.map_or_else(String::new, |scene| app.visible_scene_text(scene)),
                 actions: app
                     .visible_choices()
                     .iter()

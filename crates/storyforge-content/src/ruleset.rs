@@ -3041,6 +3041,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::SenseIntelligentAttitudes => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "attitude sensing must be declared on a feature".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantTrapSavingThrowAdvantage | AtomicEffect::ResistTrapDamage => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -5445,6 +5455,26 @@ mod tests {
                 assert_eq!(character.abilities[&charisma], (score + 1).min(20));
                 assert!(character.features.contains(&feature.id));
             }
+        }
+    }
+
+    #[test]
+    fn aura_reading_is_a_passive_feature_in_both_wands_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.divination.aura-reading")
+                .unwrap();
+            assert_eq!(
+                feature.effects,
+                vec![AtomicEffect::SenseIntelligentAttitudes]
+            );
         }
     }
 
