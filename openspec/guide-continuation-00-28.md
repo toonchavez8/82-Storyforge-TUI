@@ -529,3 +529,11 @@ Phase 8 and Phase 9 now share ordered interaction checks. The Observatory
 provides a suggested companion route for the required mirrors. Continue the
 remaining source-backed Phase 5 and 6 work and the outstanding Guide 28
 multi-actor checks using the same test, playtest, and commit workflow.
+
+## Companion retrieval checkpoint - 2026-12-21
+
+Companions can collect an authored retrieval objective into their own
+inventory. Required interactions are proposed only when the companion has
+space and the item fits its stack limit. The companion screen lists carried
+items. Continue the remaining Phase 5 and 6 work and Guide 28 multi-actor
+checks with deterministic tests, terminal playtests, and descriptive commits.

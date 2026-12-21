@@ -210,3 +210,13 @@
   Show authored interaction names in the companion menu.
 - [x] Test objective completion, replay, and resume. Observatory 0.1.4
   enables Mira's Pursue Objective tactic and upgrades exact prior saves.
+
+## Companion retrieval objectives - 2026-12-21
+
+- [x] Let companions pursue and retrieve required items when their inventory
+  has room. Show carried items on the companion screen.
+- [x] Verify direct rejection, suggested movement, replay, and resume.
+  The isolated Observatory drill exercises the retrieval route.
+
+  The 80x24 Observatory drill verified recovery, carried inventory after
+  resume, and completion of the remaining mirror.

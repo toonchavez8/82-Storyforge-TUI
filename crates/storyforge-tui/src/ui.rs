@@ -2007,6 +2007,18 @@ fn render_companions_screen(frame: &mut Frame, area: Rect, app: &App) {
                 ));
             }
         }
+        for (item, quantity) in record.inventory.stacks() {
+            text.push(format!(
+                "Carried: {quantity} x {}",
+                crafting_item_title(app, item)
+            ));
+        }
+        for item in record.inventory.unique_items().values() {
+            text.push(format!(
+                "Carried: {}",
+                crafting_item_title(app, &item.definition_id)
+            ));
+        }
         if record.warned {
             text.push("Departure warning given.".into());
         }

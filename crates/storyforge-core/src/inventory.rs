@@ -215,6 +215,14 @@ impl InventoryRules {
         self.carrying_limit_half_pounds = limit;
     }
 
+    // Companion inventories use authored slots until companions have ability scores.
+    pub(crate) fn for_companion(&self) -> Self {
+        Self {
+            carrying_limit_half_pounds: None,
+            ..self.clone()
+        }
+    }
+
     /// Returns the active character's carrying limit in half pounds, when configured.
     #[must_use]
     pub const fn carrying_limit_half_pounds(&self) -> Option<u32> {

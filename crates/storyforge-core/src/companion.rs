@@ -939,6 +939,7 @@ impl CompanionRules {
         &self,
         state: &mut GameState,
         relationships: &RelationshipRules,
+        inventory_rules: &crate::InventoryRules,
         event: &CompanionEvent,
     ) {
         match event {
@@ -995,16 +996,30 @@ impl CompanionRules {
                     }
                     CompanionAction::Interact(index) => {
                         if let Some(combat) = state.combat.as_mut()
-                            && let Some(item) = combat
+                            && let Some(interaction) = combat
                                 .setup
                                 .battlefield
                                 .as_ref()
                                 .and_then(|map| map.tactics.as_ref())
                                 .and_then(|tactics| tactics.interactables.get(usize::from(index)))
                                 .map(|item| item.id.clone())
-                            && let Some(field) = combat.battlefield.as_mut()
                         {
-                            field.disabled_interactables.insert(item);
+                            if let Some(item) = combat.retrieval_item(&interaction).cloned() {
+                                let Some(record) = state.companions.records.get_mut(&turn.actor)
+                                else {
+                                    return;
+                                };
+                                if record
+                                    .inventory
+                                    .add_stack(item, 1, &inventory_rules.for_companion())
+                                    .is_err()
+                                {
+                                    return;
+                                }
+                            }
+                            if let Some(field) = combat.battlefield.as_mut() {
+                                field.disabled_interactables.insert(interaction);
+                            }
                         }
                     }
                     CompanionAction::Strike => {

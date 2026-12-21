@@ -44,3 +44,10 @@
   required steps in their authored order.
 - [x] Preserve retrieval awards for the player or a temporary helper. Verify
   companion replay, rejected actions, and resume in the Observatory route.
+
+## Companion inventory retrieval - 2026-12-21
+
+- [x] Award a retrieved stack to the interacting companion. Check authored
+  inventory capacity and stack limits before movement or interaction.
+- [x] Preserve the companion award through event replay and save resume.
+  Companion capacity uses authored slots until companion ability scores exist.

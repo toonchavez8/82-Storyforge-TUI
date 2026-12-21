@@ -1391,6 +1391,7 @@ impl GameEngine {
             &self.state,
             &self.social_rules.companions,
             &self.ruleset_catalog,
+            &self.inventory_rules,
             actor,
         )
     }
@@ -1407,6 +1408,7 @@ impl GameEngine {
             &self.state,
             &self.social_rules.companions,
             &self.ruleset_catalog,
+            &self.inventory_rules,
             actor,
         )
     }
@@ -1683,6 +1685,7 @@ impl GameEngine {
             self.social_rules.companions.apply(
                 &mut self.state,
                 &self.social_rules.relationships,
+                &self.inventory_rules,
                 &offer,
             );
             events.push(GameEvent::Companion(Box::new(offer)));
@@ -2538,6 +2541,7 @@ fn handle_command_inner(
                     state,
                     &runtime_rules.social.companions,
                     runtime_rules.ruleset,
+                    runtime_rules.inventory,
                     command,
                     rng,
                 );
@@ -24401,9 +24405,12 @@ pub fn apply_events_with_campaign_rules(
                 {
                     return;
                 }
-                social_rules
-                    .companions
-                    .apply(state, &social_rules.relationships, event);
+                social_rules.companions.apply(
+                    state,
+                    &social_rules.relationships,
+                    inventory_rules,
+                    event,
+                );
                 index += 1;
                 continue;
             }
@@ -24421,9 +24428,12 @@ pub fn apply_events_with_campaign_rules(
                 {
                     return;
                 }
-                social_rules
-                    .companions
-                    .apply(state, &social_rules.relationships, event);
+                social_rules.companions.apply(
+                    state,
+                    &social_rules.relationships,
+                    inventory_rules,
+                    event,
+                );
                 apply_events_with_magic_rules_and_shop_locations(
                     state,
                     &expected[1..],
@@ -24456,9 +24466,12 @@ pub fn apply_events_with_campaign_rules(
             {
                 return;
             }
-            social_rules
-                .companions
-                .apply(state, &social_rules.relationships, event);
+            social_rules.companions.apply(
+                state,
+                &social_rules.relationships,
+                inventory_rules,
+                event,
+            );
             index += 1;
             continue;
         }

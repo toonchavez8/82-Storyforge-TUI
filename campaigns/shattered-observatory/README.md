@@ -108,3 +108,19 @@ and begin the encounter. Open Companions to confirm the suggested action.
 Advance a round with a player action, then return to confirm the next suggestion.
 Mira aligns the first mirror, moves toward the second, and can align it when
 within reach. Save and resume after the first alignment to check progress.
+
+## Have Mira recover the supplies
+
+Prepare an isolated retrieval drill in a fresh directory.
+
+```powershell
+./scripts/prepare-companion-retrieval-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/companion-retrieval-playtest
+```
+
+Open Companions with `U`, recruit Mira, and select **PursueObjective**.
+Set control to **Suggested**, take the open approach, and begin the
+encounter. Confirm the suggested move and advance a round as needed.
+Confirm **Recover the rations** when Mira is in range. Her companion panel
+lists the recovered item. Continue toward the mirrors and save and resume
+after recovery to check that her inventory and ritual progress persist.

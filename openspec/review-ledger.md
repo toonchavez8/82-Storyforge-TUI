@@ -2124,3 +2124,20 @@ the 1/2 ritual progress. The saved event history records victory.
 Formatting, locked checks, strict Clippy, all 1,533 workspace tests, strict
 Academy and Wands & Wizards validation, and Academy doctor passed. The
 Observatory also passed strict validation and doctor.
+
+## Companion inventory retrieval - 2026-12-21
+
+A companion can approach a required cache and collect its stack into their
+own inventory. The player retains their inventory. Authored companion slots
+and item stack limits govern capacity until companions have ability scores.
+A focused test covers rejection when full, suggested movement, replay,
+forged events, and resume. The isolated Observatory drill provides a terminal
+route for checking the carried item.
+
+The 80x24 terminal route confirmed the first mirror, recovered the rations,
+and showed the item on Mira's panel. After quitting and resuming, the panel
+retained the item and the ritual progress. Mira then aligned the second
+mirror and the saved event history recorded victory. The isolated fixture
+passed strict validation and doctor. Formatting, locked checks, strict Clippy,
+all 1,534 workspace tests, both required strict validations, and Academy doctor
+passed.

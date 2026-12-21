@@ -122,19 +122,43 @@ fn movement_to(
     (step > 0).then(|| (from, from.saturating_add(i32::from(step) * direction)))
 }
 
-fn companion_interactions(combat: &CombatState, actor: &ContentId) -> Vec<u16> {
+fn can_retrieve(
+    combat: &CombatState,
+    interaction: &ContentId,
+    record: &crate::CompanionRecord,
+    inventory: &crate::InventoryRules,
+) -> bool {
+    let Some(item) = combat.retrieval_item(interaction) else {
+        return true;
+    };
+    let mut carried = record.inventory.clone();
+    carried
+        .add_stack(item.clone(), 1, &inventory.for_companion())
+        .is_ok()
+}
+
+fn companion_interactions(
+    combat: &CombatState,
+    actor: &ContentId,
+    record: &crate::CompanionRecord,
+    inventory: &crate::InventoryRules,
+) -> Vec<u16> {
     let Some((position, _)) = positions(combat, actor) else {
         return Vec::new();
     };
     combat
         .interactables_at(position)
         .into_iter()
-        .filter(|(_, item)| combat.retrieval_item(&item.id).is_none())
+        .filter(|(_, item)| can_retrieve(combat, &item.id, record, inventory))
         .map(|(index, _)| index)
         .collect()
 }
 
-fn required_interactions(combat: &CombatState) -> Vec<&crate::InteractableDefinition> {
+fn required_interactions<'a>(
+    combat: &'a CombatState,
+    record: &crate::CompanionRecord,
+    inventory: &crate::InventoryRules,
+) -> Vec<&'a crate::InteractableDefinition> {
     let Some(field) = combat.battlefield.as_ref() else {
         return Vec::new();
     };
@@ -153,7 +177,10 @@ fn required_interactions(combat: &CombatState) -> Vec<&crate::InteractableDefini
             objective.required && !field.completed_objectives.contains(&objective.id)
         })
         .filter_map(|objective| match &objective.kind {
-            crate::CombatObjectiveKind::DisableInteractable(id) => Some(id),
+            crate::CombatObjectiveKind::DisableInteractable(id)
+            | crate::CombatObjectiveKind::RetrieveItem {
+                interactable: id, ..
+            } => Some(id),
             crate::CombatObjectiveKind::CompleteRitual { steps } => steps
                 .iter()
                 .find(|step| !field.disabled_interactables.contains(*step)),
@@ -162,7 +189,7 @@ fn required_interactions(combat: &CombatState) -> Vec<&crate::InteractableDefini
         .filter(|id| {
             !field.disabled_interactables.contains(*id)
                 && combat.ritual_step_ready(id)
-                && combat.retrieval_item(id).is_none()
+                && can_retrieve(combat, id, record, inventory)
                 && !tactics.objectives.iter().any(|objective| {
                     matches!(
                         &objective.kind,
@@ -175,9 +202,15 @@ fn required_interactions(combat: &CombatState) -> Vec<&crate::InteractableDefini
         .collect()
 }
 
-fn objective_movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32, i32)> {
+fn objective_movement(
+    combat: &CombatState,
+    actor: &ContentId,
+    speed: u16,
+    record: &crate::CompanionRecord,
+    inventory: &crate::InventoryRules,
+) -> Option<(i32, i32)> {
     let (position, _) = positions(combat, actor)?;
-    let next = required_interactions(combat)
+    let next = required_interactions(combat, record, inventory)
         .into_iter()
         .min_by_key(|item| (position.abs_diff(item.position), &item.id))?;
     movement_to(combat, actor, speed, next.position, next.range_feet)
@@ -187,6 +220,7 @@ pub(super) fn available(
     state: &GameState,
     rules: &CompanionRules,
     catalog: &RulesetCatalog,
+    inventory: &crate::InventoryRules,
     actor: &ContentId,
 ) -> Result<Vec<CompanionAction>, String> {
     let combat = state
@@ -232,11 +266,11 @@ pub(super) fn available(
     if definition.strike.is_some() && movement(combat, actor, definition.movement_feet).is_some() {
         actions.push(CompanionAction::MoveToward);
     }
-    if objective_movement(combat, actor, definition.movement_feet).is_some() {
+    if objective_movement(combat, actor, definition.movement_feet, record, inventory).is_some() {
         actions.push(CompanionAction::MoveToObjective);
     }
     actions.extend(
-        companion_interactions(combat, actor)
+        companion_interactions(combat, actor, record, inventory)
             .into_iter()
             .map(CompanionAction::Interact),
     );
@@ -262,9 +296,10 @@ pub(super) fn proposal(
     state: &GameState,
     rules: &CompanionRules,
     catalog: &RulesetCatalog,
+    inventory: &crate::InventoryRules,
     actor: &ContentId,
 ) -> Result<CompanionProposal, String> {
-    let actions = available(state, rules, catalog, actor)?;
+    let actions = available(state, rules, catalog, inventory, actor)?;
     let record = &state.companions.records[actor];
     let (hp, maximum) = target_hit_points(state, catalog, CombatTarget::Player)?;
     let conserve_last_slot = record.tactic == CompanionTactic::ProtectPlayer
@@ -276,7 +311,7 @@ pub(super) fn proposal(
             .is_some_and(|slot| slot.current == 1)
         && i64::from(hp) * 2 > i64::from(maximum);
     let combat = state.combat.as_ref().ok_or("there is no active duel")?;
-    let required = required_interactions(combat);
+    let required = required_interactions(combat, record, inventory);
     let interactions = combat
         .setup
         .battlefield
@@ -333,6 +368,7 @@ pub(super) fn handle(
     state: &GameState,
     rules: &CompanionRules,
     catalog: &RulesetCatalog,
+    inventory: &crate::InventoryRules,
     command: &CompanionCommand,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
@@ -352,14 +388,14 @@ pub(super) fn handle(
                     .get(actor)
                     .ok_or("unknown companion")?;
                 if record.control != CompanionControl::Direct
-                    || !available(state, rules, catalog, actor)?.contains(action)
+                    || !available(state, rules, catalog, inventory, actor)?.contains(action)
                 {
                     return Err("the direct action is unavailable".into());
                 }
                 Ok((actor.clone(), *action))
             }
             CompanionCommand::ConfirmSuggested { proposal: offered } => {
-                let current = proposal(state, rules, catalog, &offered.actor)?;
+                let current = proposal(state, rules, catalog, inventory, &offered.actor)?;
                 if state.companions.records[&offered.actor].control != CompanionControl::Suggested
                     || current != *offered
                 {
@@ -368,7 +404,7 @@ pub(super) fn handle(
                 Ok((current.actor, current.action))
             }
             CompanionCommand::ActAutonomous { actor } => {
-                let current = proposal(state, rules, catalog, actor)?;
+                let current = proposal(state, rules, catalog, inventory, actor)?;
                 if state.companions.records[actor].control != CompanionControl::Autonomous {
                     return Err("the companion is not in autonomous mode".into());
                 }
@@ -486,9 +522,13 @@ pub(super) fn handle(
     };
     let movement = match action {
         CompanionAction::MoveToward => movement(combat, &actor, definition.movement_feet),
-        CompanionAction::MoveToObjective => {
-            objective_movement(combat, &actor, definition.movement_feet)
-        }
+        CompanionAction::MoveToObjective => objective_movement(
+            combat,
+            &actor,
+            definition.movement_feet,
+            &state.companions.records[&actor],
+            inventory,
+        ),
         _ => None,
     };
     let turn = CompanionTurn {
@@ -1574,6 +1614,193 @@ mod tests {
                     .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
             );
         }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the retrieval playthrough verifies capacity, movement, replay, and resume"
+    )]
+    fn companion_retrieves_into_its_own_inventory() {
+        let actor = id("test.actor.one");
+        let item = id("test.item.supplies");
+        let interaction = id("test.interaction.cache");
+        let mut social = social();
+        let mut definition = social.companions.definition(&actor).unwrap().clone();
+        definition.movement_feet = 10;
+        definition.inventory = Inventory::new(0);
+        definition.tactics.insert(CompanionTactic::PursueObjective);
+        social.companions =
+            CompanionRules::new(vec![definition], vec![], &social.relationships).unwrap();
+        let mut inventory = crate::InventoryRules::default();
+        inventory
+            .insert(
+                item.clone(),
+                crate::InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit: Some(2),
+                    quest_item: false,
+                    equipment_slot: None,
+                    equipment_requirements: vec![],
+                    requires_attunement: false,
+                    attunement_requirements: vec![],
+                    incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        let mut engine =
+            GameEngine::new_with_inventory_rules(engine().state().clone(), 42, inventory.clone())
+                .with_social_rules(social.clone());
+        command(
+            &mut engine,
+            CompanionCommand::Recruit {
+                actor: actor.clone(),
+            },
+        );
+        command(
+            &mut engine,
+            CompanionCommand::SetTactic {
+                actor: actor.clone(),
+                tactic: CompanionTactic::PursueObjective,
+            },
+        );
+        let mut setup = duel();
+        setup.enemy_attack_bonus = -100;
+        setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 60,
+            enemy_speed_feet: 0,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        setup.battlefield = Some(crate::BattlefieldDefinition {
+            tactics: Some(crate::TacticalDefinition {
+                interactables: vec![crate::InteractableDefinition {
+                    id: interaction.clone(),
+                    title: "Supplies".into(),
+                    position: 10,
+                    range_feet: 5,
+                }],
+                objectives: vec![crate::CombatObjectiveDefinition {
+                    id: id("test.objective.cache"),
+                    title: "Recover supplies".into(),
+                    kind: crate::CombatObjectiveKind::RetrieveItem {
+                        interactable: interaction,
+                        item: item.clone(),
+                    },
+                    required: true,
+                }],
+                ..crate::TacticalDefinition::default()
+            }),
+            ..crate::BattlefieldDefinition::default()
+        });
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(
+            !engine
+                .companion_actions(&actor)
+                .unwrap()
+                .contains(&CompanionAction::MoveToObjective)
+        );
+        command(
+            &mut engine,
+            CompanionCommand::SetControl {
+                actor: actor.clone(),
+                control: CompanionControl::Direct,
+            },
+        );
+        let rejected = command(
+            &mut engine,
+            CompanionCommand::ActDirect {
+                actor: actor.clone(),
+                action: CompanionAction::Interact(0),
+            },
+        );
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        command(
+            &mut engine,
+            CompanionCommand::SetControl {
+                actor: actor.clone(),
+                control: CompanionControl::Suggested,
+            },
+        );
+        engine
+            .state
+            .companions
+            .records
+            .get_mut(&actor)
+            .unwrap()
+            .inventory
+            .ensure_capacity(1);
+        let proposal = engine.companion_proposal(&actor).unwrap();
+        assert_eq!(proposal.action, CompanionAction::MoveToObjective);
+        command(&mut engine, CompanionCommand::ConfirmSuggested { proposal });
+        engine.dispatch(GameCommand::CombatAction {
+            action: crate::CombatAction::CastCantrip,
+        });
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_inventory_rules(saved, 42, inventory.clone())
+            .with_social_rules(social.clone());
+        let before = resumed.state().clone();
+        let proposal = resumed.companion_proposal(&actor).unwrap();
+        assert_eq!(proposal.action, CompanionAction::Interact(0));
+        let events = command(
+            &mut resumed,
+            CompanionCommand::ConfirmSuggested { proposal },
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        assert_eq!(
+            resumed.state().companions.records[&actor]
+                .inventory
+                .stacks()
+                .get(&item),
+            Some(&1)
+        );
+        assert!(!resumed.state().inventory.stacks().contains_key(&item));
+        let mut replayed = before.clone();
+        apply_events_with_social_rules(
+            &mut replayed,
+            &events,
+            &inventory,
+            &crate::LootRules::default(),
+            &RulesetCatalog::default(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(replayed.companions, resumed.state().companions);
+        assert_eq!(replayed.combat, resumed.state().combat);
+        let restored: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+        assert_eq!(restored.companions, replayed.companions);
+        let mut forged = events;
+        forged.pop();
+        let mut unchanged = before.clone();
+        apply_events_with_social_rules(
+            &mut unchanged,
+            &forged,
+            &inventory,
+            &crate::LootRules::default(),
+            &RulesetCatalog::default(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(unchanged.companions, before.companions);
+        assert_eq!(unchanged.combat, before.combat);
     }
 
     #[test]
