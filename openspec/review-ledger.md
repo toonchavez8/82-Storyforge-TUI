@@ -1675,6 +1675,13 @@ their previous behavior. Core validates calls and replay against capacity.
 An isolated Observatory transcript verifies that dismissal makes the next
 helper available.
 
+## Objective morale — 2026-12-21
+
+Guide 28 permits objective loss to affect morale. Encounters can name objectives
+and their morale penalties. Core applies each loss once, records the event,
+and offers surrender at the configured threshold. Tests cover invalid references,
+replay, duplicate events, save/resume, and the isolated Observatory route.
+
 ## 2014 Wizard Blight — 2026-12-21
 
 Both 2014 catalogs grant Blight with a Constitution save, half necrotic

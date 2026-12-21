@@ -1,6 +1,8 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
-use crate::{CombatState, CombatTarget, GameEvent};
+use crate::{CombatState, CombatTarget, ContentId, GameEvent};
 
 /// Optional morale rules for a duel opponent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,6 +13,9 @@ pub struct MoraleDefinition {
     pub surrender_threshold: u16,
     /// Morale lost per hit point of damage received.
     pub loss_per_hit_point: u8,
+    /// Morale lost when each named objective is completed by the player.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub loss_on_objectives: BTreeMap<ContentId, u16>,
     /// Terms shown when the player requests them.
     pub terms: String,
 }
@@ -21,6 +26,7 @@ impl MoraleDefinition {
     pub fn is_valid(&self) -> bool {
         self.maximum > self.surrender_threshold
             && self.loss_per_hit_point > 0
+            && self.loss_on_objectives.values().all(|loss| *loss > 0)
             && !self.terms.trim().is_empty()
     }
 }
@@ -58,6 +64,9 @@ pub struct MoraleState {
     pub current: u16,
     /// Hit points at the last morale evaluation.
     pub last_hit_points: Option<i32>,
+    /// Objectives already charged against morale.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub accounted_objectives: BTreeSet<ContentId>,
     /// Current surrender offer state.
     pub surrender: SurrenderStatus,
 }
@@ -67,6 +76,7 @@ impl MoraleState {
         Self {
             current: definition.maximum,
             last_hit_points: None,
+            accounted_objectives: BTreeSet::new(),
             surrender: SurrenderStatus::Unoffered,
         }
     }
@@ -96,6 +106,36 @@ impl CombatState {
         let loss = u32::try_from(previous_hp.saturating_sub(hp.max(0))).unwrap_or(0);
         let loss = loss.saturating_mul(u32::from(definition.loss_per_hit_point));
         u16::try_from(u32::from(state.current).saturating_sub(loss)).ok()
+    }
+
+    pub(crate) fn next_morale_objective(&self) -> Option<(ContentId, u16, u16)> {
+        let definition = self.morale_definition()?;
+        let field = self.battlefield.as_ref()?;
+        let morale = field.morale.as_ref()?;
+        definition.loss_on_objectives.iter().find_map(|(id, loss)| {
+            (field.completed_objectives.contains(id) && !morale.accounted_objectives.contains(id))
+                .then(|| {
+                    (
+                        id.clone(),
+                        morale.current,
+                        morale.current.saturating_sub(*loss),
+                    )
+                })
+        })
+    }
+
+    pub(crate) fn apply_morale_objective(&mut self, id: &ContentId, previous: u16, current: u16) {
+        if self.next_morale_objective() != Some((id.clone(), previous, current)) {
+            return;
+        }
+        if let Some(morale) = self
+            .battlefield
+            .as_mut()
+            .and_then(|field| field.morale.as_mut())
+        {
+            morale.current = current;
+            morale.accounted_objectives.insert(id.clone());
+        }
     }
 }
 
@@ -146,6 +186,21 @@ pub(crate) fn advance_morale(events: &mut Vec<GameEvent>, combat: &mut CombatSta
         morale.current = next;
         morale.last_hit_points = Some(hp);
     }
+    while let Some((objective, previous, current)) = combat.next_morale_objective() {
+        combat.apply_morale_objective(&objective, previous, current);
+        events.push(GameEvent::CombatMoraleObjectiveLost {
+            objective,
+            previous,
+            current,
+        });
+    }
+    let Some(morale) = combat
+        .battlefield
+        .as_mut()
+        .and_then(|field| field.morale.as_mut())
+    else {
+        return false;
+    };
     if morale.current <= threshold && morale.surrender == SurrenderStatus::Unoffered {
         morale.surrender = SurrenderStatus::Pending;
         events.push(GameEvent::CombatSurrenderOffered);

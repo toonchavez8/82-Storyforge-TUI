@@ -166,6 +166,12 @@ impl TacticalDefinition {
                         .any(|objective| objective.id == threat.stopped_by)
             })
             && self.morale.as_ref().is_none_or(MoraleDefinition::is_valid)
+            && self.morale.as_ref().is_none_or(|morale| {
+                morale
+                    .loss_on_objectives
+                    .keys()
+                    .all(|id| self.objectives.iter().any(|objective| objective.id == *id))
+            })
             && u16::try_from(self.counters.len()).is_ok()
             && self.counters.iter().all(|counter| ids.insert(&counter.id))
             && self

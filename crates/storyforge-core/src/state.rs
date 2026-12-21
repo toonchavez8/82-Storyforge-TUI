@@ -801,6 +801,15 @@ pub enum GameEvent {
         /// Opponent hit points used for this evaluation.
         hit_points: i32,
     },
+    /// Completing an authored objective reduced the opponent's morale.
+    CombatMoraleObjectiveLost {
+        /// Completed objective that caused the loss.
+        objective: ContentId,
+        /// Previous morale.
+        previous: u16,
+        /// Morale after the loss.
+        current: u16,
+    },
     /// The opponent offered to surrender.
     CombatSurrenderOffered,
     /// The player requested the opponent's terms.

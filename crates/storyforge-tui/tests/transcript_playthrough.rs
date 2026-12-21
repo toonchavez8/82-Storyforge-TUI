@@ -2543,6 +2543,45 @@ fn observatory_summon_limit_releases_capacity_after_dismissal() {
 }
 
 #[test]
+fn observatory_objective_loss_offers_surrender_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene = pack.join("scenes/high.ron");
+    let contents = fs::read_to_string(&scene).unwrap();
+    let anchor = "loss_per_hit_point: 1,";
+    assert_eq!(contents.matches(anchor).count(), 1);
+    fs::write(
+        &scene,
+        contents.replace(
+            anchor,
+            "loss_per_hit_point: 1, loss_on_objectives: {\"observatory.objective.mirror-one\": 6},",
+        ),
+    )
+    .unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n2\n1\n6\n:quit\n"),
+    ));
+    assert!(output.contains("CombatMoraleObjectiveLost"), "{output}");
+    assert!(output.contains("CombatSurrenderOffered"), "{output}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(resumed.contains("Refuse surrender"), "{resumed}");
+    assert!(
+        !resumed.contains("Event: CombatMoraleObjectiveLost"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn wizard_level_three_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

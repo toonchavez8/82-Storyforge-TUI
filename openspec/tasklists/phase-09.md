@@ -144,3 +144,9 @@
   helpers still within their lifetime and reject calls beyond the limit.
 - [x] Verify replay, save/resume, and the Observatory route where dismissal
   frees capacity for a different helper.
+
+## Objective morale — 2026-12-21
+
+- [x] Allow specific completed objectives to reduce opponent morale once.
+  Validate objective references and preserve the accounted set in saves.
+- [x] Verify surrender thresholds, replay, and the isolated Observatory route.

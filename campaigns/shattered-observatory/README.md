@@ -60,6 +60,12 @@ Prepare the isolated two-helper route with
 `cargo run -p storyforge-tui -- play --pack target/summon-capacity-playtest`.
 Choose the quiet approach, call the lantern mote, then dismiss it. The mirror
 echo becomes available. Choose a fresh destination to repeat the route.
+
+To see an objective affect morale, run
+`./scripts/prepare-objective-morale-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/objective-morale-playtest`.
+Choose the quiet approach and align the first mirror. The keeper offers
+surrender. Quit and resume to verify the offer remains open.
 6. Test the surrender route by lowering the keeper's morale, requesting terms,
    and accepting the offer. Let the ritual finish on another run to see defeat.
 

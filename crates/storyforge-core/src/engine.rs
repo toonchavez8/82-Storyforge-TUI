@@ -26788,6 +26788,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     morale.last_hit_points = Some(*hit_points);
                 }
             }
+            GameEvent::CombatMoraleObjectiveLost { objective, previous, current } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.apply_morale_objective(objective, *previous, *current);
+                }
+            }
             GameEvent::CombatSurrenderOffered => {
                 if let Some(combat) = state.combat.as_mut()
                     && let Some(threshold) = combat
@@ -29441,6 +29446,7 @@ mod tests {
             maximum: 10,
             surrender_threshold: 9,
             loss_per_hit_point: 1,
+            loss_on_objectives: std::collections::BTreeMap::new(),
             terms: "The echo will stand down if its ward is spared.".into(),
         });
         let field = combat.battlefield.as_mut().unwrap();
@@ -29448,9 +29454,96 @@ mod tests {
         field.morale = Some(crate::MoraleState {
             current: 10,
             last_hit_points: None,
+            accounted_objectives: std::collections::BTreeSet::new(),
             surrender: crate::SurrenderStatus::Unoffered,
         });
         engine
+    }
+
+    #[test]
+    fn objective_losses_reduce_morale_once_and_replay_after_resume() {
+        let mut engine = morale_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        let objective = tactics.objectives[0].id.clone();
+        tactics.objectives[0].required = false;
+        tactics.objectives.push(crate::CombatObjectiveDefinition {
+            id: ContentId::new("test.objective.survive").unwrap(),
+            title: "Survive".into(),
+            kind: crate::CombatObjectiveKind::SurviveRounds(10),
+            required: true,
+        });
+        let morale = tactics.morale.as_mut().unwrap();
+        morale.loss_on_objectives.insert(objective.clone(), 2);
+        assert!(tactics.is_valid());
+        tactics
+            .morale
+            .as_mut()
+            .unwrap()
+            .loss_on_objectives
+            .insert(ContentId::new("test.objective.missing").unwrap(), 1);
+        assert!(!tactics.is_valid());
+        tactics
+            .morale
+            .as_mut()
+            .unwrap()
+            .loss_on_objectives
+            .remove(&ContentId::new("test.objective.missing").unwrap());
+        let mut replayed = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 0 },
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatMoraleObjectiveLost { objective: id, previous: 10, current: 8 }
+                if *id == objective
+        )));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSurrenderOffered))
+        );
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let mut saved: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+        let before = saved.combat.clone();
+        apply_events_with_magic_rules(
+            &mut saved,
+            &[GameEvent::CombatMoraleObjectiveLost {
+                objective,
+                previous: 10,
+                current: 8,
+            }],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(saved.combat, before);
+        let refused = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::RespondToSurrender {
+                response: crate::SurrenderResponse::Refuse,
+            },
+        });
+        assert!(
+            !refused
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatMoraleObjectiveLost { .. }))
+        );
     }
 
     #[test]

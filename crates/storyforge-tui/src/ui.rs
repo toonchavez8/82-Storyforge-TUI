@@ -9303,6 +9303,11 @@ fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatReactionDeclined => "Reaction declined".to_owned(),
         GameEvent::CombatReactionChosen { .. } => "Combat reaction chosen".to_owned(),
         GameEvent::CombatMoraleChanged { current, .. } => format!("Opponent morale: {current}"),
+        GameEvent::CombatMoraleObjectiveLost {
+            objective, current, ..
+        } => {
+            format!("Opponent morale fell to {current} after {objective}")
+        }
         GameEvent::CombatSurrenderOffered => "The opponent offered surrender".to_owned(),
         GameEvent::CombatSurrenderTermsRequested { terms } => format!("Surrender terms: {terms}"),
         GameEvent::CombatSurrenderResolved { response } => {
