@@ -11167,6 +11167,64 @@ mod tests {
     }
 
     #[test]
+    fn srd_cone_of_cold_scales_constitution_saves_in_both_editions() {
+        for edition in ["2014", "2024"] {
+            for root in [
+                format!("../../rulesets/dnd-5e-{edition}-srd"),
+                format!("../../campaigns/srd-{edition}-wizard/ruleset"),
+            ] {
+                let ruleset =
+                    load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == format!("srd{edition}.spell.cone-of-cold"))
+                    .unwrap();
+                assert_eq!(spell.level, 5);
+                assert_eq!(
+                    spell.casting.targets,
+                    SpellTargets::OpponentWithin { feet: 60 }
+                );
+                assert!(
+                    ruleset
+                        .catalog
+                        .magic_profiles
+                        .iter()
+                        .flat_map(|profile| &profile.spell_grants)
+                        .any(
+                            |grant| grant.source.as_str() == format!("srd{edition}.class.wizard")
+                                && grant.spells.contains(&spell.id)
+                        )
+                );
+                for slot in [5, 6, 9] {
+                    let effects =
+                        storyforge_core::spell_effects_for_cast_level(spell, slot, 9).unwrap();
+                    let [
+                        SpellEffect::SavingThrow {
+                            ability,
+                            on_success,
+                            on_failure,
+                            half_damage_on_success: true,
+                            ..
+                        },
+                    ] = effects.as_slice()
+                    else {
+                        panic!("expected a save for half damage")
+                    };
+                    assert_eq!(ability.as_str(), "core.ability.constitution");
+                    assert_eq!(on_success, on_failure);
+                    assert!(
+                        matches!(on_failure.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
+                        if dice == &[storyforge_core::DiceGroup { count: 8 + slot - 5, sides: 8 }]
+                        && damage_type.as_str() == format!("srd{edition}.damage.cold"))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn srd_level_three_damage_spells_match_the_source_in_both_editions() {
         let roots = [
             ("2024", "../../rulesets/dnd-5e-2024-srd"),

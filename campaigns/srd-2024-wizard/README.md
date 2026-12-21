@@ -135,3 +135,14 @@ The level-nine Wizard begins in the practice circle. Press `p`, select
 **Hold Monster**, press `z`, and confirm. The Practice Echo repeats its Wisdom
 save at the end of its turn. Quit and relaunch to check concentration, then
 choose **Release concentration**. The duel represents one target.
+
+For a focused Cone of Cold playtest, prepare a fresh copy.
+
+```powershell
+./scripts/prepare-cone-of-cold-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/cone-of-cold-playtest
+```
+
+Press `p` in the practice circle, select **Cone of Cold**, press `z`, and
+confirm. Check the Constitution save and cold damage in the combat log. Quit
+and relaunch to verify the resulting scene or duel.

@@ -1728,6 +1728,30 @@ fn wizard_blur_affects_attacks_and_releases_after_resume() {
 }
 
 #[test]
+fn wizard_cone_of_cold_saves_and_resumes_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+    fs::write(
+        pack.join(".storyforge-save.ron"),
+        include_str!("../../../scripts/fixtures/srd2024-wizard-cone-of-cold.ron"),
+    )
+    .unwrap();
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:quit\n",
+    ));
+    assert!(cast.contains("Spell cast resolved."), "{cast}");
+    assert!(cast.contains("srd2024.damage.cold"), "{cast}");
+    assert!(cast.contains("core.ability.constitution"), "{cast}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
+}
+
+#[test]
 fn wizard_hold_monster_repeats_saves_and_resumes_concentration() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

@@ -1417,3 +1417,19 @@ and release. The single-opponent duel cannot select additional upcast targets.
 `d6ee310e1aceed82f4a1df260e0dc9d9af859330849714885852f68c987ada09`.
 2024 campaign fingerprint
 `6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82`.
+
+## SRD Cone of Cold — 2026-12-20
+
+Both editions add the 60-foot cone, Constitution saves, 8d8 cold damage, and
+one extra d8 per higher slot. The single-opponent duel does not track frozen
+statues. Catalog tests cover the base and higher slots, and the isolated
+terminal playtest verifies casting and resume.
+
+2014 ruleset fingerprint
+`f8d54f98735101d37d5236daf3ed12067f94f90e6bf54b0693e987fd139924a3`.
+2014 campaign fingerprint
+`9a6be92fdc31a4e0fe525b9099e27c17e010ac81355dbc92c2b24cfdc1530dc4`.
+2024 ruleset fingerprint
+`000a674862213b897b4c971edc11379813c4e6d0c07290f4c74f1ce5d1312415`.
+2024 campaign fingerprint
+`84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58`.

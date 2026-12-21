@@ -130,3 +130,10 @@ The full edition adapters, class features, and spell catalogs remain open.
   Enforce the 2014 undead restriction and the 90-foot visibility requirement.
 - [x] Verify repeated Wisdom saves, concentration, terminal resume, and exact
   predecessor migrations. The duel represents one target at every slot level.
+
+## Wizard Cone of Cold
+
+- [x] Add the fifth-level spell to both editions with Constitution saves,
+  half damage on success, and one extra d8 per higher slot.
+- [x] Verify both catalogs, exact predecessor migrations, and terminal casting
+  and resume. The duel represents one opponent in the cone.

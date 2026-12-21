@@ -476,3 +476,10 @@ Both Wizard spellbooks include Hold Monster with edition-specific undead
 targeting, concentration, and repeated Wisdom saves. The terminal playtest
 covers casting and resume. Versions 0.1.11 and 0.1.16 accept exact predecessor
 saves. Higher-slot additional targets remain outside the single-opponent duel.
+
+## SRD Cone of Cold — 2026-12-20
+
+Both Wizard packs include Cone of Cold with Constitution saves, half damage,
+and slot scaling. The terminal playtest covers casting and resume. The duel
+represents one opponent and leaves frozen statues unmodeled. Versions 0.1.12
+and 0.1.17 accept exact predecessor saves.

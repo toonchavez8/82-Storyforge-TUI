@@ -3998,7 +3998,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 11] = [
+const SRD_2014: [(&str, &str); 12] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4043,8 +4043,12 @@ const SRD_2014: [(&str, &str); 11] = [
         "0.1.10",
         "1a7e03dfab1fe39b2afb048947c57f6b0b7a07ce9be18e5e4c2a07ac05ce9f50",
     ),
+    (
+        "0.1.11",
+        "4d896749fe4c77b1f4006a151cc3a5f7ad9676ff9f80e4fe99503c1bcf304acb",
+    ),
 ];
-const SRD_2024: [(&str, &str); 16] = [
+const SRD_2024: [(&str, &str); 17] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4109,14 +4113,18 @@ const SRD_2024: [(&str, &str); 16] = [
         "0.1.15",
         "79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05",
     ),
+    (
+        "0.1.16",
+        "d6ee310e1aceed82f4a1df260e0dc9d9af859330849714885852f68c987ada09",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82";
+    "84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The remaining hashes pair rulesets 0.1.9 through 0.1.15 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 16] = [
+// The remaining hashes pair rulesets 0.1.9 through 0.1.16 with campaign 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 17] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4133,6 +4141,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 16] = [
     "99ae06379873fafb55d39079c425d7df612c7f896ac8b962fd0343dafb4d6017",
     "a751b9bc02fa639f4064e2bdae347db402c20782a37659eb18afead1ef50d9fc",
     "72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd",
+    "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4158,14 +4167,17 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "0.1.11",
-            "4d896749fe4c77b1f4006a151cc3a5f7ad9676ff9f80e4fe99503c1bcf304acb",
+            "0.1.12",
+            "f8d54f98735101d37d5236daf3ed12067f94f90e6bf54b0693e987fd139924a3",
         ) => Some(&SRD_2014),
         (
             "storyforge.dnd5e-2014-srd",
             "0.1.10",
             "1a7e03dfab1fe39b2afb048947c57f6b0b7a07ce9be18e5e4c2a07ac05ce9f50",
         ) => Some(&SRD_2014[..10]),
+        ("storyforge.dnd5e-2014-srd", "0.1.11", _) if ruleset.fingerprint == SRD_2014[11].1 => {
+            Some(&SRD_2014[..11])
+        }
         ("storyforge.dnd5e-2014-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2014[9].1 => {
             Some(&SRD_2014[..9])
         }
@@ -4177,9 +4189,12 @@ fn previous_srd_fingerprints(
         }
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.16",
-            "d6ee310e1aceed82f4a1df260e0dc9d9af859330849714885852f68c987ada09",
+            "0.1.17",
+            "000a674862213b897b4c971edc11379813c4e6d0c07290f4c74f1ce5d1312415",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.16", _) if ruleset.fingerprint == SRD_2024[16].1 => {
+            Some(&SRD_2024[..16])
+        }
         (
             "storyforge.dnd5e-2024-srd",
             "0.1.15",
@@ -33767,8 +33782,18 @@ mod tests {
     }
 
     #[test]
-    fn srd_hold_monster_upgrade_checks_exact_predecessor_fingerprints() {
+    fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
+            (
+                "2014",
+                "0.1.11",
+                "abbb4b556da47dab28d10072a8d8649622afbb3137f5cee492418dc10d69c995",
+            ),
+            (
+                "2024",
+                "0.1.16",
+                "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82",
+            ),
             (
                 "2014",
                 "0.1.10",
@@ -34022,7 +34047,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 16 } else { 11 }
+                if name == "dnd-5e-2024-srd" { 17 } else { 12 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

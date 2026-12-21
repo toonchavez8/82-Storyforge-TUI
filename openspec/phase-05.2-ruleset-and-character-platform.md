@@ -259,3 +259,14 @@ The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD-OGL_V5.
 and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#HoldMonster)
 describe the edition differences. Versions 0.1.11 and 0.1.16 accept exact
 predecessor saves. The 2024 campaign includes an isolated terminal playtest.
+
+## Wizard Cone of Cold
+
+Both editions offer Cone of Cold at spell level five. The duel represents one
+opponent within the 60-foot cone. A Constitution save halves the 8d8 cold damage.
+Each higher slot adds 1d8. The duel does not track frozen statues after a kill.
+Versions 0.1.12 and 0.1.17 accept exact predecessor saves.
+
+The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD-OGL_V5.1.pdf#page=127)
+and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#ConeOfCold)
+describe the spell. The 2024 campaign includes an isolated terminal playtest.
