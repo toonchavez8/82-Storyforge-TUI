@@ -362,3 +362,15 @@ Other spheres and object ignition remain unmodeled. The
 [2024 playtest](../campaigns/srd-2024-wizard/README.md) describe casting and
 resume in isolated copies. The catalog and save versions are recorded in the
 [tasklist](tasklists/phase-05.2.md).
+## 2024 Wizard Sunburst
+
+Sunburst targets a point within 150 feet. Creatures within 60 feet make a
+Constitution save against 12d6 radiant damage, taking half on success. A failed
+save also blinds the creature for up to one minute, with another save at the
+end of each turn. Area saves share the damage roll and record each creature's
+outcome for replay.
+
+The duel does not model dispelling Darkness. The 2014 version's
+creature-specific save modifier remains pending. Version 0.1.23 accepts exact
+0.1.22 saves. The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions)
+provide the source rule.

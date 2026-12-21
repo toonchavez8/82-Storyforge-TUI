@@ -4837,7 +4837,8 @@ fn resolve_area_spell_effect(
     let [SpellEffect::Damage { dice, .. }] = on_success.as_slice() else {
         return Err("area spell effect has no shared damage expression".to_owned());
     };
-    if !matches!(on_failure.as_slice(), [SpellEffect::Damage { dice: failed_dice, .. }] if failed_dice == dice)
+    if !matches!(on_failure.as_slice(), [SpellEffect::Damage { dice: failed_dice, .. }, conditions @ ..]
+        if failed_dice == dice && conditions.iter().all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. })))
         || !half_damage_on_success
     {
         return Err("area spell effect save outcomes must share one damage roll".to_owned());
@@ -5337,7 +5338,7 @@ fn area_target_damage_roll(target: &AreaTargetApplication) -> Option<&DiceRoll> 
     else {
         return None;
     };
-    let [SpellEffectApplication::Damage { roll, .. }] = effects.as_slice() else {
+    let [SpellEffectApplication::Damage { roll, .. }, ..] = effects.as_slice() else {
         return None;
     };
     Some(roll)
@@ -45642,6 +45643,143 @@ mod tests {
         );
         assert_eq!(rejected.combat, before.combat);
         assert_eq!(rejected.character, before.character);
+        Ok(())
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks both area save outcomes and their replay"
+    )]
+    fn area_damage_and_repeat_save_condition_replay_together() -> Result<(), crate::IdError> {
+        let spell_id = ContentId::new("test.spell.sunburst")?;
+        let condition_id = ContentId::new("test.condition.blinded")?;
+        let ability = ContentId::new("core.ability.constitution")?;
+        let damage = SpellEffect::Damage {
+            dice: vec![DiceGroup { count: 2, sides: 6 }],
+            damage_type: ContentId::new("test.damage.radiant")?,
+            double_damage_to_magic_resistance: false,
+        };
+        let mut ruleset = spell_catalog(spell_id.clone());
+        ruleset.conditions.push(
+            ron::from_str(r#"(id: "test.condition.blinded", title: "Blinded", description: "Attacks have Disadvantage.")"#)
+                .expect("condition definition is valid"),
+        );
+        ruleset.spells[0].casting.targets = crate::SpellTargets::OpponentWithin { feet: 60 };
+        ruleset.spells[0].effects = vec![SpellEffect::Area {
+            radius_feet: 10,
+            radius_feet_per_slot_above: 0,
+            push_non_center_on_failure_feet: None,
+            effects: vec![SpellEffect::SavingThrow {
+                ability: ability.clone(),
+                on_success: vec![damage.clone()],
+                on_failure: vec![
+                    damage,
+                    SpellEffect::ApplyCondition {
+                        condition: condition_id.clone(),
+                        rounds: 10,
+                        ends_on_save: Some(ability.clone()),
+                        save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                        damage_at_target_turn_end: None,
+                        target_duration_overrides: Vec::new(),
+                    },
+                ],
+                half_damage_on_success: true,
+                upcast: Vec::new(),
+            }],
+        }];
+        for (modifier, succeeds) in [(-20, false), (120, true)] {
+            let mut character = character_with_known_spell(spell_id.clone())?;
+            character.spellcasting.slots.insert(
+                1,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+            let mut setup = duel_setup();
+            setup.enemy_hp = 100;
+            setup.victory_target = None;
+            setup
+                .enemy_saving_throw_modifiers
+                .insert(ability.clone(), modifier);
+            setup.opponent = Some(crate::DuelOpponent {
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                kind: crate::DuelCreatureKind::Living,
+                distance_feet: 30,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            });
+            let mut state = GameState::new(ContentId::new("test.scene.start")?);
+            state.character = Some(character);
+            state.player_character = Some(combat_character(30, 1));
+            state.combat = Some(CombatState::from_setup(setup));
+            let magic_rules = MagicRules::new(9, SpellPreparation::KnownSpells)
+                .expect("fallback magic rules are valid");
+            let mut engine = GameEngine::new_with_magic_rules(
+                state,
+                43,
+                InventoryRules::default(),
+                ruleset.clone(),
+                LootRules::default(),
+                magic_rules.clone(),
+            );
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: spell_id.clone(),
+                slot_level: Some(1),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            let Some(GameEvent::TargetedSpellCast(cast)) = events.first() else {
+                panic!("the area spell should resolve: {events:?}");
+            };
+            let [SpellEffectApplication::Area { targets, .. }] = cast.applications.as_slice()
+            else {
+                panic!("the cast should record an area");
+            };
+            let [target] = targets.as_slice() else {
+                panic!("only the opponent should be in the area");
+            };
+            let [
+                SpellEffectApplication::SavingThrow {
+                    success, effects, ..
+                },
+            ] = target.effects.as_slice()
+            else {
+                panic!("the target should record its save");
+            };
+            assert_eq!(*success, succeeds);
+            assert!(
+                matches!(effects.first(), Some(SpellEffectApplication::Damage { half_damage, .. }) if *half_damage == succeeds)
+            );
+            assert_eq!(effects.len(), if succeeds { 1 } else { 2 });
+            let combat = engine.state().combat.as_ref().unwrap();
+            let applied = combat
+                .conditions
+                .iter()
+                .find(|condition| condition.condition == condition_id);
+            assert_eq!(applied.is_some(), !succeeds);
+            if let Some(applied) = applied {
+                assert_eq!(applied.ends_on_save.as_ref(), Some(&ability));
+                assert_eq!(applied.save_timing, crate::ConditionSaveTiming::EndOfTurn);
+            }
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
         Ok(())
     }
 

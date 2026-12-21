@@ -1417,6 +1417,7 @@ fn valid_area_spell_effect(
                 damage_type: failure_type,
                 double_damage_to_magic_resistance: failure_resistance,
             },
+            conditions @ ..,
         ],
     ) = (on_success.as_slice(), on_failure.as_slice())
     else {
@@ -1426,6 +1427,9 @@ fn valid_area_spell_effect(
         && success_dice == failure_dice
         && success_type == failure_type
         && success_resistance == failure_resistance
+        && conditions
+            .iter()
+            .all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }))
         && valid_spell_effect(&effects[0], spell_level)
         && upcast.iter().all(|step| {
             matches!(
@@ -3877,6 +3881,46 @@ mod tests {
         target_duration_overrides[0].rounds = 0;
         let _ = target_duration_overrides;
         assert!(!super::valid_spell_effect(&effect, 2));
+    }
+
+    #[test]
+    fn area_saves_allow_conditions_after_shared_failure_damage() {
+        let damage = |kind: &str| SpellEffect::Damage {
+            dice: vec![crate::DiceGroup { count: 2, sides: 6 }],
+            damage_type: ContentId::new(kind).unwrap(),
+            double_damage_to_magic_resistance: false,
+        };
+        let condition = |rounds| SpellEffect::ApplyCondition {
+            condition: ContentId::new("test.condition.blinded").unwrap(),
+            rounds,
+            ends_on_save: Some(ContentId::new("test.ability.constitution").unwrap()),
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        };
+        let area = |failure| SpellEffect::Area {
+            radius_feet: 60,
+            radius_feet_per_slot_above: 0,
+            push_non_center_on_failure_feet: None,
+            effects: vec![SpellEffect::SavingThrow {
+                ability: ContentId::new("test.ability.constitution").unwrap(),
+                on_success: vec![damage("test.damage.radiant")],
+                on_failure: failure,
+                half_damage_on_success: true,
+                upcast: Vec::new(),
+            }],
+        };
+        assert!(super::valid_spell_effect(
+            &area(vec![damage("test.damage.radiant"), condition(10)]),
+            8
+        ));
+        for failure in [
+            vec![damage("test.damage.fire"), condition(10)],
+            vec![damage("test.damage.radiant"), damage("test.damage.radiant")],
+            vec![damage("test.damage.radiant"), condition(0)],
+        ] {
+            assert!(!super::valid_spell_effect(&area(failure), 8));
+        }
     }
 
     #[test]

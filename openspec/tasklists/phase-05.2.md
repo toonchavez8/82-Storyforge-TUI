@@ -212,3 +212,12 @@ unattended objects remain outside the duel model. The
 [2024](https://www.dndbeyond.com/spells/2619035-meteor-swarm) rules describe the
 full area. Use `scripts/prepare-meteor-swarm-playtest.ps1` to prepare a
 playtest for either edition.
+## 2024 Wizard Sunburst
+
+- [x] Add Sunburst to both 2024 Wizard catalogs with a 60-foot area,
+  Constitution saves, shared radiant damage, and repeat-save blindness.
+- [x] Verify successful and failed saves, replay, exact 0.1.22 migration,
+  and isolated terminal casting and resume.
+
+The duel does not model dispelling Darkness. The 2014 version also grants
+certain creature types Disadvantage on the save and remains pending.

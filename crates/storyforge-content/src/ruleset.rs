@@ -11414,6 +11414,106 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_wizard_grants_sunburst_with_repeat_blindness_save() {
+        for root in [
+            "../../rulesets/dnd-5e-2024-srd",
+            "../../campaigns/srd-2024-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.sunburst")
+                .unwrap();
+            assert_eq!(spell.level, 8);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::PointWithin { feet: 150 }
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2024.class.wizard"
+                        && grant.spells.contains(&spell.id))
+            );
+            let [
+                SpellEffect::Area {
+                    radius_feet: 60,
+                    effects,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("expected a 60-foot area")
+            };
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: true,
+                    ..
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("expected a Constitution save for half damage")
+            };
+            assert_eq!(ability.as_str(), "core.ability.constitution");
+            let [
+                SpellEffect::Damage {
+                    dice, damage_type, ..
+                },
+            ] = on_success.as_slice()
+            else {
+                panic!("expected radiant damage on success")
+            };
+            assert_eq!(
+                dice,
+                &[storyforge_core::DiceGroup {
+                    count: 12,
+                    sides: 6
+                }]
+            );
+            assert_eq!(damage_type.as_str(), "srd2024.damage.radiant");
+            let [
+                damage,
+                SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 10,
+                    ends_on_save: Some(save),
+                    save_timing,
+                    ..
+                },
+            ] = on_failure.as_slice()
+            else {
+                panic!("expected damage and repeat-save blindness on failure")
+            };
+            assert_eq!(damage, &on_success[0]);
+            assert_eq!(condition.as_str(), "srd2024.condition.sunburst-blinded");
+            assert_eq!(save, ability);
+            assert_eq!(
+                *save_timing,
+                storyforge_core::ConditionSaveTiming::EndOfTurn
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .any(|definition| definition.id == *condition
+                        && definition.attack_rolls_against
+                            == Some(storyforge_core::RollMode::Advantage)
+                        && definition.attack_rolls_by
+                            == Some(storyforge_core::RollMode::Disadvantage))
+            );
+        }
+    }
+
+    #[test]
     fn srd_wizards_grant_meteor_swarm_with_two_damage_types() {
         for (edition, root) in [
             ("2014", "../../rulesets/dnd-5e-2014-srd"),
