@@ -82,6 +82,11 @@ pub enum CombatObjectiveKind {
         /// Inventory definition awarded once on retrieval.
         item: ContentId,
     },
+    /// Complete these interactions in their authored order.
+    CompleteRitual {
+        /// Distinct interactions, in the order they must be used.
+        steps: Vec<ContentId>,
+    },
     /// Keep an interaction intact for the specified number of full rounds.
     ProtectInteractable {
         /// Interaction the opponent may disable.
@@ -170,6 +175,7 @@ impl TacticalDefinition {
         interactions: &BTreeSet<&'a ContentId>,
     ) -> bool {
         let mut retrievals = BTreeSet::new();
+        let mut ritual_steps = BTreeSet::new();
         let mut protected = BTreeSet::new();
         let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
         self.objectives.iter().all(|objective| {
@@ -179,6 +185,19 @@ impl TacticalDefinition {
                     CombatObjectiveKind::DisableInteractable(id) => interactions.contains(id),
                     CombatObjectiveKind::RetrieveItem { interactable, .. } => {
                         interactions.contains(interactable) && retrievals.insert(interactable)
+                    }
+                    CombatObjectiveKind::CompleteRitual { steps } => {
+                        (2..=32).contains(&steps.len())
+                            && steps.iter().all(|step| {
+                                interactions.contains(step) && ritual_steps.insert(step)
+                            })
+                            && !self.objectives.iter().any(|other| {
+                                matches!(
+                                    &other.kind,
+                                    CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                                        if steps.contains(interactable)
+                                )
+                            })
                     }
                     CombatObjectiveKind::ProtectInteractable {
                         interactable,
@@ -330,6 +349,35 @@ impl CombatState {
             })
     }
 
+    /// Whether an interaction's preceding ritual steps have been completed.
+    pub(crate) fn ritual_step_ready(&self, interaction: &ContentId) -> bool {
+        let Some(field) = self.battlefield.as_ref() else {
+            return false;
+        };
+        let Some(tactics) = self
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|map| map.tactics.as_ref())
+        else {
+            return false;
+        };
+        tactics
+            .objectives
+            .iter()
+            .all(|objective| match &objective.kind {
+                CombatObjectiveKind::CompleteRitual { steps } => steps
+                    .iter()
+                    .position(|step| step == interaction)
+                    .is_none_or(|index| {
+                        steps[..index]
+                            .iter()
+                            .all(|step| field.disabled_interactables.contains(step))
+                    }),
+                _ => true,
+            })
+    }
+
     /// Returns unused interactions currently within the player's reach.
     #[must_use]
     pub fn available_interactables(&self) -> Vec<(u16, &InteractableDefinition)> {
@@ -353,6 +401,7 @@ impl CombatState {
             .enumerate()
             .filter_map(|(index, item)| {
                 if field.disabled_interactables.contains(&item.id)
+                    || !self.ritual_step_ready(&item.id)
                     || tactics.objectives.iter().any(|objective| {
                         matches!(
                             &objective.kind,
@@ -391,6 +440,9 @@ impl CombatState {
                         | CombatObjectiveKind::RetrieveItem {
                             interactable: id, ..
                         } => field.disabled_interactables.contains(id),
+                        CombatObjectiveKind::CompleteRitual { steps } => steps
+                            .iter()
+                            .all(|step| field.disabled_interactables.contains(step)),
                         CombatObjectiveKind::Reach { start, end } => field
                             .positions
                             .get(&BattlefieldActor::Player)

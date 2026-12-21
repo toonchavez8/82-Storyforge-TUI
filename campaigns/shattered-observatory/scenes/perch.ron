@@ -58,7 +58,7 @@
                     (id: "observatory.objective.mirror-one", title: "Align the first mirror", required: true,
                         kind: DisableInteractable("observatory.interaction.mirror-one")),
                     (id: "observatory.objective.mirror-two", title: "Align the second mirror", required: true,
-                        kind: DisableInteractable("observatory.interaction.mirror-two")),
+                        kind: CompleteRitual(steps: ["observatory.interaction.mirror-one", "observatory.interaction.mirror-two"])),
                     (id: "observatory.objective.groundskeeper", title: "Protect the groundskeeper", required: false,
                         kind: DisableInteractable("observatory.interaction.groundskeeper")),
                     (id: "observatory.objective.surrender", title: "Accept the keeper's surrender", required: false, kind: ForceSurrender),

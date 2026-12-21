@@ -29334,6 +29334,149 @@ mod tests {
         engine
     }
 
+    fn ritual_objective_engine() -> GameEngine {
+        let mut engine = ward_objective_engine();
+        let first = ContentId::new("test.interaction.switch").unwrap();
+        let second = ContentId::new("test.interaction.second").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.interactables.push(crate::InteractableDefinition {
+            id: second.clone(),
+            title: "Second step".into(),
+            position: 0,
+            range_feet: 5,
+        });
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::CompleteRitual {
+            steps: vec![first.clone(), second.clone()],
+        };
+        tactics.summons.push(crate::SummonDefinition {
+            id: ContentId::new("test.summon.mote").unwrap(),
+            title: "Mote".into(),
+            rounds: 5,
+            range_feet: 5,
+            interactions: vec![first, second],
+        });
+        engine
+    }
+
+    #[test]
+    fn ritual_validation_rejects_duplicate_and_missing_steps() {
+        let mut engine = ritual_objective_engine();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        let first = tactics.interactables[0].id.clone();
+        assert!(tactics.is_valid());
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::CompleteRitual {
+            steps: vec![first.clone(), first.clone()],
+        };
+        assert!(!tactics.is_valid());
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::CompleteRitual {
+            steps: vec![first, ContentId::new("test.interaction.missing").unwrap()],
+        };
+        assert!(!tactics.is_valid());
+    }
+
+    fn replay_ritual_events(state: &mut GameState, events: &[GameEvent], engine: &GameEngine) {
+        apply_events_with_magic_rules(
+            state,
+            events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+    }
+
+    #[test]
+    fn ritual_steps_require_order_for_players_and_helpers_and_resume() {
+        let mut engine = ritual_objective_engine();
+        let mut replay = engine.state().clone();
+        let call = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 0 },
+        });
+        replay_ritual_events(&mut replay, &call, &engine);
+        let before = engine.state().clone();
+        for action in [
+            CombatAction::UseInteractable { index: 1 },
+            CombatAction::UseSummon {
+                summon_index: 0,
+                interaction_index: 1,
+            },
+        ] {
+            let rejected = engine.dispatch(GameCommand::CombatAction { action });
+            assert!(matches!(
+                rejected.first(),
+                Some(GameEvent::CommandRejected { .. })
+            ));
+            assert_eq!(engine.state().combat, before.combat);
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+        }
+        let forged = [GameEvent::CombatInteractableUsed {
+            interactable: ContentId::new("test.interaction.second").unwrap(),
+        }];
+        let mut forged_state = before.clone();
+        replay_ritual_events(&mut forged_state, &forged, &engine);
+        assert_eq!(forged_state.combat, before.combat);
+
+        let first_events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseSummon {
+                summon_index: 0,
+                interaction_index: 0,
+            },
+        });
+        assert!(
+            first_events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSummonInteraction { .. }))
+        );
+        replay_ritual_events(&mut replay, &first_events, &engine);
+        assert_eq!(replay.combat, engine.state().combat);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_loot_rules(
+            saved,
+            before.rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        let command = GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 1 },
+        };
+        let last = engine.dispatch(command.clone());
+        assert_eq!(last, resumed.dispatch(command));
+        assert!(
+            last.iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(last.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Victory,
+                ..
+            }
+        )));
+        replay_ritual_events(&mut replay, &last, &engine);
+        assert_eq!(replay.combat, engine.state().combat);
+    }
+
     #[test]
     fn named_zone_objective_validates_completes_and_replays() {
         let mut engine = ward_objective_engine();

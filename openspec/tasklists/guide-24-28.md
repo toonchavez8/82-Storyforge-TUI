@@ -79,3 +79,6 @@ victories in two rounds each. This measures that policy only.
   visibility, boss restrictions, replay, and terminal resume.
 - [x] Add Disable Target for protected interactions, with range checks,
   required-objective failure, replay, and terminal play.
+
+- [x] Enforce authored ritual step order for the player and temporary helpers.
+  Verify the Observatory sequence, replay, save upgrade, and terminal resume.

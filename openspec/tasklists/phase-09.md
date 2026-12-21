@@ -195,3 +195,11 @@
   entry. Preserve the existing single-effect form.
 - [x] Validate condition references and effect bounds. Verify ordered replay,
   reject forged effects, and resume the isolated terminal drill.
+
+## Ordered ritual objectives — 2026-12-21
+
+- [x] Add an ordered sequence of distinct, validated interactions to a
+  required or optional objective. Enforce prerequisites for players and helpers.
+- [x] Show ritual progress and update the Observatory route and simulation.
+  Test rejection, replay, and save restoration. Preserve existing progress
+  when upgrading Observatory 0.1.2 saves with the exact prior fingerprints.

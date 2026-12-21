@@ -253,6 +253,7 @@ impl CombatState {
             };
             for (item_index, item) in tactics.interactables.iter().enumerate() {
                 if definition.interactions.contains(&item.id)
+                    && self.ritual_step_ready(&item.id)
                     && !field.disabled_interactables.contains(&item.id)
                     && summon.position.abs_diff(item.position) <= u32::from(definition.range_feet)
                     && let (Ok(summon_index), Ok(item_index)) =

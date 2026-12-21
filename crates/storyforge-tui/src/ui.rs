@@ -6975,6 +6975,13 @@ fn append_tactical_objective_status(
             "active"
         };
         lines.push(format!("Objective: {} ({status})", objective.title));
+        if let storyforge_core::CombatObjectiveKind::CompleteRitual { steps } = &objective.kind {
+            let completed = steps
+                .iter()
+                .filter(|step| field.disabled_interactables.contains(*step))
+                .count();
+            lines.push(format!("Ritual steps: {completed}/{}", steps.len()));
+        }
         if let storyforge_core::CombatObjectiveKind::ProtectInteractable {
             interactable,
             rounds,

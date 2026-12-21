@@ -2087,3 +2087,19 @@ validations, and Academy doctor passed.
 
 Run `.\scripts\prepare-foresight-playtest.ps1 -Exam` with a fresh destination.
 Open Exams with `X`, select a preparation, and press the displayed roll number.
+
+## Ordered Observatory ritual — 2026-12-21
+
+A typed ritual objective requires distinct interactions in order. Both player
+and helper actions check preceding steps. Existing interaction state records
+progress without a new save field. The Observatory 0.1.3 uses the sequence for
+its two mirrors. Exact 0.1.2 saves upgrade without changing an active encounter's
+stored definition or progress.
+
+At 80×24, the live route aligned the first mirror, displayed 1/2, and resumed
+with that progress. Moving toward the second mirror and aligning it completed
+the encounter. Focused tests cover invalid references, duplicate steps,
+out-of-order player and helper actions, forged replay, and resume. Strict
+Observatory validation and doctor passed. All 1,532 workspace tests,
+formatting, locked checks, strict Clippy, both required strict validations,
+and Academy doctor passed.

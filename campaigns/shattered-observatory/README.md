@@ -38,8 +38,11 @@ Play the new pack with `cargo run -p storyforge-tui -- play --pack target/zone-c
 The keeper can act while holding an uncontested zone. If the player enters the
 same zone, its control score falls to zero.
 
-1. Align the first mirror to trigger the keeper's phase change.
+1. Align the first mirror to trigger the keeper's phase change and unlock the
+   second mirror. The combat panel shows the ritual's completed steps.
 2. Move toward the second mirror and align it before the third ritual step.
+   The second mirror cannot be used before the first, including by a helper.
+   Quit after the first alignment and resume to verify the remaining step.
 3. On another run, release the groundskeeper as the optional objective.
 4. Try the quiet approach. An approach at least five points above detection
    reaches the high ledge. A margin of zero to four reaches a narrow shelter

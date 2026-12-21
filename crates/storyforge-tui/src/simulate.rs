@@ -26,6 +26,12 @@ fn actions(engine: &GameEngine) -> Vec<CombatAction> {
         .flat_map(|value| &value.objectives)
         .filter(|objective| objective.required)
         .filter_map(|objective| match &objective.kind {
+            CombatObjectiveKind::CompleteRitual { steps } => steps.iter().find(|step| {
+                combat
+                    .battlefield
+                    .as_ref()
+                    .is_some_and(|field| !field.disabled_interactables.contains(*step))
+            }),
             CombatObjectiveKind::DisableInteractable(id)
             | CombatObjectiveKind::RetrieveItem {
                 interactable: id, ..
