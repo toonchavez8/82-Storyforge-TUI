@@ -23,7 +23,8 @@ pub use battlefield::{
 };
 pub(crate) use boss::advance_boss;
 pub use boss::{
-    BossAction, BossDefinition, BossEntryEffect, BossPhaseDefinition, BossPhaseTrigger,
+    BossAction, BossActionChanges, BossDefinition, BossEntryEffect, BossPhaseDefinition,
+    BossPhaseTrigger,
 };
 pub use counter::CounterDefinition;
 pub(crate) use morale::advance_morale;

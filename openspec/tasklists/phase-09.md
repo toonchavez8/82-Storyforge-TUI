@@ -115,3 +115,10 @@
   opponent escape from that zone. Respect boss action restrictions.
 - [x] Validate the optional escape scene route and verify movement, outcome,
   replay, resume, and isolated terminal play.
+
+## Boss action changes — 2026-12-21
+
+- [x] Allow phases to add and remove opponent actions. Retain the resulting
+  action set across later phases and save resume.
+- [x] Validate changes and require an AI profile. Test phase ordering, replay,
+  save compatibility, and the isolated terminal drill.

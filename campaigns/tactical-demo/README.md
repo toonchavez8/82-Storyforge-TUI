@@ -35,6 +35,19 @@ Choose the changing-opponent drill. Reduce the sentinel to 60% of its hit
 points. Its Sheltered phase changes its attack bonus and grants partial cover.
 Save and resume to confirm the phase remains active. The log records entry once.
 
+To test cumulative boss actions, prepare an isolated copy.
+
+```powershell
+& .\scripts\prepare-boss-action-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/boss-action-playtest
+```
+
+Choose the changing-opponent drill and damage the sentinel. At the Channeling
+phase it can cast Fire Bolt. Continue until the Resolute phase restores its
+basic attack. The combat log records each phase and the AI's chosen action.
+Quit during Channeling and resume to verify the available actions persist.
+Choose a new `-Destination` when preparing another copy.
+
 To test an explicit condition-clearing phase, run
 `./scripts/prepare-boss-cleanse-playtest.ps1`, then play
 `cargo run -p storyforge-tui -- play --pack target/boss-cleanse-playtest`.

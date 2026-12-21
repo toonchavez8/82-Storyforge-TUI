@@ -170,10 +170,11 @@ impl TacticalDefinition {
                 .as_ref()
                 .is_none_or(|boss| boss.is_valid(&self.objectives))
             && (self.ai.is_some()
-                || self
-                    .boss
-                    .as_ref()
-                    .is_none_or(|boss| boss.phases.iter().all(|phase| phase.actions.is_none())))
+                || self.boss.as_ref().is_none_or(|boss| {
+                    boss.phases
+                        .iter()
+                        .all(|phase| phase.actions.is_none() && phase.action_changes.is_none())
+                }))
             && self.ai.is_none_or(AiProfile::is_valid)
             && (self.ai_goals.is_empty() || self.ai.is_some())
             && self.ai_goals.len() <= 32

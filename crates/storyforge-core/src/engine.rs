@@ -28190,6 +28190,7 @@ mod tests {
                 attack_bonus: None,
                 cover: None,
                 actions: None,
+                action_changes: None,
                 entry_effect: Some(crate::BossEntryEffect::ClearCondition(condition.clone())),
                 intent: None,
                 art: Vec::new(),
@@ -28312,6 +28313,7 @@ mod tests {
                 attack_bonus: None,
                 cover: None,
                 actions: Some(vec![crate::BossAction::AdvanceObjective]),
+                action_changes: None,
                 entry_effect: Some(crate::BossEntryEffect::RestoreHitPoints(3)),
                 intent: Some("Continue the ritual".into()),
                 art: vec!["[ * ]".into()],
@@ -28357,6 +28359,138 @@ mod tests {
             &engine.magic_rules,
         );
         assert_eq!(replayed.combat, before);
+    }
+
+    fn boss_action_changes_engine() -> GameEngine {
+        use crate::{BossAction as Action, BossActionChanges as Changes};
+
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_hp = 10;
+        combat.setup.escape_dc = 30;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        let phase = |name: &str, actions, changes| crate::BossPhaseDefinition {
+            id: ContentId::new(name).unwrap(),
+            title: name.into(),
+            priority: None,
+            when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+            attack_bonus: None,
+            cover: None,
+            actions,
+            action_changes: changes,
+            entry_effect: None,
+            intent: None,
+            art: vec![],
+        };
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![
+                phase(
+                    "test.boss.first",
+                    Some(vec![Action::BasicAttack]),
+                    Some(Changes {
+                        add: vec![Action::AdvanceObjective],
+                        remove: vec![Action::BasicAttack],
+                    }),
+                ),
+                phase(
+                    "test.boss.second",
+                    None,
+                    Some(Changes {
+                        add: vec![Action::MoveToZone],
+                        remove: vec![Action::AdvanceObjective],
+                    }),
+                ),
+                phase("test.boss.third", None, None),
+            ],
+        });
+        assert!(!tactics.is_valid());
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        assert!(tactics.is_valid());
+        tactics.boss.as_mut().unwrap().phases[0]
+            .action_changes
+            .as_mut()
+            .unwrap()
+            .add
+            .push(Action::BasicAttack);
+        assert!(!tactics.is_valid());
+        tactics.boss.as_mut().unwrap().phases[0]
+            .action_changes
+            .as_mut()
+            .unwrap()
+            .add
+            .pop();
+        engine
+    }
+
+    #[test]
+    fn boss_action_changes_persist_across_phases_and_resume() {
+        use crate::BossAction as Action;
+
+        let mut engine = boss_action_changes_engine();
+        let mut replayed = engine.state().clone();
+        let command = || GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        let first = engine.dispatch(command());
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert!(combat.boss_allows(Action::AdvanceObjective));
+        assert!(!combat.boss_allows(Action::BasicAttack));
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &first,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_magic_rules(
+            saved,
+            42,
+            engine.inventory_rules.clone(),
+            engine.ruleset_catalog.clone(),
+            engine.loot_rules.clone(),
+            engine.magic_rules.clone(),
+        );
+        let second = resumed.dispatch(command());
+        let combat = resumed.state().combat.as_ref().unwrap();
+        assert!(combat.boss_allows(Action::MoveToZone));
+        assert!(!combat.boss_allows(Action::AdvanceObjective));
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &second,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, resumed.state().combat);
+        let third = resumed.dispatch(command());
+        let combat = resumed.state().combat.as_ref().unwrap();
+        assert!(combat.boss_allows(Action::MoveToZone));
+        assert!(!combat.boss_allows(Action::BasicAttack));
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &third,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, resumed.state().combat);
     }
 
     #[test]
@@ -29244,6 +29378,7 @@ mod tests {
                     attack_bonus: Some(7),
                     cover: Some(crate::Cover::Partial),
                     actions: None,
+                    action_changes: None,
                     entry_effect: None,
                     intent: None,
                     art: Vec::new(),
@@ -29256,6 +29391,7 @@ mod tests {
                     attack_bonus: None,
                     cover: Some(crate::Cover::Full),
                     actions: None,
+                    action_changes: None,
                     entry_effect: None,
                     intent: None,
                     art: Vec::new(),
@@ -29368,6 +29504,7 @@ mod tests {
                 attack_bonus: None,
                 cover: None,
                 actions: None,
+                action_changes: None,
                 entry_effect: Some(crate::BossEntryEffect::ApplyCondition {
                     condition: condition.clone(),
                     rounds: 3,
@@ -29469,6 +29606,7 @@ mod tests {
             attack_bonus: None,
             cover: None,
             actions: None,
+            action_changes: None,
             entry_effect: None,
             intent: None,
             art: Vec::new(),
@@ -29526,6 +29664,7 @@ mod tests {
             attack_bonus: None,
             cover: None,
             actions: Some(vec![crate::BossAction::AdvanceObjective]),
+            action_changes: None,
             entry_effect: None,
             intent: None,
             art: vec![],

@@ -22,6 +22,38 @@ pub enum BossAction {
     Escape,
 }
 
+impl BossAction {
+    const ALL: [Self; 5] = [
+        Self::AdvanceObjective,
+        Self::BasicAttack,
+        Self::CastSpell,
+        Self::MoveToZone,
+        Self::Escape,
+    ];
+}
+
+/// Changes to the opponent's available actions on entering a boss phase.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BossActionChanges {
+    /// Actions made available after entering the phase.
+    #[serde(default)]
+    pub add: Vec<BossAction>,
+    /// Actions removed after entering the phase.
+    #[serde(default)]
+    pub remove: Vec<BossAction>,
+}
+
+impl BossActionChanges {
+    fn is_valid(&self) -> bool {
+        let add: BTreeSet<_> = self.add.iter().collect();
+        let remove: BTreeSet<_> = self.remove.iter().collect();
+        (!add.is_empty() || !remove.is_empty())
+            && add.len() == self.add.len()
+            && remove.len() == self.remove.len()
+            && add.is_disjoint(&remove)
+    }
+}
+
 /// An explicit effect applied once when a boss enters a phase.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BossEntryEffect {
@@ -67,6 +99,10 @@ pub struct BossPhaseDefinition {
     /// Optional actions available to the opponent's AI during this phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<BossAction>>,
+    /// Changes to the previous action set, applied after any replacement in `actions`.
+    /// A boss using changes retains its action set across phases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_changes: Option<BossActionChanges>,
     /// Optional effect applied once on entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_effect: Option<BossEntryEffect>,
@@ -98,6 +134,10 @@ impl BossDefinition {
                         !actions.is_empty()
                             && actions.iter().collect::<BTreeSet<_>>().len() == actions.len()
                     })
+                    && phase
+                        .action_changes
+                        .as_ref()
+                        .is_none_or(BossActionChanges::is_valid)
                     && phase
                         .entry_effect
                         .as_ref()
@@ -187,6 +227,13 @@ impl CombatState {
     }
 
     pub(crate) fn boss_allows(&self, action: BossAction) -> bool {
+        if let Some(actions) = self
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.boss_actions.as_ref())
+        {
+            return actions.contains(&action);
+        }
         self.active_boss_phase()
             .and_then(|phase| phase.actions.as_ref())
             .is_none_or(|actions| actions.contains(&action))
@@ -268,12 +315,45 @@ impl CombatState {
     }
 
     pub(crate) fn record_boss_phase(&mut self, phase: ContentId) {
+        let actions = self.boss_definition().and_then(|boss| {
+            if !boss
+                .phases
+                .iter()
+                .any(|entry| entry.action_changes.is_some())
+            {
+                return None;
+            }
+            let entry = boss.phases.iter().find(|entry| entry.id == phase)?;
+            let mut actions: BTreeSet<_> = self
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.boss_actions.clone())
+                .unwrap_or_else(|| {
+                    self.active_boss_phase()
+                        .and_then(|active| active.actions.as_ref())
+                        .map_or_else(
+                            || BossAction::ALL.into_iter().collect(),
+                            |active| active.iter().copied().collect(),
+                        )
+                });
+            if let Some(replacement) = &entry.actions {
+                actions = replacement.iter().copied().collect();
+            }
+            if let Some(changes) = &entry.action_changes {
+                for action in &changes.remove {
+                    actions.remove(action);
+                }
+                actions.extend(changes.add.iter().copied());
+            }
+            Some(actions)
+        });
         let prioritized = self.boss_definition().is_some_and(|boss| {
             boss.phases
                 .iter()
                 .any(|entry| entry.id == phase && entry.priority.is_some())
         });
         if let Some(field) = self.battlefield.as_mut() {
+            field.boss_actions = actions;
             if prioritized {
                 field.entered_boss_phases.insert(phase.clone());
             }

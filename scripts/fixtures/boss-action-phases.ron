@@ -1,0 +1,7 @@
+(id: "tactics.boss.channel", title: "Channeling", when: HitPointsAtMostPercent(99),
+    actions: Some([BasicAttack]),
+    action_changes: Some((add: [CastSpell], remove: [BasicAttack])),
+    intent: Some("The sentinel channels the courtyard flame.")),
+(id: "tactics.boss.resolve", title: "Resolute", when: HitPointsAtMostPercent(50),
+    action_changes: Some((add: [BasicAttack], remove: [CastSpell])),
+    intent: Some("The sentinel returns to its ordinary actions."))

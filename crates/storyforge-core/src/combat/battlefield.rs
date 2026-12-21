@@ -191,6 +191,9 @@ pub struct BattlefieldState {
     /// Most recently entered boss phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boss_phase: Option<ContentId>,
+    /// Effective actions for bosses with cumulative phase changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boss_actions: Option<BTreeSet<crate::BossAction>>,
     /// Prioritized phases already entered. Legacy ordered phases use `boss_phase` alone.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub entered_boss_phases: BTreeSet<ContentId>,
@@ -217,6 +220,7 @@ impl BattlefieldState {
             summons: BTreeMap::new(),
             threat_progress: 0,
             boss_phase: None,
+            boss_actions: None,
             entered_boss_phases: BTreeSet::new(),
             morale: definition
                 .tactics

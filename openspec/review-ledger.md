@@ -1,5 +1,17 @@
 # Review ledger
 
+## Boss action changes — 2026-12-21
+
+Boss phases can add and remove actions from the previous phase's action set.
+An explicit action list replaces that set before changes apply. A boss that
+uses changes retains the effective actions in its battlefield save. Existing
+bosses retain their phase-specific action lists and unrestricted defaults.
+
+The action changes require an AI profile. Validation rejects empty changes,
+duplicates, and actions listed for both addition and removal. Tests cover
+replay, a save between phases, and the isolated Courtyard drill. Older saves
+default the optional action state to absent.
+
 ## Companion conversations before arc transitions — 2026-12-21
 
 An authored conversation can open when a player previews its destination arc.

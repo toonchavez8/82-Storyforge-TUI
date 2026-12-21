@@ -2120,6 +2120,88 @@ fn boss_condition_clearing_is_playable_and_survives_resume() {
 }
 
 #[test]
+fn boss_action_changes_are_playable_and_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+    let scene_path = pack.join("scenes/courtyard.ron");
+    let scene = fs::read_to_string(&scene_path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let start = scene.find(r#"(id: "tactics.boss.shelter""#).unwrap();
+    let end = start
+        + scene[start..].find("cover: Some(Partial))").unwrap()
+        + "cover: Some(Partial))".len();
+    let scene = scene.replacen(
+        &scene[start..end],
+        include_str!("../../../scripts/fixtures/boss-action-phases.ron").trim(),
+        1,
+    );
+    let boss = "boss: Some((phases: [";
+    let encounter = r#"encounter_id: "tactics.encounter.boss""#;
+    assert_eq!(scene.matches(boss).count(), 1);
+    assert_eq!(scene.matches(encounter).count(), 1);
+    let scene = scene.replace(boss, &format!("ai: Some((personality: Strategic)), {boss}"))
+        .replace(encounter, &format!(r#"{encounter}, enemy_spell_action: Some((spell: "srd2014.spell.fire-bolt", cast_level: 0, caster_level: 1, save_dc: 12, spell_attack_bonus: Some(3), directly_targeted: [Player]))"#))
+        .replace("enemy_hp: 20,\n            enemy_ac: 11, enemy_attack_bonus: 1,", "enemy_hp: 20,\n            enemy_ac: 1, enemy_attack_bonus: 1,");
+    fs::write(scene_path, scene).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let story = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n:quit\n"),
+    ));
+    let drill = action_number(&story, "Practice against a changing opponent.");
+    let combat = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{drill}\n:quit\n"),
+    ));
+    let cast = action_number(&combat, "Cast cantrip");
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{cast}\n1\n:quit\n"),
+    ));
+    assert!(
+        output.contains("CombatBossPhaseChanged") && output.contains("tactics.boss.channel"),
+        "{output}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        !resumed.contains("Event: CombatBossPhaseChanged"),
+        "{resumed}"
+    );
+    let cast = action_number(&resumed, "Cast cantrip");
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{cast}\n1\n:quit\n"),
+    ));
+    assert!(output.contains("CastSpell"), "{output}");
+    let mut output = output;
+    for _ in 0..12 {
+        if output.contains("tactics.boss.resolve") {
+            break;
+        }
+        let cast = action_number(&output, "Cast cantrip");
+        output = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{cast}\n1\n:quit\n"),
+        ));
+    }
+    assert!(output.contains("tactics.boss.resolve"), "{output}");
+    assert!(output.contains("BasicAttack"), "{output}");
+}
+
+#[test]
 fn named_zone_objective_is_playable_and_simulatable() {
     zone_objective_playtest(false);
 }
