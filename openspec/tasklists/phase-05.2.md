@@ -31,6 +31,14 @@ Multiclass hit-point derivation now uses the maximum die only for the first
 character level. Later classes use the fixed gain or a recorded roll even at
 their first class level. The existing save field can store those rolls.
 
+- [x] Advance an existing class in a permitted multiclass character.
+  Choose the class in the terminal, use total level for XP and the cap, and
+  preserve the other class's spellcasting. Verify Fighter and Wizard play,
+  replay, and resume.
+- [ ] Add a new class during play with its multiclass prerequisites and
+  starting grants. Define combined slots and preparation for multiple
+  casting classes.
+
 ## 5.2.3 Effect and derivation engine
 
 - [x] Compile and apply declarative effects.

@@ -45527,8 +45527,7 @@ mod tests {
     }
 
     #[test]
-    fn root_level_up_rejects_multiclass_and_invalid_choice_counts_atomically()
-    -> Result<(), crate::IdError> {
+    fn root_level_up_rejects_disallowed_multiclass_atomically() -> Result<(), crate::IdError> {
         let (mut state, ruleset, selection) = level_up_fixture()?;
         state.character.as_mut().unwrap().classes.push(ClassLevel {
             class_id: ContentId::new("test.class.second")?,
@@ -45552,6 +45551,171 @@ mod tests {
             [GameEvent::CommandRejected { .. }]
         ));
         assert_eq!(engine.state().character, before.character);
+        Ok(())
+    }
+
+    #[test]
+    fn level_up_advances_the_casting_class_using_total_level_for_xp_and_caps()
+    -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset, selection) = level_up_fixture()?;
+        let character = state.character.as_mut().unwrap();
+        character.classes.insert(
+            0,
+            ClassLevel {
+                class_id: ContentId::new("test.class.noncasting")?,
+                level: 1,
+                hit_die: 8,
+            },
+        );
+        character.experience = 29;
+        ruleset.runtime_capabilities = Some(crate::RulesetCapabilities {
+            multiclass: true,
+            maximum_level: 3,
+            maximum_spell_level: 9,
+            attunement_limit: None,
+        });
+        ruleset.experience.thresholds = vec![0, 10, 30];
+        let make_engine = |state, ruleset| {
+            GameEngine::new_with_magic_rules(
+                state,
+                42,
+                InventoryRules::default(),
+                ruleset,
+                LootRules::default(),
+                MagicRules::default(),
+            )
+        };
+        let mut insufficient = make_engine(state.clone(), ruleset.clone());
+        assert!(matches!(
+            insufficient.dispatch(GameCommand::LevelUp(Box::new(selection.clone()))).as_slice(),
+            [GameEvent::CommandRejected { reason }] if reason.contains("Level 3 requires 30 XP")
+        ));
+        assert_eq!(insufficient.state().character, state.character);
+
+        state.character.as_mut().unwrap().experience = 30;
+        let mut capped_rules = ruleset.clone();
+        capped_rules
+            .runtime_capabilities
+            .as_mut()
+            .unwrap()
+            .maximum_level = 2;
+        let mut capped = make_engine(state.clone(), capped_rules);
+        assert!(matches!(
+            capped.dispatch(GameCommand::LevelUp(Box::new(selection.clone()))).as_slice(),
+            [GameEvent::CommandRejected { reason }] if reason.contains("maximum level")
+        ));
+        assert_eq!(capped.state().character, state.character);
+
+        let mut engine = make_engine(state.clone(), ruleset.clone());
+        let events = engine.dispatch(GameCommand::LevelUp(Box::new(selection.clone())));
+        assert!(
+            matches!(
+                events.as_slice(),
+                [GameEvent::CharacterLeveledUp {
+                    previous_level: 1,
+                    current_level: 2,
+                    ..
+                }]
+            ),
+            "{events:?}"
+        );
+        let next = engine.state().character.as_ref().unwrap();
+        assert_eq!(next.total_level(), 3);
+        assert_eq!(next.classes[0].level, 1);
+        assert_eq!(next.classes[1].class_id, selection.class_id);
+        assert_eq!(next.classes[1].level, 2);
+        assert!(
+            next.spellcasting
+                .known_spells
+                .contains(&selection.new_spells[0])
+        );
+        assert_eq!(next.spellcasting.slots[&1].current, 2);
+        let mut replay = state;
+        assert!(crate::level_up::apply_level_up_event(
+            &mut replay,
+            &events[0],
+            &ruleset
+        ));
+        assert_eq!(replay.character, engine.state().character);
+        Ok(())
+    }
+
+    #[test]
+    fn level_up_noncasting_class_preserves_the_other_class_spellcasting()
+    -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset, casting_selection) = level_up_fixture()?;
+        let noncasting = ContentId::new("test.class.noncasting")?;
+        let feature = ContentId::new("test.feature.extra-attack")?;
+        let character = state.character.as_mut().unwrap();
+        character.classes.insert(
+            0,
+            ClassLevel {
+                class_id: noncasting.clone(),
+                level: 1,
+                hit_die: 8,
+            },
+        );
+        let original_magic = character.spellcasting.clone();
+        let mut profile = ruleset.magic_profiles[0].clone();
+        profile.class_id = noncasting.clone();
+        profile.maximum_spell_level = 0;
+        profile.spell_grants.clear();
+        for row in &mut profile.class_progression {
+            row.cantrips_known = 0;
+            row.spells_known = 0;
+            row.slot_maxima = [0; 9];
+            row.sorcery_points = 0;
+            row.spell_replacements_on_level_up = 0;
+        }
+        profile.class_progression[1]
+            .feature_grants
+            .push(feature.clone());
+        ruleset.magic_profiles.push(profile);
+        ruleset.runtime_capabilities = Some(crate::RulesetCapabilities {
+            multiclass: true,
+            maximum_level: 20,
+            maximum_spell_level: 9,
+            attunement_limit: None,
+        });
+        let selection = LevelUpSelection {
+            class_id: noncasting.clone(),
+            roll_hit_points: false,
+            new_cantrips: Vec::new(),
+            new_spells: Vec::new(),
+            replacements: Vec::new(),
+            new_metamagic: Vec::new(),
+            new_feature_choices: std::collections::BTreeMap::new(),
+        };
+        let mut engine = GameEngine::new_with_magic_rules(
+            state.clone(),
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            MagicRules::default(),
+        );
+        let events = engine.dispatch(GameCommand::LevelUp(Box::new(selection)));
+        assert!(
+            matches!(
+                events.as_slice(),
+                [GameEvent::CharacterLeveledUp { magic_events, .. }] if magic_events.is_empty()
+            ),
+            "{events:?}"
+        );
+        let next = engine.state().character.as_ref().unwrap();
+        assert_eq!(next.classes[0].class_id, noncasting);
+        assert_eq!(next.classes[0].level, 2);
+        assert_eq!(next.classes[1].class_id, casting_selection.class_id);
+        assert_eq!(next.classes[1].level, 1);
+        assert_eq!(next.spellcasting, original_magic);
+        assert!(next.features.contains(&feature));
+        let mut replay = state;
+        assert!(crate::level_up::apply_level_up_event(
+            &mut replay,
+            &events[0],
+            &ruleset
+        ));
+        assert_eq!(replay.character, engine.state().character);
         Ok(())
     }
 

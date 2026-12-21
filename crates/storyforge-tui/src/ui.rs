@@ -472,6 +472,11 @@ fn transcript_level_up(app: &App) -> crate::transcript::View {
         };
     };
     let actions = match workflow.mode {
+        LevelUpMode::Class => workflow
+            .class_options
+            .iter()
+            .map(|id| app.level_up_class_title(id))
+            .collect(),
         LevelUpMode::Review => vec!["Confirm level-up".into()],
         LevelUpMode::Metamagic => app
             .level_up_metamagic_candidates()
@@ -2500,6 +2505,7 @@ fn render_level_up_screen(frame: &mut Frame, area: Rect, app: &App) {
 
 fn level_up_mode_title(app: &App) -> String {
     match app.level_up.as_ref().map(|workflow| workflow.mode) {
+        Some(LevelUpMode::Class) => "Choose Class".to_owned(),
         Some(LevelUpMode::Cantrips) => "New Cantrips".to_owned(),
         Some(LevelUpMode::Spells) => "New Spells".to_owned(),
         Some(LevelUpMode::Replacements) => "Spell Replacements".to_owned(),
@@ -2525,43 +2531,25 @@ fn level_up_mode_title(app: &App) -> String {
     }
 }
 
-fn level_up_choices_text(app: &App) -> String {
-    let Some(workflow) = app.level_up.as_ref() else {
-        return format!(
-            "\n{}",
-            app.level_up_message
-                .as_deref()
-                .unwrap_or("No level-up draft is available.")
-        );
-    };
-    if workflow.mode == LevelUpMode::Review {
-        return level_up_summary_text(app);
-    }
-    if workflow.mode == LevelUpMode::Metamagic {
-        return level_up_metamagic_choices_text(app);
-    }
-    if let LevelUpMode::FeatureChoices(index) = workflow.mode {
-        return level_up_feature_choices_text(app, index);
-    }
-    let candidates = app.level_up_candidates();
-    if candidates.is_empty() {
-        return match workflow.mode {
-            LevelUpMode::Replacements if workflow.pending_replacement_source.is_some() => {
-                "\nNo eligible replacement spells are available. Press Backspace to cancel this exchange.".to_owned()
-            }
-            LevelUpMode::Replacements => {
-                if workflow.selection.replacements.len() == workflow.replacements_allowed {
-                    "\nAll available exchanges are staged. Press Tab to continue or Backspace to undo the last exchange.".to_owned()
-                } else {
-                    "\nNo eligible known spells are available to exchange.".to_owned()
-                }
-            }
-            LevelUpMode::FeatureChoices(_) => {
-                "\nNo eligible class or school options are available.".to_owned()
-            }
-            _ => "\nNo eligible spells are available from this class's configured grant.".to_owned(),
-        };
-    }
+fn level_up_class_choices_text(app: &App, workflow: &crate::app::LevelUpWorkflow) -> String {
+    workflow
+        .class_options
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let cursor = if index == workflow.selected { ">" } else { " " };
+            let active = if id == &workflow.class_id {
+                " [selected]"
+            } else {
+                ""
+            };
+            format!("{cursor} {}{active}", app.level_up_class_title(id))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn level_up_spell_choice_status(app: &App, workflow: &crate::app::LevelUpWorkflow) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         format!(
@@ -2597,8 +2585,55 @@ fn level_up_choices_text(app: &App) -> String {
                 },
             );
         }
-        LevelUpMode::Metamagic | LevelUpMode::FeatureChoices(_) | LevelUpMode::Review => {}
+        LevelUpMode::Class
+        | LevelUpMode::Metamagic
+        | LevelUpMode::FeatureChoices(_)
+        | LevelUpMode::Review => {}
     }
+    lines
+}
+
+fn level_up_choices_text(app: &App) -> String {
+    let Some(workflow) = app.level_up.as_ref() else {
+        return format!(
+            "\n{}",
+            app.level_up_message
+                .as_deref()
+                .unwrap_or("No level-up draft is available.")
+        );
+    };
+    if workflow.mode == LevelUpMode::Review {
+        return level_up_summary_text(app);
+    }
+    if workflow.mode == LevelUpMode::Class {
+        return level_up_class_choices_text(app, workflow);
+    }
+    if workflow.mode == LevelUpMode::Metamagic {
+        return level_up_metamagic_choices_text(app);
+    }
+    if let LevelUpMode::FeatureChoices(index) = workflow.mode {
+        return level_up_feature_choices_text(app, index);
+    }
+    let candidates = app.level_up_candidates();
+    if candidates.is_empty() {
+        return match workflow.mode {
+            LevelUpMode::Replacements if workflow.pending_replacement_source.is_some() => {
+                "\nNo eligible replacement spells are available. Press Backspace to cancel this exchange.".to_owned()
+            }
+            LevelUpMode::Replacements => {
+                if workflow.selection.replacements.len() == workflow.replacements_allowed {
+                    "\nAll available exchanges are staged. Press Tab to continue or Backspace to undo the last exchange.".to_owned()
+                } else {
+                    "\nNo eligible known spells are available to exchange.".to_owned()
+                }
+            }
+            LevelUpMode::FeatureChoices(_) => {
+                "\nNo eligible class or school options are available.".to_owned()
+            }
+            _ => "\nNo eligible spells are available from this class's configured grant.".to_owned(),
+        };
+    }
+    let mut lines = level_up_spell_choice_status(app, workflow);
     lines.push(String::new());
     for (index, spell) in candidates.iter().enumerate() {
         let marker = if index == workflow.selected { ">" } else { " " };
@@ -2723,6 +2758,10 @@ fn level_up_details_text(app: &App) -> String {
     if workflow.mode == LevelUpMode::Review {
         return level_up_review_text(app, workflow);
     }
+    if workflow.mode == LevelUpMode::Class {
+        return "\nChoose an existing class to advance. Changing class clears staged choices."
+            .to_owned();
+    }
     if workflow.mode == LevelUpMode::Metamagic {
         let Some(option) = app
             .level_up_metamagic_candidates()
@@ -2797,7 +2836,7 @@ fn level_up_review_text(app: &App, workflow: &crate::app::LevelUpWorkflow) -> St
         String::new(),
         format!(
             "{} -> class level {}",
-            app.creation_title(&workflow.class_id),
+            app.level_up_class_title(&workflow.class_id),
             workflow.next_level
         ),
         String::new(),
@@ -2856,6 +2895,7 @@ fn level_up_summary_text(app: &App) -> String {
     };
     let mut lines = vec![
         String::new(),
+        format!("Class: {}", app.level_up_class_title(&workflow.class_id)),
         format!(
             "Class level {} -> {}",
             workflow.previous_level, workflow.next_level

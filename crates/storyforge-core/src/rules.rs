@@ -2847,6 +2847,22 @@ pub struct ResistantSpellProfile {
 }
 
 impl ClassMagicProfile {
+    /// Whether this class grants spellcasting, including cantrip-only profiles.
+    ///
+    /// Noncasting classes may still use this table for features and choices.
+    #[must_use]
+    pub fn has_spellcasting(&self) -> bool {
+        self.maximum_spell_level > 0
+            || self
+                .class_progression
+                .iter()
+                .any(|row| row.cantrips_known > 0 || row.spells_known > 0)
+            || self
+                .spell_grants
+                .iter()
+                .any(|grant| !grant.spells.is_empty())
+    }
+
     /// Returns whether an exchange keeps both spells in the same category
     /// and respects the highest slot level at the next class level.
     #[must_use]
@@ -3134,6 +3150,13 @@ pub struct MagicItemIdentification {
 /// All atomic character content loaded from a ruleset catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesetCatalog {
+    /// Manifest capabilities supplied by the content loader at runtime.
+    ///
+    /// The manifest owns these values. Standalone catalog serialization omits
+    /// them, and callers constructing catalogs directly must supply them when
+    /// enabling multiclass advancement.
+    #[serde(skip)]
+    pub runtime_capabilities: Option<RulesetCapabilities>,
     /// Optional travel pace and passive observation rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub travel_pace: Option<crate::TravelPaceRules>,

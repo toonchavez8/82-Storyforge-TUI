@@ -4907,6 +4907,8 @@ impl JournalTab {
 /// The active level-up section shown in the selection screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LevelUpMode {
+    /// Choose which existing class gains a level.
+    Class,
     /// Select newly granted cantrips.
     Cantrips,
     /// Select newly granted leveled spells.
@@ -4924,7 +4926,9 @@ pub(crate) enum LevelUpMode {
 /// Transient choices for a level-up, kept out of the save until confirmed.
 #[derive(Debug, Clone)]
 pub(crate) struct LevelUpWorkflow {
-    /// The sole class whose next progression row is being applied.
+    /// Existing classes with a next progression row.
+    pub(crate) class_options: Vec<ContentId>,
+    /// The casting class whose next progression row is being applied.
     pub(crate) class_id: ContentId,
     /// Class level before the pending level.
     pub(crate) previous_level: u8,
@@ -8935,13 +8939,75 @@ impl App {
         self.level_up_message = None;
         self.screen = Screen::LevelUp;
         self.select_focus(Focus::Actions);
-        match self.create_level_up_workflow() {
+        match self.create_level_up_workflow(None) {
             Ok(workflow) => self.level_up = Some(workflow),
             Err(reason) => self.level_up_message = Some(reason),
         }
     }
 
-    fn create_level_up_workflow(&self) -> std::result::Result<LevelUpWorkflow, String> {
+    fn level_up_class_options(
+        character: &CharacterAggregate,
+        campaign: &LoadedCampaign,
+    ) -> std::result::Result<Vec<ContentId>, String> {
+        campaign
+            .ruleset
+            .catalog
+            .magic_rules_for_character(character)
+            .map_err(|error| error.to_string())?;
+        Ok(character
+            .classes
+            .iter()
+            .filter(|class| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .any(|profile| {
+                        profile.class_id == class.class_id
+                            && class.level.checked_add(1).is_some_and(|next| {
+                                profile.progression_at(class.level).is_some()
+                                    && profile.progression_at(next).is_some()
+                            })
+                    })
+            })
+            .map(|class| class.class_id.clone())
+            .collect())
+    }
+
+    fn level_up_required_choices(
+        character: &CharacterAggregate,
+        campaign: &LoadedCampaign,
+        profile: &ClassMagicProfile,
+        previous: &ClassMagicProgression,
+        next: &ClassMagicProgression,
+    ) -> std::result::Result<(u8, u8, u8), String> {
+        if profile.has_spellcasting() {
+            Self::validate_known_spell_totals(character, campaign, previous)?;
+        }
+        let cantrips = next
+            .cantrips_known
+            .checked_sub(previous.cantrips_known)
+            .ok_or_else(|| "Cantrip progression cannot decrease.".to_owned())?;
+        let spells = next
+            .spells_known
+            .checked_sub(previous.spells_known)
+            .ok_or_else(|| "Known-spell progression cannot decrease.".to_owned())?;
+        let metamagic = next
+            .metamagic_options
+            .checked_sub(previous.metamagic_options)
+            .ok_or_else(|| "Metamagic progression cannot decrease.".to_owned())?;
+        Self::validate_known_metamagic_options(character, campaign, profile, previous)?;
+        if metamagic > 0 {
+            Self::validate_metamagic_choice_category(campaign, profile, next)?;
+        }
+        Ok((cantrips, spells, metamagic))
+    }
+
+    fn create_level_up_workflow(
+        &self,
+        selected_class: Option<&ContentId>,
+    ) -> std::result::Result<LevelUpWorkflow, String> {
         let campaign = self
             .campaign
             .as_ref()
@@ -8950,23 +9016,34 @@ impl App {
             "Level-up requires a ruleset-aware character. Complete character creation first."
                 .to_owned()
         })?;
-        if character.classes.len() != 1 {
-            return Err("Level-up currently supports a character with one class.".to_owned());
+        let capabilities = &campaign.ruleset.manifest.capabilities;
+        if character.classes.len() > 1 && !capabilities.multiclass {
+            return Err("This ruleset does not allow multiclass characters.".to_owned());
         }
-
-        let class = &character.classes[0];
-        let Some(profile) = campaign
+        let class_options = Self::level_up_class_options(character, campaign)?;
+        let class_id = class_options
+            .iter()
+            .find(|id| selected_class.is_none_or(|selected| *id == selected))
+            .ok_or_else(|| "No selected class has a next progression row.".to_owned())?;
+        let class = character
+            .classes
+            .iter()
+            .find(|class| &class.class_id == class_id)
+            .ok_or_else(|| "The selected class is missing.".to_owned())?;
+        let profile = campaign
             .ruleset
             .catalog
             .magic_profiles
             .iter()
-            .find(|profile| profile.class_id == class.class_id)
-        else {
-            return Err(format!(
-                "Class `{}` has no configured spell progression.",
-                class.class_id
-            ));
-        };
+            .find(|profile| &profile.class_id == class_id)
+            .ok_or_else(|| "The selected class has no progression.".to_owned())?;
+        let next_total_level = character
+            .total_level()
+            .checked_add(1)
+            .ok_or_else(|| "Character level cannot exceed 255.".to_owned())?;
+        if next_total_level > capabilities.maximum_level {
+            return Err("The character has reached the ruleset's maximum level.".to_owned());
+        }
 
         let (previous_row, next_row, next_level) =
             Self::next_level_progression(profile, &class.class_id, class.level)?;
@@ -8974,25 +9051,9 @@ impl App {
             .ruleset
             .catalog
             .experience
-            .validate_level_up(character.experience, next_level)?;
-        Self::validate_known_spell_totals(character, campaign, previous_row)?;
-
-        let cantrips_required = next_row
-            .cantrips_known
-            .checked_sub(previous_row.cantrips_known)
-            .ok_or_else(|| "Cantrip progression cannot decrease.".to_owned())?;
-        let spells_required = next_row
-            .spells_known
-            .checked_sub(previous_row.spells_known)
-            .ok_or_else(|| "Known-spell progression cannot decrease.".to_owned())?;
-        let metamagic_required = next_row
-            .metamagic_options
-            .checked_sub(previous_row.metamagic_options)
-            .ok_or_else(|| "Metamagic progression cannot decrease.".to_owned())?;
-        Self::validate_known_metamagic_options(character, campaign, profile, previous_row)?;
-        if metamagic_required > 0 {
-            Self::validate_metamagic_choice_category(campaign, profile, next_row)?;
-        }
+            .validate_level_up(character.experience, next_total_level)?;
+        let (cantrips_required, spells_required, metamagic_required) =
+            Self::level_up_required_choices(character, campaign, profile, previous_row, next_row)?;
         let maximum_spell_level = next_row
             .slot_maxima
             .iter()
@@ -9014,6 +9075,7 @@ impl App {
             &campaign.ruleset.catalog,
         )?;
         let mut workflow = LevelUpWorkflow {
+            class_options,
             class_id: class.class_id.clone(),
             previous_level: class.level,
             next_level,
@@ -9039,6 +9101,13 @@ impl App {
             message: None,
         };
         workflow.mode = Self::level_up_modes_for(&workflow)[0];
+        if workflow.mode == LevelUpMode::Class {
+            workflow.selected = workflow
+                .class_options
+                .iter()
+                .position(|id| id == &workflow.class_id)
+                .unwrap_or(0);
+        }
         Ok(workflow)
     }
 
@@ -9268,6 +9337,9 @@ impl App {
 
     fn level_up_modes_for(workflow: &LevelUpWorkflow) -> Vec<LevelUpMode> {
         let mut modes = Vec::with_capacity(5 + workflow.feature_choices.len());
+        if workflow.class_options.len() > 1 {
+            modes.push(LevelUpMode::Class);
+        }
         if workflow.cantrips_required > 0 {
             modes.push(LevelUpMode::Cantrips);
         }
@@ -9298,6 +9370,21 @@ impl App {
             .map_or_else(Vec::new, Self::level_up_modes_for)
     }
 
+    /// Returns the display name of an existing class in the level-up chooser.
+    pub(crate) fn level_up_class_title(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .classes
+                    .iter()
+                    .find(|class| &class.id == id)
+            })
+            .map_or_else(|| id.to_string(), |class| class.title.clone())
+    }
+
     /// Returns available spells for the active level-up mode.
     #[must_use]
     pub(crate) fn level_up_candidates(&self) -> Vec<&SpellDefinition> {
@@ -9310,7 +9397,10 @@ impl App {
         };
         if matches!(
             workflow.mode,
-            LevelUpMode::Metamagic | LevelUpMode::FeatureChoices(_) | LevelUpMode::Review
+            LevelUpMode::Class
+                | LevelUpMode::Metamagic
+                | LevelUpMode::FeatureChoices(_)
+                | LevelUpMode::Review
         ) {
             return Vec::new();
         }
@@ -9391,9 +9481,10 @@ impl App {
                                 .any(|replacement| replacement.previous == spell.id)
                     }
                 }
-                LevelUpMode::Metamagic | LevelUpMode::FeatureChoices(_) | LevelUpMode::Review => {
-                    false
-                }
+                LevelUpMode::Class
+                | LevelUpMode::Metamagic
+                | LevelUpMode::FeatureChoices(_)
+                | LevelUpMode::Review => false,
             })
             .collect()
     }
@@ -9488,7 +9579,11 @@ impl App {
             .get(&grant.category)
             .map_or(&[][..], Vec::as_slice);
         let mut next_level_character = character.clone();
-        if let Some(class) = next_level_character.classes.first_mut() {
+        if let Some(class) = next_level_character
+            .classes
+            .iter_mut()
+            .find(|class| class.class_id == workflow.class_id)
+        {
             class.level = workflow.next_level;
         }
         for previous_grant in workflow.feature_choices.iter().take(index) {
@@ -9552,7 +9647,11 @@ impl App {
             return 0;
         };
         let mut next_level_character = character.clone();
-        if let Some(class) = next_level_character.classes.first_mut() {
+        if let Some(class) = next_level_character
+            .classes
+            .iter_mut()
+            .find(|class| class.class_id == workflow.class_id)
+        {
             class.level = workflow.next_level;
         }
         for previous_grant in workflow.feature_choices.iter().take(index) {
@@ -9601,6 +9700,7 @@ impl App {
                 .get(index)
                 .and_then(|grant| workflow.selection.new_feature_choices.get(&grant.category))
                 .is_some_and(|selected| selected.contains(spell_id)),
+            LevelUpMode::Class => &workflow.class_id == spell_id,
             LevelUpMode::Review => false,
         }
     }
@@ -9608,6 +9708,10 @@ impl App {
     /// Moves the cursor within the currently visible level-up spell choices.
     fn move_level_up_selection(&mut self, direction: isize) {
         let count = match self.level_up.as_ref().map(|workflow| workflow.mode) {
+            Some(LevelUpMode::Class) => self
+                .level_up
+                .as_ref()
+                .map_or(0, |workflow| workflow.class_options.len()),
             Some(LevelUpMode::Metamagic) => self.level_up_metamagic_candidates().len(),
             Some(LevelUpMode::FeatureChoices(_)) => self.level_up_feature_choice_candidates().len(),
             Some(_) => self.level_up_candidates().len(),
@@ -9637,7 +9741,15 @@ impl App {
             .position(|mode| *mode == workflow.mode)
             .unwrap_or(0);
         workflow.mode = modes[(current + 1) % modes.len()];
-        workflow.selected = 0;
+        workflow.selected = if workflow.mode == LevelUpMode::Class {
+            workflow
+                .class_options
+                .iter()
+                .position(|id| id == &workflow.class_id)
+                .unwrap_or(0)
+        } else {
+            0
+        };
         workflow.message = None;
     }
 
@@ -9645,8 +9757,37 @@ impl App {
     fn confirm_level_up_selection(&mut self) {
         match self.level_up.as_ref().map(|workflow| workflow.mode) {
             Some(LevelUpMode::Review) => self.dispatch_level_up(),
+            Some(LevelUpMode::Class) => self.confirm_level_up_class(),
             Some(mode) => self.toggle_level_up_selection(mode),
             None => {}
+        }
+    }
+
+    fn confirm_level_up_class(&mut self) {
+        let Some(workflow) = self.level_up.as_ref() else {
+            return;
+        };
+        let Some(class_id) = workflow.class_options.get(workflow.selected).cloned() else {
+            return;
+        };
+        if class_id == workflow.class_id {
+            self.cycle_level_up_mode();
+            return;
+        }
+        match self.create_level_up_workflow(Some(&class_id)) {
+            Ok(mut next) => {
+                next.mode = Self::level_up_modes_for(&next)
+                    .into_iter()
+                    .find(|mode| *mode != LevelUpMode::Class)
+                    .unwrap_or(LevelUpMode::Review);
+                next.selected = 0;
+                self.level_up = Some(next);
+            }
+            Err(reason) => {
+                if let Some(workflow) = self.level_up.as_mut() {
+                    workflow.message = Some(reason);
+                }
+            }
         }
     }
 
@@ -9741,7 +9882,7 @@ impl App {
             LevelUpMode::FeatureChoices(index) => {
                 Self::toggle_level_up_feature_choice(workflow, index, selected_id);
             }
-            LevelUpMode::Review => {}
+            LevelUpMode::Class | LevelUpMode::Review => {}
         }
         workflow.selected = 0;
     }
@@ -9819,6 +9960,7 @@ impl App {
         };
         workflow.message = None;
         match workflow.mode {
+            LevelUpMode::Class => {}
             LevelUpMode::Cantrips => {
                 if let Some(selected_id) = selected_id {
                     workflow
@@ -17552,6 +17694,77 @@ mod tests {
     }
 
     #[test]
+    fn level_up_advances_the_casting_class_after_a_noncasting_class_and_resumes() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.ruleset.manifest.capabilities.multiclass = true;
+        campaign.ruleset.catalog.runtime_capabilities =
+            Some(campaign.ruleset.manifest.capabilities.clone());
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        let noncasting = ContentId::new("test.class.noncasting").unwrap();
+        character.classes.insert(
+            0,
+            ClassLevel {
+                class_id: noncasting.clone(),
+                level: 1,
+                hit_die: 8,
+            },
+        );
+        character.experience = campaign
+            .ruleset
+            .catalog
+            .experience
+            .threshold_for_level(3)
+            .unwrap();
+        campaign
+            .ruleset
+            .catalog
+            .classes
+            .push(storyforge_core::ClassDefinition {
+                id: noncasting.clone(),
+                title: "Noncasting fixture class".to_owned(),
+                hit_die: 8,
+                hit_point_ability: None,
+                prerequisites: Vec::new(),
+                multiclass_prerequisites: Vec::new(),
+            });
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenLevelUp);
+        let workflow = app.level_up.as_ref().unwrap();
+        let casting = workflow.class_id.clone();
+        assert_ne!(casting, noncasting);
+        assert_eq!(workflow.next_level, 2);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::CycleSelectionMode);
+        app.update(UiAction::CycleSelectionMode);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story);
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let (resume, migrated) = read_save(
+            &super::save_path(campaign),
+            campaign.manifest.id.as_str(),
+            &campaign.fingerprint,
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset.manifest.version,
+            &campaign.ruleset.fingerprint,
+        )
+        .unwrap();
+        assert!(!migrated);
+        let character = resume.payload.game.character.as_ref().unwrap();
+        assert_eq!(character.classes[0].class_id, noncasting);
+        assert_eq!(character.classes[0].level, 1);
+        assert_eq!(character.classes[1].class_id, casting);
+        assert_eq!(character.classes[1].level, 2);
+        let resumed = campaign_engine(resume.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state(), app.engine.state());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn level_up_review_rejects_incomplete_required_spell_picks() {
         let (mut app, save_dir) = level_up_fixture(1);
         app.update(crate::action::UiAction::OpenLevelUp);
@@ -18555,6 +18768,75 @@ mod tests {
         app.campaign = Some(campaign);
         app.screen = Screen::Story;
         (app, save_dir)
+    }
+
+    #[test]
+    fn multiclass_picker_switches_between_fighter_and_wizard_and_resumes() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        let fighter = ContentId::new("srd2024.class.fighter").unwrap();
+        let wizard = ContentId::new("srd2024.class.wizard").unwrap();
+        character.classes.insert(
+            0,
+            ClassLevel {
+                class_id: fighter.clone(),
+                level: 1,
+                hit_die: 10,
+            },
+        );
+        character.experience = 900;
+        let magic = character.spellcasting.clone();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenLevelUp);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.level_up.as_ref().unwrap().class_id, wizard);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Spells);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.level_up.as_ref().unwrap().selection.new_spells.len(), 1);
+        for _ in 0..10 {
+            if app.level_up.as_ref().unwrap().mode == LevelUpMode::Class {
+                break;
+            }
+            app.update(UiAction::CycleSelectionMode);
+        }
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
+        app.update(UiAction::MoveUp);
+        app.update(UiAction::Confirm);
+        let workflow = app.level_up.as_ref().unwrap();
+        assert_eq!(workflow.class_id, fighter);
+        assert_eq!(workflow.mode, LevelUpMode::Review);
+        assert!(workflow.selection.new_spells.is_empty());
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story);
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let (resume, migrated) = read_save(
+            &super::save_path(campaign),
+            campaign.manifest.id.as_str(),
+            &campaign.fingerprint,
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset.manifest.version,
+            &campaign.ruleset.fingerprint,
+        )
+        .unwrap();
+        assert!(!migrated);
+        let character = resume.payload.game.character.as_ref().unwrap();
+        assert_eq!(character.classes[0].level, 2);
+        assert_eq!(character.classes[1].level, 1);
+        assert_eq!(character.spellcasting, magic);
+        assert_eq!(
+            campaign_engine(resume.payload.game, campaign)
+                .unwrap()
+                .state(),
+            app.engine.state()
+        );
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

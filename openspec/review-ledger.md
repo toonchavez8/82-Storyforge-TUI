@@ -1954,4 +1954,17 @@ class uses its fixed gain or recorded roll from its first class level. Tests
 cover both classes, invalid rolls, and serialization. The save shape is
 unchanged. Existing multiclass characters recalculate their derived maximum
 using the corrected formula, with current resources clamped to that maximum.
-Level-up and terminal multiclass selection remain open.
+The next slice adds advancement for existing classes.
+
+## Existing multiclass advancement
+
+The manifest controls multiclass permission and the total level cap. The
+terminal can advance an existing casting or noncasting class. XP uses total
+character level, and a noncasting level preserves the other class's spells
+and slots. Combined casting and adding classes during play remain open.
+
+An isolated 80x24 2024 SRD playtest advanced Fighter and Wizard separately.
+Fighter gained 6 hit points and retained its spent Wizard slot. The resumed
+sheet showed Wizard 1 and Fighter 2. Wizard advancement selected two spells
+and Scholar, then saved at 13/16 hit points. Focused tests cover selection,
+staged-choice clearing, XP gates, replay, and resume.

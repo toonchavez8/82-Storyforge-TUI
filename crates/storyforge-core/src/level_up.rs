@@ -109,17 +109,24 @@ fn validate_level_up_context<'a>(
     let Some(current_character) = state.character.as_ref() else {
         return Err("level-up requires an installed ruleset-aware character".to_owned());
     };
-    let [current_class] = current_character.classes.as_slice() else {
-        return Err(
-            "level-up requires one class; multiclass progression is unsupported".to_owned(),
-        );
-    };
-
-    if current_class.class_id != selection.class_id {
-        return Err(format!(
-            "level-up class `{}` does not match the character's class `{}`",
-            selection.class_id, current_class.class_id
-        ));
+    let current_class = current_character
+        .classes
+        .iter()
+        .find(|class| class.class_id == selection.class_id)
+        .ok_or_else(|| format!("the character does not have class `{}`", selection.class_id))?;
+    ruleset
+        .magic_rules_for_character(current_character)
+        .map_err(|error| error.to_string())?;
+    let next_total_level = current_character
+        .total_level()
+        .checked_add(1)
+        .ok_or_else(|| "character level cannot exceed 255".to_owned())?;
+    if ruleset
+        .runtime_capabilities
+        .as_ref()
+        .is_some_and(|capabilities| next_total_level > capabilities.maximum_level)
+    {
+        return Err("the character has reached the ruleset's maximum level".to_owned());
     }
     let profile = ruleset
         .magic_profiles
@@ -151,17 +158,19 @@ fn validate_level_up_context<'a>(
     })?;
     ruleset
         .experience
-        .validate_level_up(current_character.experience, current_level)?;
+        .validate_level_up(current_character.experience, next_total_level)?;
 
-    let (known_cantrips, known_spells) =
-        count_known_spells(&current_character.spellcasting, &ruleset.spells)?;
-    if known_cantrips != usize::from(previous_row.cantrips_known)
-        || known_spells != usize::from(previous_row.spells_known)
-    {
-        return Err(format!(
-            "known spell counts do not match class `{}` level {previous_level}",
-            selection.class_id
-        ));
+    if profile.has_spellcasting() {
+        let (known_cantrips, known_spells) =
+            count_known_spells(&current_character.spellcasting, &ruleset.spells)?;
+        if known_cantrips != usize::from(previous_row.cantrips_known)
+            || known_spells != usize::from(previous_row.spells_known)
+        {
+            return Err(format!(
+                "known spell counts do not match class `{}` level {previous_level}",
+                selection.class_id
+            ));
+        }
     }
 
     let new_cantrip_count = usize::from(
@@ -240,6 +249,7 @@ fn validate_level_up_choices(
     )?;
     validate_feature_choice_selection(
         character,
+        &profile.class_id,
         current_row.class_level,
         &current_row.feature_choices,
         &selection.new_feature_choices,
@@ -252,6 +262,9 @@ fn apply_level_up_spells(
     ruleset: &RulesetCatalog,
     selection: &LevelUpSelection,
 ) -> Result<(CharacterSpellcasting, Vec<MagicEvent>), String> {
+    if !context.profile.has_spellcasting() {
+        return Ok((context.character.spellcasting.clone(), Vec::new()));
+    }
     let mut magic = ruleset
         .magic_rules_for_character(context.character)
         .map_err(|error| error.to_string())?
@@ -344,7 +357,12 @@ fn plan_level_up(
     let context = validate_level_up_context(state, ruleset, selection)?;
     let (spellcasting, mut magic_events) = apply_level_up_spells(&context, ruleset, selection)?;
     let mut character = context.character.clone();
-    character.classes[0].level = context.current_level;
+    let class = character
+        .classes
+        .iter_mut()
+        .find(|class| class.class_id == selection.class_id)
+        .ok_or_else(|| "the selected class is missing".to_owned())?;
+    class.level = context.current_level;
     character.spellcasting = spellcasting;
     for feature in context.feature_grants {
         character.features.insert(feature.clone());
@@ -391,8 +409,8 @@ fn plan_level_up(
         .map(|legacy| {
             project_legacy_level_up(
                 legacy,
-                context.previous_level,
-                context.current_level,
+                context.character.total_level(),
+                context.character.total_level().saturating_add(1),
                 &spellcasting,
                 &ruleset.spells,
             )
@@ -475,6 +493,7 @@ fn apply_level_up_hit_points(
 
 fn validate_feature_choice_selection(
     character: &CharacterAggregate,
+    class_id: &ContentId,
     current_level: u8,
     grants: &[LevelUpChoiceGrant],
     selections: &std::collections::BTreeMap<ContentId, Vec<ContentId>>,
@@ -482,7 +501,11 @@ fn validate_feature_choice_selection(
 ) -> Result<(), String> {
     let mut categories = BTreeSet::new();
     let mut simulated = character.clone();
-    if let Some(class) = simulated.classes.first_mut() {
+    if let Some(class) = simulated
+        .classes
+        .iter_mut()
+        .find(|class| &class.class_id == class_id)
+    {
         class.level = current_level;
     }
     for grant in grants {
@@ -702,7 +725,12 @@ fn validate_metamagic_selection(
     if known.len() != usize::from(previous_count) {
         return Err(format!(
             "known Metamagic option count does not match class `{}` level {}",
-            profile.class_id, character.classes[0].level
+            profile.class_id,
+            character
+                .classes
+                .iter()
+                .find(|class| class.class_id == profile.class_id)
+                .map_or(0, |class| class.level)
         ));
     }
     let mut unique_known = BTreeSet::new();

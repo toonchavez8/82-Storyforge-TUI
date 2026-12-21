@@ -1123,31 +1123,40 @@ fn apply_cantrip_scaling(spell: &SpellDefinition, effects: &mut Vec<SpellEffect>
 impl RulesetCatalog {
     /// Builds the class magic profile for a character with one casting class.
     ///
+    /// Other, noncasting classes do not change that class's slot progression
+    /// or preparation capacity.
+    ///
     /// # Errors
     ///
-    /// Returns [`MagicError::MultipleCastingClassesUnsupported`] when the
-    /// character has multiple classes and any class uses a configured magic
-    /// profile. Class-level slot progression and multiclass casting rules must
-    /// be modeled explicitly before these profiles can be combined safely.
+    /// Returns [`MagicError::MulticlassNotAllowed`] when multiclassing is
+    /// disabled or the runtime capabilities have not been supplied.
+    /// Returns [`MagicError::MultipleCastingClassesUnsupported`] when more than
+    /// one class uses a configured magic profile. Combining their slots and
+    /// preparation policies requires a ruleset-defined multiclass policy.
     pub fn magic_rules_for_character(
         &self,
         character: &CharacterAggregate,
     ) -> Result<Option<MagicRules>, MagicError> {
+        if character.classes.len() > 1
+            && !self
+                .runtime_capabilities
+                .as_ref()
+                .is_some_and(|capabilities| capabilities.multiclass)
+        {
+            return Err(MagicError::MulticlassNotAllowed);
+        }
         let mut profiles = character.classes.iter().filter_map(|class| {
             self.magic_profiles
                 .iter()
-                .find(|profile| profile.class_id == class.class_id)
+                .find(|profile| profile.class_id == class.class_id && profile.has_spellcasting())
+                .map(|profile| (class, profile))
         });
-        let Some(profile) = profiles.next() else {
+        let Some((class, profile)) = profiles.next() else {
             return Ok(None);
         };
-        if character.classes.len() > 1 || profiles.next().is_some() {
+        if profiles.next().is_some() {
             return Err(MagicError::MultipleCastingClassesUnsupported);
         }
-        let class = character
-            .classes
-            .first()
-            .ok_or(MagicError::InvalidCharacterLevel)?;
         let mut rules = MagicRules::from_class_profile_base(profile)?;
         rules.class_level = class.level;
         rules.preparation = preparation_for_character(profile, character, self, class.level)?;
@@ -2442,6 +2451,9 @@ pub enum MagicError {
     /// The profile does not yet define how multiple casting classes combine.
     #[error("spellcasting for multiclass characters is not configured")]
     MultipleCastingClassesUnsupported,
+    /// The active ruleset disallows multiple classes.
+    #[error("the selected ruleset does not allow multiclassing")]
+    MulticlassNotAllowed,
     /// Spell content or scaling thresholds are malformed.
     #[error("spell definition `{0}` has invalid level or scaling data")]
     InvalidSpellDefinition(ContentId),
@@ -3601,7 +3613,21 @@ mod tests {
             [MagicEvent::MagicCommandRejected { reason }]
                 if reason == &MagicError::PreparationNotSupported.to_string()
         ));
+    }
 
+    #[test]
+    fn magic_uses_the_single_casting_class_in_a_permitted_multiclass_character() {
+        let class = id("class.willpower");
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fixture".to_owned());
+        character.classes.push(ClassLevel {
+            class_id: class.clone(),
+            level: 1,
+            hit_die: 10,
+        });
+        let mut catalog = RulesetCatalog {
+            magic_profiles: vec![class_profile_with_progression(class, id("spell.lumos"))],
+            ..RulesetCatalog::default()
+        };
         character.classes.push(ClassLevel {
             class_id: id("class.nonmagical"),
             level: 1,
@@ -3609,6 +3635,34 @@ mod tests {
         });
         assert_eq!(
             catalog.magic_rules_for_character(&character),
+            Err(MagicError::MulticlassNotAllowed)
+        );
+        catalog.runtime_capabilities = Some(crate::RulesetCapabilities {
+            multiclass: true,
+            maximum_level: 20,
+            maximum_spell_level: 9,
+            attunement_limit: None,
+        });
+        let mut noncasting = catalog.magic_profiles[0].clone();
+        noncasting.class_id = id("class.nonmagical");
+        noncasting.maximum_spell_level = 0;
+        noncasting.spell_grants.clear();
+        for row in &mut noncasting.class_progression {
+            row.cantrips_known = 0;
+            row.spells_known = 0;
+            row.slot_maxima = [0; 9];
+        }
+        catalog.magic_profiles.push(noncasting);
+        let original = catalog.magic_rules_for_character(&character).unwrap();
+        character.classes.swap(0, 1);
+        assert_eq!(catalog.magic_rules_for_character(&character), Ok(original));
+
+        let mut combined = catalog.clone();
+        let mut second_profile = combined.magic_profiles[0].clone();
+        second_profile.class_id = id("class.nonmagical");
+        combined.magic_profiles[1] = second_profile;
+        assert_eq!(
+            combined.magic_rules_for_character(&character),
             Err(MagicError::MultipleCastingClassesUnsupported)
         );
     }

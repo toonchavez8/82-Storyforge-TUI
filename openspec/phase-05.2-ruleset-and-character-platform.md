@@ -25,6 +25,10 @@ material remains in user-owned or imported packs.
 - Class hit-point formulas maximize the first character level's die. Each
   later class level uses its fixed gain or a recorded roll, including the first
   level of a secondary class. Existing saves retain their recorded rolls.
+- Level-up can advance an existing class in a multiclass character when the
+  manifest permits it. XP and the level cap use total character level.
+  One casting class can coexist with noncasting classes. Combining multiple
+  casting classes and adding a new class during play remain open.
 - Features use a typed declarative effect DSL. Executable scripts are out of
   scope for this phase.
 - Character-sheet sections, labels, fields, and visibility are ruleset data.

@@ -431,7 +431,8 @@ pub fn load_ruleset(root: &Path) -> Result<LoadedRuleset, ContentError> {
         })?;
 
     let catalog_path = crate::pack_path::relative_path(root, &manifest.files.catalog)?;
-    let catalog = load_ruleset_data(&catalog_path)?;
+    let mut catalog: RulesetCatalog = load_ruleset_data(&catalog_path)?;
+    catalog.runtime_capabilities = Some(manifest.capabilities.clone());
     let sheet_path = crate::pack_path::relative_path(root, &manifest.files.sheet)?;
     let sheet = load_ruleset_data(&sheet_path)?;
     let fingerprint = fingerprint_sources(root, &[manifest_path, catalog_path, sheet_path])?;
@@ -9355,6 +9356,12 @@ mod tests {
         assert!(classic.manifest.capabilities.multiclass);
         assert!(revised.manifest.capabilities.multiclass);
         assert!(!wizarding.manifest.capabilities.multiclass);
+        for ruleset in [&classic, &revised, &wizarding] {
+            assert_eq!(
+                ruleset.catalog.runtime_capabilities.as_ref(),
+                Some(&ruleset.manifest.capabilities)
+            );
+        }
     }
 
     #[test]
