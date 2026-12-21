@@ -352,3 +352,13 @@ arcs, and objects remain untracked. Version 0.1.21 accepts exact 0.1.20 saves.
 The isolated terminal playtest verifies casting and resume. The
 [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114)
 contains the source rule.
+
+## Meteor Swarm - 2026-12-21
+
+The 2014 and 2024 Wizard spell lists include Meteor Swarm. The duel resolves
+one visible opponent's Dexterity save against fire and bludgeoning damage.
+Other spheres and object ignition remain unmodeled. The
+[2014 playtest](../campaigns/srd-2014-wizard/README.md) and
+[2024 playtest](../campaigns/srd-2024-wizard/README.md) describe casting and
+resume in isolated copies. The catalog and save versions are recorded in the
+[tasklist](tasklists/phase-05.2.md).

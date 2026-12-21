@@ -11414,6 +11414,63 @@ mod tests {
     }
 
     #[test]
+    fn srd_wizards_grant_meteor_swarm_with_two_damage_types() {
+        for (edition, root) in [
+            ("2014", "../../rulesets/dnd-5e-2014-srd"),
+            ("2014", "../../campaigns/srd-2014-wizard/ruleset"),
+            ("2024", "../../rulesets/dnd-5e-2024-srd"),
+            ("2024", "../../campaigns/srd-2024-wizard/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let prefix = format!("srd{edition}");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == format!("{prefix}.spell.meteor-swarm"))
+                .unwrap();
+            assert_eq!(spell.level, 9);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 5280 }
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|p| &p.spell_grants)
+                    .any(
+                        |grant| grant.source.as_str() == format!("{prefix}.class.wizard")
+                            && grant.spells.contains(&spell.id)
+                    )
+            );
+            let [
+                SpellEffect::SavingThrow {
+                    ability,
+                    on_success,
+                    on_failure,
+                    half_damage_on_success: true,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("expected a Dexterity save for half damage")
+            };
+            assert_eq!(ability.as_str(), "core.ability.dexterity");
+            assert_eq!(on_success, on_failure);
+            assert_eq!(on_failure.len(), 2);
+            for (effect, damage_type) in on_failure.iter().zip(["fire", "bludgeoning"]) {
+                assert!(
+                    matches!(effect, SpellEffect::Damage { dice, damage_type: actual, .. }
+                    if dice == &[storyforge_core::DiceGroup { count: 20, sides: 6 }]
+                    && actual.as_str() == format!("{prefix}.damage.{damage_type}"))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn srd_2014_blight_scales_constitution_saves() {
         for root in [
             "../../rulesets/dnd-5e-2014-srd",

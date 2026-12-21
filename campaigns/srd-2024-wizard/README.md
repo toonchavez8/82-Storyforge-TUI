@@ -190,3 +190,12 @@ cargo run -p storyforge-tui -- play --pack target/chain-lightning-playtest
 Press `p`, select **Chain Lightning**, press `z`, and confirm. Check the
 Dexterity save and lightning damage, then quit and relaunch. The duel
 models the initial target. Additional arcs and objects remain untracked.
+
+## Meteor Swarm playtest
+
+Run `./scripts/prepare-meteor-swarm-playtest.ps1 -Edition 2024`, then
+`cargo run -p storyforge-tui -- play --pack target/2024-meteor-swarm-playtest`.
+Open the spellbook with `p`, select Meteor Swarm, and confirm. The opponent
+makes one Dexterity save against fire and bludgeoning damage. Quit and resume
+the same copy to check the spent ninth-level slot. The duel models one visible
+opponent and one sphere. Other spheres and object ignition remain unmodeled.

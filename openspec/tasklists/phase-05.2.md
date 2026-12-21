@@ -198,3 +198,17 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Verify living targets, spellbook access, terminal casting and resume,
   and exact 0.1.15 save migration to 0.1.16. Plant and noncreature effects
   remain unmodeled.
+
+## SRD Wizard Meteor Swarm - 2026-12-21
+
+- [x] Add Meteor Swarm to both 2014 and 2024 Wizard spell lists. Resolve one
+  Dexterity save for fire and bludgeoning damage, with half damage on success.
+- [x] Verify both standalone and campaign catalogs, exact predecessor save
+  upgrades, and isolated terminal casting and resume.
+
+The duel represents one visible opponent. The other spheres and ignition of
+unattended objects remain outside the duel model. The
+[2014](https://www.dndbeyond.com/spells/2189-meteor-swarm) and
+[2024](https://www.dndbeyond.com/spells/2619035-meteor-swarm) rules describe the
+full area. Use `scripts/prepare-meteor-swarm-playtest.ps1` to prepare a
+playtest for either edition.

@@ -1707,3 +1707,10 @@ verify movement and replay, and the isolated Academy transcript verifies
 the movement option after resume. Academy 0.1.186 accepts exact 0.1.185 saves.
 The [playtest](phase-05.3-wands-wizards-level-one.md) documents the remaining
 running-jump limitation.
+
+## SRD Wizard Meteor Swarm - 2026-12-21
+
+Both SRD Wizard catalogs grant the ninth-level spell. A Dexterity save halves
+fire and bludgeoning damage. The isolated terminal fixtures verify casting
+and resume. Exact predecessor saves remain compatible. The duel represents
+one visible opponent and omits additional spheres and object ignition.

@@ -117,3 +117,12 @@ Press `p`, select **Blight**, press `z`, and confirm. The living target makes
 a Constitution save for half necrotic damage. Quit and relaunch to verify
 the saved duel. Plant and noncreature effects remain untracked. Use a fresh
 destination to repeat the playtest.
+
+## Meteor Swarm playtest
+
+Run `./scripts/prepare-meteor-swarm-playtest.ps1 -Edition 2014`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-meteor-swarm-playtest`.
+Open the spellbook with `p`, select Meteor Swarm, and confirm. The opponent
+makes one Dexterity save against fire and bludgeoning damage. Quit and resume
+the same copy to check the spent ninth-level slot. The duel models one visible
+opponent and one sphere. Other spheres and object ignition remain unmodeled.
