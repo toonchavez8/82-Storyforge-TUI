@@ -2269,6 +2269,30 @@ fn wizard_blur_affects_attacks_and_releases_after_resume() {
 }
 
 #[test]
+fn wizard_2014_chain_lightning_saves_and_resumes_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2014-wizard"), &pack);
+    fs::write(
+        pack.join(".storyforge-save.ron"),
+        include_str!("../../../scripts/fixtures/srd2014-wizard-chain-lightning.ron"),
+    )
+    .unwrap();
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:quit\n",
+    ));
+    assert!(cast.contains("Spell cast resolved."), "{cast}");
+    assert!(cast.contains("srd2014.damage.lightning"), "{cast}");
+    assert!(cast.contains("core.ability.dexterity"), "{cast}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
+}
+
+#[test]
 fn wizard_2024_blight_saves_and_resumes_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

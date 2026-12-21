@@ -4037,7 +4037,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 14] = [
+const SRD_2014: [(&str, &str); 15] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4093,6 +4093,10 @@ const SRD_2014: [(&str, &str); 14] = [
     (
         "0.1.13",
         "8a1188527d528bf7175136f8d4f6dda377ddd8020c4bce0cd107e5ca85576776",
+    ),
+    (
+        "0.1.14",
+        "33eb447c3fdef5f6ec92f9df27e4a1cfc9e0d733d07bd2a8e2f71c5a309eecc7",
     ),
 ];
 const SRD_2024: [(&str, &str); 20] = [
@@ -4227,8 +4231,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.14",
-            "33eb447c3fdef5f6ec92f9df27e4a1cfc9e0d733d07bd2a8e2f71c5a309eecc7",
+            "0.1.15",
+            "bd45900621dd23937cf6d1442feec6f5217d17d795510b69dc374e9bbbba2b5a",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -33910,6 +33914,11 @@ mod tests {
     fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
             (
+                "2014",
+                "0.1.14",
+                "10f2bb56910a499393b698178f079f086b3576cf88e04d5c6138e7dcb893cd0c",
+            ),
+            (
                 "2024",
                 "0.1.19",
                 "9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77",
@@ -34197,7 +34206,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 20 } else { 14 }
+                if name == "dnd-5e-2024-srd" { 20 } else { 15 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

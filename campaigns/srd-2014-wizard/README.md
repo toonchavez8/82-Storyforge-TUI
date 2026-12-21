@@ -91,3 +91,15 @@ story and watch the keeper's signal. Fast travel reduces passive Perception by
 destination for another playtest.
 
 At Slow pace, the roadside scene also offers a stealth approach through cover.
+
+To playtest 2014 Chain Lightning, prepare an isolated duel.
+
+```powershell
+./scripts/prepare-2014-chain-lightning-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-chain-lightning-playtest
+```
+
+Press `p`, select **Chain Lightning**, press `z`, and confirm. The initial
+target makes a Dexterity save for half lightning damage. Quit and relaunch
+to verify the saved duel. The duel does not model additional arcs or objects.
+Use a fresh destination to repeat the playtest.

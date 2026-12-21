@@ -322,3 +322,13 @@ describe the source rule.
 The isolated 2014 route also offers a Dexterity (Stealth) approach through
 roadside cover at Slow pace. Authors can gate such choices with
 `TravelPaceIs(Slow)`. The condition requires an active journey.
+
+## 2014 Wizard Chain Lightning
+
+Both 2014 catalogs grant Chain Lightning to the Wizard. The initial target
+within 150 feet makes a Dexterity save against 10d8 lightning damage, taking
+half on success. The duel models one opponent. Additional targets, higher-slot
+arcs, and objects remain untracked. Version 0.1.15 accepts exact 0.1.14 saves.
+The isolated terminal playtest verifies casting and resume. The
+[2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_OGL_V5.1.pdf#page=124)
+contains the source rule.

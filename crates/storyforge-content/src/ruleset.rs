@@ -11302,6 +11302,59 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_chain_lightning_resolves_the_initial_target() {
+        for root in [
+            "../../rulesets/dnd-5e-2014-srd",
+            "../../campaigns/srd-2014-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2014.spell.chain-lightning")
+                .unwrap();
+            assert_eq!(spell.level, 6);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 150 }
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2014.class.wizard"
+                        && grant.spells.contains(&spell.id))
+            );
+            for slot in [6, 7, 9] {
+                let effects =
+                    storyforge_core::spell_effects_for_cast_level(spell, slot, 11).unwrap();
+                let [
+                    SpellEffect::SavingThrow {
+                        ability,
+                        on_success,
+                        on_failure,
+                        half_damage_on_success: true,
+                        ..
+                    },
+                ] = effects.as_slice()
+                else {
+                    panic!("expected a save for half damage")
+                };
+                assert_eq!(ability.as_str(), "core.ability.dexterity");
+                assert_eq!(on_success, on_failure);
+                assert!(
+                    matches!(on_failure.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[storyforge_core::DiceGroup { count: 10, sides: 8 }]
+                    && damage_type.as_str() == "srd2014.damage.lightning")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn srd_2024_blight_scales_constitution_saves() {
         for root in [
             "../../rulesets/dnd-5e-2024-srd",

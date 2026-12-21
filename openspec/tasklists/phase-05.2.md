@@ -176,3 +176,10 @@ The full edition adapters, class features, and spell catalogs remain open.
   both 2024 SRD packs.
 - [x] Verify active and passive checks, travel duration, terminal resume, and
   exact 0.1.19 save migration to 0.1.20.
+
+## 2014 Wizard Chain Lightning
+
+- [x] Add the sixth-level spell with a visible initial target, Dexterity save,
+  and half lightning damage on success in both 2014 catalogs.
+- [x] Verify the spellbook, terminal casting and resume, and exact 0.1.14
+  save migration to 0.1.15. Additional arcs and objects remain unmodeled.

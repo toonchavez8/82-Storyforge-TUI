@@ -1581,3 +1581,13 @@ simulation policy. Invalid zone references are rejected during validation.
 The escape objective waits for other required objectives and uses the
 encounter's escape route. Core tests cover ordering and replay. The isolated
 courtyard terminal route and simulation cover the escape outcome.
+
+## 2014 Wizard Chain Lightning — 2026-12-21
+
+Both 2014 catalogs grant Chain Lightning with a Dexterity save and half
+lightning damage on success. Tests cover the initial target, slot levels,
+terminal casting and resume, and exact 0.1.14 save migration. Additional
+arcs and objects remain unmodeled. The isolated duel is available through
+`scripts/prepare-2014-chain-lightning-playtest.ps1`. The
+[2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_OGL_V5.1.pdf#page=124)
+provides the source rule.
