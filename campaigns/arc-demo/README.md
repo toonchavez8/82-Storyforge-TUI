@@ -19,6 +19,26 @@ In Convergence, choose one of the three future decisions, select
 Reconstruction to record the watch's supply action before transitioning.
 Leadership changes in Fracture while the reputation ledger is retained.
 
+## Companion conversation playtest
+
+Prepare a fresh copy with the keeper's conversation gate enabled.
+
+```powershell
+& .\scripts\prepare-before-arc-conversation-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/before-arc-conversation-playtest
+```
+
+In Reconstruction, open `U` and recruit Iona. Return to the story, open
+`G`, and select **Preview next arc**. The preview lists the conversation
+among its blockers. Return to the story and open `U` again. Select **New
+conversation**, then return to Reconstruction from the briefing. Open `G`
+and cancel the old preview. Record the charter, complete training, and level
+up with `u`. Preview the next arc again and confirm the transition.
+
+You can close and resume the game after previewing or starting the conversation.
+The playtest script preserves existing directories and accepts `-Destination`
+to choose another path.
+
 For a fresh run, copy this folder under `target` and use the copy as `--pack`.
 The ruleset is included. Restore a protected save by copying it to
 `.storyforge-save.ron` in that isolated copy while the game is closed.

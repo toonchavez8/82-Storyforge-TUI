@@ -1,0 +1,12 @@
+(
+    actors: [
+        (id: "arc.actor.keeper", name: "Iona", pronouns: "she/her",
+         relationship: {Trust: 1},
+         attitude: (
+             weights: [(axis: Trust, weight: 1)],
+             thresholds: [(minimum: -5, band: Cold), (minimum: 0, band: Neutral)],
+         )),
+    ],
+    memories: [],
+    actions: [],
+)

@@ -1,0 +1,14 @@
+(
+    definitions: [
+        (actor: "arc.actor.keeper", recruit_scene: "arc.scene.reconstruction",
+         loyalty: 1, stress: 0, control: Direct, tactic: FocusTarget,
+         tactics: [FocusTarget],
+         strike: Some((attack_bonus: 3, range_feet: 60,
+             damage: (label: "Practice strike", dice: [(count: 1, sides: 4)])))),
+    ],
+    approvals: [],
+    conversations: [
+        (id: "arc.conversation.fracture", actor: "arc.actor.keeper",
+         scene: "arc.scene.keeper-briefing", trigger: BeforeArcTransition(arc: "arc.fracture")),
+    ],
+)

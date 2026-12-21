@@ -1,5 +1,17 @@
 # Review ledger
 
+## Companion conversations before arc transitions — 2026-12-21
+
+An authored conversation can open when a player previews its destination arc.
+The offer is available in the safe scene while that preview remains open.
+Cancelling the preview invalidates it. A started conversation can satisfy a
+transition condition, and the player can return to the safe scene and preview
+again to refresh the blockers.
+
+Content validation checks that the destination has a preceding arc. Core tests
+cover cancellation, replay, and save resume. The isolated Three Watches
+playtest exercises the terminal route.
+
 ## Tactical AI reaches named zones — 2026-12-20
 
 An authored ReachZone goal selects legal movement toward a named interval.

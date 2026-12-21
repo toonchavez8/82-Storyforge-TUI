@@ -487,6 +487,119 @@ mod tests {
         engine.dispatch(GameCommand::Companion(Box::new(command)))
     }
 
+    fn transition_rules() -> (SocialRules, crate::CampaignRules) {
+        let mut social = social();
+        social.companions = social
+            .companions
+            .with_conversations(vec![crate::CompanionConversation {
+                id: id("test.conversation.arc"),
+                actor: id("test.actor.one"),
+                scene: id("test.conversation.scene"),
+                trigger: crate::ConversationTrigger::BeforeArcTransition {
+                    arc: id("test.arc.next"),
+                },
+            }])
+            .unwrap();
+        let arcs = [
+            ("test.arc", 1, "test.scene"),
+            ("test.arc.next", 2, "test.scene.next"),
+        ]
+        .into_iter()
+        .map(|(arc, level, scene)| crate::CampaignArc {
+            id: id(arc),
+            title: arc.into(),
+            minimum_level: level,
+            maximum_level: level,
+            entry_scene: id(scene),
+            world_phase: id(arc),
+            location_packs: vec![],
+            safe_scenes: vec![id(scene)],
+            complete_when: if level == 1 {
+                vec![crate::CampaignCondition::ConversationStarted(id(
+                    "test.conversation.arc",
+                ))]
+            } else {
+                vec![]
+            },
+            enter_when: vec![],
+            faction_variants: vec![],
+        })
+        .collect();
+        let campaign = crate::CampaignRules::new(crate::CampaignDefinition {
+            arcs,
+            ..crate::CampaignDefinition::default()
+        })
+        .unwrap();
+        (social, campaign)
+    }
+
+    #[test]
+    fn arc_conversation_requires_a_current_preview_and_replays_after_resume() {
+        let (social, campaign) = transition_rules();
+        let mut initial = GameState::new(id("test.scene"));
+        initial.player_character = Some(super::super::tests::combat_character(5, 1));
+        let mut engine = GameEngine::new(initial.clone(), 42)
+            .with_social_rules(social.clone())
+            .with_campaign_rules(campaign.clone());
+        initial = engine.state().clone();
+        let mut events = command(
+            &mut engine,
+            CompanionCommand::Recruit {
+                actor: id("test.actor.one"),
+            },
+        );
+        assert!(engine.state().companions.conversations.is_empty());
+        let campaign_command = |command| GameCommand::Campaign(Box::new(command));
+        events.extend(engine.dispatch(campaign_command(crate::CampaignCommand::BeginTransition)));
+        assert!(
+            engine
+                .state()
+                .companions
+                .conversations
+                .contains_key(&id("test.conversation.arc"))
+        );
+        events.extend(engine.dispatch(campaign_command(crate::CampaignCommand::CancelTransition)));
+        assert!(
+            social
+                .companions
+                .available_conversations(engine.state(), &id("test.actor.one"))
+                .next()
+                .is_none()
+        );
+        events.extend(engine.dispatch(campaign_command(crate::CampaignCommand::BeginTransition)));
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new(saved, 42)
+            .with_social_rules(social.clone())
+            .with_campaign_rules(campaign.clone());
+        let start = CompanionCommand::StartConversation {
+            conversation: id("test.conversation.arc"),
+        };
+        let started = command(&mut resumed, start.clone());
+        assert!(started.iter().any(|event| matches!(event, GameEvent::SceneEntered { to, .. } if to == &id("test.conversation.scene"))));
+        assert!(matches!(
+            command(&mut resumed, start).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        events.extend(started);
+        let mut replayed = initial;
+        crate::apply_events_with_campaign_rules(
+            &mut replayed,
+            &events,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &RulesetCatalog::default(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+            &campaign,
+        );
+        let mut expected = resumed.state().clone();
+        expected.event_log.clear();
+        assert_eq!(replayed, expected);
+    }
+
     #[test]
     #[expect(
         clippy::too_many_lines,

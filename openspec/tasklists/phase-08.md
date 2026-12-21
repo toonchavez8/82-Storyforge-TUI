@@ -31,6 +31,8 @@
 - [ ] Complete the remaining dialogue conditions and companion conversation
   opportunities described in Guide 15.
   - Memory counts, discussion, emotion, and derived attitude gate choices.
-    Conversation offers before arc transitions require the arc system.
+    Arc previews now offer authored companion conversations in safe scenes.
+    Cancelled previews invalidate the offer, and a new preview can offer it
+    again. A started conversation can satisfy an arc transition condition.
   - Secret sources carry authored knowledge and confidence. Investigations retain
     separate accounts in the journal and validate scene, actor, and skill refs.

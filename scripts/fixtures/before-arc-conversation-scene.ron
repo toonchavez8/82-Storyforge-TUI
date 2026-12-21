@@ -1,0 +1,8 @@
+(
+    id: "arc.scene.keeper-briefing", title: "The keeper's briefing",
+    body: ["Iona describes the divided watch and asks you to carry the charter into the region."],
+    choices: [
+        (id: "return", label: "Return to Reconstruction.", target: Some("arc.scene.reconstruction")),
+    ],
+    terminal: false,
+)

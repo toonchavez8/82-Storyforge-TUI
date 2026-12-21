@@ -13,3 +13,7 @@ locked locations, and changed or missing pack fingerprints. The terminal run
 reached the council ending at level 3. The existing save migrations cover the
 new optional campaign state through its default representation. The fixture
 does not contain the full private campaign or its long level ranges.
+
+Transition previews can offer a companion conversation before an arc changes.
+The isolated [playtest](../../campaigns/arc-demo/README.md#companion-conversation-playtest)
+checks the conversation gate, cancellation, and resume.

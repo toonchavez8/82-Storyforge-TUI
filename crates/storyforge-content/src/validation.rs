@@ -2001,13 +2001,18 @@ fn validate_companion_conversations(
                 .quests
                 .iter()
                 .any(|entry| &entry.id == quest),
+            storyforge_core::ConversationTrigger::BeforeArcTransition { arc } => {
+                campaign.progression.as_ref().is_some_and(|definition| {
+                    definition.arcs.iter().skip(1).any(|entry| entry.id == *arc)
+                })
+            }
         };
         if !scene_ids.contains(conversation.scene.as_str()) || !trigger_valid {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: "companion.invalid-conversation",
                 message: format!(
-                    "conversation `{}` references an unknown scene or quest",
+                    "conversation `{}` references an unknown scene, quest, or arc",
                     conversation.id
                 ),
                 path: Some(campaign.root.join("companions.ron")),
@@ -3014,6 +3019,37 @@ mod tests {
         for code in ["companion.invalid", "companion.invalid-conversation"] {
             assert!(
                 diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn companion_conversations_require_a_transitionable_arc() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        campaign.companions.conversations[0].trigger =
+            storyforge_core::ConversationTrigger::BeforeArcTransition {
+                arc: ContentId::new("test.arc.missing").unwrap(),
+            };
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "companion.invalid-conversation")
+        );
+        let arc_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/arc-demo");
+        campaign.progression = load_campaign(&arc_root).unwrap().progression;
+        for (arc, valid) in [("arc.reconstruction", false), ("arc.fracture", true)] {
+            campaign.companions.conversations[0].trigger =
+                storyforge_core::ConversationTrigger::BeforeArcTransition {
+                    arc: ContentId::new(arc).unwrap(),
+                };
+            let diagnostics = validate_campaign(&campaign);
+            assert_eq!(
+                !diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "companion.invalid-conversation"),
+                valid,
                 "{diagnostics:?}"
             );
         }

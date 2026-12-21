@@ -173,6 +173,11 @@ pub enum ConversationTrigger {
         /// Companion's personal quest.
         quest: ContentId,
     },
+    /// Previewing a transition to the named arc opens the conversation.
+    BeforeArcTransition {
+        /// Destination arc.
+        arc: ContentId,
+    },
 }
 
 /// An authored conversation whose subject is revealed only after it starts.
@@ -608,6 +613,14 @@ impl CompanionRules {
                 .get(&conversation.id)
                 .is_some_and(|offer| {
                     offer.scene == state.active_scene
+                        && match &conversation.trigger {
+                            ConversationTrigger::BeforeArcTransition { arc } => state
+                                .campaign
+                                .as_ref()
+                                .and_then(|progress| progress.pending.as_ref())
+                                .is_some_and(|preview| preview.destination == *arc),
+                            _ => true,
+                        }
                         && (!matches!(conversation.trigger, ConversationTrigger::SafeShortRest)
                             || state.world.as_ref().is_some_and(|world| {
                                 world.clock.total_minutes == offer.minute
@@ -645,6 +658,10 @@ impl CompanionRules {
                         matches!(event, GameEvent::QuestSchool(event) if matches!(event.as_ref(),
                             crate::QuestSchoolEvent::ProgressChanged { quest: changed, transitions, .. }
                                 if changed == quest && !transitions.is_empty()))
+                    }),
+                    ConversationTrigger::BeforeArcTransition { arc } => events.iter().any(|event| {
+                        matches!(event, GameEvent::Campaign(campaign) if campaign.changes.iter().any(|change|
+                            matches!(change, crate::CampaignChange::TransitionPreviewed(preview) if preview.destination == *arc)))
                     }),
                 }
         }).map(|conversation| CompanionEvent::ConversationOffered {

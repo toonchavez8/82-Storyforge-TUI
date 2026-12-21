@@ -1821,6 +1821,79 @@ fn three_arc_transcript_reaches_the_council_ending() {
 }
 
 #[test]
+fn arc_conversation_is_playable_and_resumes_from_the_preview() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/arc-demo"), &pack);
+    for (path, fixture) in [
+        (
+            "relationships.ron",
+            include_str!("../../../scripts/fixtures/before-arc-relationships.ron"),
+        ),
+        (
+            "companions.ron",
+            include_str!("../../../scripts/fixtures/before-arc-companions.ron"),
+        ),
+        (
+            "scenes/keeper-briefing.ron",
+            include_str!("../../../scripts/fixtures/before-arc-conversation-scene.ron"),
+        ),
+    ] {
+        fs::write(pack.join(path), fixture).unwrap();
+    }
+    let arcs_path = pack.join("arcs.ron");
+    let arcs = fs::read_to_string(&arcs_path).unwrap();
+    let anchor = r#"complete_when: [DecisionRecorded("arc.decision.charter")]"#;
+    assert_eq!(arcs.matches(anchor).count(), 1);
+    fs::write(&arcs_path, arcs.replace(anchor,
+        r#"complete_when: [DecisionRecorded("arc.decision.charter"), ConversationStarted("arc.conversation.fracture")]"#)).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n:keys U\n1\n:back\n:keys G\n1\n1\n:quit\n"),
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(
+        stdout.contains("ConversationOffered") && stdout.contains("arc.conversation.fracture"),
+        "{stdout}"
+    );
+    let output = run_transcript(
+        &pack,
+        &settings,
+        ":keys U\n2\n:back\n1\n:keys G\n1\n:quit\n",
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(
+        stdout.contains("ConversationStarted") && stdout.contains("The keeper's briefing"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("TransitionCancelled"), "{stdout}");
+    assert!(stdout.contains("arc.scene.reconstruction"), "{stdout}");
+    assert!(!stdout.contains("Choose a listed action."), "{stdout}");
+    let output = run_transcript(
+        &pack,
+        &settings,
+        "1\n:keys u\n1\n2\n:keys Tab\n1\n:keys G\n1\n1\n:quit\n",
+    );
+    let stdout = transcript_stdout(&output);
+    assert!(
+        stdout.contains("ArcChanged") && stdout.contains("arc.fracture"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Fracture"), "{stdout}");
+    assert!(!stdout.contains("Choose a listed action."), "{stdout}");
+    let output = run_transcript(&pack, &settings, ":quit\n");
+    assert!(transcript_stdout(&output).contains("Fracture"));
+}
+
+#[test]
 fn living_world_wait_and_resume_preserve_the_calendar_and_stock() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
