@@ -1657,6 +1657,11 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a visible creature in range that is not undead.
+    VisibleCreatureExceptUndeadWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
     /// Require a visible humanoid in range.
     VisibleHumanoidWithin {
         /// Maximum distance from the caster in feet.
@@ -1727,6 +1732,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { .. }
                 | Self::VisibleBeingWithin { .. }
                 | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleCreatureExceptUndeadWithin { .. }
                 | Self::VisibleHumanoidWithin { .. }
                 | Self::VisibleCreatureWithinRangeBySlot { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
@@ -1768,6 +1774,11 @@ impl SpellTargets {
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
             }
+            Self::VisibleCreatureExceptUndeadWithin { feet } => opponent.is_some_and(|opponent| {
+                opponent.visible
+                    && opponent.distance_feet <= feet
+                    && opponent.kind != crate::DuelCreatureKind::Undead
+            }),
             Self::VisibleHumanoidWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
                     && opponent.distance_feet <= feet
@@ -1865,6 +1876,7 @@ impl SpellTargets {
             | Self::VisibleLivingWithin { .. }
             | Self::VisibleBeingWithin { .. }
             | Self::VisibleCreatureWithin { .. }
+            | Self::VisibleCreatureExceptUndeadWithin { .. }
             | Self::VisibleHumanoidWithin { .. }
             | Self::VisibleCreatureWithinRangeBySlot { .. }
             | Self::VisibleCreatureWearingShoesWithin { .. }
@@ -3350,6 +3362,37 @@ mod tests {
             .expect("spell casting can declare a nonverbal spell");
 
         assert!(!casting.verbal_component);
+    }
+
+    #[test]
+    fn visible_creature_except_undead_checks_kind_visibility_and_range() {
+        let targets = SpellTargets::VisibleCreatureExceptUndeadWithin { feet: 90 };
+        let opponent = |kind, visible, distance_feet| {
+            Some(DuelOpponent {
+                kind,
+                visible,
+                distance_feet,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            })
+        };
+        assert!(targets.requires_visible_opponent());
+        for kind in [
+            DuelCreatureKind::Living,
+            DuelCreatureKind::Humanoid,
+            DuelCreatureKind::Beast,
+            DuelCreatureKind::Construct,
+        ] {
+            assert!(targets.allows_opponent(opponent(kind, true, 90)));
+        }
+        assert!(!targets.allows_opponent(opponent(DuelCreatureKind::Undead, true, 30)));
+        assert!(!targets.allows_opponent(opponent(DuelCreatureKind::Living, false, 30)));
+        assert!(!targets.allows_opponent(opponent(DuelCreatureKind::Living, true, 91)));
+        assert!(!targets.allows_opponent(None));
     }
 
     #[test]

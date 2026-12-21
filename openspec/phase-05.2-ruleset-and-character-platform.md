@@ -247,3 +247,15 @@ not automatically turn hits within five feet into critical hits.
 The 2014 Wizard gains Ray of Frost as a fourth cantrip. Both bundled spellbooks
 now contain enough eligible choices to advance through level five. Versions
 0.1.10 and 0.1.15 accept exact predecessor saves.
+
+## Wizard Hold Monster
+
+Both editions offer Hold Monster at spell level five. It requires concentration
+and a visible target within 90 feet. The target repeats its Wisdom save at the
+end of each turn. The 2014 spell excludes undead. The 2024 spell permits them.
+The duel represents one target, including when a higher slot is used.
+
+The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD-OGL_V5.1.pdf#page=154)
+and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#HoldMonster)
+describe the edition differences. Versions 0.1.11 and 0.1.16 accept exact
+predecessor saves. The 2024 campaign includes an isolated terminal playtest.

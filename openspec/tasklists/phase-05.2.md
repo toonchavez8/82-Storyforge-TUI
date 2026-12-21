@@ -123,3 +123,10 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Add Hold Person to both editions and the fourth 2014 Wizard cantrip.
 - [x] Verify spellbook choices cover each progression row through level five.
 - [x] Verify humanoid targeting, repeated saves, concentration, and resume.
+
+## Wizard Hold Monster
+
+- [x] Add Hold Monster to both SRD editions and their Wizard spell grants.
+  Enforce the 2014 undead restriction and the 90-foot visibility requirement.
+- [x] Verify repeated Wisdom saves, concentration, terminal resume, and exact
+  predecessor migrations. The duel represents one target at every slot level.

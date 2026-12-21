@@ -123,3 +123,15 @@ The save starts in a duel with a humanoid Practice Echo. Press `p`, select
 **Hold Person**, press `z`, and confirm. The target fails its initial and
 first repeat save in this playtest. Quit and resume, then release concentration
 to let the opponent act again.
+
+For a focused Hold Monster playtest, prepare a fresh copy.
+
+```powershell
+./scripts/prepare-hold-monster-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/hold-monster-playtest
+```
+
+The level-nine Wizard begins in the practice circle. Press `p`, select
+**Hold Monster**, press `z`, and confirm. The Practice Echo repeats its Wisdom
+save at the end of its turn. Quit and relaunch to check concentration, then
+choose **Release concentration**. The duel represents one target.

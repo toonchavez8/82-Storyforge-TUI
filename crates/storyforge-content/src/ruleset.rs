@@ -1303,6 +1303,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             SpellTargets::VisibleLivingWithin { feet: 0 }
                 | SpellTargets::VisibleBeingWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithin { feet: 0 }
+                | SpellTargets::VisibleCreatureExceptUndeadWithin { feet: 0 }
                 | SpellTargets::VisibleHumanoidWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithinRangeBySlot { base_feet: 0, .. }
                 | SpellTargets::VisibleCreatureWearingShoesWithin { feet: 0 }
@@ -11308,6 +11309,21 @@ mod tests {
                     }] if condition.as_str() == format!("srd{edition}.condition.paralyzed")
                         && save.as_str() == "core.ability.wisdom"))
                 );
+                let monster = spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == format!("srd{edition}.spell.hold-monster"))
+                    .unwrap();
+                assert_eq!(monster.level, 5);
+                assert!(monster.casting.concentration);
+                assert_eq!(
+                    monster.casting.targets,
+                    if edition == "2014" {
+                        SpellTargets::VisibleCreatureExceptUndeadWithin { feet: 90 }
+                    } else {
+                        SpellTargets::VisibleCreatureWithin { feet: 90 }
+                    }
+                );
+                assert_eq!(monster.effects, hold.effects);
                 let condition = ruleset
                     .catalog
                     .conditions

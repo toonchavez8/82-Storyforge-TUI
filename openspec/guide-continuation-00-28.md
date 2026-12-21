@@ -469,3 +469,10 @@ an Intelligence check, a lesson, or a spell. The existing recall window and
 saved timeline determine availability. Academy 0.1.183 migrates exact 0.1.182
 saves. Other information delivered outside scenes and conversations remains
 under review.
+
+## SRD Hold Monster — 2026-12-20
+
+Both Wizard spellbooks include Hold Monster with edition-specific undead
+targeting, concentration, and repeated Wisdom saves. The terminal playtest
+covers casting and resume. Versions 0.1.11 and 0.1.16 accept exact predecessor
+saves. Higher-slot additional targets remain outside the single-opponent duel.

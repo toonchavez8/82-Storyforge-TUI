@@ -3998,7 +3998,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 10] = [
+const SRD_2014: [(&str, &str); 11] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4039,8 +4039,12 @@ const SRD_2014: [(&str, &str); 10] = [
         "0.1.9",
         "3910e65c3d36a140d5cbc04eb4537345c646808e419593bd0f99144963c158e0",
     ),
+    (
+        "0.1.10",
+        "1a7e03dfab1fe39b2afb048947c57f6b0b7a07ce9be18e5e4c2a07ac05ce9f50",
+    ),
 ];
-const SRD_2024: [(&str, &str); 15] = [
+const SRD_2024: [(&str, &str); 16] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4101,14 +4105,18 @@ const SRD_2024: [(&str, &str); 15] = [
         "0.1.14",
         "2fd3a501b6109347c3d170652175acb5e2ce7d273085b888a7337c22cddc7986",
     ),
+    (
+        "0.1.15",
+        "79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd";
+    "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The final six hashes pair rulesets 0.1.9 through 0.1.14 with the Glass Observatory in 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 15] = [
+// The remaining hashes pair rulesets 0.1.9 through 0.1.15 with campaign 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 16] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4124,6 +4132,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 15] = [
     "d555810776ac619ad585b5e864952a38f3d8e2941f3598a8520215774ec80930",
     "99ae06379873fafb55d39079c425d7df612c7f896ac8b962fd0343dafb4d6017",
     "a751b9bc02fa639f4064e2bdae347db402c20782a37659eb18afead1ef50d9fc",
+    "72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4149,9 +4158,14 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
+            "0.1.11",
+            "4d896749fe4c77b1f4006a151cc3a5f7ad9676ff9f80e4fe99503c1bcf304acb",
+        ) => Some(&SRD_2014),
+        (
+            "storyforge.dnd5e-2014-srd",
             "0.1.10",
             "1a7e03dfab1fe39b2afb048947c57f6b0b7a07ce9be18e5e4c2a07ac05ce9f50",
-        ) => Some(&SRD_2014),
+        ) => Some(&SRD_2014[..10]),
         ("storyforge.dnd5e-2014-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2014[9].1 => {
             Some(&SRD_2014[..9])
         }
@@ -4163,9 +4177,14 @@ fn previous_srd_fingerprints(
         }
         (
             "storyforge.dnd5e-2024-srd",
+            "0.1.16",
+            "d6ee310e1aceed82f4a1df260e0dc9d9af859330849714885852f68c987ada09",
+        ) => Some(&SRD_2024),
+        (
+            "storyforge.dnd5e-2024-srd",
             "0.1.15",
             "79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05",
-        ) => Some(&SRD_2024),
+        ) => Some(&SRD_2024[..15]),
         ("storyforge.dnd5e-2024-srd", "0.1.14", _) if ruleset.fingerprint == SRD_2024[14].1 => {
             Some(&SRD_2024[..14])
         }
@@ -7469,6 +7488,7 @@ impl App {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
+                | storyforge_core::SpellTargets::VisibleCreatureExceptUndeadWithin { feet }
                 | storyforge_core::SpellTargets::VisibleHumanoidWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWearingShoesWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. }
@@ -33747,6 +33767,67 @@ mod tests {
     }
 
     #[test]
+    fn srd_hold_monster_upgrade_checks_exact_predecessor_fingerprints() {
+        for (edition, version, expected_campaign) in [
+            (
+                "2014",
+                "0.1.10",
+                "394967a5934db455b3ee773a48e9de24c8625e400cf2845e06bb822d7a08c161",
+            ),
+            (
+                "2024",
+                "0.1.15",
+                "72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd",
+            ),
+        ] {
+            let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../campaigns/srd-{edition}-wizard"));
+            let app = App::load_new_pack(&pack).unwrap();
+            let campaign = app.campaign.as_ref().unwrap();
+            let predecessors = super::previous_srd_fingerprints(
+                campaign.ruleset.manifest.id.as_str(),
+                &campaign.ruleset,
+            )
+            .unwrap();
+            let (_, fingerprint) = predecessors.iter().find(|(v, _)| *v == version).unwrap();
+            assert_eq!(
+                super::previous_srd_campaign_fingerprint(campaign, fingerprint),
+                expected_campaign
+            );
+            let previous = [super::PreviousSrdFingerprint {
+                ruleset_version: version,
+                ruleset_fingerprint: fingerprint,
+                campaign_fingerprint: expected_campaign.to_owned(),
+            }];
+            let compatibility = SaveCompatibility {
+                campaign_id: &campaign.manifest.id,
+                content_fingerprint: &campaign.fingerprint,
+                ruleset_id: campaign.ruleset.manifest.id.as_str(),
+                ruleset_version: &campaign.ruleset.manifest.version,
+                ruleset_fingerprint: &campaign.ruleset.fingerprint,
+                previous_srd_fingerprints: Some(&previous),
+                ruleset_catalog: Some(&campaign.ruleset.catalog),
+            };
+            let game = GameState::new(campaign.manifest.entry_scene.clone());
+            let mut envelope = save_envelope(game, expected_campaign);
+            envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+            envelope.ruleset_version = version.to_owned();
+            envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+            let mut forged = envelope.clone();
+            forged.content_fingerprint = "unrecognized".to_owned();
+            assert!(!super::migrate_published_save_if_needed(
+                &mut forged,
+                compatibility
+            ));
+            assert!(super::migrate_published_save_if_needed(
+                &mut envelope,
+                compatibility
+            ));
+            assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        }
+    }
+
+    #[test]
     fn srd_hit_dice_upgrade_accepts_exact_predecessors_and_starts_full() {
         for (edition, version, expected_campaign) in [
             (
@@ -33941,7 +34022,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 15 } else { 10 }
+                if name == "dnd-5e-2024-srd" { 16 } else { 11 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

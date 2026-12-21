@@ -1400,3 +1400,20 @@ Academy ruleset fingerprint
 `6a40368e30e3a966336aa8f9e921816fa9fe5d58ac8a96e7e4b86d94c451e239`.
 Academy content fingerprint
 `f0ddcadf214e4e26a6395654f78a4f7f220f534c6e4d59e4de721792eab20fa0`.
+
+## SRD Hold Monster — 2026-12-20
+
+The 2014 and 2024 Wizard packs include the fifth-level spell. The 2014 target
+policy excludes undead. The 2024 policy permits any visible creature in range.
+Both reuse the paralyzed condition and repeat Wisdom saves while concentration
+lasts. The isolated terminal playtest verifies casting, a repeat save, resume,
+and release. The single-opponent duel cannot select additional upcast targets.
+
+2014 ruleset fingerprint
+`4d896749fe4c77b1f4006a151cc3a5f7ad9676ff9f80e4fe99503c1bcf304acb`.
+2014 campaign fingerprint
+`abbb4b556da47dab28d10072a8d8649622afbb3137f5cee492418dc10d69c995`.
+2024 ruleset fingerprint
+`d6ee310e1aceed82f4a1df260e0dc9d9af859330849714885852f68c987ada09`.
+2024 campaign fingerprint
+`6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82`.
