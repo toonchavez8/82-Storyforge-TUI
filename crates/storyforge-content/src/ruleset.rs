@@ -1364,10 +1364,12 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
         if matches!(spell.casting.targets, SpellTargets::PointWithin { .. })
-            && !spell
-                .effects
-                .iter()
-                .any(|effect| matches!(effect, SpellEffect::Area { .. }))
+            && !spell.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    SpellEffect::Area { .. } | SpellEffect::CreateCombatArea { .. }
+                )
+            })
         {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -12195,6 +12197,27 @@ mod tests {
             diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-target-range")
+        );
+    }
+
+    #[test]
+    fn persistent_areas_accept_point_targeting() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let spell = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.fog-cloud")
+            .unwrap();
+        spell.casting.targets = SpellTargets::PointWithin { feet: 60 };
+        assert!(matches!(
+            spell.effects.as_slice(),
+            [SpellEffect::CreateCombatArea { .. }]
+        ));
+        assert!(
+            !validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-spell-point-target")
         );
     }
 
