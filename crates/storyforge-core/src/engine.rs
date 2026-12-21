@@ -16978,8 +16978,9 @@ fn resolve_surrender_response(
         };
     }
     if response == crate::SurrenderResponse::Accept {
-        append_tactical_objectives(&mut events, &mut projected);
-        return append_combat_end(events, &projected, CombatOutcome::Victory, state);
+        let outcome = append_tactical_objectives(&mut events, &mut projected)
+            .unwrap_or(CombatOutcome::Victory);
+        return append_combat_end(events, &projected, outcome, state);
     }
     let mut projected_state = state.clone();
     projected_state.combat = Some(projected.clone());
@@ -17227,8 +17228,8 @@ fn resolve_combat_action(
                         GameEvent::CombatActionDeclared { action },
                         change.event(CombatActor::Player),
                     ];
-                    if append_tactical_objectives(&mut events, &mut projected) {
-                        append_combat_end(events, &projected, CombatOutcome::Victory, state)
+                    if let Some(outcome) = append_tactical_objectives(&mut events, &mut projected) {
+                        append_combat_end(events, &projected, outcome, state)
                     } else {
                         events
                     }
@@ -17421,8 +17422,8 @@ fn resolve_combat_action(
             }
             _ => unreachable!(),
         }
-        if append_tactical_objectives(&mut events, &mut response_combat) {
-            return append_combat_end(events, &response_combat, CombatOutcome::Victory, state);
+        if let Some(outcome) = append_tactical_objectives(&mut events, &mut response_combat) {
+            return append_combat_end(events, &response_combat, outcome, state);
         }
         let mut response_state = state.clone();
         response_state.combat = Some(response_combat.clone());
@@ -19188,16 +19189,25 @@ fn unarmed_strike_attack_roll_is_valid(
     resolution == Some((roll.total, enemy_ac, true))
 }
 
-fn append_tactical_objectives(events: &mut Vec<GameEvent>, combat: &mut CombatState) -> bool {
-    let satisfied = combat.satisfied_objectives();
-    if let Some(field) = combat.battlefield.as_mut() {
+fn append_tactical_objectives(
+    events: &mut Vec<GameEvent>,
+    combat: &mut CombatState,
+) -> Option<CombatOutcome> {
+    loop {
+        let satisfied = combat.satisfied_objectives();
+        if satisfied.is_empty() {
+            break;
+        }
+        let Some(field) = combat.battlefield.as_mut() else {
+            break;
+        };
         for objective in satisfied {
             field.completed_objectives.insert(objective.clone());
             events.push(GameEvent::CombatObjectiveCompleted { objective });
         }
     }
     crate::combat::advance_boss(events, combat);
-    combat.objectives_complete()
+    combat.objective_outcome()
 }
 
 fn append_round_advance(
@@ -19212,8 +19222,8 @@ fn append_round_advance(
     }
     let mut projected = combat.clone();
     projected.round = round;
-    if append_tactical_objectives(&mut events, &mut projected) {
-        append_combat_end(events, &projected, CombatOutcome::Victory, state)
+    if let Some(outcome) = append_tactical_objectives(&mut events, &mut projected) {
+        append_combat_end(events, &projected, outcome, state)
     } else {
         let ai_controls_threat = projected
             .setup
@@ -19651,8 +19661,8 @@ fn append_enemy_turn_inner(
             .is_some()
     {
         let mut projected = combat.clone();
-        if append_tactical_objectives(&mut events, &mut projected) {
-            return append_combat_end(events, &projected, CombatOutcome::Victory, state);
+        if let Some(outcome) = append_tactical_objectives(&mut events, &mut projected) {
+            return append_combat_end(events, &projected, outcome, state);
         }
         if crate::combat::advance_morale(&mut events, &mut projected) {
             return events;
@@ -27336,6 +27346,69 @@ mod tests {
             }
         )));
         let mut replayed = initial;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.active_scene, engine.state().active_scene);
+    }
+
+    #[test]
+    fn escape_zone_waits_for_required_objectives_and_routes_to_escape() {
+        let mut engine = ward_objective_engine();
+        let zone = ContentId::new("test.zone.exit").unwrap();
+        let target = ContentId::new("test.scene.escaped").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_target = Some(target.clone());
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.zones.push(crate::TacticalZone {
+            id: zone.clone(),
+            title: "Exit".to_owned(),
+            start: -30,
+            end: -25,
+        });
+        tactics.interactables[0].position = -30;
+        tactics.objectives.push(crate::CombatObjectiveDefinition {
+            id: ContentId::new("test.objective.escape").unwrap(),
+            title: "Leave through the exit".to_owned(),
+            kind: crate::CombatObjectiveKind::EscapeZone(zone),
+            required: true,
+        });
+        assert!(tactics.is_valid());
+        let initial = engine.state().clone();
+        let movement = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveAway,
+        });
+        assert!(
+            !movement
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatEnded { .. }))
+        );
+        let interaction = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 0 },
+        });
+        assert!(interaction.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Escaped,
+                ..
+            }
+        )));
+        assert_eq!(engine.state().active_scene, target);
+        let mut replayed = initial;
+        let events = [movement, interaction].concat();
         apply_events_with_magic_rules(
             &mut replayed,
             &events,

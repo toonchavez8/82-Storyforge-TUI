@@ -2003,6 +2003,15 @@ fn boss_condition_clearing_is_playable_and_survives_resume() {
 
 #[test]
 fn named_zone_objective_is_playable_and_simulatable() {
+    zone_objective_playtest(false);
+}
+
+#[test]
+fn escape_zone_objective_is_playable_and_simulatable() {
+    zone_objective_playtest(true);
+}
+
+fn zone_objective_playtest(escape: bool) {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
     let pack = temporary.0.join("pack");
@@ -2012,11 +2021,28 @@ fn named_zone_objective_is_playable_and_simulatable() {
     let scene = fs::read_to_string(&scene_path).unwrap();
     let anchor = r#"hazards: [], interactables: [], objectives: [(id: "tactics.objective.survive""#;
     assert_eq!(scene.matches(anchor).count(), 1);
+    let (kind, label, title, outcome, report) = if escape {
+        (
+            "EscapeZone",
+            "Practice escaping through the shelter.",
+            "Escape through the shelter",
+            "CombatEnded(outcome:Escaped",
+            "Other: 1",
+        )
+    } else {
+        (
+            "ReachZone",
+            "Practice reaching the shelter.",
+            "Reach the shelter",
+            "CombatEnded(outcome:Victory",
+            "Victories: 1",
+        )
+    };
     let scene = scene
         .replace(anchor, &format!(r#"zones: [(id: "tactics.zone.shelter", title: "Courtyard shelter", start: -30, end: -25)], {anchor}"#))
-        .replace("SurviveRounds(2)", r#"ReachZone("tactics.zone.shelter")"#)
-        .replace("Practice holding the courtyard for two rounds.", "Practice reaching the shelter.")
-        .replace("Hold for two rounds", "Reach the shelter");
+        .replace("SurviveRounds(2)", &format!(r#"{kind}("tactics.zone.shelter")"#))
+        .replace("Practice holding the courtyard for two rounds.", label)
+        .replace("Hold for two rounds", title);
     fs::write(scene_path, scene).unwrap();
     let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
         .lines()
@@ -2028,7 +2054,7 @@ fn named_zone_objective_is_playable_and_simulatable() {
         &settings,
         &format!("{creation}\n:quit\n"),
     ));
-    let drill = action_number(&story, "Practice reaching the shelter.");
+    let drill = action_number(&story, label);
     let combat = transcript_stdout(&run_transcript(
         &pack,
         &settings,
@@ -2041,7 +2067,7 @@ fn named_zone_objective_is_playable_and_simulatable() {
         &format!("{movement}\n:quit\n"),
     ));
     assert!(result.contains("CombatObjectiveCompleted"), "{result}");
-    assert!(result.contains("CombatEnded(outcome:Victory"), "{result}");
+    assert!(result.contains(outcome), "{result}");
     let simulation = std::process::Command::new(env!("CARGO_BIN_EXE_storyforge-tui"))
         .args(["simulate", "combat", "tactics.encounter.survive", "--pack"])
         .arg(&pack)
@@ -2053,7 +2079,7 @@ fn named_zone_objective_is_playable_and_simulatable() {
         "{}",
         String::from_utf8_lossy(&simulation.stderr)
     );
-    assert!(String::from_utf8_lossy(&simulation.stdout).contains("Victories: 1"));
+    assert!(String::from_utf8_lossy(&simulation.stdout).contains(report));
 }
 
 #[test]

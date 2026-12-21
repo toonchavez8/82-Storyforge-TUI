@@ -1575,3 +1575,9 @@ The current pack supplies ingredient names and quantities.
 Phase 9 can complete a player objective on entering an authored tactical zone.
 The isolated courtyard drill covers movement, completion, resume, and the
 simulation policy. Invalid zone references are rejected during validation.
+
+## Escape-zone objectives — 2026-12-20
+
+The escape objective waits for other required objectives and uses the
+encounter's escape route. Core tests cover ordering and replay. The isolated
+courtyard terminal route and simulation cover the escape outcome.

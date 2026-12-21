@@ -95,3 +95,9 @@
 - [x] Guide the simulation policy toward the zone using legal movement. Test
   validation, completion, replay, terminal play, and simulation in an isolated
   courtyard drill.
+
+## Escape-zone objectives — 2026-12-20
+
+- [x] Complete an escape through a named zone after the other required
+  objectives are satisfied. Route the encounter through its escape target.
+- [x] Verify ordering, replay, terminal play, and simulation of the escape.

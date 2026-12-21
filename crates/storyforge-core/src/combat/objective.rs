@@ -84,6 +84,8 @@ pub enum CombatObjectiveKind {
     },
     /// Reach a named tactical zone.
     ReachZone(ContentId),
+    /// Escape through a named zone after the other required objectives are complete.
+    EscapeZone(ContentId),
     /// Remain in the encounter for this many completed rounds.
     SurviveRounds(u16),
     /// Obtain and accept the opponent's surrender.
@@ -220,7 +222,8 @@ impl TacticalDefinition {
                         CombatObjectiveKind::Reach { start, end } => {
                             start <= end && valid_coordinate(*start) && valid_coordinate(*end)
                         }
-                        CombatObjectiveKind::ReachZone(id) => {
+                        CombatObjectiveKind::ReachZone(id)
+                        | CombatObjectiveKind::EscapeZone(id) => {
                             self.zones.iter().any(|zone| zone.id == *id)
                         }
                         CombatObjectiveKind::SurviveRounds(rounds) => (1..=1000).contains(rounds),
@@ -291,6 +294,21 @@ impl CombatState {
                         CombatObjectiveKind::ReachZone(id) => self
                             .zone_for(&BattlefieldActor::Player)
                             .is_some_and(|zone| zone.id == *id),
+                        CombatObjectiveKind::EscapeZone(id) => {
+                            self.zone_for(&BattlefieldActor::Player)
+                                .is_some_and(|zone| zone.id == *id)
+                                && tactics
+                                    .objectives
+                                    .iter()
+                                    .filter(|other| {
+                                        other.required
+                                            && !matches!(
+                                                other.kind,
+                                                CombatObjectiveKind::EscapeZone(_)
+                                            )
+                                    })
+                                    .all(|other| field.completed_objectives.contains(&other.id))
+                        }
                         CombatObjectiveKind::SurviveRounds(rounds) => {
                             self.round.saturating_sub(1) >= u32::from(*rounds)
                         }
@@ -325,5 +343,19 @@ impl CombatState {
                 .iter()
                 .filter(|objective| objective.required)
                 .all(|objective| field.completed_objectives.contains(&objective.id))
+    }
+
+    pub(crate) fn objective_outcome(&self) -> Option<crate::CombatOutcome> {
+        let field = self.battlefield.as_ref()?;
+        let tactics = self.setup.battlefield.as_ref()?.tactics.as_ref()?;
+        if tactics.objectives.iter().any(|objective| {
+            matches!(objective.kind, CombatObjectiveKind::EscapeZone(_))
+                && field.completed_objectives.contains(&objective.id)
+        }) {
+            Some(crate::CombatOutcome::Escaped)
+        } else {
+            self.objectives_complete()
+                .then_some(crate::CombatOutcome::Victory)
+        }
     }
 }

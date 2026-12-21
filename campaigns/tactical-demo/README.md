@@ -75,3 +75,13 @@ Choose **Practice reaching the shelter**, then **Move away**. Entering the
 Courtyard shelter completes the objective. Quit before moving and reopen the
 copy to check that the encounter resumes. The simulation command also supports
 this drill through `tactics.encounter.survive`.
+
+For an escape objective, run the same preparation script with a new destination.
+
+```powershell
+./scripts/prepare-reach-zone-playtest.ps1 -Kind EscapeZone -Destination target/escape-zone-playtest
+cargo run -p storyforge-tui -- play --pack target/escape-zone-playtest
+```
+
+Choose **Practice escaping through the shelter**, then **Move away**. The
+escape route opens after any other required objectives are complete.

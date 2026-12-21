@@ -72,6 +72,15 @@ fn actions(engine: &GameEngine) -> Vec<CombatAction> {
                 CombatObjectiveKind::ReachZone(id) => {
                     tactics.zones.iter().find(|zone| zone.id == *id)
                 }
+                CombatObjectiveKind::EscapeZone(id)
+                    if tactics.objectives.iter().all(|other| {
+                        !other.required
+                            || matches!(other.kind, CombatObjectiveKind::EscapeZone(_))
+                            || field.completed_objectives.contains(&other.id)
+                    }) =>
+                {
+                    tactics.zones.iter().find(|zone| zone.id == *id)
+                }
                 _ => None,
             })
         && let Some(movement) = movement_toward_zone(engine, zone.start, zone.end)
