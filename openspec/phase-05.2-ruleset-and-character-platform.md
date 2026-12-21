@@ -412,3 +412,16 @@ Ruleset versions 0.1.20 and 0.1.25 accept exact predecessor fingerprints.
 The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
 and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions)
 provide the source rules.
+
+## Multiclass Wizard entry
+
+The class picker can offer a configured first level in a new class. Entry
+checks every current class and the proposed class, applies the multiclass
+grants, and uses total character level for experience. The Wizard receives
+its spellbook and class features and selects its starting spells. The
+previous class and its resources remain intact.
+
+Both SRD editions support this path from a noncasting Fighter. Fighter entry
+and combined spellcasting remain open. Rulesets without an entry definition
+do not offer that class during level-up. The updated SRD packs retain exact
+predecessor fingerprints for save upgrades.

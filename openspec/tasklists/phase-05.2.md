@@ -38,6 +38,9 @@ their first class level. The existing save field can store those rolls.
 - [ ] Add a new class during play with its multiclass prerequisites and
   starting grants. Define combined slots and preparation for multiple
   casting classes.
+- [x] Offer Wizard as a new class to an eligible noncasting character.
+  Grant its spellbook and features, choose its starting spells, and preserve
+  the existing class. Verify both SRD editions and terminal resume.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -51,8 +54,8 @@ profile restores the full pool.
 
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
-continues to use the class's creation prerequisites. Class-entry grants and
-the terminal workflow remain open.
+continues to use the class's creation prerequisites. Wizard entry is available
+through the terminal. Fighter entry and combined casting remain open.
 
 ## 5.2.3 Effect and derivation engine
 

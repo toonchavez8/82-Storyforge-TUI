@@ -4,10 +4,11 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::{
     CharacterAggregate, CharacterChoiceKind, CharacterResource, CharacterSpellcasting,
-    ClassMagicProfile, ContentId, DiceGroup, DiceRoll, DiceRollRequest, GameEvent, GameState,
-    LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, MagicCommand, MagicEvent,
-    MagicRules, PlayerCharacter, RulesetCatalog, SpellDefinition, SpellSlotState, apply_option,
-    derive_character, derive_character_with_equipment, eligible_bonus_spells, roll_dice,
+    ClassMagicProfile, ClassMagicProgression, ContentId, DiceGroup, DiceRoll, DiceRollRequest,
+    GameEvent, GameState, LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement,
+    MagicCommand, MagicEvent, MagicRules, PlayerCharacter, RulesetCatalog, SpellDefinition,
+    SpellSlotState, apply_option, derive_character, derive_character_with_equipment,
+    eligible_bonus_spells, roll_dice,
 };
 
 struct LevelUpPlan {
@@ -24,9 +25,70 @@ struct ValidatedLevelUp<'a> {
     profile: &'a ClassMagicProfile,
     previous_level: u8,
     current_level: u8,
+    new_class: bool,
     maximum_spell_level: u8,
     feature_grants: &'a [ContentId],
     feature_choices: &'a [LevelUpChoiceGrant],
+}
+
+impl RulesetCatalog {
+    /// Builds a candidate character with the first level and multiclass grants.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for missing entry data, unmet prerequisites, unsupported
+    /// combined spellcasting, or invalid grants. The original character is unchanged.
+    pub fn prepare_multiclass_entry(
+        &self,
+        character: &CharacterAggregate,
+        class_id: &ContentId,
+    ) -> Result<CharacterAggregate, String> {
+        if character.classes.is_empty() {
+            return Err("multiclass entry requires an existing class".to_owned());
+        }
+        if character
+            .classes
+            .iter()
+            .any(|class| &class.class_id == class_id)
+        {
+            return Err("the character already has this class".to_owned());
+        }
+        let capabilities = self
+            .runtime_capabilities
+            .as_ref()
+            .ok_or_else(|| "the ruleset has no runtime capabilities".to_owned())?;
+        let class = self
+            .classes
+            .iter()
+            .find(|class| &class.id == class_id)
+            .ok_or_else(|| format!("class `{class_id}` is missing"))?;
+        let entry = self
+            .multiclass_entries
+            .iter()
+            .find(|entry| &entry.class_id == class_id)
+            .ok_or_else(|| format!("class `{class_id}` has no multiclass entry grants"))?;
+        let row = self
+            .magic_profiles
+            .iter()
+            .find(|profile| &profile.class_id == class_id)
+            .and_then(|profile| profile.progression_at(1))
+            .ok_or_else(|| format!("class `{class_id}` has no first-level progression"))?;
+        let mut candidate = character.clone();
+        candidate
+            .add_class_level(class, capabilities, self)
+            .map_err(|error| error.to_string())?;
+        self.magic_rules_for_character(&candidate)
+            .map_err(|error| error.to_string())?;
+        crate::character_model::apply_multiclass_grants(
+            &mut candidate,
+            class_id,
+            &entry.effects,
+            &row.feature_grants,
+            self,
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(candidate)
+    }
 }
 
 impl LevelUpPlan {
@@ -112,8 +174,11 @@ fn validate_level_up_context<'a>(
     let current_class = current_character
         .classes
         .iter()
-        .find(|class| class.class_id == selection.class_id)
-        .ok_or_else(|| format!("the character does not have class `{}`", selection.class_id))?;
+        .find(|class| class.class_id == selection.class_id);
+    let new_class = current_class.is_none();
+    if new_class {
+        ruleset.prepare_multiclass_entry(current_character, &selection.class_id)?;
+    }
     ruleset
         .magic_rules_for_character(current_character)
         .map_err(|error| error.to_string())?;
@@ -140,16 +205,21 @@ fn validate_level_up_context<'a>(
         ));
     }
 
-    let previous_level = current_class.level;
+    let previous_level = current_class.map_or(0, |class| class.level);
     let current_level = previous_level
         .checked_add(1)
         .ok_or_else(|| "class level cannot exceed 255".to_owned())?;
-    let previous_row = profile.progression_at(previous_level).ok_or_else(|| {
-        format!(
-            "class `{}` has no progression row for level {previous_level}",
-            selection.class_id
-        )
-    })?;
+    let empty_row = ClassMagicProgression::default();
+    let previous_row = if new_class {
+        &empty_row
+    } else {
+        profile.progression_at(previous_level).ok_or_else(|| {
+            format!(
+                "class `{}` has no progression row for level {previous_level}",
+                selection.class_id
+            )
+        })?
+    };
     let current_row = profile.progression_at(current_level).ok_or_else(|| {
         format!(
             "class `{}` has no progression row for level {current_level}",
@@ -160,7 +230,7 @@ fn validate_level_up_context<'a>(
         .experience
         .validate_level_up(current_character.experience, next_total_level)?;
 
-    if profile.has_spellcasting() {
+    if profile.has_spellcasting() && !new_class {
         let (known_cantrips, known_spells) =
             count_known_spells(&current_character.spellcasting, &ruleset.spells)?;
         if known_cantrips != usize::from(previous_row.cantrips_known)
@@ -218,6 +288,7 @@ fn validate_level_up_context<'a>(
         profile,
         previous_level,
         current_level,
+        new_class,
         maximum_spell_level,
         feature_grants: &current_row.feature_grants,
         feature_choices: &current_row.feature_choices,
@@ -259,18 +330,19 @@ fn validate_level_up_choices(
 
 fn apply_level_up_spells(
     context: &ValidatedLevelUp<'_>,
+    character: &CharacterAggregate,
     ruleset: &RulesetCatalog,
     selection: &LevelUpSelection,
 ) -> Result<(CharacterSpellcasting, Vec<MagicEvent>), String> {
     if !context.profile.has_spellcasting() {
-        return Ok((context.character.spellcasting.clone(), Vec::new()));
+        return Ok((character.spellcasting.clone(), Vec::new()));
     }
     let mut magic = ruleset
-        .magic_rules_for_character(context.character)
+        .magic_rules_for_character(character)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the character has no casting profile".to_owned())?;
     magic.set_learning_window_open(true);
-    let mut spellcasting = context.character.spellcasting.clone();
+    let mut spellcasting = character.spellcasting.clone();
     let mut magic_events = Vec::new();
 
     for replacement in &selection.replacements {
@@ -355,22 +427,30 @@ fn plan_level_up(
     rng: Option<&mut ChaCha8Rng>,
 ) -> Result<LevelUpPlan, String> {
     let context = validate_level_up_context(state, ruleset, selection)?;
-    let (spellcasting, mut magic_events) = apply_level_up_spells(&context, ruleset, selection)?;
-    let mut character = context.character.clone();
-    let class = character
-        .classes
-        .iter_mut()
-        .find(|class| class.class_id == selection.class_id)
-        .ok_or_else(|| "the selected class is missing".to_owned())?;
-    class.level = context.current_level;
-    character.spellcasting = spellcasting;
-    for feature in context.feature_grants {
-        character.features.insert(feature.clone());
+    let mut character = if context.new_class {
+        ruleset.prepare_multiclass_entry(context.character, &selection.class_id)?
+    } else {
+        let mut character = context.character.clone();
+        let class = character
+            .classes
+            .iter_mut()
+            .find(|class| class.class_id == selection.class_id)
+            .ok_or_else(|| "the selected class is missing".to_owned())?;
+        class.level = context.current_level;
         character
-            .provenance
-            .entry(feature.as_str().to_owned())
-            .or_default()
-            .push(selection.class_id.clone());
+    };
+    let (spellcasting, mut magic_events) =
+        apply_level_up_spells(&context, &character, ruleset, selection)?;
+    character.spellcasting = spellcasting;
+    if !context.new_class {
+        for feature in context.feature_grants {
+            character.features.insert(feature.clone());
+            character
+                .provenance
+                .entry(feature.as_str().to_owned())
+                .or_default()
+                .push(selection.class_id.clone());
+        }
     }
     if !selection.new_metamagic.is_empty()
         && let Some(category) = &context.profile.metamagic_category
@@ -507,6 +587,17 @@ fn validate_feature_choice_selection(
         .find(|class| &class.class_id == class_id)
     {
         class.level = current_level;
+    } else {
+        let class = ruleset
+            .classes
+            .iter()
+            .find(|class| &class.id == class_id)
+            .ok_or_else(|| format!("class `{class_id}` is missing"))?;
+        simulated.classes.push(crate::ClassLevel {
+            class_id: class_id.clone(),
+            level: current_level,
+            hit_die: class.hit_die,
+        });
     }
     for grant in grants {
         if !categories.insert(&grant.category) {
@@ -983,6 +1074,24 @@ fn project_legacy_level_up(
     }
     let mut projected = legacy.clone();
     projected.level = current_level;
+    if let Some(ability) = spellcasting
+        .casting_ability
+        .as_ref()
+        .and_then(|id| match id.as_str() {
+            "core.ability.strength" => Some(crate::Ability::Strength),
+            "core.ability.dexterity" => Some(crate::Ability::Dexterity),
+            "core.ability.constitution" => Some(crate::Ability::Constitution),
+            "core.ability.intelligence" => Some(crate::Ability::Intelligence),
+            "core.ability.wisdom" => Some(crate::Ability::Wisdom),
+            "core.ability.charisma" => Some(crate::Ability::Charisma),
+            _ => None,
+        })
+    {
+        projected.spellcasting.casting_ability = ability;
+        if projected.casting_style == crate::CastingStyle::Configured(None) {
+            projected.casting_style = crate::CastingStyle::Configured(Some(ability));
+        }
+    }
     projected.spellcasting.known_cantrips.clear();
     projected.spellcasting.known_spells.clear();
     for spell_id in &spellcasting.known_spells {

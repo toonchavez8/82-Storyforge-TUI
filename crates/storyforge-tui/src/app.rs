@@ -4175,7 +4175,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 21] = [
+const SRD_2014: [(&str, &str); 22] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4260,8 +4260,12 @@ const SRD_2014: [(&str, &str); 21] = [
         "0.1.20",
         "fb10841ab405a95549846f1238aa5de73b184c40dd1d62d8525a8d7018d0b378",
     ),
+    (
+        "0.1.21",
+        "ec416f05bb01720bfcc1a8dd4379eacc71302fc95c3959e9232454de819924d5",
+    ),
 ];
-const SRD_2024: [(&str, &str); 26] = [
+const SRD_2024: [(&str, &str); 27] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4366,14 +4370,18 @@ const SRD_2024: [(&str, &str); 26] = [
         "0.1.25",
         "b0e3b82474f4e87111940c7f64f56926d6fc9113612d1c83c77a0a2d9c82656f",
     ),
+    (
+        "0.1.26",
+        "967e8189bf059972cf2ee361d80bf8b0468e701954cfa0ee9aa366f46afbab09",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "7f491cfbf1638d360b7fe71bc7c414eda38ec637e803b0cb286a60c6fec38f9b";
+    "699cc55b581c12016c65d82921815e755411c2d18df4f2f54481e98ab8ebddf2";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 26] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 27] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4400,6 +4408,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 26] = [
     "52cbbcf1d7e78867dd4bfb8824442757344dce0a93a0932dfd705cc7fa8fef0e",
     "857c7081f9c5eb8fecb3d33d046af960cdd6d96f03109cfad4e670f031ffa2fd",
     "5a8af94f5bd6a2f7140408ae14ac9cebf26b2321f26822cb216057563b7f64cd",
+    "7f491cfbf1638d360b7fe71bc7c414eda38ec637e803b0cb286a60c6fec38f9b",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4423,13 +4432,13 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.21",
-            "ec416f05bb01720bfcc1a8dd4379eacc71302fc95c3959e9232454de819924d5",
+            "0.1.22",
+            "438efccc1e3d4387826a45b16c93544e03971f4bccc82cfe286c003103a3fd77",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.26",
-            "967e8189bf059972cf2ee361d80bf8b0468e701954cfa0ee9aa366f46afbab09",
+            "0.1.27",
+            "4677a220281e29a3dc5f8d5f544b778af4ea421dc73bcb018f7edc92dce70802",
         ),
         _ => return None,
     };
@@ -8962,7 +8971,7 @@ impl App {
             .catalog
             .magic_rules_for_character(character)
             .map_err(|error| error.to_string())?;
-        Ok(character
+        let mut options: Vec<_> = character
             .classes
             .iter()
             .filter(|class| {
@@ -8980,7 +8989,18 @@ impl App {
                     })
             })
             .map(|class| class.class_id.clone())
-            .collect())
+            .collect();
+        for entry in &campaign.ruleset.catalog.multiclass_entries {
+            if campaign
+                .ruleset
+                .catalog
+                .prepare_multiclass_entry(character, &entry.class_id)
+                .is_ok()
+            {
+                options.push(entry.class_id.clone());
+            }
+        }
+        Ok(options)
     }
 
     fn level_up_required_choices(
@@ -9012,6 +9032,28 @@ impl App {
         Ok((cantrips, spells, metamagic))
     }
 
+    fn validate_level_up_total(
+        character: &CharacterAggregate,
+        campaign: &LoadedCampaign,
+    ) -> std::result::Result<(), String> {
+        let capabilities = &campaign.ruleset.manifest.capabilities;
+        if character.classes.len() > 1 && !capabilities.multiclass {
+            return Err("This ruleset does not allow multiclass characters.".to_owned());
+        }
+        let next_total_level = character
+            .total_level()
+            .checked_add(1)
+            .ok_or_else(|| "Character level cannot exceed 255.".to_owned())?;
+        if next_total_level > capabilities.maximum_level {
+            return Err("The character has reached the ruleset's maximum level.".to_owned());
+        }
+        campaign
+            .ruleset
+            .catalog
+            .experience
+            .validate_level_up(character.experience, next_total_level)
+    }
+
     fn create_level_up_workflow(
         &self,
         selected_class: Option<&ContentId>,
@@ -9024,42 +9066,33 @@ impl App {
             "Level-up requires a ruleset-aware character. Complete character creation first."
                 .to_owned()
         })?;
-        let capabilities = &campaign.ruleset.manifest.capabilities;
-        if character.classes.len() > 1 && !capabilities.multiclass {
-            return Err("This ruleset does not allow multiclass characters.".to_owned());
-        }
+        Self::validate_level_up_total(character, campaign)?;
         let class_options = Self::level_up_class_options(character, campaign)?;
         let class_id = class_options
             .iter()
             .find(|id| selected_class.is_none_or(|selected| *id == selected))
+            .cloned()
             .ok_or_else(|| "No selected class has a next progression row.".to_owned())?;
         let class = character
             .classes
             .iter()
-            .find(|class| &class.class_id == class_id)
-            .ok_or_else(|| "The selected class is missing.".to_owned())?;
+            .find(|class| class.class_id == class_id);
         let profile = campaign
             .ruleset
             .catalog
             .magic_profiles
             .iter()
-            .find(|profile| &profile.class_id == class_id)
+            .find(|profile| profile.class_id == class_id)
             .ok_or_else(|| "The selected class has no progression.".to_owned())?;
-        let next_total_level = character
-            .total_level()
-            .checked_add(1)
-            .ok_or_else(|| "Character level cannot exceed 255.".to_owned())?;
-        if next_total_level > capabilities.maximum_level {
-            return Err("The character has reached the ruleset's maximum level.".to_owned());
-        }
-
-        let (previous_row, next_row, next_level) =
-            Self::next_level_progression(profile, &class.class_id, class.level)?;
-        campaign
-            .ruleset
-            .catalog
-            .experience
-            .validate_level_up(character.experience, next_total_level)?;
+        let empty_row = ClassMagicProgression::default();
+        let (previous_row, next_row, next_level) = if let Some(class) = class {
+            Self::next_level_progression(profile, &class.class_id, class.level)?
+        } else {
+            let row = profile
+                .progression_at(1)
+                .ok_or_else(|| "The selected class has no first-level progression.".to_owned())?;
+            (&empty_row, row, 1)
+        };
         let (cantrips_required, spells_required, metamagic_required) =
             Self::level_up_required_choices(character, campaign, profile, previous_row, next_row)?;
         let maximum_spell_level = next_row
@@ -9069,14 +9102,12 @@ impl App {
             .and_then(|index| u8::try_from(index + 1).ok())
             .unwrap_or(0)
             .min(profile.maximum_spell_level);
-        let mut next_level_character = character.clone();
-        if let Some(next_class) = next_level_character
-            .classes
-            .iter_mut()
-            .find(|candidate| candidate.class_id == class.class_id)
-        {
-            next_class.level = next_level;
-        }
+        let mut next_level_character = Self::level_up_candidate_character(
+            character,
+            &campaign.ruleset.catalog,
+            &class_id,
+            next_level,
+        )?;
         let (feature_choices, staged_feature_choices) = Self::stage_level_up_feature_choices(
             &mut next_level_character,
             &next_row.feature_choices,
@@ -9084,10 +9115,10 @@ impl App {
         )?;
         let mut workflow = LevelUpWorkflow {
             class_options,
-            class_id: class.class_id.clone(),
-            previous_level: class.level,
+            class_id: class_id.clone(),
+            previous_level: class.map_or(0, |class| class.level),
             next_level,
-            hit_die: campaign.ruleset.catalog.level_up_hit_die(&class.class_id),
+            hit_die: campaign.ruleset.catalog.level_up_hit_die(&class_id),
             cantrips_required: usize::from(cantrips_required),
             spells_required: usize::from(spells_required),
             replacements_allowed: usize::from(next_row.spell_replacements_on_level_up),
@@ -9095,7 +9126,7 @@ impl App {
             feature_choices,
             maximum_spell_level,
             selection: LevelUpSelection {
-                class_id: class.class_id.clone(),
+                class_id: class_id.clone(),
                 roll_hit_points: false,
                 new_cantrips: Vec::new(),
                 new_spells: Vec::new(),
@@ -9234,6 +9265,25 @@ impl App {
             format!("Class `{class_id}` has no progression row for level {next_level}.")
         })?;
         Ok((previous_row, next_row, next_level))
+    }
+
+    fn level_up_candidate_character(
+        character: &CharacterAggregate,
+        catalog: &RulesetCatalog,
+        class_id: &ContentId,
+        next_level: u8,
+    ) -> std::result::Result<CharacterAggregate, String> {
+        let mut candidate = character.clone();
+        if let Some(class) = candidate
+            .classes
+            .iter_mut()
+            .find(|class| &class.class_id == class_id)
+        {
+            class.level = next_level;
+            Ok(candidate)
+        } else {
+            catalog.prepare_multiclass_entry(character, class_id)
+        }
     }
 
     fn validate_known_spell_totals(
@@ -9378,9 +9428,10 @@ impl App {
             .map_or_else(Vec::new, Self::level_up_modes_for)
     }
 
-    /// Returns the display name of an existing class in the level-up chooser.
+    /// Returns the display name of a class in the level-up chooser.
     pub(crate) fn level_up_class_title(&self, id: &ContentId) -> String {
-        self.campaign
+        let title = self
+            .campaign
             .as_ref()
             .and_then(|campaign| {
                 campaign
@@ -9390,7 +9441,18 @@ impl App {
                     .iter()
                     .find(|class| &class.id == id)
             })
-            .map_or_else(|| id.to_string(), |class| class.title.clone())
+            .map_or_else(|| id.to_string(), |class| class.title.clone());
+        if self
+            .engine
+            .state()
+            .character
+            .as_ref()
+            .is_some_and(|character| !character.classes.iter().any(|class| &class.class_id == id))
+        {
+            format!("{title} (new class)")
+        } else {
+            title
+        }
     }
 
     /// Returns available spells for the active level-up mode.
@@ -9586,14 +9648,14 @@ impl App {
             .new_feature_choices
             .get(&grant.category)
             .map_or(&[][..], Vec::as_slice);
-        let mut next_level_character = character.clone();
-        if let Some(class) = next_level_character
-            .classes
-            .iter_mut()
-            .find(|class| class.class_id == workflow.class_id)
-        {
-            class.level = workflow.next_level;
-        }
+        let Ok(mut next_level_character) = Self::level_up_candidate_character(
+            character,
+            &campaign.ruleset.catalog,
+            &workflow.class_id,
+            workflow.next_level,
+        ) else {
+            return Vec::new();
+        };
         for previous_grant in workflow.feature_choices.iter().take(index) {
             let Some(selected) = workflow
                 .selection
@@ -9654,14 +9716,14 @@ impl App {
         let Some(grant) = workflow.feature_choices.get(index) else {
             return 0;
         };
-        let mut next_level_character = character.clone();
-        if let Some(class) = next_level_character
-            .classes
-            .iter_mut()
-            .find(|class| class.class_id == workflow.class_id)
-        {
-            class.level = workflow.next_level;
-        }
+        let Ok(mut next_level_character) = Self::level_up_candidate_character(
+            character,
+            &campaign.ruleset.catalog,
+            &workflow.class_id,
+            workflow.next_level,
+        ) else {
+            return 0;
+        };
         for previous_grant in workflow.feature_choices.iter().take(index) {
             let Some(selected) = workflow
                 .selection
@@ -18899,6 +18961,71 @@ mod tests {
                 .unwrap()
                 .state(),
             app.engine.state()
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn multiclass_wizard_entry_selects_spells_and_resumes() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        let fighter = ContentId::new("srd2024.class.fighter").unwrap();
+        let wizard = ContentId::new("srd2024.class.wizard").unwrap();
+        character.classes = vec![ClassLevel {
+            class_id: fighter.clone(),
+            level: 1,
+            hit_die: 10,
+        }];
+        character.spellcasting = storyforge_core::CharacterSpellcasting::default();
+        character.experience = 900;
+        for ability in ["core.ability.strength", "core.ability.intelligence"] {
+            character
+                .abilities
+                .insert(ContentId::new(ability).unwrap(), 13);
+        }
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenLevelUp);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.level_up.as_ref().unwrap().class_id, wizard);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Cantrips);
+        for index in 0..3 {
+            for _ in 0..index {
+                app.update(UiAction::MoveDown);
+            }
+            app.update(UiAction::Confirm);
+        }
+        app.update(UiAction::CycleSelectionMode);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Spells);
+        for index in 0..6 {
+            for _ in 0..index {
+                app.update(UiAction::MoveDown);
+            }
+            app.update(UiAction::Confirm);
+        }
+        app.update(UiAction::CycleSelectionMode);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Review);
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.level_up_message);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(
+            character
+                .classes
+                .iter()
+                .map(|class| &class.class_id)
+                .collect::<Vec<_>>(),
+            [&fighter, &wizard]
+        );
+        assert_eq!(character.spellcasting.known_spells.len(), 9);
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
         );
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -35687,13 +35814,13 @@ mod tests {
     const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 2] = [
         (
             "2014",
-            "0.1.20",
-            "8c12d622f1e0b1ae34eddee43c637a0e6cf28b1bf1152273cd7d97725b6bd732",
+            "0.1.21",
+            "f7af6c0968a63985fb1af6948fef9c33a0514d9c25933e0f790c8d698aeaefb5",
         ),
         (
             "2024",
-            "0.1.25",
-            "5a8af94f5bd6a2f7140408ae14ac9cebf26b2321f26822cb216057563b7f64cd",
+            "0.1.26",
+            "7f491cfbf1638d360b7fe71bc7c414eda38ec637e803b0cb286a60c6fec38f9b",
         ),
     ];
 
@@ -35993,7 +36120,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 26 } else { 21 }
+                if name == "dnd-5e-2024-srd" { 27 } else { 22 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

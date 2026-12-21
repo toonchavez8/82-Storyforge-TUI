@@ -970,6 +970,39 @@ pub(crate) fn apply_trained_feature(
     Ok(())
 }
 
+/// Applies a class's multiclass grants to a candidate character.
+pub(crate) fn apply_multiclass_grants(
+    character: &mut CharacterAggregate,
+    source: &ContentId,
+    effects: &[AtomicEffect],
+    features: &[ContentId],
+    catalog: &RulesetCatalog,
+) -> Result<(), CharacterError> {
+    let mut candidate = character.clone();
+    let mut active_features = Vec::new();
+    apply_effects(
+        &mut candidate,
+        source,
+        effects,
+        catalog,
+        &mut active_features,
+    )?;
+    for feature in features {
+        apply_feature(&mut candidate, feature, catalog, &mut active_features)?;
+        candidate
+            .provenance
+            .entry(feature.as_str().to_owned())
+            .or_default()
+            .push(source.clone());
+    }
+    if let Some(crate::RuleValue::Id(ability)) = candidate.extensions.get("core.casting_ability") {
+        candidate.spellcasting.casting_ability = Some(ability.clone());
+    }
+    crate::physical::character_size(&candidate, catalog)?;
+    *character = candidate;
+    Ok(())
+}
+
 fn apply_feature(
     character: &mut CharacterAggregate,
     feature_id: &ContentId,

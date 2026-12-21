@@ -2690,6 +2690,18 @@ pub struct ClassDefinition {
     pub multiclass_prerequisites: Vec<RulePredicate>,
 }
 
+/// Grants received when a character enters a class through multiclassing.
+///
+/// An absent entry leaves the class unavailable for new multiclass levels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassMulticlassEntry {
+    /// Class receiving its first level.
+    pub class_id: ContentId,
+    /// Starting grants specific to multiclass entry.
+    #[serde(default)]
+    pub effects: Vec<AtomicEffect>,
+}
+
 /// Class-specific runtime spellcasting policy loaded with a ruleset.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClassMagicProfile {
@@ -2893,7 +2905,7 @@ impl ClassMagicProfile {
 /// The level-one row describes starting spell counts. Later rows describe the
 /// resulting totals after that class level is gained, including the number of
 /// known spells the class may replace during the level-up choice.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClassMagicProgression {
     /// Class level represented by this row.
     pub class_level: u8,
@@ -3226,6 +3238,9 @@ pub struct RulesetCatalog {
     /// Multiclassable class definitions.
     #[serde(default)]
     pub classes: Vec<ClassDefinition>,
+    /// Classes whose first level can be entered during play.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub multiclass_entries: Vec<ClassMulticlassEntry>,
     /// Runtime spellcasting profiles keyed by class.
     #[serde(default)]
     pub magic_profiles: Vec<ClassMagicProfile>,

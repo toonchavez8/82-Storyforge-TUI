@@ -2028,6 +2028,50 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         );
     }
 
+    unique_ids(
+        ruleset
+            .catalog
+            .multiclass_entries
+            .iter()
+            .map(|entry| &entry.class_id),
+        "multiclass entry",
+        &mut diagnostics,
+    );
+    for entry in &ruleset.catalog.multiclass_entries {
+        if !class_ids.contains(entry.class_id.as_str()) {
+            missing_reference("multiclass entry class", &entry.class_id, &mut diagnostics);
+        }
+        if !ruleset.catalog.magic_profiles.iter().any(|profile| {
+            profile.class_id == entry.class_id && profile.progression_at(1).is_some()
+        }) {
+            missing_reference(
+                "multiclass entry progression",
+                &entry.class_id,
+                &mut diagnostics,
+            );
+        }
+        validate_effects(
+            &entry.effects,
+            &ability_ids,
+            &category_ids,
+            &metamagic_option_ids,
+            &feature_ids,
+            &resource_ids,
+            &rest_recovery_resource_ids,
+            &skill_ids,
+            &spell_ids,
+            &item_ids,
+            &ruleset.catalog.conditions,
+            &condition_ids,
+            &derived_ids,
+            &class_ids,
+            &magic_profile_class_ids,
+            &condition_tags,
+            false,
+            &mut diagnostics,
+        );
+    }
+
     for category in &ruleset.catalog.creation_categories {
         validate_predicates(
             &category.prerequisites,
@@ -9424,6 +9468,128 @@ mod tests {
                         .is_err()
                 );
             }
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies complete entry, replay, and resume for both editions"
+    )]
+    fn srd_wizard_multiclass_entry_grants_spellbook_and_replays() {
+        for edition in ["2014", "2024"] {
+            let ruleset = load_ruleset(&ruleset_path(&format!("dnd-5e-{edition}-srd"))).unwrap();
+            let catalog = &ruleset.catalog;
+            let fighter = catalog
+                .classes
+                .iter()
+                .find(|class| class.title == "Fighter")
+                .unwrap();
+            let wizard = catalog
+                .classes
+                .iter()
+                .find(|class| class.title == "Wizard")
+                .unwrap();
+            let mut character = storyforge_core::CharacterAggregate::new(
+                ruleset.manifest.id.clone(),
+                ruleset.fingerprint.clone(),
+            );
+            for ability in &catalog.abilities {
+                character.abilities.insert(ability.id.clone(), 13);
+            }
+            character
+                .add_class_level(fighter, &ruleset.manifest.capabilities, catalog)
+                .unwrap();
+            character.experience = 900;
+            let profile = catalog
+                .magic_profiles
+                .iter()
+                .find(|profile| profile.class_id == wizard.id)
+                .unwrap();
+            let grants: BTreeSet<_> = profile
+                .spell_grants
+                .iter()
+                .filter(|grant| grant.source == wizard.id)
+                .flat_map(|grant| &grant.spells)
+                .collect();
+            let spells = |level| {
+                catalog
+                    .spells
+                    .iter()
+                    .filter(|spell| spell.level == level && grants.contains(&spell.id))
+                    .map(|spell| spell.id.clone())
+                    .collect::<Vec<_>>()
+            };
+            let selection = storyforge_core::LevelUpSelection {
+                class_id: wizard.id.clone(),
+                roll_hit_points: false,
+                new_cantrips: spells(0).into_iter().take(3).collect(),
+                new_spells: spells(1).into_iter().take(6).collect(),
+                replacements: Vec::new(),
+                new_metamagic: Vec::new(),
+                new_feature_choices: std::collections::BTreeMap::new(),
+            };
+            let mut state = storyforge_core::GameState::new(ContentId::new("test.scene").unwrap());
+            state.character = Some(character);
+            let mut replayed = state.clone();
+            let mut engine = storyforge_core::GameEngine::new_with_magic_rules(
+                state,
+                42,
+                storyforge_core::InventoryRules::default(),
+                catalog.clone(),
+                storyforge_core::LootRules::default(),
+                storyforge_core::MagicRules::default(),
+            );
+            let events =
+                engine.dispatch(storyforge_core::GameCommand::LevelUp(Box::new(selection)));
+            assert!(
+                matches!(
+                    events.as_slice(),
+                    [storyforge_core::GameEvent::CharacterLeveledUp {
+                        previous_level: 0,
+                        current_level: 1,
+                        ..
+                    }]
+                ),
+                "{edition}: {events:?}"
+            );
+            let character = engine.state().character.as_ref().unwrap();
+            assert_eq!(character.classes.len(), 2);
+            assert_eq!(character.spellcasting.known_spells.len(), 9);
+            assert_eq!(
+                character
+                    .spellcasting
+                    .casting_ability
+                    .as_ref()
+                    .unwrap()
+                    .as_str(),
+                "core.ability.intelligence"
+            );
+            assert!(
+                character
+                    .inventory
+                    .iter()
+                    .any(|item| item.as_str() == format!("srd{edition}.item.spellbook"))
+            );
+            assert!(
+                character
+                    .features
+                    .iter()
+                    .any(|feature| feature.as_str()
+                        == format!("srd{edition}.feature.arcane-recovery"))
+            );
+            storyforge_core::apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &storyforge_core::InventoryRules::default(),
+                &storyforge_core::LootRules::default(),
+                catalog,
+                &storyforge_core::MagicRules::default(),
+            );
+            assert_eq!(replayed.character, engine.state().character);
+            let saved: storyforge_core::GameState =
+                ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+            assert_eq!(saved.character, engine.state().character);
         }
     }
 

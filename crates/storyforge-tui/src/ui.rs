@@ -2759,7 +2759,7 @@ fn level_up_details_text(app: &App) -> String {
         return level_up_review_text(app, workflow);
     }
     if workflow.mode == LevelUpMode::Class {
-        return "\nChoose an existing class to advance. Changing class clears staged choices."
+        return "\nChoose a class to advance or enter. Changing class clears staged choices."
             .to_owned();
     }
     if workflow.mode == LevelUpMode::Metamagic {

@@ -1989,4 +1989,17 @@ Validation checks every current class as well as the proposed class.
 Initial class selection and existing-class advancement retain their rules.
 
 The versioned packs retain exact predecessor fingerprints for save upgrades.
-Class-entry grants and the terminal entry workflow remain open.
+Class-entry grants and the terminal entry workflow were open at this milestone.
+
+## Multiclass Wizard entry
+
+The level-up picker now offers Wizard to eligible noncasting characters when
+the ruleset declares its multiclass grants. Entry adds the spellbook, casting
+ability, and first-level features. The player chooses starting cantrips and
+spellbook spells. Both SRD editions pass entry and replay tests.
+
+An isolated 80x24 2024 SRD run entered Wizard from Fighter, chose three
+cantrips and six spells, prepared spells on a long rest, and resumed with
+Fighter 1 and Wizard 1 at 14/14 hit points. Use
+`scripts/prepare-multiclass-entry-playtest.ps1` with a fresh destination to
+repeat the test. Fighter entry and combined casting remain open.
