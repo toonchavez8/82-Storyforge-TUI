@@ -378,6 +378,14 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Cast a targeted spell with its selected adjustments and a stored result.
+    CastAdjustedSpellWithForesight {
+        /// A targeted spell command, including any selected resources or adjustments.
+        cast: Box<GameCommand>,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Casts a known ritual-tagged spell on the player after one minute passes.
     ///
     /// This action is available only when a ruleset-granted feature permits
@@ -538,6 +546,19 @@ pub enum GameCommand {
 }
 
 impl GameCommand {
+    /// Returns the target of a spell command eligible for Foresight selection.
+    #[must_use]
+    pub const fn foresight_cast_target(&self) -> Option<crate::CombatTarget> {
+        match self {
+            Self::CastSpellAtTarget { target, .. }
+            | Self::CastFreeSpellAtTarget { target, .. }
+            | Self::CastSpellAtTargetWithMetamagic { target, .. }
+            | Self::CastFreeSpellAtTargetWithMetamagic { target, .. }
+            | Self::CastSpellAtTargetWithAdjustments { target, .. } => Some(*target),
+            _ => None,
+        }
+    }
+
     /// Returns the command's kind without including player input or content.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
@@ -594,6 +615,7 @@ impl GameCommand {
             | Self::FlexibleCasting { .. }
             | Self::CastSpellAtTarget { .. }
             | Self::CastSpellAtTargetWithForesight { .. }
+            | Self::CastAdjustedSpellWithForesight { .. }
             | Self::CastRitualSpellAtTarget { .. }
             | Self::CastFreeSpellAtTarget { .. }
             | Self::CastSpellAtTargetWithMetamagic { .. }

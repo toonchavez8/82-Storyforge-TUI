@@ -21,32 +21,51 @@ pub(super) fn plan(
     runtime: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    let GameCommand::CastSpellAtTargetWithForesight {
-        spell,
-        slot_level,
-        character_level,
-        target,
-        roll_index,
-    } = command
-    else {
-        return rejected_command("the command is not a Foresight spell cast".into());
+    let (cast, roll_index, chosen) = match command {
+        GameCommand::CastSpellAtTargetWithForesight {
+            spell,
+            slot_level,
+            character_level,
+            target,
+            roll_index,
+        } => (
+            GameCommand::CastSpellAtTarget {
+                spell: spell.clone(),
+                slot_level: *slot_level,
+                character_level: *character_level,
+                target: *target,
+            },
+            *roll_index,
+            GameEvent::ForesightSpellCastChosen {
+                spell: spell.clone(),
+                slot_level: *slot_level,
+                character_level: *character_level,
+                target: *target,
+                roll_index: *roll_index,
+            },
+        ),
+        GameCommand::CastAdjustedSpellWithForesight { cast, roll_index } => (
+            (**cast).clone(),
+            *roll_index,
+            GameEvent::ForesightAdjustedSpellCastChosen {
+                cast: cast.clone(),
+                roll_index: *roll_index,
+            },
+        ),
+        _ => return rejected_command("the command is not a Foresight spell cast".into()),
     };
-    if *target != CombatTarget::Enemy || !available(state, runtime.ruleset) {
+    if cast.foresight_cast_target() != Some(CombatTarget::Enemy)
+        || !available(state, runtime.ruleset)
+    {
         return rejected_command("Foresight is unavailable for this spell attack".into());
     }
     let Some(value) = state
         .foresight_rolls
-        .get(*roll_index)
+        .get(roll_index)
         .copied()
         .filter(|value| (1..=20).contains(value))
     else {
         return rejected_command("that Foresight roll is unavailable".into());
-    };
-    let cast = GameCommand::CastSpellAtTarget {
-        spell: spell.clone(),
-        slot_level: *slot_level,
-        character_level: *character_level,
-        target: *target,
     };
     let mut events = handle_game_targeted_spell_command(
         state,
@@ -54,7 +73,7 @@ pub(super) fn plan(
         runtime.magic,
         &cast,
         rng,
-        Some((*roll_index, value)),
+        Some((roll_index, value)),
     );
     if !events
         .iter()
@@ -69,16 +88,7 @@ pub(super) fn plan(
             rejected_command("the spell did not make an attack roll".into())
         };
     }
-    events.insert(
-        0,
-        GameEvent::ForesightSpellCastChosen {
-            spell: spell.clone(),
-            slot_level: *slot_level,
-            character_level: *character_level,
-            target: *target,
-            roll_index: *roll_index,
-        },
-    );
+    events.insert(0, chosen);
     events
 }
 
@@ -99,7 +109,7 @@ pub(super) fn apply(
         }
         _ => false,
     });
-    if matches!(events.first(), Some(GameEvent::ForesightSpellCastChosen { roll_index, .. }) if roll_index == index)
+    if matches!(events.first(), Some(GameEvent::ForesightSpellCastChosen { roll_index, .. } | GameEvent::ForesightAdjustedSpellCastChosen { roll_index, .. }) if roll_index == index)
         && cast_roll_matches
         && foresight_pool_size(state, ruleset).is_some()
         && state.foresight_rolls.get(*index) == Some(&die.value)

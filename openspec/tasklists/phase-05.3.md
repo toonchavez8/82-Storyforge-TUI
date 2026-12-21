@@ -676,9 +676,10 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   Verify confirmation, replay, and spell slot consumption.
 - [x] Allow a stored result on the first attack of a named spell cast at a
   visible duel opponent. Verify casting resources, replay, and terminal use.
-- [ ] Extend replacement to saving throws and other visible creatures, and
-  to named casts with Metamagic or other adjustments. Passive checks have no
-  roll to replace.
+- [x] Preserve Metamagic, free casts, and other targeted spell adjustments
+  when replacing an attack. Verify resource costs and replay.
+- [ ] Extend replacement to saving throws and other visible creatures.
+  Passive checks have no roll to replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional

@@ -1861,3 +1861,9 @@ Ordinary targeted spell casts can use a stored result for their first attack
 against the visible duel opponent. Replay regenerates the cast and checks its
 attack, effects, and resource spending. The spellbook stages the choice and
 shows the numbered input. Adjusted casts and saving throws remain open.
+
+## Foresight adjusted spell attacks
+
+Targeted casts retain Metamagic, free-cast resources, and other selected
+adjustments when a stored result replaces the first attack. The engine replays
+the original cast and checks resource costs. Saving throws remain open.

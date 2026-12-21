@@ -8382,21 +8382,26 @@ impl App {
         {
             return None;
         }
-        let GameCommand::CastSpellAtTarget {
-            spell,
-            slot_level,
-            character_level,
-            target: CombatTarget::Enemy,
-        } = command
-        else {
+        if command.foresight_cast_target() != Some(CombatTarget::Enemy) {
             return None;
-        };
-        Some(GameCommand::CastSpellAtTargetWithForesight {
-            spell,
-            slot_level,
-            character_level,
-            target: CombatTarget::Enemy,
-            roll_index,
+        }
+        Some(match command {
+            GameCommand::CastSpellAtTarget {
+                spell,
+                slot_level,
+                character_level,
+                target,
+            } => GameCommand::CastSpellAtTargetWithForesight {
+                spell,
+                slot_level,
+                character_level,
+                target,
+                roll_index,
+            },
+            cast => GameCommand::CastAdjustedSpellWithForesight {
+                cast: Box::new(cast),
+                roll_index,
+            },
         })
     }
 
@@ -8860,10 +8865,10 @@ impl App {
                 .effects
                 .iter()
                 .any(|effect| matches!(effect, SpellEffect::RangedSpellAttack { .. }))
-            && matches!(
-                self.spellbook_cast_command(resolution.spell.clone(), &resolution),
-                GameCommand::CastSpellAtTarget { .. }
-            )
+            && self
+                .spellbook_cast_command(resolution.spell.clone(), &resolution)
+                .foresight_cast_target()
+                == Some(CombatTarget::Enemy)
         {
             let rolls = self
                 .engine
@@ -29785,6 +29790,20 @@ mod tests {
                 .unwrap()
                 .contains("Foresight")
         );
+        let resolution = app.spellbook_cast_preview().unwrap();
+        let adjusted = GameCommand::CastFreeSpellAtTargetWithMetamagic {
+            spell,
+            resource: ContentId::new("test.resource.free-cast").unwrap(),
+            cast_level: 1,
+            character_level: 1,
+            target: CombatTarget::Enemy,
+            metamagic_options: vec![ContentId::new("test.metamagic.careful").unwrap()],
+        };
+        assert!(matches!(
+            app.spellbook_foresight_command(adjusted.clone(), &resolution, 0),
+            Some(GameCommand::CastAdjustedSpellWithForesight { cast, roll_index: 0 })
+                if *cast == adjusted
+        ));
         app.update(UiAction::UseForesight(0));
         assert_eq!(app.engine.state().foresight_rolls, [1]);
         assert!(

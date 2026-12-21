@@ -2255,7 +2255,8 @@ fn handle_command_inner(
             }
             events
         }
-        GameCommand::CastSpellAtTargetWithForesight { .. } => {
+        GameCommand::CastSpellAtTargetWithForesight { .. }
+        | GameCommand::CastAdjustedSpellWithForesight { .. } => {
             let mut candidate_rng = rng.clone();
             let events = foresight_spell::plan(state, command, runtime_rules, &mut candidate_rng);
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
@@ -23985,6 +23986,20 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::ForesightAdjustedSpellCastChosen { cast, roll_index }) =
+            events.get(index)
+        {
+            let command = GameCommand::CastAdjustedSpellWithForesight {
+                cast: cast.clone(),
+                roll_index: *roll_index,
+            };
+            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
         if let Some(GameEvent::ForesightSpellCastChosen {
             spell,
             slot_level,
@@ -27378,7 +27393,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         use_player_casting_features: true,
                         foresight_attack_used: matches!(
                             events.first(),
-                            Some(GameEvent::ForesightSpellCastChosen { .. })
+                            Some(
+                                GameEvent::ForesightSpellCastChosen { .. }
+                                    | GameEvent::ForesightAdjustedSpellCastChosen { .. }
+                            )
                         ) && events
                             .iter()
                             .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. })),
@@ -27543,7 +27561,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::ForesightSpellCastChosen { .. }
+            GameEvent::ForesightAdjustedSpellCastChosen { .. }
+            | GameEvent::ForesightSpellCastChosen { .. }
             | GameEvent::ForesightCombatActionChosen { .. }
             | GameEvent::CombatHitPointsSensed { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
@@ -54853,6 +54872,179 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    fn enable_test_careful_spell(
+        state: &mut GameState,
+        ruleset: &mut RulesetCatalog,
+    ) -> Result<ContentId, crate::IdError> {
+        let category = ContentId::new("test.category.metamagic")?;
+        let option = ContentId::new("test.metamagic.careful")?;
+        ruleset.magic_profiles[0].metamagic_category = Some(category.clone());
+        ruleset.magic_profiles[0]
+            .class_progression
+            .last_mut()
+            .unwrap()
+            .metamagic_options = 1;
+        ruleset
+            .creation_categories
+            .push(CreationCategoryDefinition {
+                deferred_recipe_choice: false,
+                deferred_feature_choice: false,
+                prerequisites: Vec::new(),
+                id: category.clone(),
+                title: "Metamagic".into(),
+                kind: CharacterChoiceKind::Metamagic,
+                minimum: 0,
+                maximum: 8,
+                options: vec![option.clone()],
+            });
+        ruleset.options.push(CharacterOptionDefinition {
+            id: option.clone(),
+            category: category.clone(),
+            title: "Careful Spell".into(),
+            description: String::new(),
+            details: Vec::new(),
+            prerequisites: Vec::new(),
+            features: Vec::new(),
+            effects: Vec::new(),
+            values: std::collections::BTreeMap::new(),
+            metamagic: Some(crate::MetamagicOptionRules {
+                cost: crate::MetamagicPointCost::Fixed(1),
+                compatible_with: Vec::new(),
+                transformations: Vec::new(),
+            }),
+        });
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .selections
+            .insert(category, vec![option.clone()]);
+        Ok(option)
+    }
+
+    fn install_foresight_duel(
+        state: &mut GameState,
+        ruleset: &mut RulesetCatalog,
+    ) -> Result<(), crate::IdError> {
+        let class = state.character.as_ref().unwrap().classes[0]
+            .class_id
+            .clone();
+        let feature = ContentId::new("test.feature.foresight")?;
+        ruleset.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        state.character.as_mut().unwrap().features.insert(feature);
+        state.foresight_rolls = vec![20, 3];
+        state.player_character = Some(combat_character(30, 1));
+        let mut setup = duel_setup();
+        setup.enemy_hp = 100;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            hostile: true,
+            kind: crate::DuelCreatureKind::Living,
+            distance_feet: 10,
+            magical_resistance: false,
+            attracted_to_character: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        Ok(())
+    }
+
+    #[test]
+    fn foresight_preserves_adjusted_spell_costs_and_replays() -> Result<(), crate::IdError> {
+        let (mut state, mut ruleset, _) = level_up_fixture()?;
+        enable_fierce_spell(&mut state, &mut ruleset);
+        let option = enable_test_careful_spell(&mut state, &mut ruleset)?;
+        install_foresight_duel(&mut state, &mut ruleset)?;
+        let spell = &mut ruleset.spells[2];
+        let spell_id = spell.id.clone();
+        spell.casting.targets = crate::SpellTargets::OpponentWithin { feet: 60 };
+        spell.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::Damage {
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                damage_type: ContentId::new("test.damage.force")?,
+                double_damage_to_magic_resistance: false,
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        }];
+        spell.upcast.push(crate::SpellUpcastStep {
+            slot_level: 2,
+            additional_effects: vec![SpellEffect::SceneFlag {
+                key: "foresight.upcast".into(),
+                value: 1,
+                add: false,
+            }],
+        });
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastAdjustedSpellWithForesight {
+            cast: Box::new(GameCommand::CastSpellAtTargetWithAdjustments {
+                spell: spell_id,
+                slot_level: Some(1),
+                free_cast_resource: None,
+                character_level: 3,
+                target: CombatTarget::Enemy,
+                metamagic_options: vec![option],
+                fierce_spell_level_increase: 1,
+                resistant_spell_level_increase: 0,
+                condition_to_remove: None,
+                held_object_target: None,
+                object_drop_direction: None,
+            }),
+            roll_index: 0,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. })),
+            "{events:?}"
+        );
+        assert_eq!(engine.state().foresight_rolls, [3]);
+        let character = engine.state().character.as_ref().unwrap();
+        assert_eq!(
+            character.resources[&ContentId::new("test.resource.sorcery-points")?].current,
+            0
+        );
+        assert_eq!(character.spellcasting.slots[&1].current, 0);
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(replay.character, engine.state().character);
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        Ok(())
     }
 
     #[test]

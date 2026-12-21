@@ -811,9 +811,9 @@ without advancing that stream. In a duel, select a weapon or unarmed strike
 and press the number of the stored roll before confirming. The first attack
 uses the result, and the duel records its round. The player's stealth approach
 can also use a stored result. Detection still rolls independently. Basic duel
-spell attacks and ordinary named spell casts can use a result. Saving throws,
-other visible creatures, and adjusted casts remain pending. Passive checks have
-no roll.
+spell attacks and named spell casts can use a result, including casts with
+Metamagic, free-cast resources, or other adjustments. Saving throws and other
+visible creatures remain pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -851,3 +851,5 @@ For a named spell, open the spellbook and stage an attack spell such as
 **Devicto** against the visible opponent. Press `1`, `2`, or `3` in the cast
 preview to spend the corresponding stored result. The spell resolves normally
 and the combat log records the Foresight attack.
+The same keys work after selecting a slot, free cast, or Metamagic option.
+Normal costs are paid when the cast resolves.

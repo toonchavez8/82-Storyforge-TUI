@@ -8937,7 +8937,8 @@ fn game_event_line(
     match event {
         GameEvent::ForesightCombatRollUsed { roll, .. } => format!("Foresight attack: {}", roll.total),
         GameEvent::ForesightSpellRollUsed { roll, .. } => format!("Foresight spell attack: {}", roll.total),
-        GameEvent::ForesightSpellCastChosen { .. }
+        GameEvent::ForesightAdjustedSpellCastChosen { .. }
+        | GameEvent::ForesightSpellCastChosen { .. }
         | GameEvent::ForesightCombatActionChosen { .. } => String::new(),
         GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),

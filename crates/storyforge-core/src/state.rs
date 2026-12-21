@@ -293,6 +293,13 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// An adjusted targeted spell was chosen with a stored Foresight result.
+    ForesightAdjustedSpellCastChosen {
+        /// Original targeted cast, including its adjustments.
+        cast: Box<crate::GameCommand>,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// A targeted spell was chosen with a stored Foresight result.
     ForesightSpellCastChosen {
         /// Spell to cast.
