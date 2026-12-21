@@ -44,15 +44,25 @@ local source paths, so review logs before sharing them.
 
 ## Measurements
 
-The measurement example records 30 loads and validations and reports median
-and 95th-percentile times. Use a release build and record the pack, machine,
-toolchain, and profile alongside results.
+Use release builds and record the pack, machine, toolchain, and profile alongside
+results. The content example records 30 loads and validations. The opt-in
+application test measures initialization, complete Ratatui frames, keyboard
+handling through rendering, and save and load operations. The pseudo-terminal
+test launches the real executable and measures startup and input at both
+80×24 and 160×48. It also checks that the terminal stays quiet while idle.
 
 ```powershell
-cargo run --release -p storyforge-content --example measure --locked -- campaigns/arc-demo
+cargo run --release -p storyforge-content --example measure --locked -- campaigns/academy-demo
+cargo test --release -p storyforge-tui --bin storyforge-tui measure_performance_budgets --locked -- --ignored --nocapture --test-threads=1
+cargo test --release -p storyforge-tui --test terminal_performance --locked -- measure_interactive_terminal_budgets --ignored --nocapture --test-threads=1
 ```
 
 The guide's initial targets are 50 ms for input to frame, 16 ms per frame,
 500 ms for public demo validation and release startup, 100 ms for saving, and
-250 ms for loading. Idle input should block. Measure each path before treating
-these targets as met.
+250 ms for loading. Idle input blocks when no animation is scheduled. The
+opt-in tests compare the 95th percentile against the applicable budgets.
+The terminal probe timestamps the last output chunk before 20 ms of quiet.
+The quiet interval is excluded from the reported time. Its input samples use
+creation-screen navigation with reduced motion. The in-process frame test
+also exercises the character sheet, with rendering through Ratatui's test
+backend. Results depend on hardware, filesystem, terminal host, and load.

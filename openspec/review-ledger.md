@@ -1441,3 +1441,26 @@ an isolated pseudo-terminal. Normal return and a caught panic both restore
 raw mode and leave the alternate screen. The panic also reaches the local
 diagnostic log. The test runs in a child process and supplies cursor-position
 replies to the terminal. Performance budget measurements remain open.
+
+## Performance measurements — 2026-12-20
+
+Phase 13 / Guide 20 adds opt-in release measurements for application
+initialization, frame rendering, keyboard handling, and save and load. A
+pseudo-terminal probe launches the real executable at 80×24 and 160×48 and
+checks idle output. The probe measures the last output chunk before a 20 ms
+quiet interval. See [verification](../docs/verification.md) for commands and
+measurement boundaries.
+
+On Windows 11 Home 26100, Intel Core i3-N305, and Rust 1.96.0, the release
+Academy load and validation p95 were 20.685 ms and 4.528 ms. In-process
+initialization was 23.865 ms. Frame p95 was 0.276 ms at 80×24 and 0.433 ms at
+160×48. Character-sheet input through rendering was 0.696 ms and 1.246 ms.
+Saving with recovery took 3.125 ms and loading the representative save took
+1.599 ms at p95. The application timing used 30 samples per operation.
+
+The release pseudo-terminal probe measured startup p95 at 81.039 ms and
+86.634 ms for 80×24 and 160×48. Input through terminal output measured
+15.812 ms and 16.024 ms at p95. Each size used ten launches and thirty
+navigation inputs. The probe confirmed 200 ms of idle silence. These results
+meet the initial budgets on this PC. Other terminal hosts and machines can
+run the same opt-in checks.

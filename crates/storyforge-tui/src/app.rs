@@ -8,6 +8,10 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(test)]
+#[path = "performance_tests.rs"]
+mod performance_tests;
+
 use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::DefaultTerminal;
@@ -16388,7 +16392,7 @@ mod tests {
         (app, spell_id, object_ids, save_dir)
     }
 
-    fn level_up_fixture(level: u8) -> (App, PathBuf) {
+    pub(super) fn level_up_fixture(level: u8) -> (App, PathBuf) {
         level_up_fixture_for_class(level, "ww.casting.willpower", None)
     }
 
