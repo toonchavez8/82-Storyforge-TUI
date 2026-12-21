@@ -10788,6 +10788,32 @@ impl App {
                 }
             }
         }
+        if self.engine.can_use_companion_foresight(actor) {
+            let mut foresight_options = Vec::new();
+            for (label, command) in &options {
+                let is_strike = match command {
+                    Command::ActDirect { action, .. } => {
+                        *action == storyforge_core::CompanionAction::Strike
+                    }
+                    Command::ConfirmSuggested { proposal } => {
+                        proposal.action == storyforge_core::CompanionAction::Strike
+                    }
+                    _ => false,
+                };
+                if is_strike {
+                    for (roll_index, value) in state.foresight_rolls.iter().enumerate() {
+                        foresight_options.push((
+                            format!("{label} · Foresight {} ({value})", roll_index + 1),
+                            Command::WithForesight {
+                                command: Box::new(command.clone()),
+                                roll_index,
+                            },
+                        ));
+                    }
+                }
+            }
+            options.splice(0..0, foresight_options);
+        }
         options
     }
 
@@ -10809,6 +10835,7 @@ impl App {
             self.creation_message = Some(reason);
             return;
         }
+        self.record_game_rolls(&events);
         self.sync_character_from_engine();
         self.creation_message = Some("Companion updated.".into());
         self.companion_action_selected = 0;
@@ -14688,6 +14715,13 @@ impl App {
                 }
                 GameEvent::PotionDeconstructed(result) => {
                     self.dice_tray.record(result.check.dice.clone());
+                }
+                GameEvent::Companion(event) => {
+                    if let storyforge_core::CompanionEvent::TurnResolved(turn) = event.as_ref() {
+                        for roll in [&turn.attack, &turn.effect].into_iter().flatten() {
+                            self.dice_tray.record(roll.clone());
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -36760,6 +36794,110 @@ mod tests {
             resumed.state().relationships,
             app.engine.state().relationships
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn companion_foresight_is_selectable_from_the_terminal() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, ClassLevel, CompanionCommand, FeatureDefinition};
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let class = ContentId::new("srd2014.class.wizard").unwrap();
+        let feature = ContentId::new("srd2014.feature.playtest-foresight").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let mut state = app.engine.state().clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        state.character = Some(character);
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenRelationships);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenCompanions);
+        app.update(UiAction::Confirm);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_hp = 100;
+        setup.victory_target = None;
+        app.engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenCompanions);
+        app.companion_action_selected = app
+            .companion_options()
+            .iter()
+            .position(|(_, command)| {
+                matches!(
+                    command,
+                    CompanionCommand::WithForesight { roll_index: 0, .. }
+                )
+            })
+            .expect("the visible companion should offer a stored result");
+        app.update(UiAction::Confirm);
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        let turn = app
+            .engine
+            .state()
+            .event_log
+            .iter()
+            .find(|event| matches!(event, GameEvent::Companion(event) if matches!(event.as_ref(), storyforge_core::CompanionEvent::TurnResolved(_))))
+            .unwrap();
+        let GameEvent::Companion(event) = turn else {
+            unreachable!();
+        };
+        let storyforge_core::CompanionEvent::TurnResolved(turn) = event.as_ref() else {
+            unreachable!();
+        };
+        assert!(
+            app.dice_tray
+                .history
+                .contains(turn.attack.as_ref().unwrap())
+        );
+        assert!(
+            super::super::ui::game_event_line(&GameEvent::Companion(event.clone()), &[])
+                .starts_with("Foresight companion strike:")
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.foresight_rolls, [1]);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

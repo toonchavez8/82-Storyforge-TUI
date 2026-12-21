@@ -8930,7 +8930,7 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 /// Converts a core event into a short player-facing log entry.
-fn game_event_line(
+pub(crate) fn game_event_line(
     event: &GameEvent,
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
@@ -8942,6 +8942,7 @@ fn game_event_line(
         | GameEvent::ForesightCombatActionChosen { .. } => String::new(),
         GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
+        GameEvent::Companion(event) => companion_event_line(event),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::CipherDiscovered { .. }
         | GameEvent::CipherAccessGranted { .. }
@@ -9031,6 +9032,37 @@ fn game_event_line(
             }
         }
         _ => combat_event_line(event),
+    }
+}
+
+fn companion_event_line(event: &storyforge_core::CompanionEvent) -> String {
+    let storyforge_core::CompanionEvent::TurnResolved(turn) = event else {
+        return String::new();
+    };
+    match turn.action {
+        storyforge_core::CompanionAction::Strike => {
+            let label = if matches!(
+                turn.command.as_ref(),
+                storyforge_core::CompanionCommand::WithForesight { .. }
+            ) {
+                "Foresight companion strike"
+            } else {
+                "Companion strike"
+            };
+            match (&turn.attack, turn.target_ac) {
+                (Some(roll), Some(ac)) => format!("{label}: {} vs AC {ac}", roll.total),
+                _ => String::new(),
+            }
+        }
+        storyforge_core::CompanionAction::Aid => {
+            format!(
+                "Companion aid: {} HP restored",
+                turn.current_hp - turn.previous_hp
+            )
+        }
+        storyforge_core::CompanionAction::MoveToward => {
+            "Companion moved toward the opponent".into()
+        }
     }
 }
 

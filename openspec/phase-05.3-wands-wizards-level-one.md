@@ -813,8 +813,9 @@ uses the result, and the duel records its round. The player's stealth approach
 can also use a stored result. Detection still rolls independently. Basic duel
 spell attacks and named spell casts can use a result, including casts with
 Metamagic, free-cast resources, or other adjustments. A targeted spell can also
-replace the visible opponent's saving throw. Other visible creatures remain
-pending. Passive checks have no roll.
+replace the visible opponent's saving throw. Visible active companions can
+use a stored result for a duel strike. Other modeled creatures and checks
+remain pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -858,3 +859,16 @@ Normal costs are paid when the cast resolves.
 For a saving throw, learn **Flipendo** and target the visible opponent in the
 duel. Press a stored roll number in the cast preview. The selected result
 becomes the opponent's save, and the spell applies the matching outcome.
+
+For a companion strike, prepare a separate playtest.
+
+```powershell
+.\scripts\prepare-companion-foresight-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/companion-foresight-playtest
+```
+
+The isolated Lantern Council copy grants the Wizard Foresight at level 1 for
+testing. In the hall, help Iona and discuss the favor, then recruit her in the
+Companions screen. Rest to record the rolls, enter the courtyard and practice
+circle, then open Companions. Select a strike with a stored result. The
+remaining pool and the companion's action are saved.

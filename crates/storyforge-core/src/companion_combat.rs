@@ -1,13 +1,43 @@
 use super::{
     ChaCha8Rng, GameEvent, GameState, RulesetCatalog, append_combat_end,
-    armor_class_with_conditions, attack_hits, cover_bonus, roll_attack_with_mode,
-    target_hit_points,
+    armor_class_with_conditions, attack_hits, cover_bonus, target_hit_points,
 };
 use crate::{
     BattlefieldActor, CombatAreaKind, CombatOutcome, CombatState, CombatTarget, CompanionAction,
     CompanionCommand, CompanionControl, CompanionEvent, CompanionProposal, CompanionRules,
     CompanionStatus, CompanionTactic, CompanionTurn, ContentId, RollMode, roll_dice,
 };
+
+pub(super) fn can_use_foresight(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    actor: &ContentId,
+) -> bool {
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    super::foresight_pool_size(state, catalog).is_some()
+        && !state.foresight_rolls.is_empty()
+        && combat.outcome.is_none()
+        && combat.foresight_used_round != Some(combat.round)
+        && combat.pending_enemy_attack.is_none()
+        && combat.pending_enemy_spell.is_none()
+        && combat.pending_condition_resistance.is_none()
+        && state
+            .player_character
+            .as_ref()
+            .is_some_and(|player| player.hp > 0)
+        && state
+            .companions
+            .records
+            .get(actor)
+            .is_some_and(|record| record.status == CompanionStatus::Active)
+        && !super::player_has_condition_tag(combat, catalog, crate::ConditionTag::Blinded)
+        && !combat.actor_sight_blocked(
+            &BattlefieldActor::Player,
+            &BattlefieldActor::Companion(actor.clone()),
+        )
+}
 
 fn positions(combat: &CombatState, actor: &ContentId) -> Option<(i32, i32)> {
     let field = combat.battlefield.as_ref()?;
@@ -208,8 +238,15 @@ pub(super) fn handle(
     command: &CompanionCommand,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    let (action_command, foresight_index) = match command {
+        CompanionCommand::WithForesight {
+            command,
+            roll_index,
+        } => (command.as_ref(), Some(*roll_index)),
+        _ => (command, None),
+    };
     let resolve = || -> Result<(ContentId, CompanionAction), String> {
-        match command {
+        match action_command {
             CompanionCommand::ActDirect { actor, action } => {
                 let record = state
                     .companions
@@ -246,6 +283,24 @@ pub(super) fn handle(
         Ok(result) => result,
         Err(reason) => return super::rejected_command(reason),
     };
+    let foresight = if let Some(index) = foresight_index {
+        if action != CompanionAction::Strike || !can_use_foresight(state, catalog, &actor) {
+            return super::rejected_command(
+                "Foresight is unavailable for this companion action".into(),
+            );
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(index)
+            .copied()
+            .filter(|value| (1..=20).contains(value))
+        else {
+            return super::rejected_command("that Foresight roll is unavailable".into());
+        };
+        Some((index, value))
+    } else {
+        None
+    };
     let Some(combat) = state.combat.as_ref() else {
         return super::rejected_command("there is no active duel".into());
     };
@@ -277,11 +332,12 @@ pub(super) fn handle(
                 };
                 ac
             };
-            let Some(attack) = roll_attack_with_mode(
+            let Some((attack, _)) = super::foresight_combat::roll(
                 &mut candidate,
                 "Companion attack",
                 strike.attack_bonus,
                 RollMode::Normal,
+                foresight,
             ) else {
                 return super::rejected_command("invalid attack roll".into());
             };
@@ -1000,6 +1056,160 @@ mod tests {
             direct.state().companions.acted,
             autonomous.state().companions.acted
         );
+    }
+
+    fn foresight_companion_engine() -> GameEngine {
+        let mut engine = engine();
+        let class = id("test.class.diviner");
+        let feature = id("test.feature.foresight");
+        let mut character = crate::CharacterAggregate::new(id("test.ruleset"), "test".into());
+        character.classes.push(crate::ClassLevel {
+            class_id: class.clone(),
+            level: 6,
+            hit_die: 6,
+        });
+        character.features.insert(feature.clone());
+        engine.state.character = Some(character);
+        engine.state.foresight_rolls = vec![20, 1];
+        engine
+            .ruleset_catalog
+            .features
+            .push(crate::FeatureDefinition {
+                id: feature,
+                title: "Foresight".into(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![crate::AtomicEffect::GrantForesight {
+                    classes: vec![class],
+                    rolls: 2,
+                    improved_at_level: 10,
+                    improved_rolls: 3,
+                }],
+            });
+        for actor in [id("test.actor.one"), id("test.actor.two")] {
+            command(
+                &mut engine,
+                CompanionCommand::Recruit {
+                    actor: actor.clone(),
+                },
+            );
+            command(
+                &mut engine,
+                CompanionCommand::SetControl {
+                    actor,
+                    control: CompanionControl::Direct,
+                },
+            );
+        }
+        let mut setup = duel();
+        setup.battlefield = Some(crate::BattlefieldDefinition::default());
+        setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 60,
+            enemy_speed_feet: 0,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        let events = engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(engine.state().combat.is_some(), "{events:?}");
+        engine
+    }
+
+    #[test]
+    fn foresight_companion_strike_checks_sight_and_replays() {
+        let actor = id("test.actor.one");
+        let mut engine = foresight_companion_engine();
+        let action = |actor| CompanionCommand::WithForesight {
+            command: Box::new(CompanionCommand::ActDirect {
+                actor,
+                action: CompanionAction::Strike,
+            }),
+            roll_index: 0,
+        };
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions
+            .insert(BattlefieldActor::Companion(actor.clone()), 20);
+        combat.areas.push(crate::CombatArea {
+            kind: crate::CombatAreaKind::HeavyObscurement,
+            source_spell: id("test.spell.obscurement"),
+            center_feet_from_player: 10,
+            radius_feet: 1,
+            rounds_remaining: 3,
+            requires_concentration: false,
+            disperses_at_wind_speed_mph: None,
+        });
+        assert!(!engine.can_use_companion_foresight(&actor));
+        let hidden = engine.state().clone();
+        assert!(matches!(
+            command(&mut engine, action(actor.clone())).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_rejection_preserves_gameplay(&engine, &hidden);
+        engine.state.combat.as_mut().unwrap().areas.clear();
+        assert!(engine.can_use_companion_foresight(&actor));
+        let before = engine.state().clone();
+        let events = command(&mut engine, action(actor));
+        let turn = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::Companion(event) => match event.as_ref() {
+                    CompanionEvent::TurnResolved(turn) => Some(turn),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .expect("the companion strike should resolve");
+        assert_eq!(turn.attack.as_ref().unwrap().dice[0].value, 20);
+        assert_eq!(engine.state().foresight_rolls, [1]);
+        assert_eq!(
+            engine.state().rng_counter,
+            before.rng_counter + u64::try_from(turn.effect.as_ref().unwrap().dice.len()).unwrap()
+        );
+        let mut replayed = before.clone();
+        let replay = |state: &mut GameState, events: &[GameEvent]| {
+            apply_events_with_social_rules(
+                state,
+                events,
+                &crate::InventoryRules::default(),
+                &crate::LootRules::default(),
+                &engine.ruleset_catalog,
+                &crate::MagicRules::default(),
+                &crate::CraftingRules::default(),
+                None,
+                &crate::QuestRules::default(),
+                engine.social_rules(),
+            );
+        };
+        replay(&mut replayed, &events);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.companions, engine.state().companions);
+        assert_eq!(replayed.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let mut forged = events;
+        let Some(GameEvent::Companion(event)) = forged.first_mut() else {
+            unreachable!()
+        };
+        let CompanionEvent::TurnResolved(turn) = event.as_mut() else {
+            unreachable!()
+        };
+        turn.attack.as_mut().unwrap().dice[0].value = 19;
+        let mut rejected = before.clone();
+        replay(&mut rejected, &forged);
+        assert_eq!(rejected, before);
+        let second = id("test.actor.two");
+        assert!(!engine.can_use_companion_foresight(&second));
+        let used = engine.state().clone();
+        assert!(matches!(
+            command(&mut engine, action(second)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_rejection_preserves_gameplay(&engine, &used);
     }
 
     #[test]

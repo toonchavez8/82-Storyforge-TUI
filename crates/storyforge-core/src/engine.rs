@@ -1392,6 +1392,12 @@ impl GameEngine {
         )
     }
 
+    /// Reports whether a visible companion can use a stored Foresight result.
+    #[must_use]
+    pub fn can_use_companion_foresight(&self, actor: &ContentId) -> bool {
+        companion_combat::can_use_foresight(&self.state, &self.ruleset_catalog, actor)
+    }
+
     /// Checks a proposed short-rest slot recovery without spending the feature.
     ///
     /// # Errors
@@ -2469,7 +2475,8 @@ fn handle_command_inner(
             }
             if matches!(
                 command.as_ref(),
-                crate::CompanionCommand::ActDirect { .. }
+                crate::CompanionCommand::WithForesight { .. }
+                    | crate::CompanionCommand::ActDirect { .. }
                     | crate::CompanionCommand::ConfirmSuggested { .. }
                     | crate::CompanionCommand::ActAutonomous { .. }
             ) {

@@ -1331,6 +1331,52 @@ impl CombatState {
         }
     }
 
+    /// Reports whether terrain or an area blocks sight between battlefield actors.
+    pub(crate) fn actor_sight_blocked(
+        &self,
+        from: &BattlefieldActor,
+        to: &BattlefieldActor,
+    ) -> bool {
+        if self
+            .zone_visibility(from, to)
+            .is_some_and(|(visible, _)| !visible)
+        {
+            return true;
+        }
+        let (player, opponent, source, target) = if let Some(field) = &self.battlefield {
+            let position = |actor| field.positions.get(actor).copied();
+            let (Some(player), Some(opponent), Some(source), Some(target)) = (
+                position(&BattlefieldActor::Player),
+                position(&BattlefieldActor::Opponent),
+                position(from),
+                position(to),
+            ) else {
+                return true;
+            };
+            (player, opponent, source, target)
+        } else {
+            let Some(opponent) = self.setup.opponent else {
+                return true;
+            };
+            let position = |actor: &BattlefieldActor| match actor {
+                BattlefieldActor::Player | BattlefieldActor::Companion(_) => Some(0),
+                BattlefieldActor::Opponent => Some(i32::from(opponent.distance_feet)),
+                BattlefieldActor::Other(_) => None,
+            };
+            let (Some(source), Some(target)) = (position(from), position(to)) else {
+                return true;
+            };
+            (0, i32::from(opponent.distance_feet), source, target)
+        };
+        // Area coordinates follow the player toward the opponent on the fixed axis.
+        let direction = if opponent < player { -1 } else { 1 };
+        let relative = |position: i32| position.saturating_sub(player).saturating_mul(direction);
+        self.areas.iter().any(|area| {
+            area.kind == CombatAreaKind::HeavyObscurement
+                && area.intersects_sight_segment(relative(source), relative(target))
+        })
+    }
+
     /// Reports whether an active heavy-obscurement area intersects sight
     /// between two combatants in this duel.
     #[must_use]

@@ -1874,3 +1874,16 @@ Targeted spells can replace the visible duel opponent's saving throw. Tests
 cover successful and failed saves, normalizing advantage or disadvantage to
 the stored result, slot spending, replay, and forged events. The spellbook
 offers the choice before casting. Other visible creatures remain open.
+
+## Foresight companion strikes
+
+Active companions can spend a visible player's stored result on a duel strike.
+The engine checks sight, the action, and the round limit. Replay checks the
+strike and advances the random stream for damage alone. Direct and suggested
+actions offer the stored results in the Companions screen.
+The combat log and dice tray show the resolved strike and damage.
+
+The isolated Lantern Council playtest grants the Wizard the feature at level
+one. Its pack passes strict validation. Core tests cover blocked sight, repeat
+use, and forged events. An 80x24 playtest and a terminal test cover selection
+and save resume. All 1,497 workspace tests and the full verification suite pass.

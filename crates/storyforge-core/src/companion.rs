@@ -265,6 +265,13 @@ impl CompanionState {
 /// Player intent for companion management or combat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CompanionCommand {
+    /// Resolve a companion strike using a stored Foresight result.
+    WithForesight {
+        /// The original direct, suggested, or autonomous action.
+        command: Box<CompanionCommand>,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// Accept an available conversation.
     StartConversation {
         /// Offered conversation.
@@ -910,7 +917,8 @@ impl CompanionRules {
                 }
                 Err("no departure or warning is due".into())
             }
-            CompanionCommand::ActDirect { .. }
+            CompanionCommand::WithForesight { .. }
+            | CompanionCommand::ActDirect { .. }
             | CompanionCommand::ConfirmSuggested { .. }
             | CompanionCommand::ActAutonomous { .. } => Err("use the duel action resolver".into()),
         }
@@ -944,6 +952,26 @@ impl CompanionRules {
                     .insert(conversation.clone());
             }
             CompanionEvent::TurnResolved(turn) => {
+                let foresight = match turn.command.as_ref() {
+                    CompanionCommand::WithForesight { roll_index, .. } => Some(*roll_index),
+                    _ => None,
+                };
+                if let Some(index) = foresight {
+                    let Some(combat) = state.combat.as_mut() else {
+                        return;
+                    };
+                    let Some(roll) = turn.attack.as_ref() else {
+                        return;
+                    };
+                    let [die] = roll.dice.as_slice() else { return };
+                    if combat.foresight_used_round == Some(combat.round)
+                        || state.foresight_rolls.get(index) != Some(&die.value)
+                    {
+                        return;
+                    }
+                    state.foresight_rolls.remove(index);
+                    combat.foresight_used_round = Some(combat.round);
+                }
                 match turn.action {
                     CompanionAction::MoveToward => {
                         if let Some((_, current)) = turn.movement
@@ -987,6 +1015,7 @@ impl CompanionRules {
                 let dice = turn
                     .attack
                     .iter()
+                    .filter(|_| foresight.is_none())
                     .chain(turn.effect.iter())
                     .map(|roll| u64::try_from(roll.dice.len()).unwrap_or(u64::MAX))
                     .fold(0_u64, u64::saturating_add);
