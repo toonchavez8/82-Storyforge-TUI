@@ -182,9 +182,12 @@ impl CoverRules {
 /// Saved positions and fixed cover for an active battlefield.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattlefieldState {
-    /// Called helpers, retained after expiry to prevent repeated calls.
+    /// Called helpers that have not yet expired.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub summons: BTreeMap<ContentId, crate::SummonedAlly>,
+    /// Expired helpers, retained to prevent repeated calls in this encounter.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub expired_summons: BTreeSet<ContentId>,
     /// Completed rounds of the opposing timed threat.
     #[serde(default)]
     pub threat_progress: u16,
@@ -218,6 +221,7 @@ impl BattlefieldState {
     pub fn new(definition: &BattlefieldDefinition, distance: u16) -> Self {
         Self {
             summons: BTreeMap::new(),
+            expired_summons: BTreeSet::new(),
             threat_progress: 0,
             boss_phase: None,
             boss_actions: None,

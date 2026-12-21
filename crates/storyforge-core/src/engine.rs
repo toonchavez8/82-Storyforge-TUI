@@ -19237,6 +19237,11 @@ fn append_round_advance(
     }
     let mut projected = combat.clone();
     projected.round = round;
+    for summon in projected.summons_expiring_at(round) {
+        if projected.expire_summon(&summon) {
+            events.push(GameEvent::CombatSummonExpired { summon });
+        }
+    }
     if let Some(outcome) = append_tactical_objectives(&mut events, &mut projected) {
         append_combat_end(events, &projected, outcome, state)
     } else {
@@ -26856,6 +26861,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     }
                 }
             }
+            GameEvent::CombatSummonExpired { summon } => {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.expire_summon(summon);
+                }
+            }
             GameEvent::CombatSummonInteraction {
                 summon,
                 interactable,
@@ -28136,6 +28146,87 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn summoned_helpers_expire_once_and_replay_after_resume() {
+        let mut engine = ward_objective_engine();
+        let summon = ContentId::new("test.summon.mote").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 30;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.summons.push(crate::SummonDefinition {
+            id: summon.clone(),
+            title: "Mote".into(),
+            rounds: 2,
+            range_feet: 5,
+            interactions: vec![tactics.interactables[0].id.clone()],
+        });
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 0 },
+        });
+        let mut replayed: GameState =
+            ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        assert_eq!(replayed.combat.as_ref().unwrap().round, 2);
+        assert_eq!(
+            replayed
+                .combat
+                .as_ref()
+                .unwrap()
+                .available_summon_interactions()
+                .len(),
+            1
+        );
+        let forged = GameEvent::CombatSummonExpired {
+            summon: summon.clone(),
+        };
+        let before = replayed.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &[forged],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, before.combat);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event,
+                    GameEvent::CombatSummonExpired { summon: id } if *id == summon
+                ))
+                .count(),
+            1
+        );
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let combat = replayed.combat.as_ref().unwrap();
+        assert!(combat.available_summon_interactions().is_empty());
+        assert!(combat.available_summon_calls().is_empty());
+        let field = combat.battlefield.as_ref().unwrap();
+        assert!(field.summons.is_empty());
+        assert!(field.expired_summons.contains(&summon));
+        let saved: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+        assert_eq!(saved.combat, replayed.combat);
     }
 
     #[test]

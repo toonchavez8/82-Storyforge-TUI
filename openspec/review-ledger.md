@@ -1651,6 +1651,14 @@ Phase 9 and Guide 28 let an opponent pursue an authored exit zone and escape.
 The outcome uses the optional opponent-escape scene or the victory route.
 The isolated Observatory drill verifies movement, escape, and resume.
 
+## Temporary helper expiry — 2026-12-21
+
+Guide 28 requires temporary helpers to leave combat when their duration ends.
+The round transition now emits `CombatSummonExpired` and removes the active
+helper. A saved set prevents a second call. Older saves retain their existing
+helper records until the next round transition. Core tests verify replay and
+reject early expiry. The Observatory transcript checks expiry after resume.
+
 ## 2014 Wizard Blight — 2026-12-21
 
 Both 2014 catalogs grant Blight with a Constitution save, half necrotic

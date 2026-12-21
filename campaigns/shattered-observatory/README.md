@@ -46,7 +46,8 @@ same zone, its control score falls to zero.
    that provides cover only at the entry position. Detection leads to the
    open instrument floor. The log shows both rolls and the outcome.
 5. Call the lantern mote and direct it to a mirror within its range. Its
-   availability and expiry survive a save and resume.
+   availability and expiry survive a save and resume. To see expiry, call it,
+   spend two more rounds without directing it, and inspect the combat log.
 6. Test the surrender route by lowering the keeper's morale, requesting terms,
    and accepting the offer. Let the ritual finish on another run to see defeat.
 

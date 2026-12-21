@@ -825,6 +825,11 @@ pub enum GameEvent {
         /// Position and expiry at the time of the call.
         ally: crate::SummonedAlly,
     },
+    /// A temporary helper's duration ended.
+    CombatSummonExpired {
+        /// Authored helper identifier.
+        summon: ContentId,
+    },
     /// A called helper operated a nearby interaction.
     CombatSummonInteraction {
         /// Authored helper identifier.

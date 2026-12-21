@@ -9330,6 +9330,7 @@ fn combat_event_line(event: &GameEvent) -> String {
         }
         GameEvent::CombatInteractableUsed { interactable } => format!("Used {interactable}"),
         GameEvent::CombatSummonCalled { summon, .. } => format!("Called {summon}"),
+        GameEvent::CombatSummonExpired { summon } => format!("{summon} expired"),
         GameEvent::CombatSummonInteraction {
             summon,
             interactable,

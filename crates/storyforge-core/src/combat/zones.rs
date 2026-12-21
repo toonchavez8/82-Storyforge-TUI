@@ -114,7 +114,9 @@ impl CombatState {
             .iter()
             .enumerate()
             .filter_map(|(index, definition)| {
-                if field.summons.contains_key(&definition.id) {
+                if field.summons.contains_key(&definition.id)
+                    || field.expired_summons.contains(&definition.id)
+                {
                     return None;
                 }
                 Some((u16::try_from(index).ok()?, definition))
@@ -141,6 +143,35 @@ impl CombatState {
                 expires_round,
             },
         ))
+    }
+
+    /// Removes a helper only after its authored lifetime has ended.
+    pub(crate) fn expire_summon(&mut self, summon: &ContentId) -> bool {
+        let Some(field) = self.battlefield.as_mut() else {
+            return false;
+        };
+        if field
+            .summons
+            .get(summon)
+            .is_none_or(|ally| self.round < ally.expires_round)
+        {
+            return false;
+        }
+        field.summons.remove(summon);
+        field.expired_summons.insert(summon.clone());
+        true
+    }
+
+    /// Returns helpers due to expire at the start of the supplied round.
+    pub(crate) fn summons_expiring_at(&self, round: u32) -> Vec<ContentId> {
+        self.battlefield.as_ref().map_or_else(Vec::new, |field| {
+            field
+                .summons
+                .iter()
+                .filter(|(_, ally)| round >= ally.expires_round)
+                .map(|(id, _)| id.clone())
+                .collect()
+        })
     }
 
     /// Lists legal interactions that a called helper can perform this round.

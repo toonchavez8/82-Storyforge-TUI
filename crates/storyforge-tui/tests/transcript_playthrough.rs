@@ -2422,6 +2422,40 @@ fn observatory_stealth_and_helper_survive_resume() {
 }
 
 #[test]
+fn observatory_helper_expires_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene = pack.join("scenes/high.ron");
+    let contents = fs::read_to_string(&scene).unwrap();
+    assert_eq!(contents.matches("rounds: 3, range_feet: 40").count(), 1);
+    fs::write(
+        &scene,
+        contents.replace("rounds: 3, range_feet: 40", "rounds: 2, range_feet: 40"),
+    )
+    .unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let called = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n2\n1\n8\n:quit\n"),
+    ));
+    assert!(called.contains("CombatSummonCalled"), "{called}");
+    assert!(!called.contains("CombatSummonExpired"));
+    let expired = transcript_stdout(&run_transcript(&pack, &settings, "5\n:quit\n"));
+    assert!(expired.contains("CombatSummonExpired"), "{expired}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("Direct helper:"), "{resumed}");
+    assert!(!resumed.contains("Call lantern mote"), "{resumed}");
+}
+
+#[test]
 fn wizard_level_three_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

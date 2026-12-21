@@ -122,3 +122,11 @@
   action set across later phases and save resume.
 - [x] Validate changes and require an AI profile. Test phase ordering, replay,
   save compatibility, and the isolated terminal drill.
+
+## Temporary helper expiry — 2026-12-21
+
+- [x] Emit an expiry event at the authored round boundary and remove the
+  active helper while preserving its used call for the encounter.
+- [x] Verify replay, forged early expiry, save/resume, and the isolated
+  Observatory terminal route. Legacy saved helpers expire on the next round
+  advance after their deadline.
