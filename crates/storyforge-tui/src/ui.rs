@@ -5258,17 +5258,31 @@ fn render_combat_with_foresight(
     width: u16,
 ) -> String {
     let mut text = render_combat_battle(app, combat, width);
-    if combat.foresight_used_round != Some(combat.round)
-        && let Some(hint) = foresight_story_hint(app.engine.state(), "a duel attack or check")
-    {
-        text.push_str(&hint);
-        if app.engine.can_use_spell_foresight()
-            && app
-                .combat_actions()
-                .get(app.engine.state().selected_choice)
-                .is_some_and(|action| action.supports_foresight_check())
+    if combat.foresight_used_round != Some(combat.round) {
+        let actions = app.combat_actions();
+        let action = actions.get(app.engine.state().selected_choice);
+        if action.is_some_and(|action| {
+            action.supports_foresight_attack() || action.supports_foresight_check()
+        }) && let Some(hint) = foresight_story_hint(app.engine.state(), "this action")
         {
-            text.push_str("\nPress 4–6 to use the matching roll on the opponent's defense.");
+            text.push_str(&hint);
+        }
+        if app.engine.can_use_spell_foresight()
+            && action.is_some_and(|action| action.supports_opponent_foresight())
+        {
+            let rolls = app
+                .engine
+                .state()
+                .foresight_rolls
+                .iter()
+                .enumerate()
+                .map(|(index, value)| format!("{}={value}", index + 4))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = write!(
+                text,
+                "\nForesight {rolls}. Press a number for the opponent's check or save."
+            );
         }
     }
     text

@@ -1910,3 +1910,14 @@ Tests cover both contests, sight restrictions, independent rolls, forged
 events, and replay. The isolated Academy playtest spent a result on the
 opponent's grapple defense and resumed the saved duel.
 All 1,500 workspace tests and the full verification suite pass.
+
+## Foresight sustained spell saves
+
+The visible opponent's save against a sustained spell can use a stored result.
+The action retains the original cast DC and damage rules. Foresight events
+also preserve enemy movement and round advancement in movement-enabled duels.
+
+Focused tests cover both save outcomes, forged rolls, and replay. An isolated
+Academy playtest cast Orbis, used the remaining stored result on its follow-up,
+and resumed the duel in the 80x24 terminal. The playtest pack passes strict
+validation. All 1,502 workspace tests and the full verification suite pass.

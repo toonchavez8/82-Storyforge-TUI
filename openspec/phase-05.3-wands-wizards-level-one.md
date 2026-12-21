@@ -880,3 +880,18 @@ defense check. Select the action and press a stored roll number before
 confirming. The Ward Pin encounter in Academy also offers a disarm target.
 Press `4`, `5`, or `6` to use the matching stored result on the visible
 opponent's defense. Keys `1`, `2`, and `3` apply to the player's check.
+
+For a sustained spell save, prepare the isolated Academy playtest.
+
+```powershell
+.\scripts\prepare-foresight-playtest.ps1 -Destination target/foresight-sustained-playtest -SustainedSpell
+cargo run -p storyforge-tui -- play --pack target/foresight-sustained-playtest
+```
+
+Create an Intellect character with Transfiguration, claim the first practice
+seal, and level to 3. Choose Anatomy Textbook and rest. Enter the ward-bearing
+echo encounter and cast **Orbis** from the spellbook. Use a stored result to
+force the initial save to fail. If necessary, take another action to reach the
+next round. Select **Crush with Orbis** and press the number shown for the
+opponent's stored save. The combat log shows the outcome and damage. Resume the
+save to confirm the round and remaining pool persist.

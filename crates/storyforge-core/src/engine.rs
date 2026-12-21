@@ -7445,6 +7445,7 @@ fn resolve_sustained_spell_action(
     combat: &CombatState,
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Result<Vec<GameEvent>, String> {
     let active = active_sustained_action(combat, ruleset)
         .ok_or_else(|| "no active spell grants a sustained action".to_owned())?;
@@ -7459,7 +7460,7 @@ fn resolve_sustained_spell_action(
         CombatTarget::Enemy,
         ability,
     );
-    let save = roll_attack_with_mode(
+    let (save, save_event) = foresight_combat::roll(
         rng,
         &format!(
             "{}: {} save",
@@ -7468,6 +7469,7 @@ fn resolve_sustained_spell_action(
         ),
         modifier,
         mode,
+        if auto_failed { None } else { foresight },
     )
     .ok_or_else(|| "the sustained spell save could not be rolled".to_owned())?;
     let success = !auto_failed && save.total >= i16::from(cast.dc);
@@ -7501,14 +7503,12 @@ fn resolve_sustained_spell_action(
         },
         GameEvent::SustainedSpellActionResolved {
             condition: active.condition.condition.clone(),
-            save: Box::new(save.clone()),
+            save: Box::new(save),
             dc: cast.dc,
             success,
             damage_type: active.rule.damage_type.clone(),
         },
-        GameEvent::DiceRolled {
-            roll: Box::new(save),
-        },
+        save_event,
         GameEvent::DiceRolled {
             roll: Box::new(damage_roll),
         },
@@ -17817,6 +17817,7 @@ fn resolve_combat_action(
                 projected_combat,
                 ruleset_catalog,
                 rng,
+                opponent_foresight.take(),
             ) {
                 Ok(events) => events,
                 Err(reason) => return rejected_command(reason),
@@ -26815,6 +26816,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             first,
                             Some(
                                 GameEvent::CombatActionDeclared { .. }
+                                    | GameEvent::ForesightSpellCastChosen { .. }
+                                    | GameEvent::ForesightAdjustedSpellCastChosen { .. }
+                                    | GameEvent::ForesightCombatActionChosen { .. }
+                                    | GameEvent::ForesightOpponentCheckChosen { .. }
                                     | GameEvent::TargetedSpellCast(_)
                             )
                         ) || opening_surprise_skipped(
@@ -26939,6 +26944,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             events.first(),
                             Some(
                                 GameEvent::CombatActionDeclared { .. }
+                                    | GameEvent::ForesightSpellCastChosen { .. }
+                                    | GameEvent::ForesightAdjustedSpellCastChosen { .. }
+                                    | GameEvent::ForesightCombatActionChosen { .. }
+                                    | GameEvent::ForesightOpponentCheckChosen { .. }
                                     | GameEvent::TargetedSpellCast(_)
                                     | GameEvent::CombatSpellCastingChecked { .. }
                                     | GameEvent::CombatReactionChosen { .. }
@@ -55218,6 +55227,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks spell outcomes, movement, replay, and tampering together"
+    )]
     fn foresight_replaces_spell_saving_throws_and_replays() -> Result<(), crate::IdError> {
         let (mut state, mut ruleset, _) = level_up_fixture()?;
         install_foresight_duel(&mut state, &mut ruleset)?;
@@ -55229,6 +55242,22 @@ mod tests {
             .setup
             .enemy_saving_throw_modifiers
             .insert(ability.clone(), 0);
+        state.combat.as_mut().unwrap().setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 120,
+            enemy_speed_feet: 30,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .distance_feet = 60;
         let spell = &mut ruleset.spells[2];
         let spell_id = spell.id.clone();
         spell.casting.targets = crate::SpellTargets::OpponentWithin { feet: 60 };
@@ -55287,6 +55316,19 @@ mod tests {
             assert!(events.iter().any(|event| matches!(event,
                 GameEvent::ForesightSpellRollUsed { index: used, .. } if *used == index)));
             assert_eq!(engine.state().foresight_rolls.len(), 1);
+            assert_eq!(engine.state().combat.as_ref().unwrap().round, 2);
+            assert_eq!(
+                engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .setup
+                    .opponent
+                    .unwrap()
+                    .distance_feet,
+                30
+            );
             assert_eq!(
                 engine
                     .state()
@@ -56388,6 +56430,90 @@ mod tests {
                 &engine.magic_rules,
             );
             assert_eq!(replayed, before);
+        }
+    }
+
+    #[test]
+    fn foresight_replaces_a_sustained_spell_save_and_replays() {
+        for (roll_index, expected_success) in [(0, true), (1, false)] {
+            let mut engine = orbis_follow_up_engine(-128, -128);
+            engine.state.combat.as_mut().unwrap().setup.movement = Some(crate::DuelMovement {
+                environment: crate::DuelMovementEnvironment::Ground,
+                retreat_limit_feet: 120,
+                enemy_speed_feet: 0,
+                enemy_attack_range_feet: 5,
+                player_basic_range_feet: 60,
+            });
+            cast_upcast_orbis(&mut engine);
+            let class = ContentId::new("test.class.diviner").unwrap();
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .classes
+                .push(ClassLevel {
+                    class_id: class,
+                    level: 6,
+                    hit_die: 6,
+                });
+            enable_contest_foresight(&mut engine);
+            let strength = ContentId::new("core.ability.strength").unwrap();
+            engine.ruleset_catalog.conditions[0]
+                .disadvantage_on_saves
+                .push(strength);
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .enemy_saving_throw_modifiers
+                .values_mut()
+                .for_each(|modifier| *modifier = 0);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatActionWithOpponentForesight {
+                action: CombatAction::UseSustainedSpell,
+                roll_index,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::SustainedSpellActionResolved { save, success, .. }
+                    if *success == expected_success && save.dice[0].value == before.foresight_rolls[roll_index]
+                        && save.request.mode == RollMode::Normal
+            )));
+            assert_eq!(engine.state().character, before.character);
+            assert_eq!(engine.state().combat.as_ref().unwrap().round, 3);
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+            else {
+                unreachable!();
+            };
+            roll.dice[0].value = 10;
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+            assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
         }
     }
 

@@ -14,10 +14,12 @@ pub(super) fn plan(
     rng: &mut ChaCha8Rng,
     opponent: bool,
 ) -> Vec<GameEvent> {
-    if (opponent
-        && (!action.supports_foresight_check()
-            || !super::foresight_spell::available(state, ruleset)))
-        || !(action.supports_foresight_attack() || action.supports_foresight_check())
+    let supported = if opponent {
+        action.supports_opponent_foresight() && super::foresight_spell::available(state, ruleset)
+    } else {
+        action.supports_foresight_attack() || action.supports_foresight_check()
+    };
+    if !supported
         || foresight_pool_size(state, ruleset).is_none()
         || state
             .combat
@@ -154,7 +156,7 @@ pub(super) fn apply(
         && matches_roll(roll, &roll.request)
         && events[..index].iter().any(|event| {
             matches!(event, GameEvent::CombatActionDeclared { action }
-                if action.supports_foresight_attack() || action.supports_foresight_check())
+                if action.supports_foresight_attack() || action.supports_opponent_foresight())
         })
         && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..
@@ -183,12 +185,15 @@ fn valid_opponent_check(
     let Some(combat) = state.combat.as_ref() else {
         return false;
     };
-    if !super::can_observe_duel_opponent(state, ruleset)
-        || !matches!(
-            index.checked_sub(1).and_then(|prior| events.get(prior)),
-            Some(GameEvent::DiceRolled { .. })
-        )
+    if !super::can_observe_duel_opponent(state, ruleset) {
+        return false;
+    }
+    let prior = index.checked_sub(1).and_then(|prior| events.get(prior));
+    if matches!(prior, Some(GameEvent::SustainedSpellActionResolved { save, .. }) if save.as_ref() == roll)
     {
+        return true;
+    }
+    if !matches!(prior, Some(GameEvent::DiceRolled { .. })) {
         return false;
     }
     match events.get(index + 1) {

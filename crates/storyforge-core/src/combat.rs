@@ -179,6 +179,12 @@ impl CombatAction {
                 | Self::MartialDisarm { .. }
         )
     }
+
+    /// Returns whether the action can replace a visible opponent's check or save.
+    #[must_use]
+    pub const fn supports_opponent_foresight(self) -> bool {
+        self.supports_foresight_check() || matches!(self, Self::UseSustainedSpell)
+    }
 }
 
 /// Terminal outcomes of the duel.

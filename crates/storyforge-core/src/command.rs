@@ -232,9 +232,9 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
-    /// Replace the visible opponent's defense check during a duel contest.
+    /// Replace a visible opponent's check or saving throw during a duel action.
     CombatActionWithOpponentForesight {
-        /// Grapple or disarm action to resolve.
+        /// Contest or sustained spell action to resolve.
         action: CombatAction,
         /// Position in the current Foresight pool.
         roll_index: usize,

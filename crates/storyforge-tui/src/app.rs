@@ -14473,12 +14473,12 @@ impl App {
                 .map(|(_, index, opponent)| (index, opponent))
         });
         if let Some((index, opponent)) = foresight {
-            if !(action.supports_foresight_attack() || action.supports_foresight_check())
-                || (opponent
-                    && (!action.supports_foresight_check()
-                        || !self.engine.can_use_spell_foresight()))
-                || self.engine.state().foresight_rolls.get(index).is_none()
-            {
+            let supported = if opponent {
+                action.supports_opponent_foresight() && self.engine.can_use_spell_foresight()
+            } else {
+                action.supports_foresight_attack() || action.supports_foresight_check()
+            };
+            if !supported || self.engine.state().foresight_rolls.get(index).is_none() {
                 return;
             }
             if self.settings.confirm_combat_actions
@@ -32934,6 +32934,72 @@ mod tests {
             resumed.envelope.unwrap().payload.game.character,
             before.character
         );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn sustained_spell_save_accepts_opponent_foresight_in_the_terminal() {
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        let scene = campaign
+            .scene(&ContentId::new("academy.scene.route-found").unwrap())
+            .unwrap();
+        let mut combat = CombatState::from_setup(
+            scene
+                .choices
+                .iter()
+                .find_map(|choice| choice.combat.clone())
+                .unwrap(),
+        );
+        combat.setup.opponent.as_mut().unwrap().visible = true;
+        combat.conditions.push(storyforge_core::CombatCondition {
+            target: storyforge_core::CombatTarget::Enemy,
+            condition: ContentId::new("ww.condition.orbis").unwrap(),
+            source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
+            source_spell_level: Some(2),
+            concentration_slot_level: None,
+            rounds_remaining: 5,
+            ends_on_save: None,
+            save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: Some(storyforge_core::SustainedCast { level: 2, dc: 13 }),
+        });
+        state.combat = Some(combat);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+        app.settings.confirm_combat_actions = true;
+        let actions = app.combat_actions();
+        let index = actions
+            .iter()
+            .position(|action| *action == storyforge_core::CombatAction::UseSustainedSpell)
+            .unwrap();
+        for _ in 0..index {
+            app.engine.dispatch(GameCommand::SelectNextChoice {
+                choice_count: actions.len(),
+            });
+        }
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('4'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [20, 1]);
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(event, GameEvent::SustainedSpellActionResolved { save, .. } if save.dice[0].value == 20)));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

@@ -327,9 +327,9 @@ pub enum GameEvent {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
-    /// A player chose a visible opponent's defense check for Foresight.
+    /// A player chose a visible opponent's check or save for Foresight.
     ForesightOpponentCheckChosen {
-        /// Contest action to resolve.
+        /// Duel action to resolve.
         action: CombatAction,
         /// Position in the current Foresight pool.
         roll_index: usize,
