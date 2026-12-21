@@ -1145,6 +1145,25 @@ Handoff context for moving this work to another account is recorded in
     ingredient quality after brewing. Inventory does not yet assign grades
     during harvesting or track mixed-grade stacks; those broader rules remain
     open.
+  - [x] Add Murtlap Essence using the PDF page 92 formula and page 48 healing
+    effect. The Academy laboratory is reachable from Lantern Row. The recipe
+    requires the known recipe, a potioneer's kit, and the listed ingredients.
+    Brewing is instant and uses the assessed-quality matrix without a roll.
+    The campaign's apothecary supplies use its own prices and stock. All three
+    qualities retain the source's 4d4 + 4 healing because it gives no separate
+    healing values for quality. Starting-kit tools count toward the tool
+    requirement alongside carried instances.
+    Academy .191 to .192 / embedded W&W .203 to .204 save upgrades require
+    exact predecessor fingerprints. Existing shop stock is preserved when
+    missing ingredients are added. Standalone W&W .189 to .190 is compatible.
+    Use `scripts/prepare-murtlap-essence-playtest.ps1` with a fresh destination,
+    open the copy with `play --pack <destination>`, press `b`, select Superior
+    with Right, and press Enter. Open `I`, select the crafted dose and press
+    Enter. Quit and relaunch to verify healing and spent ingredients.
+    For the campaign route, learn Murtlap Essence at creation or with `E`
+    as a Potioneer. Open `m`, travel to Lantern Row with Enter and `n`,
+    then use `S` to buy the ingredients. Travel to the laboratory from the
+    map and brew with `b`.
   - [ ] Add Star Grass Salve recipe data only after its ingredient list and
     any recipe-specific restrictions are verified. Page 89 makes the default
     brew instant unless a potion has a time restriction; no salve formula is

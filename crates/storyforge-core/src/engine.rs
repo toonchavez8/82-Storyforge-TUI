@@ -14487,11 +14487,17 @@ fn validate_crafting_environment(
         return Err(format!("Required permission: {}", permission.description));
     }
     if recipe.required_tool.as_ref().is_some_and(|tool| {
-        !state
+        let carried = state
             .inventory
             .unique_items()
             .values()
-            .any(|instance| &instance.definition_id == tool)
+            .any(|instance| &instance.definition_id == tool);
+        // Creation grants remain on the character's starting inventory.
+        let granted = state
+            .character
+            .as_ref()
+            .is_some_and(|character| character.inventory.contains(tool));
+        !carried && !granted
     }) {
         return Err("the required crafting tool is not in the inventory".to_owned());
     }

@@ -4,6 +4,12 @@
     starting_location: Some("academy.location.grounds"),
     locations: [
         (
+            id: "academy.location.potions-laboratory",
+            title: "Academy Potions Laboratory",
+            description: "A fully equipped classroom for brewing. Students may use the benches for practice.",
+            can_rest: false,
+        ),
+        (
             id: "academy.location.grounds",
             title: "Academy Grounds",
             description: "Stone paths and lanterns surround the practice ring.",
@@ -23,6 +29,20 @@
         ),
     ],
     routes: [
+        (
+            id: "academy.route.row-to-potions-laboratory",
+            from: "academy.location.lantern-row",
+            to: "academy.location.potions-laboratory",
+            distance: 1,
+            event_slots: [[]],
+        ),
+        (
+            id: "academy.route.potions-laboratory-to-row",
+            from: "academy.location.potions-laboratory",
+            to: "academy.location.lantern-row",
+            distance: 1,
+            event_slots: [[]],
+        ),
         (
             id: "academy.route.grounds-to-row",
             from: "academy.location.grounds",

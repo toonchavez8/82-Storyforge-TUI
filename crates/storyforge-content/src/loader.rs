@@ -882,7 +882,16 @@ mod tests {
         assert_eq!(campaign.loot.tables.len(), 0);
         assert_eq!(campaign.loot.containers.len(), 0);
         assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
-        assert_eq!(campaign.recipes.recipes.len(), 1);
+        assert_eq!(campaign.recipes.recipes.len(), 2);
+        let murtlap = &campaign.recipes.recipes[1];
+        assert_eq!(murtlap.id.as_str(), "ww.recipe.murtlap-essence");
+        assert_eq!(murtlap.ingredients[0].quantity, 2);
+        assert_eq!(murtlap.duration_minutes, 0);
+        assert!(murtlap.ingredient_quality.is_some());
+        assert_eq!(
+            murtlap.required_location.as_ref().unwrap().as_str(),
+            "academy.location.potions-laboratory"
+        );
         let tonic = &campaign.recipes.recipes[0];
         assert_eq!(tonic.id.as_str(), "academy.recipe.mending-tonic");
         assert_eq!(tonic.ingredients.len(), 2);

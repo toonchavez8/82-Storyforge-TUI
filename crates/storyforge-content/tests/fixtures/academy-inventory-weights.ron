@@ -8,4 +8,8 @@ inventory_weights_half_pounds: {
     "academy.item.ward-pin": 1,
     "academy.item.concentrated-mending-tonic": 2,
     "academy.item.mending-tonic": 2,
+    "ww.item.potioneers-kit": 10,
+    "ww.item.murtlap-tentacles": 1,
+    "ww.item.spirit-of-myrrh": 2,
+    "ww.item.murtlap-essence": 2,
 },

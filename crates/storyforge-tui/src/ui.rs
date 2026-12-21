@@ -3667,7 +3667,7 @@ fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut
             if let Some(status) = &effect.scene_status {
                 lines.push(format!("{} until the scene changes", status.title));
             }
-            lines.push("[Enter] Drink one dose".to_owned());
+            lines.push("[Enter] Use one dose".to_owned());
         } else if entry.equipped_slot.is_some() {
             lines.push("[Enter] Unequip".to_owned());
         } else if entry.requires_attunement && !entry.attuned {
@@ -9117,7 +9117,7 @@ pub(crate) fn game_event_line(
         GameEvent::Item(item) => {
             if let storyforge_core::ItemEvent::ItemUsed(resolution) = item.as_ref() {
                 let gain = resolution.current_hp - resolution.previous_hp.max(0);
-                format!("Drank {} (+{gain} HP)", resolution.title)
+                format!("Used {} (+{gain} HP)", resolution.title)
             } else {
                 String::new()
             }

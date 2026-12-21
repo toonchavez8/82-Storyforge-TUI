@@ -800,6 +800,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.201"
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
+                | "1.4-storyforge.204"
         )
     {
         return Ok(());
@@ -878,6 +879,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.201"
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
+                | "1.4-storyforge.204"
         )
     {
         return Ok(());
@@ -965,6 +967,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.201"
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
+                | "1.4-storyforge.204"
         )
     {
         return Ok(());
@@ -977,6 +980,35 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
             .find(|shop| shop.id() == &shop_id)
     {
         state.shops.insert(shop_id, shop);
+    }
+    Ok(())
+}
+
+// Preserve existing shop balances and sold-out stock when adding new supplies.
+fn add_academy_potion_supplies(state: &mut GameState, campaign: &LoadedCampaign) -> Result<()> {
+    if campaign.manifest.id != "academy-demo" {
+        return Ok(());
+    }
+    let shop_id = ContentId::new("academy.shop.lantern-apothecary")?;
+    let Some(shop) = state.shops.get_mut(&shop_id) else {
+        return Ok(());
+    };
+    let Some(definition) = campaign.shops.shops.iter().find(|shop| shop.id == shop_id) else {
+        return Ok(());
+    };
+    for product in &definition.products {
+        if matches!(
+            product.item.as_str(),
+            "ww.item.murtlap-tentacles" | "ww.item.spirit-of-myrrh"
+        ) && shop.stock(&product.item).is_none()
+        {
+            shop.define_product(
+                product.item.clone(),
+                product.stock,
+                product.base_unit_price,
+                product.modifiers,
+            )?;
+        }
     }
     Ok(())
 }
@@ -995,7 +1027,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=203).contains(&number))
+                    .is_ok_and(|number| (27..=204).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1225,6 +1257,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.186", "1.4-storyforge.187")
                     | ("1.4-storyforge.187", "1.4-storyforge.188")
                     | ("1.4-storyforge.188", "1.4-storyforge.189")
+                | ("1.4-storyforge.189", "1.4-storyforge.190")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1306,6 +1339,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.187"
                         | "1.4-storyforge.188"
                         | "1.4-storyforge.189"
+                        | "1.4-storyforge.190"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1733,7 +1767,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=203).contains(&number))
+                    .is_ok_and(|number| (154..=204).contains(&number))
         })
 }
 
@@ -1887,6 +1921,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.201"
             | "1.4-storyforge.202"
             | "1.4-storyforge.203"
+            | "1.4-storyforge.204"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1993,6 +2028,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.201"
                     | "1.4-storyforge.202"
                     | "1.4-storyforge.203"
+                    | "1.4-storyforge.204"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -2405,6 +2441,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.204" {
+        if previous_version == "1.4-storyforge.203" {
+            return envelope.ruleset_fingerprint
+                == "b58fa8f62e896a473475b52f21a6394d1655f17775a6f418dd962ce7bde52c23"
+                && envelope.content_fingerprint
+                    == "c1caf8c1e7a1d4d7dfc780ece24a488d06ba913852174f8bc4d6b88036c4e79b";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.203");
+    }
     if current_version == "1.4-storyforge.203" {
         if previous_version == "1.4-storyforge.202" {
             return envelope.ruleset_fingerprint
@@ -4148,6 +4193,7 @@ fn load_save(campaign: &LoadedCampaign) -> Result<LoadedSave> {
     {
         apply_academy_market_upgrade(&mut envelope.payload.game, campaign)?;
         upgrade_academy_special_stock(&mut envelope.payload.game, campaign)?;
+        add_academy_potion_supplies(&mut envelope.payload.game, campaign)?;
         add_academy_inscription_shop(&mut envelope.payload.game, campaign)?;
         apply_academy_experience_upgrade(&mut envelope.payload.game, campaign)?;
     }
@@ -6156,7 +6202,7 @@ impl App {
                 && let ItemEvent::ItemUsed(resolution) = item.as_ref()
             {
                 let hp = resolution.current_hp - resolution.previous_hp.max(0);
-                let mut message = format!("Drank {} and restored {hp} HP.", resolution.title);
+                let mut message = format!("Used {} and restored {hp} HP.", resolution.title);
                 if let Some(status) = &resolution.scene_status
                     && self
                         .engine
@@ -20978,6 +21024,147 @@ mod tests {
             Some(&1)
         );
         fs::remove_dir_all(save_dir).expect("temporary save directory should be removed");
+    }
+
+    #[test]
+    fn academy_murtlap_essence_brews_with_a_starting_kit_and_resumes() {
+        use crate::action::UiAction;
+        use storyforge_core::{IngredientQuality, ItemCommand, ProficiencyDomain};
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let recipe = ContentId::new("ww.recipe.murtlap-essence").unwrap();
+        let kit = ContentId::new("ww.item.potioneers-kit").unwrap();
+        let skill = ContentId::new("ww.skill.potion_making").unwrap();
+        let character = state.character.as_mut().unwrap();
+        character.inventory.push(kit.clone());
+        character
+            .proficiencies
+            .entry(ProficiencyDomain::Skill)
+            .or_default()
+            .insert(skill);
+        character
+            .proficiencies
+            .entry(ProficiencyDomain::Tool)
+            .or_default()
+            .insert(kit);
+        state.player_character = Some(crate::headless_character(3));
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.known_recipes.insert(recipe.clone());
+        let inventory_rules = app.engine.inventory_rules().clone();
+        for (item, quantity) in [
+            ("ww.item.murtlap-tentacles", 2),
+            ("ww.item.spirit-of-myrrh", 1),
+        ] {
+            state
+                .inventory
+                .add_stack(ContentId::new(item).unwrap(), quantity, &inventory_rules)
+                .unwrap();
+        }
+        app.engine = campaign_engine(state.clone(), campaign).unwrap();
+        let preview = app
+            .engine
+            .crafting_preview_for_ingredient_quality(&recipe, Some(IngredientQuality::Superior))
+            .unwrap();
+        assert!(
+            preview.blocked_reason.is_some(),
+            "the laboratory is required"
+        );
+        state.world.as_mut().unwrap().current_location =
+            ContentId::new("academy.location.potions-laboratory").unwrap();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        let preview = app
+            .engine
+            .crafting_preview_for_ingredient_quality(&recipe, Some(IngredientQuality::Superior))
+            .unwrap();
+        assert!(preview.blocked_reason.is_none());
+        assert_eq!(
+            preview.quality_outcome,
+            Some(storyforge_core::CraftOutcome::Exceptional)
+        );
+        let rng_before = app.engine.state().rng_counter;
+        app.crafting_ingredient_quality = IngredientQuality::Superior;
+        app.update(UiAction::OpenCrafting);
+        app.update(UiAction::Confirm);
+        let dose = app
+            .engine
+            .state()
+            .inventory
+            .unique_items()
+            .values()
+            .find(|item| item.definition_id.as_str() == "ww.item.murtlap-essence")
+            .expect("the crafted dose is carried")
+            .clone();
+        assert_eq!(dose.quality, ItemQuality::Exceptional);
+        assert_eq!(app.engine.state().rng_counter, rng_before);
+        assert!(app.engine.state().inventory.stacks().is_empty());
+        app.engine
+            .dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+                instance: dose.instance_id,
+            })));
+        assert!(app.engine.state().player_character.as_ref().unwrap().hp > 3);
+        assert!(app.engine.state().inventory.unique_items().is_empty());
+        app.persist_save().unwrap();
+        let loaded = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(loaded.payload.game, *app.engine.state());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_204_potion_upgrade_preserves_exact_saves_and_existing_stock() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let tentacles = ContentId::new("ww.item.murtlap-tentacles").unwrap();
+        state
+            .shops
+            .insert(shop_id.clone(), storyforge_core::Shop::new(shop_id.clone()));
+        let mut previous = save_envelope(
+            state,
+            "c1caf8c1e7a1d4d7dfc780ece24a488d06ba913852174f8bc4d6b88036c4e79b",
+        );
+        previous.ruleset_version = "1.4-storyforge.203".to_owned();
+        previous.ruleset_fingerprint =
+            "b58fa8f62e896a473475b52f21a6394d1655f17775a6f418dd962ce7bde52c23".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.203",
+            "1.4-storyforge.204"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.203",
+            "1.4-storyforge.204"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let mut upgraded = loaded.envelope.unwrap().payload.game;
+        assert_eq!(upgraded.shops[&shop_id].stock(&tentacles), Some(6));
+        upgraded
+            .shops
+            .get_mut(&shop_id)
+            .unwrap()
+            .set_stock(&tentacles, 0)
+            .unwrap();
+        super::add_academy_potion_supplies(&mut upgraded, campaign).unwrap();
+        assert_eq!(upgraded.shops[&shop_id].stock(&tentacles), Some(0));
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

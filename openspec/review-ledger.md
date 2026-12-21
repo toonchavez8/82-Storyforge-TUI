@@ -2015,3 +2015,24 @@ Exact predecessor fingerprints remain available for save upgrades.
 An isolated terminal run restored the Fighter from 3/10 to 10/10 HP.
 The resumed save retained one of two uses. Focused tests cover replay,
 rejected repeated use, recovery, and both editions' level capacities.
+
+## Murtlap Essence brewing — 2026-12-21
+
+Phase 6 adds the W&W PDF page 92 formula and page 48 healing effect to the
+Academy route. The reachable laboratory, required kit, learned recipe, and
+ingredient stacks gate brewing. The quality matrix records the assessed grade
+without rolling. The three output qualities retain the same source healing
+value. Starting-kit grants now satisfy tool requirements.
+
+A live terminal run brewed an Exceptional dose, used it, and restored 12 HP.
+Focused tests cover location gating, starting tools, quality, ingredient
+consumption, healing, save resume, exact predecessor fingerprints, and stock
+migration without replenishing sold-out items. Ingredient harvesting, mixed
+grades, and the unlisted Star Grass Salve formula remain open.
+
+A second terminal run upgraded an exact .203 save, bought the supplies at
+Lantern Row, traveled to the laboratory, and brewed a Standard dose. All 1,524
+workspace tests, formatting, locked check, strict Clippy, strict Academy and
+W&W validation, and Academy doctor pass. The current ruleset and campaign
+fingerprints are 3dad0d41353e90d813302de1034f472fb024220c1793444e0b9144e495f5625e
+and 6dda1285a526ea10da4c31ec2b3cd985f14eaca2abbe884f33346aa77028bffd.
