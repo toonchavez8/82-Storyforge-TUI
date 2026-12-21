@@ -21,11 +21,11 @@ pub use battlefield::{
     BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatantSnapshot, Cover, CoverArea,
     CoverRules,
 };
-pub(crate) use boss::advance_boss;
 pub use boss::{
     BossAction, BossActionChanges, BossDefinition, BossEntryEffect, BossPhaseDefinition,
     BossPhaseTrigger,
 };
+pub(crate) use boss::{advance_boss, append_boss_entry_effects};
 pub use counter::CounterDefinition;
 pub(crate) use morale::advance_morale;
 pub use morale::{
@@ -536,18 +536,19 @@ impl DuelSetup {
                     let valid_boss_cover = tactics.boss.as_ref().is_none_or(|boss| {
                         boss.phases.iter().all(|phase| {
                             phase.cover.is_none_or(supports_cover)
-                                && match &phase.entry_effect {
-                                    Some(
+                                && phase.entry_effect.as_ref().is_none_or(|effect| {
+                                    effect.effects().iter().all(|entry| match entry {
                                         crate::BossEntryEffect::ClearCondition(id)
                                         | crate::BossEntryEffect::ApplyCondition {
                                             condition: id,
                                             ..
-                                        },
-                                    ) => {
-                                        rules.conditions.iter().any(|condition| condition.id == *id)
-                                    }
-                                    _ => true,
-                                }
+                                        } => rules
+                                            .conditions
+                                            .iter()
+                                            .any(|condition| condition.id == *id),
+                                        _ => true,
+                                    })
+                                })
                         })
                     });
                     valid_boss_cover

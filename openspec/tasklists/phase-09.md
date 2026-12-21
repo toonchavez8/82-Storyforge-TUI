@@ -188,3 +188,10 @@
 - [x] Require the opponent to be in range and respect boss restrictions. Route
   failure of a required objective through defeat and preserve the result.
 - [x] Test protection, failure, replay, and the isolated terminal drill.
+
+## Ordered boss entry effects
+
+- [x] Apply a bounded sequence of typed healing and condition effects on phase
+  entry. Preserve the existing single-effect form.
+- [x] Validate condition references and effect bounds. Verify ordered replay,
+  reject forged effects, and resume the isolated terminal drill.

@@ -1782,3 +1782,15 @@ Protected interactions cannot also be used by the player or a helper, disable a
 hazard, or satisfy another interaction objective. The optional saved target set
 defaults to empty for older saves. The isolated courtyard drill demonstrates
 the failure route, and core tests cover protection, range, validation, and replay.
+
+## Ordered boss entry effects
+
+Boss phases accept a bounded sequence of typed healing, condition clearing,
+and condition application effects. Each effect resolves in authored order on
+entry. The existing single-effect form remains valid. Condition references are
+checked against the ruleset, and replay accepts each generated effect once in
+sequence.
+
+The isolated courtyard drill clears poison, restores hit points, and applies
+Shield. Its terminal test resumes after the phase change. Core tests cover
+effect order, missing references, nested sequences, and forged events.

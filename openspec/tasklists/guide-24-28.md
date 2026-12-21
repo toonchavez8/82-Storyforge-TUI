@@ -46,8 +46,8 @@
   Verify the escape outcome, terminal route, and simulation.
 - [x] Apply an authored condition-clearing boss entry effect once, with
   ruleset validation and replay coverage.
-- [ ] Add AI actions for escape and surrender, and review remaining boss
-  effects against the guide.
+- [x] Add AI actions for escape and surrender. Review boss phase effects and
+  support ordered typed entry effects.
 
 ## Verification — 2026-12-19
 

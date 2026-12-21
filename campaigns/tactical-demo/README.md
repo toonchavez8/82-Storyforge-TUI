@@ -145,3 +145,12 @@ and quit. Resume the drill and cast a cantrip. The saboteur reacts to the spell 
 disabling the beacon, sending you through the defeat route. In a fresh copy,
 avoid casting for two rounds to complete the protection objective. Choose a new
 `-Destination` to preserve an earlier playtest.
+
+## Boss entry sequence playtest
+
+Run `./scripts/prepare-boss-sequence-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/boss-sequence-playtest`.
+Choose Ray of Sickness during creation. Prepare it at the courtyard's long rest,
+enter the changing-opponent drill, and cast it. The sentinel clears poison,
+restores hit points, and gains Shield as it enters the phase. Check the log for
+the order, then quit and resume to verify the phase does not trigger again.

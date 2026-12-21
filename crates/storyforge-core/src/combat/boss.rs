@@ -74,6 +74,31 @@ pub enum BossEntryEffect {
         /// Duration in combat rounds.
         rounds: u16,
     },
+    /// Apply up to eight typed effects in order when the phase begins.
+    Sequence(Vec<BossEntryEffect>),
+}
+
+impl BossEntryEffect {
+    pub(crate) fn effects(&self) -> &[Self] {
+        match self {
+            Self::Sequence(effects) => effects,
+            effect => std::slice::from_ref(effect),
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        match self {
+            Self::RestoreHitPoints(amount) => (1..=1000).contains(amount),
+            Self::ClearCondition(_) => true,
+            Self::ApplyCondition { rounds, .. } => (1..=1000).contains(rounds),
+            Self::Sequence(effects) => {
+                (1..=8).contains(&effects.len())
+                    && effects
+                        .iter()
+                        .all(|effect| !matches!(effect, Self::Sequence(_)) && effect.is_valid())
+            }
+        }
+    }
 }
 
 /// A condition that starts a boss phase.
@@ -147,15 +172,7 @@ impl BossDefinition {
                     && phase
                         .entry_effect
                         .as_ref()
-                        .is_none_or(|effect| match effect {
-                            BossEntryEffect::RestoreHitPoints(amount) => {
-                                (1..=1000).contains(amount)
-                            }
-                            BossEntryEffect::ClearCondition(_) => true,
-                            BossEntryEffect::ApplyCondition { rounds, .. } => {
-                                (1..=1000).contains(rounds)
-                            }
-                        })
+                        .is_none_or(BossEntryEffect::is_valid)
                     && phase
                         .intent
                         .as_ref()
@@ -243,39 +260,6 @@ impl CombatState {
         self.active_boss_phase()
             .and_then(|phase| phase.actions.as_ref())
             .is_none_or(|actions| actions.contains(&action))
-    }
-
-    pub(crate) fn boss_healing(&self, previous: i32) -> Option<i32> {
-        let BossEntryEffect::RestoreHitPoints(amount) =
-            self.active_boss_phase()?.entry_effect.as_ref()?
-        else {
-            return None;
-        };
-        let current = previous
-            .saturating_add(i32::from(*amount))
-            .min(self.setup.enemy_hp);
-        (current > previous).then_some(current)
-    }
-
-    pub(crate) fn boss_condition(&self) -> Option<CombatCondition> {
-        let BossEntryEffect::ApplyCondition { condition, rounds } =
-            self.active_boss_phase()?.entry_effect.as_ref()?
-        else {
-            return None;
-        };
-        Some(CombatCondition {
-            target: CombatTarget::Enemy,
-            condition: condition.clone(),
-            source_spell: None,
-            source_spell_level: None,
-            concentration_slot_level: None,
-            rounds_remaining: *rounds,
-            ends_on_save: None,
-            save_timing: crate::ConditionSaveTiming::default(),
-            save_dc: None,
-            pending_damage: None,
-            sustained_cast: None,
-        })
     }
 
     pub(crate) fn apply_boss_condition(&mut self, condition: &CombatCondition) {
@@ -399,36 +383,69 @@ pub(crate) fn advance_boss(events: &mut Vec<GameEvent>, combat: &mut CombatState
         });
     }
     combat.record_boss_phase(next);
-    if let Some(current_hp) = combat.boss_healing(hp) {
-        let phase = combat
-            .active_boss_phase()
-            .expect("the phase was just entered")
-            .id
-            .clone();
-        events.push(GameEvent::CombatBossHealed {
-            phase,
-            previous_hp: hp,
-            current_hp,
-        });
-        combat.enemy_hp = current_hp;
-    }
-    if let Some(phase) = combat.active_boss_phase()
-        && let Some(BossEntryEffect::ClearCondition(condition)) = &phase.entry_effect
-    {
-        let phase = phase.id.clone();
-        let condition = condition.clone();
-        combat
-            .conditions
-            .retain(|active| active.target != CombatTarget::Enemy || active.condition != condition);
-        events.push(GameEvent::CombatBossConditionCleared { phase, condition });
-    }
-    if let Some(condition) = combat.boss_condition() {
-        let phase = combat
-            .active_boss_phase()
-            .expect("the phase was just entered")
-            .id
-            .clone();
-        combat.apply_boss_condition(&condition);
-        events.push(GameEvent::CombatBossConditionApplied { phase, condition });
+    append_boss_entry_effects(events, combat, hp);
+}
+
+/// Applies the active phase's entry effects in authored order.
+pub(crate) fn append_boss_entry_effects(
+    events: &mut Vec<GameEvent>,
+    combat: &mut CombatState,
+    mut hp: i32,
+) {
+    let Some(phase) = combat.active_boss_phase() else {
+        return;
+    };
+    let id = phase.id.clone();
+    let effects = phase
+        .entry_effect
+        .as_ref()
+        .map_or_else(Vec::new, |effect| effect.effects().to_vec());
+    for effect in effects {
+        match effect {
+            BossEntryEffect::RestoreHitPoints(amount) => {
+                let current_hp = hp
+                    .saturating_add(i32::from(amount))
+                    .min(combat.setup.enemy_hp);
+                if current_hp > hp {
+                    events.push(GameEvent::CombatBossHealed {
+                        phase: id.clone(),
+                        previous_hp: hp,
+                        current_hp,
+                    });
+                    hp = current_hp;
+                    combat.enemy_hp = current_hp;
+                }
+            }
+            BossEntryEffect::ClearCondition(condition) => {
+                combat.conditions.retain(|active| {
+                    active.target != CombatTarget::Enemy || active.condition != condition
+                });
+                events.push(GameEvent::CombatBossConditionCleared {
+                    phase: id.clone(),
+                    condition,
+                });
+            }
+            BossEntryEffect::ApplyCondition { condition, rounds } => {
+                let condition = CombatCondition {
+                    target: CombatTarget::Enemy,
+                    condition,
+                    source_spell: None,
+                    source_spell_level: None,
+                    concentration_slot_level: None,
+                    rounds_remaining: rounds,
+                    ends_on_save: None,
+                    save_timing: crate::ConditionSaveTiming::default(),
+                    save_dc: None,
+                    pending_damage: None,
+                    sustained_cast: None,
+                };
+                combat.apply_boss_condition(&condition);
+                events.push(GameEvent::CombatBossConditionApplied {
+                    phase: id.clone(),
+                    condition,
+                });
+            }
+            BossEntryEffect::Sequence(_) => {}
+        }
     }
 }

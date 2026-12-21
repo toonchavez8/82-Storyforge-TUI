@@ -2180,6 +2180,54 @@ fn boss_condition_application_is_playable_and_survives_resume() {
 }
 
 #[test]
+fn boss_entry_sequence_is_playable_and_survives_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+    let path = pack.join("scenes/courtyard.ron");
+    let scene = fs::read_to_string(&path).unwrap();
+    let anchor = r#"encounter_id: "tactics.encounter.boss""#;
+    assert_eq!(scene.matches(anchor).count(), 1);
+    let scene = scene.replace(anchor, &format!("{anchor}, enemy_saving_throw_modifiers: {{\"core.ability.constitution\": -100}}"))
+        .replace("when: HitPointsAtMostPercent(60)", "when: HitPointsAtMostPercent(99)")
+        .replace("attack_bonus: Some(4), cover: Some(Partial)",
+            r#"attack_bonus: Some(4), cover: Some(Partial), entry_effect: Some(Sequence([ClearCondition("srd2014.condition.poisoned"), RestoreHitPoints(3), ApplyCondition(condition: "srd2014.condition.shield", rounds: 3)]))"#);
+    fs::write(path, scene).unwrap();
+    fs::write(
+        pack.join("world.ron"),
+        include_str!("../../../scripts/fixtures/boss-cleanse-world.ron"),
+    )
+    .unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(
+            "{creation}\n:keys r\n:keys Down Down Down Down Down\n:confirm\n:keys r\n4\n:keys p\n:keys Down Down Down Down Down Down Down Down z\n:confirm\n:quit\n"
+        ),
+    ));
+    let cleared = output
+        .find("Event: CombatBossConditionCleared")
+        .expect("clear effect");
+    let healed = output.find("Event: CombatBossHealed").expect("heal effect");
+    let applied = output
+        .find("Event: CombatBossConditionApplied")
+        .expect("condition effect");
+    assert!(cleared < healed && healed < applied, "{output}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        !resumed.contains("Event: CombatBossConditionApplied"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn boss_condition_clearing_is_playable_and_survives_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
