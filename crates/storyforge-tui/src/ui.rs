@@ -98,6 +98,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                             character,
                             &derived,
                             &campaign.ruleset.catalog,
+                            state,
                         ));
                     }
                 }
@@ -8055,6 +8056,7 @@ fn render_sheet_canvas(
         character,
         sheet,
         catalog,
+        state,
         player_hp: state.player_character.as_ref().map(|player| player.hp),
         scene_conditions: &state.scene_conditions,
         active_conditions,
@@ -8084,6 +8086,7 @@ struct SheetRenderContext<'a> {
     character: &'a CharacterAggregate,
     sheet: &'a CharacterSheetDefinition,
     catalog: &'a storyforge_core::RulesetCatalog,
+    state: &'a GameState,
     player_hp: Option<i32>,
     scene_conditions: &'a std::collections::BTreeMap<storyforge_core::ContentId, String>,
     active_conditions: Vec<String>,
@@ -8113,7 +8116,13 @@ fn render_identity_subpanel(canvas: &mut Buffer, y: u16, context: &SheetRenderCo
                 .fields
                 .iter()
                 .flat_map(|field| {
-                    dynamic_field_lines(field, context.character, context.derived, context.catalog)
+                    dynamic_field_lines(
+                        field,
+                        context.character,
+                        context.derived,
+                        context.catalog,
+                        context.state,
+                    )
                 })
                 .collect::<Vec<_>>()
         });
@@ -8474,6 +8483,7 @@ fn render_field_subpanel(
             context.character,
             context.derived,
             context.catalog,
+            context.state,
         ));
     }
     if lines.is_empty() {
@@ -8547,6 +8557,7 @@ fn dynamic_field_lines(
     character: &CharacterAggregate,
     derived: &DerivedCharacter,
     catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
 ) -> Vec<String> {
     if field.source == "knowledge.north_and_daylight" && derived.direction_knowledge.is_none() {
         return Vec::new();
@@ -8751,7 +8762,7 @@ fn dynamic_field_lines(
         }
         SheetFieldKind::Inventory => {
             lines.push(format!("{}:", field.label));
-            lines.extend(inventory_lines(&character.inventory, catalog));
+            lines.extend(character_inventory_lines(character, state, catalog));
         }
         SheetFieldKind::Spellcasting => {
             let ability = character
@@ -8793,6 +8804,59 @@ fn inventory_lines(
             }
         })
         .collect()
+}
+
+fn character_inventory_lines(
+    character: &CharacterAggregate,
+    state: &GameState,
+    catalog: &storyforge_core::RulesetCatalog,
+) -> Vec<String> {
+    let mut lines = if character.inventory.is_empty() {
+        Vec::new()
+    } else {
+        inventory_lines(&character.inventory, catalog)
+    };
+    for (item, quantity) in state.inventory.stacks() {
+        let title = content_title(item, catalog);
+        lines.push(if *quantity == 1 {
+            format!("  - {title}")
+        } else {
+            format!("  - {quantity} × {title}")
+        });
+    }
+    for instance in state.inventory.unique_items().values() {
+        let title = instance
+            .custom_name
+            .clone()
+            .unwrap_or_else(|| content_title(&instance.definition_id, catalog));
+        let equipped_slot = catalog
+            .items
+            .iter()
+            .find(|item| item.id == instance.definition_id)
+            .and_then(|item| item.inventory.as_ref())
+            .and_then(|profile| profile.equipment_slot)
+            .filter(|slot| state.equipment.equipped_in(*slot) == Some(instance.instance_id));
+        let mut details = Vec::new();
+        if let Some(slot) = equipped_slot {
+            details.push(format!("equipped: {}", equipment_slot_title(slot)));
+        }
+        if state
+            .equipment
+            .attuned_items()
+            .contains(&instance.instance_id)
+        {
+            details.push("attuned".to_owned());
+        }
+        lines.push(if details.is_empty() {
+            format!("  - {title}")
+        } else {
+            format!("  - {title} ({})", details.join(", "))
+        });
+    }
+    if lines.is_empty() {
+        lines.push("  None recorded.".to_owned());
+    }
+    lines
 }
 
 fn resolve_source(
@@ -10771,6 +10835,60 @@ mod tests {
     }
 
     #[test]
+    fn configured_sheet_shows_carried_and_equipped_runtime_items() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2014-srd");
+        let ruleset = storyforge_content::load_ruleset(&root).unwrap();
+        let rules = ruleset.inventory_rules().unwrap();
+        let mut character =
+            CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+        character
+            .inventory
+            .push(ContentId::new("srd2014.item.spellbook").unwrap());
+        let mut state = GameState::new(ContentId::new("test.scene.start").unwrap());
+        state.inventory = Inventory::new(8);
+        state
+            .inventory
+            .add_stack(ContentId::new("core.item.rations").unwrap(), 2, &rules)
+            .unwrap();
+        let armor = state
+            .inventory
+            .add_unique_item(
+                ContentId::new("srd2014.item.leather-armor").unwrap(),
+                None,
+                ItemQuality::Standard,
+                Some("Fitted Armor".to_owned()),
+                &rules,
+            )
+            .unwrap();
+        state
+            .equipment
+            .equip(&state.inventory, armor, &rules)
+            .unwrap();
+        let field = ruleset
+            .sheet
+            .sections
+            .iter()
+            .flat_map(|section| &section.fields)
+            .find(|field| field.kind == storyforge_core::SheetFieldKind::Inventory)
+            .unwrap();
+        let lines = super::dynamic_field_lines(
+            field,
+            &character,
+            &DerivedCharacter::default(),
+            &ruleset.catalog,
+            &state,
+        );
+        assert!(lines.contains(&"  - Spellbook".to_owned()));
+        assert!(lines.contains(&"  - 2 × Rations".to_owned()));
+        assert!(lines.contains(&"  - Fitted Armor (equipped: Robe)".to_owned()));
+        state.equipment.unequip(armor).unwrap();
+        let lines = super::character_inventory_lines(&character, &state, &ruleset.catalog);
+        assert!(lines.contains(&"  - Fitted Armor".to_owned()));
+        assert!(!lines.iter().any(|line| line.contains("equipped:")));
+    }
+
+    #[test]
     fn character_sheet_should_include_equipped_item_modifiers() {
         let item_id = ContentId::new("test.item.protective-wand").expect("valid item ID");
         let armor_class = ContentId::new("core.derived.armor_class").expect("valid derived ID");
@@ -10937,7 +11055,8 @@ mod tests {
             .find(|field| field.kind == storyforge_core::SheetFieldKind::ToolProficiencies)
             .expect("the configured sheet should expose tool proficiencies");
         let derived = storyforge_core::derive_character(&character, &ruleset.catalog).unwrap();
-        let lines = super::dynamic_field_lines(field, &character, &derived, &ruleset.catalog);
+        let lines =
+            super::dynamic_field_lines(field, &character, &derived, &ruleset.catalog, &state);
         assert!(lines.iter().any(|line| line.contains("Potioneer's Kit")));
         assert!(rendered.contains("Tool Proficiencies"));
         assert!(rendered.contains("Potioneer's Kit"));

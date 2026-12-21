@@ -75,6 +75,8 @@ through the terminal. 2014 Fighter entry supports Defense. Other styles,
 - [x] Let configured pack categories supply the bundled creation choices while
   the fixed-stage migration remains active.
 - [x] Render dynamic character-sheet sections.
+- [x] Show starting grants, carried items, and equipped instances in configured
+  inventory fields. Verify changes after equipping and removing an item.
 - [x] Add validated RON character import/export.
 - [x] Add startup campaign discovery and selection before character creation.
 - [x] Stream transparent animated start-menu artwork through the terminal image

@@ -545,3 +545,6 @@ proficiencies. The isolated terminal route verifies the armor bonus and resume.
 Other Fighter styles, 2024 mastery choices, and combined spellcasting remain
 tracked. Continue each coherent OpenSpec change with a Conventional Commit and
 a descriptive body recording the behavior and verification.
+
+The configured character sheet also lists runtime inventory and marks equipped
+items. This keeps the sheet consistent with the AC shown during Fighter entry.

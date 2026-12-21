@@ -455,6 +455,14 @@ The other fighting styles and 2024 weapon mastery selections remain open.
 Version 0.1.24 accepts exact 0.1.23 saves. The isolated playtest exercises
 entry, equipping and removing leather armor, and save resume.
 
+## Configured sheet inventory
+
+Inventory fields show creation grants alongside runtime stacks and unique items.
+Unique items use their custom name when present and identify equipped and
+attuned instances. The terminal and transcript read the same game state.
+Equipment and inventory remain authoritative in core, and the sheet adds no
+save fields.
+
 The [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
 and [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
 provide the source rules.

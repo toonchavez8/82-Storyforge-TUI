@@ -2151,3 +2151,10 @@ confirmed AC 10 without armor, AC 12 with armor and Defense, and AC 12 after
 resume. The save migrated from exact 0.1.23 to 0.1.24.
 
 Other styles, 2024 mastery choices, and combined spellcasting remain open.
+
+## Configured sheet inventory - 2026-12-21
+
+The configured sheet now displays carried runtime stacks and unique items
+alongside creation grants. Equipped and attuned instances are marked. A focused
+test covers custom names, quantities, and unequipping. The terminal and
+transcript use the same rendering data.
