@@ -28,7 +28,9 @@ pub use boss::{
 };
 pub use counter::CounterDefinition;
 pub(crate) use morale::advance_morale;
-pub use morale::{MoraleDefinition, MoraleState, SurrenderResponse, SurrenderStatus};
+pub use morale::{
+    MoraleDefinition, MoraleIntimidation, MoraleState, SurrenderResponse, SurrenderStatus,
+};
 pub use objective::{
     CombatObjectiveDefinition, CombatObjectiveKind, HazardDefinition, InteractableDefinition,
     MagicalHazardCondition, TacticalDefinition,
@@ -54,6 +56,8 @@ pub enum CombatAction {
         /// Index into the authored summons.
         index: u16,
     },
+    /// Attempt the encounter's authored intimidation check.
+    Intimidate,
     /// Direct a called helper to operate an interaction.
     UseSummon {
         /// Index into the authored summons.
@@ -545,6 +549,17 @@ impl DuelSetup {
                             .counters
                             .iter()
                             .all(|counter| counter.valid_for(rules))
+                        && tactics
+                            .morale
+                            .as_ref()
+                            .and_then(|morale| morale.intimidation.as_ref())
+                            .and_then(|rule| rule.skill.as_ref())
+                            .is_none_or(|skill| {
+                                rules
+                                    .skills
+                                    .iter()
+                                    .any(|definition| definition.id == *skill)
+                            })
                         && tactics.hazards.iter().all(|hazard| {
                             rules
                                 .abilities

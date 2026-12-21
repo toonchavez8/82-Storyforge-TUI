@@ -2,7 +2,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CombatState, CombatTarget, ContentId, GameEvent};
+use crate::{Ability, CombatState, CombatTarget, ContentId, GameEvent};
+
+/// An optional attempt to reduce an opponent's morale through intimidation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoraleIntimidation {
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Optional ruleset skill used for proficiency and feature bonuses.
+    pub skill: Option<ContentId>,
+    /// Difficulty class for the check.
+    pub dc: u8,
+    /// Morale lost on a successful check.
+    pub loss: u16,
+}
 
 /// Optional morale rules for a duel opponent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +29,9 @@ pub struct MoraleDefinition {
     /// Morale lost when each named objective is completed by the player.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub loss_on_objectives: BTreeMap<ContentId, u16>,
+    /// Optional once-per-encounter intimidation check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intimidation: Option<MoraleIntimidation>,
     /// Terms shown when the player requests them.
     pub terms: String,
 }
@@ -27,6 +43,10 @@ impl MoraleDefinition {
         self.maximum > self.surrender_threshold
             && self.loss_per_hit_point > 0
             && self.loss_on_objectives.values().all(|loss| *loss > 0)
+            && self
+                .intimidation
+                .as_ref()
+                .is_none_or(|rule| (1..=30).contains(&rule.dc) && rule.loss > 0)
             && !self.terms.trim().is_empty()
     }
 }
@@ -67,6 +87,9 @@ pub struct MoraleState {
     /// Objectives already charged against morale.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub accounted_objectives: BTreeSet<ContentId>,
+    /// Whether the player has attempted the authored intimidation check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub intimidation_attempted: bool,
     /// Current surrender offer state.
     pub surrender: SurrenderStatus,
 }
@@ -77,6 +100,7 @@ impl MoraleState {
             current: definition.maximum,
             last_hit_points: None,
             accounted_objectives: BTreeSet::new(),
+            intimidation_attempted: false,
             surrender: SurrenderStatus::Unoffered,
         }
     }
@@ -97,6 +121,33 @@ impl CombatState {
     #[must_use]
     pub fn surrender_status(&self) -> Option<SurrenderStatus> {
         Some(self.battlefield.as_ref()?.morale.as_ref()?.surrender)
+    }
+
+    /// Whether the player may attempt the encounter's intimidation check.
+    #[must_use]
+    pub fn can_intimidate(&self) -> bool {
+        self.morale_definition()
+            .is_some_and(|definition| definition.intimidation.is_some())
+            && self
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.morale.as_ref())
+                .is_some_and(|morale| {
+                    !morale.intimidation_attempted && morale.surrender == SurrenderStatus::Unoffered
+                })
+    }
+
+    pub(crate) fn apply_intimidation(&mut self, success: bool) -> Option<u16> {
+        if !self.can_intimidate() {
+            return None;
+        }
+        let loss = self.morale_definition()?.intimidation.as_ref()?.loss;
+        let morale = self.battlefield.as_mut()?.morale.as_mut()?;
+        morale.intimidation_attempted = true;
+        if success {
+            morale.current = morale.current.saturating_sub(loss);
+        }
+        Some(morale.current)
     }
 
     pub(crate) fn next_morale(&self, hp: i32) -> Option<u16> {

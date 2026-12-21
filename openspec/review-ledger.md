@@ -1682,6 +1682,14 @@ and their morale penalties. Core applies each loss once, records the event,
 and offers surrender at the configured threshold. Tests cover invalid references,
 replay, duplicate events, save/resume, and the isolated Observatory route.
 
+## Intimidation — 2026-12-21
+
+Guide 28 supports an authored intimidation check with an ability, optional
+ruleset skill, DC, and morale loss. An attempt spends the action and is available
+once per encounter. Success can trigger the existing surrender offer. Replay
+validates the roll and result. The isolated Observatory route uses a low DC for
+playtesting and verifies the saved offer.
+
 ## 2014 Wizard Blight — 2026-12-21
 
 Both 2014 catalogs grant Blight with a Constitution save, half necrotic

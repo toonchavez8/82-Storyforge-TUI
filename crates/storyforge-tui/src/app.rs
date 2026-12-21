@@ -14705,6 +14705,9 @@ impl App {
             for (index, _) in combat.available_summon_dismissals() {
                 actions.push(CombatAction::DismissSummon { index });
             }
+            if combat.can_intimidate() {
+                actions.push(CombatAction::Intimidate);
+            }
             for object_index in 0..combat.enemy_held_objects.len() {
                 let Ok(object_index) = u16::try_from(object_index) else {
                     continue;

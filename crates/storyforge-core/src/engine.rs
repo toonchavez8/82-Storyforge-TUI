@@ -14995,6 +14995,80 @@ fn scene_check_feature_modifier(
     Ok(modifier)
 }
 
+fn intimidation_check_request(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+) -> Result<(DiceRollRequest, u8), String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .filter(|combat| combat.can_intimidate())
+        .ok_or_else(|| "intimidation is unavailable".to_owned())?;
+    let rule = combat
+        .morale_definition()
+        .and_then(|morale| morale.intimidation.as_ref())
+        .ok_or_else(|| "the encounter has no intimidation rule".to_owned())?;
+    if rule
+        .skill
+        .as_ref()
+        .is_some_and(|skill| !ruleset.skills.iter().any(|entry| entry.id == *skill))
+    {
+        return Err("the intimidation skill is unavailable".to_owned());
+    }
+    let check = crate::AbilityCheckDefinition {
+        ability: rule.ability,
+        skill: rule.skill.clone(),
+        tags: vec![crate::AbilityCheckTag::Intimidation],
+        dc: rule.dc,
+        stealth: None,
+        mode: crate::RollMode::Normal,
+        modifier: 0,
+        success_target: None,
+        failure_target: None,
+    };
+    let derived = derive_current_character(state, ruleset)?;
+    let base = configured_ability_modifier(derived.as_ref(), check.ability)?.unwrap_or_else(|| {
+        state.player_character.as_ref().map_or(0, |character| {
+            i16::from(ability_modifier(character.abilities.get(check.ability)))
+        })
+    });
+    let skill = scene_check_skill_modifier(state, derived.as_ref(), ruleset, check.skill.as_ref())?;
+    let feature = scene_check_feature_modifier(state, &check, derived.as_ref(), ruleset)?;
+    let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Player);
+    let modifier = apply_exhaustion_d20_penalty(
+        base.saturating_add(skill).saturating_add(feature),
+        exhaustion,
+    )?;
+    let advantage = scene_check_feature_advantage(state, &check, ruleset);
+    let disadvantage =
+        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
+    let mode = match (advantage, disadvantage) {
+        (true, false) => crate::RollMode::Advantage,
+        (false, true) => crate::RollMode::Disadvantage,
+        _ => crate::RollMode::Normal,
+    };
+    Ok((
+        DiceRollRequest {
+            label: "Combat intimidation".to_owned(),
+            dice: vec![DiceGroup {
+                count: 1,
+                sides: 20,
+            }],
+            modifier,
+            mode,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: proficient_ability_check_d20_floor(
+                state,
+                ruleset,
+                check.ability,
+                check.skill.as_ref(),
+            ),
+        },
+        rule.dc,
+    ))
+}
+
 fn rejected_command(reason: String) -> Vec<GameEvent> {
     vec![GameEvent::CommandRejected { reason }]
 }
@@ -17378,6 +17452,7 @@ fn resolve_combat_action(
         CombatAction::UseInteractable { .. }
             | CombatAction::CallSummon { .. }
             | CombatAction::UseSummon { .. }
+            | CombatAction::Intimidate
     ) {
         if state
             .player_character
@@ -17404,6 +17479,25 @@ fn resolve_combat_action(
             return rejected_command("there is no tactical battlefield".to_owned());
         };
         match action {
+            CombatAction::Intimidate => {
+                let (request, dc) = match intimidation_check_request(state, ruleset_catalog) {
+                    Ok(check) => check,
+                    Err(reason) => return rejected_command(reason),
+                };
+                let Some(roll) = roll_dice(rng, &request) else {
+                    return rejected_command(
+                        "the intimidation check could not be rolled".to_owned(),
+                    );
+                };
+                let success = roll.total >= i16::from(dc);
+                let Some(morale) = response_combat.apply_intimidation(success) else {
+                    return rejected_command("intimidation is unavailable".to_owned());
+                };
+                events.push(GameEvent::DiceRolled {
+                    roll: Box::new(roll),
+                });
+                events.push(GameEvent::CombatIntimidationResolved { success, morale });
+            }
             CombatAction::CallSummon { index } => {
                 let Some((summon, ally)) = combat.summon_call(index) else {
                     return rejected_command("the helper cannot be called".to_owned());
@@ -17853,6 +17947,7 @@ fn resolve_combat_action(
                 | CombatAction::UseInteractable { .. }
                 | CombatAction::CallSummon { .. }
                 | CombatAction::DismissSummon { .. }
+                | CombatAction::Intimidate
                 | CombatAction::UseSummon { .. }
                 | CombatAction::AttemptEscape
                 | CombatAction::AttemptStabilization
@@ -18394,6 +18489,7 @@ fn resolve_combat_action(
         | CombatAction::UseInteractable { .. }
         | CombatAction::CallSummon { .. }
         | CombatAction::DismissSummon { .. }
+        | CombatAction::Intimidate
         | CombatAction::UseSummon { .. }
         | CombatAction::StandUp
         | CombatAction::DismissBonusCondition { .. } => unreachable!(),
@@ -23552,6 +23648,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::MaintainDedication
                     | CombatAction::ReleaseConcentration
                     | CombatAction::DismissSummon { .. }
+                    | CombatAction::Intimidate
                     | CombatAction::AttemptStabilization
                     | CombatAction::RemoveActionRemovableCondition { .. }
                     | CombatAction::DismissBonusCondition { .. }
@@ -26793,6 +26890,23 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.apply_morale_objective(objective, *previous, *current);
                 }
             }
+            GameEvent::CombatIntimidationResolved { success, morale } => {
+                let valid = matches!(events.first(), Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::Intimidate,
+                })) && intimidation_check_request(state, ruleset_catalog).is_ok_and(|(request, dc)| {
+                    event_index.checked_sub(1).is_some_and(|roll_index| {
+                        matches!(events.get(roll_index), Some(GameEvent::DiceRolled { roll })
+                            if (roll.total >= i16::from(dc)) == *success)
+                            && replayed_dice_roll_matches(state, events, roll_index, event_index, &request)
+                    })
+                });
+                if valid && let Some(combat) = state.combat.as_mut() {
+                    let mut projected = combat.clone();
+                    if projected.apply_intimidation(*success) == Some(*morale) {
+                        *combat = projected;
+                    }
+                }
+            }
             GameEvent::CombatSurrenderOffered => {
                 if let Some(combat) = state.combat.as_mut()
                     && let Some(threshold) = combat
@@ -29447,6 +29561,7 @@ mod tests {
             surrender_threshold: 9,
             loss_per_hit_point: 1,
             loss_on_objectives: std::collections::BTreeMap::new(),
+            intimidation: None,
             terms: "The echo will stand down if its ward is spared.".into(),
         });
         let field = combat.battlefield.as_mut().unwrap();
@@ -29455,6 +29570,7 @@ mod tests {
             current: 10,
             last_hit_points: None,
             accounted_objectives: std::collections::BTreeSet::new(),
+            intimidation_attempted: false,
             surrender: crate::SurrenderStatus::Unoffered,
         });
         engine
@@ -29544,6 +29660,77 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, GameEvent::CombatMoraleObjectiveLost { .. }))
         );
+    }
+
+    #[test]
+    fn intimidation_checks_morale_once_and_replays_both_outcomes() {
+        for (dc, success, expected) in [(1, true, 8), (30, false, 10)] {
+            let mut engine = morale_engine();
+            let tactics = engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .battlefield
+                .as_mut()
+                .unwrap()
+                .tactics
+                .as_mut()
+                .unwrap();
+            tactics.hazards.clear();
+            tactics.morale.as_mut().unwrap().intimidation = Some(crate::MoraleIntimidation {
+                ability: Ability::Charisma,
+                skill: None,
+                dc,
+                loss: 2,
+            });
+            assert!(tactics.is_valid());
+            let initial = engine.state().clone();
+            let mut replayed = initial.clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::Intimidate,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatIntimidationResolved { success: result, morale }
+                    if *result == success && *morale == expected
+            )));
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatSurrenderOffered)),
+                success
+            );
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            let saved: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+            assert!(!saved.combat.as_ref().unwrap().can_intimidate());
+            let mut forged = events.clone();
+            for event in &mut forged {
+                if let GameEvent::CombatIntimidationResolved { success, .. } = event {
+                    *success = !*success;
+                }
+            }
+            let mut rejected = initial.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, initial.combat);
+            assert_eq!(rejected.rng_counter, initial.rng_counter);
+        }
     }
 
     #[test]

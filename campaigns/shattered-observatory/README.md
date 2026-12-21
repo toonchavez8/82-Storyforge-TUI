@@ -66,6 +66,11 @@ To see an objective affect morale, run
 `cargo run -p storyforge-tui -- play --pack target/objective-morale-playtest`.
 Choose the quiet approach and align the first mirror. The keeper offers
 surrender. Quit and resume to verify the offer remains open.
+
+To test intimidation, run `./scripts/prepare-intimidation-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/intimidation-playtest`.
+Choose the quiet approach and **Intimidate opponent**. The playtest uses DC 1
+so the surrender offer is easy to observe. The attempt is available once.
 6. Test the surrender route by lowering the keeper's morale, requesting terms,
    and accepting the offer. Let the ritual finish on another run to see defeat.
 

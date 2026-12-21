@@ -6490,6 +6490,7 @@ fn render_combat_action_label(
                 |(_, item)| format!("Use {}", item.title),
             ),
         CombatAction::Grapple => "Grapple (contest)".to_owned(),
+        CombatAction::Intimidate => "Intimidate opponent".to_owned(),
         CombatAction::MartialGrapple => "Grapple (bonus action)".to_owned(),
         CombatAction::MartialPin => "Martial Artist: Pin (grapple contest)".to_owned(),
         CombatAction::MartialTakedown => "Martial Artist: Takedown (grapple contest)".to_owned(),
@@ -9144,6 +9145,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::RespondToSurrender { .. } => "Responded to surrender",
         CombatAction::UseInteractable { .. } => "Used battlefield interaction",
         CombatAction::CallSummon { .. } => "Called a helper",
+        CombatAction::Intimidate => "Attempted intimidation",
         CombatAction::DismissSummon { .. } => "Dismissed a helper",
         CombatAction::UseSummon { .. } => "Directed a helper",
         CombatAction::Grapple => "Attempted grapple",
@@ -9307,6 +9309,12 @@ fn combat_event_line(event: &GameEvent) -> String {
             objective, current, ..
         } => {
             format!("Opponent morale fell to {current} after {objective}")
+        }
+        GameEvent::CombatIntimidationResolved { success, morale } => {
+            format!(
+                "Intimidation {}. Opponent morale: {morale}",
+                if *success { "succeeded" } else { "failed" }
+            )
         }
         GameEvent::CombatSurrenderOffered => "The opponent offered surrender".to_owned(),
         GameEvent::CombatSurrenderTermsRequested { terms } => format!("Surrender terms: {terms}"),

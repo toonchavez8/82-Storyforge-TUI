@@ -76,7 +76,7 @@ pub use combat::{
     DuelCreatureKind, DuelHostileSpellAction, DuelMovement, DuelMovementEnvironment,
     DuelObjectDirection, DuelOpponent, DuelSetup, HazardDefinition, HeldDuelObject,
     HostileSpellCast, HostileSpellDeflection, HostileSpellcastingSave, InteractableDefinition,
-    MagicalHazardCondition, MoraleDefinition, MoraleState, PendingCombatDamage,
+    MagicalHazardCondition, MoraleDefinition, MoraleIntimidation, MoraleState, PendingCombatDamage,
     PendingConditionResistance, PendingDelayedSpell, PendingEnemyAttack, PendingEnemySpell,
     PendingHazardResistance, PendingHostileDelayedSpell, SummonDefinition, SummonedAlly,
     SurrenderResponse, SurrenderStatus, SustainedCast, TacticalDefinition, TacticalZone,

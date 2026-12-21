@@ -810,6 +810,13 @@ pub enum GameEvent {
         /// Morale after the loss.
         current: u16,
     },
+    /// An intimidation attempt was resolved.
+    CombatIntimidationResolved {
+        /// Whether the check succeeded.
+        success: bool,
+        /// Opponent morale after the attempt.
+        morale: u16,
+    },
     /// The opponent offered to surrender.
     CombatSurrenderOffered,
     /// The player requested the opponent's terms.
@@ -1391,6 +1398,8 @@ pub enum AbilityCheckTag {
     Smell,
     /// The character is trying to pass as another person.
     Impersonation,
+    /// The character is trying to intimidate an opponent.
+    Intimidation,
 }
 
 /// Additional data for a scene check opposed by an observer's detection roll.

@@ -150,3 +150,9 @@
 - [x] Allow specific completed objectives to reduce opponent morale once.
   Validate objective references and preserve the accounted set in saves.
 - [x] Verify surrender thresholds, replay, and the isolated Observatory route.
+
+## Intimidation — 2026-12-21
+
+- [x] Add an optional once-per-encounter ability and skill check that can reduce
+  morale. Validate the skill against the active ruleset.
+- [x] Verify success, failure, forged results, save/resume, and terminal surrender.
