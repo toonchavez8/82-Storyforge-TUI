@@ -606,6 +606,15 @@ pub enum AtomicEffect {
         /// Skill, ability, language, tool, armor, weapon, or spell-list ID.
         id: ContentId,
     },
+    /// Add Armor Class while an equipped item has the specified tag.
+    ///
+    /// Multiple matching items activate the bonus only once per feature.
+    ArmorClassBonusWhileEquipped {
+        /// Tag identifying an item that activates this bonus.
+        item_tag: ContentId,
+        /// Positive Armor Class bonus.
+        bonus: u8,
+    },
     /// Grant Advantage on saves against effects that apply a condition with this tag.
     ///
     /// This passive effect is resolved from an active feature definition when

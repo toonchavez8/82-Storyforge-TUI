@@ -41,6 +41,10 @@ their first class level. The existing save field can store those rolls.
 - [x] Offer Wizard as a new class to an eligible noncasting character.
   Grant its spellbook and features, choose its starting spells, and preserve
   the existing class. Verify both SRD editions and terminal resume.
+- [x] Offer 2014 Fighter as a new class with its multiclass proficiencies,
+  Second Wind, and the supported Defense style. Verify equipment and resume.
+- [ ] Add the remaining Fighter styles and 2024 weapon mastery choices before
+  offering 2024 Fighter entry.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -55,7 +59,8 @@ profile restores the full pool.
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
-through the terminal. Fighter entry and combined casting remain open.
+through the terminal. 2014 Fighter entry supports Defense. Other styles,
+2024 Fighter entry, and combined casting remain open.
 
 ## 5.2.3 Effect and derivation engine
 
@@ -283,7 +288,8 @@ Dispelling magical darkness remains unmodeled.
 - [x] Verify deterministic replay, rejected repeated use, class-level
   capacity, and short-rest recovery. Check terminal healing and resume.
 
-Fighter entry still needs its other starting features and choices. The
-isolated `scripts/prepare-second-wind-playtest.ps1` fixture starts at 3/10 HP
+Fighter entry supports Defense in the 2014 profile. Other styles and 2024
+mastery choices remain open. The isolated
+`scripts/prepare-second-wind-playtest.ps1` fixture starts at 3/10 HP
 in a duel. Focus Actions with `j`, move down to Second Wind, and press Enter.
 Quit and relaunch to confirm the hit points and remaining use.

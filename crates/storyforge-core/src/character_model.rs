@@ -1088,6 +1088,7 @@ fn apply_effects(
                 apply_feature(character, feature, catalog, active_features)?;
             }
             AtomicEffect::MinimumHitDieHealing { .. }
+            | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::IgnoreClimbingMovementCost
@@ -1381,6 +1382,7 @@ pub fn derive_character_with_equipment(
     equipment: &Equipment,
 ) -> Result<DerivedCharacter, CharacterError> {
     let mut equipped_character = character.clone();
+    let mut equipped_tags = BTreeSet::new();
     for instance_id in equipment.equipped_instances() {
         let Some(instance) = inventory.unique_items().get(&instance_id) else {
             return Err(CharacterError::EquipmentInstanceMissing(instance_id));
@@ -1403,6 +1405,7 @@ pub fn derive_character_with_equipment(
         {
             continue;
         }
+        equipped_tags.extend(item.tags.iter().cloned());
         for (target, modifiers) in &item.modifiers {
             equipped_character
                 .modifiers
@@ -1415,6 +1418,29 @@ pub fn derive_character_with_equipment(
                 .or_default();
             if !sources.contains(&instance.definition_id) {
                 sources.push(instance.definition_id.clone());
+            }
+        }
+    }
+    for feature in catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+    {
+        for effect in &feature.effects {
+            if let AtomicEffect::ArmorClassBonusWhileEquipped { item_tag, bonus } = effect
+                && equipped_tags.contains(item_tag)
+            {
+                let target = content_id("core.derived.armor_class")?;
+                equipped_character
+                    .modifiers
+                    .entry(target.clone())
+                    .or_default()
+                    .push(RuleFormula::Constant(i32::from(*bonus)));
+                equipped_character
+                    .provenance
+                    .entry(format!("modifier.{target}"))
+                    .or_default()
+                    .push(feature.id.clone());
             }
         }
     }
@@ -2217,6 +2243,73 @@ mod tests {
             derive_character_with_equipment(&character, &catalog, &inventory, &equipment)
                 .expect("unequipped values derive");
         assert_eq!(unequipped.values[&id("core.derived.armor_class")], 12);
+    }
+
+    #[test]
+    fn equipped_armor_bonus_tracks_equipment_and_feature() {
+        let armor = id("item.armor");
+        let tag = id("item-tag.armor");
+        let feature = id("feature.defense");
+        let profile = InventoryItemRules {
+            slot_cost: 1,
+            stack_limit: None,
+            quest_item: false,
+            equipment_slot: Some(EquipmentSlot::Robe),
+            equipment_requirements: Vec::new(),
+            requires_attunement: false,
+            attunement_requirements: Vec::new(),
+            incompatible_equipment_tags: BTreeSet::new(),
+        };
+        let catalog = RulesetCatalog {
+            items: vec![ItemDefinition {
+                id: armor.clone(),
+                title: "Armor".to_owned(),
+                kind: ItemKind::Equipment,
+                description: String::new(),
+                tags: BTreeSet::from([tag.clone()]),
+                modifiers: BTreeMap::from([(
+                    id("core.derived.armor_class"),
+                    vec![RuleFormula::Constant(1)],
+                )]),
+                use_effects: BTreeMap::new(),
+                inventory: Some(profile.clone()),
+                weapon_profile: None,
+            }],
+            features: vec![FeatureDefinition {
+                id: feature.clone(),
+                title: "Defense".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::ArmorClassBonusWhileEquipped {
+                    item_tag: tag,
+                    bonus: 1,
+                }],
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+        character.abilities.insert(id("core.ability.dexterity"), 14);
+        character.features.insert(feature.clone());
+        let mut rules = InventoryRules::default();
+        rules.insert(armor.clone(), profile).unwrap();
+        let mut inventory = Inventory::new(1);
+        let instance = inventory
+            .add_unique_item(armor, None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        let mut equipment = Equipment::default();
+        let ac = id("core.derived.armor_class");
+        let armor_class = |character: &CharacterAggregate, equipment: &Equipment| {
+            derive_character_with_equipment(character, &catalog, &inventory, equipment)
+                .unwrap()
+                .values[&ac]
+        };
+        assert_eq!(armor_class(&character, &equipment), 12);
+        equipment.equip(&inventory, instance, &rules).unwrap();
+        assert_eq!(armor_class(&character, &equipment), 14);
+        character.features.remove(&feature);
+        assert_eq!(armor_class(&character, &equipment), 13);
+        equipment.unequip(instance).unwrap();
+        assert_eq!(armor_class(&character, &equipment), 12);
     }
 
     #[test]

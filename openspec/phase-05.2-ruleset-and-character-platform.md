@@ -27,8 +27,8 @@ material remains in user-owned or imported packs.
   level of a secondary class. Existing saves retain their recorded rolls.
 - Level-up can advance an existing class in a multiclass character when the
   manifest permits it. XP and the level cap use total character level.
-  One casting class can coexist with noncasting classes. Combining multiple
-  casting classes and adding a new class during play remain open.
+  One casting class can coexist with noncasting classes. Wizard entry and
+  2014 Fighter entry are available. Combining casting classes remains open.
 - Features use a typed declarative effect DSL. Executable scripts are out of
   scope for this phase.
 - Character-sheet sections, labels, fields, and visibility are ruleset data.
@@ -440,9 +440,20 @@ four at level ten, restores one use on a short rest, and restores all uses on
 a long rest. Class level determines both healing and capacity. Ruleset
 versions 0.1.23 and 0.1.28 accept exact predecessor saves.
 
-Fighter multiclass entry remains gated until its other starting choices and
-features are supported. The isolated playtest starts with a Fighter who has
-Second Wind so the action can be checked independently.
+The isolated playtest starts with a Fighter who has Second Wind so the action
+can be checked independently. Fighter entry is described below.
+
+## 2014 Fighter multiclass entry
+
+An eligible Wizard can enter Fighter during level-up. The 2014 profile grants
+light armor, medium armor, shields, and simple and martial weapon proficiency.
+It also grants Second Wind and the currently supported Defense fighting style.
+Defense adds one Armor Class while tagged armor is equipped. The character
+sheet derives the bonus from the current equipment and preserves its source.
+
+The other fighting styles and 2024 weapon mastery selections remain open.
+Version 0.1.24 accepts exact 0.1.23 saves. The isolated playtest exercises
+entry, equipping and removing leather armor, and save resume.
 
 The [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
 and [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)

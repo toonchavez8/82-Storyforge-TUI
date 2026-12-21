@@ -537,3 +537,11 @@ inventory. Required interactions are proposed only when the companion has
 space and the item fits its stack limit. The companion screen lists carried
 items. Continue the remaining Phase 5 and 6 work and Guide 28 multi-actor
 checks with deterministic tests, terminal playtests, and descriptive commits.
+
+## 2014 Fighter entry - 2026-12-21
+
+Phase 5.2 supports multiclass entry with Defense, Second Wind, and the 2014
+proficiencies. The isolated terminal route verifies the armor bonus and resume.
+Other Fighter styles, 2024 mastery choices, and combined spellcasting remain
+tracked. Continue each coherent OpenSpec change with a Conventional Commit and
+a descriptive body recording the behavior and verification.

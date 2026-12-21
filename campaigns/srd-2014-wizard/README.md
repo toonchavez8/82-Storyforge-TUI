@@ -148,3 +148,13 @@ Quit and resume the same copy to check the spent fourth-level slot.
 Ground movement through the area costs an extra foot per foot traveled until
 the end of the caster's next turn. Flight bypasses the terrain. The duel
 projects the cylinder onto its distance line.
+
+## Fighter multiclass playtest
+
+Run `./scripts/prepare-2014-fighter-entry-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-fighter-entry-playtest`.
+Use `u` to open level-up, select Fighter, and confirm Defense in Review.
+Open inventory with `I` and equip Leather Armor. The character sheet (`c`)
+shows AC 12. Unequip the armor to see AC 10, then equip it again. Quit with
+`q` and relaunch the same pack to verify both classes and AC 12. Choose a new
+destination with `-Destination` to repeat the playtest without overwriting a save.

@@ -2141,3 +2141,13 @@ mirror and the saved event history recorded victory. The isolated fixture
 passed strict validation and doctor. Formatting, locked checks, strict Clippy,
 all 1,534 workspace tests, both required strict validations, and Academy doctor
 passed.
+
+## 2014 Fighter multiclass entry - 2026-12-21
+
+The 2014 profile now offers Fighter entry with its multiclass proficiencies,
+Second Wind, and Defense. Tests cover prerequisites, the selected feature,
+equipped armor, and save restoration. The isolated 80x24 terminal playtest
+confirmed AC 10 without armor, AC 12 with armor and Defense, and AC 12 after
+resume. The save migrated from exact 0.1.23 to 0.1.24.
+
+Other styles, 2024 mastery choices, and combined spellcasting remain open.

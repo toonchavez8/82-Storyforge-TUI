@@ -3024,6 +3024,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::ArmorClassBonusWhileEquipped { bonus, .. } => {
+                if !allow_feature_passives || *bonus == 0 || *bonus > 10 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-equipped-armor-class-bonus",
+                        message: "equipped armor class bonuses must be declared by a feature and be between 1 and 10".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::LunarTransformation { alignment } => {
                 if !allow_feature_passives || alignment.trim().is_empty() {
                     diagnostics.push(Diagnostic {
@@ -6372,6 +6382,37 @@ mod tests {
             assert_eq!(experience.threshold_for_level(20), Some(355_000));
             assert_eq!(experience.threshold_for_level(21), None);
         }
+    }
+
+    #[test]
+    fn fighter_multiclass_defense_requires_a_valid_feature_bonus() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2014.feature.fighter.defense")
+            .unwrap();
+        let AtomicEffect::ArmorClassBonusWhileEquipped { bonus, .. } = &mut feature.effects[0]
+        else {
+            panic!("Defense must use the equipped armor bonus");
+        };
+        *bonus = 0;
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-equipped-armor-class-bonus"
+            })
+        );
+        let effect = AtomicEffect::ArmorClassBonusWhileEquipped {
+            item_tag: ContentId::new("srd2014.item-tag.armor").unwrap(),
+            bonus: 1,
+        };
+        ruleset.catalog.options[0].effects.push(effect);
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-equipped-armor-class-bonus"
+            })
+        );
     }
 
     #[test]

@@ -4227,7 +4227,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 23] = [
+const SRD_2014: [(&str, &str); 24] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4319,6 +4319,10 @@ const SRD_2014: [(&str, &str); 23] = [
     (
         "0.1.22",
         "438efccc1e3d4387826a45b16c93544e03971f4bccc82cfe286c003103a3fd77",
+    ),
+    (
+        "0.1.23",
+        "e0ad7587f1c0c16586b68537c598fe5fe884634dca10fc94ad5e2d0cc96fc8ba",
     ),
 ];
 const SRD_2024: [(&str, &str); 28] = [
@@ -4493,8 +4497,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.23",
-            "e0ad7587f1c0c16586b68537c598fe5fe884634dca10fc94ad5e2d0cc96fc8ba",
+            "0.1.24",
+            "7b7c65947100c06bfa286cc25785e6498bf183d6feee99c8b06f2fb9eb8b4b0d",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -19086,6 +19090,106 @@ mod tests {
                 .unwrap()
                 .state(),
             app.engine.state()
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn fighter_multiclass_entry_grants_defense_and_resumes() {
+        use crate::action::UiAction;
+        use storyforge_core::ProficiencyDomain;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        let wizard = ContentId::new("srd2014.class.wizard").unwrap();
+        let fighter = ContentId::new("srd2014.class.fighter").unwrap();
+        character.classes.push(ClassLevel {
+            class_id: wizard.clone(),
+            level: 1,
+            hit_die: 6,
+        });
+        for ability in &campaign.ruleset.catalog.abilities {
+            character.abilities.insert(ability.id.clone(), 10);
+        }
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.intelligence").unwrap(), 13);
+        let catalog = &campaign.ruleset.catalog;
+        assert!(
+            catalog
+                .prepare_multiclass_entry(&character, &fighter)
+                .is_err()
+        );
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.strength").unwrap(), 13);
+        character.spellcasting.known_spells = [
+            "fire-bolt",
+            "acid-splash",
+            "poison-spray",
+            "magic-missile",
+            "mage-armor",
+            "shield",
+            "burning-hands",
+            "thunderwave",
+            "ray-of-sickness",
+        ]
+        .into_iter()
+        .map(|spell| ContentId::new(format!("srd2014.spell.{spell}")).unwrap())
+        .collect();
+        character.experience = 300;
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+
+        app.update(UiAction::OpenLevelUp);
+        assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let workflow = app.level_up.as_ref().unwrap();
+        assert_eq!(workflow.class_id, fighter);
+        assert_eq!(
+            workflow.selection.new_feature_choices
+                [&ContentId::new("srd2014.category.fighting-style").unwrap()],
+            [ContentId::new("srd2014.option.style-defense").unwrap()]
+        );
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::Review;
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.level_up_message);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(character.classes[0].class_id, wizard);
+        assert_eq!(character.classes[1].class_id, fighter);
+        assert!(
+            character
+                .features
+                .contains(&ContentId::new("srd2014.feature.fighter.defense").unwrap())
+        );
+        assert!(
+            character
+                .features
+                .contains(&ContentId::new("srd2014.feature.fighter.second-wind").unwrap())
+        );
+        assert_eq!(character.proficiencies[&ProficiencyDomain::Armor].len(), 3);
+        assert_eq!(character.proficiencies[&ProficiencyDomain::Weapon].len(), 2);
+        assert!(
+            !character
+                .proficiencies
+                .contains_key(&ProficiencyDomain::SavingThrow)
+        );
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            app.engine.state().character
         );
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -36095,7 +36199,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 2] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 3] = [
+        (
+            "2014",
+            "0.1.23",
+            "5cbfb206e7c881b26b7ab5b237e44213d5f34e332ecec8e7e4e8414c2b390558",
+        ),
         (
             "2014",
             "0.1.21",
@@ -36404,7 +36513,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 28 } else { 23 }
+                if name == "dnd-5e-2024-srd" { 28 } else { 24 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
