@@ -177,3 +177,14 @@ To playtest Blight in a fresh copy, run
 Press `p`, select **Blight**, press `z`, and confirm. Check the Constitution
 save and necrotic damage, then quit and relaunch. The duel does not model
 plants.
+
+To playtest 2024 Chain Lightning, prepare an isolated duel.
+
+```powershell
+./scripts/prepare-2024-chain-lightning-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/chain-lightning-playtest
+```
+
+Press `p`, select **Chain Lightning**, press `z`, and confirm. Check the
+Dexterity save and lightning damage, then quit and relaunch. The duel
+models the initial target. Additional arcs and objects remain untracked.

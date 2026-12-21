@@ -332,3 +332,13 @@ arcs, and objects remain untracked. Version 0.1.15 accepts exact 0.1.14 saves.
 The isolated terminal playtest verifies casting and resume. The
 [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_OGL_V5.1.pdf#page=124)
 contains the source rule.
+
+## 2024 Wizard Chain Lightning
+
+Both 2024 catalogs grant Chain Lightning to the Wizard. The initial target
+within 150 feet makes a Dexterity save against 10d8 lightning damage, taking
+half on success. The duel models one opponent. Additional targets, higher-slot
+arcs, and objects remain untracked. Version 0.1.21 accepts exact 0.1.20 saves.
+The isolated terminal playtest verifies casting and resume. The
+[2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114)
+contains the source rule.

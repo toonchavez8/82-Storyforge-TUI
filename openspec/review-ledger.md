@@ -1591,3 +1591,13 @@ arcs and objects remain unmodeled. The isolated duel is available through
 `scripts/prepare-2014-chain-lightning-playtest.ps1`. The
 [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_OGL_V5.1.pdf#page=124)
 provides the source rule.
+
+## 2024 Wizard Chain Lightning — 2026-12-21
+
+Both 2024 catalogs grant Chain Lightning with a Dexterity save and half
+lightning damage on success. Tests cover the initial target, slot levels,
+terminal casting and resume, and exact 0.1.20 save migration. Additional
+arcs and objects remain unmodeled. The isolated duel is available through
+`scripts/prepare-2024-chain-lightning-playtest.ps1`. The
+[2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114)
+provides the source rule.

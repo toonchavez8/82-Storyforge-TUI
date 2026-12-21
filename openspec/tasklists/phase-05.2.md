@@ -183,3 +183,10 @@ The full edition adapters, class features, and spell catalogs remain open.
   and half lightning damage on success in both 2014 catalogs.
 - [x] Verify the spellbook, terminal casting and resume, and exact 0.1.14
   save migration to 0.1.15. Additional arcs and objects remain unmodeled.
+
+## 2024 Wizard Chain Lightning
+
+- [x] Add the sixth-level spell with a visible initial target, Dexterity save,
+  and half lightning damage on success in both 2024 catalogs.
+- [x] Verify the spellbook, terminal casting and resume, and exact 0.1.20
+  save migration to 0.1.21. Additional arcs and objects remain unmodeled.
