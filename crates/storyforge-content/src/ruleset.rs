@@ -11159,30 +11159,34 @@ mod tests {
     }
 
     #[test]
-    fn srd_2024_level_three_damage_spells_match_the_source_in_both_packs() {
+    fn srd_level_three_damage_spells_match_the_source_in_both_editions() {
         let roots = [
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+            ("2024", "../../rulesets/dnd-5e-2024-srd"),
+            ("2024", "../../campaigns/srd-2024-wizard/ruleset"),
+            ("2014", "../../rulesets/dnd-5e-2014-srd"),
+            ("2014", "../../campaigns/srd-2014-wizard/ruleset"),
         ];
-        for root in roots {
+        for (edition, root) in roots {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
             let ruleset = load_ruleset(&root).unwrap();
+            let prefix = format!("srd{edition}");
             let wizard = ruleset
                 .catalog
                 .magic_profiles
                 .iter()
                 .flat_map(|profile| &profile.spell_grants)
-                .find(|grant| grant.source.as_str() == "srd2024.class.wizard")
+                .find(|grant| grant.source.as_str() == format!("{prefix}.class.wizard"))
                 .unwrap();
             for (id, damage_type, targeting, radius) in [
                 (
-                    "srd2024.spell.fireball",
-                    "srd2024.damage.fire",
+                    format!("{prefix}.spell.fireball"),
+                    format!("{prefix}.damage.fire"),
                     SpellTargets::PointWithin { feet: 150 },
                     Some(20),
                 ),
                 (
-                    "srd2024.spell.lightning-bolt",
-                    "srd2024.damage.lightning",
+                    format!("{prefix}.spell.lightning-bolt"),
+                    format!("{prefix}.damage.lightning"),
                     SpellTargets::OpponentWithin { feet: 100 },
                     None,
                 ),

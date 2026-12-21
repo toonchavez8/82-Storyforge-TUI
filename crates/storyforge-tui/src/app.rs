@@ -3966,7 +3966,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 7] = [
+const SRD_2014: [(&str, &str); 8] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -3994,6 +3994,10 @@ const SRD_2014: [(&str, &str); 7] = [
     (
         "0.1.6",
         "40b2794eb4d71345d1d3b65eff361c912d6046783f841ccae968d9a300dfd35d",
+    ),
+    (
+        "0.1.7",
+        "9219f0759c9e455bb567aa3b80902e50233187e4427108c560c4a029582327d7",
     ),
 ];
 const SRD_2024: [(&str, &str); 13] = [
@@ -4095,9 +4099,12 @@ fn previous_srd_fingerprints(
     ) {
         (
             "storyforge.dnd5e-2014-srd",
-            "0.1.7",
-            "9219f0759c9e455bb567aa3b80902e50233187e4427108c560c4a029582327d7",
+            "0.1.8",
+            "c4eea8ead7774b81feaf983a80b8307513eea39a3676ac9cb40983a91d50f2f7",
         ) => Some(&SRD_2014),
+        ("storyforge.dnd5e-2014-srd", "0.1.7", _) if ruleset.fingerprint == SRD_2014[7].1 => {
+            Some(&SRD_2014[..7])
+        }
         (
             "storyforge.dnd5e-2024-srd",
             "0.1.13",
@@ -33570,6 +33577,11 @@ mod tests {
                 "4541b967dbf2f7025aae924d5a8d8d570841f58346e292fa4ccb624b12f8c318",
             ),
             (
+                "2014",
+                "0.1.7",
+                "4153913f95bbe47708dd2b540caca39fa392727afe7382125beee7997c5ceb9d",
+            ),
+            (
                 "2024",
                 "0.1.7",
                 "d864f7b5882dcf653f8675b10a748120ac1d33aae3973fa61d6fb04bdace20d8",
@@ -33731,7 +33743,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 13 } else { 7 }
+                if name == "dnd-5e-2024-srd" { 13 } else { 8 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

@@ -218,3 +218,11 @@ at the duel opponent within 100 feet. Both spells use Dexterity saves for half
 damage and add one d6 per slot above level three. The duel has no unattended
 object ignition or additional creatures. Version 0.1.13 accepts exact 0.1.12
 saves.
+
+## 2014 Wizard level-three damage spells
+
+Both 2014 SRD packs include Fireball and Lightning Bolt with Dexterity saves,
+half damage on success, and one extra d6 per higher slot. The duel supports
+five-foot Fireball points and represents Lightning Bolt as a line aimed at the
+opponent. It does not model corners or ignition of unattended objects.
+Version 0.1.8 accepts exact 0.1.7 saves.

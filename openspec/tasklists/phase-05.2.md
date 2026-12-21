@@ -105,3 +105,9 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Add Fireball and Lightning Bolt to both 2024 SRD packs with slot scaling.
 - [x] Support ranged area points, validate their bounds, and replay their targets.
 - [x] Verify terminal casting, point selection, and resume. Migrate exact 0.1.12 saves.
+
+## 2014 Wizard level-three damage spells
+
+- [x] Add Fireball and Lightning Bolt to both 2014 SRD packs.
+- [x] Verify slot scaling, terminal point selection, casting, and resume.
+- [x] Migrate exact 0.1.7 saves to 0.1.8.

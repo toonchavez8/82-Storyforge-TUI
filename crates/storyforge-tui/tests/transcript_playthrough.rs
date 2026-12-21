@@ -1559,42 +1559,52 @@ fn observatory_stealth_and_helper_survive_resume() {
 fn wizard_level_three_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
-    for (name, input, expected) in [
+    for (edition, fixture) in [
         (
-            "fireball",
-            "1\n:keys p\n:keys z\n:keys o\n:confirm\n:quit\n",
-            "srd2024.damage.fire",
+            "2014",
+            include_str!("../../../scripts/fixtures/srd2014-wizard-level-three-spells.ron"),
         ),
         (
-            "lightning",
-            "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
-            "srd2024.damage.lightning",
+            "2024",
+            include_str!("../../../scripts/fixtures/srd2024-wizard-level-three-spells.ron"),
         ),
     ] {
-        let pack = temporary.0.join(name);
-        let settings = temporary.0.join(format!("{name}.ron"));
-        copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
-        fs::write(
-            pack.join(".storyforge-save.ron"),
-            include_str!("../../../scripts/fixtures/srd2024-wizard-level-three-spells.ron"),
-        )
-        .unwrap();
-        let output = transcript_stdout(&run_transcript(&pack, &settings, input));
-        assert!(output.contains("Spell cast resolved."), "{output}");
-        assert!(output.contains(expected), "{output}");
-        assert!(output.contains("SavingThrow"), "{output}");
-        if name == "fireball" {
+        for (name, input, damage) in [
+            (
+                "fireball",
+                "1\n:keys p\n:keys z\n:keys o\n:confirm\n:quit\n",
+                "fire",
+            ),
+            (
+                "lightning",
+                "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
+                "lightning",
+            ),
+        ] {
+            let pack = temporary.0.join(format!("{edition}-{name}"));
+            let settings = temporary.0.join(format!("{edition}-{name}.ron"));
+            copy_pack(&root.join(format!("campaigns/srd-{edition}-wizard")), &pack);
+            fs::write(pack.join(".storyforge-save.ron"), fixture).unwrap();
+            let output = transcript_stdout(&run_transcript(&pack, &settings, input));
+            assert!(output.contains("Spell cast resolved."), "{output}");
             assert!(
-                output.contains("area_center_feet_from_player:Some(35)"),
+                output.contains(&format!("srd{edition}.damage.{damage}")),
                 "{output}"
             );
+            assert!(output.contains("SavingThrow"), "{output}");
+            if name == "fireball" {
+                assert!(
+                    output.contains("area_center_feet_from_player:Some(35)"),
+                    "{output}"
+                );
+            }
+            let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+            assert!(
+                resumed.contains("Duel") || resumed.contains("Practice Echo"),
+                "{resumed}"
+            );
+            assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
         }
-        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
-        assert!(
-            resumed.contains("Duel") || resumed.contains("Practice Echo"),
-            "{resumed}"
-        );
-        assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
     }
 }
 

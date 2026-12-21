@@ -431,3 +431,10 @@ Lightning Bolt represents the opponent in its line. Both spells scale by slot
 and allow Dexterity saves for half damage. The duel does not track unattended
 object ignition or additional creatures. The isolated terminal playtest covers
 casting and resume. Version 0.1.13 migrates exact 0.1.12 saves.
+
+## 2014 Wizard level-three damage spells
+
+Fireball and Lightning Bolt are also available in both 2014 SRD packs.
+The terminal playtest covers casting, point selection, and resume. The duel
+does not model corners or object ignition. Version 0.1.8 migrates exact 0.1.7
+saves.

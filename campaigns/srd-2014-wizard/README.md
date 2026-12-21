@@ -39,3 +39,16 @@ After taking damage in the practice circle, return to the library and press
 `R`. Add a Hit Die with Enter and press `R` to finish the short rest.
 Open `c` to check the remaining Hit Dice. A long rest restores half the pool,
 rounded down with a minimum of one die. Quit and relaunch to verify resume.
+
+For a focused level-three damage spell playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-2014-level-three-spells-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-level-three-spells-playtest
+```
+
+Enter the practice circle and press `p` to select **Fireball**. Press `z`
+to start casting, then `o` to change the center. Confirm to resolve the spell.
+For **Lightning Bolt**, use a fresh destination with `-Destination` and select
+it in the spellbook. Quit and relaunch to check the saved duel. The duel models
+one opponent and does not track corners or unattended object ignition.

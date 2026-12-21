@@ -1310,3 +1310,19 @@ Ruleset fingerprint
 `a4fd20548534e2a85aab5ac2326815e23595543606f22d13f0adae69c8c4cc8c`.
 Campaign fingerprint
 `99ae06379873fafb55d39079c425d7df612c7f896ac8b962fd0343dafb4d6017`.
+
+## 2014 Wizard level-three damage spells
+
+[Fireball](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=144)
+and [Lightning Bolt](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=159)
+use Dexterity saves for half damage and add one d6 per higher slot. Both 2014
+packs have source and scaling checks. The duel does not model Fireball spreading
+around corners or ignition of unattended objects.
+
+The [isolated playtest](../campaigns/srd-2014-wizard/README.md) exercises both
+spells and resume. Version 0.1.8 accepts exact 0.1.7 fingerprints.
+
+Ruleset fingerprint
+`c4eea8ead7774b81feaf983a80b8307513eea39a3676ac9cb40983a91d50f2f7`.
+Campaign fingerprint
+`3a8edecf70c17e2658b7ee877922bdf70804064af3d801869eb918455e8d8e7a`.
