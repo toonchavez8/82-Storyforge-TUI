@@ -80,13 +80,25 @@ fn sight_blocked(combat: &CombatState, actor: &ContentId) -> bool {
 }
 
 fn movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32, i32)> {
-    let (from, to) = positions(combat, actor)?;
-    if speed == 0
-        || from.abs_diff(to) <= 5
-        || combat
-            .active_boss_phase()
-            .is_some_and(|phase| phase.cover == Some(crate::Cover::Full))
+    let (_, to) = positions(combat, actor)?;
+    if combat
+        .active_boss_phase()
+        .is_some_and(|phase| phase.cover == Some(crate::Cover::Full))
     {
+        return None;
+    }
+    movement_to(combat, actor, speed, to, 5)
+}
+
+fn movement_to(
+    combat: &CombatState,
+    actor: &ContentId,
+    speed: u16,
+    to: i32,
+    reach: u16,
+) -> Option<(i32, i32)> {
+    let (from, _) = positions(combat, actor)?;
+    if speed == 0 || from.abs_diff(to) <= u32::from(reach) {
         return None;
     }
     let field = combat.battlefield.as_ref()?;
@@ -94,7 +106,8 @@ fn movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32,
     let opponent = *field.positions.get(&BattlefieldActor::Opponent)?;
     let axis = if player > opponent { -1 } else { 1 };
     let direction = if from < to { 1 } else { -1 };
-    let maximum = u16::try_from(from.abs_diff(to).saturating_sub(5)).unwrap_or(u16::MAX);
+    let maximum =
+        u16::try_from(from.abs_diff(to).saturating_sub(u32::from(reach))).unwrap_or(u16::MAX);
     let destination = from.saturating_add(i32::from(maximum.min(speed)) * direction);
     // Areas use the player-relative axis, which reverses after crossing.
     let relative = |position: i32| position.saturating_sub(player).saturating_mul(axis);
@@ -107,6 +120,67 @@ fn movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32,
         true,
     );
     (step > 0).then(|| (from, from.saturating_add(i32::from(step) * direction)))
+}
+
+fn companion_interactions(combat: &CombatState, actor: &ContentId) -> Vec<u16> {
+    let Some((position, _)) = positions(combat, actor) else {
+        return Vec::new();
+    };
+    combat
+        .interactables_at(position)
+        .into_iter()
+        .filter(|(_, item)| combat.retrieval_item(&item.id).is_none())
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn required_interactions(combat: &CombatState) -> Vec<&crate::InteractableDefinition> {
+    let Some(field) = combat.battlefield.as_ref() else {
+        return Vec::new();
+    };
+    let Some(tactics) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|map| map.tactics.as_ref())
+    else {
+        return Vec::new();
+    };
+    tactics
+        .objectives
+        .iter()
+        .filter(|objective| {
+            objective.required && !field.completed_objectives.contains(&objective.id)
+        })
+        .filter_map(|objective| match &objective.kind {
+            crate::CombatObjectiveKind::DisableInteractable(id) => Some(id),
+            crate::CombatObjectiveKind::CompleteRitual { steps } => steps
+                .iter()
+                .find(|step| !field.disabled_interactables.contains(*step)),
+            _ => None,
+        })
+        .filter(|id| {
+            !field.disabled_interactables.contains(*id)
+                && combat.ritual_step_ready(id)
+                && combat.retrieval_item(id).is_none()
+                && !tactics.objectives.iter().any(|objective| {
+                    matches!(
+                        &objective.kind,
+                        crate::CombatObjectiveKind::ProtectInteractable { interactable, .. }
+                            if interactable == *id
+                    )
+                })
+        })
+        .filter_map(|id| tactics.interactables.iter().find(|item| item.id == *id))
+        .collect()
+}
+
+fn objective_movement(combat: &CombatState, actor: &ContentId, speed: u16) -> Option<(i32, i32)> {
+    let (position, _) = positions(combat, actor)?;
+    let next = required_interactions(combat)
+        .into_iter()
+        .min_by_key(|item| (position.abs_diff(item.position), &item.id))?;
+    movement_to(combat, actor, speed, next.position, next.range_feet)
 }
 
 pub(super) fn available(
@@ -158,6 +232,14 @@ pub(super) fn available(
     if definition.strike.is_some() && movement(combat, actor, definition.movement_feet).is_some() {
         actions.push(CompanionAction::MoveToward);
     }
+    if objective_movement(combat, actor, definition.movement_feet).is_some() {
+        actions.push(CompanionAction::MoveToObjective);
+    }
+    actions.extend(
+        companion_interactions(combat, actor)
+            .into_iter()
+            .map(CompanionAction::Interact),
+    );
     if definition.aid.as_ref().is_some_and(|aid| {
         aid.slot_level.is_none_or(|level| {
             record
@@ -193,8 +275,23 @@ pub(super) fn proposal(
             .and_then(|level| record.spellcasting.slots.get(&level))
             .is_some_and(|slot| slot.current == 1)
         && i64::from(hp) * 2 > i64::from(maximum);
+    let combat = state.combat.as_ref().ok_or("there is no active duel")?;
+    let required = required_interactions(combat);
+    let interactions = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|map| map.tactics.as_ref());
     let score = |action: CompanionAction| match (record.tactic, action) {
-        (_, CompanionAction::MoveToward) => 0,
+        (CompanionTactic::PursueObjective, CompanionAction::Interact(index))
+            if interactions
+                .and_then(|tactics| tactics.interactables.get(usize::from(index)))
+                .is_some_and(|item| required.iter().any(|next| next.id == item.id)) =>
+        {
+            5
+        }
+        (CompanionTactic::PursueObjective, CompanionAction::MoveToObjective) => 3,
+        (_, CompanionAction::MoveToward | CompanionAction::MoveToObjective) => 0,
         (CompanionTactic::ProtectPlayer, CompanionAction::Strike) if conserve_last_slot => 3,
         (CompanionTactic::ProtectPlayer | CompanionTactic::Support, CompanionAction::Aid)
         | (
@@ -209,9 +306,10 @@ pub(super) fn proposal(
         .into_iter()
         .max_by_key(|action| (score(*action), std::cmp::Reverse(*action)))
         .ok_or("the companion has no legal action")?;
-    let combat = state.combat.as_ref().ok_or("there is no active duel")?;
     let reason = match action {
         CompanionAction::MoveToward => "Move within range of the opponent.",
+        CompanionAction::MoveToObjective => "Move toward the next required interaction.",
+        CompanionAction::Interact(_) => "Use a reachable battlefield interaction.",
         CompanionAction::Aid => "Restore the injured player.",
         CompanionAction::Strike if record.tactic == CompanionTactic::AvoidLethalForce => {
             "Keep the opponent conscious while applying pressure."
@@ -382,12 +480,16 @@ pub(super) fn handle(
                 .min(maximum);
             (None, None, Some(healing), hp, current)
         }
-        CompanionAction::MoveToward => (None, None, None, 0, 0),
+        CompanionAction::MoveToward
+        | CompanionAction::MoveToObjective
+        | CompanionAction::Interact(_) => (None, None, None, 0, 0),
     };
-    let movement = if action == CompanionAction::MoveToward {
-        movement(combat, &actor, definition.movement_feet)
-    } else {
-        None
+    let movement = match action {
+        CompanionAction::MoveToward => movement(combat, &actor, definition.movement_feet),
+        CompanionAction::MoveToObjective => {
+            objective_movement(combat, &actor, definition.movement_feet)
+        }
+        _ => None,
     };
     let turn = CompanionTurn {
         command: Box::new(command.clone()),
@@ -406,9 +508,26 @@ pub(super) fn handle(
         movement,
     };
     *rng = candidate;
-    let events = vec![GameEvent::Companion(Box::new(
+    let mut events = vec![GameEvent::Companion(Box::new(
         CompanionEvent::TurnResolved(Box::new(turn)),
     ))];
+    if let CompanionAction::Interact(index) = action {
+        let mut projected = combat.clone();
+        if let Some(item) = projected
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|map| map.tactics.as_ref())
+            .and_then(|tactics| tactics.interactables.get(usize::from(index)))
+            .map(|item| item.id.clone())
+            && let Some(field) = projected.battlefield.as_mut()
+        {
+            field.disabled_interactables.insert(item);
+        }
+        if let Some(outcome) = super::append_tactical_objectives(&mut events, &mut projected) {
+            return super::append_combat_end(events, &projected, outcome, state);
+        }
+    }
     if action == CompanionAction::Strike && current_hp == 0 {
         return append_combat_end(events, combat, CombatOutcome::Victory, state);
     }
@@ -1297,6 +1416,164 @@ mod tests {
                 .unwrap()
                 .contains(&CompanionAction::Strike)
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the playthrough checks movement, ordered interactions, replay, and resume"
+    )]
+    fn companion_pursues_required_ritual_steps_and_resumes() {
+        let actor = id("test.actor.one");
+        let mut rules = social();
+        let mut definition = rules.companions.definition(&actor).unwrap().clone();
+        definition.movement_feet = 10;
+        definition.tactics.insert(CompanionTactic::PursueObjective);
+        rules.companions =
+            CompanionRules::new(vec![definition], vec![], &rules.relationships).unwrap();
+        let mut engine = engine().with_social_rules(rules.clone());
+        command(
+            &mut engine,
+            CompanionCommand::Recruit {
+                actor: actor.clone(),
+            },
+        );
+        command(
+            &mut engine,
+            CompanionCommand::SetTactic {
+                actor: actor.clone(),
+                tactic: CompanionTactic::PursueObjective,
+            },
+        );
+        let first = id("test.interaction.first");
+        let second = id("test.interaction.second");
+        let optional = id("test.interaction.optional");
+        let mut setup = duel();
+        setup.enemy_attack_bonus = -100;
+        setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 60,
+            enemy_speed_feet: 0,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        setup.battlefield = Some(crate::BattlefieldDefinition {
+            tactics: Some(crate::TacticalDefinition {
+                interactables: vec![
+                    crate::InteractableDefinition {
+                        id: first.clone(),
+                        title: "First".into(),
+                        position: 10,
+                        range_feet: 5,
+                    },
+                    crate::InteractableDefinition {
+                        id: second.clone(),
+                        title: "Second".into(),
+                        position: 20,
+                        range_feet: 5,
+                    },
+                    crate::InteractableDefinition {
+                        id: optional.clone(),
+                        title: "Optional".into(),
+                        position: 0,
+                        range_feet: 5,
+                    },
+                ],
+                objectives: vec![
+                    crate::CombatObjectiveDefinition {
+                        id: id("test.objective.ritual"),
+                        title: "Ritual".into(),
+                        kind: crate::CombatObjectiveKind::CompleteRitual {
+                            steps: vec![first, second],
+                        },
+                        required: true,
+                    },
+                    crate::CombatObjectiveDefinition {
+                        id: id("test.objective.retrieve"),
+                        title: "Retrieve".into(),
+                        kind: crate::CombatObjectiveKind::RetrieveItem {
+                            interactable: optional,
+                            item: id("test.item"),
+                        },
+                        required: false,
+                    },
+                ],
+                ..crate::TacticalDefinition::default()
+            }),
+            ..crate::BattlefieldDefinition::default()
+        });
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(
+            !engine
+                .companion_actions(&actor)
+                .unwrap()
+                .contains(&CompanionAction::Interact(1))
+        );
+        assert!(
+            !engine
+                .companion_actions(&actor)
+                .unwrap()
+                .contains(&CompanionAction::Interact(2))
+        );
+        let before = engine.state().clone();
+        let mut forged = engine.companion_proposal(&actor).unwrap();
+        forged.action = CompanionAction::Interact(1);
+        let rejected = command(
+            &mut engine,
+            CompanionCommand::ConfirmSuggested { proposal: forged },
+        );
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_rejection_preserves_gameplay(&engine, &before);
+        for expected in [
+            CompanionAction::MoveToObjective,
+            CompanionAction::Interact(0),
+            CompanionAction::MoveToObjective,
+            CompanionAction::Interact(1),
+        ] {
+            let proposal = engine.companion_proposal(&actor).unwrap();
+            assert_eq!(proposal.action, expected);
+            let mut replayed = engine.state().clone();
+            let events = command(&mut engine, CompanionCommand::ConfirmSuggested { proposal });
+            replay(&mut replayed, &events, &rules);
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.companions, engine.state().companions);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            if expected == CompanionAction::Interact(1) {
+                assert!(
+                    events
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+                );
+                assert!(events.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatEnded {
+                        outcome: CombatOutcome::Victory,
+                        ..
+                    }
+                )));
+                break;
+            }
+            if expected == CompanionAction::Interact(0) {
+                let saved: GameState =
+                    ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+                let seed = saved.rng_seed;
+                engine = GameEngine::new(saved, seed).with_social_rules(rules.clone());
+                assert!(engine.companion_actions(&actor).is_err());
+            }
+            let advanced = engine.dispatch(GameCommand::CombatAction {
+                action: crate::CombatAction::CastCantrip,
+            });
+            assert!(
+                advanced
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
+            );
+        }
     }
 
     #[test]

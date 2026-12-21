@@ -2012,8 +2012,9 @@ fn render_companions_screen(frame: &mut Frame, area: Rect, app: &App) {
         }
         if let Ok(proposal) = app.engine.companion_proposal(&definition.actor) {
             text.push(format!(
-                "Suggestion · {:?} · {}",
-                proposal.action, proposal.reason
+                "Suggestion · {} · {}",
+                app.companion_action_label(proposal.action),
+                proposal.reason
             ));
         }
     } else {
@@ -9204,6 +9205,15 @@ fn companion_event_line(event: &storyforge_core::CompanionEvent) -> String {
         }
         storyforge_core::CompanionAction::MoveToward => {
             "Companion moved toward the opponent".into()
+        }
+        storyforge_core::CompanionAction::MoveToObjective => {
+            "Companion moved toward the objective".into()
+        }
+        storyforge_core::CompanionAction::Interact(index) => {
+            format!(
+                "Companion used battlefield interaction {}",
+                u32::from(index) + 1
+            )
         }
     }
 }

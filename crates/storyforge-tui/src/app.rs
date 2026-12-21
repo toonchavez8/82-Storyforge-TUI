@@ -1713,6 +1713,9 @@ fn is_compatible_observatory_release(
             ) | (
                 "0.1.2",
                 "acd35d6c2eb245e7be4c7a824a45999ebaca4057e91dfd2e5fe6a8dff6851c58"
+            ) | (
+                "0.1.3",
+                "365aaa9146e1fe696f3868cf3e7dabbe159ee94de891147d25ff97955eb1f97b"
             )
         )
         && envelope.ruleset_version == "0.1.0"
@@ -1721,7 +1724,7 @@ fn is_compatible_observatory_release(
             == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
         && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
         && compatibility.content_fingerprint
-            == "365aaa9146e1fe696f3868cf3e7dabbe159ee94de891147d25ff97955eb1f97b"
+            == "a0c65aac90e2ad72e0c2259a66cfedb6610bdf82c74e7ff1a78c4fd06b9607fe"
 }
 
 fn is_compatible_embedded_ruleset(
@@ -1863,7 +1866,7 @@ fn migrate_published_save_if_needed(
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
     }
     if observatory_upgrade {
-        "0.1.3".clone_into(&mut envelope.campaign_version);
+        "0.1.4".clone_into(&mut envelope.campaign_version);
     }
     update_save_ruleset_origin(
         envelope,
@@ -10941,6 +10944,28 @@ impl App {
         }
     }
 
+    pub(crate) fn companion_action_label(
+        &self,
+        action: storyforge_core::CompanionAction,
+    ) -> String {
+        use storyforge_core::CompanionAction;
+        match action {
+            CompanionAction::MoveToward => "Move toward opponent".into(),
+            CompanionAction::MoveToObjective => "Move toward objective".into(),
+            CompanionAction::Strike => "Strike".into(),
+            CompanionAction::Aid => "Aid player".into(),
+            CompanionAction::Interact(index) => self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .and_then(|combat| combat.setup.battlefield.as_ref())
+                .and_then(|map| map.tactics.as_ref())
+                .and_then(|tactics| tactics.interactables.get(usize::from(index)))
+                .map_or_else(|| "Use interaction".into(), |item| item.title.clone()),
+        }
+    }
+
     /// Returns the available commands for the selected companion.
     #[expect(
         clippy::too_many_lines,
@@ -11032,7 +11057,7 @@ impl App {
                                 options.insert(
                                     0,
                                     (
-                                        format!("Act · {action:?}"),
+                                        format!("Act · {}", self.companion_action_label(action)),
                                         Command::ActDirect {
                                             actor: actor.clone(),
                                             action,
@@ -11047,7 +11072,10 @@ impl App {
                             options.insert(
                                 0,
                                 (
-                                    format!("Confirm · {:?}", proposal.action),
+                                    format!(
+                                        "Confirm · {}",
+                                        self.companion_action_label(proposal.action)
+                                    ),
                                     Command::ConfirmSuggested { proposal },
                                 ),
                             );
@@ -35842,7 +35870,7 @@ mod tests {
             super::decode_compatible_save(&ron::to_string(&envelope).unwrap(), compatibility)
                 .unwrap();
         assert!(rewritten);
-        assert_eq!(migrated.campaign_version, "0.1.3");
+        assert_eq!(migrated.campaign_version, "0.1.4");
         assert_eq!(migrated.content_fingerprint, campaign.fingerprint);
         assert_eq!(migrated.payload.game, game);
         envelope.campaign_version = "0.1.1".to_owned();
@@ -35852,7 +35880,7 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.3");
+        assert_eq!(envelope.campaign_version, "0.1.4");
         assert_eq!(envelope.payload.game, game);
         envelope.campaign_version = "0.1.2".to_owned();
         envelope.content_fingerprint =
@@ -35861,7 +35889,16 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.3");
+        assert_eq!(envelope.campaign_version, "0.1.4");
+        assert_eq!(envelope.payload.game, game);
+        envelope.campaign_version = "0.1.3".to_owned();
+        envelope.content_fingerprint =
+            "365aaa9146e1fe696f3868cf3e7dabbe159ee94de891147d25ff97955eb1f97b".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.campaign_version, "0.1.4");
         assert_eq!(envelope.payload.game, game);
     }
 

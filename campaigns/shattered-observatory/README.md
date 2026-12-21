@@ -99,3 +99,12 @@ sets a high player escape difficulty. The keeper moves
 toward the mirror dais and escapes from there. Quit after the first move and
 relaunch to verify the remaining route. The drill returns to the approach when
 the keeper escapes.
+
+## Ask Mira to pursue the mirrors
+
+At the approach, open Companions with `U`, recruit Mira, set her tactic to
+**PursueObjective**, and set control to **Suggested**. Choose the open approach
+and begin the encounter. Open Companions to confirm the suggested action.
+Advance a round with a player action, then return to confirm the next suggestion.
+Mira aligns the first mirror, moves toward the second, and can align it when
+within reach. Save and resume after the first alignment to check progress.

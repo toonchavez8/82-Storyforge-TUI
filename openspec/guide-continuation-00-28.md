@@ -522,3 +522,10 @@ W&W journeys offer Fast, Normal, and Slow durations. Passive Wisdom
 Delver. The isolated Academy route compares the results and resumes the active
 journey. Older saves default to Normal, and exact Academy 0.1.184 saves migrate
 to 0.1.185. An authored roadside stealth approach is available at Slow pace.
+
+## Companion objective checkpoint — 2026-12-21
+
+Phase 8 and Phase 9 now share ordered interaction checks. The Observatory
+provides a suggested companion route for the required mirrors. Continue the
+remaining source-backed Phase 5 and 6 work and the outstanding Guide 28
+multi-actor checks using the same test, playtest, and commit workflow.

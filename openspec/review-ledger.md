@@ -2103,3 +2103,24 @@ out-of-order player and helper actions, forged replay, and resume. Strict
 Observatory validation and doctor passed. All 1,532 workspace tests,
 formatting, locked checks, strict Clippy, both required strict validations,
 and Academy doctor passed.
+
+## Companion ritual participation — 2026-12-21
+
+Companions can approach and use required battlefield interactions. Pursue
+Objective selects the next required step and honors ritual ordering. Direct
+control can use other reachable interactions. Inventory retrieval remains
+with the player and temporary helpers until companion inventory awards have
+an explicit implementation. The Observatory 0.1.4 enables the tactic and
+accepts exact 0.1.3 and earlier published save fingerprints.
+
+Focused tests cover movement, ordered steps, forged suggestions, replay, and
+save restoration.
+
+The 80x24 terminal migrated a 0.1.3 save to 0.1.4. Mira aligned the first
+mirror autonomously, then moved and aligned the second under Suggested
+control. Resuming between those actions preserved her position, tactic, and
+the 1/2 ritual progress. The saved event history records victory.
+
+Formatting, locked checks, strict Clippy, all 1,533 workspace tests, strict
+Academy and Wands & Wizards validation, and Academy doctor passed. The
+Observatory also passed strict validation and doctor.

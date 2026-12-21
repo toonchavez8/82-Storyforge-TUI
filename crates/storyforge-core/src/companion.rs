@@ -30,7 +30,7 @@ pub enum CompanionTactic {
     Support,
     /// Keep the opponent conscious when striking.
     AvoidLethalForce,
-    /// Prioritize the encounter's opponent.
+    /// Prioritize required battlefield interactions.
     PursueObjective,
 }
 
@@ -43,6 +43,10 @@ pub enum CompanionAction {
     Strike,
     /// Restore some of the player's hit points.
     Aid,
+    /// Move toward the nearest unfinished required interaction.
+    MoveToObjective,
+    /// Use a reachable battlefield interaction by its authored index.
+    Interact(u16),
 }
 
 /// Authored values for a companion's duel strike.
@@ -472,9 +476,12 @@ impl CompanionRules {
                 CompanionTactic::ProtectPlayer | CompanionTactic::Support => {
                     definition.aid.is_some()
                 }
-                CompanionTactic::FocusTarget
-                | CompanionTactic::AvoidLethalForce
-                | CompanionTactic::PursueObjective => definition.strike.is_some(),
+                CompanionTactic::FocusTarget | CompanionTactic::AvoidLethalForce => {
+                    definition.strike.is_some()
+                }
+                CompanionTactic::PursueObjective => {
+                    definition.movement_feet > 0 || definition.strike.is_some()
+                }
             };
             let valid_dice = |request: &DiceRollRequest| {
                 request.is_valid()
@@ -973,7 +980,7 @@ impl CompanionRules {
                     combat.foresight_used_round = Some(combat.round);
                 }
                 match turn.action {
-                    CompanionAction::MoveToward => {
+                    CompanionAction::MoveToward | CompanionAction::MoveToObjective => {
                         if let Some((_, current)) = turn.movement
                             && let Some(field) = state
                                 .combat
@@ -984,6 +991,20 @@ impl CompanionRules {
                                 crate::BattlefieldActor::Companion(turn.actor.clone()),
                                 current,
                             );
+                        }
+                    }
+                    CompanionAction::Interact(index) => {
+                        if let Some(combat) = state.combat.as_mut()
+                            && let Some(item) = combat
+                                .setup
+                                .battlefield
+                                .as_ref()
+                                .and_then(|map| map.tactics.as_ref())
+                                .and_then(|tactics| tactics.interactables.get(usize::from(index)))
+                                .map(|item| item.id.clone())
+                            && let Some(field) = combat.battlefield.as_mut()
+                        {
+                            field.disabled_interactables.insert(item);
                         }
                     }
                     CompanionAction::Strike => {

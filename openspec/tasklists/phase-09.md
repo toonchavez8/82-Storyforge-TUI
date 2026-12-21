@@ -203,3 +203,10 @@
 - [x] Show ritual progress and update the Observatory route and simulation.
   Test rejection, replay, and save restoration. Preserve existing progress
   when upgrading Observatory 0.1.2 saves with the exact prior fingerprints.
+
+## Companion ritual participation — 2026-12-21
+
+- [x] Apply the same reach and ordering checks to companion interactions.
+  Show authored interaction names in the companion menu.
+- [x] Test objective completion, replay, and resume. Observatory 0.1.4
+  enables Mira's Pursue Objective tactic and upgrades exact prior saves.

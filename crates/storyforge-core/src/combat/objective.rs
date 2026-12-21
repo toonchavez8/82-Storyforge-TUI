@@ -57,7 +57,7 @@ impl HazardDefinition {
     }
 }
 
-/// An object the player can use with an action while within range.
+/// An object a combatant can use while within range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InteractableDefinition {
     /// Stable encounter-local identifier.
@@ -385,6 +385,14 @@ impl CombatState {
             return Vec::new();
         };
         let Some(position) = field.positions.get(&BattlefieldActor::Player) else {
+            return Vec::new();
+        };
+        self.interactables_at(*position)
+    }
+
+    /// Returns available interactions within reach of a battlefield coordinate.
+    pub(crate) fn interactables_at(&self, position: i32) -> Vec<(u16, &InteractableDefinition)> {
+        let Some(field) = self.battlefield.as_ref() else {
             return Vec::new();
         };
         let Some(tactics) = self

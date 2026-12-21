@@ -2,7 +2,7 @@
     definitions: [(
         actor: "observatory.actor.keeper", recruit_scene: "observatory.scene.entry",
         loyalty: 1, stress: 0, control: Direct, tactic: ProtectPlayer,
-        movement_feet: 30, tactics: [ProtectPlayer, Support],
+        movement_feet: 30, tactics: [ProtectPlayer, Support, PursueObjective],
         aid: Some((healing: (label: "Mira's aid", dice: [(count: 1, sides: 4)]))),
     )],
 )

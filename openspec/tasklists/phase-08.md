@@ -36,3 +36,11 @@
     again. A started conversation can satisfy an arc transition condition.
   - Secret sources carry authored knowledge and confidence. Investigations retain
     separate accounts in the journal and validate scene, actor, and skill refs.
+
+## Companion objective actions — 2026-12-21
+
+- [x] Let direct, suggested, and autonomous companions move to required
+  interactions and use reachable interactions. Pursue Objective prioritizes
+  required steps in their authored order.
+- [x] Preserve retrieval awards for the player or a temporary helper. Verify
+  companion replay, rejected actions, and resume in the Observatory route.
