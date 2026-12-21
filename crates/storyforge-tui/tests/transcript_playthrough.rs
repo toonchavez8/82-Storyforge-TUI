@@ -802,13 +802,15 @@ fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
             &format!("{escape}\n:quit\n"),
         ));
         assert!(escaped.contains("SceneEntered"), "{escaped}");
-        let rest = transcript_stdout(&run_transcript(
-            &pack,
-            &settings,
-            ":keys R\n1\n:keys R\n:quit\n",
-        ));
-        assert!(rest.contains("Add a d6 Hit Die"), "{rest}");
-        assert!(rest.contains("ShortRestHitDice"), "{rest}");
+        let rest = transcript_stdout(&run_transcript(&pack, &settings, ":keys R\n1\n:quit\n"));
+        assert!(rest.contains("Roll a d6 Hit Die"), "{rest}");
+        assert!(rest.contains("ShortRestHitDieSpent"), "{rest}");
+        assert!(!rest.contains("Event: ShortRested"), "{rest}");
+        let rest = transcript_stdout(&run_transcript(&pack, &settings, ":keys R\n:quit\n"));
+        assert!(
+            rest.contains("Short Rest") && rest.contains("ShortRested"),
+            "{rest}"
+        );
         let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
         assert!(resumed.contains("Hit Dice: 0/1"), "{resumed}");
     }
@@ -881,8 +883,11 @@ fn academy_durable_spends_hit_dice_in_terminal_and_resumes() {
         &settings,
         ":keys R\n1\n:keys R\n:quit\n",
     ));
-    assert!(rest.contains("Add a d10 Hit Die"), "{rest}");
-    assert!(rest.contains("ShortRestHitDice"), "{rest}");
+    assert!(rest.contains("Roll a d10 Hit Die"), "{rest}");
+    assert!(
+        rest.contains("ShortRestHitDieSpent") && rest.contains("ShortRested"),
+        "{rest}"
+    );
     let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
     assert!(resumed.contains("Durable"), "{resumed}");
 }

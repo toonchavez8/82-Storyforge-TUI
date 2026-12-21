@@ -5310,10 +5310,13 @@ impl App {
             });
             needs_rewrite = true;
         }
-        if save.is_some() {
+        if save.is_some() && app.engine.state().short_rest_hit_dice_spent.is_none() {
             needs_rewrite |= app.synchronize_loaded_campaign_progress();
         }
         app.dice_tray.restore_history(dice_history);
+        if app.engine.state().short_rest_hit_dice_spent.is_some() {
+            app.begin_short_rest();
+        }
         if needs_rewrite {
             app.persist_save()?;
         }
@@ -6254,7 +6257,8 @@ impl App {
     }
 
     fn begin_short_rest(&mut self) {
-        if self.engine.short_rest_slot_recovery_options().is_none()
+        if self.engine.state().short_rest_hit_dice_spent.is_none()
+            && self.engine.short_rest_slot_recovery_options().is_none()
             && self.engine.short_rest_hit_dice_options().is_none()
             && self.engine.short_rest_spell_exchanges().is_empty()
         {
@@ -6264,7 +6268,7 @@ impl App {
         self.short_rest = Some(ShortRestDraft {
             return_to: self.screen,
             selected: 0,
-            hit_dice: 0,
+            hit_dice: self.engine.state().short_rest_hit_dice_spent.unwrap_or(0),
             slots: BTreeMap::new(),
             mode: ShortRestMode::Rest,
             exchange: None,
@@ -6283,6 +6287,9 @@ impl App {
             self.update_short_rest_exchange(action);
             return;
         }
+        if self.handle_short_rest_navigation(action) {
+            return;
+        }
         let hit_dice = self.engine.short_rest_hit_dice_options();
         let can_exchange = !self.engine.short_rest_spell_exchanges().is_empty();
         let levels: Vec<_> = self
@@ -6294,6 +6301,16 @@ impl App {
         let exchange_row = levels.len() + offset;
         let rows = exchange_row + usize::from(can_exchange);
         if rows == 0 {
+            return;
+        }
+        if action == UiAction::Confirm
+            && hit_dice.is_some()
+            && self
+                .short_rest
+                .as_ref()
+                .is_some_and(|draft| draft.selected == 0)
+        {
+            self.spend_short_rest_hit_die();
             return;
         }
         let Some(draft) = self.short_rest.as_mut() else {
@@ -6308,11 +6325,6 @@ impl App {
                 if can_exchange && draft.selected == exchange_row {
                     draft.mode = ShortRestMode::PreviousSpell;
                     draft.selected = 0;
-                    self.creation_message = None;
-                } else if let Some(options) = hit_dice
-                    && draft.selected == 0
-                {
-                    draft.hit_dice = draft.hit_dice.saturating_add(1).min(options.available);
                     self.creation_message = None;
                 } else if let Some(&level) = draft
                     .selected
@@ -6335,7 +6347,7 @@ impl App {
                 if can_exchange && draft.selected == exchange_row {
                     draft.exchange = None;
                 } else if hit_dice.is_some() && draft.selected == 0 {
-                    draft.hit_dice = draft.hit_dice.saturating_sub(1);
+                    return;
                 } else if let Some(&level) = draft
                     .selected
                     .checked_sub(offset)
@@ -6354,14 +6366,60 @@ impl App {
                 draft.selected = 0;
                 self.creation_message = None;
             }
+            _ => {}
+        }
+    }
+
+    fn handle_short_rest_navigation(&mut self, action: UiAction) -> bool {
+        match action {
             UiAction::ShortRest => self.finish_short_rest(),
+            UiAction::Back if self.engine.state().short_rest_hit_dice_spent.is_some() => {
+                self.creation_message = Some("Finish the current short rest first.".into());
+            }
             UiAction::Back => {
-                self.screen = draft.return_to;
+                if let Some(draft) = &self.short_rest {
+                    self.screen = draft.return_to;
+                }
                 self.short_rest = None;
                 self.creation_message = None;
             }
             UiAction::Quit => self.should_quit = true,
-            _ => {}
+            _ => return false,
+        }
+        true
+    }
+
+    fn spend_short_rest_hit_die(&mut self) {
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::SpendShortRestHitDie);
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        if let Some(draft) = &mut self.short_rest {
+            draft.hit_dice = self.engine.state().short_rest_hit_dice_spent.unwrap_or(0);
+            draft.selected = 0;
+        }
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        self.creation_message = events.iter().find_map(|event| match event {
+            GameEvent::ShortRestHitDieSpent {
+                roll,
+                previous_hp,
+                current_hp,
+                ..
+            } => Some(format!(
+                "Rolled {}. Hit points {} → {}.",
+                roll.total, previous_hp, current_hp
+            )),
+            _ => None,
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Saving failed: {error}"));
         }
     }
 
@@ -6372,12 +6430,7 @@ impl App {
         let command = if let Some(exchange) = &draft.exchange {
             GameCommand::ShortRestWithSpellExchange {
                 exchange: exchange.clone(),
-                hit_dice: draft.hit_dice,
-                slots: draft.slots.clone(),
-            }
-        } else if draft.hit_dice > 0 {
-            GameCommand::ShortRestWithHitDice {
-                count: draft.hit_dice,
+                hit_dice: 0,
                 slots: draft.slots.clone(),
             }
         } else if draft.slots.is_empty() {
@@ -17996,7 +18049,7 @@ mod tests {
     }
 
     #[test]
-    fn durable_hit_dice_are_staged_and_saved_at_short_rest() {
+    fn durable_hit_dice_are_committed_individually_and_saved() {
         use crate::action::UiAction;
 
         let (mut app, save_dir) = level_up_fixture(3);
@@ -18032,17 +18085,17 @@ mod tests {
         app.update(UiAction::Confirm);
         app.update(UiAction::Confirm);
         app.update(UiAction::RemoveSelection);
-        assert_eq!(app.short_rest.as_ref().unwrap().hit_dice, 1);
+        assert_eq!(app.short_rest.as_ref().unwrap().hit_dice, 2);
+        assert_eq!(app.engine.state().short_rest_hit_dice_spent, Some(2));
+        assert_eq!(app.engine.state().world, before.world);
         app.update(UiAction::Back);
-        assert_eq!(app.engine.state(), &before);
-
-        app.update(UiAction::ShortRest);
-        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::ShortRest);
         app.update(UiAction::ShortRest);
         assert_eq!(app.screen, Screen::Story);
+        assert_eq!(app.engine.state().short_rest_hit_dice_spent, None);
         assert_eq!(
             app.engine.state().character.as_ref().unwrap().resources[&dice].current,
-            1
+            0
         );
         assert!(app.engine.state().player_character.as_ref().unwrap().hp >= 10);
         let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();

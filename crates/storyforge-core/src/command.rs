@@ -307,6 +307,9 @@ pub enum GameCommand {
         slots: std::collections::BTreeMap<u8, u8>,
     },
 
+    /// Spend one Hit Die and decide whether to spend another before finishing the rest.
+    SpendShortRestHitDie,
+
     /// Complete a short rest with an authorized prepared-spell exchange.
     ShortRestWithSpellExchange {
         /// The single spell to exchange.
@@ -553,6 +556,7 @@ impl GameCommand {
             | Self::ShortRest
             | Self::ShortRestWithSlotRecovery { .. }
             | Self::ShortRestWithHitDice { .. }
+            | Self::SpendShortRestHitDie
             | Self::ShortRestWithSpellExchange { .. } => "rest",
             Self::UseMagicalAdrenaline => "magical-adrenaline",
             Self::Item(_) => "item",

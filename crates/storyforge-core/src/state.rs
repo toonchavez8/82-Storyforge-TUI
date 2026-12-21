@@ -24,6 +24,9 @@ const fn is_zero_u64(value: &u64) -> bool {
 /// including character aggregates, inventory, equipment, combat, and world time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
+    /// Hit Dice already spent during the current short rest, while it awaits completion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_rest_hit_dice_spent: Option<u8>,
     /// Persistent companion goals and downtime assignments.
     #[serde(default, skip_serializing_if = "crate::CompanionWorldState::is_empty")]
     pub companion_world: crate::CompanionWorldState,
@@ -202,6 +205,7 @@ impl GameState {
     pub fn new(active_scene: ContentId) -> Self {
         let scene_history = vec![active_scene.clone()];
         Self {
+            short_rest_hit_dice_spent: None,
             companion_world: crate::CompanionWorldState::default(),
             regions: crate::RegionalState::default(),
             living_world: crate::simulation::LivingWorldState::default(),
@@ -1137,6 +1141,19 @@ pub enum GameEvent {
         /// Hit points before the rest.
         previous_hp: i32,
         /// Hit points after the rest.
+        current_hp: i32,
+    },
+    /// One Hit Die was committed during an unfinished short rest.
+    ShortRestHitDieSpent {
+        /// The individual healing roll.
+        roll: Box<crate::DiceRoll>,
+        /// Hit Dice before spending this die.
+        previous_hit_dice: crate::CharacterResource,
+        /// Hit Dice after spending this die.
+        current_hit_dice: crate::CharacterResource,
+        /// Hit points before healing.
+        previous_hp: i32,
+        /// Hit points after healing.
         current_hp: i32,
     },
     /// Begins a replay-checked short rest with a prepared-spell exchange.

@@ -52,7 +52,9 @@ press `n` to advance, and return to the story. The keeper's signal offers
 passive and active Perception, Survival, and Stealth checks. Quit while
 traveling and relaunch to verify the saved pace.
 After taking damage in the practice circle, return to the library and press
-`R`. Add a Hit Die with Enter and press `R` to finish the short rest.
+`R`. Roll a Hit Die with Enter. Check the healing and roll another if
+available, then press `R` to finish the short rest. Quit after a roll to
+resume the unfinished rest.
 Open `c` to check the remaining Hit Dice. A long rest restores the full pool.
 Quit and relaunch to verify resume.
 

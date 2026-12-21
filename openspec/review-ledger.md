@@ -1,5 +1,16 @@
 # Review ledger
 
+## Individual short-rest Hit Dice — 2026-12-21
+
+The terminal commits each Hit Die as it is rolled. The player can inspect
+healing and spend another die while eligible. The unfinished rest is saved,
+and other gameplay waits until the rest is completed. Time and other
+short-rest recovery resolve once at completion.
+
+The optional saved count defaults to absent for older saves. The existing
+bulk command remains compatible. Tests cover replay, rejection, save resume,
+and the 2014 and 2024 Wizard terminal routes.
+
 ## Boss action changes — 2026-12-21
 
 Boss phases can add and remove actions from the previous phase's action set.

@@ -326,7 +326,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 };
             }
             if let Some(dice) = app.engine.short_rest_hit_dice_options() {
-                actions.push(format!("Add a d{} Hit Die", dice.sides));
+                actions.push(format!("Roll a d{} Hit Die", dice.sides));
             }
             if let Some(slots) = app.engine.short_rest_slot_recovery_options() {
                 actions.extend(
@@ -342,8 +342,10 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             View {
                 key: format!("short-rest:{:?}", app.short_rest),
                 heading: "Short Rest".into(),
-                body: "Select Hit Dice, slots, or Memorize Spell. Use :keys R to finish or Esc to cancel."
-                    .into(),
+                body: format!(
+                    "Roll Hit Dice, select slots, or Memorize Spell. Use :keys R to finish the rest.\nHit Dice rolled: {}",
+                    app.engine.state().short_rest_hit_dice_spent.unwrap_or(0)
+                ),
                 actions,
             }
         }
@@ -2222,10 +2224,9 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     let cursor = |index| if index == draft.selected { '>' } else { ' ' };
     if let Some(dice) = hit_dice {
         lines.push(format!(
-            "{} d{} Hit Dice  {}/{} selected",
+            "{} Roll d{} Hit Die  ({} remaining)",
             cursor(0),
             dice.sides,
-            draft.hit_dice,
             dice.available
         ));
     }
@@ -2254,11 +2255,14 @@ fn render_short_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
         },
     );
     let mut details = vec![
-        "Enter  Add one".to_owned(),
-        "Backspace  Remove one".to_owned(),
+        "Enter  Roll a Hit Die or add a slot".to_owned(),
+        "Backspace  Remove a staged slot".to_owned(),
         "R  Finish short rest".to_owned(),
         "Esc  Cancel".to_owned(),
     ];
+    if draft.hit_dice > 0 {
+        details.insert(0, format!("Hit Dice rolled: {}", draft.hit_dice));
+    }
     if let Some(options) = slots {
         details.insert(0, format!("Recovery budget {}", options.budget));
     }

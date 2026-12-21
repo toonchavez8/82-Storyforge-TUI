@@ -1714,6 +1714,17 @@ fn handle_command_with_rng(
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if state.short_rest_hit_dice_spent.is_some()
+        && !matches!(
+            command,
+            GameCommand::SpendShortRestHitDie
+                | GameCommand::ShortRest
+                | GameCommand::ShortRestWithSlotRecovery { .. }
+                | GameCommand::ShortRestWithSpellExchange { hit_dice: 0, .. }
+        )
+    {
+        return rejected_command("finish the current short rest first".to_owned());
+    }
     if let GameCommand::StartTravel { journey } | GameCommand::StartTravelAtPace { journey, .. } =
         command
         && !runtime_rules.campaign.content_available(state, &journey.to)
@@ -2203,6 +2214,10 @@ fn handle_command_inner(
         }
         GameCommand::ShortRestWithHitDice { count, slots } => {
             short_rest_hit_dice::resolve(state, runtime_rules.ruleset, *count, slots, rng)
+                .unwrap_or_else(rejected_command)
+        }
+        GameCommand::SpendShortRestHitDie => {
+            short_rest_hit_dice::spend(state, runtime_rules.ruleset, rng)
                 .unwrap_or_else(rejected_command)
         }
         GameCommand::ShortRestWithSpellExchange {
@@ -23419,6 +23434,22 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::ShortRestHitDieSpent { .. })
+        ) {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::SpendShortRestHitDie,
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         if let Some(GameEvent::ShortRestHitDice { rolls, slots, .. }) = events.get(index) {
             let Ok(count) = u8::try_from(rolls.len()) else {
                 return;
@@ -25051,12 +25082,16 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::ShortRested { resources } => {
+                state.short_rest_hit_dice_spent = None;
                 if let Some(character) = state.character.as_mut() {
                     character.resources.extend(resources.clone());
                 }
             }
             GameEvent::ShortRestHitDice { .. } => {
-                short_rest_hit_dice::apply(state, ruleset_catalog, event);
+                let _ = short_rest_hit_dice::apply(state, ruleset_catalog, event);
+            }
+            GameEvent::ShortRestHitDieSpent { .. } => {
+                short_rest_hit_dice::apply_spent(state, ruleset_catalog, event);
             }
             GameEvent::ShortRestSlotRecovery { slots, .. } => {
                 short_rest_slot_recovery::apply(state, ruleset_catalog, slots, event);

@@ -3725,9 +3725,17 @@ covers both spells in the terminal.
   Apply Durable's per-die healing minimum to rest and Magical Adrenaline rolls.
 - [x] Verify rejected selections, replay, save and resume, and both W&W catalogs.
 
-The current interface selects the number of dice before rolling. Spending
-additional dice after seeing each roll and multiclass Hit Dice pools remain
-open.
+## Individual short-rest Hit Dice — 2026-12-21
+
+- [x] Roll and commit one Hit Die at a time. Display the healing before the
+  player chooses another die. Finish the rest once to advance time and recover
+  other resources.
+- [x] Save the unfinished rest after each roll. Resume at the rest screen and
+  require completion before other gameplay. Test replay, rejected commands,
+  and terminal resume. Older saves default to no unfinished rest.
+
+Multiclass Hit Dice pools remain open. The bulk command remains available to
+existing callers.
 
 Run `./scripts/prepare-durable-playtest.ps1` to prepare an isolated Academy
 copy. Start it with `cargo run -p storyforge-tui -- play --pack target/durable-playtest`.

@@ -36,7 +36,9 @@ class features and the full SRD catalogs remain open.
 The embedded ruleset contains the SRD source and license credit in
 `ruleset/ATTRIBUTION.md`.
 After taking damage in the practice circle, return to the library and press
-`R`. Add a Hit Die with Enter and press `R` to finish the short rest.
+`R`. Roll a Hit Die with Enter. Check the healing and roll another if
+available, then press `R` to finish the short rest. Quit after a roll to
+resume the unfinished rest.
 Open `c` to check the remaining Hit Dice. A long rest restores half the pool,
 rounded down with a minimum of one die. Quit and relaunch to verify resume.
 

@@ -96,6 +96,66 @@ pub(super) fn options(
     })
 }
 
+fn request(context: &Context) -> DiceRollRequest {
+    DiceRollRequest {
+        label: "Short Rest Hit Die".to_owned(),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: context.sides,
+        }],
+        modifier: context.modifier,
+        mode: RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    }
+}
+
+pub(super) fn spend(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    let context = context(state, catalog)?;
+    if context.dice.current <= 0
+        || context.hp >= context.max_hp
+        || state.short_rest_hit_dice_spent == Some(u8::MAX)
+    {
+        return Err("a Hit Die cannot be spent".to_owned());
+    }
+    let rest = short_rest(state, catalog);
+    if let [GameEvent::CommandRejected { reason }] = rest.as_slice() {
+        return Err(reason.clone());
+    }
+    if !rest
+        .iter()
+        .any(|event| matches!(event, GameEvent::ShortRested { .. }))
+    {
+        return Err("the short rest would be interrupted".to_owned());
+    }
+    let roll = roll_dice(rng, &request(&context))
+        .ok_or_else(|| "the Hit Die could not be rolled".to_owned())?;
+    let current_hp = context
+        .hp
+        .saturating_add(i32::from(roll.total).max(context.minimum))
+        .min(context.max_hp);
+    Ok(vec![
+        GameEvent::ShortRestHitDieSpent {
+            roll: Box::new(roll.clone()),
+            previous_hit_dice: context.dice,
+            current_hit_dice: CharacterResource {
+                current: context.dice.current - 1,
+                maximum: context.dice.maximum,
+            },
+            previous_hp: context.hp,
+            current_hp,
+        },
+        GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        },
+    ])
+}
+
 pub(super) fn resolve(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -122,18 +182,7 @@ pub(super) fn resolve(
         return Ok(rest);
     }
 
-    let request = DiceRollRequest {
-        label: "Short Rest Hit Die".to_owned(),
-        dice: vec![DiceGroup {
-            count: 1,
-            sides: context.sides,
-        }],
-        modifier: context.modifier,
-        mode: RollMode::Normal,
-        drop_lowest: 0,
-        drop_highest: 0,
-        d20_floor: None,
-    };
+    let request = request(&context);
     let mut rolls = Vec::with_capacity(usize::from(count));
     let mut hp = context.hp;
     for _ in 0..count {
@@ -162,7 +211,7 @@ pub(super) fn resolve(
     Ok(events)
 }
 
-pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) {
+pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) -> bool {
     let GameEvent::ShortRestHitDice {
         rolls,
         previous_hit_dice,
@@ -172,13 +221,13 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
         ..
     } = event
     else {
-        return;
+        return false;
     };
     let Ok(context) = context(state, catalog) else {
-        return;
+        return false;
     };
     let Ok(count) = i32::try_from(rolls.len()) else {
-        return;
+        return false;
     };
     let expected_hp = rolls.iter().fold(context.hp, |hp, roll| {
         hp.saturating_add(i32::from(roll.total).max(context.minimum))
@@ -207,7 +256,7 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
                 .is_err()
         })
     {
-        return;
+        return false;
     }
     if let Some(character) = state.character.as_mut() {
         character
@@ -215,6 +264,34 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
             .insert(context.resource, *current_hit_dice);
     }
     set_player_hit_points(state, *current_hp);
+    true
+}
+
+pub(super) fn apply_spent(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) {
+    let GameEvent::ShortRestHitDieSpent {
+        roll,
+        previous_hit_dice,
+        current_hit_dice,
+        previous_hp,
+        current_hp,
+    } = event
+    else {
+        return;
+    };
+    let Some(count) = state.short_rest_hit_dice_spent.unwrap_or(0).checked_add(1) else {
+        return;
+    };
+    let batch = GameEvent::ShortRestHitDice {
+        slots: BTreeMap::new(),
+        rolls: vec![*roll.clone()],
+        previous_hit_dice: *previous_hit_dice,
+        current_hit_dice: *current_hit_dice,
+        previous_hp: *previous_hp,
+        current_hp: *current_hp,
+    };
+    if apply(state, catalog, &batch) {
+        state.short_rest_hit_dice_spent = Some(count);
+    }
 }
 
 #[cfg(test)]
@@ -300,6 +377,83 @@ mod tests {
             LootRules::default(),
             MagicRules::default(),
         )
+    }
+
+    #[test]
+    fn individual_dice_commit_and_resume_before_one_completed_rest() {
+        let mut engine = fixture(true, 42);
+        let initial = engine.state().clone();
+        let mut replayed = initial.clone();
+        let first = engine.dispatch(GameCommand::SpendShortRestHitDie);
+        assert!(matches!(
+            first.first(),
+            Some(GameEvent::ShortRestHitDieSpent { .. })
+        ));
+        assert_eq!(engine.state().short_rest_hit_dice_spent, Some(1));
+        assert_eq!(engine.state().world, initial.world);
+        let replay = |state: &mut GameState, events: &[GameEvent]| {
+            apply_events_with_magic_rules(
+                state,
+                events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+        };
+        replay(&mut replayed, &first);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.short_rest_hit_dice_spent, Some(1));
+        let mut forged = first;
+        if let Some(GameEvent::ShortRestHitDieSpent { current_hp, .. }) = forged.first_mut() {
+            *current_hp += 1;
+        }
+        let mut unchanged = initial;
+        replay(&mut unchanged, &forged);
+        assert!(unchanged.short_rest_hit_dice_spent.is_none());
+        let catalog = engine.ruleset_catalog.clone();
+        let magic = engine.magic_rules.clone();
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_magic_rules(
+            saved,
+            42,
+            InventoryRules::default(),
+            catalog.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        assert!(matches!(
+            resumed.dispatch(GameCommand::Wait { minutes: 1 }).first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        let second = resumed.dispatch(GameCommand::SpendShortRestHitDie);
+        assert_eq!(resumed.state().short_rest_hit_dice_spent, Some(2));
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &second,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &magic,
+        );
+        let finished = resumed.dispatch(GameCommand::ShortRest);
+        assert!(
+            finished
+                .iter()
+                .any(|event| matches!(event, GameEvent::ShortRested { .. }))
+        );
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &finished,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &magic,
+        );
+        assert_eq!(replayed.short_rest_hit_dice_spent, None);
+        assert_eq!(replayed.character, resumed.state().character);
+        assert_eq!(replayed.world, resumed.state().world);
+        assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
     }
 
     #[test]
