@@ -158,3 +158,10 @@ Press `p`, select **Stoneskin**, press `z`, and confirm. Quit and relaunch at
 the Shield reaction. Decline the reaction with `Esc` to see the slashing damage
 halved and the Stoneskin concentration save. The duel models self-protection.
 Other willing targets and costly material components are not tracked.
+
+To playtest Blight in a fresh copy, run
+`./scripts/prepare-blight-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/blight-playtest`.
+Press `p`, select **Blight**, press `z`, and confirm. Check the Constitution
+save and necrotic damage, then quit and relaunch. The duel does not model
+plants.

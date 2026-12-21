@@ -4056,7 +4056,7 @@ const SRD_2014: [(&str, &str); 13] = [
         "f8d54f98735101d37d5236daf3ed12067f94f90e6bf54b0693e987fd139924a3",
     ),
 ];
-const SRD_2024: [(&str, &str); 18] = [
+const SRD_2024: [(&str, &str); 19] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4129,14 +4129,18 @@ const SRD_2024: [(&str, &str); 18] = [
         "0.1.17",
         "000a674862213b897b4c971edc11379813c4e6d0c07290f4c74f1ce5d1312415",
     ),
+    (
+        "0.1.18",
+        "312879f001dbfad050896f92b67983873cb845fa0845dfb5ac877965d949e396",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c";
+    "9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The remaining hashes pair rulesets 0.1.9 through 0.1.17 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 18] = [
+// The remaining hashes pair rulesets 0.1.9 through 0.1.18 with campaign 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 19] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4155,6 +4159,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 18] = [
     "72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd",
     "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82",
     "84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58",
+    "e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4205,9 +4210,12 @@ fn previous_srd_fingerprints(
         }
         (
             "storyforge.dnd5e-2024-srd",
-            "0.1.18",
-            "312879f001dbfad050896f92b67983873cb845fa0845dfb5ac877965d949e396",
+            "0.1.19",
+            "f32631ad20dbb1c370861009e17a0f88dbcb8e303c0e656c7a8af51615fbf04f",
         ) => Some(&SRD_2024),
+        ("storyforge.dnd5e-2024-srd", "0.1.18", _) if ruleset.fingerprint == SRD_2024[18].1 => {
+            Some(&SRD_2024[..18])
+        }
         ("storyforge.dnd5e-2024-srd", "0.1.17", _) if ruleset.fingerprint == SRD_2024[17].1 => {
             Some(&SRD_2024[..17])
         }
@@ -33810,6 +33818,11 @@ mod tests {
     fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
             (
+                "2024",
+                "0.1.18",
+                "e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c",
+            ),
+            (
                 "2014",
                 "0.1.12",
                 "9a6be92fdc31a4e0fe525b9099e27c17e010ac81355dbc92c2b24cfdc1530dc4",
@@ -34082,7 +34095,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 18 } else { 13 }
+                if name == "dnd-5e-2024-srd" { 19 } else { 13 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

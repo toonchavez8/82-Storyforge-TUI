@@ -1492,3 +1492,14 @@ Version 0.1.13 accepts exact 0.1.12 saves. The 2014 ruleset fingerprint is
 `8a1188527d528bf7175136f8d4f6dda377ddd8020c4bce0cd107e5ca85576776`.
 The campaign fingerprint is
 `a2335331894284d4c5f62c340a68fa6eea32a590f036655b51848b30fc151662`.
+
+## 2024 Wizard Blight — 2026-12-20
+
+Both 2024 catalogs grant Blight, with a Constitution save, half damage on
+success, and one additional d8 per higher slot. The duel omits plant creatures
+and noncreature plants. The terminal fixture verifies casting and resume.
+
+Version 0.1.19 accepts exact 0.1.18 saves. The ruleset fingerprint is
+`f32631ad20dbb1c370861009e17a0f88dbcb8e303c0e656c7a8af51615fbf04f`.
+The campaign fingerprint is
+`9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77`.

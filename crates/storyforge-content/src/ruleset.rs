@@ -11218,6 +11218,59 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_blight_scales_constitution_saves() {
+        for root in [
+            "../../rulesets/dnd-5e-2024-srd",
+            "../../campaigns/srd-2024-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.blight")
+                .unwrap();
+            assert_eq!(spell.level, 4);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureWithin { feet: 30 }
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2024.class.wizard"
+                        && grant.spells.contains(&spell.id))
+            );
+            for slot in [4, 5, 9] {
+                let effects =
+                    storyforge_core::spell_effects_for_cast_level(spell, slot, 9).unwrap();
+                let [
+                    SpellEffect::SavingThrow {
+                        ability,
+                        on_success,
+                        on_failure,
+                        half_damage_on_success: true,
+                        ..
+                    },
+                ] = effects.as_slice()
+                else {
+                    panic!("expected a save for half damage")
+                };
+                assert_eq!(ability.as_str(), "core.ability.constitution");
+                assert_eq!(on_success, on_failure);
+                assert!(
+                    matches!(on_failure.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
+                    if dice == &[storyforge_core::DiceGroup { count: 8 + slot - 4, sides: 8 }]
+                    && damage_type.as_str() == "srd2024.damage.necrotic")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn srd_2024_stoneskin_grants_only_physical_resistance() {
         for root in [
             "../../rulesets/dnd-5e-2024-srd",

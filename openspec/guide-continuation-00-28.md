@@ -498,3 +498,9 @@ Condition resistance distinguishes spell damage and authored magical weapons
 from ordinary attacks. The terminal playtest verifies casting and resume.
 Other willing targets and costly components remain unmodeled. Version 0.1.13
 accepts exact 0.1.12 saves.
+
+## 2024 Wizard Blight — 2026-12-20
+
+The 2024 Wizard can cast Blight against a visible duel opponent. Constitution
+saves halve necrotic damage, and higher slots add 1d8. Plants remain
+unmodeled. Version 0.1.19 accepts exact 0.1.18 saves.

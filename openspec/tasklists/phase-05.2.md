@@ -153,3 +153,11 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Verify both 2014 catalogs, damage replay, terminal casting and resume,
   and exact 0.1.12 save migration to 0.1.13. Other willing targets and costly
   material components remain unmodeled.
+
+## 2024 Wizard Blight
+
+- [x] Add the fourth-level spell with Constitution saves, half damage on
+  success, and 1d8 extra necrotic damage per higher slot.
+- [x] Verify both 2024 catalogs, terminal casting and resume, and exact
+  0.1.18 save migration to 0.1.19. Plant creatures and noncreature plants
+  remain unmodeled.

@@ -290,3 +290,11 @@ Other willing targets and costly material components remain unmodeled.
 Version 0.1.13 accepts exact 0.1.12 saves. The
 [2014 SRD](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#Stoneskin)
 describes the source rule.
+
+## 2024 Wizard Blight
+
+Blight targets a visible creature within 30 feet. Constitution saves halve
+the 8d8 necrotic damage, and higher slots add 1d8 each. The duel does not
+model plants as creatures or objects. Version 0.1.19 accepts exact 0.1.18 saves.
+The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#Blight)
+describe the source rule.
