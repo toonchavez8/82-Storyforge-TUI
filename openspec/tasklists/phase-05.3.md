@@ -578,8 +578,11 @@ Recall of information delivered outside scene narratives remains open.
 - [x] Add the Academy gate-seal investigation and verify recall, expiry, save
   restoration, and exact Academy `.183` to `.184` migration. Standalone W&W
   advances to `.182`.
+- [x] Recall recipes learned through authored events. Show the current recipe's
+  ingredients and the time learned in Memories. Deduplicate recipes and verify
+  expiry, feature gating, terminal navigation, and save restoration.
 - [ ] Extend authored recall to other information delivered outside scenes and
-  conversations beyond deciphered messages.
+  conversations where the game records that the player received it.
 
 ## Linguist cipher writing — 2026-12-20
 

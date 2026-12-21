@@ -530,6 +530,52 @@ fn academy_keen_mind_recalls_investigation_testimony() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_a_copied_recipe() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}23\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    let copy = action_number(&story, "Ask Iren for a copy of the Mending Tonic recipe.");
+    let unread = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(
+        !unread.contains("Learned recipe · Mending Tonic"),
+        "{unread}"
+    );
+    let journal = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{copy}\n:keys l ddddddd\n:quit\n"),
+    ));
+    assert!(
+        journal.contains("Learned recipe · Mending Tonic"),
+        "{journal}"
+    );
+    assert!(
+        journal.contains("1 × Common Herb, 1 × Clean Water"),
+        "{journal}"
+    );
+    let resumed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(
+        resumed.contains("Learned recipe · Mending Tonic"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_linguist_writes_and_resumes_a_cipher() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

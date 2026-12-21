@@ -705,3 +705,14 @@ stealth approach through cover at Slow pace using `TravelPaceIs(Slow)`.
 Select Slow with two presses of `x` to try the approach after advancing.
 Academy 0.1.185 accepts exact 0.1.184 saves, and standalone W&W advances to
 1.4-storyforge.183. Older journeys default to Normal in save schema 11.
+
+## Keen Mind recipe recall — 2026-12-20
+
+In an isolated Academy copy, create a character with Keen Mind. At the Rain
+Gate, ask Iren for a copy of the Mending Tonic recipe. Open the journal with
+`l` and move to **Memories**. The recipe appears with its ingredients and
+learning time. Quit and relaunch to verify the entry persists.
+
+The journal uses the recorded learning event and the current pack's recipe
+definition. Recipes learned outside the 30-day window stay available for
+crafting and leave the recall journal. Other unrecorded information remains open.

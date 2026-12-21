@@ -4122,6 +4122,12 @@ fn memory_journal(app: &App) -> String {
             ),
         )
     }));
+    entries.extend(
+        memories
+            .recipes
+            .into_iter()
+            .filter_map(|memory| recipe_memory_entry(app, &memory)),
+    );
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()
@@ -4132,6 +4138,37 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn recipe_memory_entry(app: &App, memory: &storyforge_core::RecipeMemory) -> Option<(u64, String)> {
+    let campaign = app.campaign.as_ref()?;
+    let item_title = |id: &storyforge_core::ContentId| {
+        campaign
+            .ruleset
+            .catalog
+            .items
+            .iter()
+            .find(|item| item.id == *id)
+            .map_or_else(|| id.to_string(), |item| item.title.clone())
+    };
+    let recipe = app.engine.recipe_definition(&memory.recipe)?;
+    let output = recipe.standard.first().map_or_else(
+        || recipe.id.to_string(),
+        |item| item_title(&item.definition),
+    );
+    let ingredients = recipe
+        .ingredients
+        .iter()
+        .map(|ingredient| format!("{} × {}", ingredient.quantity, item_title(&ingredient.item)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some((
+        memory.learned_at.total_minutes,
+        format!(
+            "Learned recipe · {output} [{}]\nRequires {ingredients}",
+            memory.learned_at.display()
+        ),
+    ))
 }
 
 fn journal_text(app: &App) -> String {

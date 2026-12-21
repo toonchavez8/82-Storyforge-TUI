@@ -987,6 +987,12 @@ impl GameEngine {
         self.quest_rules.school().training(id)
     }
 
+    /// Returns the active campaign's recipe definition for journal and crafting views.
+    #[must_use]
+    pub fn recipe_definition(&self, id: &ContentId) -> Option<&crate::RecipeDefinition> {
+        self.crafting_rules.recipe(id)
+    }
+
     /// Previews a learned recipe without rolling or changing game state.
     ///
     /// The result includes check details when configured, ingredient

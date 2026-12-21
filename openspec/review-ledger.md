@@ -1562,3 +1562,10 @@ terminal. Version 0.1.20 accepts exact 0.1.19 saves.
 The isolated Academy and 2014 Observatory routes offer a covered stealth
 approach at Slow pace. `TravelPaceIs` checks the active journey before the
 choice can resolve. Terminal tests cover availability and the stealth roll.
+
+## Keen Mind recipe recall — 2026-12-20
+
+The Memories journal includes authored recipe-learning events within the
+recall window. The Academy terminal route copies Iren's Mending Tonic recipe
+and resumes its journal entry. Core tests cover expiry and save restoration.
+The current pack supplies ingredient names and quantities.

@@ -49,6 +49,15 @@ pub struct TestimonyMemory {
     pub learned_at: WorldClock,
 }
 
+/// A recipe personally learned through an authored game event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipeMemory {
+    /// Recipe whose instructions were learned.
+    pub recipe: ContentId,
+    /// Time the character learned the recipe.
+    pub learned_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -60,6 +69,8 @@ pub struct RecentMemories {
     pub ciphers: Vec<CipherMemory>,
     /// Investigation accounts personally received, newest first.
     pub testimonies: Vec<TestimonyMemory>,
+    /// Recipes personally learned, newest first.
+    pub recipes: Vec<RecipeMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -85,6 +96,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         reports: trace.heard,
         ciphers: trace.ciphers,
         testimonies: trace.testimonies,
+        recipes: trace.recipes,
     })
 }
 
@@ -122,6 +134,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         cipher_ids: BTreeSet::new(),
         testimonies: Vec::new(),
         testimony_sources: BTreeSet::new(),
+        recipes: Vec::new(),
+        recipe_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -140,6 +154,8 @@ struct MemoryTrace {
     cipher_ids: BTreeSet<ContentId>,
     testimonies: Vec<TestimonyMemory>,
     testimony_sources: BTreeSet<ContentId>,
+    recipes: Vec<RecipeMemory>,
+    recipe_ids: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
@@ -208,6 +224,16 @@ impl MemoryTrace {
                     {
                         self.testimonies.push(TestimonyMemory {
                             entry: entry.clone(),
+                            learned_at: WorldClock {
+                                total_minutes: self.cursor,
+                            },
+                        });
+                    }
+                }
+                GameEvent::RecipeLearned { recipe } => {
+                    if self.recipe_ids.insert(recipe.clone()) {
+                        self.recipes.push(RecipeMemory {
+                            recipe: recipe.clone(),
                             learned_at: WorldClock {
                                 total_minutes: self.cursor,
                             },
@@ -543,5 +569,40 @@ mod tests {
         assert!(recent_memories(&state, &catalog).testimonies.is_empty());
         state.character.as_mut().unwrap().features.clear();
         assert!(recent_memories(&state, &catalog).testimonies.is_empty());
+    }
+
+    #[test]
+    fn recall_includes_learned_recipes_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let learned = |recipe| GameEvent::RecipeLearned { recipe: id(recipe) };
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            learned("test.recipe.old"),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            learned("test.recipe.tonic"),
+            learned("test.recipe.tonic"),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![RecipeMemory {
+            recipe: id("test.recipe.tonic"),
+            learned_at: WorldClock { total_minutes: 10 },
+        }];
+        assert_eq!(recent_memories(&state, &catalog).recipes, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).recipes, expected);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_feature, &catalog)
+                .recipes
+                .is_empty()
+        );
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).recipes.is_empty());
     }
 }
