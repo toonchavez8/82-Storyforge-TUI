@@ -659,6 +659,8 @@ pub struct CombatArea {
 pub enum CombatAreaKind {
     /// Blocks sight through the area as heavy obscurement does.
     HeavyObscurement,
+    /// Costs one extra foot per foot of ground movement within the area.
+    DifficultTerrain,
 }
 
 impl CombatArea {

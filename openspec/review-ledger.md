@@ -1735,6 +1735,7 @@ unmodeled.
 
 Both editions include Ice Storm with separate shared bludgeoning and cold
 rolls, Dexterity saves, and edition-specific bludgeoning upcasts. Core replay,
-catalog validation, and terminal cast and resume have focused tests. The duel
-projects the cylinder onto its distance line and does not yet track the
-spell's temporary difficult terrain.
+catalog validation, and terminal cast and resume have focused tests. Temporary
+difficult terrain affects ground movement through the end of the caster's next
+turn. Overlapping areas count once, and flight bypasses the terrain. The duel
+projects the cylinder onto its distance line.

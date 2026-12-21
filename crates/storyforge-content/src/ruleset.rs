@@ -11450,6 +11450,13 @@ mod tests {
                     effects,
                     ..
                 },
+                SpellEffect::CreateCombatArea {
+                    kind: storyforge_core::CombatAreaKind::DifficultTerrain,
+                    radius_feet: 20,
+                    duration_rounds: 2,
+                    range_feet: 300,
+                    ..
+                },
             ] = spell.effects.as_slice()
             else {
                 panic!("expected a 20-foot area")

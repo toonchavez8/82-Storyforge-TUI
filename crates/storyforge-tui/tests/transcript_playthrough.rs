@@ -3287,6 +3287,8 @@ fn wizard_ice_storm_casts_and_resumes_in_both_editions() {
             cast.contains(&format!("srd{edition}.damage.bludgeoning")),
             "{cast}"
         );
+        let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+        assert!(save.contains("DifficultTerrain"), "{save}");
         let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
         assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
     }

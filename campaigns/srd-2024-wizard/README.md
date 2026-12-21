@@ -217,5 +217,6 @@ Run `./scripts/prepare-ice-storm-playtest.ps1 -Edition 2024`, then
 Open the spellbook with `p`, select Ice Storm, press `z`, and confirm the
 target point. Check the Dexterity save and the bludgeoning and cold damage.
 Quit and resume the same copy to check the spent fourth-level slot.
-The duel projects the cylinder onto its distance line and omits temporary
-difficult terrain.
+Ground movement through the area costs an extra foot per foot traveled until
+the end of the caster's next turn. Flight bypasses the terrain. The duel
+projects the cylinder onto its distance line.

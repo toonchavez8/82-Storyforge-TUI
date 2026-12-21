@@ -239,5 +239,6 @@ Dispelling magical darkness remains unmodeled.
 - [x] Share each area damage roll across targets and retain both rolls for replay.
 - [x] Validate the catalogs and test casting and resume in the terminal.
 - [x] Record exact prior ruleset fingerprints for save compatibility.
-- [ ] Model the temporary difficult terrain after the duel supports terrain
-  durations. The current duel also projects the cylinder onto its distance line.
+- [x] Model temporary difficult terrain through the end of the caster's next
+  turn. Test overlapping areas, both duelists, flight, replay, and expiration.
+- [x] Verify the duel's distance-line projection and exact predecessor saves.

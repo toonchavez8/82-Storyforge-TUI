@@ -22323,29 +22323,74 @@ fn duel_terrain_movement_cost(
     }
 }
 
-fn player_duel_move(
+// Overlapping difficult terrain adds its cost only once. Clip and merge the
+// areas along the traveled segment so movement outside them keeps its cost.
+fn duel_movement_cost(
+    combat: &CombatState,
+    from: i32,
+    to: i32,
+    base_cost: u16,
+    ground: bool,
+) -> u32 {
+    let start = i64::from(from.min(to));
+    let end = i64::from(from.max(to));
+    let mut cost = (end - start) * i64::from(base_cost);
+    if ground {
+        let mut intervals: Vec<_> = combat
+            .areas
+            .iter()
+            .filter(|area| {
+                area.kind == crate::CombatAreaKind::DifficultTerrain && area.rounds_remaining > 0
+            })
+            .filter_map(|area| {
+                let center = i64::from(area.center_feet_from_player);
+                let radius = i64::from(area.radius_feet);
+                let left = start.max(center - radius);
+                let right = end.min(center + radius);
+                (left < right).then_some((left, right))
+            })
+            .collect();
+        intervals.sort_unstable();
+        let mut covered_until = start;
+        for (left, right) in intervals {
+            cost += (right - left.max(covered_until)).max(0);
+            covered_until = covered_until.max(right);
+        }
+    }
+    u32::try_from(cost).unwrap_or(u32::MAX)
+}
+
+// Find the farthest whole-foot destination within the available movement.
+fn duel_distance_with_budget(
+    combat: &CombatState,
+    from: i32,
+    to: i32,
+    budget: u16,
+    base_cost: u16,
+    ground: bool,
+) -> u16 {
+    let direction = if to >= from { 1 } else { -1 };
+    let mut low = 0_u16;
+    let mut high = u16::try_from(from.abs_diff(to))
+        .unwrap_or(u16::MAX)
+        .min(budget);
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        let destination = from.saturating_add(i32::from(middle) * direction);
+        if duel_movement_cost(combat, from, destination, base_cost, ground) <= u32::from(budget) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    low
+}
+
+fn player_duel_movement_budget(
     state: &GameState,
     ruleset: &RulesetCatalog,
-    action: CombatAction,
-) -> Result<DuelDistanceChange, String> {
-    let combat = state
-        .combat
-        .as_ref()
-        .filter(|combat| combat.outcome.is_none())
-        .ok_or_else(|| "there is no active duel".to_owned())?;
-    let (Some(movement), Some(opponent)) = (combat.setup.movement, combat.setup.opponent) else {
-        return Err("this encounter does not define duel movement".to_owned());
-    };
-    if !movement.is_valid() {
-        return Err("this encounter defines invalid duel movement".to_owned());
-    }
-    if state
-        .player_character
-        .as_ref()
-        .is_none_or(|player| player.hp <= 0)
-    {
-        return Err("a conscious player character is required for duel movement".to_owned());
-    }
+    combat: &CombatState,
+) -> Result<(u16, u16), String> {
     let derived = derive_current_character(state, ruleset)?;
     let base_speed = configured_derived_value(derived.as_ref(), "core.derived.speed").unwrap_or(30);
     let base_speed = u16::try_from(base_speed.max(0))
@@ -22372,6 +22417,33 @@ fn player_duel_move(
     if movement_remaining == 0 {
         return Err("no movement remains this turn".to_owned());
     }
+    Ok((speed, movement_remaining))
+}
+
+fn player_duel_move(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    action: CombatAction,
+) -> Result<DuelDistanceChange, String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .filter(|combat| combat.outcome.is_none())
+        .ok_or_else(|| "there is no active duel".to_owned())?;
+    let (Some(movement), Some(opponent)) = (combat.setup.movement, combat.setup.opponent) else {
+        return Err("this encounter does not define duel movement".to_owned());
+    };
+    if !movement.is_valid() {
+        return Err("this encounter defines invalid duel movement".to_owned());
+    }
+    if state
+        .player_character
+        .as_ref()
+        .is_none_or(|player| player.hp <= 0)
+    {
+        return Err("a conscious player character is required for duel movement".to_owned());
+    }
+    let (speed, movement_remaining) = player_duel_movement_budget(state, ruleset, combat)?;
     let posture_cost = if is_prone(&combat.conditions, ruleset, CombatTarget::Player) {
         2
     } else {
@@ -22380,15 +22452,20 @@ fn player_duel_move(
     let terrain_cost = duel_terrain_movement_cost(state, ruleset, movement.environment);
     // Crawling and difficult movement each add one foot per foot traveled.
     let feet_per_distance_foot = posture_cost + terrain_cost - 1;
-    let distance_available = movement_remaining / feet_per_distance_foot;
-    if distance_available == 0 {
-        return Err("no movement remains this turn".to_owned());
-    }
+    let ground = movement.environment == crate::DuelMovementEnvironment::Ground;
     let previous = opponent.distance_feet;
     let clearance = duel_creature_clearance(state, ruleset, &opponent)?;
     if action == CombatAction::MoveThroughOpponent {
-        let cost = occupied_space_crossing_distance(state, ruleset, &opponent, clearance)?
-            .checked_mul(feet_per_distance_foot)
+        let distance = occupied_space_crossing_distance(state, ruleset, &opponent, clearance)?;
+        let cost = duel_movement_cost(
+            combat,
+            0,
+            i32::from(distance),
+            feet_per_distance_foot,
+            ground,
+        );
+        let cost = u16::try_from(cost)
+            .ok()
             .filter(|cost| *cost <= movement_remaining)
             .ok_or_else(|| {
                 "there is not enough movement to cross the opponent's space".to_owned()
@@ -22400,16 +22477,24 @@ fn player_duel_move(
             legacy_movement_spent_feet: speed,
         });
     }
-    let current = match action {
-        CombatAction::MoveCloser => previous
-            .saturating_sub(distance_available)
-            .max(clearance)
-            .min(previous),
-        CombatAction::MoveAway => previous
-            .saturating_add(distance_available)
-            .min(movement.retreat_limit_feet)
-            .max(previous),
+    let destination = match action {
+        // The player moves toward the opponent along the positive axis.
+        CombatAction::MoveCloser => i32::from(previous.saturating_sub(clearance)),
+        CombatAction::MoveAway => -i32::from(movement.retreat_limit_feet.saturating_sub(previous)),
         _ => return Err("the command is not a duel move".to_owned()),
+    };
+    let distance_available = duel_distance_with_budget(
+        combat,
+        0,
+        destination,
+        movement_remaining,
+        feet_per_distance_foot,
+        ground,
+    );
+    let current = match action {
+        CombatAction::MoveCloser => previous.saturating_sub(distance_available),
+        CombatAction::MoveAway => previous.saturating_add(distance_available),
+        _ => unreachable!(),
     };
     if current == previous {
         return Err("the player has reached the movement limit in that direction".to_owned());
@@ -22418,7 +22503,18 @@ fn player_duel_move(
     Ok(DuelDistanceChange {
         previous,
         current,
-        movement_spent_feet: moved_feet.saturating_mul(feet_per_distance_foot),
+        movement_spent_feet: u16::try_from(duel_movement_cost(
+            combat,
+            0,
+            if action == CombatAction::MoveCloser {
+                i32::from(moved_feet)
+            } else {
+                -i32::from(moved_feet)
+            },
+            feet_per_distance_foot,
+            ground,
+        ))
+        .map_err(|_| "movement cost exceeds the supported range".to_owned())?,
         legacy_movement_spent_feet: speed,
     })
 }
@@ -22445,15 +22541,28 @@ fn enemy_duel_move(
             legacy_movement_spent_feet: speed,
         });
     }
-    let current = previous
-        .saturating_sub(speed / feet_per_distance_foot)
-        .max(movement.enemy_attack_range_feet.max(clearance));
+    let minimum = movement.enemy_attack_range_feet.max(clearance);
+    let ground = opponent.on_ground != Some(false);
+    let traveled = duel_distance_with_budget(
+        combat,
+        i32::from(previous),
+        i32::from(minimum.min(previous)),
+        speed,
+        feet_per_distance_foot,
+        ground,
+    );
+    let current = previous.saturating_sub(traveled);
     (combat.outcome.is_none() && current < previous).then_some(DuelDistanceChange {
         previous,
         current,
-        movement_spent_feet: previous
-            .abs_diff(current)
-            .saturating_mul(feet_per_distance_foot),
+        movement_spent_feet: u16::try_from(duel_movement_cost(
+            combat,
+            i32::from(current),
+            i32::from(previous),
+            feet_per_distance_foot,
+            ground,
+        ))
+        .unwrap_or(u16::MAX),
         legacy_movement_spent_feet: speed,
     })
 }
@@ -22537,26 +22646,36 @@ fn enemy_zone_move(
     if speed == 0 || dancing {
         return None;
     }
-    let budget = i32::from(speed / cost);
-    let desired =
-        position.saturating_add(destination.saturating_sub(position).clamp(-budget, budget));
-    let next = if direction > 0 {
-        desired.max(player.saturating_add(clearance))
+    let destination_distance = if direction > 0 {
+        destination.saturating_sub(player)
     } else {
-        desired.min(player.saturating_sub(clearance))
+        player.saturating_sub(destination)
+    }
+    .max(clearance);
+    let previous = i32::from(opponent.distance_feet);
+    let ground = opponent.on_ground != Some(false);
+    let traveled =
+        duel_distance_with_budget(combat, previous, destination_distance, speed, cost, ground);
+    if traveled == 0 {
+        return None;
+    }
+    let current = if destination_distance >= previous {
+        opponent.distance_feet.checked_add(traveled)?
+    } else {
+        opponent.distance_feet.checked_sub(traveled)?
     };
-    let traveled = position.abs_diff(next);
-    if traveled == 0 || traveled > u32::try_from(budget).ok()? {
-        return None;
-    }
-    let current = u16::try_from(player.abs_diff(next)).ok()?;
-    if current == opponent.distance_feet {
-        return None;
-    }
+    let movement_spent_feet = u16::try_from(duel_movement_cost(
+        combat,
+        previous,
+        i32::from(current),
+        cost,
+        ground,
+    ))
+    .ok()?;
     Some(DuelDistanceChange {
         previous: opponent.distance_feet,
         current,
-        movement_spent_feet: u16::try_from(traveled).ok()?.saturating_mul(cost),
+        movement_spent_feet,
         legacy_movement_spent_feet: speed,
     })
 }
@@ -52554,6 +52673,101 @@ mod tests {
                 sustained_cast: None,
             });
         prone_id
+    }
+
+    fn test_difficult_area(center: i32, radius: u16, rounds: u16) -> crate::CombatArea {
+        crate::CombatArea {
+            kind: crate::CombatAreaKind::DifficultTerrain,
+            source_spell: ContentId::new("test.spell.ice-storm").unwrap(),
+            center_feet_from_player: center,
+            radius_feet: radius,
+            rounds_remaining: rounds,
+            requires_concentration: false,
+            disperses_at_wind_speed_mph: None,
+        }
+    }
+
+    #[test]
+    fn difficult_terrain_costs_only_the_union_of_ground_segments() {
+        let mut engine = duel_movement_engine(55, 30);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.areas = vec![
+            test_difficult_area(10, 5, 2),
+            test_difficult_area(15, 5, 1),
+            test_difficult_area(-10, 5, 0),
+        ];
+        assert_eq!(super::duel_movement_cost(combat, 0, 30, 1, true), 45);
+        assert_eq!(super::duel_movement_cost(combat, 30, 0, 2, true), 75);
+        assert_eq!(super::duel_movement_cost(combat, 0, -20, 1, true), 20);
+        assert_eq!(super::duel_movement_cost(combat, 0, 30, 1, false), 30);
+        assert_eq!(
+            super::duel_distance_with_budget(combat, 0, 55, 30, 1, true),
+            17
+        );
+        assert_eq!(
+            super::duel_distance_with_budget(combat, 0, 55, 30, 1, false),
+            30
+        );
+    }
+
+    #[test]
+    fn difficult_terrain_affects_both_duelists_and_expires_on_round_boundary() {
+        let mut engine = duel_movement_engine(55, 30);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.areas.push(test_difficult_area(40, 5, 2));
+        let enemy_move = super::enemy_duel_move(
+            &engine.state,
+            engine.state.combat.as_ref().unwrap(),
+            &engine.ruleset_catalog,
+        )
+        .unwrap();
+        assert_eq!(
+            (enemy_move.current, enemy_move.movement_spent_feet),
+            (35, 30)
+        );
+
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.opponent.as_mut().unwrap().on_ground = Some(false);
+        let flying_move = super::enemy_duel_move(
+            &engine.state,
+            engine.state.combat.as_ref().unwrap(),
+            &engine.ruleset_catalog,
+        )
+        .unwrap();
+        assert_eq!(
+            (flying_move.current, flying_move.movement_spent_feet),
+            (30, 25)
+        );
+
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.areas = vec![test_difficult_area(10, 5, 2)];
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveCloser,
+        });
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert_eq!(combat.setup.opponent.unwrap().distance_feet, 35);
+        assert_eq!(combat.player_movement_spent_feet, 30);
+        assert_eq!(combat.areas[0].center_feet_from_player, -10);
+        let replay = replay_movement_trigger_test_events(&before, &events, &engine.ruleset_catalog);
+        assert_eq!(replay.combat, engine.state().combat);
+
+        let tick = |state: &GameState, round| {
+            replay_movement_trigger_test_events(
+                state,
+                &[
+                    GameEvent::CombatActionDeclared {
+                        action: CombatAction::UseItem,
+                    },
+                    GameEvent::CombatRoundAdvanced { round },
+                ],
+                &engine.ruleset_catalog,
+            )
+        };
+        let next = tick(engine.state(), 2);
+        assert_eq!(next.combat.as_ref().unwrap().areas[0].rounds_remaining, 1);
+        let expired = tick(&next, 3);
+        assert!(expired.combat.as_ref().unwrap().areas.is_empty());
     }
 
     #[test]

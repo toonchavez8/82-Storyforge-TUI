@@ -396,10 +396,12 @@ damage. Each damage type is rolled once for the area and recorded for replay.
 
 The 2014 spell deals 2d8 bludgeoning and 4d6 cold damage. The 2024 spell
 uses 2d10 bludgeoning and 4d6 cold damage. Each slot above fourth adds one
-bludgeoning die of the edition's size. The spell's temporary difficult
-terrain remains unmodeled until the duel supports terrain durations.
+bludgeoning die of the edition's size. The ground becomes difficult terrain
+through the end of the caster's next turn. Ground movement pays the extra
+cost only for the distance inside the area, with overlapping terrain counted
+once. Flying movement bypasses it.
 
-Ruleset versions 0.1.19 and 0.1.24 accept exact predecessor fingerprints.
+Ruleset versions 0.1.20 and 0.1.25 accept exact predecessor fingerprints.
 The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
 and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions)
 provide the source rules.
