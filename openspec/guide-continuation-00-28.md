@@ -548,3 +548,6 @@ a descriptive body recording the behavior and verification.
 
 The configured character sheet also lists runtime inventory and marks equipped
 items. This keeps the sheet consistent with the AC shown during Fighter entry.
+
+The sheet and dashboard now show the authoritative wallet balance. The
+Academy purchase and sale route verifies the displayed amount and resume.

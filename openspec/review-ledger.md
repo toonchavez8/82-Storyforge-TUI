@@ -2158,3 +2158,10 @@ The configured sheet now displays carried runtime stacks and unique items
 alongside creation grants. Equipped and attuned instances are marked. A focused
 test covers custom names, quantities, and unequipping. The terminal and
 transcript use the same rendering data.
+
+## Wallet on configured sheets - 2026-12-21
+
+The dashboard and inventory field now read the game wallet in campaign base
+units. The Academy purchase and sale test checks the transcript balance.
+The 80x24 terminal route changed the balance from 12 to 8 after a purchase
+and retained 8 after relaunch.

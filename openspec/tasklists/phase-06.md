@@ -3790,3 +3790,8 @@ Long rests recover half the 2014 pool or all of the 2024 pool.
 Open the prepared campaign with `play --pack target/multiclass-dice-playtest`.
 Press `S` for a short rest, select the d10 or d6, and press Enter to roll.
 Press `R` to finish. Relaunch and check the remaining dice on the sheet.
+
+## Wallet on configured sheets - 2026-12-21
+
+- [x] Show the runtime wallet in the sheet, dashboard, and inventory view.
+- [x] Verify purchase and sale balances in the transcript and after resume.

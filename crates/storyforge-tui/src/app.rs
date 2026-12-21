@@ -18565,6 +18565,13 @@ mod tests {
         (app, item_id, shop_id, save_dir)
     }
 
+    fn assert_transcript_wallet(app: &mut App, balance: &str) {
+        app.character_open = true;
+        let body = crate::ui::transcript_view(app).body;
+        app.character_open = false;
+        assert!(body.contains(balance), "{body}");
+    }
+
     #[test]
     fn academy_apothecary_supports_buy_equip_brew_and_sell() {
         use crate::action::UiAction;
@@ -18605,6 +18612,7 @@ mod tests {
             app.update(UiAction::Confirm);
         }
         assert_eq!(app.engine.state().money.minor_units(), 1);
+        assert_transcript_wallet(&mut app, "Wallet: 1 base unit");
         app.update(UiAction::Back);
         equip_academy_ward_pin(&mut app);
 
@@ -18646,6 +18654,7 @@ mod tests {
         select_apothecary_item(&mut app, "mending-tonic");
         app.update(UiAction::Confirm);
         assert_eq!(app.engine.state().money.minor_units(), 2);
+        assert_transcript_wallet(&mut app, "Wallet: 2 base units");
         let shop = ContentId::new("academy.shop.lantern-apothecary").unwrap();
         assert_eq!(app.engine.state().shops[&shop].stock(&tonic), Some(1));
         app.update(UiAction::Back);

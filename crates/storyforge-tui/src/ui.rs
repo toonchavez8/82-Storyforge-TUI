@@ -3460,7 +3460,7 @@ fn inventory_list_text(app: &App, entries: &[crate::app::InventoryEntry]) -> Str
     let state = app.engine.state();
     let mut lines = vec![
         String::new(),
-        format!("Wallet: {} base units", state.money.minor_units()),
+        format!("Wallet: {}", wallet_amount(state.money)),
     ];
     if state.inventory.stacks().is_empty() && state.inventory.unique_items().is_empty() {
         lines.push("Runtime inventory: empty".to_owned());
@@ -7692,11 +7692,7 @@ fn render_character_dashboard(
     } else {
         status_items.join(", ")
     };
-    let money = character
-        .extensions
-        .iter()
-        .find(|(key, _)| key.ends_with("money") || key.ends_with("gold"))
-        .map_or_else(|| "-".to_owned(), |(_, value)| format_rule_value(value));
+    let money = wallet_amount(state.money);
     let dashboard_block = Block::bordered()
         .title("At a glance")
         .border_style(Style::default().fg(theme.accent));
@@ -7837,6 +7833,11 @@ fn current_hit_points(
         .unwrap_or_else(|| hit_points.map_or(maximum, |resource| resource.current))
         .clamp(0, maximum);
     (current, maximum)
+}
+
+fn wallet_amount(money: storyforge_core::Money) -> String {
+    let amount = money.minor_units();
+    format!("{amount} base unit{}", if amount == 1 { "" } else { "s" })
 }
 
 /// Character summary pane. The full Magic tab will show all nine slot levels,
@@ -8762,6 +8763,7 @@ fn dynamic_field_lines(
         }
         SheetFieldKind::Inventory => {
             lines.push(format!("{}:", field.label));
+            lines.push(format!("  Wallet: {}", wallet_amount(state.money)));
             lines.extend(character_inventory_lines(character, state, catalog));
         }
         SheetFieldKind::Spellcasting => {
@@ -10847,6 +10849,7 @@ mod tests {
             .push(ContentId::new("srd2014.item.spellbook").unwrap());
         let mut state = GameState::new(ContentId::new("test.scene.start").unwrap());
         state.inventory = Inventory::new(8);
+        state.money = storyforge_core::Money::new(15).unwrap();
         state
             .inventory
             .add_stack(ContentId::new("core.item.rations").unwrap(), 2, &rules)
@@ -10880,12 +10883,24 @@ mod tests {
             &state,
         );
         assert!(lines.contains(&"  - Spellbook".to_owned()));
+        assert!(lines.contains(&"  Wallet: 15 base units".to_owned()));
         assert!(lines.contains(&"  - 2 × Rations".to_owned()));
         assert!(lines.contains(&"  - Fitted Armor (equipped: Robe)".to_owned()));
         state.equipment.unequip(armor).unwrap();
         let lines = super::character_inventory_lines(&character, &state, &ruleset.catalog);
         assert!(lines.contains(&"  - Fitted Armor".to_owned()));
         assert!(!lines.iter().any(|line| line.contains("equipped:")));
+        state.money = storyforge_core::Money::new(4).unwrap();
+        let saved = ron::ser::to_string(&state).unwrap();
+        let resumed: GameState = ron::from_str(&saved).unwrap();
+        let lines = super::dynamic_field_lines(
+            field,
+            &character,
+            &DerivedCharacter::default(),
+            &ruleset.catalog,
+            &resumed,
+        );
+        assert!(lines.contains(&"  Wallet: 4 base units".to_owned()));
     }
 
     #[test]
