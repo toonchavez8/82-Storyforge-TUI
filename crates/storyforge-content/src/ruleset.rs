@@ -11078,6 +11078,52 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_blur_uses_concentration_and_disadvantage_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("2024 SRD pack should load");
+            let blur = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.blur")
+                .unwrap();
+            assert_eq!(blur.level, 2);
+            assert_eq!(blur.casting.targets, SpellTargets::SelfOnly);
+            assert!(blur.casting.concentration);
+            assert!(blur.casting.verbal_component);
+            assert!(!blur.casting.somatic_component);
+            assert!(
+                matches!(blur.effects.as_slice(), [SpellEffect::ApplyCondition {
+                condition, rounds: 10, ..
+            }] if condition.as_str() == "srd2024.condition.blur")
+            );
+            let condition = ruleset
+                .catalog
+                .conditions
+                .iter()
+                .find(|condition| condition.id.as_str() == "srd2024.condition.blur")
+                .unwrap();
+            assert_eq!(
+                condition.attack_rolls_against,
+                Some(storyforge_core::RollMode::Disadvantage)
+            );
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2024.class.wizard"
+                        && grant.spells.contains(&blur.id))
+            );
+        }
+    }
+
+    #[test]
     fn spell_save_disadvantage_requires_a_saving_throw() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
         let spell = ruleset

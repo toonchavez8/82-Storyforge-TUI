@@ -84,3 +84,16 @@ save rolls with Disadvantage. Quit and relaunch to check the saved preparation.
 
 The duel represents the player and one opponent. Scorching Ray directs its
 rays at that opponent, and Shatter excludes unattended objects.
+
+For a focused Blur playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-blur-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/blur-playtest
+```
+
+Enter the practice circle, press `p`, select **Blur**, press `z`, and confirm.
+The Practice Echo attacks with Disadvantage. Quit and resume to check that
+concentration persists. Choose **Release concentration/dedication**, then use
+the restorative to see a normal attack roll. The duel does not model
+Blindsight or Truesight.

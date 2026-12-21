@@ -89,3 +89,13 @@ The 2024 Wizard now gains Scholar at level 2. Choose one proficient skill
 among Arcana, History, Investigation, Medicine, Nature, and Religion for
 Expertise. The bonus follows proficiency progression. Older Wizard saves
 receive the feature and can choose their missing skill during play.
+
+## 2024 Wizard spellbook — level-two additions
+
+- [x] Add Scorching Ray and Shatter to both 2024 SRD packs, including slot
+  scaling and construct save Disadvantage. Verify replay and terminal casting.
+- [x] Add Blur with concentration and attack Disadvantage. Verify release,
+  save and resume. Blindsight and Truesight remain outside the duel model.
+- [x] Migrate exact published 0.1.10 and 0.1.11 saves to the current pack.
+
+The full edition adapters, class features, and spell catalogs remain open.

@@ -412,3 +412,13 @@ are reflected in both packs. Version 0.1.11 accepts exact published predecessor
 fingerprints. The [isolated playtest](../campaigns/srd-2024-wizard/README.md)
 exercises both spells in the terminal. Additional higher-level spell content
 and natural progression remain open.
+
+## 2024 Wizard Blur — 2026-12-20
+
+Blur is available in both 2024 SRD Wizard spellbooks. It uses the existing
+concentration and attack-roll systems. The duel does not model Blindsight or
+Truesight, which can bypass the spell in the source rules. Version 0.1.12
+accepts exact published predecessor fingerprints.
+
+The [isolated playtest](../campaigns/srd-2024-wizard/README.md) demonstrates
+Disadvantage and releasing concentration. Further spell content remains open.

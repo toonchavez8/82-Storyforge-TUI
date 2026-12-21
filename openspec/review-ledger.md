@@ -1271,3 +1271,23 @@ The ruleset fingerprint is
 `5fbc91d37e147d8274dc16ca81fc5e9889cb4c9f45f19f784eb9899a608ee7ac`.
 The campaign fingerprint is
 `ddc7efd6bffc5e8f44252f7b55558c5b3d21150c584b10e8da6a5ec9e370fe2d`.
+
+## 2024 Wizard Blur — 2026-12-20
+
+[SRD 5.2.1 Blur](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113)
+requires a verbal component and concentration for up to one minute. Attacks
+against the caster have Disadvantage. The duel has no Blindsight or Truesight
+model, so those exceptions remain open.
+
+Both packs grant Blur to Wizards. Content tests check the spell and condition.
+A terminal transcript casts it, resumes concentration, releases it, and verifies
+that the next attack uses a normal roll. Version 0.1.12 accepts 0.1.11 saves.
+
+Formatting, locked checks, strict Clippy, and all 1,344 workspace tests pass.
+Strict Academy, Wands & Wizards, and both SRD validations pass with doctor.
+The terminal transcript verifies the attack roll before and after release.
+
+The ruleset fingerprint is
+`1fe3c322eaba7b2369779548710c4d591afa4db92804173fdd7eb9de2b3b276d`.
+The campaign fingerprint is
+`d555810776ac619ad585b5e864952a38f3d8e2941f3598a8520215774ec80930`.

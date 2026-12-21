@@ -201,3 +201,10 @@ Shatter uses a shared area damage roll and gives constructs Disadvantage on
 Constitution saves. The spell definition carries the creature-kind restriction.
 The duel represents the player and one opponent. Unattended objects are outside
 its current model. Published 0.1.10 saves migrate to 0.1.11.
+
+## 2024 Wizard Blur
+
+Blur is a level-two Wizard spell with a verbal component and concentration for
+up to one minute. The condition gives attacks against the caster Disadvantage.
+The duel does not yet model Blindsight or Truesight. Published 0.1.11 saves
+migrate to 0.1.12.
