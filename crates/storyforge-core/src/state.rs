@@ -293,6 +293,20 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// A player chose a duel attack using a recorded Foresight roll.
+    ForesightCombatActionChosen {
+        /// Attack action to resolve.
+        action: CombatAction,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+    /// A stored Foresight result replaced a duel attack roll.
+    ForesightCombatRollUsed {
+        /// Position in the current Foresight pool.
+        index: usize,
+        /// Resolved attack roll with its normal modifier.
+        roll: Box<DiceRoll>,
+    },
     /// A long rest recorded new Foresight rolls.
     ForesightRefreshed {
         /// Recorded d20 faces.

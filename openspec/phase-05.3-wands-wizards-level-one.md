@@ -807,9 +807,10 @@ Wands & Wizards page 23 grants two stored d20 results after a long rest, rising
 to three at casting-style level 10. Both catalogs use the typed feature effect.
 The pool is saved, and replay verifies the generated results against the
 gameplay random stream. Using a result on an active scene check consumes it
-without advancing that stream. Combat attacks and saving throws still need
-pre-roll choices and a per-turn limit. Passive and opposed stealth checks are
-also pending.
+without advancing that stream. In a duel, select a weapon or unarmed strike
+and press the number of the stored roll before confirming. The first attack
+uses the result, and the duel records its round. Other attacks, saving throws,
+visible creatures, and opposed or passive checks remain pending.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -824,3 +825,8 @@ Foresight with Sensing Danger for early testing. Press `r` to take a long rest.
 Select **Search for another route** in the story choices and press `1` or `2`
 to use the displayed result. Rest again in a resting location to refresh the
 pool. Quit and resume to verify the unspent results persist.
+
+For a duel check in the isolated copy, take the service stair and enter the
+practice ring. Move into range, select **Unarmed strike**, and press a stored
+roll number. Press Enter if combat confirmation is enabled. The combat log
+records the result. The next round can use the remaining roll.

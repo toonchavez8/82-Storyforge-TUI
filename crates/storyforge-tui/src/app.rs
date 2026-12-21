@@ -154,6 +154,7 @@ pub struct App {
     pub(crate) art_frame: Option<usize>,
     pub(crate) art_playback: Option<ArtPlayback>,
     pub(crate) pending_combat_action: Option<CombatAction>,
+    pub(crate) pending_combat_foresight: Option<(CombatAction, usize)>,
 
     /// Which house palette is currently active.
     ///
@@ -5125,6 +5126,7 @@ impl Default for App {
             art_frame: None,
             art_playback: None,
             pending_combat_action: None,
+            pending_combat_foresight: None,
 
             // Inventory starts closed; rows are derived from gameplay and
             // character state whenever an inventory view is rendered.
@@ -12245,6 +12247,15 @@ impl App {
         reason = "centralized UI action routing keeps the keyboard contract auditable"
     )]
     fn update(&mut self, action: UiAction) {
+        if self.pending_combat_foresight.is_some()
+            && !matches!(action, UiAction::Confirm | UiAction::UseForesight(_))
+        {
+            self.pending_combat_foresight = None;
+            self.creation_message = None;
+            if action == UiAction::Back {
+                return;
+            }
+        }
         if self.pending_combat_action.is_some() && action != UiAction::Confirm {
             self.pending_combat_action = None;
             self.creation_message = None;
@@ -13160,9 +13171,7 @@ impl App {
             }
 
             UiAction::UseForesight(index)
-                if self.screen == Screen::Story
-                    && self.focus == Focus::Actions
-                    && self.engine.state().combat.is_none() =>
+                if self.screen == Screen::Story && self.focus == Focus::Actions =>
             {
                 self.confirm_story_choice_with_foresight(Some(usize::from(index)));
             }
@@ -14312,9 +14321,6 @@ impl App {
 
     fn confirm_story_choice_with_foresight(&mut self, foresight: Option<usize>) {
         if self.engine.state().combat.is_some() {
-            if foresight.is_some() {
-                return;
-            }
             if self.engine.state().combat.as_ref().is_some_and(|combat| {
                 combat.pending_condition_resistance.is_some()
                     || !combat.pending_hazard_resistances.is_empty()
@@ -14343,17 +14349,42 @@ impl App {
             }
             let actions = self.combat_actions();
             let action = actions[self.engine.state().selected_choice % actions.len()];
-            if self.settings.confirm_combat_actions && self.pending_combat_action != Some(action) {
+            let foresight = foresight.or_else(|| {
+                self.pending_combat_foresight
+                    .filter(|(pending, _)| *pending == action)
+                    .map(|(_, index)| index)
+            });
+            if let Some(index) = foresight {
+                if !matches!(
+                    action,
+                    CombatAction::WeaponStrike | CombatAction::UnarmedStrike
+                ) || self.engine.state().foresight_rolls.get(index).is_none()
+                {
+                    return;
+                }
+                if self.settings.confirm_combat_actions
+                    && self.pending_combat_foresight != Some((action, index))
+                {
+                    self.pending_combat_foresight = Some((action, index));
+                    self.creation_message =
+                        Some("Press Enter to confirm Foresight, or Esc to cancel.".into());
+                    return;
+                }
+            } else if self.settings.confirm_combat_actions
+                && self.pending_combat_action != Some(action)
+            {
                 self.pending_combat_action = Some(action);
                 self.creation_message =
                     Some("Press Enter again to confirm, or Esc to cancel.".into());
                 return;
             }
             self.pending_combat_action = None;
+            self.pending_combat_foresight = None;
             self.creation_message = None;
-            let events = self
-                .engine
-                .dispatch_interactive(GameCommand::CombatAction { action });
+            let command = foresight.map_or(GameCommand::CombatAction { action }, |roll_index| {
+                GameCommand::CombatActionWithForesight { action, roll_index }
+            });
+            let events = self.engine.dispatch_interactive(command);
             self.record_game_rolls(&events);
             self.sync_character_from_engine();
             let _ = self.persist_save();
@@ -14552,6 +14583,7 @@ impl App {
         for event in events {
             match event {
                 GameEvent::DiceRolled { roll }
+                | GameEvent::ForesightCombatRollUsed { roll, .. }
                 | GameEvent::CombatSpellCastingChecked { roll, .. }
                 | GameEvent::CombatHostileSpellCastingChecked { roll, .. }
                 | GameEvent::CharacterLeveledUp {
@@ -29571,6 +29603,66 @@ mod tests {
                 .collect::<String>()
                 .contains("Aura · Rain Wraith · Hostile")
         }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_foresight_duel_attack_can_be_confirmed_in_the_terminal() {
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        let scene = campaign
+            .scene(&ContentId::new("academy.scene.route-found").unwrap())
+            .unwrap();
+        let mut combat = CombatState::from_setup(
+            scene
+                .choices
+                .iter()
+                .find_map(|choice| choice.combat.clone())
+                .unwrap(),
+        );
+        combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
+        combat.setup.enemy_attack_bonus = -20;
+        state.combat = Some(combat);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = super::Screen::Story;
+        app.focus = super::Focus::Actions;
+        app.settings.confirm_combat_actions = true;
+        let actions = app.combat_actions();
+        let index = actions
+            .iter()
+            .position(|action| *action == storyforge_core::CombatAction::UnarmedStrike)
+            .unwrap();
+        for _ in 0..index {
+            app.engine.dispatch(GameCommand::SelectNextChoice {
+                choice_count: actions.len(),
+            });
+        }
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, vec![20, 1]);
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, vec![1]);
+        assert!(
+            app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

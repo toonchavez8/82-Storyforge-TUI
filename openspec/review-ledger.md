@@ -1832,5 +1832,13 @@ Both W&W catalogs grant a saved pool of two d20 results after a long rest,
 with three at casting-style level 10. A scene choice can spend a recorded
 result before its active ability check. Replay verifies the rest rolls and
 preserves the random stream when a result is spent. The terminal displays the
-pool and accepts numbered choices. Combat use, visible creatures, turn limits,
+pool and accepts numbered choices. Other combat uses, visible creatures,
 and opposed checks remain open. Academy 0.1.191 accepts exact 0.1.190 saves.
+
+## Foresight duel attacks
+
+The first weapon or unarmed strike in a duel can use a recorded d20 result.
+The player selects the result before rolling and can confirm the action in the
+terminal. A saved round marker prevents a second use in that round. Replay
+regenerates the command and checks the attack and damage. Other attacks,
+saving throws, and visible creatures remain open.

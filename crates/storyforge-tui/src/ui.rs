@@ -3869,7 +3869,7 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Main narrative panel. Shows placeholder text per screen until the story
 /// content model is wired in.
-fn foresight_story_hint(state: &storyforge_core::GameState) -> Option<String> {
+fn foresight_story_hint(state: &storyforge_core::GameState, target: &str) -> Option<String> {
     if state.foresight_rolls.is_empty() {
         return None;
     }
@@ -3881,7 +3881,7 @@ fn foresight_story_hint(state: &storyforge_core::GameState) -> Option<String> {
         .collect::<Vec<_>>()
         .join(", ");
     Some(format!(
-        "\n\nForesight {rolls}. Select an active check and press 1–3 to use a roll."
+        "\n\nForesight {rolls}. Select {target} and press 1–3 to use a roll."
     ))
 }
 
@@ -3901,7 +3901,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
                     || "No active scene loaded.".to_owned(),
                     |scene| {
                         let mut text = app.visible_scene_text(scene);
-                        if let Some(hint) = foresight_story_hint(app.engine.state()) {
+                        if let Some(hint) = foresight_story_hint(app.engine.state(), "an active check") {
                             text.push_str(&hint);
                         }
                         if let Some(check) = &app.engine.state().last_check {
@@ -3919,7 +3919,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
                     },
                 )
             },
-            |combat| render_combat_battle(app, combat, area.width.saturating_sub(2)),
+            |combat| render_combat_with_foresight(app, combat, area.width.saturating_sub(2)),
         ),
         Screen::Journal => journal_text(app),
         Screen::LongRest => "Prepare spells, or use x to exchange a cantrip when available.".to_owned(),
@@ -5252,6 +5252,20 @@ fn crafting_skill_title(app: &App, skill_id: &storyforge_core::ContentId) -> Str
 }
 
 /// Builds the static ASCII battle board used while combat is active.
+fn render_combat_with_foresight(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    width: u16,
+) -> String {
+    let mut text = render_combat_battle(app, combat, width);
+    if combat.foresight_used_round != Some(combat.round)
+        && let Some(hint) = foresight_story_hint(app.engine.state(), "a weapon or unarmed attack")
+    {
+        text.push_str(&hint);
+    }
+    text
+}
+
 fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width: u16) -> String {
     let state = app.engine.state();
     let derived_maximum = derived_player(app)
@@ -8921,6 +8935,8 @@ fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::ForesightCombatRollUsed { roll, .. } => format!("Foresight attack: {}", roll.total),
+        GameEvent::ForesightCombatActionChosen { .. } => String::new(),
         GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),

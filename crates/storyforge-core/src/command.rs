@@ -224,6 +224,13 @@ pub enum GameCommand {
         /// Action to resolve.
         action: CombatAction,
     },
+    /// Replace the first weapon or unarmed attack roll with a stored Foresight result.
+    CombatActionWithForesight {
+        /// Attack action to resolve.
+        action: CombatAction,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
 
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
@@ -548,6 +555,7 @@ impl GameCommand {
             Self::RollDice { .. } => "roll-dice",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",
+            Self::CombatActionWithForesight { .. } => "combat-action-foresight",
             Self::DeclineCombatReaction
             | Self::UsePreparedCounter
             | Self::ResolveCombatReaction { .. }

@@ -42,6 +42,9 @@ mod companion_combat;
 #[path = "combat_ai.rs"]
 mod combat_ai;
 
+#[path = "foresight_combat.rs"]
+mod foresight_combat;
+
 /// Owns the authoritative game state and processes player commands.
 ///
 /// The engine follows a simple command → event → state flow:
@@ -2219,6 +2222,22 @@ fn handle_command_inner(
             let events = resolve_combat_action(
                 state,
                 *action,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                &mut candidate_rng,
+                None,
+            );
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
+        GameCommand::CombatActionWithForesight { action, roll_index } => {
+            let mut candidate_rng = rng.clone();
+            let events = foresight_combat::plan(
+                state,
+                *action,
+                *roll_index,
                 runtime_rules.ruleset,
                 runtime_rules.inventory,
                 &mut candidate_rng,
@@ -17447,6 +17466,7 @@ fn resolve_combat_action(
     ruleset_catalog: &RulesetCatalog,
     inventory_rules: &InventoryRules,
     rng: &mut ChaCha8Rng,
+    mut foresight: Option<(usize, u8)>,
 ) -> Vec<GameEvent> {
     let Some(combat) = &state.combat else {
         return vec![GameEvent::CommandRejected {
@@ -18521,11 +18541,12 @@ fn resolve_combat_action(
                 attack_action_attack_count(state, ruleset_catalog)
             };
             for _ in 0..attacks {
-                let Some(attack) = roll_attack_with_mode(
+                let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Unarmed strike attack",
                     attack_modifier,
                     attack_mode,
+                    foresight.take(),
                 ) else {
                     return rejected_command(
                         "the unarmed strike attack could not be rolled".to_owned(),
@@ -18541,9 +18562,7 @@ fn resolve_combat_action(
                     Err(reason) => return rejected_command(reason),
                 };
                 let hit = attack_hits(&attack, enemy_ac);
-                events.push(GameEvent::DiceRolled {
-                    roll: Box::new(attack.clone()),
-                });
+                events.push(attack_event);
                 events.push(GameEvent::CombatAttackResolved {
                     attacker: CombatActor::Player,
                     total: attack.total,
@@ -18694,11 +18713,12 @@ fn resolve_combat_action(
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
             for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
-                let Some(attack) = roll_attack_with_mode(
+                let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Weapon strike attack",
                     attack_modifier,
                     attack_mode,
+                    foresight.take(),
                 ) else {
                     return rejected_command("the weapon attack could not be rolled".to_owned());
                 };
@@ -18716,9 +18736,7 @@ fn resolve_combat_action(
                     .dice
                     .iter()
                     .any(|die| die.kept && die.sides == 20 && die.value == 20);
-                events.push(GameEvent::DiceRolled {
-                    roll: Box::new(attack.clone()),
-                });
+                events.push(attack_event);
                 events.push(GameEvent::CombatAttackResolved {
                     attacker: CombatActor::Player,
                     total: attack.total,
@@ -19359,11 +19377,9 @@ fn weapon_strike_damage_is_valid(
         .take(damage_event_index)
         .enumerate()
         .rev()
-        .find_map(|(index, event)| match event {
-            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike attack" => {
-                Some((index, roll.as_ref()))
-            }
-            _ => None,
+        .find_map(|(index, event)| {
+            let roll = foresight_combat::attack_roll(event)?;
+            (roll.request.label == "Weapon strike attack").then_some((index, roll))
         })
     else {
         return false;
@@ -19474,6 +19490,10 @@ fn replayed_dice_roll_matches(
     before_event_index: usize,
     expected_request: &DiceRollRequest,
 ) -> bool {
+    if let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = events.get(roll_index) {
+        return roll_index < before_event_index
+            && foresight_combat::matches_roll(roll, expected_request);
+    }
     let Some(GameEvent::DiceRolled { roll }) = events.get(roll_index) else {
         return false;
     };
@@ -19524,11 +19544,9 @@ fn replayed_unarmed_strike_damage(
         .iter()
         .enumerate()
         .rev()
-        .find_map(|(index, event)| match event {
-            GameEvent::DiceRolled { roll } if roll.request.label == "Unarmed strike attack" => {
-                Some((index, roll))
-            }
-            _ => None,
+        .find_map(|(index, event)| {
+            let roll = foresight_combat::attack_roll(event)?;
+            (roll.request.label == "Unarmed strike attack").then_some((index, roll))
         })?;
     let (roll_index, damage) = events[attack_index + 1..damage_index]
         .iter()
@@ -19768,11 +19786,9 @@ fn unarmed_strike_attack_roll_is_valid(
         .take(damage_event_index)
         .enumerate()
         .rev()
-        .find_map(|(index, event)| match event {
-            GameEvent::DiceRolled { roll } if roll.request.label == "Unarmed strike attack" => {
-                Some((index, roll.as_ref()))
-            }
-            _ => None,
+        .find_map(|(index, event)| {
+            let roll = foresight_combat::attack_roll(event)?;
+            (roll.request.label == "Unarmed strike attack").then_some((index, roll))
         })
     else {
         return false;
@@ -23866,6 +23882,28 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::ForesightCombatActionChosen { action, roll_index }) =
+            events.get(index)
+        {
+            let Some(count) = foresight_combat::replay(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                *action,
+                *roll_index,
+            ) else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::ForesightCombatRollUsed { .. })
+        ) {
+            return;
+        }
         if matches!(
             events.get(index),
             Some(GameEvent::ForesightRefreshed { .. } | GameEvent::ForesightRollUsed { .. })
@@ -25458,6 +25496,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
     let mut pending_boss_entry = std::collections::VecDeque::new();
     for (event_index, event) in events.iter().enumerate() {
         match event {
+            GameEvent::ForesightCombatRollUsed { .. } => {
+                foresight_combat::apply(state, events, event_index, ruleset_catalog);
+            }
             GameEvent::ForesightRefreshed { .. } | GameEvent::ForesightRollUsed { .. } => {
                 apply_foresight_event(state, events, event_index, ruleset_catalog);
             }
@@ -27354,7 +27395,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::CombatHitPointsSensed { .. }
+            GameEvent::ForesightCombatActionChosen { .. }
+            | GameEvent::CombatHitPointsSensed { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
             | GameEvent::ShortRestSpellExchange { .. }
             | GameEvent::LongRestCantripExchange { .. }
@@ -28012,6 +28054,100 @@ mod tests {
         );
         assert_eq!(node.stock(engine.state()).remaining, 1);
         assert_eq!(engine.state().inventory.stacks().get(&item), Some(&1));
+    }
+
+    #[test]
+    fn foresight_replaces_duel_attacks_once_per_round_and_replays() {
+        for action in [CombatAction::WeaponStrike, CombatAction::UnarmedStrike] {
+            let mut engine = weapon_strike_engine(5, 42, false);
+            let feature = ContentId::new("test.feature.foresight").unwrap();
+            let class = engine.state.character.as_ref().unwrap().classes[0]
+                .class_id
+                .clone();
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Foresight".into(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::GrantForesight {
+                    classes: vec![class],
+                    rolls: 2,
+                    improved_at_level: 10,
+                    improved_rolls: 3,
+                }],
+            });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature);
+            engine.state.foresight_rolls = vec![20, 1];
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.enemy_hp = 999;
+            combat.setup.enemy_hp = 999;
+            let before = engine.state().clone();
+            let command = GameCommand::CombatActionWithForesight {
+                action,
+                roll_index: 0,
+            };
+            let events = engine.dispatch(command.clone());
+            assert!(
+                events.iter().any(|event| matches!(event,
+                GameEvent::ForesightCombatRollUsed { index: 0, roll } if roll.dice[0].value == 20))
+            );
+            assert!(events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatAttackResolved {
+                    attacker: CombatActor::Player,
+                    hit: true,
+                    ..
+                }
+            )));
+            assert_eq!(engine.state().foresight_rolls, vec![1]);
+            assert!(engine.state().combat.as_ref().unwrap().enemy_hp < 999);
+            assert_eq!(
+                engine.state().combat.as_ref().unwrap().foresight_used_round,
+                Some(1)
+            );
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+            else {
+                panic!("missing attack")
+            };
+            roll.dice[0].value = 19;
+            let mut rejected = before;
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.foresight_rolls, vec![20, 1]);
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.foresight_used_round = Some(combat.round);
+            assert!(matches!(
+                engine.dispatch(command).as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+        }
     }
 
     #[test]

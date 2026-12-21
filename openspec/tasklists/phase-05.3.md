@@ -667,9 +667,12 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   random stream across replay and save resume.
 - [x] Allow a stored roll to replace an active scene ability check before the
   roll. Show the pool in the terminal and provide numbered selection keys.
-- [ ] Extend replacement to combat attacks and saving throws, including visible
-  creatures, turn limits, and choices before each roll. Opposed stealth and
-  passive checks remain outside the current scene implementation.
+- [x] Replace the first weapon or unarmed attack roll in a duel. Require a
+  pre-roll choice, track use once per round, and verify replay and terminal
+  confirmation.
+- [ ] Extend replacement to other attacks and saving throws, including visible
+  creatures and choices before each roll. Opposed stealth and passive checks
+  remain outside the current scene implementation.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional

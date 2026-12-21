@@ -761,6 +761,9 @@ pub struct CombatState {
     pub enemy_life_state: Option<CombatLifeState>,
     /// Current round number, beginning at one.
     pub round: u32,
+    /// Last round in which the player spent Foresight in this duel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foresight_used_round: Option<u32>,
     /// Consecutive complete rounds spent observing the opponent.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub observed_rounds: u16,
@@ -1270,6 +1273,7 @@ impl CombatState {
             enemy_life_state: Some(CombatLifeState::Conscious),
             setup,
             round: 1,
+            foresight_used_round: None,
             observed_rounds: 0,
             pending_enemy_attack: None,
             pending_enemy_spell: None,
