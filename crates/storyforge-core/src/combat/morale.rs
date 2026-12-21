@@ -77,6 +77,17 @@ pub enum SurrenderResponse {
     DemandTerms,
 }
 
+/// The player's response state for an opponent's surrender demand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SurrenderDemandStatus {
+    /// The player must respond before combat continues.
+    Pending,
+    /// The player surrendered.
+    Accepted,
+    /// The player chose to continue fighting.
+    Refused,
+}
+
 /// Saved morale and offer state for one opponent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MoraleState {
@@ -107,6 +118,12 @@ impl MoraleState {
 }
 
 impl CombatState {
+    /// Returns the saved response state for an opponent's surrender demand.
+    #[must_use]
+    pub fn surrender_demand_status(&self) -> Option<SurrenderDemandStatus> {
+        self.battlefield.as_ref()?.surrender_demand
+    }
+
     pub(crate) fn morale_definition(&self) -> Option<&MoraleDefinition> {
         self.setup
             .battlefield

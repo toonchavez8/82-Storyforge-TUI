@@ -173,3 +173,10 @@
   including when the player and opponent have crossed.
 - [x] Verify movement, replay, save resume, and the isolated Lantern Council
   terminal drill.
+
+## Opponent surrender demands
+
+- [x] Score an opt-in Force Surrender goal when the opponent can communicate,
+  within range and subject to boss action restrictions.
+- [x] Save the pending response. Accept through the defeat route or refuse and
+  advance the round. Verify replay, invalid actions, and terminal resume.

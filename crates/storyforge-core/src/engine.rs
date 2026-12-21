@@ -1891,6 +1891,21 @@ fn handle_command_inner(
     if state
         .combat
         .as_ref()
+        .and_then(CombatState::surrender_demand_status)
+        == Some(crate::SurrenderDemandStatus::Pending)
+        && !matches!(
+            command,
+            GameCommand::CombatAction {
+                action: CombatAction::RespondToSurrenderDemand { .. }
+            } | GameCommand::SelectNextChoice { .. }
+                | GameCommand::SelectPreviousChoice { .. }
+        )
+    {
+        return rejected_command("respond to the opponent's surrender demand first".to_owned());
+    }
+    if state
+        .combat
+        .as_ref()
         .and_then(CombatState::surrender_status)
         .is_some_and(|status| {
             matches!(
@@ -17118,6 +17133,36 @@ fn resolve_surrender_response(
     append_enemy_turn(events, &projected_state, &projected, hp, ac, ruleset, rng)
 }
 
+fn resolve_surrender_demand(
+    state: &GameState,
+    combat: &CombatState,
+    accept: bool,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    if combat.surrender_demand_status() != Some(crate::SurrenderDemandStatus::Pending) {
+        return rejected_command("there is no pending surrender demand".to_owned());
+    }
+    let events = vec![
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::RespondToSurrenderDemand { accept },
+        },
+        GameEvent::CombatPlayerSurrenderResponded { accepted: accept },
+    ];
+    if accept {
+        return append_combat_end(events, combat, CombatOutcome::Defeat, state);
+    }
+    let mut projected = combat.clone();
+    if let Some(field) = projected.battlefield.as_mut() {
+        field.surrender_demand = Some(crate::SurrenderDemandStatus::Refused);
+    }
+    match append_condition_turn_end(events, state, &projected, CombatTarget::Enemy, ruleset, rng) {
+        Ok((events, true)) => events,
+        Ok((events, false)) => append_round_advance(events, &projected, state),
+        Err(reason) => rejected_command(reason),
+    }
+}
+
 // Validate the inventory award before consuming the interaction. Both player
 // and summoned-helper interactions use the same capacity and stack rules.
 fn retrieve_interaction_item(
@@ -17249,6 +17294,7 @@ fn resolve_combat_action(
         && !matches!(
             action,
             CombatAction::RespondToSurrender { .. }
+                | CombatAction::RespondToSurrenderDemand { .. }
                 | CombatAction::DismissBonusCondition { .. }
                 | CombatAction::DismissSummon { .. }
                 | CombatAction::ReleaseConcentration
@@ -17264,6 +17310,9 @@ fn resolve_combat_action(
     }
     if let CombatAction::RespondToSurrender { response } = action {
         return resolve_surrender_response(state, combat, response, ruleset_catalog, rng);
+    }
+    if let CombatAction::RespondToSurrenderDemand { accept } = action {
+        return resolve_surrender_demand(state, combat, accept, ruleset_catalog, rng);
     }
     if let CombatAction::DismissBonusCondition { condition_index } = action {
         return bonus_condition_removal_event(combat, ruleset_catalog, condition_index)
@@ -18026,6 +18075,7 @@ fn resolve_combat_action(
                 | CombatAction::CallSummon { .. }
                 | CombatAction::DismissSummon { .. }
                 | CombatAction::Intimidate
+                | CombatAction::RespondToSurrenderDemand { .. }
                 | CombatAction::UseSummon { .. }
                 | CombatAction::AttemptEscape
                 | CombatAction::AttemptStabilization
@@ -18555,6 +18605,7 @@ fn resolve_combat_action(
         | CombatAction::CompleteDelayedSpell
         | CombatAction::PrepareCounter { .. }
         | CombatAction::RespondToSurrender { .. }
+        | CombatAction::RespondToSurrenderDemand { .. }
         | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
         | CombatAction::UseMetamorphMagic
@@ -19956,6 +20007,12 @@ fn append_enemy_turn_inner(
         Err(reason) => return rejected_command(reason),
     };
     events = next_events;
+    if events
+        .iter()
+        .any(|event| matches!(event, GameEvent::CombatPlayerSurrenderDemanded))
+    {
+        return events;
+    }
     if events.iter().any(|event| match event {
         GameEvent::CombatAiDecision { decision } => decision
             .scores
@@ -20165,6 +20222,10 @@ fn append_enemy_action(
         return Ok((events, None, false));
     }
     if matches!(ai_action, Some(crate::AiAction::Escape(_))) {
+        return Ok((events, None, false));
+    }
+    if ai_action == Some(crate::AiAction::DemandSurrender) {
+        events.push(GameEvent::CombatPlayerSurrenderDemanded);
         return Ok((events, None, false));
     }
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
@@ -23864,6 +23925,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::ReleaseConcentration
                     | CombatAction::DismissSummon { .. }
                     | CombatAction::Intimidate
+                    | CombatAction::RespondToSurrenderDemand { .. }
                     | CombatAction::AttemptStabilization
                     | CombatAction::RemoveActionRemovableCondition { .. }
                     | CombatAction::DismissBonusCondition { .. }
@@ -23874,6 +23936,7 @@ pub fn apply_events_with_campaign_rules(
                     GameEvent::CombatConditionsEndedByDamage { .. }
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
                         | GameEvent::CombatMartialGrappleOffered
+                        | GameEvent::CombatPlayerSurrenderDemanded
                 )
             }) || state.combat.as_ref().is_some_and(|combat| {
                 combat.pending_martial_grapple
@@ -27175,6 +27238,37 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     }
                 }
             }
+            GameEvent::CombatPlayerSurrenderDemanded => {
+                let selected = event_index.checked_sub(1).and_then(|index| match &events[index] {
+                    GameEvent::CombatAiDecision { decision } => decision
+                        .scores
+                        .get(decision.winning_index)
+                        .map(|score| &score.action),
+                    _ => None,
+                });
+                let valid = selected == Some(&crate::AiAction::DemandSurrender)
+                    && state.combat.as_ref().is_some_and(|combat| {
+                        combat_ai::demand_is_legal(&events[..event_index], state, combat)
+                    });
+                if valid && let Some(field) = state.combat.as_mut().and_then(|c| c.battlefield.as_mut()) {
+                    field.surrender_demand = Some(crate::SurrenderDemandStatus::Pending);
+                    state.selected_choice = 0;
+                }
+            }
+            GameEvent::CombatPlayerSurrenderResponded { accepted } => {
+                if matches!(events.first(), Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::RespondToSurrenderDemand { accept },
+                }) if accept == accepted)
+                    && let Some(field) = state.combat.as_mut().and_then(|c| c.battlefield.as_mut())
+                    && field.surrender_demand == Some(crate::SurrenderDemandStatus::Pending)
+                {
+                    field.surrender_demand = Some(if *accepted {
+                        crate::SurrenderDemandStatus::Accepted
+                    } else {
+                        crate::SurrenderDemandStatus::Refused
+                    });
+                }
+            }
             GameEvent::CombatHazardActivated {
                 penalty_condition,
                 penalty_roll,
@@ -29504,6 +29598,193 @@ mod tests {
             )),
             "{events:#?}"
         );
+    }
+
+    fn surrender_demand_engine() -> GameEngine {
+        let mut engine = ward_objective_engine();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.escape_dc = 100;
+        combat.setup.movement.as_mut().unwrap().enemy_speed_feet = 0;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.objectives.clear();
+        tactics.interactables.clear();
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.ai_goals = vec![crate::AiGoalDefinition {
+            id: ContentId::new("test.goal.surrender").unwrap(),
+            kind: crate::AiGoalKind::ForceSurrender,
+            target: None,
+            weight: 10,
+            when: Vec::new(),
+        }];
+        assert!(tactics.is_valid());
+        engine
+    }
+
+    #[test]
+    fn surrender_demand_pauses_and_rejects_forged_replay() {
+        let mut engine = surrender_demand_engine();
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            events.contains(&GameEvent::CombatPlayerSurrenderDemanded),
+            "{events:#?}"
+        );
+        assert_eq!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .surrender_demand_status(),
+            Some(crate::SurrenderDemandStatus::Pending)
+        );
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let mut forged = events.clone();
+        if let Some(GameEvent::CombatAiDecision { decision }) = forged
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::CombatAiDecision { .. }))
+        {
+            decision.scores[decision.winning_index].action = crate::AiAction::BasicAttack;
+        }
+        let mut rejected = before;
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(
+            rejected.combat.as_ref().unwrap().surrender_demand_status(),
+            None
+        );
+    }
+
+    #[test]
+    fn surrender_demand_resumes_with_either_response() {
+        let mut engine = surrender_demand_engine();
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::AttemptEscape
+                })
+                .first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        for accept in [false, true] {
+            let mut resumed = GameEngine::new_with_loot_rules(
+                saved.clone(),
+                saved.rng_seed,
+                InventoryRules::default(),
+                engine.ruleset_catalog.clone(),
+                LootRules::default(),
+            );
+            let response = resumed.dispatch(GameCommand::CombatAction {
+                action: CombatAction::RespondToSurrenderDemand { accept },
+            });
+            assert!(
+                response.contains(&GameEvent::CombatPlayerSurrenderResponded { accepted: accept }),
+                "{response:#?}"
+            );
+            if accept {
+                assert!(response.iter().any(|event| matches!(
+                    event,
+                    GameEvent::CombatEnded {
+                        outcome: CombatOutcome::Defeat,
+                        ..
+                    }
+                )));
+            } else {
+                assert!(
+                    response
+                        .iter()
+                        .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { round: 2 }))
+                );
+                assert_eq!(
+                    resumed
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .surrender_demand_status(),
+                    Some(crate::SurrenderDemandStatus::Refused)
+                );
+            }
+            let mut replayed = saved.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &response,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, resumed.state().combat);
+            assert_eq!(replayed.active_scene, resumed.state().active_scene);
+        }
+    }
+
+    #[test]
+    fn surrender_demand_respects_goal_conditions_visibility_and_boss_actions() {
+        let mut engine = surrender_demand_engine();
+        let state = engine.state().clone();
+        let combat = engine.state.combat.as_mut().unwrap();
+        assert!(super::combat_ai::demand_is_legal(&[], &state, combat));
+        combat.setup.opponent.as_mut().unwrap().visible = false;
+        assert!(!super::combat_ai::demand_is_legal(&[], &state, combat));
+        combat.setup.opponent.as_mut().unwrap().visible = true;
+        let goals = &mut combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .ai_goals;
+        goals[0].when = vec![crate::AiGoalCondition::OwnHitPointsAtMostPercent(50)];
+        assert!(!super::combat_ai::demand_is_legal(&[], &state, combat));
+        combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .ai_goals[0]
+            .when
+            .clear();
+        combat.battlefield.as_mut().unwrap().boss_actions =
+            Some([crate::BossAction::BasicAttack].into());
+        assert!(!super::combat_ai::demand_is_legal(&[], &state, combat));
     }
 
     #[test]

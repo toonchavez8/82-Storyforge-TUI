@@ -29,7 +29,8 @@ pub use boss::{
 pub use counter::CounterDefinition;
 pub(crate) use morale::advance_morale;
 pub use morale::{
-    MoraleDefinition, MoraleIntimidation, MoraleState, SurrenderResponse, SurrenderStatus,
+    MoraleDefinition, MoraleIntimidation, MoraleState, SurrenderDemandStatus, SurrenderResponse,
+    SurrenderStatus,
 };
 pub use objective::{
     CombatObjectiveDefinition, CombatObjectiveKind, HazardDefinition, InteractableDefinition,
@@ -74,6 +75,11 @@ pub enum CombatAction {
     RespondToSurrender {
         /// The player's response.
         response: SurrenderResponse,
+    },
+    /// Respond to an opponent's demand that the player surrender.
+    RespondToSurrenderDemand {
+        /// Accepting ends the encounter through its defeat route.
+        accept: bool,
     },
     /// Spend an action to use a nearby battlefield interaction.
     UseInteractable {

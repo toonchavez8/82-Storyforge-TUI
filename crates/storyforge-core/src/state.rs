@@ -829,6 +829,13 @@ pub enum GameEvent {
         /// The player's response.
         response: crate::SurrenderResponse,
     },
+    /// The opponent demanded that the player surrender.
+    CombatPlayerSurrenderDemanded,
+    /// The player responded to the opponent's demand.
+    CombatPlayerSurrenderResponded {
+        /// Whether the player accepted the demand.
+        accepted: bool,
+    },
     /// The player disabled a nearby interaction.
     CombatInteractableUsed {
         /// Authored interaction ID.

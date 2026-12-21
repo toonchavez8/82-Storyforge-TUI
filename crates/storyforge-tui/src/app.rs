@@ -14604,6 +14604,19 @@ impl App {
     }
 
     fn surrender_actions(&self) -> Option<Vec<CombatAction>> {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(storyforge_core::CombatState::surrender_demand_status)
+            == Some(storyforge_core::SurrenderDemandStatus::Pending)
+        {
+            return Some(vec![
+                CombatAction::RespondToSurrenderDemand { accept: true },
+                CombatAction::RespondToSurrenderDemand { accept: false },
+            ]);
+        }
         if let Some(
             status @ (storyforge_core::SurrenderStatus::Pending
             | storyforge_core::SurrenderStatus::TermsRequested),

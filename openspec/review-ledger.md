@@ -1758,3 +1758,15 @@ Companions walking through difficult terrain spend the same extra movement as
 the duel combatants. Tests cover both axis directions, event replay, and save
 resume. The [Lantern Council drill](../campaigns/social-demo/README.md) uses
 an isolated Frost Path spell and a stationary opponent to show the 25-foot move.
+
+## Opponent surrender demands
+
+An authored Force Surrender goal can prompt the player when the opponent is
+visible and within 30 feet. Full cover, blocked sight, and boss restrictions
+prevent the demand. The player can accept the defeat route or refuse and begin
+the next round. The opponent makes at most one demand per encounter.
+
+The optional saved status defaults to absent in older saves. Core tests cover
+goal conditions, visibility, boss restrictions, replay, and both responses.
+The [courtyard drill](../campaigns/tactical-demo/README.md) exercises the prompt
+and terminal resume.

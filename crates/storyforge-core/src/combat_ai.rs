@@ -105,6 +105,39 @@ pub(super) fn controls_zone_movement(
     })
 }
 
+fn surrender_demand_available(combat: &CombatState) -> bool {
+    combat.surrender_demand_status().is_none()
+        && combat.boss_allows(crate::BossAction::DemandSurrender)
+        && combat.setup.opponent.is_some_and(|opponent| {
+            opponent.visible && opponent.hostile && opponent.distance_feet <= 30
+        })
+        && duel_cover(combat, CombatTarget::Player) != Cover::Full
+        && duel_cover(combat, CombatTarget::Enemy) != Cover::Full
+        && !combat.area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player)
+}
+
+pub(super) fn demand_is_legal(
+    events: &[GameEvent],
+    state: &GameState,
+    combat: &CombatState,
+) -> bool {
+    let Some(tactics) = combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+    else {
+        return false;
+    };
+    let view = view(events, state, combat);
+    tactics.ai.is_some()
+        && surrender_demand_available(combat)
+        && tactics
+            .ai_goals
+            .iter()
+            .any(|goal| goal.kind == crate::AiGoalKind::ForceSurrender && goal.is_active(view))
+}
+
 // Estimate only the opponent's authored spell effects. Player resources and
 // unobserved spells never enter the decision view.
 fn spell_values(effects: &[SpellEffect]) -> (u8, u8) {
@@ -229,6 +262,16 @@ pub(super) fn select(
         .and_then(|field| field.tactics.as_ref())
         .map_or(&[][..], |tactics| tactics.ai_goals.as_slice());
     let mut candidates = Vec::new();
+    if demand_is_legal(events, state, combat) {
+        candidates.push(AiCandidate {
+            action: AiAction::DemandSurrender,
+            objective: 10,
+            zone_control: None,
+            damage: 0,
+            support: 0,
+            resource_cost: 0,
+        });
+    }
     if combat.next_threat_step().is_some()
         && combat.boss_allows(crate::BossAction::AdvanceObjective)
     {

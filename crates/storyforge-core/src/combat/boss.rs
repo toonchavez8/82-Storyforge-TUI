@@ -20,15 +20,18 @@ pub enum BossAction {
     MoveToZone,
     /// Escape from an authored exit zone.
     Escape,
+    /// Demand the player's surrender.
+    DemandSurrender,
 }
 
 impl BossAction {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::AdvanceObjective,
         Self::BasicAttack,
         Self::CastSpell,
         Self::MoveToZone,
         Self::Escape,
+        Self::DemandSurrender,
     ];
 }
 

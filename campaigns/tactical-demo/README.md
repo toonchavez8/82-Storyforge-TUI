@@ -126,3 +126,12 @@ Finish creation, choose **Practice disabling the courtyard ward**, and select
 the objective. Check the inventory with `i`, then quit and resume. The
 isolated copy has 12 inventory slots. Choose a new `-Destination` to preserve
 an earlier playtest.
+
+## Surrender demand playtest
+
+Prepare an isolated drill with `./scripts/prepare-surrender-demand-playtest.ps1`.
+Run `cargo run -p storyforge-tui -- play --pack target/surrender-demand-playtest`.
+Finish creation, choose **Practice a surrender demand**, and prepare Focus.
+The opponent demands your surrender. Quit and reopen the same copy while the
+prompt is open. Accept to take the encounter's defeat route, or refuse to
+continue on the next round. The opponent can make the demand only once.

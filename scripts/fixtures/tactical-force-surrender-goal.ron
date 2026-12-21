@@ -1,0 +1,2 @@
+                ai: Some((personality: Strategic)),
+                ai_goals: [(id: "tactics.goal.force-surrender", kind: ForceSurrender, weight: 10)],

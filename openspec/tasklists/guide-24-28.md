@@ -75,4 +75,6 @@ victories in two rounds each. This measures that policy only.
   Verify the isolated Observatory route and resume.
 - [x] Support inventory-backed retrieval objectives with terminal and replay
   coverage in the isolated courtyard drill.
-- [ ] Review forced player surrender and remaining supported AI choices.
+- [x] Add an opt-in Force Surrender goal with a saved player response. Verify
+  visibility, boss restrictions, replay, and terminal resume.
+- [ ] Review remaining supported AI choices.

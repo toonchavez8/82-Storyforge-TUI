@@ -207,6 +207,9 @@ pub struct BattlefieldState {
     /// Optional saved morale for the opponent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub morale: Option<MoraleState>,
+    /// The player's response to an opponent's demand, if one was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surrender_demand: Option<crate::SurrenderDemandStatus>,
     /// Positions in feet on the fixed encounter axis.
     pub positions: BTreeMap<BattlefieldActor, i32>,
     /// Fixed cover areas from the encounter definition.
@@ -235,6 +238,7 @@ impl BattlefieldState {
                 .as_ref()
                 .and_then(|tactics| tactics.morale.as_ref())
                 .map(MoraleState::new),
+            surrender_demand: None,
             positions: [
                 (BattlefieldActor::Player, 0),
                 (BattlefieldActor::Opponent, i32::from(distance)),

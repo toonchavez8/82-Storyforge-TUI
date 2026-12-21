@@ -3405,3 +3405,51 @@ fn tactical_retrieval_is_playable_and_resumes() {
         "{resumed}"
     );
 }
+
+#[test]
+fn opponent_surrender_demand_is_playable_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (name, response, expected) in [
+        ("accept", "1", "CombatEnded(outcome:Defeat"),
+        ("refuse", "2", "CombatRoundAdvanced(round:2)"),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+        let path = pack.join("scenes/courtyard.ron");
+        let scene = fs::read_to_string(&path).unwrap();
+        let anchor = "                counters: [(id: \"tactics.counter.focus\"";
+        assert_eq!(scene.matches(anchor).count(), 1);
+        let goal = include_str!("../../../scripts/fixtures/tactical-force-surrender-goal.ron");
+        fs::write(path, scene.replace(anchor, &format!("{goal}{anchor}"))).unwrap();
+        let offered = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{creation}\n7\n5\n:quit\n"),
+        ));
+        assert!(
+            offered.contains("CombatPlayerSurrenderDemanded"),
+            "{offered}"
+        );
+        assert!(
+            offered.contains("1. Surrender") && offered.contains("2. Refuse to surrender"),
+            "{offered}"
+        );
+        let resumed = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{response}\n:quit\n"),
+        ));
+        assert!(resumed.contains(expected), "{resumed}");
+        assert!(
+            !resumed.contains("Event: CombatPlayerSurrenderDemanded"),
+            "{resumed}"
+        );
+    }
+}

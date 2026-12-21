@@ -6481,6 +6481,10 @@ fn render_combat_action_label(
             storyforge_core::SurrenderResponse::Refuse => "Refuse surrender".to_owned(),
             storyforge_core::SurrenderResponse::DemandTerms => "Request surrender terms".to_owned(),
         },
+        CombatAction::RespondToSurrenderDemand { accept: true } => "Surrender".to_owned(),
+        CombatAction::RespondToSurrenderDemand { accept: false } => {
+            "Refuse to surrender".to_owned()
+        }
         CombatAction::UseInteractable { index } => combat
             .available_interactables()
             .iter()
@@ -6682,6 +6686,9 @@ fn append_duel_movement_status(lines: &mut Vec<String>, combat: &storyforge_core
 }
 
 fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_core::CombatState) {
+    if combat.surrender_demand_status() == Some(storyforge_core::SurrenderDemandStatus::Pending) {
+        lines.push("The opponent demands your surrender.".to_owned());
+    }
     if let Some(morale) = combat
         .battlefield
         .as_ref()
@@ -9150,6 +9157,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
     match action {
         CombatAction::PrepareCounter { .. } => "Prepared counter",
         CombatAction::RespondToSurrender { .. } => "Responded to surrender",
+        CombatAction::RespondToSurrenderDemand { .. } => "Responded to surrender demand",
         CombatAction::UseInteractable { .. } => "Used battlefield interaction",
         CombatAction::CallSummon { .. } => "Called a helper",
         CombatAction::Intimidate => "Attempted intimidation",
@@ -9328,6 +9336,15 @@ fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatSurrenderResolved { response } => {
             format!("Surrender response: {response:?}")
         }
+        GameEvent::CombatPlayerSurrenderDemanded => {
+            "The opponent demands your surrender".to_owned()
+        }
+        GameEvent::CombatPlayerSurrenderResponded { accepted } => if *accepted {
+            "You surrendered"
+        } else {
+            "You refused to surrender"
+        }
+        .to_owned(),
         GameEvent::CombatAiDecision { decision } => {
             decision.scores.get(decision.winning_index).map_or_else(
                 || "Opponent decision".to_owned(),

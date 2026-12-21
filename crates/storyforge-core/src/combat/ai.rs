@@ -83,6 +83,8 @@ pub enum AiGoalKind {
     ControlZone,
     /// Move to the named exit and escape the encounter.
     Escape,
+    /// Demand the player's surrender when the opponent can communicate.
+    ForceSurrender,
     /// Penalize spending a limited resource.
     ConserveResources,
 }
@@ -160,11 +162,13 @@ impl AiGoalDefinition {
             AiGoalKind::Escape if matches!(&candidate.action, AiAction::MoveToZone(zone) | AiAction::Escape(zone) if Some(zone) == self.target.as_ref()) => {
                 i32::from(candidate.objective)
             }
+            AiGoalKind::ForceSurrender if candidate.action == AiAction::DemandSurrender => 10,
             AiGoalKind::Survive
             | AiGoalKind::CompleteObjective
             | AiGoalKind::ReachZone
             | AiGoalKind::ControlZone
-            | AiGoalKind::Escape => 0,
+            | AiGoalKind::Escape
+            | AiGoalKind::ForceSurrender => 0,
             AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
         };
         value * i32::from(self.weight)
@@ -236,6 +240,8 @@ pub enum AiAction {
     MoveToZone(ContentId),
     /// Leave the encounter from the named exit zone.
     Escape(ContentId),
+    /// Offer the player a choice to surrender or continue fighting.
+    DemandSurrender,
     /// Take no action when no attack or spell is available.
     Wait,
 }
