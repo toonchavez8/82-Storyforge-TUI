@@ -1000,6 +1000,23 @@ pub enum GameEvent {
         /// Player hit points after healing.
         current_hp: i32,
     },
+    /// A class feature restored hit points as a bonus action.
+    ClassHealingUsed {
+        /// Feature that supplied the healing.
+        feature: ContentId,
+        /// Display name of the feature.
+        feature_title: String,
+        /// Healing die and class-level bonus.
+        roll: Box<crate::DiceRoll>,
+        /// Resource before spending a use.
+        previous_resource: crate::CharacterResource,
+        /// Resource after spending a use.
+        current_resource: crate::CharacterResource,
+        /// Hit points before healing.
+        previous_hp: i32,
+        /// Hit points after healing.
+        current_hp: i32,
+    },
     /// An escape check resolved.
     CombatEscapeResolved {
         /// Final escape total.

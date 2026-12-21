@@ -317,6 +317,8 @@ pub enum RuleFormula {
     TotalLevel,
     /// Character level in one class.
     ClassLevel(ContentId),
+    /// Values indexed by class level, starting at level one. An absent class has value zero.
+    ClassLevelTable(ContentId, Vec<i32>),
     /// Hit points contributed by one class using its hit die and configured ability.
     ClassHitPoints(ContentId),
     /// One value from a class's progression row at the character's current level.
@@ -817,6 +819,15 @@ pub enum AtomicEffect {
     AttackActionAttackCount {
         /// Total attacks made when taking the Attack action, from two to twenty.
         attacks: u8,
+    },
+    /// Restore one die plus the granting class level using a tracked bonus action.
+    ClassHealing {
+        /// Class whose level is added to the roll.
+        class: ContentId,
+        /// Resource spent on each use.
+        resource: ContentId,
+        /// Number of sides on the healing die.
+        die_sides: u8,
     },
     /// Allow Healing spells with being-only targets to target beasts.
     ///

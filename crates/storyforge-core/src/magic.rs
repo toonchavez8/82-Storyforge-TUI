@@ -1326,6 +1326,7 @@ fn formula_uses_sorcery_points(formula: &crate::RuleFormula, class_id: &ContentI
         | crate::RuleFormula::TotalLevel
         | crate::RuleFormula::ClassMagicProgression(_, _)
         | crate::RuleFormula::ClassLevel(_)
+        | crate::RuleFormula::ClassLevelTable(_, _)
         | crate::RuleFormula::ClassHitPoints(_)
         | crate::RuleFormula::Derived(_) => false,
     }

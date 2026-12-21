@@ -5544,17 +5544,6 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                 target_ac
             )),
             GameEvent::CombatPlayerHealed { hp } => Some(format!("You recover to {hp} HP.")),
-            GameEvent::MagicalAdrenalineUsed {
-                previous_hp,
-                current_hp,
-                roll,
-                ..
-            } => Some(format!(
-                "Magical Adrenaline restores {} HP ({} HP total; {}).",
-                current_hp.saturating_sub(*previous_hp),
-                current_hp,
-                roll.summary()
-            )),
             GameEvent::CombatEscapeResolved { total, dc, success } => Some(format!(
                 "Escape check: {} vs DC {}. {}.",
                 total,
@@ -5590,12 +5579,37 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
                 }
                 .to_owned(),
             ),
-            _ => None,
+            _ => healing_combat_update(event),
         })
         .take(2)
         .collect::<Vec<_>>();
     updates.reverse();
     updates
+}
+
+fn healing_combat_update(event: &GameEvent) -> Option<String> {
+    let (title, previous_hp, current_hp, roll) = match event {
+        GameEvent::MagicalAdrenalineUsed {
+            previous_hp,
+            current_hp,
+            roll,
+            ..
+        } => ("Magical Adrenaline", previous_hp, current_hp, roll),
+        GameEvent::ClassHealingUsed {
+            feature_title,
+            previous_hp,
+            current_hp,
+            roll,
+            ..
+        } => (feature_title.as_str(), previous_hp, current_hp, roll),
+        _ => return None,
+    };
+    Some(format!(
+        "{title} restores {} HP ({} HP total; {}).",
+        current_hp.saturating_sub(*previous_hp),
+        current_hp,
+        roll.summary()
+    ))
 }
 
 fn grapple_combat_update(event: &GameEvent, enemy_name: &str) -> Option<String> {
@@ -6625,6 +6639,9 @@ fn render_combat_action_label(
         }
         CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
+        CombatAction::UseClassHealing { feature_index } => {
+            class_healing_action_label(app, feature_index)
+        }
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
         CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
@@ -6672,6 +6689,17 @@ fn render_combat_action_label(
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
     }
+}
+
+fn class_healing_action_label(app: &App, feature_index: u16) -> String {
+    app.engine
+        .duel_class_healing_options()
+        .into_iter()
+        .find(|(index, _)| *index == feature_index)
+        .map_or_else(
+            || "Use healing feature".to_owned(),
+            |(_, title)| format!("{title} (bonus action)"),
+        )
 }
 
 fn render_summon_action_label(
@@ -9353,6 +9381,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::MartialDisarm { .. } => "Attempted Martial Artist Disarm",
         CombatAction::UnarmedStrike => "Attempted unarmed strike",
         CombatAction::UseCharmAction => "Used charm feature",
+        CombatAction::UseClassHealing { .. } => "Used healing feature",
         CombatAction::UseMetamorphMagic => "Used Metamorph Magic",
         CombatAction::SenseHitPoints => "Sensed hit points",
         CombatAction::WeaponStrike => "Attempted weapon strike",
@@ -9626,6 +9655,17 @@ fn combat_event_line(event: &GameEvent) -> String {
             format!("Hit point reading: {hit_points} HP")
         }
         GameEvent::MagicalAdrenalineUsed { .. } => magical_adrenaline_event_line(event),
+        GameEvent::ClassHealingUsed {
+            feature_title,
+            previous_hp,
+            current_hp,
+            roll,
+            ..
+        } => format!(
+            "{feature_title} healed {} HP ({})",
+            current_hp.saturating_sub(*previous_hp),
+            roll.summary()
+        ),
         GameEvent::CombatEscapeResolved { total, dc, success } => format!(
             "Escape {} vs DC {} ({})",
             total,

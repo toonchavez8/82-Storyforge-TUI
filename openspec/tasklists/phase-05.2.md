@@ -272,3 +272,18 @@ Dispelling magical darkness remains unmodeled.
 - [x] Model temporary difficult terrain through the end of the caster's next
   turn. Test overlapping areas, both duelists, flight, replay, and expiration.
 - [x] Verify the duel's distance-line projection and exact predecessor saves.
+
+
+## Fighter Second Wind
+
+- [x] Add a typed class healing feature with a tracked bonus action and
+  class-level healing. Record and validate the roll and resource spend.
+- [x] Configure 2014 and 2024 use limits and rest recovery in both SRD packs
+  and their campaign copies. Retain exact predecessor save fingerprints.
+- [x] Verify deterministic replay, rejected repeated use, class-level
+  capacity, and short-rest recovery. Check terminal healing and resume.
+
+Fighter entry still needs its other starting features and choices. The
+isolated `scripts/prepare-second-wind-playtest.ps1` fixture starts at 3/10 HP
+in a duel. Focus Actions with `j`, move down to Second Wind, and press Enter.
+Quit and relaunch to confirm the hit points and remaining use.

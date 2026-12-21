@@ -4175,7 +4175,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 22] = [
+const SRD_2014: [(&str, &str); 23] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4264,8 +4264,12 @@ const SRD_2014: [(&str, &str); 22] = [
         "0.1.21",
         "ec416f05bb01720bfcc1a8dd4379eacc71302fc95c3959e9232454de819924d5",
     ),
+    (
+        "0.1.22",
+        "438efccc1e3d4387826a45b16c93544e03971f4bccc82cfe286c003103a3fd77",
+    ),
 ];
-const SRD_2024: [(&str, &str); 27] = [
+const SRD_2024: [(&str, &str); 28] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4374,14 +4378,18 @@ const SRD_2024: [(&str, &str); 27] = [
         "0.1.26",
         "967e8189bf059972cf2ee361d80bf8b0468e701954cfa0ee9aa366f46afbab09",
     ),
+    (
+        "0.1.27",
+        "4677a220281e29a3dc5f8d5f544b778af4ea421dc73bcb018f7edc92dce70802",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "699cc55b581c12016c65d82921815e755411c2d18df4f2f54481e98ab8ebddf2";
+    "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 27] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 28] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4409,6 +4417,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 27] = [
     "857c7081f9c5eb8fecb3d33d046af960cdd6d96f03109cfad4e670f031ffa2fd",
     "5a8af94f5bd6a2f7140408ae14ac9cebf26b2321f26822cb216057563b7f64cd",
     "7f491cfbf1638d360b7fe71bc7c414eda38ec637e803b0cb286a60c6fec38f9b",
+    "699cc55b581c12016c65d82921815e755411c2d18df4f2f54481e98ab8ebddf2",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4432,13 +4441,13 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.22",
-            "438efccc1e3d4387826a45b16c93544e03971f4bccc82cfe286c003103a3fd77",
+            "0.1.23",
+            "e0ad7587f1c0c16586b68537c598fe5fe884634dca10fc94ad5e2d0cc96fc8ba",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.27",
-            "4677a220281e29a3dc5f8d5f544b778af4ea421dc73bcb018f7edc92dce70802",
+            "0.1.28",
+            "7443fc0ce079477fc865750c1762f204f66c983eb2e3b1228c44e16de30d13c4",
         ),
         _ => return None,
     };
@@ -15204,6 +15213,12 @@ impl App {
             actions.extend([CombatAction::CastCantrip, CombatAction::CastLeveledSpell]);
         }
         actions.extend([CombatAction::UseItem, CombatAction::AttemptEscape]);
+        actions.extend(
+            self.engine
+                .duel_class_healing_options()
+                .into_iter()
+                .map(|(feature_index, _)| CombatAction::UseClassHealing { feature_index }),
+        );
         if self.engine.duel_unarmed_strike_available() {
             actions.push(CombatAction::UnarmedStrike);
         }
@@ -36120,7 +36135,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 27 } else { 22 }
+                if name == "dnd-5e-2024-srd" { 28 } else { 23 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

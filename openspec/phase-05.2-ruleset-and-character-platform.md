@@ -425,3 +425,25 @@ Both SRD editions support this path from a noncasting Fighter. Fighter entry
 and combined spellcasting remain open. Rulesets without an entry definition
 do not offer that class during level-up. The updated SRD packs retain exact
 predecessor fingerprints for save upgrades.
+
+
+## Fighter Second Wind
+
+Fighter level one grants Second Wind in both SRD profiles. The terminal offers
+it as a bonus action during a duel when the character has lost hit points.
+It restores 1d10 plus Fighter level, capped at maximum hit points. The event
+records the roll, resource change, and healing for deterministic replay.
+
+The 2014 profile restores its single use on a short or long rest. The 2024
+profile starts with two uses, increases to three at Fighter level four and
+four at level ten, restores one use on a short rest, and restores all uses on
+a long rest. Class level determines both healing and capacity. Ruleset
+versions 0.1.23 and 0.1.28 accept exact predecessor saves.
+
+Fighter multiclass entry remains gated until its other starting choices and
+features are supported. The isolated playtest starts with a Fighter who has
+Second Wind so the action can be checked independently.
+
+The [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
+and [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
+provide the source rules.

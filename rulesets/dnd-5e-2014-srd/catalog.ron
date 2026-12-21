@@ -171,13 +171,14 @@
         (id: "srd2014.feature.arcane-recovery", title: "Arcane Recovery", description: "Once per day, recover expended spell slots after a short rest. Their combined levels can be at most half your Wizard level, rounded up. Each slot must be level 5 or lower.", effects: [GrantResource(resource: "srd2014.resource.arcane-recovery", maximum: Constant(1))]),
         (id: "srd2014.feature.human-size", title: "Human Size", description: "Medium size.", effects: [SetCreatureSize(Medium)]),
         (id: "srd2014.feature.acolyte", title: "Shelter of the Faithful", description: "Members of your faith can help you find a place of worship and modest support."),
+        (id: "srd2014.feature.fighter.second-wind", title: "Second Wind", description: "As a bonus action, regain 1d10 plus your Fighter level in hit points.", effects: [GrantResource(resource: "srd2014.resource.second-wind", maximum: ClassLevelTable("srd2014.class.fighter", [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])), ClassHealing(class: "srd2014.class.fighter", resource: "srd2014.resource.second-wind", die_sides: 10)]),
         (id: "srd2014.feature.fighter.extra-attack", title: "Extra Attack", description: "Starting at fighter level 5, make two attacks instead of one whenever you take the Attack action.", effects: [AttackActionAttackCount(attacks: 2)]),
         (id: "srd2014.feature.fighter.extra-attack-2", title: "Extra Attack (2)", description: "Starting at fighter level 11, make three attacks instead of one whenever you take the Attack action.", effects: [AttackActionAttackCount(attacks: 3)]),
         (id: "srd2014.feature.fighter.extra-attack-3", title: "Extra Attack (3)", description: "Starting at fighter level 20, make four attacks instead of one whenever you take the Attack action.", effects: [AttackActionAttackCount(attacks: 4)]),
     ],
     magic_profiles: [
         (class_id: "srd2014.class.fighter", maximum_spell_level: 0, preparation: KnownSpells, spell_grants: [], class_progression: [
-                (class_level: 1, proficiency_bonus: 2, cantrips_known: 0, spells_known: 0, slot_maxima: (0, 0, 0, 0, 0, 0, 0, 0, 0), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
+                (class_level: 1, proficiency_bonus: 2, cantrips_known: 0, spells_known: 0, slot_maxima: (0, 0, 0, 0, 0, 0, 0, 0, 0), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0, feature_grants: ["srd2014.feature.fighter.second-wind"]),
                 (class_level: 2, proficiency_bonus: 2, cantrips_known: 0, spells_known: 0, slot_maxima: (0, 0, 0, 0, 0, 0, 0, 0, 0), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
                 (class_level: 3, proficiency_bonus: 2, cantrips_known: 0, spells_known: 0, slot_maxima: (0, 0, 0, 0, 0, 0, 0, 0, 0), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
                 (class_level: 4, proficiency_bonus: 2, cantrips_known: 0, spells_known: 0, slot_maxima: (0, 0, 0, 0, 0, 0, 0, 0, 0), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
@@ -236,6 +237,7 @@
     ],
     resources: [
         (id: "srd2014.resource.hit-dice", title: "Hit Dice", maximum: TotalLevel, recovery: Some("long-rest-half")),
+        (id: "srd2014.resource.second-wind", title: "Second Wind", maximum: ClassLevelTable("srd2014.class.fighter", [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), recovery: Some("short-or-long-rest")),
         (id: "srd2014.resource.arcane-recovery", title: "Arcane Recovery", maximum: Constant(1), recovery: Some("daily")),
         (id: "core.resource.hit_points", title: "Hit Points", maximum: Derived("core.derived.max_hit_points"), recovery: Some("long-rest")),
     ],

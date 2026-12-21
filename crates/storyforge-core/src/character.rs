@@ -347,6 +347,14 @@ pub enum CharacterError {
         /// Character level in that class.
         level: u8,
     },
+    /// A class-level formula has no value for the character's class level.
+    #[error("class `{class_id}` has no formula table value for level {level}")]
+    MissingClassTableValue {
+        /// Class whose table was requested.
+        class_id: ContentId,
+        /// Character level in that class.
+        level: u8,
+    },
 
     /// A formula operation exceeded the supported numeric range.
     #[error("ruleset formula result exceeded the supported numeric range")]

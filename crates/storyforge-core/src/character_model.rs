@@ -1138,6 +1138,7 @@ fn apply_effects(
             | AtomicEffect::GrantGrappleTakedown
             | AtomicEffect::GrantGrappleDisarm
             | AtomicEffect::AttackActionAttackCount { .. }
+            | AtomicEffect::ClassHealing { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::RitualCasting
             // Combat reads this passive directly from the active feature.
@@ -1499,6 +1500,23 @@ fn evaluate_formula_inner(
                 .find(|class| &class.class_id == class_id)
                 .map_or(0, |class| class.level),
         )),
+        RuleFormula::ClassLevelTable(class_id, values) => {
+            let Some(level) = character
+                .classes
+                .iter()
+                .find(|class| &class.class_id == class_id)
+                .map(|class| class.level)
+            else {
+                return Ok(0);
+            };
+            values
+                .get(usize::from(level.saturating_sub(1)))
+                .copied()
+                .ok_or_else(|| CharacterError::MissingClassTableValue {
+                    class_id: class_id.clone(),
+                    level,
+                })
+        }
         RuleFormula::ClassHitPoints(class_id) => class_hit_points(character, catalog, class_id),
         RuleFormula::ClassMagicProgression(class_id, value) => {
             let Some(class_level) = character

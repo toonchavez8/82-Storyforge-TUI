@@ -2003,3 +2003,15 @@ cantrips and six spells, prepared spells on a long rest, and resumed with
 Fighter 1 and Wizard 1 at 14/14 hit points. Use
 `scripts/prepare-multiclass-entry-playtest.ps1` with a fresh destination to
 repeat the test. Fighter entry and combined casting remain open.
+
+
+## Fighter Second Wind
+
+Both SRD editions now grant a typed bonus-action healing feature at Fighter
+level one. The 2014 use refreshes on a short or long rest. The 2024 pool grows
+with Fighter level and restores one use on a short rest or all on a long rest.
+Exact predecessor fingerprints remain available for save upgrades.
+
+An isolated terminal run restored the Fighter from 3/10 to 10/10 HP.
+The resumed save retained one of two uses. Focused tests cover replay,
+rejected repeated use, recovery, and both editions' level capacities.

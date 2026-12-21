@@ -31,6 +31,8 @@ mod long_rest_cantrip;
 #[path = "short_rest_slot_recovery.rs"]
 mod short_rest_slot_recovery;
 
+#[path = "class_healing.rs"]
+mod class_healing;
 #[path = "short_rest_hit_dice.rs"]
 mod short_rest_hit_dice;
 #[path = "short_rest_spell_exchange.rs"]
@@ -312,6 +314,11 @@ struct RuntimeRules<'a> {
 }
 
 impl GameEngine {
+    /// Available class healing features that can be used in the current duel.
+    #[must_use]
+    pub fn duel_class_healing_options(&self) -> Vec<(u16, &str)> {
+        class_healing::options(&self.state, &self.ruleset_catalog)
+    }
     /// Returns whether a visible duel opponent can be targeted with Foresight.
     #[must_use]
     pub fn can_use_spell_foresight(&self) -> bool {
@@ -17810,6 +17817,9 @@ fn resolve_combat_action(
             state,
         );
     }
+    if let CombatAction::UseClassHealing { feature_index } = action {
+        return class_healing::resolve(state, ruleset_catalog, feature_index, rng);
+    }
     if action == CombatAction::Grapple && !grapple_action_available(state, ruleset_catalog) {
         return rejected_command(
             "grappling requires a target of known size within 5 feet and authored defense checks"
@@ -18620,6 +18630,7 @@ fn resolve_combat_action(
                 | CombatAction::MartialDisarm { .. }
                 | CombatAction::UseCharmAction
                 | CombatAction::UseMetamorphMagic
+                | CombatAction::UseClassHealing { .. }
                 | CombatAction::StandUp
                 | CombatAction::DismissBonusCondition { .. }
                 | CombatAction::RemoveActionRemovableCondition { .. } => unreachable!(),
@@ -19139,6 +19150,7 @@ fn resolve_combat_action(
         | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
         | CombatAction::UseMetamorphMagic
+        | CombatAction::UseClassHealing { .. }
         | CombatAction::SenseHitPoints
         | CombatAction::AttemptStabilization
         | CombatAction::ReleaseConcentration
@@ -24671,6 +24683,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::RemoveActionRemovableCondition { .. }
                     | CombatAction::DismissBonusCondition { .. }
                     | CombatAction::UseCharmAction
+                    | CombatAction::UseClassHealing { .. }
             ) || events[index..].iter().any(|candidate| {
                 matches!(
                     candidate,
@@ -26232,6 +26245,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::MagicalAdrenalineUsed { .. } => {
                 apply_magical_adrenaline_event(state, ruleset_catalog, event);
+            }
+            GameEvent::ClassHealingUsed { feature, .. } => {
+                if matches!(events.first(), Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::UseClassHealing { feature_index }
+                }) if ruleset_catalog.features.get(usize::from(*feature_index)).is_some_and(|entry| &entry.id == feature))
+                {
+                    class_healing::apply(state, ruleset_catalog, event);
+                }
             }
             GameEvent::Rested {
                 hp,
@@ -32841,6 +32862,135 @@ mod tests {
             }
         }
         assert!(saw_floor);
+    }
+
+    fn class_healing_engine() -> Result<(GameEngine, ContentId, u16), crate::IdError> {
+        let mut engine = magical_adrenaline_engine(74)?;
+        let class = engine.state.character.as_ref().unwrap().classes[0]
+            .class_id
+            .clone();
+        let resource = ContentId::new("test.resource.class-healing")?;
+        let feature = ContentId::new("test.feature.class-healing")?;
+        let maximum = RuleFormula::ClassLevelTable(class.clone(), vec![2, 2, 2, 3, 3, 3]);
+        engine.ruleset_catalog.resources.push(ResourceDefinition {
+            id: resource.clone(),
+            title: "Healing uses".to_owned(),
+            maximum: maximum.clone(),
+            recovery: Some("long-rest".to_owned()),
+            short_rest_recovery: Some(crate::ShortRestResourceRecovery {
+                class_id: class.clone(),
+                minimum_class_level: 1,
+                amount: 1,
+            }),
+        });
+        let index = u16::try_from(engine.ruleset_catalog.features.len()).unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Second Wind".to_owned(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum,
+                },
+                AtomicEffect::ClassHealing {
+                    class,
+                    resource: resource.clone(),
+                    die_sides: 10,
+                },
+            ],
+        });
+        let character = engine.state.character.as_mut().unwrap();
+        character.features.insert(feature);
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 2,
+                maximum: 3,
+            },
+        );
+        Ok((engine, resource, index))
+    }
+
+    #[test]
+    fn class_healing_spends_a_use_and_replays_as_a_bonus_action() -> Result<(), crate::IdError> {
+        let (mut engine, resource, index) = class_healing_engine()?;
+        assert_eq!(
+            engine.duel_class_healing_options(),
+            vec![(index, "Second Wind")]
+        );
+        let before = engine.state.clone();
+        let command = GameCommand::CombatAction {
+            action: CombatAction::UseClassHealing {
+                feature_index: index,
+            },
+        };
+        let events = engine.dispatch(command.clone());
+        let [
+            GameEvent::CombatActionDeclared { .. },
+            GameEvent::DiceRolled { roll },
+            GameEvent::ClassHealingUsed {
+                previous_hp,
+                current_hp,
+                current_resource,
+                ..
+            },
+        ] = events.as_slice()
+        else {
+            panic!("unexpected healing events: {events:?}");
+        };
+        assert_eq!(roll.request.modifier, 6);
+        assert_eq!(
+            roll.request.dice,
+            [DiceGroup {
+                count: 1,
+                sides: 10
+            }]
+        );
+        assert_eq!(*current_hp, (*previous_hp + i32::from(roll.total)).min(20));
+        assert_eq!(current_resource.current, 1);
+        assert!(engine.state.combat.as_ref().unwrap().bonus_action_used);
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.character, engine.state.character);
+        assert_eq!(replayed.player_character, engine.state.player_character);
+        assert_eq!(replayed.combat, engine.state.combat);
+        let mut forged = events.clone();
+        if let GameEvent::ClassHealingUsed { current_hp, .. } = &mut forged[2] {
+            *current_hp += 1;
+        }
+        let mut rejected = before;
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(rejected.character.unwrap().resources[&resource].current, 2);
+        assert!(matches!(
+            engine.dispatch(command).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let derived = super::derive_current_character(engine.state(), &engine.ruleset_catalog)
+            .unwrap()
+            .unwrap();
+        let restored = super::short_rest_recovery_snapshots(
+            engine.state(),
+            &engine.ruleset_catalog,
+            Some(&derived),
+        );
+        assert_eq!(restored[&resource].current, 2);
+        Ok(())
     }
 
     #[test]

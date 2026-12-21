@@ -38,6 +38,7 @@ fn formula_uses_sorcery_points(formula: &RuleFormula, class_id: &ContentId) -> b
         | RuleFormula::ProficiencyBonus
         | RuleFormula::TotalLevel
         | RuleFormula::ClassLevel(_)
+        | RuleFormula::ClassLevelTable(_, _)
         | RuleFormula::ClassHitPoints(_)
         | RuleFormula::ClassMagicProgression(_, _)
         | RuleFormula::Derived(_) => false,
@@ -3711,6 +3712,29 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::ClassHealing {
+                class,
+                resource,
+                die_sides,
+            } => {
+                if !allow_feature_passives || !(2..=100).contains(die_sides) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-class-healing",
+                        message: "class healing must be an atomic feature with a valid die"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+                if !classes.contains(class.as_str()) {
+                    missing_reference("class healing class", class, diagnostics);
+                }
+                if !resources.contains(resource.as_str()) || !effects.iter().any(|effect| {
+                    matches!(effect, AtomicEffect::GrantResource { resource: granted, .. } if granted == resource)
+                }) {
+                    missing_reference("class healing granted resource", resource, diagnostics);
+                }
+            }
             AtomicEffect::AttackActionAttackCount { attacks } => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -4114,6 +4138,19 @@ fn validate_formula(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     match formula {
+        RuleFormula::ClassLevelTable(class_id, values) => {
+            if !classes.contains(class_id.as_str()) {
+                missing_reference("formula class", class_id, diagnostics);
+            }
+            if values.is_empty() || values.len() > usize::from(u8::MAX) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-class-level-table",
+                    message: "class level tables require between one and 255 values".to_owned(),
+                    path: None,
+                });
+            }
+        }
         RuleFormula::AbilityModifier(id) if !abilities.contains(id.as_str()) => {
             missing_reference("formula ability", id, diagnostics);
         }
@@ -4260,6 +4297,7 @@ fn formula_derived_ids(formula: &RuleFormula) -> Vec<&ContentId> {
         | RuleFormula::ProficiencyBonus
         | RuleFormula::TotalLevel
         | RuleFormula::ClassLevel(_)
+        | RuleFormula::ClassLevelTable(_, _)
         | RuleFormula::ClassHitPoints(_)
         | RuleFormula::ClassMagicProgression(_, _) => Vec::new(),
     }
@@ -9405,6 +9443,90 @@ mod tests {
                 ruleset.catalog.runtime_capabilities.as_ref(),
                 Some(&ruleset.manifest.capabilities)
             );
+        }
+    }
+
+    #[test]
+    fn srd_second_wind_uses_fighter_level_and_edition_recovery() {
+        for edition in ["2014", "2024"] {
+            for root in [
+                ruleset_path(&format!("dnd-5e-{edition}-srd")),
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("../../campaigns/srd-{edition}-wizard/ruleset")),
+            ] {
+                let ruleset = load_ruleset(&root).unwrap();
+                let catalog = &ruleset.catalog;
+                let fighter = catalog
+                    .classes
+                    .iter()
+                    .find(|class| class.title == "Fighter")
+                    .unwrap();
+                let resource = catalog
+                    .resources
+                    .iter()
+                    .find(|resource| resource.title == "Second Wind")
+                    .unwrap();
+                let feature = catalog
+                    .features
+                    .iter()
+                    .find(|feature| feature.title == "Second Wind")
+                    .unwrap();
+                let profile = catalog
+                    .magic_profiles
+                    .iter()
+                    .find(|profile| profile.class_id == fighter.id)
+                    .unwrap();
+                assert!(
+                    profile
+                        .progression_at(1)
+                        .unwrap()
+                        .feature_grants
+                        .contains(&feature.id)
+                );
+                assert_eq!(
+                    resource.recovery.as_deref(),
+                    Some(if edition == "2014" {
+                        "short-or-long-rest"
+                    } else {
+                        "long-rest"
+                    })
+                );
+                assert_eq!(
+                    resource
+                        .short_rest_recovery
+                        .as_ref()
+                        .map(|recovery| recovery.amount),
+                    (edition == "2024").then_some(1)
+                );
+                for level in [1, 3, 4, 9, 10, 20] {
+                    let mut character = storyforge_core::CharacterAggregate::new(
+                        ruleset.manifest.id.clone(),
+                        ruleset.fingerprint.clone(),
+                    );
+                    for ability in &catalog.abilities {
+                        character.abilities.insert(ability.id.clone(), 13);
+                    }
+                    character.classes.push(storyforge_core::ClassLevel {
+                        class_id: fighter.id.clone(),
+                        level,
+                        hit_die: 10,
+                    });
+                    let derived = storyforge_core::derive_character(&character, catalog).unwrap();
+                    let expected = if edition == "2014" {
+                        1
+                    } else if level < 4 {
+                        2
+                    } else if level < 10 {
+                        3
+                    } else {
+                        4
+                    };
+                    assert_eq!(
+                        derived.resources[&resource.id].maximum, expected,
+                        "{edition} Fighter {level}"
+                    );
+                }
+            }
         }
     }
 
