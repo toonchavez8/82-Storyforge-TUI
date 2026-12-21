@@ -111,6 +111,9 @@ pub struct TacticalDefinition {
     /// Optional temporary helpers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub summons: Vec<crate::SummonDefinition>,
+    /// Optional maximum number of helpers active at the same time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_active_summons: Option<u16>,
     /// Optional opposing objective with a round limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threat: Option<crate::TimedThreat>,
@@ -192,6 +195,10 @@ impl TacticalDefinition {
                     && !item.title.trim().is_empty()
                     && valid_coordinate(item.position)
             })
+            && u16::try_from(self.summons.len()).is_ok()
+            && self
+                .max_active_summons
+                .is_none_or(|limit| limit > 0 && usize::from(limit) <= self.summons.len())
             && self.summons.iter().all(|summon| {
                 ids.insert(&summon.id)
                     && !summon.title.trim().is_empty()

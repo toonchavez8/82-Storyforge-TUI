@@ -104,12 +104,28 @@ impl CombatState {
             .map_or(&[], |tactics| tactics.summons.as_slice())
     }
 
-    /// Lists helpers that have not yet been called in this encounter.
+    /// Lists uncalled helpers when the encounter has capacity for another.
     #[must_use]
     pub fn available_summon_calls(&self) -> Vec<(u16, &SummonDefinition)> {
         let Some(field) = &self.battlefield else {
             return Vec::new();
         };
+        let limit = self
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|map| map.tactics.as_ref())
+            .and_then(|tactics| tactics.max_active_summons);
+        if limit.is_some_and(|limit| {
+            field
+                .summons
+                .values()
+                .filter(|ally| self.round < ally.expires_round)
+                .count()
+                >= usize::from(limit)
+        }) {
+            return Vec::new();
+        }
         self.summon_definitions()
             .iter()
             .enumerate()

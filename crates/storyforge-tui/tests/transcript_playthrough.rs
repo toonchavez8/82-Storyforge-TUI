@@ -2490,6 +2490,59 @@ fn observatory_helper_can_be_dismissed_after_resume() {
 }
 
 #[test]
+fn observatory_summon_limit_releases_capacity_after_dismissal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene = pack.join("scenes/high.ron");
+    let contents = fs::read_to_string(&scene).unwrap();
+    let start = contents.find("summons: [").unwrap();
+    let end = start + contents[start..].find("],").unwrap() + 2;
+    let summons = r#"max_active_summons: Some(1), summons: [
+        (id: "observatory.summon.mote", title: "lantern mote", rounds: 3, range_feet: 40,
+         interactions: ["observatory.interaction.mirror-one", "observatory.interaction.mirror-two"]),
+        (id: "observatory.summon.echo", title: "mirror echo", rounds: 3, range_feet: 40,
+         interactions: ["observatory.interaction.mirror-one"]),
+    ],"#;
+    fs::write(
+        &scene,
+        format!("{}{summons}{}", &contents[..start], &contents[end..]),
+    )
+    .unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let called = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n2\n1\n8\n:quit\n"),
+    ));
+    let menu = called.rsplit("Duel, round 2").next().unwrap();
+    assert!(!menu.contains("Call mirror echo"), "{menu}");
+    let dismiss = action_number(menu, "Dismiss lantern mote");
+    let dismissed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{dismiss}\n:quit\n"),
+    ));
+    let menu = dismissed.rsplit("Duel, round 2").next().unwrap();
+    let echo = action_number(menu, "Call mirror echo");
+    let called = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{echo}\n:quit\n"),
+    ));
+    assert!(
+        called.contains("CombatSummonCalled(summon:\"observatory.summon.echo\""),
+        "{called}"
+    );
+}
+
+#[test]
 fn wizard_level_three_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

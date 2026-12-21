@@ -1667,6 +1667,14 @@ requires the matching declared action. The retired set reads the earlier
 `expired_summons` field. The Observatory transcript dismisses a saved helper
 and verifies the next resume.
 
+## Summon capacity — 2026-12-21
+
+Guide 28 supports an authored maximum of simultaneous helpers, bounded
+by the number of definitions. Existing encounters without a limit retain
+their previous behavior. Core validates calls and replay against capacity.
+An isolated Observatory transcript verifies that dismissal makes the next
+helper available.
+
 ## 2014 Wizard Blight — 2026-12-21
 
 Both 2014 catalogs grant Blight with a Constitution save, half necrotic

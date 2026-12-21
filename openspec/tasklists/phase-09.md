@@ -137,3 +137,10 @@
   the dismissal and prevent another call in the same encounter.
 - [x] Verify event validation, save compatibility, and terminal dismissal
   after resume.
+
+## Summon capacity — 2026-12-21
+
+- [x] Validate an optional encounter limit on active helpers. Count only
+  helpers still within their lifetime and reject calls beyond the limit.
+- [x] Verify replay, save/resume, and the Observatory route where dismissal
+  frees capacity for a different helper.

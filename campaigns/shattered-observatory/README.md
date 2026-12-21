@@ -50,6 +50,16 @@ same zone, its control score falls to zero.
    spend two more rounds without directing it, and inspect the combat log.
    Choose **Dismiss lantern mote** to end it immediately without spending
    the turn. The mote can be called only once per encounter.
+
+For encounters with multiple helpers, set `max_active_summons: Some(1)` in
+the tactical definition to allow one active helper at a time. Dismissal or
+expiry frees capacity for another uncalled helper.
+
+Prepare the isolated two-helper route with
+`./scripts/prepare-summon-capacity-playtest.ps1`, then run
+`cargo run -p storyforge-tui -- play --pack target/summon-capacity-playtest`.
+Choose the quiet approach, call the lantern mote, then dismiss it. The mirror
+echo becomes available. Choose a fresh destination to repeat the route.
 6. Test the surrender route by lowering the keeper's morale, requesting terms,
    and accepting the offer. Let the ritual finish on another run to see defeat.
 

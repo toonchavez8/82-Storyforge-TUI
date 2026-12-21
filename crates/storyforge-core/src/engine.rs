@@ -28342,6 +28342,95 @@ mod tests {
     }
 
     #[test]
+    fn summon_capacity_is_validated_and_freed_by_dismissal() {
+        let mut engine = ward_objective_engine();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        for name in ["first", "second"] {
+            tactics.summons.push(crate::SummonDefinition {
+                id: ContentId::new(format!("test.summon.{name}")).unwrap(),
+                title: name.into(),
+                rounds: 3,
+                range_feet: 5,
+                interactions: vec![tactics.interactables[0].id.clone()],
+            });
+        }
+        for limit in [0, 3, 33] {
+            tactics.max_active_summons = Some(limit);
+            assert!(!tactics.is_valid());
+        }
+        tactics.max_active_summons = Some(1);
+        assert!(tactics.is_valid());
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 0 },
+        });
+        let mut restored: GameState =
+            ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        assert!(
+            restored
+                .combat
+                .as_ref()
+                .unwrap()
+                .available_summon_calls()
+                .is_empty()
+        );
+        let before = restored.combat.clone();
+        let second = ContentId::new("test.summon.second").unwrap();
+        let round = restored.combat.as_ref().unwrap().round;
+        apply_events_with_magic_rules(
+            &mut restored,
+            &[GameEvent::CombatSummonCalled {
+                summon: second,
+                ally: crate::SummonedAlly {
+                    position: 0,
+                    expires_round: round + 3,
+                },
+            }],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(restored.combat, before);
+        assert!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::CallSummon { index: 1 },
+                })
+                .iter()
+                .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        );
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::DismissSummon { index: 0 },
+        });
+        let calls = engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .available_summon_calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, 1);
+        let called = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 1 },
+        });
+        assert!(called.iter().any(|event| matches!(event,
+            GameEvent::CombatSummonCalled { summon, .. } if summon.as_str() == "test.summon.second"
+        )));
+    }
+
+    #[test]
     fn timed_threat_survives_resume_and_ends_at_the_boundary() {
         let mut engine = ward_objective_engine();
         let combat = engine.state.combat.as_mut().unwrap();
