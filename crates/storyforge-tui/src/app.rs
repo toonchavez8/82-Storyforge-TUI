@@ -14465,7 +14465,7 @@ impl App {
                     .map(|(_, index)| index)
             });
             if let Some(index) = foresight {
-                if !action.supports_foresight_attack()
+                if !(action.supports_foresight_attack() || action.supports_foresight_check())
                     || self.engine.state().foresight_rolls.get(index).is_none()
                 {
                     return;
@@ -29786,6 +29786,68 @@ mod tests {
             );
             fs::remove_dir_all(save_dir).unwrap();
         }
+    }
+
+    #[test]
+    fn academy_foresight_can_replace_a_grapple_check_in_the_terminal() {
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        let scene = campaign
+            .scene(&ContentId::new("academy.scene.route-found").unwrap())
+            .unwrap();
+        let mut combat = CombatState::from_setup(
+            scene
+                .choices
+                .iter()
+                .find_map(|choice| choice.combat.clone())
+                .unwrap(),
+        );
+        let opponent = combat.setup.opponent.as_mut().unwrap();
+        opponent.distance_feet = 5;
+        opponent.size = Some(storyforge_core::CreatureSize::Medium);
+        combat
+            .setup
+            .enemy_ability_check_modifiers
+            .insert(ContentId::new("core.ability.dexterity").unwrap(), 0);
+        combat.setup.enemy_attack_bonus = -20;
+        state.combat = Some(combat);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = super::Screen::Story;
+        app.focus = super::Focus::Actions;
+        app.settings.confirm_combat_actions = true;
+        let actions = app.combat_actions();
+        let index = actions
+            .iter()
+            .position(|action| *action == storyforge_core::CombatAction::Grapple)
+            .unwrap();
+        for _ in 0..index {
+            app.engine.dispatch(GameCommand::SelectNextChoice {
+                choice_count: actions.len(),
+            });
+        }
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [20, 1]);
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(event,
+            GameEvent::ForesightCombatRollUsed { roll, .. } if roll.request.label == "Grapple: Strength (Athletics) check"
+        )));
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

@@ -1887,3 +1887,15 @@ The isolated Lantern Council playtest grants the Wizard the feature at level
 one. Its pack passes strict validation. Core tests cover blocked sight, repeat
 use, and forged events. An 80x24 playtest and a terminal test cover selection
 and save resume. All 1,497 workspace tests and the full verification suite pass.
+
+## Foresight player contest checks
+
+Grapple and disarm actions can use a stored result for the player's Strength
+check. The opponent's defense still uses the independent random stream.
+Martial contests use the same path, including the first check of Takedown.
+
+Focused tests cover both stored results, both contests, replay, forged rolls,
+and terminal confirmation. An 80x24 Academy playtest entered the Ward Pin
+encounter, spent a stored result on Grapple, and resumed the saved duel.
+All 1,499 workspace tests and the full verification suite pass. The isolated
+playtest pack passes strict validation.

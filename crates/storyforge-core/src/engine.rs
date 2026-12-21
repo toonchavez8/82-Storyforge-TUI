@@ -6617,11 +6617,25 @@ fn prone_condition_snapshot(
     current
 }
 
+fn combat_check_event(roll: DiceRoll, foresight: Option<(usize, u8)>) -> GameEvent {
+    if let Some((index, _)) = foresight {
+        GameEvent::ForesightCombatRollUsed {
+            index,
+            roll: Box::new(roll),
+        }
+    } else {
+        GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        }
+    }
+}
+
 fn grapple_contest_rolls(
     state: &GameState,
     combat: &CombatState,
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Result<(DiceRoll, DiceRoll, ContentId), String> {
     let (ability, modifier) = opponent_strength_or_dexterity_check(&combat.setup, ruleset)
         .ok_or_else(|| "the opponent has no authored grapple defense check".to_owned())?;
@@ -6631,6 +6645,7 @@ fn grapple_contest_rolls(
         rng,
         "Grapple: Strength (Athletics) check",
         crate::AbilityCheckTag::Grapple,
+        foresight,
     )?;
     let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Enemy);
     let modifier = apply_exhaustion_d20_penalty(i16::from(modifier), exhaustion)?;
@@ -6779,6 +6794,7 @@ fn roll_player_strength_check(
     rng: &mut ChaCha8Rng,
     label: &str,
     tag: crate::AbilityCheckTag,
+    foresight: Option<(usize, u8)>,
 ) -> Result<crate::DiceRoll, String> {
     if state.player_character.is_none() {
         return Err("a player character is required for the combat check".to_owned());
@@ -6825,6 +6841,11 @@ fn roll_player_strength_check(
         crate::RollMode::Normal
     };
     let mode = apply_exhaustion_roll_mode(mode, exhaustion, true);
+    if foresight.is_some() {
+        return foresight_combat::roll(rng, label, modifier, mode, foresight)
+            .map(|(roll, _)| roll)
+            .ok_or_else(|| "the Strength check could not be rolled".to_owned());
+    }
     roll_dice(
         rng,
         &DiceRollRequest {
@@ -7550,6 +7571,7 @@ fn condition_escape_event(
             rng,
             "Grappled escape: Strength (Athletics) check",
             crate::AbilityCheckTag::Grapple,
+            None,
         )?;
         return Ok(Some(GameEvent::GrappleEscapeContestResolved {
             condition: active.condition.condition.clone(),
@@ -18261,8 +18283,9 @@ fn resolve_combat_action(
 
     match action {
         CombatAction::Grapple | CombatAction::MartialGrapple | CombatAction::MartialPin => {
+            let check_foresight = foresight.take();
             let (player_check, opponent_check, opponent_ability) =
-                match grapple_contest_rolls(state, combat, ruleset_catalog, rng) {
+                match grapple_contest_rolls(state, combat, ruleset_catalog, rng, check_foresight) {
                     Ok(rolls) => rolls,
                     Err(reason) => return rejected_command(reason),
                 };
@@ -18281,9 +18304,7 @@ fn resolve_combat_action(
             } else {
                 previous_conditions.clone()
             };
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(player_check.clone()),
-            });
+            events.push(combat_check_event(player_check.clone(), check_foresight));
             events.push(GameEvent::DiceRolled {
                 roll: Box::new(opponent_check.clone()),
             });
@@ -18339,11 +18360,18 @@ fn resolve_combat_action(
                     crate::AbilityCheckTag::Disarm,
                 )
             };
-            let player_check =
-                match roll_player_strength_check(state, ruleset_catalog, rng, label, tag) {
-                    Ok(check) => check,
-                    Err(reason) => return rejected_command(reason),
-                };
+            let check_foresight = foresight.take();
+            let player_check = match roll_player_strength_check(
+                state,
+                ruleset_catalog,
+                rng,
+                label,
+                tag,
+                check_foresight,
+            ) {
+                Ok(check) => check,
+                Err(reason) => return rejected_command(reason),
+            };
             let base_opponent_mode = if object
                 .disarm_advantage_expires_after_round
                 .is_some_and(|expires_after_round| combat.round < expires_after_round)
@@ -18386,9 +18414,7 @@ fn resolve_combat_action(
                     direction: crate::DuelObjectDirection::AtFeet,
                 });
             }
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(player_check.clone()),
-            });
+            events.push(combat_check_event(player_check.clone(), check_foresight));
             events.push(GameEvent::DiceRolled {
                 roll: Box::new(opponent_check.clone()),
             });
@@ -18582,15 +18608,19 @@ fn resolve_combat_action(
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
             }
             if action == CombatAction::MartialTakedown {
-                let (player_check, opponent_check, opponent_ability) =
-                    match grapple_contest_rolls(state, combat, ruleset_catalog, rng) {
-                        Ok(rolls) => rolls,
-                        Err(reason) => return rejected_command(reason),
-                    };
+                let check_foresight = foresight.take();
+                let (player_check, opponent_check, opponent_ability) = match grapple_contest_rolls(
+                    state,
+                    combat,
+                    ruleset_catalog,
+                    rng,
+                    check_foresight,
+                ) {
+                    Ok(rolls) => rolls,
+                    Err(reason) => return rejected_command(reason),
+                };
                 let success = player_check.total > opponent_check.total;
-                events.push(GameEvent::DiceRolled {
-                    roll: Box::new(player_check.clone()),
-                });
+                events.push(combat_check_event(player_check.clone(), check_foresight));
                 events.push(GameEvent::DiceRolled {
                     roll: Box::new(opponent_check.clone()),
                 });
@@ -28335,6 +28365,86 @@ mod tests {
                 engine.dispatch(command).as_slice(),
                 [GameEvent::CommandRejected { .. }]
             ));
+        }
+    }
+
+    fn enable_contest_foresight(engine: &mut GameEngine) {
+        let feature = ContentId::new("test.feature.contest-foresight").unwrap();
+        let character = engine.state.character.as_mut().unwrap();
+        let class = character.classes[0].class_id.clone();
+        character.features.insert(feature.clone());
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature,
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        engine.state.foresight_rolls = vec![20, 1];
+    }
+
+    #[test]
+    fn foresight_replaces_player_contest_checks_and_replays() {
+        for action in [
+            CombatAction::Grapple,
+            CombatAction::Disarm { object_index: 1 },
+        ] {
+            for roll_index in 0..2 {
+                let mut engine = disarm_engine(17, -15);
+                enable_contest_foresight(&mut engine);
+                let before = engine.state().clone();
+                let mut rng = super::rng_from_state(&before);
+                let opponent =
+                    super::roll_attack_with_mode(&mut rng, "opponent", -15, RollMode::Normal)
+                        .unwrap();
+                let command = GameCommand::CombatActionWithForesight { action, roll_index };
+                let events = engine.dispatch(command.clone());
+                let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = events
+                    .iter()
+                    .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+                else {
+                    panic!("missing Foresight check");
+                };
+                assert_eq!(roll.dice[0].value, before.foresight_rolls[roll_index]);
+                assert!(events.iter().any(|event| matches!(event, GameEvent::DiceRolled { roll } if roll.dice == opponent.dice)));
+                assert_eq!(engine.state().foresight_rolls.len(), 1);
+                let mut replay = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replay,
+                    &events,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replay.combat, engine.state().combat);
+                assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+                assert_eq!(replay.rng_counter, engine.state().rng_counter);
+                let mut forged = events;
+                let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = forged
+                    .iter_mut()
+                    .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+                else {
+                    unreachable!();
+                };
+                roll.dice[0].value = 10;
+                let mut rejected = before.clone();
+                apply_events_with_magic_rules(
+                    &mut rejected,
+                    &forged,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(rejected.combat, before.combat);
+                assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
+            }
         }
     }
 

@@ -165,6 +165,20 @@ impl CombatAction {
             Self::WeaponStrike | Self::UnarmedStrike | Self::CastCantrip | Self::CastLeveledSpell
         )
     }
+
+    /// Returns whether this action makes a player ability check eligible for Foresight.
+    #[must_use]
+    pub const fn supports_foresight_check(self) -> bool {
+        matches!(
+            self,
+            Self::Grapple
+                | Self::MartialGrapple
+                | Self::MartialPin
+                | Self::MartialTakedown
+                | Self::Disarm { .. }
+                | Self::MartialDisarm { .. }
+        )
+    }
 }
 
 /// Terminal outcomes of the duel.

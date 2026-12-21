@@ -814,8 +814,9 @@ can also use a stored result. Detection still rolls independently. Basic duel
 spell attacks and named spell casts can use a result, including casts with
 Metamagic, free-cast resources, or other adjustments. A targeted spell can also
 replace the visible opponent's saving throw. Visible active companions can
-use a stored result for a duel strike. Other modeled creatures and checks
-remain pending. Passive checks have no roll.
+use a stored result for a duel strike. A player can also replace a grapple or
+disarm check while the opponent rolls independently. Other modeled creatures
+and checks remain pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -872,3 +873,7 @@ testing. In the hall, help Iona and discuss the favor, then recruit her in the
 Companions screen. Rest to record the rolls, enter the courtyard and practice
 circle, then open Companions. Select a strike with a stored result. The
 remaining pool and the companion's action are saved.
+
+For a grapple or disarm, approach an opponent with an authored size and
+defense check. Select the action and press a stored roll number before
+confirming. The Ward Pin encounter in Academy also offers a disarm target.

@@ -5259,7 +5259,7 @@ fn render_combat_with_foresight(
 ) -> String {
     let mut text = render_combat_battle(app, combat, width);
     if combat.foresight_used_round != Some(combat.round)
-        && let Some(hint) = foresight_story_hint(app.engine.state(), "a duel attack")
+        && let Some(hint) = foresight_story_hint(app.engine.state(), "a duel attack or check")
     {
         text.push_str(&hint);
     }
@@ -8935,7 +8935,7 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
-        GameEvent::ForesightCombatRollUsed { roll, .. } => format!("Foresight attack: {}", roll.total),
+        GameEvent::ForesightCombatRollUsed { roll, .. } => format!("Foresight roll: {}", roll.total),
         GameEvent::ForesightSpellRollUsed { roll, .. } => format!("Foresight spell roll: {}", roll.total),
         GameEvent::ForesightAdjustedSpellCastChosen { .. }
         | GameEvent::ForesightSpellCastChosen { .. }

@@ -13,7 +13,7 @@ pub(super) fn plan(
     inventory: &InventoryRules,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    if !action.supports_foresight_attack()
+    if !(action.supports_foresight_attack() || action.supports_foresight_check())
         || foresight_pool_size(state, ruleset).is_none()
         || state
             .combat
@@ -39,7 +39,7 @@ pub(super) fn plan(
         .iter()
         .any(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
     {
-        return rejected_command("the selected action did not make an attack roll".into());
+        return rejected_command("the selected action did not make an eligible roll".into());
     }
     events.insert(
         0,
@@ -136,11 +136,13 @@ pub(super) fn apply(
         && state.foresight_rolls.get(*pool_index) == Some(&die.value)
         && matches_roll(roll, &roll.request)
         && events[..index].iter().any(|event| {
-            matches!(event, GameEvent::CombatActionDeclared { action } if action.supports_foresight_attack())
+            matches!(event, GameEvent::CombatActionDeclared { action }
+                if action.supports_foresight_attack() || action.supports_foresight_check())
         })
-        && matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
+        && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..
         }) if *total == roll.total)
+            || valid_contest_check(events, index, roll))
         && state
             .combat
             .as_ref()
@@ -151,6 +153,17 @@ pub(super) fn apply(
             combat.foresight_used_round = Some(combat.round);
         }
     }
+}
+
+fn valid_contest_check(events: &[GameEvent], index: usize, roll: &DiceRoll) -> bool {
+    matches!(
+        roll.request.label.as_str(),
+        "Grapple: Strength (Athletics) check" | "Disarm: Strength (Athletics) check"
+    ) && matches!(events.get(index + 1), Some(GameEvent::DiceRolled { .. }))
+        && matches!(events.get(index + 2), Some(
+            GameEvent::CombatGrappleResolved { player_total, .. }
+                | GameEvent::CombatDisarmResolved { player_total, .. }
+        ) if *player_total == roll.total)
 }
 
 pub(super) fn replay(
