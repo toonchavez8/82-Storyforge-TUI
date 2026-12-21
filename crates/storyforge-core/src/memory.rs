@@ -13,6 +13,19 @@ pub struct SceneMemory {
     pub last_seen: WorldClock,
 }
 
+/// A report the player personally heard within the recall window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeardRumorMemory {
+    /// Report identifier.
+    pub rumor: ContentId,
+    /// The version actually heard.
+    pub variant: ContentId,
+    /// Character who shared the report.
+    pub speaker: ContentId,
+    /// Time the player heard it.
+    pub last_heard: WorldClock,
+}
+
 /// Returns the longest scene recall window granted by active features.
 #[must_use]
 pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalog) -> Option<u8> {
@@ -33,16 +46,22 @@ pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalo
 /// Inconsistent or older incomplete histories stop at the last reliable event.
 #[must_use]
 pub fn recent_scene_memories(state: &GameState, catalog: &RulesetCatalog) -> Vec<SceneMemory> {
-    let Some(days) = state
+    recent_trace(state, catalog).map_or_else(Vec::new, |trace| trace.memories)
+}
+
+/// Reconstructs reports personally heard by the character, newest first.
+/// Reports transmitted between other characters remain private.
+#[must_use]
+pub fn recent_heard_rumors(state: &GameState, catalog: &RulesetCatalog) -> Vec<HeardRumorMemory> {
+    recent_trace(state, catalog).map_or_else(Vec::new, |trace| trace.heard)
+}
+
+fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTrace> {
+    let days = state
         .character
         .as_ref()
-        .and_then(|character| scene_recall_days(character, catalog))
-    else {
-        return Vec::new();
-    };
-    let Some(world) = &state.world else {
-        return Vec::new();
-    };
+        .and_then(|character| scene_recall_days(character, catalog))?;
+    let world = state.world.as_ref()?;
     let now = world.clock.total_minutes;
     let mut trace = MemoryTrace {
         cursor: now,
@@ -50,10 +69,12 @@ pub fn recent_scene_memories(state: &GameState, catalog: &RulesetCatalog) -> Vec
         scene: state.active_scene.clone(),
         seen: BTreeSet::new(),
         memories: Vec::new(),
+        heard: Vec::new(),
+        heard_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log);
-    trace.memories
+    Some(trace)
 }
 
 struct MemoryTrace {
@@ -62,6 +83,8 @@ struct MemoryTrace {
     scene: ContentId,
     seen: BTreeSet<ContentId>,
     memories: Vec<SceneMemory>,
+    heard: Vec<HeardRumorMemory>,
+    heard_ids: BTreeSet<(ContentId, ContentId)>,
 }
 
 impl MemoryTrace {
@@ -94,6 +117,23 @@ impl MemoryTrace {
                         return false;
                     };
                     self.cursor = previous;
+                }
+                GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
+                    if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
+                        event.as_ref()
+                        && self
+                            .heard_ids
+                            .insert((knowledge.rumor.clone(), knowledge.variant.clone()))
+                    {
+                        self.heard.push(HeardRumorMemory {
+                            rumor: knowledge.rumor.clone(),
+                            variant: knowledge.variant.clone(),
+                            speaker: actor.clone(),
+                            last_heard: WorldClock {
+                                total_minutes: self.cursor,
+                            },
+                        });
+                    }
                 }
                 GameEvent::RitualCastingTimeElapsed {
                     previous_minute,
@@ -248,5 +288,52 @@ mod tests {
             GameEvent::ClockAdvanced { minutes: 6 },
         ];
         assert_eq!(recent_scene_memories(&state, &catalog).len(), 1);
+    }
+
+    #[test]
+    fn recall_uses_the_time_the_player_heard_a_report() {
+        use crate::simulation::{LivingWorldEvent, RumorConfidence, RumorEvent, RumorKnowledge};
+
+        let (mut state, catalog) = fixture();
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        let knowledge = RumorKnowledge {
+            rumor: id("test.rumor.bell"),
+            variant: id("test.variant.bell"),
+            heard_from: None,
+            heard_at: 1,
+            confidence: RumorConfidence::Heard,
+            repetitions: 0,
+        };
+        let heard = || {
+            GameEvent::LivingWorld(LivingWorldEvent::Rumor(Box::new(RumorEvent::Heard {
+                actor: id("test.actor.iren"),
+                knowledge: knowledge.clone(),
+            })))
+        };
+        let private =
+            GameEvent::LivingWorld(LivingWorldEvent::Rumor(Box::new(RumorEvent::Seeded {
+                actor: id("test.actor.iren"),
+                knowledge: knowledge.clone(),
+            })));
+        state.event_log = vec![
+            private,
+            heard(),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            heard(),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let memories = recent_heard_rumors(&state, &catalog);
+        assert_eq!(memories.len(), 1);
+        assert_eq!(memories[0].last_heard.total_minutes, 10);
+        assert_eq!(memories[0].speaker, id("test.actor.iren"));
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_heard_rumors(&state, &catalog).is_empty());
+        state.character.as_mut().unwrap().features.clear();
+        assert!(recent_heard_rumors(&state, &catalog).is_empty());
     }
 }

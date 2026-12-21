@@ -145,6 +145,46 @@ fn academy_keen_mind_shows_direction_and_resumes() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_a_report_after_hearing_it() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}23\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let options = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys m W\n:confirm\n:keys O\n:quit\n",
+    ));
+    let listen = action_number(&options, "Iren · Listen to a report");
+    let heard = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys O\n{listen}\n:quit\n"),
+    ));
+    assert!(
+        heard.contains("The gate bell can be heard from the Ash Grove."),
+        "{heard}"
+    );
+    let journal = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(journal.contains("Heard from Iren"), "{journal}");
+    assert!(
+        journal.contains("The gate bell can be heard from the Ash Grove."),
+        "{journal}"
+    );
+}
+
+#[test]
 fn academy_linguist_writes_and_resumes_a_cipher() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

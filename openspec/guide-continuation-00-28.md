@@ -376,3 +376,9 @@ Phase 5.3 now lets a Linguist teach a written code to a present campaign
 character. The recipient is recorded on the cipher and restored on resume.
 The Academy offers a lesson for Iren. A specific magical deciphering spell
 remains unconfigured.
+
+## Keen Mind heard reports — 2026-12-20
+
+The Memories journal now recalls the version of a report personally heard
+during the feature's window. The Academy includes a report from Iren.
+Other information delivered outside scenes and conversations remains open.

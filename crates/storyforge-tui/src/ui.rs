@@ -3924,11 +3924,11 @@ fn render_journal_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn scene_memory_journal(app: &App) -> String {
+fn memory_journal(app: &App) -> String {
     let Some(campaign) = &app.campaign else {
-        return "No scene memories recorded.".to_owned();
+        return "No memories recorded.".to_owned();
     };
-    let entries =
+    let mut entries =
         storyforge_core::recent_scene_memories(app.engine.state(), &campaign.ruleset.catalog)
             .into_iter()
             .filter_map(|memory| {
@@ -3939,24 +3939,54 @@ fn scene_memory_journal(app: &App) -> String {
                 {
                     return None;
                 }
-                Some(format!(
-                    "{} [{}]\n{}",
-                    scene.title,
-                    memory.last_seen.display(),
-                    app.scene_body(scene)
+                Some((
+                    memory.last_seen.total_minutes,
+                    format!(
+                        "{} [{}]\n{}",
+                        scene.title,
+                        memory.last_seen.display(),
+                        app.scene_body(scene)
+                    ),
                 ))
             })
             .collect::<Vec<_>>();
+    entries.extend(
+        storyforge_core::recent_heard_rumors(app.engine.state(), &campaign.ruleset.catalog)
+            .into_iter()
+            .filter_map(|memory| {
+                let text = campaign
+                    .living_world
+                    .rumors
+                    .text(&memory.rumor, &memory.variant)?;
+                let speaker = app
+                    .engine
+                    .relationship_rules()
+                    .actor(&memory.speaker)
+                    .map_or(memory.speaker.as_str(), |actor| actor.name.as_str());
+                Some((
+                    memory.last_heard.total_minutes,
+                    format!(
+                        "Heard from {speaker} [{}]\n{text}",
+                        memory.last_heard.display()
+                    ),
+                ))
+            }),
+    );
+    entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
-        "No scene memories recorded.".to_owned()
+        "No memories recorded.".to_owned()
     } else {
-        entries.join("\n\n")
+        entries
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 }
 
 fn journal_text(app: &App) -> String {
     if app.journal_tab == JournalTab::Memories {
-        return scene_memory_journal(app);
+        return memory_journal(app);
     }
     if app.journal_tab == JournalTab::Secrets {
         return secret_journal_text(app);
@@ -4620,6 +4650,7 @@ fn render_world_map(app: &App) -> String {
         format!("Location: {}", app.location_title(&world.current_location)),
         format!("Clock: {}", world.clock.display()),
     ];
+    lines.extend(map_deadline_warnings(app, world));
     if let Some(campaign) = &app.campaign {
         let state = app.engine.state();
         let present: Vec<_> = campaign
@@ -4707,7 +4738,6 @@ fn render_world_map(app: &App) -> String {
             }
         }
     }
-    lines.extend(map_deadline_warnings(app, world));
     lines.push(String::new());
     lines.push("Select a route or inspect the actions panel.".to_owned());
     lines.join("\n")

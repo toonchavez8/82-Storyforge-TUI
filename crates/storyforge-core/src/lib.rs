@@ -161,7 +161,9 @@ pub use magic::{
     SpellCastResolution, SpellEffectApplication, SpellPreparation, TargetedSpellCast,
     apply_magic_events, spell_effects_for_cast_level,
 };
-pub use memory::{SceneMemory, recent_scene_memories, scene_recall_days};
+pub use memory::{
+    HeardRumorMemory, SceneMemory, recent_heard_rumors, recent_scene_memories, scene_recall_days,
+};
 pub use metamorph::MetamorphChange;
 pub use physical::{CarryingLimits, CarryingRules};
 pub use puzzle::{

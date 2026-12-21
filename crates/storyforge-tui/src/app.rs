@@ -781,6 +781,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.190"
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
+                | "1.4-storyforge.193"
         )
     {
         return Ok(());
@@ -848,6 +849,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.190"
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
+                | "1.4-storyforge.193"
         )
     {
         return Ok(());
@@ -924,6 +926,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.190"
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
+                | "1.4-storyforge.193"
         )
     {
         return Ok(());
@@ -954,7 +957,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=192).contains(&number))
+                    .is_ok_and(|number| (27..=193).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1674,7 +1677,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=192).contains(&number))
+                    .is_ok_and(|number| (154..=193).contains(&number))
         })
 }
 
@@ -1773,6 +1776,7 @@ fn migrate_published_save_if_needed(
 
 fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
     backfill_academy_rain_wraith_setup(game);
+    backfill_academy_gate_rumor(game);
     if matches!(
         ruleset_version,
         "1.4-storyforge.160"
@@ -1808,6 +1812,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.190"
             | "1.4-storyforge.191"
             | "1.4-storyforge.192"
+            | "1.4-storyforge.193"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1818,6 +1823,42 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             .entry("academy.reported-to-ring".to_owned())
             .or_insert(1);
     }
+}
+
+fn backfill_academy_gate_rumor(game: &mut GameState) {
+    if game
+        .world
+        .as_ref()
+        .is_none_or(|world| world.clock.total_minutes < 1)
+    {
+        return;
+    }
+    let actor = ContentId::new("academy.actor.iren").expect("valid Academy actor ID");
+    let rumor = ContentId::new("academy.rumor.grove-bell").expect("valid Academy rumor ID");
+    let variant = ContentId::new("academy.variant.grove-bell").expect("valid Academy variant ID");
+    let known = game
+        .living_world
+        .rumors
+        .known_by_actor
+        .entry(actor.clone())
+        .or_default();
+    if known.contains_key(&rumor) {
+        return;
+    }
+    let knowledge = storyforge_core::simulation::RumorKnowledge {
+        rumor: rumor.clone(),
+        variant,
+        heard_from: None,
+        heard_at: 1,
+        confidence: storyforge_core::simulation::RumorConfidence::Heard,
+        repetitions: 0,
+    };
+    known.insert(rumor, knowledge.clone());
+    game.event_log.push(GameEvent::LivingWorld(
+        storyforge_core::simulation::LivingWorldEvent::Rumor(Box::new(
+            storyforge_core::simulation::RumorEvent::Seeded { actor, knowledge },
+        )),
+    ));
 }
 
 fn needs_potioneer_creation_migration(
@@ -1867,6 +1908,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.190"
                     | "1.4-storyforge.191"
                     | "1.4-storyforge.192"
+                    | "1.4-storyforge.193"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1908,6 +1950,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.190"
                     | "1.4-storyforge.191"
                     | "1.4-storyforge.192"
+                    | "1.4-storyforge.193"
             )))
 }
 
@@ -2236,6 +2279,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.193" {
+        if previous_version == "1.4-storyforge.192" {
+            return envelope.ruleset_fingerprint
+                == "1bb4989388b62c6b7f61fecc38a63ab45636e0c47fe4c268838d759f9130b86e"
+                && envelope.content_fingerprint
+                    == "db608662ba8836a1cac99fc9e5f654c3a3dc96577f264c56e9e690a97092ac22";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.192");
+    }
     if current_version == "1.4-storyforge.192" {
         if previous_version == "1.4-storyforge.191" {
             return envelope.ruleset_fingerprint
@@ -28261,6 +28313,41 @@ mod tests {
         let loaded = super::load_save(campaign).unwrap();
         assert!(loaded.needs_rewrite);
         assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_192_recall_release_backfills_the_unheard_report() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut game = app.engine.state().clone();
+        let mut world = storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        );
+        world.clock.total_minutes = 60;
+        game.world = Some(world);
+        let mut previous = save_envelope(
+            game,
+            "db608662ba8836a1cac99fc9e5f654c3a3dc96577f264c56e9e690a97092ac22",
+        );
+        previous.ruleset_version = "1.4-storyforge.192".to_owned();
+        previous.ruleset_fingerprint =
+            "1bb4989388b62c6b7f61fecc38a63ab45636e0c47fe4c268838d759f9130b86e".to_owned();
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let game = loaded.envelope.unwrap().payload.game;
+        let actor = ContentId::new("academy.actor.iren").unwrap();
+        let rumor = ContentId::new("academy.rumor.grove-bell").unwrap();
+        assert!(game.living_world.rumors.known_by_actor[&actor].contains_key(&rumor));
+        assert!(!game.living_world.rumors.player_known.contains_key(&rumor));
+        assert!(storyforge_core::recent_heard_rumors(&game, &campaign.ruleset.catalog).is_empty());
         fs::remove_dir_all(save_dir).unwrap();
     }
 

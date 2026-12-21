@@ -548,6 +548,16 @@ Accurate recall of things seen or heard during the preceding month remains open.
 
 Recall of information delivered outside scene narratives remains open.
 
+## Keen Mind heard reports — 2026-12-20
+
+- [x] Recall the version of a report personally heard within the feature's
+  window. Record when the player heard it, and keep private NPC transmissions
+  outside the journal.
+- [x] Show heard reports alongside scene memories in time order. Add an Academy
+  report and verify the terminal conversation, recall boundary, and resume.
+- [ ] Extend authored recall to other information delivered outside scenes and
+  conversations.
+
 ## Linguist cipher writing — 2026-12-20
 
 - [x] Grant cipher writing through the Linguist feature in both W&W catalogs.

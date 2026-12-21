@@ -1049,6 +1049,7 @@ playtest fixture now lowers the opponent's attack bonus. Exact Academy
 `.178` saves upgrade to `.179`, and standalone W&W advances to `.169`.
 Save schema 11 remains current.
 
+
 All 1,256 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and W&W validation, Academy doctor, and isolated fixture validation
 and doctor pass. The Academy fingerprints are ruleset
@@ -1179,3 +1180,23 @@ ruleset `1.4-storyforge.192`. Doctor fingerprints are ruleset
 `1bb4989388b62c6b7f61fecc38a63ab45636e0c47fe4c268838d759f9130b86e`
 and campaign
 `db608662ba8836a1cac99fc9e5f654c3a3dc96577f264c56e9e690a97092ac22`.
+
+## Keen Mind heard reports — 2026-12-20
+
+Keen Mind now recalls a report the player personally heard, ordered by the
+time of the conversation. The original version remains visible even if later
+evidence changes its status. Private NPC transmissions and seeded reports
+remain hidden. The 2014 Player's Handbook, page 167, supplies the recall rule.
+The W&W source lists Keen Mind on PDF page 55.
+
+The Academy introduces a report from Iren at the grounds. Exact Academy
+`.192` fingerprints allow migration to `.193`. Existing saves past the
+seed time receive Iren's knowledge without granting it to the player.
+Save schema 11 remains current.
+
+All 1,330 workspace tests pass with formatting, locked checks, strict Clippy,
+strict Academy and W&W validation, and doctor. Academy `0.1.181` uses
+ruleset `1.4-storyforge.193`. Doctor fingerprints are ruleset
+`de92c90114dd78ba3d8a57f97722b648940ba9e2a483933575fc9f7d00bd85dd`
+and campaign
+`b14948c2be800474f6f218c5d104bd2563d9782c701a8c46cbf4984c8a551061`.

@@ -629,3 +629,15 @@ the lesson persists and cannot be repeated.
 The 2014 Player's Handbook, page 167, allows a writer to teach the code to
 another creature. The Academy demonstrates this with a scene-bound character.
 A specific magical spell that deciphers a secret code remains unconfigured.
+
+## Keen Mind heard-report playtest — 2026-12-20
+
+Create a Keen Mind character in an isolated Academy copy. Open the map with
+`m`, press `W` and confirm a wait. Open Relationships with `O` and listen
+to Iren's report. Open the journal with `l` and move to **Memories**.
+The report appears with the time you heard it. Quit and relaunch the copy
+to verify the memory persists.
+
+The 2014 Player's Handbook, page 167, describes recall of things seen or
+heard within the past month. The W&W source lists Keen Mind on PDF page 55.
+Private exchanges between NPCs remain outside the player's memories.

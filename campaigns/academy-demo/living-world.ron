@@ -1,0 +1,26 @@
+(
+    schedules: [(
+        actor: "academy.actor.iren",
+        default_location: "academy.location.grounds",
+        slots: [],
+    )],
+    rumors: (
+        social_locations: ["academy.location.grounds"],
+        max_per_boundary: 1,
+        definitions: [(
+            id: "academy.rumor.grove-bell",
+            subject: "academy.location.ash-grove",
+            variants: [(
+                id: "academy.variant.grove-bell",
+                text: "The gate bell can be heard from the Ash Grove.",
+            )],
+            spread_percent: 100,
+        )],
+        seeds: [(
+            actor: "academy.actor.iren",
+            rumor: "academy.rumor.grove-bell",
+            variant: "academy.variant.grove-bell",
+            at_minute: 1,
+        )],
+    ),
+)
