@@ -1,0 +1,15 @@
+(
+    id: "glass.scene.road-watch",
+    title: "A Signal on the Road",
+    body: ["A keeper raises a hand beside the path. Observe the signal or move quietly."],
+    choices: [
+        (id: "perception", label: "Watch the keeper's signal.", check: Some((ability: Wisdom, skill: Some("srd2024.skill.perception"), tags: [Passive], dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "survival", label: "Read the tracks beside the path.", check: Some((ability: Wisdom, skill: Some("srd2024.skill.survival"), tags: [Passive], dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "stealth", label: "Notice how quietly you pass.", check: Some((ability: Dexterity, skill: Some("srd2024.skill.stealth"), tags: [Passive], dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "active-perception", label: "Search for the signal.", check: Some((ability: Wisdom, skill: Some("srd2024.skill.perception"), dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "active-survival", label: "Follow the tracks.", check: Some((ability: Wisdom, skill: Some("srd2024.skill.survival"), dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "active-stealth", label: "Sneak past the keeper.", check: Some((ability: Dexterity, skill: Some("srd2024.skill.stealth"), dc: 12, success_target: Some("glass.scene.road-watch"), failure_target: Some("glass.scene.road-watch")))),
+        (id: "leave", label: "Continue toward the gate.", target: Some("glass.scene.arrival")),
+    ],
+    terminal: false,
+)

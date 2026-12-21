@@ -14601,14 +14601,17 @@ fn resolve_scene_ability_check(
     );
     let feature_advantage = scene_check_feature_advantage(state, check, ruleset_catalog);
     let mut advantage = feature_advantage;
-    let mut disadvantage = false;
+    let mut disadvantage =
+        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
     accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
+    for mode in travel_check_modes(state, check, ruleset_catalog) {
+        accumulate_attack_roll_mode(Some(mode), &mut advantage, &mut disadvantage);
+    }
     let mode = match (advantage, disadvantage) {
         (true, false) => crate::RollMode::Advantage,
         (false, true) => crate::RollMode::Disadvantage,
         (true, true) | (false, false) => crate::RollMode::Normal,
     };
-    let mode = apply_exhaustion_roll_mode(mode, exhaustion, true);
     if check.tags.contains(&crate::AbilityCheckTag::Passive) {
         return resolve_passive_scene_check(check, choice, modifier, mode);
     }
@@ -14662,6 +14665,31 @@ fn resolve_scene_ability_check(
     Ok((events, target))
 }
 
+fn travel_check_modes<'a>(
+    state: &GameState,
+    check: &'a crate::AbilityCheckDefinition,
+    catalog: &'a RulesetCatalog,
+) -> impl Iterator<Item = crate::RollMode> + 'a {
+    let pace = state
+        .world
+        .as_ref()
+        .and_then(|world| world.journey.as_ref())
+        .map(|journey| journey.pace);
+    catalog
+        .travel_pace
+        .iter()
+        .flat_map(|rules| &rules.check_modifiers)
+        .filter(move |modifier| {
+            pace == Some(modifier.pace)
+                && check.ability == modifier.ability
+                && check
+                    .skill
+                    .as_ref()
+                    .is_some_and(|skill| modifier.skills.contains(skill))
+        })
+        .map(|modifier| modifier.mode)
+}
+
 fn travel_passive_modifier(
     state: &GameState,
     check: &crate::AbilityCheckDefinition,
@@ -14673,11 +14701,11 @@ fn travel_passive_modifier(
     if check.ability != Ability::Wisdom
         || check.skill.as_ref() != Some(&rules.perception_skill)
         || !check.tags.contains(&crate::AbilityCheckTag::Passive)
-        || !state
+        || state
             .world
             .as_ref()
             .and_then(|world| world.journey.as_ref())
-            .is_some_and(|journey| journey.pace == crate::TravelPace::Fast)
+            .is_none_or(|journey| journey.pace != crate::TravelPace::Fast)
     {
         return 0;
     }
@@ -59565,6 +59593,120 @@ mod tests {
         assert_eq!(engine.state().rng_counter, 0);
     }
 
+    fn assert_travel_advantage_cancellation(engine: &mut GameEngine, mut opposed: GameCommand) {
+        if let GameCommand::ChooseSceneChoice { choice } = &mut opposed {
+            choice.check.as_mut().unwrap().mode = RollMode::Advantage;
+        }
+        assert_eq!(
+            scene_roll(&engine.dispatch(opposed.clone())).request.mode,
+            RollMode::Normal
+        );
+        engine.ruleset_catalog.exhaustion = Some(crate::ExhaustionRules {
+            maximum_level: 6,
+            death_level: 6,
+            long_rest_recovery_levels: 1,
+            long_rest_requires_food_and_drink: false,
+            penalties: vec![crate::ExhaustionPenalty {
+                minimum_level: 1,
+                effect: crate::ExhaustionPenaltyEffect::DisadvantageOnAbilityChecks,
+            }],
+        });
+        engine.state.character.as_mut().unwrap().exhaustion_levels = 1;
+        assert_eq!(
+            scene_roll(&engine.dispatch(opposed)).request.mode,
+            RollMode::Normal
+        );
+        engine.ruleset_catalog.exhaustion = None;
+    }
+
+    #[test]
+    fn travel_skill_modes_apply_to_active_and_passive_checks() {
+        use crate::{TravelPace, TravelPaceCheckModifier, TravelPaceRules};
+
+        let perception = ContentId::new("ww.skill.perception").unwrap();
+        for (pace, expected_mode, passive_adjustment) in [
+            (TravelPace::Fast, RollMode::Disadvantage, -5),
+            (TravelPace::Normal, RollMode::Normal, 0),
+            (TravelPace::Slow, RollMode::Advantage, 5),
+        ] {
+            let mut engine =
+                ravenclaw_check_engine(42, false, false, false, false, false, false, false)
+                    .unwrap();
+            engine.ruleset_catalog.travel_pace = Some(TravelPaceRules {
+                fast_time_percent: 75,
+                slow_time_percent: 150,
+                perception_skill: perception.clone(),
+                fast_passive_penalty: 0,
+                check_modifiers: vec![
+                    TravelPaceCheckModifier {
+                        pace: TravelPace::Fast,
+                        ability: Ability::Wisdom,
+                        skills: vec![perception.clone()],
+                        mode: RollMode::Disadvantage,
+                    },
+                    TravelPaceCheckModifier {
+                        pace: TravelPace::Slow,
+                        ability: Ability::Wisdom,
+                        skills: vec![perception.clone()],
+                        mode: RollMode::Advantage,
+                    },
+                ],
+            });
+            let check = || ability_check_command(Ability::Wisdom, Some(perception.clone()));
+            let mut passive = check();
+            if let GameCommand::ChooseSceneChoice { choice } = &mut passive {
+                choice
+                    .check
+                    .as_mut()
+                    .unwrap()
+                    .tags
+                    .push(AbilityCheckTag::Passive);
+            }
+            let baseline = engine.dispatch(passive.clone());
+            let Some(GameEvent::PassiveAbilityCheckResolved(baseline)) = baseline
+                .iter()
+                .find(|event| matches!(event, GameEvent::PassiveAbilityCheckResolved(_)))
+            else {
+                panic!("expected a passive check");
+            };
+            let baseline = baseline.total;
+            engine.state.world = Some(WorldState::new(
+                ContentId::new("test.start").unwrap(),
+                true,
+                Vec::new(),
+            ));
+            engine.dispatch(GameCommand::StartTravelAtPace {
+                journey: Box::new(crate::JourneySetup {
+                    route_id: ContentId::new("test.route").unwrap(),
+                    from: ContentId::new("test.start").unwrap(),
+                    to: ContentId::new("test.end").unwrap(),
+                    distance: 2,
+                    event_slots: Vec::new(),
+                    destination_can_rest: true,
+                }),
+                pace,
+            });
+            let active = engine.dispatch(check());
+            assert_eq!(scene_roll(&active).request.mode, expected_mode);
+            let passive = engine.dispatch(passive);
+            let Some(GameEvent::PassiveAbilityCheckResolved(result)) = passive
+                .iter()
+                .find(|event| matches!(event, GameEvent::PassiveAbilityCheckResolved(_)))
+            else {
+                panic!("expected a passive check");
+            };
+            assert_eq!(result.total, baseline + passive_adjustment);
+            if pace == TravelPace::Fast {
+                assert_travel_advantage_cancellation(&mut engine, check());
+            }
+            let unrelated = engine.dispatch(ability_check_command(
+                Ability::Wisdom,
+                Some(ContentId::new("ww.skill.insight").unwrap()),
+            ));
+            assert_eq!(scene_roll(&unrelated).request.mode, RollMode::Normal);
+        }
+    }
+
     #[test]
     fn travel_paces_preserve_time_and_passive_perception_on_resume() {
         use crate::{TravelPace, TravelPaceRules};
@@ -59577,6 +59719,7 @@ mod tests {
                 slow_time_percent: 150,
                 perception_skill: id("test.skill.perception"),
                 fast_passive_penalty: 5,
+                check_modifiers: Vec::new(),
             }),
             ..RulesetCatalog::default()
         };

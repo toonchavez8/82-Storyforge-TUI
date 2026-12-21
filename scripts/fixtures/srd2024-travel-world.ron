@@ -1,0 +1,21 @@
+(
+    starting_location: Some("glass.location.library"),
+    locations: [
+        (id: "glass.location.library", title: "Observatory Library", description: "A quiet library with a reading desk.", can_rest: true),
+        (id: "glass.location.gate", title: "Observatory Gate", description: "A gate on the hill.", can_rest: true),
+    ],
+    routes: [
+        (
+            id: "glass.route.library-to-gate",
+            from: "glass.location.library",
+            to: "glass.location.gate",
+            distance: 3,
+            event_slots: [
+                [(id: "glass.event.road-watch", title: "A signal on the road", description: "A keeper raises a hand beside the path.", flag_key: None, flag_value: None, target_scene: Some("glass.scene.road-watch"))],
+                [],
+                [],
+            ],
+        ),
+    ],
+    schedules: [],
+)

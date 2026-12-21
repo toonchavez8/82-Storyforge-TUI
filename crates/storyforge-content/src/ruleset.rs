@@ -444,6 +444,21 @@ pub fn load_ruleset(root: &Path) -> Result<LoadedRuleset, ContentError> {
     })
 }
 
+fn valid_travel_check_modifiers(
+    rules: &storyforge_core::TravelPaceRules,
+    skills: &BTreeSet<&str>,
+) -> bool {
+    let mut seen = BTreeSet::new();
+    rules.check_modifiers.iter().all(|modifier| {
+        modifier.mode != RollMode::Normal
+            && !modifier.skills.is_empty()
+            && modifier.skills.iter().all(|skill| {
+                skills.contains(skill.as_str())
+                    && seen.insert((modifier.pace, modifier.ability, skill.as_str()))
+            })
+    })
+}
+
 /// Validates a loaded ruleset and returns every discovered issue.
 #[must_use]
 #[expect(
@@ -613,12 +628,14 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         if !skill_ids.contains(pace.perception_skill.as_str())
             || !(1..=100).contains(&pace.fast_time_percent)
             || !(100..=400).contains(&pace.slow_time_percent)
-            || !(1..=20).contains(&pace.fast_passive_penalty)
+            || pace.fast_passive_penalty > 20
+            || (pace.fast_passive_penalty == 0 && pace.check_modifiers.is_empty())
+            || !valid_travel_check_modifiers(pace, &skill_ids)
         {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: "ruleset.invalid-travel-pace",
-                message: "travel pace requires a known skill, valid time percentages, and a positive passive penalty".into(),
+                message: "travel pace requires known skills, valid time percentages, and a passive penalty or unique skill modifiers".into(),
                 path: Some(ruleset.root.join("catalog.ron")),
             });
         }
@@ -4377,6 +4394,27 @@ mod tests {
             super::validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.missing-travel-pace" })
+        );
+    }
+
+    #[test]
+    fn travel_pace_rejects_unknown_and_duplicate_check_modifiers() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let pace = ruleset.catalog.travel_pace.as_mut().unwrap();
+        let duplicate = pace.check_modifiers[0].clone();
+        pace.check_modifiers.push(duplicate);
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-travel-pace")
+        );
+        let pace = ruleset.catalog.travel_pace.as_mut().unwrap();
+        pace.check_modifiers.pop();
+        pace.check_modifiers[0].skills[0] = ContentId::new("test.skill.missing").unwrap();
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-travel-pace")
         );
     }
 

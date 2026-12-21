@@ -4095,7 +4095,7 @@ const SRD_2014: [(&str, &str); 14] = [
         "8a1188527d528bf7175136f8d4f6dda377ddd8020c4bce0cd107e5ca85576776",
     ),
 ];
-const SRD_2024: [(&str, &str); 19] = [
+const SRD_2024: [(&str, &str); 20] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4172,14 +4172,18 @@ const SRD_2024: [(&str, &str); 19] = [
         "0.1.18",
         "312879f001dbfad050896f92b67983873cb845fa0845dfb5ac877965d949e396",
     ),
+    (
+        "0.1.19",
+        "f32631ad20dbb1c370861009e17a0f88dbcb8e303c0e656c7a8af51615fbf04f",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77";
+    "91a30d600f1992129686372413dad29da57acd494b40306a91bf442a7dc9e4ed";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
-// The remaining hashes pair rulesets 0.1.9 through 0.1.18 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 19] = [
+// The remaining hashes pair rulesets 0.1.9 through 0.1.19 with campaign 0.1.1.
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 20] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4199,6 +4203,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 19] = [
     "6e38d97be5c1c3ec7511286d4c0cfee146d557fa1f7f95c136bdad4b12bd6e82",
     "84358b408d182f96e25b79bd80d11d16485bc574fd9a16bdc543c70da99f0b58",
     "e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c",
+    "9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4213,110 +4218,32 @@ fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -
     campaign.fingerprint_with_ruleset(ruleset)
 }
 
+type SrdFingerprints = &'static [(&'static str, &'static str)];
+
 fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
-) -> Option<&'static [(&'static str, &'static str)]> {
-    match (
-        id,
-        ruleset.manifest.version.as_str(),
-        ruleset.fingerprint.as_str(),
-    ) {
-        (
-            "storyforge.dnd5e-2014-srd",
+) -> Option<SrdFingerprints> {
+    let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
+        "storyforge.dnd5e-2014-srd" => (
+            &SRD_2014,
             "0.1.14",
             "33eb447c3fdef5f6ec92f9df27e4a1cfc9e0d733d07bd2a8e2f71c5a309eecc7",
-        ) => Some(&SRD_2014),
-        ("storyforge.dnd5e-2014-srd", "0.1.13", _) if ruleset.fingerprint == SRD_2014[13].1 => {
-            Some(&SRD_2014[..13])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.12", _) if ruleset.fingerprint == SRD_2014[12].1 => {
-            Some(&SRD_2014[..12])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.10", _) if ruleset.fingerprint == SRD_2014[10].1 => {
-            Some(&SRD_2014[..10])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.11", _) if ruleset.fingerprint == SRD_2014[11].1 => {
-            Some(&SRD_2014[..11])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2014[9].1 => {
-            Some(&SRD_2014[..9])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.8", _) if ruleset.fingerprint == SRD_2014[8].1 => {
-            Some(&SRD_2014[..8])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.7", _) if ruleset.fingerprint == SRD_2014[7].1 => {
-            Some(&SRD_2014[..7])
-        }
-        (
-            "storyforge.dnd5e-2024-srd",
-            "0.1.19",
-            "f32631ad20dbb1c370861009e17a0f88dbcb8e303c0e656c7a8af51615fbf04f",
-        ) => Some(&SRD_2024),
-        ("storyforge.dnd5e-2024-srd", "0.1.18", _) if ruleset.fingerprint == SRD_2024[18].1 => {
-            Some(&SRD_2024[..18])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.17", _) if ruleset.fingerprint == SRD_2024[17].1 => {
-            Some(&SRD_2024[..17])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.16", _) if ruleset.fingerprint == SRD_2024[16].1 => {
-            Some(&SRD_2024[..16])
-        }
-        (
-            "storyforge.dnd5e-2024-srd",
-            "0.1.15",
-            "79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05",
-        ) => Some(&SRD_2024[..15]),
-        ("storyforge.dnd5e-2024-srd", "0.1.14", _) if ruleset.fingerprint == SRD_2024[14].1 => {
-            Some(&SRD_2024[..14])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.13", _) if ruleset.fingerprint == SRD_2024[13].1 => {
-            Some(&SRD_2024[..13])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.12", _) if ruleset.fingerprint == SRD_2024[12].1 => {
-            Some(&SRD_2024[..12])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.11", _) if ruleset.fingerprint == SRD_2024[11].1 => {
-            Some(&SRD_2024[..11])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.10", _) if ruleset.fingerprint == SRD_2024[10].1 => {
-            Some(&SRD_2024[..10])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.9", _) if ruleset.fingerprint == SRD_2024[9].1 => {
-            Some(&SRD_2024[..9])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2014[6].1 => {
-            Some(&SRD_2014[..6])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.7", _) if ruleset.fingerprint == SRD_2024[7].1 => {
-            Some(&SRD_2024[..7])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.8", _) if ruleset.fingerprint == SRD_2024[8].1 => {
-            Some(&SRD_2024[..8])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.6", _) if ruleset.fingerprint == SRD_2024[6].1 => {
-            Some(&SRD_2024[..6])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.5", _) if ruleset.fingerprint == SRD_2024[5].1 => {
-            Some(&SRD_2024[..5])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.5", _) if ruleset.fingerprint == SRD_2014[5].1 => {
-            Some(&SRD_2014[..5])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.4", _) if ruleset.fingerprint == SRD_2014[4].1 => {
-            Some(&SRD_2014[..4])
-        }
-        ("storyforge.dnd5e-2014-srd", "0.1.3", _) if ruleset.fingerprint == SRD_2014[3].1 => {
-            Some(&SRD_2014[..3])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.4", _) if ruleset.fingerprint == SRD_2024[4].1 => {
-            Some(&SRD_2024[..4])
-        }
-        ("storyforge.dnd5e-2024-srd", "0.1.3", _) if ruleset.fingerprint == SRD_2024[3].1 => {
-            Some(&SRD_2024[..3])
-        }
-        _ => None,
+        ),
+        "storyforge.dnd5e-2024-srd" => (
+            &SRD_2024,
+            "0.1.20",
+            "f26444e9393f58c892fd1cfc338cf6f2bf7d04972bda064f8905616a5bdc6290",
+        ),
+        _ => return None,
+    };
+    if ruleset.manifest.version == current_version && ruleset.fingerprint == current_fingerprint {
+        return Some(previous);
     }
+    let index = previous.iter().position(|(version, fingerprint)| {
+        ruleset.manifest.version == *version && ruleset.fingerprint == *fingerprint
+    })?;
+    (index >= 3).then_some(&previous[..index])
 }
 
 fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
@@ -33983,6 +33910,11 @@ mod tests {
     fn srd_recent_upgrades_check_exact_predecessor_fingerprints() {
         for (edition, version, expected_campaign) in [
             (
+                "2024",
+                "0.1.19",
+                "9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77",
+            ),
+            (
                 "2014",
                 "0.1.13",
                 "a2335331894284d4c5f62c340a68fa6eea32a590f036655b51848b30fc151662",
@@ -34265,7 +34197,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 19 } else { 14 }
+                if name == "dnd-5e-2024-srd" { 20 } else { 14 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

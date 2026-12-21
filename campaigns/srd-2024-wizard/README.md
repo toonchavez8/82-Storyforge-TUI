@@ -39,6 +39,18 @@ Ray of Frost offers a fourth cantrip for the long-rest exchange. A hit deals
 cold damage and reduces the target's speed by 10 feet for one duel round.
 
 The ruleset source and license credit are in `ruleset/ATTRIBUTION.md`.
+
+To test travel pace, prepare a fresh copy of the Glass Observatory route.
+
+```powershell
+./scripts/prepare-2024-travel-pace-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2024-travel-pace-playtest
+```
+
+After creation, press `m` for the map and `x` to cycle paces. Start the route,
+press `n` to advance, and return to the story. The keeper's signal offers
+passive and active Perception, Survival, and Stealth checks. Quit while
+traveling and relaunch to verify the saved pace.
 After taking damage in the practice circle, return to the library and press
 `R`. Add a Hit Die with Enter and press `R` to finish the short rest.
 Open `c` to check the remaining Hit Dice. A long rest restores the full pool.

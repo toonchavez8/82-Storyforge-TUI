@@ -176,6 +176,73 @@ fn wizard_2014_travel_paces_change_duration_and_passive_perception() {
 }
 
 #[test]
+fn wizard_2024_travel_paces_change_active_and_passive_checks() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let mut totals = Vec::new();
+    for (name, pace_keys, minutes, modes) in [
+        (
+            "fast",
+            " x",
+            45,
+            ["Disadvantage", "Disadvantage", "Disadvantage"],
+        ),
+        ("normal", "", 60, ["Normal", "Normal", "Disadvantage"]),
+        ("slow", " x x", 90, ["Advantage", "Advantage", "Normal"]),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+        fs::write(
+            pack.join("world.ron"),
+            include_str!("../../../scripts/fixtures/srd2024-travel-world.ron"),
+        )
+        .unwrap();
+        fs::write(
+            pack.join("scenes/road-watch.ron"),
+            include_str!("../../../scripts/fixtures/srd2024-travel-watch.ron"),
+        )
+        .unwrap();
+        let creation = "1\n1\n1\n5\n1\n2\n1\n1\n2\n3\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n1\n2\n3\n1\n2\n3\n4\n5\n6\n:confirm\n";
+        let input =
+            format!("{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n2\n3\n4\n5\n6\n:quit\n");
+        let output = transcript_stdout(&run_transcript(&pack, &settings, &input));
+        assert!(output.contains("Your character is ready"), "{output}");
+        assert!(
+            output.contains(&format!("ClockAdvanced(minutes:{minutes})")),
+            "{output}"
+        );
+        let passive = output
+            .lines()
+            .filter(|line| line.contains("Event: PassiveAbilityCheckResolved("))
+            .map(|line| {
+                line.split_once("total:")
+                    .and_then(|(_, value)| value.split(',').next())
+                    .and_then(|value| value.parse::<i16>().ok())
+                    .expect("passive total")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(passive.len(), 3, "{output}");
+        totals.push(passive);
+        for (skill, mode) in ["perception", "survival", "stealth"].into_iter().zip(modes) {
+            let roll = output
+                .lines()
+                .find(|line| line.contains(&format!("label:\"active-{skill} check\"")))
+                .unwrap_or_else(|| panic!("missing {skill} roll: {output}"));
+            assert!(roll.contains(&format!("mode:{mode},")), "{roll}");
+        }
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
+        assert!(resumed.contains("Journey active"), "{resumed}");
+    }
+    for ((fast, normal), slow) in totals[0].iter().zip(&totals[1]).zip(&totals[2]).take(2) {
+        assert_eq!(fast + 5, *normal);
+        assert_eq!(normal + 5, *slow);
+    }
+    assert_eq!(totals[0][2], totals[1][2]);
+    assert_eq!(totals[1][2] + 5, totals[2][2]);
+}
+
+#[test]
 fn academy_dungeon_delver_preserves_passive_perception_at_fast_pace() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

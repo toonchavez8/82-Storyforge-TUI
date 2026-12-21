@@ -299,6 +299,17 @@ model plants as creatures or objects. Version 0.1.19 accepts exact 0.1.18 saves.
 The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#Blight)
 describe the source rule.
 
+## 2024 travel pace
+
+Fast travel gives Disadvantage on Wisdom (Perception or Survival) and Dexterity
+(Stealth) checks. Normal travel gives Disadvantage on Stealth. Slow travel gives
+Advantage on Perception and Survival. Passive checks apply the corresponding
+5-point adjustment. The isolated Glass Observatory route verifies active and
+passive checks, duration, and resume. Version 0.1.20 accepts exact 0.1.19 saves.
+The [2024 travel rules](https://www.dndbeyond.com/sources/dnd/br-2024/playing-the-game#Travel)
+and [Passive Perception rules](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary#PassivePerception)
+describe the source rules.
+
 ## 2014 travel pace
 
 The 2014 SRD packs configure fast, normal, and slow travel durations. Fast travel

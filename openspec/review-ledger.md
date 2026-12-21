@@ -1550,3 +1550,9 @@ with Normal as the default for older journeys. Slow-pace stealth remains open.
 Both 2014 packs use the shared travel pace rules. An isolated Observatory
 route verifies each duration and passive Perception in the terminal. Version
 0.1.14 accepts exact 0.1.13 saves. Slow-pace stealth remains open.
+
+## 2024 SRD travel pace — 2026-12-20
+
+Both 2024 packs configure skill-check modes by pace. The Glass Observatory
+route verifies active and passive Perception, Survival, and Stealth in the
+terminal. Version 0.1.20 accepts exact 0.1.19 saves.

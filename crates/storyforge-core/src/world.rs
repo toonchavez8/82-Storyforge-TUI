@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CombatCondition, ContentId};
+use crate::{Ability, CombatCondition, ContentId, RollMode};
 
 /// Pace selected when a journey begins.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TravelPace {
-    /// Move quickly and apply the configured passive observation penalty.
+    /// Move quickly and apply the configured check modifiers.
     Fast,
     /// Use the route's ordinary duration.
     #[default]
@@ -34,7 +34,7 @@ impl TravelPace {
     }
 }
 
-/// Optional rules for travel pace and passive observation.
+/// Optional rules for travel pace and skill checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TravelPaceRules {
     /// Fast duration as a percentage of normal travel time.
@@ -43,8 +43,24 @@ pub struct TravelPaceRules {
     pub slow_time_percent: u16,
     /// Skill used for passive observation while traveling.
     pub perception_skill: ContentId,
-    /// Penalty to the passive Wisdom check at a fast pace.
+    /// Penalty to passive Perception at a fast pace, or zero when using check modifiers.
     pub fast_passive_penalty: u8,
+    /// Optional advantage or disadvantage on skill checks at particular paces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub check_modifiers: Vec<TravelPaceCheckModifier>,
+}
+
+/// A skill check modifier that applies while traveling at a particular pace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TravelPaceCheckModifier {
+    /// Pace at which the modifier applies.
+    pub pace: TravelPace,
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Skills affected by this modifier.
+    pub skills: Vec<ContentId>,
+    /// Advantage or disadvantage on matching checks.
+    pub mode: RollMode,
 }
 
 impl TravelPaceRules {

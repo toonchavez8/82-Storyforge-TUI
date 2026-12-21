@@ -1,5 +1,17 @@
 (
     hit_dice: Some((resource: "srd2024.resource.hit-dice", ability: "core.ability.constitution", minimum_healing: 1)),
+    travel_pace: Some((
+        fast_time_percent: 75,
+        slow_time_percent: 150,
+        perception_skill: "srd2024.skill.perception",
+        fast_passive_penalty: 0,
+        check_modifiers: [
+            (pace: Fast, ability: Wisdom, skills: ["srd2024.skill.perception", "srd2024.skill.survival"], mode: Disadvantage),
+            (pace: Fast, ability: Dexterity, skills: ["srd2024.skill.stealth"], mode: Disadvantage),
+            (pace: Normal, ability: Dexterity, skills: ["srd2024.skill.stealth"], mode: Disadvantage),
+            (pace: Slow, ability: Wisdom, skills: ["srd2024.skill.perception", "srd2024.skill.survival"], mode: Advantage),
+        ],
+    )),
     exhaustion: Some((
         maximum_level: 6,
         death_level: 6,
