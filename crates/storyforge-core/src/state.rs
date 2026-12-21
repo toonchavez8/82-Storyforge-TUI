@@ -758,6 +758,13 @@ pub enum GameEvent {
         /// Hit points after entry healing.
         current_hp: i32,
     },
+    /// A boss phase cleared an authored condition from the opponent.
+    CombatBossConditionCleared {
+        /// Phase that supplied the effect.
+        phase: ContentId,
+        /// Condition removed from the opponent, if present.
+        condition: ContentId,
+    },
     /// The player prepared a counter with an action.
     CombatCounterPrepared {
         /// Authored counter tag.

@@ -9194,6 +9194,9 @@ fn combat_event_line(event: &GameEvent) -> String {
         } => {
             format!("Phase {phase} restored the opponent to {current_hp} HP")
         }
+        GameEvent::CombatBossConditionCleared { phase, condition } => {
+            format!("Phase {phase} cleared {condition} from the opponent")
+        }
         GameEvent::CombatHazardActivated { hazard, saved, .. } => format!(
             "Hazard {hazard} activated (save {})",
             if *saved { "passed" } else { "failed" }
@@ -9941,6 +9944,18 @@ mod tests {
         assert_eq!(
             line,
             "Opponent failed the INT save to cast a verbal spell; spell wasted"
+        );
+    }
+
+    #[test]
+    fn combat_log_describes_boss_condition_clearing() {
+        let line = combat_event_line(&GameEvent::CombatBossConditionCleared {
+            phase: ContentId::new("test.boss.clear").unwrap(),
+            condition: ContentId::new("test.condition.poisoned").unwrap(),
+        });
+        assert_eq!(
+            line,
+            "Phase test.boss.clear cleared test.condition.poisoned from the opponent"
         );
     }
 

@@ -35,6 +35,18 @@ Choose the changing-opponent drill. Reduce the sentinel to 60% of its hit
 points. Its Sheltered phase changes its attack bonus and grants partial cover.
 Save and resume to confirm the phase remains active. The log records entry once.
 
+To test an explicit condition-clearing phase, run
+`./scripts/prepare-boss-cleanse-playtest.ps1`, then play
+`cargo run -p storyforge-tui -- play --pack target/boss-cleanse-playtest`.
+Choose Ray of Sickness during creation. At the courtyard, press `r`, select
+Ray of Sickness, and press `r` to finish the long rest. Enter the
+changing-opponent drill and cast the spell. Check the combat log for the phase
+and its poison-clearing effect. The
+isolated drill makes the sentinel's Constitution save very difficult and enters
+the phase after its first damage. The isolated pack adds a safe resting
+location for spell preparation. Quit and resume to verify the phase remains
+active. The script preserves existing destinations.
+
 Choose the counter drill and select Prepare Focus. The caster immediately
 starts Fire Bolt. Use Focus in the reaction menu to roll the counter check.
 A failed check lets the original spell resolve. Save at the reaction prompt

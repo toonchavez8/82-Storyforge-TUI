@@ -21,10 +21,12 @@ pub enum BossAction {
 }
 
 /// An explicit effect applied once when a boss enters a phase.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BossEntryEffect {
     /// Restore this many hit points, up to the encounter's starting maximum.
     RestoreHitPoints(u16),
+    /// Remove all instances of this condition from the opponent on entry.
+    ClearCondition(ContentId),
 }
 
 /// A condition that starts a boss phase.
@@ -87,9 +89,15 @@ impl BossDefinition {
                         !actions.is_empty()
                             && actions.iter().collect::<BTreeSet<_>>().len() == actions.len()
                     })
-                    && phase.entry_effect.is_none_or(|effect| match effect {
-                        BossEntryEffect::RestoreHitPoints(amount) => (1..=1000).contains(&amount),
-                    })
+                    && phase
+                        .entry_effect
+                        .as_ref()
+                        .is_none_or(|effect| match effect {
+                            BossEntryEffect::RestoreHitPoints(amount) => {
+                                (1..=1000).contains(amount)
+                            }
+                            BossEntryEffect::ClearCondition(_) => true,
+                        })
                     && phase
                         .intent
                         .as_ref()
@@ -173,9 +181,13 @@ impl CombatState {
     }
 
     pub(crate) fn boss_healing(&self, previous: i32) -> Option<i32> {
-        let BossEntryEffect::RestoreHitPoints(amount) = self.active_boss_phase()?.entry_effect?;
+        let BossEntryEffect::RestoreHitPoints(amount) =
+            self.active_boss_phase()?.entry_effect.as_ref()?
+        else {
+            return None;
+        };
         let current = previous
-            .saturating_add(i32::from(amount))
+            .saturating_add(i32::from(*amount))
             .min(self.setup.enemy_hp);
         (current > previous).then_some(current)
     }
@@ -273,5 +285,15 @@ pub(crate) fn advance_boss(events: &mut Vec<GameEvent>, combat: &mut CombatState
             current_hp,
         });
         combat.enemy_hp = current_hp;
+    }
+    if let Some(phase) = combat.active_boss_phase()
+        && let Some(BossEntryEffect::ClearCondition(condition)) = &phase.entry_effect
+    {
+        let phase = phase.id.clone();
+        let condition = condition.clone();
+        combat
+            .conditions
+            .retain(|active| active.target != CombatTarget::Enemy || active.condition != condition);
+        events.push(GameEvent::CombatBossConditionCleared { phase, condition });
     }
 }

@@ -5,6 +5,8 @@
 - [x] Score target-validated ReachZone goals using speed-limited movement.
 - [x] Test movement, replay, resume, and isolated terminal play.
 - [x] Score zone control for actions that hold or approach an uncontested zone.
+- [x] Allow a boss phase to clear a specified opponent condition on entry.
+  Validate its ruleset reference and replay the effect once.
 
 - [ ] Add cover, hazards, and interactables.
 - [ ] Add reactions and counters.

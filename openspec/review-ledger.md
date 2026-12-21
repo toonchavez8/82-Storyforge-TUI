@@ -16,6 +16,15 @@ Zone control also scores actions taken while the opponent holds an uncontested
 zone. A player in the same zone removes that contribution. The Observatory
 playtest supports a separate control-goal fixture.
 
+## Boss condition clearing — 2026-12-20
+
+A boss phase can explicitly clear a named condition from the opponent on
+entry. Other conditions and the player's conditions remain in place. The
+ruleset must define the condition. Replay checks the entered phase and rejects
+repeated or forged entry effects. Existing phases retain their current behavior.
+The effect and event are additive variants. Existing saves need no new fields
+or migration. The isolated courtyard drill exercises a poisoned sentinel.
+
 ## Inventory weight limits
 
 Rulesets can enable weight limits by providing a complete item-weight map in

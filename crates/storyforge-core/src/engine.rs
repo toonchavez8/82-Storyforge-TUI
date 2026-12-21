@@ -21438,6 +21438,11 @@ fn project_conditions_from_events(
                 conditions
                     .retain(|active| active.target != target || active.condition != *condition);
             }
+            GameEvent::CombatBossConditionCleared { condition, .. } => {
+                conditions.retain(|active| {
+                    active.target != CombatTarget::Enemy || active.condition != *condition
+                });
+            }
             GameEvent::CombatConditionResisted {
                 previous_conditions,
                 current_conditions,
@@ -24425,6 +24430,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
     regions: &crate::RegionRules,
 ) {
     // Events must be applied in the order they were generated.
+    let mut pending_boss_entry = None;
     for (event_index, event) in events.iter().enumerate() {
         match event {
             GameEvent::LivingWorld(event) => {
@@ -26511,6 +26517,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         .is_some_and(|phase| phase.id == *current)
                 {
                     combat.record_boss_phase(current.clone());
+                    pending_boss_entry = Some(current.clone());
                 }
             }
             GameEvent::CombatBossHealed {
@@ -26519,6 +26526,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 current_hp,
             } => {
                 if let Some(combat) = state.combat.as_mut()
+                    && pending_boss_entry.as_ref() == Some(phase)
                     && combat.enemy_hp == *previous_hp
                     && combat
                         .active_boss_phase()
@@ -26529,6 +26537,29 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     )), Some(GameEvent::CombatBossPhaseChanged { current, .. }) if current == phase)
                 {
                     combat.enemy_hp = *current_hp;
+                    pending_boss_entry = None;
+                }
+            }
+            GameEvent::CombatBossConditionCleared { phase, condition } => {
+                if let Some(combat) = state.combat.as_mut()
+                    && pending_boss_entry.as_ref() == Some(phase)
+                    && combat.active_boss_phase().is_some_and(|active| {
+                        active.id == *phase
+                            && matches!(&active.entry_effect, Some(crate::BossEntryEffect::ClearCondition(id)) if id == condition)
+                    })
+                    && matches!(
+                        events[..event_index].iter().rev().find(|event| matches!(event,
+                            GameEvent::CombatBossPhaseChanged { .. }
+                                | GameEvent::CombatBossHealed { .. }
+                                | GameEvent::CombatBossConditionCleared { .. }
+                        )),
+                        Some(GameEvent::CombatBossPhaseChanged { current, .. }) if current == phase
+                    )
+                {
+                    combat.conditions.retain(|active| {
+                        active.target != CombatTarget::Enemy || active.condition != *condition
+                    });
+                    pending_boss_entry = None;
                 }
             }
             GameEvent::CombatMoraleChanged {
@@ -27863,6 +27894,122 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the scenario checks validation, condition scope, replay, and a forged repeat"
+    )]
+    fn boss_entry_clears_only_the_authored_opponent_condition_once() {
+        let mut engine = ward_objective_engine();
+        let condition = ContentId::new("test.condition.poisoned").unwrap();
+        let other = ContentId::new("test.condition.blinded").unwrap();
+        let phase = ContentId::new("test.boss.clear").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.enemy_hp = 10;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.boss = Some(crate::BossDefinition {
+            phases: vec![crate::BossPhaseDefinition {
+                id: phase.clone(),
+                title: "Clear".into(),
+                priority: None,
+                when: crate::BossPhaseTrigger::HitPointsAtMostPercent(99),
+                attack_bonus: None,
+                cover: None,
+                actions: None,
+                entry_effect: Some(crate::BossEntryEffect::ClearCondition(condition.clone())),
+                intent: None,
+                art: Vec::new(),
+            }],
+        });
+        assert!(!combat.setup.has_valid_battlefield(&engine.ruleset_catalog));
+        engine.ruleset_catalog.conditions.push(
+            ron::from_str(
+                r#"(id:"test.condition.poisoned",title:"Poisoned",description:"Poisoned.")"#,
+            )
+            .unwrap(),
+        );
+        assert!(combat.setup.has_valid_battlefield(&engine.ruleset_catalog));
+        let active = CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: condition.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 3,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        combat.conditions = vec![
+            active.clone(),
+            CombatCondition {
+                target: CombatTarget::Player,
+                ..active.clone()
+            },
+            CombatCondition {
+                condition: other.clone(),
+                ..active
+            },
+        ];
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatBossConditionCleared { phase: id, condition: cleared }
+                if *id == phase && *cleared == condition
+        )));
+        let conditions = &engine.state().combat.as_ref().unwrap().conditions;
+        assert!(
+            conditions.iter().any(
+                |active| active.target == CombatTarget::Player && active.condition == condition
+            )
+        );
+        assert!(
+            conditions
+                .iter()
+                .any(|active| active.target == CombatTarget::Enemy && active.condition == other)
+        );
+        assert!(!conditions.iter().any(|active| active.target == CombatTarget::Enemy && active.condition == condition));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let saved: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+        assert_eq!(saved.combat, replayed.combat);
+        let forged = [
+            GameEvent::CombatBossPhaseChanged {
+                previous: None,
+                current: phase.clone(),
+            },
+            GameEvent::CombatBossConditionCleared { phase, condition },
+        ];
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
     }
 
     #[test]

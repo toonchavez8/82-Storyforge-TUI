@@ -512,9 +512,15 @@ impl DuelSetup {
                     .all(|area| supports_cover(area.cover)))
                 && field.tactics.as_ref().is_none_or(|tactics| {
                     let valid_boss_cover = tactics.boss.as_ref().is_none_or(|boss| {
-                        boss.phases
-                            .iter()
-                            .all(|phase| phase.cover.is_none_or(supports_cover))
+                        boss.phases.iter().all(|phase| {
+                            phase.cover.is_none_or(supports_cover)
+                                && match &phase.entry_effect {
+                                    Some(crate::BossEntryEffect::ClearCondition(id)) => {
+                                        rules.conditions.iter().any(|condition| condition.id == *id)
+                                    }
+                                    _ => true,
+                                }
+                        })
                     });
                     valid_boss_cover
                         && tactics
