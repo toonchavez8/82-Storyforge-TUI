@@ -1,5 +1,17 @@
 # Review ledger
 
+## Tactical AI reaches named zones — 2026-12-20
+
+An authored ReachZone goal selects legal movement toward a named interval.
+Movement respects speed, conditions, creature clearance, and boss action
+restrictions. The duel stays on its current side of the player. A selected move
+uses the opponent's action, and movement-triggered saves still apply. Encounters
+without zone goals retain their existing automatic approach.
+
+Validation rejects missing or unknown zone targets. Tests cover scoring,
+movement, replay, altered events, and resume. The isolated Observatory
+playtest makes the keeper move to the dais.
+
 ## Inventory weight limits
 
 Rulesets can enable weight limits by providing a complete item-weight map in

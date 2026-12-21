@@ -16,6 +16,8 @@ pub enum BossAction {
     BasicAttack,
     /// Cast the opponent's authored spell.
     CastSpell,
+    /// Move toward an authored tactical zone.
+    MoveToZone,
 }
 
 /// An explicit effect applied once when a boss enters a phase.

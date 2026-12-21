@@ -1,0 +1,1 @@
+                    (id: "observatory.goal.dais", kind: ReachZone, target: Some("observatory.zone.dais"), weight: 10),

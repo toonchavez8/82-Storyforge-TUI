@@ -96,6 +96,34 @@ fn spell_values(effects: &[SpellEffect]) -> (u8, u8) {
     (damage, support)
 }
 
+fn zone_candidates(
+    state: &GameState,
+    combat: &CombatState,
+    catalog: &RulesetCatalog,
+    goals: &[crate::AiGoalDefinition],
+    view: AiView,
+) -> Vec<AiCandidate> {
+    if !combat.boss_allows(crate::BossAction::MoveToZone) {
+        return Vec::new();
+    }
+    let mut zones = std::collections::BTreeSet::new();
+    goals
+        .iter()
+        .filter(|goal| goal.kind == crate::AiGoalKind::ReachZone && goal.is_active(view))
+        .filter_map(|goal| {
+            let zone = goal.target.as_ref()?;
+            (zones.insert(zone) && super::enemy_zone_move(state, combat, catalog, zone).is_some())
+                .then(|| AiCandidate {
+                    action: AiAction::MoveToZone(zone.clone()),
+                    objective: 10,
+                    damage: 0,
+                    support: 0,
+                    resource_cost: 0,
+                })
+        })
+        .collect()
+}
+
 /// Selects only actions the duel resolver can currently attempt.
 pub(super) fn select(
     profile: AiProfile,
@@ -138,6 +166,7 @@ pub(super) fn select(
             resource_cost: 0,
         });
     }
+    candidates.extend(zone_candidates(state, combat, catalog, goals, view));
     if combat.boss_allows(crate::BossAction::BasicAttack)
         && player_cover != Cover::Full
         && super::within_basic_duel_range(combat, CombatActor::Enemy)
@@ -181,7 +210,7 @@ pub(super) fn select(
     let decision =
         choose_ai_action_with_goals(profile, view, &candidates, goals, || rng.next_u32())
             .ok_or_else(|| "the opponent's AI profile is invalid".to_owned())?;
-    let action = decision.scores[decision.winning_index].action;
+    let action = decision.scores[decision.winning_index].action.clone();
     log::debug!(
         "combat AI: {:?}, scores {:?}, totals {:?}, selected {:?}",
         profile.personality,

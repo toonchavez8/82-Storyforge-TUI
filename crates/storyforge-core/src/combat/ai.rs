@@ -77,6 +77,8 @@ pub enum AiGoalKind {
     Protect,
     /// Advance the active timed objective.
     CompleteObjective,
+    /// Move toward the named tactical zone.
+    ReachZone,
     /// Penalize spending a limited resource.
     ConserveResources,
 }
@@ -99,6 +101,9 @@ pub struct AiGoalDefinition {
     pub id: ContentId,
     /// The public consequence to score.
     pub kind: AiGoalKind,
+    /// The tactical zone to reach, required for `ReachZone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<ContentId>,
     /// Importance from one to ten.
     pub weight: i8,
     /// All conditions must hold for this goal to contribute.
@@ -111,21 +116,25 @@ impl AiGoalDefinition {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         (1..=10).contains(&self.weight)
+            && (matches!(self.kind, AiGoalKind::ReachZone) == self.target.is_some())
             && self.when.iter().all(|condition| match condition {
                 AiGoalCondition::OwnHitPointsAtMostPercent(percent) => (1..100).contains(percent),
                 _ => true,
             })
     }
 
-    fn score(&self, view: AiView, candidate: AiCandidate) -> i32 {
-        let active = self.when.iter().all(|condition| match condition {
+    pub(crate) fn is_active(&self, view: AiView) -> bool {
+        self.when.iter().all(|condition| match condition {
             AiGoalCondition::OwnHitPointsAtMostPercent(percent) => {
                 i64::from(view.own_hp) * 100 <= i64::from(view.own_max_hp) * i64::from(*percent)
             }
             AiGoalCondition::ObjectiveActive => view.objective_active,
             AiGoalCondition::ObservedSpell => view.observed == AiObservedAction::Spell,
-        });
-        if !active {
+        })
+    }
+
+    fn score(&self, view: AiView, candidate: &AiCandidate) -> i32 {
+        if !self.is_active(view) {
             return 0;
         }
         let value = match self.kind {
@@ -137,7 +146,10 @@ impl AiGoalDefinition {
             AiGoalKind::CompleteObjective if view.objective_active => {
                 i32::from(candidate.objective)
             }
-            AiGoalKind::Survive | AiGoalKind::CompleteObjective => 0,
+            AiGoalKind::ReachZone if matches!(&candidate.action, AiAction::MoveToZone(zone) if Some(zone) == self.target.as_ref()) => {
+                i32::from(candidate.objective)
+            }
+            AiGoalKind::Survive | AiGoalKind::CompleteObjective | AiGoalKind::ReachZone => 0,
             AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
         };
         value * i32::from(self.weight)
@@ -197,7 +209,7 @@ pub struct AiView {
 }
 
 /// An action the combat resolver has already determined is legal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AiAction {
     /// Advance the encounter's public timed objective.
     AdvanceObjective,
@@ -205,12 +217,14 @@ pub enum AiAction {
     BasicAttack,
     /// Use the opponent's authored spell.
     CastSpell,
+    /// Move toward the named tactical zone using the opponent's available speed.
+    MoveToZone(ContentId),
     /// Take no action when no attack or spell is available.
     Wait,
 }
 
 /// Public estimates of a legal action's effects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AiCandidate {
     /// Legal action to consider.
     pub action: AiAction,
@@ -317,7 +331,7 @@ pub fn choose_ai_action_with_goals(
     let scores: Vec<_> = candidates
         .iter()
         .map(|candidate| {
-            let personality = match (profile.personality, candidate.action) {
+            let personality = match (profile.personality, &candidate.action) {
                 (AiPersonality::Aggressive, AiAction::BasicAttack)
                 | (AiPersonality::Defensive | AiPersonality::Protective, AiAction::CastSpell) => 1,
                 _ => 0,
@@ -338,7 +352,7 @@ pub fn choose_ai_action_with_goals(
             let range =
                 i32::from(view.distance_feet == 0 && candidate.action == AiAction::BasicAttack);
             AiActionScore {
-                action: candidate.action,
+                action: candidate.action.clone(),
                 objective: if goals.is_empty() && view.objective_active {
                     i32::from(candidate.objective) * i32::from(weights.objective)
                 } else {
@@ -369,7 +383,7 @@ pub fn choose_ai_action_with_goals(
                     .iter()
                     .map(|goal| AiGoalScore {
                         goal: goal.id.clone(),
-                        score: goal.score(view, *candidate),
+                        score: goal.score(view, candidate),
                     })
                     .collect(),
             }
@@ -422,8 +436,10 @@ mod tests {
             action: AiAction::CastSpell,
             ..basic
         };
-        let first =
-            choose_ai_action(profile, view(), &[basic], || panic!("unexpected draw")).unwrap();
+        let first = choose_ai_action(profile, view(), std::slice::from_ref(&basic), || {
+            panic!("unexpected draw")
+        })
+        .unwrap();
         assert_eq!(first.winning_index, 0);
         assert_eq!(first.tie_break, None);
         let tied = choose_ai_action(profile, view(), &[basic, spell], || 1).unwrap();
@@ -465,6 +481,7 @@ mod tests {
         let goal = |id: &str, kind, weight, when| AiGoalDefinition {
             id: ContentId::new(id).unwrap(),
             kind,
+            target: None,
             weight,
             when,
         };

@@ -56,7 +56,8 @@ decisions and Guide 23 review procedure.
 - [ ] Complete the remaining Guide 14–20 gates in dependency order.
 - [ ] Complete the Guide 22–23 decisions and five-pass documentation review.
 - [ ] Implement and verify Guides 24–27 in order on the shared game clock.
-- [ ] Implement and verify Guide 28's four tactical playthroughs.
+- [ ] Complete the remaining Guide 28 tactical choices and verify their
+  terminal playthroughs. Named-zone movement has an isolated playtest.
 
 ## SRD Wizard preparation — 2026-12-19
 

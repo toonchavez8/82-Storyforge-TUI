@@ -170,10 +170,14 @@ impl TacticalDefinition {
             && self.ai.is_none_or(AiProfile::is_valid)
             && (self.ai_goals.is_empty() || self.ai.is_some())
             && self.ai_goals.len() <= 32
-            && self
-                .ai_goals
-                .iter()
-                .all(|goal| goal.is_valid() && ids.insert(&goal.id))
+            && self.ai_goals.iter().all(|goal| {
+                goal.is_valid()
+                    && ids.insert(&goal.id)
+                    && goal
+                        .target
+                        .as_ref()
+                        .is_none_or(|target| self.zones.iter().any(|zone| zone.id == *target))
+            })
             && u16::try_from(self.interactables.len()).is_ok()
             && self.interactables.iter().all(|item| {
                 ids.insert(&item.id)

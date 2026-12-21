@@ -1609,6 +1609,39 @@ fn observatory_objectives_and_ritual_defeat_are_playable() {
 }
 
 #[test]
+fn observatory_zone_goal_moves_the_keeper_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene_path = pack.join("scenes/floor.ron");
+    let scene = std::fs::read_to_string(&scene_path).unwrap();
+    let goal = include_str!("../../../scripts/fixtures/observatory-reach-zone-goal.ron").trim();
+    assert_eq!(scene.matches("ai_goals: [").count(), 1);
+    assert_eq!(scene.matches("enemy_speed_feet: 0").count(), 1);
+    let scene = scene
+        .replace("ai_goals: [", &format!("ai_goals: [\n{goal}"))
+        .replace("enemy_speed_feet: 0", "enemy_speed_feet: 15");
+    std::fs::write(scene_path, scene).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let initial = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n1\n1\n7\n:quit\n"),
+    ));
+    assert!(initial.contains("MoveToZone"), "{initial}");
+    assert!(initial.contains("CombatMoved"), "{initial}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, "7\n:quit\n"));
+    assert!(resumed.contains("MoveToZone"), "{resumed}");
+    assert!(resumed.contains("Mirror dais"), "{resumed}");
+}
+
+#[test]
 fn observatory_stealth_and_helper_survive_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

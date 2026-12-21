@@ -18,6 +18,20 @@ The combat panel shows each actor's zone and the ritual's progress.
 The keeper's authored goals prioritize the ritual, damage, and conserving
 resources. The transcript records each goal's contribution to legal actions.
 
+To try a keeper that moves to the mirror dais, prepare an isolated copy.
+
+~~~powershell
+& ./scripts/prepare-zone-ai-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/zone-ai-playtest --strict
+cargo run -p storyforge-tui -- play --pack target/zone-ai-playtest
+~~~
+
+Choose the open approach and enter combat. Spend two turns to watch the keeper
+move from the ritual platform to the dais. The combat log records the selected
+zone and distance changes. Quit after the first move and reopen the pack to
+verify the keeper finishes moving after resume. The script preserves existing
+directories. Choose a new destination if the default already exists.
+
 1. Align the first mirror to trigger the keeper's phase change.
 2. Move toward the second mirror and align it before the third ritual step.
 3. On another run, release the groundskeeper as the optional objective.

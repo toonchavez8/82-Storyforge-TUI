@@ -1,5 +1,10 @@
 # Phase 09 tasklist: deeper combat and AI
 
+## Named-zone AI checkpoint — 2026-12-20
+
+- [x] Score target-validated ReachZone goals using speed-limited movement.
+- [x] Test movement, replay, resume, and isolated terminal play.
+
 - [ ] Add cover, hazards, and interactables.
 - [ ] Add reactions and counters.
 - [ ] Add combat objectives and surrender.

@@ -19629,7 +19629,7 @@ fn append_enemy_turn_inner(
         events,
         state,
         combat,
-        &turn_combat,
+        &mut turn_combat,
         player_ac,
         ruleset_catalog,
         rng,
@@ -19638,6 +19638,9 @@ fn append_enemy_turn_inner(
         Err(reason) => return rejected_command(reason),
     };
     events = next_events;
+    if turn_combat.enemy_hp <= 0 {
+        return append_combat_end(events, &turn_combat, CombatOutcome::Victory, state);
+    }
     if event_batch_downed_target(&events, CombatTarget::Player) {
         return append_combat_end(events, combat, CombatOutcome::Defeat, state);
     }
@@ -19677,7 +19680,7 @@ fn append_enemy_turn_inner(
         } else {
             // The damage event will replay after the opponent's start-of-turn saves.
             after_start_saves = state.clone();
-            after_start_saves.combat = Some(turn_combat);
+            after_start_saves.combat = Some(turn_combat.clone());
             &after_start_saves
         };
         let remaining_hp = match append_enemy_basic_attack_damage_event(
@@ -19698,7 +19701,7 @@ fn append_enemy_turn_inner(
     let (next_events, ended) = match append_condition_turn_end(
         events,
         state,
-        combat,
+        &turn_combat,
         CombatTarget::Enemy,
         ruleset_catalog,
         rng,
@@ -19710,7 +19713,7 @@ fn append_enemy_turn_inner(
     if ended {
         return events;
     }
-    append_round_advance(events, combat, state)
+    append_round_advance(events, &turn_combat, state)
 }
 
 fn append_downed_enemy_turn(
@@ -19751,7 +19754,7 @@ fn append_enemy_action(
     events: Vec<GameEvent>,
     state: &GameState,
     combat: &CombatState,
-    turn_combat: &CombatState,
+    turn_combat: &mut CombatState,
     player_ac: i16,
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
@@ -19820,8 +19823,24 @@ fn append_enemy_action(
     } else {
         None
     };
+    if let Some(crate::AiAction::MoveToZone(zone)) = ai_action.as_ref() {
+        let change = enemy_zone_move(state, turn_combat, ruleset_catalog, zone)
+            .ok_or_else(|| "the selected tactical zone cannot be reached".to_owned())?;
+        apply_enemy_movement(&mut events, turn_combat, change);
+        append_movement_condition_saves(
+            &mut events,
+            state,
+            turn_combat,
+            CombatTarget::Enemy,
+            ruleset_catalog,
+            rng,
+        )?;
+        return Ok((events, None, false));
+    }
     if let Some(action) = combat.setup.enemy_spell_action.as_deref()
-        && ai_action.is_none_or(|choice| choice == crate::AiAction::CastSpell)
+        && ai_action
+            .as_ref()
+            .is_none_or(|choice| *choice == crate::AiAction::CastSpell)
         && (completing_spell || !hostile_spell_was_used_in_current_duel(state))
         && (!player_has_full_cover || action.area_targets.contains(&CombatTarget::Player))
     {
@@ -20570,19 +20589,42 @@ fn append_enemy_movement(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<bool, String> {
+    if combat
+        .setup
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+        .is_some_and(|tactics| {
+            tactics.ai.is_some()
+                && tactics
+                    .ai_goals
+                    .iter()
+                    .any(|goal| goal.kind == crate::AiGoalKind::ReachZone)
+        })
+    {
+        return Ok(false);
+    }
     let Some(change) = enemy_duel_move(state, combat, ruleset) else {
         return Ok(false);
     };
+    apply_enemy_movement(events, combat, change);
+    append_movement_condition_saves(events, state, combat, CombatTarget::Enemy, ruleset, rng)?;
+    Ok(combat.enemy_hp <= 0)
+}
+
+fn apply_enemy_movement(
+    events: &mut Vec<GameEvent>,
+    combat: &mut CombatState,
+    change: DuelDistanceChange,
+) {
     let Some(opponent) = combat.setup.opponent.as_mut() else {
-        return Ok(false);
+        return;
     };
     opponent.distance_feet = change.current;
     if let Some(field) = combat.battlefield.as_mut() {
         field.duel_moved(CombatActor::Enemy, change.previous, change.current);
     }
     events.push(change.event(CombatActor::Enemy));
-    append_movement_condition_saves(events, state, combat, CombatTarget::Enemy, ruleset, rng)?;
-    Ok(combat.enemy_hp <= 0)
 }
 
 fn append_enemy_escape(
@@ -22087,6 +22129,34 @@ fn enemy_duel_move(
     let opponent = combat.setup.opponent?;
     let previous = opponent.distance_feet;
     let clearance = duel_creature_clearance(state, ruleset, &opponent).ok()?;
+    let (speed, feet_per_distance_foot, dancing_in_place) =
+        enemy_movement_speed(combat, ruleset, movement);
+    if combat.outcome.is_none() && dancing_in_place && speed > 0 {
+        return Some(DuelDistanceChange {
+            previous,
+            current: previous,
+            movement_spent_feet: speed,
+            legacy_movement_spent_feet: speed,
+        });
+    }
+    let current = previous
+        .saturating_sub(speed / feet_per_distance_foot)
+        .max(movement.enemy_attack_range_feet.max(clearance));
+    (combat.outcome.is_none() && current < previous).then_some(DuelDistanceChange {
+        previous,
+        current,
+        movement_spent_feet: previous
+            .abs_diff(current)
+            .saturating_mul(feet_per_distance_foot),
+        legacy_movement_spent_feet: speed,
+    })
+}
+
+fn enemy_movement_speed(
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    movement: crate::DuelMovement,
+) -> (u16, u16, bool) {
     let enemy_effects = ruleset
         .exhaustion
         .as_ref()
@@ -22109,28 +22179,73 @@ fn enemy_duel_move(
                 crate::ConditionTag::DancingInPlace,
             )
     });
-    if combat.outcome.is_none() && dancing_in_place && speed > 0 {
-        return Some(DuelDistanceChange {
-            previous,
-            current: previous,
-            movement_spent_feet: speed,
-            legacy_movement_spent_feet: speed,
-        });
-    }
     let feet_per_distance_foot = if is_prone(&combat.conditions, ruleset, CombatTarget::Enemy) {
         2
     } else {
         1
     };
-    let current = previous
-        .saturating_sub(speed / feet_per_distance_foot)
-        .max(movement.enemy_attack_range_feet.max(clearance));
-    (combat.outcome.is_none() && current < previous).then_some(DuelDistanceChange {
-        previous,
+    (speed, feet_per_distance_foot, dancing_in_place)
+}
+
+fn enemy_zone_move(
+    state: &GameState,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    zone: &ContentId,
+) -> Option<DuelDistanceChange> {
+    if combat.outcome.is_some() || !combat.boss_allows(crate::BossAction::MoveToZone) {
+        return None;
+    }
+    let movement = combat
+        .setup
+        .movement
+        .filter(|movement| movement.is_valid())?;
+    let opponent = combat.setup.opponent?;
+    let clearance = i32::from(duel_creature_clearance(state, ruleset, &opponent).ok()?);
+    let field = combat.battlefield.as_ref()?;
+    let player = *field.positions.get(&crate::BattlefieldActor::Player)?;
+    let position = *field.positions.get(&crate::BattlefieldActor::Opponent)?;
+    let zone = combat
+        .setup
+        .battlefield
+        .as_ref()?
+        .tactics
+        .as_ref()?
+        .zones
+        .iter()
+        .find(|entry| entry.id == *zone)?;
+    if zone.start > zone.end {
+        return None;
+    }
+    let destination = position.clamp(zone.start, zone.end);
+    if destination == position {
+        return None;
+    }
+    let (speed, cost, dancing) = enemy_movement_speed(combat, ruleset, movement);
+    if speed == 0 || dancing {
+        return None;
+    }
+    let budget = i32::from(speed / cost);
+    let direction = if position >= player { 1 } else { -1 };
+    let desired =
+        position.saturating_add(destination.saturating_sub(position).clamp(-budget, budget));
+    let next = if direction > 0 {
+        desired.max(player.saturating_add(clearance))
+    } else {
+        desired.min(player.saturating_sub(clearance))
+    };
+    let traveled = position.abs_diff(next);
+    if traveled == 0 || traveled > u32::try_from(budget).ok()? {
+        return None;
+    }
+    let current = u16::try_from(player.abs_diff(next)).ok()?;
+    if current == opponent.distance_feet {
+        return None;
+    }
+    Some(DuelDistanceChange {
+        previous: opponent.distance_feet,
         current,
-        movement_spent_feet: previous
-            .abs_diff(current)
-            .saturating_mul(feet_per_distance_foot),
+        movement_spent_feet: u16::try_from(traveled).ok()?.saturating_mul(cost),
         legacy_movement_spent_feet: speed,
     })
 }
@@ -25382,10 +25497,26 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             GameEvent::CombatActionDeclared { .. }
                             | GameEvent::TargetedSpellCast(_),
                         ),
-                    ) => state
-                        .combat
-                        .as_ref()
-                        .and_then(|combat| enemy_duel_move(state, combat, ruleset_catalog)),
+                    ) => state.combat.as_ref().and_then(|combat| {
+                        let zone =
+                            events[..event_index]
+                                .iter()
+                                .rev()
+                                .find_map(|prior| match prior {
+                                    GameEvent::CombatAiDecision { decision } => {
+                                        match &decision.scores.get(decision.winning_index)?.action {
+                                            crate::AiAction::MoveToZone(zone) => Some(zone),
+                                            _ => None,
+                                        }
+                                    }
+                                    _ => None,
+                                });
+                        if let Some(zone) = zone {
+                            enemy_zone_move(state, combat, ruleset_catalog, zone)
+                        } else {
+                            enemy_duel_move(state, combat, ruleset_catalog)
+                        }
+                    }),
                     _ => None,
                 };
                 let legacy_spent = expected.map(|change| change.legacy_movement_spent_feet);
@@ -27908,6 +28039,148 @@ mod tests {
         assert_eq!(replayed.combat, engine.state().combat);
         assert_eq!(replayed.player_character, engine.state().player_character);
         assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the scenario checks movement, validation, replay, and resume together"
+    )]
+    fn tactical_ai_reaches_named_zones_within_speed_and_replays() {
+        let mut engine = ward_objective_engine();
+        let zone = ContentId::new("test.zone.dais").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.movement.as_mut().unwrap().enemy_speed_feet = 10;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.zones = vec![crate::TacticalZone {
+            id: zone.clone(),
+            title: "Dais".to_owned(),
+            start: 45,
+            end: 50,
+        }];
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.ai_goals = vec![
+            crate::AiGoalDefinition {
+                id: ContentId::new("test.goal.dais").unwrap(),
+                kind: crate::AiGoalKind::ReachZone,
+                target: Some(zone.clone()),
+                weight: 10,
+                when: Vec::new(),
+            },
+            crate::AiGoalDefinition {
+                id: ContentId::new("test.goal.damage").unwrap(),
+                kind: crate::AiGoalKind::DealDamage,
+                target: None,
+                weight: 1,
+                when: Vec::new(),
+            },
+        ];
+        assert!(tactics.is_valid());
+        let mut invalid = tactics.clone();
+        invalid.ai_goals[0].target = Some(ContentId::new("test.zone.missing").unwrap());
+        assert!(!invalid.is_valid());
+        invalid.ai_goals[0].target = None;
+        assert!(!invalid.is_valid());
+
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAiDecision { decision }
+                if decision.scores[decision.winning_index].action == crate::AiAction::MoveToZone(zone.clone())
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatMoved {
+                actor: CombatActor::Enemy,
+                previous_distance_feet: 30,
+                current_distance_feet: 40,
+                movement_spent_feet: Some(10),
+            }
+        )));
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_loot_rules(
+            saved,
+            before.rng_seed,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+            LootRules::default(),
+        );
+        let command = GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        let next = engine.dispatch(command.clone());
+        assert_eq!(next, resumed.dispatch(command));
+        assert!(next.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatMoved {
+                actor: CombatActor::Enemy,
+                previous_distance_feet: 40,
+                current_distance_feet: 45,
+                movement_spent_feet: Some(5),
+            }
+        )));
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert!(
+            super::enemy_zone_move(engine.state(), combat, &engine.ruleset_catalog, &zone)
+                .is_none()
+        );
+        assert_eq!(
+            combat
+                .zone_for(&crate::BattlefieldActor::Opponent)
+                .map(|entry| &entry.id),
+            Some(&zone)
+        );
+
+        let mut forged = events;
+        if let Some(GameEvent::CombatMoved {
+            current_distance_feet,
+            ..
+        }) = forged.iter_mut().find(|event| {
+            matches!(
+                event,
+                GameEvent::CombatMoved {
+                    actor: CombatActor::Enemy,
+                    ..
+                }
+            )
+        }) {
+            *current_distance_feet = 41;
+        }
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(rejected.combat, before.combat);
+        assert_eq!(rejected.rng_counter, before.rng_counter);
     }
 
     #[test]
@@ -52383,7 +52656,7 @@ mod tests {
             Vec::new(),
             &state,
             &combat,
-            &combat,
+            &mut combat.clone(),
             10,
             &ruleset,
             &mut rand_chacha::ChaCha8Rng::seed_from_u64(7),
