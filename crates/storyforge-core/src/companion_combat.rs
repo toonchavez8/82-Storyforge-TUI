@@ -1475,4 +1475,151 @@ mod tests {
         ));
         assert_rejection_preserves_gameplay(&engine, &before);
     }
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test covers investigation outcomes and replay integrity"
+    )]
+    fn investigation_foresight_preserves_randomness_and_rejects_forged_replay() {
+        use crate::{
+            Ability, AbilityCheckDefinition, AbilityCheckTag, AtomicEffect, CharacterAggregate,
+            ClassLevel, FeatureDefinition, SecretConfidence, SecretDefinition, SecretKnowledge,
+            SecretRules, SecretSource,
+        };
+        let mut social = social();
+        let source = SecretSource {
+            id: id("test.source.foresight"),
+            secret: id("test.secret.route"),
+            actor: id("test.actor.one"),
+            scene: id("test.scene"),
+            label: "Ask about the route".into(),
+            knowledge: SecretKnowledge::Knows,
+            confidence: SecretConfidence::Confirmed,
+            testimony: "The route is open.".into(),
+            when: vec![],
+            check: Some(AbilityCheckDefinition {
+                ability: Ability::Wisdom,
+                skill: None,
+                tags: vec![],
+                dc: 15,
+                stealth: None,
+                mode: RollMode::Advantage,
+                modifier: 0,
+                success_target: None,
+                failure_target: None,
+            }),
+            failure: None,
+        };
+        let mut passive = source.clone();
+        passive.id = id("test.source.passive");
+        passive
+            .check
+            .as_mut()
+            .unwrap()
+            .tags
+            .push(AbilityCheckTag::Passive);
+        let mut automatic = source.clone();
+        automatic.id = id("test.source.automatic");
+        automatic.check = None;
+        social.secrets = SecretRules::new(
+            vec![SecretDefinition {
+                id: source.secret.clone(),
+                title: "The route".into(),
+            }],
+            vec![source.clone(), passive.clone(), automatic.clone()],
+            &social.relationships,
+        )
+        .unwrap();
+        let class = id("test.class.diviner");
+        let feature = id("test.feature.foresight");
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let mut state = GameState::new(id("test.scene"));
+        let mut character = CharacterAggregate::new(id("test.rules"), String::new());
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        state.character = Some(character);
+        state.foresight_rolls = vec![20, 1];
+        for (index, value, success) in [(0, 20, true), (1, 1, false)] {
+            let mut engine = GameEngine::new_with_ruleset(
+                state.clone(),
+                42,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            )
+            .with_social_rules(social.clone());
+            assert!(engine.can_use_investigation_foresight(&source.id));
+            assert!(!engine.can_use_investigation_foresight(&passive.id));
+            assert!(!engine.can_use_investigation_foresight(&automatic.id));
+            for (id, roll_index) in [
+                (passive.id.clone(), 0),
+                (automatic.id.clone(), 0),
+                (source.id.clone(), 9),
+            ] {
+                let events = engine.dispatch(GameCommand::InvestigateSecretWithForesight {
+                    source: id,
+                    roll_index,
+                });
+                assert!(matches!(
+                    events.as_slice(),
+                    [GameEvent::CommandRejected { .. }]
+                ));
+                assert_eq!(engine.state().foresight_rolls, state.foresight_rolls);
+                assert_eq!(engine.state().rng_counter, state.rng_counter);
+                assert_eq!(engine.state().secrets, state.secrets);
+            }
+            let events = engine.dispatch(GameCommand::InvestigateSecretWithForesight {
+                source: source.id.clone(),
+                roll_index: index,
+            });
+            assert!(matches!(events.as_slice(), [GameEvent::Secret(event)]
+                if event.foresight_index == Some(index) && event.success == success
+                    && event.roll.as_ref().unwrap().dice[0].value == value
+                    && event.roll.as_ref().unwrap().request.mode == RollMode::Normal));
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            assert_eq!(engine.state().rng_counter, state.rng_counter);
+            let replay = |target: &mut GameState, events: &[GameEvent]| {
+                apply_events_with_social_rules(
+                    target,
+                    events,
+                    &crate::InventoryRules::default(),
+                    &crate::LootRules::default(),
+                    &catalog,
+                    &crate::MagicRules::default(),
+                    &crate::CraftingRules::default(),
+                    None,
+                    &crate::QuestRules::default(),
+                    &social,
+                );
+            };
+            let mut restored = state.clone();
+            replay(&mut restored, &events);
+            assert_eq!(restored.secrets, engine.state().secrets);
+            assert_eq!(restored.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(restored.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            let GameEvent::Secret(event) = &mut forged[0] else {
+                unreachable!()
+            };
+            event.roll.as_mut().unwrap().dice[0].value = 19;
+            let mut rejected = state.clone();
+            replay(&mut rejected, &forged);
+            assert_eq!(rejected, state);
+        }
+    }
 }

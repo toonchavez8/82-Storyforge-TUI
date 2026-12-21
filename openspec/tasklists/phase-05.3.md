@@ -698,6 +698,9 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 - [x] Allow a stored result on the caster's higher-level dispel check against
   a visible opponent or themselves. Automatic dispels leave the pool intact.
   Verify both outcomes, self-targeting without sight, replay, and the spellbook.
+- [x] Allow a stored result on an active investigation check. Preserve the
+  original random stream, replay the selected result, and reject passive or
+  automatic investigations. Verify the terminal selection and save resume.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

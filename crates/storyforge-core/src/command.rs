@@ -98,6 +98,13 @@ pub enum GameCommand {
         /// Investigation source to consult.
         source: ContentId,
     },
+    /// Investigate an active check using a recorded Foresight roll.
+    InvestigateSecretWithForesight {
+        /// Investigation source to consult.
+        source: ContentId,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// Gather from an authored resource at the current location.
     GatherResource {
         /// Resource node to gather.
@@ -580,6 +587,7 @@ impl GameCommand {
             Self::HeadmasterAction(_) => "headmaster-action",
             Self::Campaign(_) => "campaign",
             Self::InvestigateSecret { .. } => "investigate-secret",
+            Self::InvestigateSecretWithForesight { .. } => "investigate-secret-foresight",
             Self::Companion(_) => "companion",
             Self::CompanionWorld(_) => "companion-world",
             Self::Region(_) => "region",

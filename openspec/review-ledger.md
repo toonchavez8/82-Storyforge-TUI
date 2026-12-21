@@ -2036,3 +2036,20 @@ workspace tests, formatting, locked check, strict Clippy, strict Academy and
 W&W validation, and Academy doctor pass. The current ruleset and campaign
 fingerprints are 3dad0d41353e90d813302de1034f472fb024220c1793444e0b9144e495f5625e
 and 6dda1285a526ea10da4c31ec2b3cd985f14eaca2abbe884f33346aa77028bffd.
+
+## Investigation Foresight — 2026-12-21
+
+Active investigation checks accept a stored result before rolling. Automatic
+and passive investigations reject the selection. The replay validates the
+recorded result and preserves the random stream. Older events default to no
+Foresight selection, with save schema 11 unchanged.
+
+The isolated Academy playtest selected 20 for Iren's gate-seal account.
+Relaunching showed the remaining result of 1. Focused core and terminal tests
+cover both outcomes, tampering, selection, and save resume. All 1,526 workspace
+tests, formatting, locked checks, strict Clippy, both strict validations, and
+Academy doctor passed.
+
+Run `.\scripts\prepare-foresight-playtest.ps1 -Investigation` with a fresh
+destination to repeat the check. Open Investigations with `V`, select Iren,
+and press the displayed roll number.

@@ -1,7 +1,8 @@
 param(
     [string]$Destination = (Join-Path $PSScriptRoot "../target/foresight-playtest"),
     [switch]$Stealth,
-    [switch]$SustainedSpell
+    [switch]$SustainedSpell,
+    [switch]$Investigation
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,6 +37,16 @@ Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
     $catalog,
     [System.Text.UTF8Encoding]::new($false)
 )
+if ($Investigation) {
+    $sourcePath = Join-Path $destinationPath "secrets.ron"
+    $secrets = [System.IO.File]::ReadAllText($sourcePath)
+    $marker = 'id: "academy.source.iren-gate-seal",'
+    if ([regex]::Matches($secrets, [regex]::Escape($marker)).Count -ne 1) {
+        throw "The gate seal investigation could not be identified uniquely."
+    }
+    $secrets = $secrets.Replace($marker, $marker + [Environment]::NewLine + '        check: Some((ability: Wisdom, dc: 12)),')
+    [System.IO.File]::WriteAllText($sourcePath, $secrets, [System.Text.UTF8Encoding]::new($false))
+}
 if ($Stealth) {
     $scenePath = Join-Path $destinationPath "scenes/arrival.ron"
     $scene = [System.IO.File]::ReadAllText($scenePath)
@@ -82,6 +93,40 @@ if ($SustainedSpell) {
     }
     $victory = $victory.Replace($endTarget, '"academy.scene.route-found"')
     [System.IO.File]::WriteAllText($victoryPath, $victory, [System.Text.UTF8Encoding]::new($false))
+}
+
+if ($Investigation) {
+    $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+    $fixture = Join-Path $PSScriptRoot "fixtures/academy-revelio-cipher.ron"
+    Push-Location $root
+    try {
+        $doctor = (& cargo run --locked -q -p storyforge-tui -- doctor --pack $destinationPath) -join [Environment]::NewLine
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect the investigation playtest." }
+    } finally {
+        Pop-Location
+    }
+    $campaignVersion = [regex]::Match($doctor, 'campaign: academy-demo ([^\s]+)').Groups[1].Value
+    $rulesetVersion = [regex]::Match($doctor, 'ruleset: storyforge\.wands-wizards ([^\s]+)').Groups[1].Value
+    $rulesetFingerprint = [regex]::Match($doctor, 'ruleset fingerprint: ([a-f0-9]{64})').Groups[1].Value
+    $contentFingerprint = [regex]::Match($doctor, '(?m)^fingerprint: ([a-f0-9]{64})').Groups[1].Value
+    if (!$campaignVersion -or !$rulesetVersion -or !$rulesetFingerprint -or !$contentFingerprint) {
+        throw "The investigation playtest fingerprints could not be read."
+    }
+    function Set-UniqueInvestigationText([string]$Text, [string]$Pattern, [string]$Replacement) {
+        $expression = [regex]::new($Pattern)
+        if ($expression.Matches($Text).Count -ne 1) {
+            throw "The investigation playtest fixture changed at $Pattern."
+        }
+        return $expression.Replace($Text, [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $Replacement }, 1)
+    }
+    $save = [System.IO.File]::ReadAllText($fixture)
+    $save = Set-UniqueInvestigationText $save '(?m)^    campaign_version: "[^"]+",' ('    campaign_version: "' + $campaignVersion + '",')
+    $save = Set-UniqueInvestigationText $save '(?m)^    ruleset_version: "[^"]+",' ('    ruleset_version: "' + $rulesetVersion + '",')
+    $save = [regex]::Replace($save, '(ruleset_fingerprint: )"[a-f0-9]+"', ('$1"' + $rulesetFingerprint + '"'))
+    $save = Set-UniqueInvestigationText $save '(?m)^    content_fingerprint: "[a-f0-9]+",' ('    content_fingerprint: "' + $contentFingerprint + '",')
+    $save = Set-UniqueInvestigationText $save '(?m)^                    "ww.feature.willpower.spell-deflection",' ('                    "ww.feature.willpower.spell-deflection",' + [Environment]::NewLine + '                    "ww.feature.school.divination.sensing-danger",')
+    $save = Set-UniqueInvestigationText $save '(?m)^            rng_counter: 0,' ('            rng_counter: 0,' + [Environment]::NewLine + '            foresight_rolls: [20, 1],')
+    [System.IO.File]::WriteAllText((Join-Path $destinationPath ".storyforge-save.ron"), $save)
 }
 Write-Host "Prepared isolated Foresight playtest at $destinationPath"
 Write-Host "This copy grants Foresight with Sensing Danger for early testing."

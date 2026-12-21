@@ -122,6 +122,9 @@ pub struct SecretEvent {
     pub source: ContentId,
     /// Check roll, when required.
     pub roll: Option<DiceRoll>,
+    /// Position of the stored roll used for this check, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foresight_index: Option<usize>,
     /// Whether the check succeeded, or no check was required.
     pub success: bool,
     /// Account recorded, if any.
@@ -226,6 +229,7 @@ impl SecretRules {
     pub(crate) fn event(
         source: &SecretSource,
         roll: Option<DiceRoll>,
+        foresight_index: Option<usize>,
         success: bool,
     ) -> SecretEvent {
         let testimony = if success {
@@ -247,6 +251,7 @@ impl SecretRules {
         SecretEvent {
             source: source.id.clone(),
             roll,
+            foresight_index,
             success,
             entry,
         }
@@ -257,7 +262,9 @@ impl SecretRules {
         if let Some(entry) = &event.entry {
             state.secrets.entries.push(entry.clone());
         }
-        if let Some(roll) = &event.roll {
+        if let Some(index) = event.foresight_index {
+            state.foresight_rolls.remove(index);
+        } else if let Some(roll) = &event.roll {
             state.rng_counter = state
                 .rng_counter
                 .saturating_add(u64::try_from(roll.dice.len()).unwrap_or(u64::MAX));

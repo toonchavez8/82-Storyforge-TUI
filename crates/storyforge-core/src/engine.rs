@@ -1417,6 +1417,23 @@ impl GameEngine {
         companion_combat::can_use_foresight(&self.state, &self.ruleset_catalog, actor)
     }
 
+    /// Reports whether this investigation has an active check eligible for Foresight.
+    #[must_use]
+    pub fn can_use_investigation_foresight(&self, source: &ContentId) -> bool {
+        foresight_pool_size(&self.state, &self.ruleset_catalog).is_some()
+            && !self.state.foresight_rolls.is_empty()
+            && self
+                .social_rules
+                .secrets
+                .available(&self.state, &self.social_rules.relationships, source)
+                .is_ok_and(|source| {
+                    source
+                        .check
+                        .as_ref()
+                        .is_some_and(|check| !check.tags.contains(&crate::AbilityCheckTag::Passive))
+                })
+    }
+
     /// Checks a proposed short-rest slot recovery without spending the feature.
     ///
     /// # Errors
@@ -2486,15 +2503,12 @@ fn handle_command_inner(
         GameCommand::IdentifyMagicItem { item, slot_level } => {
             magic_item_identification::handle(state, runtime_rules, *item, *slot_level)
         }
-        GameCommand::InvestigateSecret { source } => investigate_secret(
-            state,
-            &runtime_rules.social.secrets,
-            &runtime_rules.social.relationships,
-            &runtime_rules.social.regions,
-            runtime_rules.ruleset,
-            source,
-            rng,
-        ),
+        GameCommand::InvestigateSecret { source } => {
+            investigate_secret(state, runtime_rules, source, None, rng)
+        }
+        GameCommand::InvestigateSecretWithForesight { source, roll_index } => {
+            investigate_secret(state, runtime_rules, source, Some(*roll_index), rng)
+        }
         GameCommand::Companion(command) => {
             if let crate::CompanionCommand::Recruit { actor } = command.as_ref()
                 && state.companion_world.is_away(actor)
@@ -15271,16 +15285,39 @@ fn resolve_scene_choice_check(
 
 fn investigate_secret(
     state: &GameState,
-    rules: &crate::SecretRules,
-    relationships: &crate::RelationshipRules,
-    regions: &crate::RegionRules,
-    catalog: &RulesetCatalog,
+    rules: &RuntimeRules<'_>,
     source: &ContentId,
+    foresight_index: Option<usize>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    let source = match rules.available(state, relationships, source) {
+    let source = match rules
+        .social
+        .secrets
+        .available(state, &rules.social.relationships, source)
+    {
         Ok(source) => source,
         Err(reason) => return rejected_command(reason),
+    };
+    let foresight = if let Some(index) = foresight_index {
+        if foresight_pool_size(state, rules.ruleset).is_none()
+            || source
+                .check
+                .as_ref()
+                .is_none_or(|check| check.tags.contains(&crate::AbilityCheckTag::Passive))
+        {
+            return rejected_command("Foresight is unavailable for this investigation".into());
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(index)
+            .copied()
+            .filter(|value| (1..=20).contains(value))
+        else {
+            return rejected_command("that Foresight roll is unavailable".into());
+        };
+        Some((index, value))
+    } else {
+        None
     };
     let mut candidate = rng.clone();
     let (roll, success) = if let Some(check) = &source.check {
@@ -15298,10 +15335,10 @@ fn investigate_secret(
             state,
             &choice,
             check,
-            catalog,
-            regions,
+            rules.ruleset,
+            &rules.social.regions,
             &mut candidate,
-            None,
+            foresight,
         ) {
             Ok(result) => result,
             Err(reason) => return rejected_command(reason),
@@ -15309,8 +15346,12 @@ fn investigate_secret(
         match events.as_slice() {
             [GameEvent::PassiveAbilityCheckResolved(result)] => (None, result.success),
             [
-                GameEvent::DiceRolled { roll },
-                GameEvent::AbilityCheckRolled { success, .. },
+                GameEvent::DiceRolled { .. } | GameEvent::ForesightRollUsed { .. },
+                GameEvent::AbilityCheckRolled {
+                    dice: Some(roll),
+                    success,
+                    ..
+                },
             ] => (Some((**roll).clone()), *success),
             _ => return rejected_command("the investigation check could not be resolved".into()),
         }
@@ -15319,7 +15360,10 @@ fn investigate_secret(
     };
     *rng = candidate;
     vec![GameEvent::Secret(Box::new(crate::SecretRules::event(
-        source, roll, success,
+        source,
+        roll,
+        foresight_index,
+        success,
     )))]
 }
 
@@ -24288,11 +24332,19 @@ pub fn apply_events_with_campaign_rules(
             continue;
         }
         if let Some(GameEvent::Secret(event)) = events.get(index) {
+            let command = if let Some(roll_index) = event.foresight_index {
+                GameCommand::InvestigateSecretWithForesight {
+                    source: event.source.clone(),
+                    roll_index,
+                }
+            } else {
+                GameCommand::InvestigateSecret {
+                    source: event.source.clone(),
+                }
+            };
             let expected = handle_command_with_rng(
                 state,
-                &GameCommand::InvestigateSecret {
-                    source: event.source.clone(),
-                },
+                &command,
                 &runtime_rules,
                 &mut rng_from_state(state),
             );

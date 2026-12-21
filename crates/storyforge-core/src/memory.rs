@@ -533,6 +533,7 @@ mod tests {
             GameEvent::Secret(Box::new(crate::SecretEvent {
                 source: entry.source.clone(),
                 roll: None,
+                foresight_index: None,
                 success,
                 entry: Some(entry),
             }))
@@ -548,6 +549,7 @@ mod tests {
             GameEvent::Secret(Box::new(crate::SecretEvent {
                 source: id("test.source.silent"),
                 roll: None,
+                foresight_index: None,
                 success: false,
                 entry: None,
             })),

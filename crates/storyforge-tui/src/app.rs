@@ -11130,7 +11130,7 @@ impl App {
             .collect()
     }
 
-    fn confirm_investigation(&mut self) {
+    fn confirm_investigation(&mut self, foresight: Option<usize>) {
         let Some(source) = self
             .investigation_sources()
             .get(self.secret_selected)
@@ -11138,9 +11138,12 @@ impl App {
         else {
             return;
         };
-        let events = self
-            .engine
-            .dispatch_interactive(GameCommand::InvestigateSecret { source });
+        let command = match foresight {
+            Some(roll_index) => GameCommand::InvestigateSecretWithForesight { source, roll_index },
+            None => GameCommand::InvestigateSecret { source },
+        };
+        let events = self.engine.dispatch_interactive(command);
+        self.record_game_rolls(&events);
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -12266,7 +12269,7 @@ impl App {
                     return false;
                 }
                 self.secret_selected = index;
-                self.confirm_investigation();
+                self.confirm_investigation(None);
             }
             Screen::Map => {
                 return self.transcript_select_route(index);
@@ -13544,6 +13547,9 @@ impl App {
                 }
             }
 
+            UiAction::UseForesight(index) if self.screen == Screen::Investigations => {
+                self.confirm_investigation(Some(usize::from(index)));
+            }
             UiAction::UseForesight(index)
                 if self.screen == Screen::Spellbook && self.spellbook_cast_pending =>
             {
@@ -13624,7 +13630,7 @@ impl App {
             }
             UiAction::Confirm if self.screen == Screen::Campaign => self.confirm_campaign_action(),
             UiAction::Confirm if self.screen == Screen::Investigations => {
-                self.confirm_investigation();
+                self.confirm_investigation(None);
             }
             UiAction::Confirm if self.screen == Screen::Exams => self.confirm_exam_action(),
             UiAction::Confirm if self.screen == Screen::Wait => self.confirm_wait(),
@@ -15000,6 +15006,11 @@ impl App {
                     } = crafting_event.as_ref()
                     {
                         self.dice_tray.record(check.dice.clone());
+                    }
+                }
+                GameEvent::Secret(event) => {
+                    if let Some(roll) = &event.roll {
+                        self.dice_tray.record(roll.clone());
                     }
                 }
                 GameEvent::PotionDeconstructed(result) => {
@@ -38385,5 +38396,61 @@ mod tests {
         }));
 
         assert!(App::spell_cast_has_immune_damage(&[event]));
+    }
+    #[test]
+    fn investigation_foresight_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, ClassLevel, FeatureDefinition};
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let class = ContentId::new("srd2014.class.wizard").unwrap();
+        let feature = ContentId::new("srd2014.feature.playtest-foresight").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let mut state = app.engine.state().clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        state.character = Some(character);
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenInvestigations);
+        app.secret_selected = app
+            .investigation_sources()
+            .iter()
+            .position(|source| source.check.is_some())
+            .unwrap();
+        assert!(rendered_journal(&app).contains("Foresight 1=20, 2=1"));
+        app.update(UiAction::UseForesight(0));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().secrets, app.engine.state().secrets);
+        assert_eq!(resumed.state().foresight_rolls, [1]);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 }

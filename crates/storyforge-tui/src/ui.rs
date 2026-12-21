@@ -1763,7 +1763,7 @@ fn secret_journal_text(app: &App) -> String {
 
 fn render_investigations_screen(frame: &mut Frame, area: Rect, app: &App) {
     let [actions, details] =
-        Layout::vertical([Constraint::Length(8), Constraint::Min(3)]).areas(area);
+        Layout::vertical([Constraint::Length(10), Constraint::Min(3)]).areas(area);
     let sources = app.investigation_sources();
     let mut lines = Vec::new();
     for (index, source) in sources
@@ -1786,6 +1786,13 @@ fn render_investigations_screen(frame: &mut Frame, area: Rect, app: &App) {
         lines.push("No investigations available here.".into());
     }
     lines.push("↑/↓ select  Enter investigate  Esc return".into());
+    if sources
+        .get(app.secret_selected)
+        .is_some_and(|source| app.engine.can_use_investigation_foresight(&source.id))
+        && let Some(hint) = foresight_story_hint(app.engine.state(), "this investigation")
+    {
+        lines.push(hint.trim().to_owned());
+    }
     render_pane(
         frame,
         actions,
