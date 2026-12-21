@@ -686,6 +686,8 @@ pub enum AtomicEffect {
     },
     /// Ignore the configured fast-travel penalty to passive observation.
     IgnoreFastTravelPassivePenalty,
+    /// Prevent surprise at the beginning of combat while the character is conscious.
+    PreventSurpriseWhileConscious,
     /// Grant Advantage on saving throws to avoid or resist a trap.
     GrantTrapSavingThrowAdvantage,
     /// Reduce damage dealt by traps by half.

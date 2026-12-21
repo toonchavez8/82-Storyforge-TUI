@@ -9302,6 +9302,13 @@ fn combat_event_line(event: &GameEvent) -> String {
                 combat.setup.enemy_name, combat.enemy_hp
             )
         }
+        GameEvent::CombatOpeningSurpriseResolved { prevented } => {
+            if *prevented {
+                "You sensed the danger and can act first.".to_owned()
+            } else {
+                "Surprised, you lose your first turn.".to_owned()
+            }
+        }
         GameEvent::CombatActionDeclared { action } => combat_action_event_label(*action).to_owned(),
         GameEvent::DedicationMaintained { spells } => {
             dedication_event_label("Maintained dedication", spells)

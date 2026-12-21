@@ -3031,6 +3031,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::PreventSurpriseWhileConscious => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "surprise protection must be declared on a feature".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantTrapSavingThrowAdvantage | AtomicEffect::ResistTrapDamage => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {

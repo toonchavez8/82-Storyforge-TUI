@@ -748,5 +748,14 @@ Initiative with half the proficiency bonus added, rounded down. Quit and
 relaunch the copy to verify the value persists. A Divination character with
 Fortune Teller provides a comparison at the same Dexterity.
 
-Protection from surprise while conscious remains open. The current duel does
-not yet model surprise.
+To compare surprise protection, prepare an isolated Academy copy.
+
+```powershell
+.\scripts\prepare-sensing-danger-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/sensing-danger-surprise-playtest
+```
+
+Take the service stair and step into the practice ring. Sensing Danger lets
+you act in round one. A character with Fortune Teller skips the opening turn.
+Quit and relaunch the copy to verify the round persists. The encounter author
+sets the initial surprise flag. The duel keeps its player-first turn order.

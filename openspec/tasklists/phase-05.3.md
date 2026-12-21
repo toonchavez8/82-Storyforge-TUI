@@ -625,7 +625,9 @@ components and no separate effects, scaling, or ritual behavior.
 - [x] Add half the proficiency bonus, rounded down, to initiative in both W&W packs.
 - [x] Show the derived initiative on the configured character sheet and verify
   progression and exact save compatibility. Academy 0.1.187 accepts 0.1.186.
-- [ ] Model surprise and prevent it while a character with Sensing Danger is conscious.
+- [x] Support authored duel surprise and prevent it while a character with
+  Sensing Danger is conscious. Verify the skipped opening turn and terminal resume.
 
 The Divination feature appears on page 23 of the user-provided Wands & Wizards
-guide. Standalone W&W advances to 1.4-storyforge.185. Save schema 11 remains current.
+guide. Standalone W&W advances to 1.4-storyforge.186. Academy 0.1.188 accepts
+exact 0.1.187 saves. Save schema 11 remains current.

@@ -354,6 +354,62 @@ fn academy_dungeon_delver_preserves_passive_perception_at_fast_pace() {
 }
 
 #[test]
+fn academy_sensing_danger_prevents_opening_surprise_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, feature, protected) in [("sensing", 2, true), ("fortune", 1, false)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let route = pack.join("scenes/route-found.ron");
+        let scene = fs::read_to_string(&route).unwrap();
+        let anchor = "encounter_id: \"academy.encounter.rain-wraith\",";
+        assert_eq!(scene.matches(anchor).count(), 1);
+        fs::write(
+            route,
+            scene
+                .replacen(anchor, &format!("player_surprised: true, {anchor}"), 1)
+                .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: -20", 1),
+        )
+        .unwrap();
+        let creation = format!(
+            "1\n1\n5\n{feature}\n{}1\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n",
+            "1\n".repeat(5)
+        );
+        let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        let stair = action_number(&story, "Take the service stair toward the practice ring.");
+        let route = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{stair}\n:quit\n"),
+        ));
+        let ring = action_number(&route, "Step into the practice ring.");
+        let duel = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{ring}\n:quit\n"),
+        ));
+        assert!(
+            duel.contains(&format!(
+                "CombatOpeningSurpriseResolved(prevented:{protected})"
+            )),
+            "{duel}"
+        );
+        assert_eq!(
+            duel.contains("CombatRoundAdvanced(round:2)"),
+            !protected,
+            "{duel}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        let round = if protected { 1 } else { 2 };
+        assert!(
+            resumed.contains(&format!("Duel, round {round}")),
+            "{resumed}"
+        );
+    }
+}
+
+#[test]
 fn academy_sensing_danger_shows_initiative_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

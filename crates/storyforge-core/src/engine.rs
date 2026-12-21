@@ -2117,7 +2117,7 @@ fn handle_command_inner(
             rng,
         ),
         GameCommand::RollDice { request } => roll_request(request, rng),
-        GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset),
+        GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset, rng),
         GameCommand::CombatAction { action } => {
             let mut candidate_rng = rng.clone();
             let events = resolve_combat_action(
@@ -15173,9 +15173,7 @@ fn resolve_scene_choice(
         });
     }
     if let Some(setup) = choice.combat.clone() {
-        events.push(GameEvent::CombatStarted {
-            combat: Box::new(CombatState::from_setup(setup)),
-        });
+        return append_duel_start(events, state, setup, ruleset_catalog, rng);
     }
     events
 }
@@ -15769,7 +15767,12 @@ fn roll_request(request: &DiceRollRequest, rng: &mut ChaCha8Rng) -> Vec<GameEven
 }
 
 /// Validates and starts a content-authored duel.
-fn start_duel(state: &GameState, setup: &DuelSetup, ruleset: &RulesetCatalog) -> Vec<GameEvent> {
+fn start_duel(
+    state: &GameState,
+    setup: &DuelSetup,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
     if state
         .player_character
         .as_ref()
@@ -15796,9 +15799,93 @@ fn start_duel(state: &GameState, setup: &DuelSetup, ruleset: &RulesetCatalog) ->
             reason: "the duel setup is invalid".to_owned(),
         }];
     }
-    vec![GameEvent::CombatStarted {
-        combat: Box::new(CombatState::from_setup(setup.clone())),
-    }]
+    append_duel_start(Vec::new(), state, setup.clone(), ruleset, rng)
+}
+
+fn prevents_opening_surprise(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    state
+        .player_character
+        .as_ref()
+        .is_some_and(|player| player.hp > 0)
+        && character_has_effect(state, ruleset, |effect| {
+            matches!(effect, crate::AtomicEffect::PreventSurpriseWhileConscious)
+        })
+}
+
+fn append_duel_start(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    setup: DuelSetup,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let surprised = setup.player_surprised;
+    events.push(GameEvent::CombatStarted {
+        combat: Box::new(CombatState::from_setup(setup)),
+    });
+    if !surprised {
+        return events;
+    }
+    let Some(player_hp) = state
+        .player_character
+        .as_ref()
+        .map(|player| player.hp)
+        .filter(|hp| *hp > 0)
+    else {
+        return rejected_command(
+            "a conscious player is required for a surprised duel opening".to_owned(),
+        );
+    };
+    let prevented = prevents_opening_surprise(state, ruleset);
+    events.push(GameEvent::CombatOpeningSurpriseResolved { prevented });
+    if prevented {
+        return events;
+    }
+    // The duel always gives the player the first turn. Surprise skips that turn,
+    // so the opponent acts before the first player choice.
+    let mut projected = state.clone();
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        &events,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        ruleset,
+        &MagicRules::default(),
+        None,
+        &QuestRules::default(),
+        &crate::RegionRules::default(),
+    );
+    projected.event_log.extend(events.iter().cloned());
+    let Some(combat) = projected.combat.as_ref() else {
+        return rejected_command("the duel could not be started".to_owned());
+    };
+    let armor_class = match spell_target_armor_class(&projected, ruleset, CombatTarget::Player) {
+        Ok(armor_class) => armor_class,
+        Err(reason) => return rejected_command(reason),
+    };
+    append_enemy_turn(
+        events,
+        &projected,
+        combat,
+        player_hp,
+        i16::from(armor_class),
+        ruleset,
+        rng,
+    )
+}
+
+fn opening_surprise_skipped(
+    events: &[GameEvent],
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    state.combat.as_ref().is_some_and(|combat| combat.round == 1)
+        && !prevents_opening_surprise(state, ruleset)
+        && events.windows(2).any(|pair| matches!(pair,
+            [GameEvent::CombatStarted { combat }, GameEvent::CombatOpeningSurpriseResolved { prevented: false }]
+                if combat.setup.player_surprised
+        ))
+        && !events.iter().any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
 }
 
 /// Installs a journey and rolls each populated event slot exactly once.
@@ -23504,6 +23591,36 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::CombatStarted { combat }) = events.get(index)
+            && combat.setup.player_surprised
+        {
+            let expected = append_duel_start(
+                Vec::new(),
+                state,
+                combat.setup.clone(),
+                ruleset_catalog,
+                &mut rng_from_state(state),
+            );
+            if expected.is_empty()
+                || events.get(index..index.saturating_add(expected.len()))
+                    != Some(expected.as_slice())
+            {
+                return;
+            }
+            apply_events_with_magic_rules_and_shop_locations(
+                state,
+                &expected,
+                inventory_rules,
+                loot_rules,
+                ruleset_catalog,
+                magic_rules,
+                shop_locations,
+                quest_rules,
+                &social_rules.regions,
+            );
+            index += expected.len();
+            continue;
+        }
         if let Some(GameEvent::HeadmasterActionChosen { command }) = events.get(index) {
             let expected = handle_command_with_rng(
                 state,
@@ -26086,32 +26203,42 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     (CombatActor::Player, Some(GameEvent::CombatActionDeclared { action })) => {
                         player_duel_move(state, ruleset_catalog, *action).ok()
                     }
-                    (
-                        CombatActor::Enemy,
-                        Some(
-                            GameEvent::CombatActionDeclared { .. }
-                            | GameEvent::TargetedSpellCast(_),
-                        ),
-                    ) => state.combat.as_ref().and_then(|combat| {
-                        let zone =
-                            events[..event_index]
-                                .iter()
-                                .rev()
-                                .find_map(|prior| match prior {
-                                    GameEvent::CombatAiDecision { decision } => {
-                                        match &decision.scores.get(decision.winning_index)?.action {
+                    (CombatActor::Enemy, first)
+                        if matches!(
+                            first,
+                            Some(
+                                GameEvent::CombatActionDeclared { .. }
+                                    | GameEvent::TargetedSpellCast(_)
+                            )
+                        ) || opening_surprise_skipped(
+                            &events[..event_index],
+                            state,
+                            ruleset_catalog,
+                        ) =>
+                    {
+                        state.combat.as_ref().and_then(|combat| {
+                            let zone =
+                                events[..event_index]
+                                    .iter()
+                                    .rev()
+                                    .find_map(|prior| match prior {
+                                        GameEvent::CombatAiDecision { decision } => match &decision
+                                            .scores
+                                            .get(decision.winning_index)?
+                                            .action
+                                        {
                                             crate::AiAction::MoveToZone(zone) => Some(zone),
                                             _ => None,
-                                        }
-                                    }
-                                    _ => None,
-                                });
-                        if let Some(zone) = zone {
-                            enemy_zone_move(state, combat, ruleset_catalog, zone)
-                        } else {
-                            enemy_duel_move(state, combat, ruleset_catalog)
-                        }
-                    }),
+                                        },
+                                        _ => None,
+                                    });
+                            if let Some(zone) = zone {
+                                enemy_zone_move(state, combat, ruleset_catalog, zone)
+                            } else {
+                                enemy_duel_move(state, combat, ruleset_catalog)
+                            }
+                        })
+                    }
                     _ => None,
                 };
                 let legacy_spent = expected.map(|change| change.legacy_movement_spent_feet);
@@ -26194,8 +26321,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::CombatRoundAdvanced { round } => {
+                let skipped_opening =
+                    opening_surprise_skipped(&events[..event_index], state, ruleset_catalog);
                 if let Some(combat) = state.combat.as_mut()
                     && (combat.setup.movement.is_none()
+                        || skipped_opening
                         || matches!(
                             events.first(),
                             Some(
@@ -26882,7 +27012,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::ShortRestSpellExchange { .. }
+            GameEvent::CombatOpeningSurpriseResolved { .. }
+            | GameEvent::ShortRestSpellExchange { .. }
             | GameEvent::LongRestCantripExchange { .. }
             | GameEvent::LongRestPreparation { .. }
             | GameEvent::Crafting(_)
@@ -45794,6 +45925,7 @@ mod tests {
 
     pub(super) fn duel_setup() -> DuelSetup {
         DuelSetup {
+            player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter").unwrap(),
             enemy_name: "Training Shade".to_owned(),
@@ -54062,6 +54194,94 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    #[test]
+    fn opening_surprise_skips_the_first_turn_unless_a_feature_prevents_it() {
+        for protected in [false, true] {
+            let mut engine = duel_movement_engine(60, 30);
+            let mut setup = engine.state.combat.take().unwrap().setup;
+            setup.player_surprised = true;
+            let feature = ContentId::new("test.feature.danger-sense").unwrap();
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Danger sense".to_owned(),
+                description: "Protects a conscious character from surprise".to_owned(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::PreventSurpriseWhileConscious],
+            });
+            if protected {
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .features
+                    .insert(feature);
+            }
+            let mut replayed = engine.state().clone();
+            let events = engine.dispatch(GameCommand::StartDuel {
+                setup: Box::new(setup),
+            });
+            assert!(
+                events.contains(&GameEvent::CombatOpeningSurpriseResolved {
+                    prevented: protected
+                }),
+                "{events:?}"
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { round: 2 })),
+                !protected
+            );
+            assert_eq!(
+                engine.state().combat.as_ref().unwrap().round,
+                if protected { 1 } else { 2 },
+                "{events:?}"
+            );
+            if !protected {
+                assert!(
+                    events.iter().any(|event| matches!(
+                        event,
+                        GameEvent::CombatMoved {
+                            actor: CombatActor::Enemy,
+                            ..
+                        }
+                    )),
+                    "{events:?}"
+                );
+            }
+            let mut forged = events.clone();
+            if let Some(GameEvent::CombatOpeningSurpriseResolved { prevented }) = forged.get_mut(1)
+            {
+                *prevented = !protected;
+            }
+            let mut rejected = replayed.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(rejected, replayed);
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.player_character, engine.state().player_character);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            let saved = ron::to_string(engine.state()).unwrap();
+            let restored: GameState = ron::from_str(&saved).unwrap();
+            assert_eq!(&restored, engine.state());
+        }
     }
 
     #[test]

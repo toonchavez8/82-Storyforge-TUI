@@ -728,6 +728,11 @@ pub enum GameEvent {
         /// The validated reaction command.
         command: Box<crate::GameCommand>,
     },
+    /// A potentially surprised player either resisted surprise or skipped the opening turn.
+    CombatOpeningSurpriseResolved {
+        /// Whether a conscious character's feature prevented surprise.
+        prevented: bool,
+    },
     /// A battlefield hazard affected the player at its initiative entry.
     CombatHazardActivated {
         /// Authored hazard ID.

@@ -330,6 +330,10 @@ pub struct DroppedDuelObject {
 /// Content-authored setup for one one-versus-one duel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelSetup {
+    /// Whether the player fails to notice the threat before the duel starts.
+    /// The encounter author determines awareness for this opt-in opening.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub player_surprised: bool,
     /// Optional fixed cover and positions for this encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battlefield: Option<BattlefieldDefinition>,
@@ -1460,6 +1464,7 @@ mod tests {
     #[test]
     fn pre_bonus_action_combat_payload_defaults_to_unused() {
         let setup = DuelSetup {
+            player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter").expect("valid encounter ID"),
             enemy_name: "Training Shade".to_owned(),

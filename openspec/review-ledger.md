@@ -1800,5 +1800,8 @@ effect order, missing references, nested sequences, and forged events.
 The W&W Divination feature adds half the proficiency bonus, rounded down, to
 the configured initiative value. Both packs show initiative on the character
 sheet. Tests cover the two selection paths, proficiency progression, and save
-restoration. The source's protection from surprise while conscious remains open
-until the combat system models surprise.
+restoration. An authored surprised duel skips the player's opening turn unless
+the character is conscious and has the protection. The encounter author supplies
+awareness. The duel uses its existing player-first order. Tests cover the opening,
+replay, and terminal resume. The [2014 combat rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#Surprise)
+describe the first-turn restriction.

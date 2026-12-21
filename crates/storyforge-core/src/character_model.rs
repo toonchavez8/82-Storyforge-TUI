@@ -1034,6 +1034,7 @@ fn apply_effects(
             | AtomicEffect::GrantSkillCheckAdvantage { .. }
             | AtomicEffect::AddPassiveSkillBonus { .. }
             | AtomicEffect::IgnoreFastTravelPassivePenalty
+            | AtomicEffect::PreventSurpriseWhileConscious
             | AtomicEffect::GrantTrapSavingThrowAdvantage
             | AtomicEffect::ResistTrapDamage
             | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }
