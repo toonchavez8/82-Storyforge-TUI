@@ -2053,3 +2053,20 @@ Academy doctor passed.
 Run `.\scripts\prepare-foresight-playtest.ps1 -Investigation` with a fresh
 destination to repeat the check. Open Investigations with `V`, select Iren,
 and press the displayed roll number.
+
+## Keen Mind puzzle hints — 2026-12-21
+
+The recall timeline includes each personally revealed puzzle hint within the
+feature's 30-day window. The journal looks up the revealed hint in campaign
+content and leaves other hints and solutions hidden. No save fields changed.
+
+The live Academy playtest revealed the middle mark in Side Passage Runes,
+then showed its text in Memories after relaunch. Tests cover the boundary,
+feature gating, hidden hints, terminal rendering, and save restoration.
+All 1,528 workspace tests, formatting, locked checks, strict Clippy, strict
+content validation, and Academy doctor passed.
+
+Run `.\scripts\prepare-keen-mind-hints-playtest.ps1` with a fresh destination
+to repeat the playtest. Open Puzzles with `P`, select Side Passage Runes with
+Left or Right, start it, and reveal the middle-mark hint. Open `l` and select
+Memories.

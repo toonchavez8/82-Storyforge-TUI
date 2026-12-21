@@ -585,6 +585,8 @@ Recall of information delivered outside scene narratives remains open.
 - [x] Recall recipes learned through authored events. Show the current recipe's
   ingredients and the time learned in Memories. Deduplicate recipes and verify
   expiry, feature gating, terminal navigation, and save restoration.
+- [x] Recall puzzle hints the player revealed. Preserve the time learned,
+  exclude unrevealed hints, and verify expiry, terminal display, and resume.
 - [ ] Extend authored recall to other information delivered outside scenes and
   conversations where the game records that the player received it.
 

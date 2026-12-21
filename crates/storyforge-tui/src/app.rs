@@ -38453,4 +38453,61 @@ mod tests {
         assert_eq!(resumed.state().foresight_rolls, [1]);
         fs::remove_dir_all(save_dir).unwrap();
     }
+    #[test]
+    fn keen_mind_recalls_only_revealed_puzzle_hints_after_resume() {
+        use super::PuzzleUiAction;
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
+        state.character = Some(character);
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenPuzzles);
+        app.puzzle_selected = app
+            .engine
+            .puzzle_definitions()
+            .position(|puzzle| puzzle.id.as_str() == "academy.puzzle.side-passage")
+            .unwrap();
+        app.update(UiAction::Confirm);
+        app.puzzle_action_selected = app
+            .puzzle_actions()
+            .iter()
+            .position(|(_, action)| {
+                *action == PuzzleUiAction::Hint(ContentId::new("academy.hint.inspect").unwrap())
+            })
+            .unwrap();
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let journal = rendered_journal(&app);
+        assert!(journal.contains("Inspect the middle mark"));
+        assert!(journal.contains("The middle mark is intact."));
+        assert!(!journal.contains("Read the three marks from left to right."));
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        let memories = storyforge_core::recent_memories(resumed.state(), &campaign.ruleset.catalog);
+        assert_eq!(memories.puzzle_hints.len(), 1);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
 }

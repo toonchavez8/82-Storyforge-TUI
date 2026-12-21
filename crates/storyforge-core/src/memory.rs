@@ -58,6 +58,17 @@ pub struct RecipeMemory {
     pub learned_at: WorldClock,
 }
 
+/// A puzzle hint the character personally revealed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PuzzleHintMemory {
+    /// Puzzle that provided the hint.
+    pub puzzle: ContentId,
+    /// Revealed hint within the puzzle.
+    pub hint: ContentId,
+    /// Time the hint was revealed.
+    pub learned_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -71,6 +82,8 @@ pub struct RecentMemories {
     pub testimonies: Vec<TestimonyMemory>,
     /// Recipes personally learned, newest first.
     pub recipes: Vec<RecipeMemory>,
+    /// Puzzle hints personally revealed, newest first.
+    pub puzzle_hints: Vec<PuzzleHintMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -97,6 +110,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         ciphers: trace.ciphers,
         testimonies: trace.testimonies,
         recipes: trace.recipes,
+        puzzle_hints: trace.puzzle_hints,
     })
 }
 
@@ -136,6 +150,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         testimony_sources: BTreeSet::new(),
         recipes: Vec::new(),
         recipe_ids: BTreeSet::new(),
+        puzzle_hints: Vec::new(),
+        puzzle_hint_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -156,6 +172,8 @@ struct MemoryTrace {
     testimony_sources: BTreeSet<ContentId>,
     recipes: Vec<RecipeMemory>,
     recipe_ids: BTreeSet<ContentId>,
+    puzzle_hints: Vec<PuzzleHintMemory>,
+    puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
 }
 
 impl MemoryTrace {
@@ -182,6 +200,29 @@ impl MemoryTrace {
                 cipher: cipher.clone(),
                 title: found.title().to_owned(),
                 text: text.to_owned(),
+                learned_at: WorldClock {
+                    total_minutes: self.cursor,
+                },
+            });
+        }
+    }
+
+    fn record_puzzle_hint(&mut self, transition: &crate::PuzzleTransition, state: &GameState) {
+        if let crate::PuzzleCommand::Hint { puzzle, hint } = &transition.command
+            && transition.current.revealed_hints.contains(hint)
+            && transition
+                .previous
+                .as_ref()
+                .is_none_or(|previous| !previous.revealed_hints.contains(hint))
+            && state
+                .puzzles
+                .get(puzzle)
+                .is_some_and(|progress| progress.revealed_hints.contains(hint))
+            && self.puzzle_hint_ids.insert((puzzle.clone(), hint.clone()))
+        {
+            self.puzzle_hints.push(PuzzleHintMemory {
+                puzzle: puzzle.clone(),
+                hint: hint.clone(),
                 learned_at: WorldClock {
                     total_minutes: self.cursor,
                 },
@@ -240,6 +281,7 @@ impl MemoryTrace {
                         });
                     }
                 }
+                GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
                 GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
                     if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
                         event.as_ref()
@@ -606,5 +648,67 @@ mod tests {
             .event_log
             .push(GameEvent::ClockAdvanced { minutes: 1 });
         assert!(recent_memories(&state, &catalog).recipes.is_empty());
+    }
+    #[test]
+    fn recall_includes_only_revealed_puzzle_hints_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let puzzle = id("test.puzzle");
+        let hint = id("test.hint");
+        let hidden = id("test.hidden");
+        let progress = crate::PuzzleProgress {
+            seed: 42,
+            solution: vec![id("test.rune")],
+            bypassed: BTreeSet::new(),
+            revealed_hints: BTreeSet::from([hint.clone()]),
+            last_answer: Vec::new(),
+            attempts: 0,
+            solved: false,
+        };
+        state.puzzles.insert(puzzle.clone(), progress.clone());
+        let transition = |hint: ContentId| {
+            let mut current = progress.clone();
+            current.revealed_hints.insert(hint.clone());
+            GameEvent::PuzzleChanged(Box::new(crate::PuzzleTransition {
+                command: crate::PuzzleCommand::Hint {
+                    puzzle: puzzle.clone(),
+                    hint,
+                },
+                previous: None,
+                current,
+                spent: None,
+                flag: None,
+            }))
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            transition(id("test.old")),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            transition(hint.clone()),
+            transition(hidden),
+            transition(hint.clone()),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![PuzzleHintMemory {
+            puzzle,
+            hint,
+            learned_at: WorldClock { total_minutes: 10 },
+        }];
+        assert_eq!(recent_memories(&state, &catalog).puzzle_hints, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).puzzle_hints, expected);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_feature, &catalog)
+                .puzzle_hints
+                .is_empty()
+        );
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).puzzle_hints.is_empty());
     }
 }

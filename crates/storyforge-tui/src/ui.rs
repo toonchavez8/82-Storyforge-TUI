@@ -4198,6 +4198,12 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| recipe_memory_entry(app, &memory)),
     );
+    entries.extend(
+        memories
+            .puzzle_hints
+            .into_iter()
+            .filter_map(|memory| puzzle_hint_memory_entry(app, &memory)),
+    );
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()
@@ -4208,6 +4214,29 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn puzzle_hint_memory_entry(
+    app: &App,
+    memory: &storyforge_core::PuzzleHintMemory,
+) -> Option<(u64, String)> {
+    let campaign = app.campaign.as_ref()?;
+    let puzzle = campaign
+        .puzzles
+        .puzzles
+        .iter()
+        .find(|puzzle| puzzle.id == memory.puzzle)?;
+    let hint = puzzle.hints.iter().find(|hint| hint.id == memory.hint)?;
+    Some((
+        memory.learned_at.total_minutes,
+        format!(
+            "Revealed hint · {} · {} [{}]\n{}",
+            puzzle.title,
+            hint.title,
+            memory.learned_at.display(),
+            hint.text
+        ),
+    ))
 }
 
 fn recipe_memory_entry(app: &App, memory: &storyforge_core::RecipeMemory) -> Option<(u64, String)> {
