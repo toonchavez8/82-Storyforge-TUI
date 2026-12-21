@@ -514,3 +514,11 @@ authored fallback when one exists. The Academy gate-seal source demonstrates
 the route with terminal recall and resume. Academy 0.1.184 accepts exact
 0.1.183 saves, and standalone W&W advances to 1.4-storyforge.182. Other
 authored information remains under review.
+
+## Dungeon Delver travel pace — 2026-12-20
+
+W&W journeys offer Fast, Normal, and Slow durations. Passive Wisdom
+(Perception) takes the fast-pace penalty unless the character has Dungeon
+Delver. The isolated Academy route compares the results and resumes the active
+journey. Older saves default to Normal, and exact Academy 0.1.184 saves migrate
+to 0.1.185. Slow-pace stealth remains open.

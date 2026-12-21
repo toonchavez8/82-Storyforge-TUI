@@ -1536,3 +1536,11 @@ including authored fallback testimony. The saved event provides the original
 text and confidence. Recall deduplicates sources and respects the 30-day
 window. The Academy gate-seal playthrough verifies the journal and resume.
 The exact Academy predecessor migrates without changing the save schema.
+
+## Dungeon Delver travel pace — 2026-12-20
+
+Both W&W packs configure travel durations and passive Perception penalties.
+Dungeon Delver removes the fast-pace penalty. The Academy travel-watch
+fixture exercises the difference and resumes a saved journey. Core tests
+cover duration, replay, and feature gating. Exact predecessor saves migrate
+with Normal as the default for older journeys. Slow-pace stealth remains open.

@@ -1708,7 +1708,8 @@ fn handle_command_with_rng(
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    if let GameCommand::StartTravel { journey } = command
+    if let GameCommand::StartTravel { journey } | GameCommand::StartTravelAtPace { journey, .. } =
+        command
         && !runtime_rules.campaign.content_available(state, &journey.to)
     {
         return rejected_command("the destination's campaign pack is locked".into());
@@ -2134,9 +2135,22 @@ fn handle_command_inner(
         GameCommand::ResistCombatCondition { condition } => {
             resist_pending_combat_condition(state, condition, runtime_rules.ruleset, rng)
         }
-        GameCommand::StartTravel { journey } => {
-            start_travel(state, journey, &runtime_rules.social.regions, rng)
-        }
+        GameCommand::StartTravel { journey } => start_travel(
+            state,
+            journey,
+            crate::TravelPace::Normal,
+            runtime_rules.ruleset,
+            &runtime_rules.social.regions,
+            rng,
+        ),
+        GameCommand::StartTravelAtPace { journey, pace } => start_travel(
+            state,
+            journey,
+            *pace,
+            runtime_rules.ruleset,
+            &runtime_rules.social.regions,
+            rng,
+        ),
         GameCommand::AdvanceJourney => advance_journey(state),
         GameCommand::Wait { minutes } => wait_at_location(state, runtime_rules.ruleset, *minutes),
         GameCommand::GatherResource { node } => {
@@ -14569,11 +14583,13 @@ fn resolve_scene_ability_check(
     )?;
     let feature_modifier =
         scene_check_feature_modifier(state, check, derived.as_ref(), ruleset_catalog)?;
+    let travel_modifier = travel_passive_modifier(state, check, ruleset_catalog);
     let (regional_modifier, check_label) = regional_check_modifiers(state, choice, check, regions);
     let exhaustion = exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player);
     let modifier = base_modifier
         .saturating_add(skill_modifier)
         .saturating_add(feature_modifier)
+        .saturating_add(travel_modifier)
         .saturating_add(regional_modifier)
         .saturating_add(check.modifier);
     let modifier = apply_exhaustion_d20_penalty(modifier, exhaustion)?;
@@ -14644,6 +14660,40 @@ fn resolve_scene_ability_check(
             .or_else(|| choice.target.clone())
     };
     Ok((events, target))
+}
+
+fn travel_passive_modifier(
+    state: &GameState,
+    check: &crate::AbilityCheckDefinition,
+    catalog: &RulesetCatalog,
+) -> i16 {
+    let Some(rules) = &catalog.travel_pace else {
+        return 0;
+    };
+    if check.ability != Ability::Wisdom
+        || check.skill.as_ref() != Some(&rules.perception_skill)
+        || !check.tags.contains(&crate::AbilityCheckTag::Passive)
+        || !state
+            .world
+            .as_ref()
+            .and_then(|world| world.journey.as_ref())
+            .is_some_and(|journey| journey.pace == crate::TravelPace::Fast)
+    {
+        return 0;
+    }
+    let ignores_penalty = state.character.as_ref().is_some_and(|character| {
+        catalog
+            .features
+            .iter()
+            .filter(|feature| character.features.contains(&feature.id))
+            .flat_map(|feature| &feature.effects)
+            .any(|effect| matches!(effect, crate::AtomicEffect::IgnoreFastTravelPassivePenalty))
+    });
+    if ignores_penalty {
+        0
+    } else {
+        -i16::from(rules.fast_passive_penalty)
+    }
 }
 
 fn resolve_passive_scene_check(
@@ -15582,9 +15632,14 @@ fn start_duel(state: &GameState, setup: &DuelSetup, ruleset: &RulesetCatalog) ->
 fn start_travel(
     state: &GameState,
     setup: &JourneySetup,
+    pace: crate::TravelPace,
+    ruleset: &RulesetCatalog,
     regions: &crate::RegionRules,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if !pace.is_normal() && ruleset.travel_pace.is_none() {
+        return rejected_command("this ruleset does not support travel paces".into());
+    }
     let regional = regions.travel_view(state, &setup.route_id);
     if let Some(reason) = regional.as_ref().and_then(|view| view.blocked.clone()) {
         return rejected_command(reason);
@@ -15633,10 +15688,17 @@ fn start_travel(
     }
     let journey = crate::JourneyState {
         setup: setup.clone(),
-        minutes_per_segment: regional
-            .as_ref()
-            .filter(|view| view.time_percent != 100)
-            .map(|view| 60 * view.time_percent / 100),
+        pace,
+        minutes_per_segment: {
+            let percent = regional.as_ref().map_or(100, |view| view.time_percent);
+            let minutes = ruleset
+                .travel_pace
+                .as_ref()
+                .map_or(60 * percent / 100, |rules| {
+                    rules.minutes_per_segment(pace, percent)
+                });
+            (minutes != 60).then_some(minutes)
+        },
         progress: 0,
         planned_events,
         triggered_events: std::collections::BTreeSet::new(),
@@ -59475,6 +59537,112 @@ mod tests {
         assert_eq!(resumed.state().active_scene, original.state().active_scene);
         assert_eq!(resumed.state().rng_counter, original.state().rng_counter);
         Ok(())
+    }
+
+    #[test]
+    fn travel_pace_requires_ruleset_support() {
+        let id = |name| ContentId::new(name).unwrap();
+        let mut state = GameState::new(id("test.scene"));
+        state.world = Some(WorldState::new(id("test.start"), true, Vec::new()));
+        let mut engine = GameEngine::new(state, 42);
+        let before = engine.state().world.clone();
+        let events = engine.dispatch(GameCommand::StartTravelAtPace {
+            journey: Box::new(crate::JourneySetup {
+                route_id: id("test.route"),
+                from: id("test.start"),
+                to: id("test.end"),
+                distance: 1,
+                event_slots: Vec::new(),
+                destination_can_rest: true,
+            }),
+            pace: crate::TravelPace::Fast,
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().world, before);
+        assert_eq!(engine.state().rng_counter, 0);
+    }
+
+    #[test]
+    fn travel_paces_preserve_time_and_passive_perception_on_resume() {
+        use crate::{TravelPace, TravelPaceRules};
+
+        let id = |name| ContentId::new(name).unwrap();
+        let feature = id("test.feature.delver");
+        let mut catalog = RulesetCatalog {
+            travel_pace: Some(TravelPaceRules {
+                fast_time_percent: 75,
+                slow_time_percent: 150,
+                perception_skill: id("test.skill.perception"),
+                fast_passive_penalty: 5,
+            }),
+            ..RulesetCatalog::default()
+        };
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Dungeon Delver".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::IgnoreFastTravelPassivePenalty],
+        });
+        let mut state = GameState::new(id("test.scene"));
+        state.world = Some(WorldState::new(id("test.grounds"), true, Vec::new()));
+        state.character = Some(CharacterAggregate::new(id("test.rules"), "test".into()));
+        let setup = crate::JourneySetup {
+            route_id: id("test.route"),
+            from: id("test.grounds"),
+            to: id("test.row"),
+            distance: 2,
+            event_slots: Vec::new(),
+            destination_can_rest: true,
+        };
+        let check = AbilityCheckDefinition {
+            ability: Ability::Wisdom,
+            skill: Some(id("test.skill.perception")),
+            tags: vec![AbilityCheckTag::Passive],
+            dc: 15,
+            stealth: None,
+            mode: RollMode::Normal,
+            modifier: 0,
+            success_target: None,
+            failure_target: None,
+        };
+        let rules = catalog.travel_pace.as_ref().unwrap();
+        assert_eq!(rules.minutes_per_segment(TravelPace::Fast, 100), 45);
+        assert_eq!(rules.minutes_per_segment(TravelPace::Slow, 150), 135);
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 42, InventoryRules::default(), catalog.clone());
+        engine.dispatch(GameCommand::StartTravelAtPace {
+            journey: Box::new(setup),
+            pace: TravelPace::Fast,
+        });
+        assert_eq!(
+            super::travel_passive_modifier(engine.state(), &check, &catalog),
+            -5
+        );
+        let mut state = engine.state().clone();
+        state.character.as_mut().unwrap().features.insert(feature);
+        assert_eq!(super::travel_passive_modifier(&state, &check, &catalog), 0);
+        let mut active_check = check;
+        active_check.tags.clear();
+        assert_eq!(
+            super::travel_passive_modifier(engine.state(), &active_check, &catalog),
+            0
+        );
+        let restored: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed =
+            GameEngine::new_with_ruleset(restored, 99, InventoryRules::default(), catalog);
+        assert_eq!(
+            engine.dispatch(GameCommand::AdvanceJourney),
+            resumed.dispatch(GameCommand::AdvanceJourney)
+        );
+        assert_eq!(
+            resumed.state().world.as_ref().unwrap().clock.total_minutes,
+            45
+        );
+        assert_eq!(engine.state().world, resumed.state().world);
     }
 
     #[test]

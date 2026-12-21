@@ -99,6 +99,84 @@ fn action_number(output: &str, label: &str) -> usize {
         .unwrap_or_else(|| panic!("{label} missing: {output}"))
 }
 
+fn add_travel_watch_fixture(pack: &Path) {
+    let path = pack.join("world.ron");
+    let world = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+    let anchor = "                [],\n                [\n                    (\n                        id: \"academy.event.lost-letter\",";
+    assert_eq!(world.matches(anchor).count(), 1);
+    let event = include_str!("../../../scripts/fixtures/travel-watch-event.ron").trim();
+    let replacement = format!(
+        "                [{event}],{}",
+        &anchor[anchor.find('\n').unwrap()..]
+    );
+    fs::write(path, world.replacen(anchor, &replacement, 1)).unwrap();
+}
+
+fn fast_travel_watch(root: &Path, pack: &Path, settings: &Path, feat: usize) -> String {
+    copy_pack(&root.join("campaigns/academy-demo"), pack);
+    add_travel_watch_fixture(pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}{feat}\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(pack, settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    transcript_stdout(&run_transcript(
+        pack,
+        settings,
+        ":keys m x\n1\n:keys n\n:back\n1\n:quit\n",
+    ))
+}
+
+fn passive_watch_total(output: &str) -> i16 {
+    let (_, result) = output
+        .split_once("PassiveAbilityCheckResolved(")
+        .unwrap_or_else(|| panic!("no passive travel check: {output}"));
+    result
+        .split_once("total:")
+        .and_then(|(_, total)| total.split(',').next())
+        .and_then(|total| total.parse().ok())
+        .unwrap_or_else(|| panic!("no passive total: {result}"))
+}
+
+#[test]
+fn academy_dungeon_delver_preserves_passive_perception_at_fast_pace() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let probe = temporary.0.join("probe");
+    copy_pack(&root.join("campaigns/academy-demo"), &probe);
+    let options = transcript_stdout(&run_transcript(
+        &probe,
+        &temporary.0.join("probe-settings.ron"),
+        &format!("{}:quit\n", "1\n".repeat(9)),
+    ));
+    let delver = action_number(&options, "Dungeon Delver");
+    let tough = action_number(&options, "Tough");
+    let fast = fast_travel_watch(
+        &root,
+        &temporary.0.join("delver"),
+        &temporary.0.join("delver.ron"),
+        delver,
+    );
+    let ordinary = fast_travel_watch(
+        &root,
+        &temporary.0.join("tough"),
+        &temporary.0.join("tough.ron"),
+        tough,
+    );
+    assert!(fast.contains("pace:Fast"), "{fast}");
+    assert_eq!(
+        passive_watch_total(&fast),
+        passive_watch_total(&ordinary) + 5
+    );
+    let resumed = transcript_stdout(&run_transcript(
+        &temporary.0.join("delver"),
+        &temporary.0.join("delver.ron"),
+        ":keys m\n:quit\n",
+    ));
+    assert!(resumed.contains("Journey active · Fast pace"), "{resumed}");
+}
+
 #[test]
 fn academy_keen_mind_shows_direction_and_resumes() {
     let temporary = TestDirectory::new();

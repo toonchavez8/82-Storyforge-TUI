@@ -1,0 +1,8 @@
+(
+    id: "academy.event.travel-watch",
+    title: "A signal on the road",
+    description: "A prefect gives a quiet signal beside the road.",
+    flag_key: None,
+    flag_value: None,
+    target_scene: Some("academy.scene.observant-watch"),
+)

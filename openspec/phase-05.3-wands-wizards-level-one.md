@@ -683,3 +683,23 @@ An unsuccessful investigation contributes only when it provides an authored
 account. The recall uses the recorded account and expires after 30 days.
 Academy 0.1.184 accepts the exact 0.1.183 predecessor. The standalone W&W
 ruleset advances to 1.4-storyforge.182. Save schema 11 remains current.
+
+## Dungeon Delver travel pace — 2026-12-20
+
+Prepare an isolated Academy copy and start it from the workspace.
+
+```powershell
+.\scripts\prepare-travel-pace-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/travel-pace-playtest
+```
+
+Choose Dungeon Delver as the House Feat. Open the map with `m`, press `x` to
+select Fast, and travel to Lantern Row. Advance one segment with `n`, return to
+the story with `Esc`, and keep watch for the prefect's signal. Repeat with a
+character without Dungeon Delver to compare the passive Perception result.
+Quit and relaunch the copy to verify the active journey retains its pace.
+
+The source's fast pace shortens travel time and reduces passive Perception by
+five. Dungeon Delver removes that penalty. Slow-pace stealth remains open.
+Academy 0.1.185 accepts exact 0.1.184 saves, and standalone W&W advances to
+1.4-storyforge.183. Older journeys default to Normal in save schema 11.

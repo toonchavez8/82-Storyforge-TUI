@@ -250,6 +250,14 @@ pub enum GameCommand {
         journey: Box<JourneySetup>,
     },
 
+    /// Starts a journey using an explicitly selected travel pace.
+    StartTravelAtPace {
+        /// Validated route setup.
+        journey: Box<JourneySetup>,
+        /// Pace to use for the entire journey.
+        pace: crate::TravelPace,
+    },
+
     /// Advances one hour of an active journey.
     AdvanceJourney,
 
@@ -534,7 +542,9 @@ impl GameCommand {
             | Self::ResolveCombatReaction { .. }
             | Self::DeflectHostileSpell { .. }
             | Self::ResistCombatCondition { .. } => "combat-reaction",
-            Self::StartTravel { .. } | Self::AdvanceJourney => "travel",
+            Self::StartTravel { .. } | Self::StartTravelAtPace { .. } | Self::AdvanceJourney => {
+                "travel"
+            }
             Self::Wait { .. } => "wait",
             Self::DismissWorldCondition { .. } => "dismiss-condition",
             Self::Rest

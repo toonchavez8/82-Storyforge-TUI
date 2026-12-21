@@ -4,6 +4,63 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CombatCondition, ContentId};
 
+/// Pace selected when a journey begins.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TravelPace {
+    /// Move quickly and apply the configured passive observation penalty.
+    Fast,
+    /// Use the route's ordinary duration.
+    #[default]
+    Normal,
+    /// Travel cautiously at the configured slower rate.
+    Slow,
+}
+
+impl TravelPace {
+    /// Returns whether this is the default pace used by older saves.
+    #[must_use]
+    pub const fn is_normal(&self) -> bool {
+        matches!(self, Self::Normal)
+    }
+
+    /// Cycles the available choices in menu order.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Normal => Self::Fast,
+            Self::Fast => Self::Slow,
+            Self::Slow => Self::Normal,
+        }
+    }
+}
+
+/// Optional rules for travel pace and passive observation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TravelPaceRules {
+    /// Fast duration as a percentage of normal travel time.
+    pub fast_time_percent: u16,
+    /// Slow duration as a percentage of normal travel time.
+    pub slow_time_percent: u16,
+    /// Skill used for passive observation while traveling.
+    pub perception_skill: ContentId,
+    /// Penalty to the passive Wisdom check at a fast pace.
+    pub fast_passive_penalty: u8,
+}
+
+impl TravelPaceRules {
+    /// Calculates the duration of one route segment after regional modifiers.
+    #[must_use]
+    pub fn minutes_per_segment(&self, pace: TravelPace, regional_percent: u16) -> u16 {
+        let normal = u32::from(regional_percent) * 60 / 100;
+        let pace_percent = match pace {
+            TravelPace::Fast => self.fast_time_percent,
+            TravelPace::Normal => 100,
+            TravelPace::Slow => self.slow_time_percent,
+        };
+        u16::try_from((normal * u32::from(pace_percent) / 100).max(1)).unwrap_or(u16::MAX)
+    }
+}
+
 /// A content-authored hook that becomes eligible after a clock threshold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleHookSetup {
@@ -58,6 +115,9 @@ pub struct JourneySetup {
 pub struct JourneyState {
     /// Authored route setup.
     pub setup: JourneySetup,
+    /// Pace selected at departure. Older journeys use the normal pace.
+    #[serde(default, skip_serializing_if = "TravelPace::is_normal")]
+    pub pace: TravelPace,
     /// Regional duration captured at departure. Older journeys use sixty minutes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes_per_segment: Option<u16>,
@@ -299,6 +359,30 @@ mod tests {
     use super::{LunarCycle, WorldClock, WorldState};
     use crate::ContentId;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn legacy_journeys_default_to_normal_pace() {
+        let id = |name| ContentId::new(name).unwrap();
+        let journey = super::JourneyState {
+            setup: super::JourneySetup {
+                route_id: id("test.route"),
+                from: id("test.start"),
+                to: id("test.end"),
+                distance: 1,
+                event_slots: Vec::new(),
+                destination_can_rest: true,
+            },
+            pace: super::TravelPace::Normal,
+            minutes_per_segment: None,
+            progress: 0,
+            planned_events: vec![None],
+            triggered_events: BTreeSet::new(),
+        };
+        let encoded = ron::to_string(&journey).unwrap();
+        assert!(!encoded.contains("pace:"));
+        let restored: super::JourneyState = ron::from_str(&encoded).unwrap();
+        assert_eq!(restored.pace, super::TravelPace::Normal);
+    }
 
     #[test]
     fn full_moon_windows_include_sunset_and_exclude_sunrise() {

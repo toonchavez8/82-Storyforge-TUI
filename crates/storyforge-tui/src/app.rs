@@ -297,6 +297,9 @@ pub struct App {
     /// Transient route cursor used by the map screen.
     pub(crate) world_route_selected: usize,
 
+    /// Pace selected for the next journey on the map.
+    pub(crate) travel_pace: storyforge_core::TravelPace,
+
     /// Transient cursor for scheduled classes.
     pub(crate) school_selected: usize,
     /// Transient cursor for local gathering nodes.
@@ -789,6 +792,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.194"
                 | "1.4-storyforge.195"
                 | "1.4-storyforge.196"
+                | "1.4-storyforge.197"
         )
     {
         return Ok(());
@@ -860,6 +864,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.194"
                 | "1.4-storyforge.195"
                 | "1.4-storyforge.196"
+                | "1.4-storyforge.197"
         )
     {
         return Ok(());
@@ -940,6 +945,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.194"
                 | "1.4-storyforge.195"
                 | "1.4-storyforge.196"
+                | "1.4-storyforge.197"
         )
     {
         return Ok(());
@@ -970,7 +976,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=196).contains(&number))
+                    .is_ok_and(|number| (27..=197).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1193,6 +1199,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.179", "1.4-storyforge.180")
                     | ("1.4-storyforge.180", "1.4-storyforge.181")
                     | ("1.4-storyforge.181", "1.4-storyforge.182")
+                    | ("1.4-storyforge.182", "1.4-storyforge.183")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1267,6 +1274,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.180"
                         | "1.4-storyforge.181"
                         | "1.4-storyforge.182"
+                        | "1.4-storyforge.183"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1694,7 +1702,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=196).contains(&number))
+                    .is_ok_and(|number| (154..=197).contains(&number))
         })
 }
 
@@ -1840,6 +1848,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.194"
             | "1.4-storyforge.195"
             | "1.4-storyforge.196"
+            | "1.4-storyforge.197"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1939,6 +1948,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.194"
                     | "1.4-storyforge.195"
                     | "1.4-storyforge.196"
+                    | "1.4-storyforge.197"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -2311,6 +2321,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.197" {
+        if previous_version == "1.4-storyforge.196" {
+            return envelope.ruleset_fingerprint
+                == "4d30719439fab62a82ddd166ec6b70fb838e3cc642bc4aa4d5942f071a00bed0"
+                && envelope.content_fingerprint
+                    == "2508099915eb622937529189c1ea4a9ef4c453d78c6ec608df97e7b4dcefc4c7";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.196");
+    }
     if current_version == "1.4-storyforge.196" {
         if previous_version == "1.4-storyforge.195" {
             return envelope.ruleset_fingerprint
@@ -5043,6 +5062,7 @@ impl Default for App {
             ability_pool_selected: 0,
             dice_tray: DiceTray::default(),
             world_route_selected: 0,
+            travel_pace: storyforge_core::TravelPace::Normal,
             school_selected: 0,
             resource_selected: 0,
             puzzle_selected: 0,
@@ -11021,15 +11041,31 @@ impl App {
             event_slots: route.event_slots.clone(),
             destination_can_rest: destination.can_rest,
         };
-        let events = self.engine.dispatch_interactive(GameCommand::StartTravel {
-            journey: Box::new(setup),
-        });
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::StartTravelAtPace {
+                journey: Box::new(setup),
+                pace: self.travel_pace,
+            });
         if !events
             .iter()
             .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
         {
             let _ = self.persist_save();
         }
+    }
+
+    /// Returns the active campaign's optional travel pace rules.
+    pub(crate) fn travel_pace_rules(&self) -> Option<&storyforge_core::TravelPaceRules> {
+        self.campaign.as_ref()?.ruleset.catalog.travel_pace.as_ref()
+    }
+
+    /// Returns the selected pace's segment duration, including regional travel time.
+    pub(crate) fn travel_segment_minutes(&self, regional_percent: u16) -> u16 {
+        self.travel_pace_rules()
+            .map_or(60 * regional_percent / 100, |rules| {
+                rules.minutes_per_segment(self.travel_pace, regional_percent)
+            })
     }
 
     /// Lists recipe options that a completed character still needs to select.
@@ -11688,6 +11724,9 @@ impl App {
                 self.secret_selected = index;
                 self.confirm_investigation();
             }
+            Screen::Map => {
+                return self.transcript_select_route(index);
+            }
             Screen::Regions => {
                 self.region_selected = index;
                 self.confirm_regional_action();
@@ -11716,6 +11755,22 @@ impl App {
             }
             _ => return false,
         }
+        true
+    }
+
+    fn transcript_select_route(&mut self, index: usize) -> bool {
+        if self
+            .engine
+            .state()
+            .world
+            .as_ref()
+            .is_some_and(|world| world.journey.is_some())
+            || index >= self.available_routes().len()
+        {
+            return false;
+        }
+        self.world_route_selected = index;
+        self.start_selected_travel();
         true
     }
 
@@ -13008,6 +13063,18 @@ impl App {
                 }
             }
             UiAction::ContextAction if self.screen == Screen::Shop => self.preview_shop_opening(),
+            UiAction::ContextAction
+                if self.screen == Screen::Map
+                    && self.travel_pace_rules().is_some()
+                    && self
+                        .engine
+                        .state()
+                        .world
+                        .as_ref()
+                        .is_some_and(|world| world.journey.is_none()) =>
+            {
+                self.travel_pace = self.travel_pace.next();
+            }
             UiAction::ContextAction if self.screen == Screen::Crafting => {
                 self.crafting_deconstruction = !self.crafting_deconstruction;
                 self.crafting_selected = 0;
@@ -29141,6 +29208,41 @@ mod tests {
             &unknown,
             "1.4-storyforge.186",
             "1.4-storyforge.187"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_196_travel_pace_release_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "2508099915eb622937529189c1ea4a9ef4c453d78c6ec608df97e7b4dcefc4c7",
+        );
+        previous.ruleset_version = "1.4-storyforge.196".to_owned();
+        previous.ruleset_fingerprint =
+            "4d30719439fab62a82ddd166ec6b70fb838e3cc642bc4aa4d5942f071a00bed0".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.196",
+            "1.4-storyforge.197"
+        ));
+        let mut unknown = previous.clone();
+        unknown.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.196",
+            "1.4-storyforge.197"
         ));
         fs::write(
             super::save_path(campaign),

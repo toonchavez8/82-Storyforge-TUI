@@ -178,6 +178,28 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                     .collect(),
             }
         }
+        Screen::Map => {
+            let body = format!("{}\n{}", render_world_map(app), render_map_actions(app));
+            View {
+                key: format!("map:{body}"),
+                heading: "World map".into(),
+                body,
+                actions: if app
+                    .engine
+                    .state()
+                    .world
+                    .as_ref()
+                    .is_some_and(|world| world.journey.is_none())
+                {
+                    app.available_routes()
+                        .iter()
+                        .map(|route| app.location_title(&route.to))
+                        .collect()
+                } else {
+                    Vec::new()
+                },
+            }
+        }
         Screen::Relationships => {
             let options = app.relationship_options();
             let mut lines = known_rumor_lines(app);
@@ -4734,8 +4756,11 @@ fn map_deadline_warnings(app: &App, world: &storyforge_core::WorldState) -> Vec<
                 .social_rules()
                 .regions
                 .travel_view(app.engine.state(), &route.id)
-                .map_or(100, |view| u64::from(view.time_percent));
-            actions.push(("travel", u64::from(route.distance) * 60 * percent / 100));
+                .map_or(100, |view| view.time_percent);
+            actions.push((
+                "travel",
+                u64::from(route.distance) * u64::from(app.travel_segment_minutes(percent)),
+            ));
         }
         if world.can_rest {
             actions.extend([("long rest", 480), ("short rest", 60)]);
@@ -5766,10 +5791,10 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 fn render_map_actions(app: &App) -> String {
     if let Some(world) = &app.engine.state().world {
-        if world.journey.is_some() {
+        if let Some(journey) = &world.journey {
             let lines = [
                 String::new(),
-                "Journey active.".to_owned(),
+                format!("Journey active · {:?} pace", journey.pace),
                 "[n] Advance one segment".to_owned(),
                 "[r/R] Rest is unavailable while traveling".to_owned(),
             ];
@@ -5789,14 +5814,20 @@ fn render_map_actions(app: &App) -> String {
                     .regions
                     .travel_view(app.engine.state(), &route.id);
                 let label = regional.map_or_else(
-                    || format!("{}h", route.distance),
+                    || {
+                        format!(
+                            "{}m",
+                            u64::from(route.distance) * u64::from(app.travel_segment_minutes(100))
+                        )
+                    },
                     |view| {
                         if view.blocked.is_some() {
                             "blocked".into()
                         } else {
                             format!(
                                 "{}m · danger {}/10",
-                                u64::from(route.distance) * 60 * u64::from(view.time_percent) / 100,
+                                u64::from(route.distance)
+                                    * u64::from(app.travel_segment_minutes(view.time_percent)),
                                 view.danger
                             )
                         }
@@ -5809,6 +5840,9 @@ fn render_map_actions(app: &App) -> String {
             }
             lines.push(String::new());
             lines.push("[Up/Down] Choose  [Enter] Travel".to_owned());
+            if app.travel_pace_rules().is_some() {
+                lines.push(format!("[x] Travel pace: {:?}", app.travel_pace));
+            }
             lines.push("[r] Rest at current location".to_owned());
             lines.push("[R] Short rest (one hour)".to_owned());
             lines.push("[W] Preview waiting".to_owned());

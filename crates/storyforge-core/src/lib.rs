@@ -225,6 +225,7 @@ pub use state::{
 };
 pub use world::{
     DirectionKnowledge, FullMoonNight, JourneySetup, JourneyState, LunarCycle, ScheduleHookSetup,
-    SolarEvent, SolarEventTiming, TravelEventSetup, WorldClock, WorldState,
+    SolarEvent, SolarEventTiming, TravelEventSetup, TravelPace, TravelPaceRules, WorldClock,
+    WorldState,
 };
 pub mod simulation;

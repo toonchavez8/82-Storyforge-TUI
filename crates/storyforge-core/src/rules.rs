@@ -680,6 +680,8 @@ pub enum AtomicEffect {
         /// Bonus to the passive score.
         bonus: i16,
     },
+    /// Ignore the configured fast-travel penalty to passive observation.
+    IgnoreFastTravelPassivePenalty,
     /// Grant Advantage on saving throws to avoid or resist a trap.
     GrantTrapSavingThrowAdvantage,
     /// Reduce damage dealt by traps by half.
@@ -3091,6 +3093,9 @@ pub struct MagicItemIdentification {
 /// All atomic character content loaded from a ruleset catalog.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesetCatalog {
+    /// Optional travel pace and passive observation rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_pace: Option<crate::TravelPaceRules>,
     /// Optional rules for spending Hit Dice to heal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hit_dice: Option<HitDiceProfile>,

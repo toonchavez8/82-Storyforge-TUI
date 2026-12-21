@@ -609,6 +609,32 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "skill",
         &mut diagnostics,
     );
+    if let Some(pace) = &ruleset.catalog.travel_pace {
+        if !skill_ids.contains(pace.perception_skill.as_str())
+            || !(1..=100).contains(&pace.fast_time_percent)
+            || !(100..=400).contains(&pace.slow_time_percent)
+            || !(1..=20).contains(&pace.fast_passive_penalty)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-travel-pace",
+                message: "travel pace requires a known skill, valid time percentages, and a positive passive penalty".into(),
+                path: Some(ruleset.root.join("catalog.ron")),
+            });
+        }
+    } else if ruleset.catalog.features.iter().any(|feature| {
+        feature
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, AtomicEffect::IgnoreFastTravelPassivePenalty))
+    }) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.missing-travel-pace",
+            message: "fast-travel features require travel pace rules".into(),
+            path: Some(ruleset.root.join("catalog.ron")),
+        });
+    }
     for skill in &ruleset.catalog.skills {
         if !ability_ids.contains(skill.ability.as_str()) {
             diagnostics.push(Diagnostic {
@@ -3852,6 +3878,7 @@ fn validate_effects(
                 path: None,
             }),
             AtomicEffect::GrantMetamorphMagic
+            | AtomicEffect::IgnoreFastTravelPassivePenalty
             | AtomicEffect::AdjustAbility { .. }
             | AtomicEffect::GrantProficiency { .. }
             | AtomicEffect::GrantFeature(_)
@@ -4332,6 +4359,25 @@ mod tests {
             let resumed: CharacterAggregate = ron::de::from_str(&saved).unwrap();
             assert_eq!(resumed, character);
         }
+    }
+
+    #[test]
+    fn travel_pace_validates_skill_and_feature_configuration() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        let pace = ruleset.catalog.travel_pace.as_mut().unwrap();
+        pace.perception_skill = ContentId::new("test.skill.missing").unwrap();
+        pace.fast_time_percent = 0;
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-travel-pace" })
+        );
+        ruleset.catalog.travel_pace = None;
+        assert!(
+            super::validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.missing-travel-pace" })
+        );
     }
 
     #[test]

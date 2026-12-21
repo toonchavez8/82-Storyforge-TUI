@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.184, embedded W&W 1.4-storyforge.196,
-standalone W&W 1.4-storyforge.182, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.185, embedded W&W 1.4-storyforge.197,
+standalone W&W 1.4-storyforge.183, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -498,9 +498,23 @@ language comprehension.
   Upgrade exact Academy `.184` saves to `.185` and standalone W&W `.174` to
   `.175`. Save schema 11 remains current.
 
-Travel pace and its passive Perception penalty remain open. The W&W source
+Travel pace and its passive Perception penalty are covered below. The W&W source
 lists Dungeon Delver on PDF page 55. The [2014 feat index](https://www.dndbeyond.com/feats)
 identifies the corresponding edition.
+
+## Dungeon Delver travel pace — 2026-12-20
+
+- [x] Configure fast, normal, and slow journey durations in both W&W packs.
+  Apply the fast-pace penalty to passive Wisdom (Perception) during travel.
+- [x] Grant Dungeon Delver immunity to that penalty. Verify the selected pace,
+  clock, replay, save restoration, and exact Academy `.184` migration.
+- [x] Add an isolated terminal route that compares the passive check with and
+  without Dungeon Delver. Standalone W&W advances to `.183`.
+
+Slow-pace stealth and travel benefits from other features remain open. The
+[2014 travel rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring)
+and [feat errata](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014)
+provide the travel and exemption rules. Save schema 11 remains current.
 
 ## Durable — 2026-12-20
 
