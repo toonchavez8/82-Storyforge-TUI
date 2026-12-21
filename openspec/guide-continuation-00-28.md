@@ -461,3 +461,11 @@ checks spell access and components, spends a slot, and saves the revealed text.
 The isolated playtest covers casting and resume. Authored reveal spells must
 use standard casting and have no separate effects. Academy 0.1.182 accepts
 the exact 0.1.181 predecessor.
+
+## Keen Mind cipher recall — 2026-12-20
+
+The Memories journal now includes cipher messages personally learned through
+an Intelligence check, a lesson, or a spell. The existing recall window and
+saved timeline determine availability. Academy 0.1.183 migrates exact 0.1.182
+saves. Other information delivered outside scenes and conversations remains
+under review.

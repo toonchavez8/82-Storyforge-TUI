@@ -661,3 +661,13 @@ Rain Gate for characters who learn Revelio through level-up.
 
 Revelio exposes the hidden message in this authored enchantment. The ruleset
 does not grant general code-breaking to every divination spell.
+
+## Keen Mind cipher recall — 2026-12-20
+
+Create a Keen Mind character in an isolated Academy copy. Inspect the coded
+note at the Rain Gate, then ask Iren to teach the code. Open the journal with
+`l` and move to **Memories**. The Gate note appears after it is learned.
+Quit and relaunch to verify the entry persists.
+
+The memory uses the time the message became readable. Unread inscriptions stay
+hidden, and the entry expires from Memories after the 30-day window.

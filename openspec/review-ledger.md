@@ -1388,3 +1388,15 @@ Academy ruleset fingerprint
 `c03587f65f687aee6ff66548272ad5441a61a83a50fba884b7fdc7a6091b13f5`.
 Academy content fingerprint
 `f7e745767a8ced05cb9e84a20f6a0af20380badba3bdd4598e9bd4f85226b3ca`.
+
+## Keen Mind cipher recall — 2026-12-20
+
+The journal reconstructs personally learned cipher messages from the same
+timeline as scenes and heard reports. Unread messages stay hidden. Tests cover
+the 30-day boundary, feature gating, save restoration, and terminal recall.
+The Academy and standalone W&W descriptions now list the supported memories.
+
+Academy ruleset fingerprint
+`6a40368e30e3a966336aa8f9e921816fa9fe5d58ac8a96e7e4b86d94c451e239`.
+Academy content fingerprint
+`f0ddcadf214e4e26a6395654f78a4f7f220f534c6e4d59e4de721792eab20fa0`.

@@ -4012,50 +4012,58 @@ fn memory_journal(app: &App) -> String {
     let Some(campaign) = &app.campaign else {
         return "No memories recorded.".to_owned();
     };
-    let mut entries =
-        storyforge_core::recent_scene_memories(app.engine.state(), &campaign.ruleset.catalog)
-            .into_iter()
-            .filter_map(|memory| {
-                let scene = campaign.scene(&memory.scene)?;
-                if app.settings.preference(&scene.content_tags)
-                    == crate::accessibility::ContentPreference::Skip
-                    && scene.skip_choice.is_some()
-                {
-                    return None;
-                }
-                Some((
-                    memory.last_seen.total_minutes,
-                    format!(
-                        "{} [{}]\n{}",
-                        scene.title,
-                        memory.last_seen.display(),
-                        app.scene_body(scene)
-                    ),
-                ))
-            })
-            .collect::<Vec<_>>();
-    entries.extend(
-        storyforge_core::recent_heard_rumors(app.engine.state(), &campaign.ruleset.catalog)
-            .into_iter()
-            .filter_map(|memory| {
-                let text = campaign
-                    .living_world
-                    .rumors
-                    .text(&memory.rumor, &memory.variant)?;
-                let speaker = app
-                    .engine
-                    .relationship_rules()
-                    .actor(&memory.speaker)
-                    .map_or(memory.speaker.as_str(), |actor| actor.name.as_str());
-                Some((
-                    memory.last_heard.total_minutes,
-                    format!(
-                        "Heard from {speaker} [{}]\n{text}",
-                        memory.last_heard.display()
-                    ),
-                ))
-            }),
-    );
+    let memories = storyforge_core::recent_memories(app.engine.state(), &campaign.ruleset.catalog);
+    let mut entries = memories
+        .scenes
+        .into_iter()
+        .filter_map(|memory| {
+            let scene = campaign.scene(&memory.scene)?;
+            if app.settings.preference(&scene.content_tags)
+                == crate::accessibility::ContentPreference::Skip
+                && scene.skip_choice.is_some()
+            {
+                return None;
+            }
+            Some((
+                memory.last_seen.total_minutes,
+                format!(
+                    "{} [{}]\n{}",
+                    scene.title,
+                    memory.last_seen.display(),
+                    app.scene_body(scene)
+                ),
+            ))
+        })
+        .collect::<Vec<_>>();
+    entries.extend(memories.reports.into_iter().filter_map(|memory| {
+        let text = campaign
+            .living_world
+            .rumors
+            .text(&memory.rumor, &memory.variant)?;
+        let speaker = app
+            .engine
+            .relationship_rules()
+            .actor(&memory.speaker)
+            .map_or(memory.speaker.as_str(), |actor| actor.name.as_str());
+        Some((
+            memory.last_heard.total_minutes,
+            format!(
+                "Heard from {speaker} [{}]\n{text}",
+                memory.last_heard.display()
+            ),
+        ))
+    }));
+    entries.extend(memories.ciphers.into_iter().map(|memory| {
+        (
+            memory.learned_at.total_minutes,
+            format!(
+                "Read {} [{}]\n{}",
+                memory.title,
+                memory.learned_at.display(),
+                memory.text
+            ),
+        )
+    }));
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()

@@ -26,6 +26,30 @@ pub struct HeardRumorMemory {
     pub last_heard: WorldClock,
 }
 
+/// A cipher message the character personally deciphered or learned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CipherMemory {
+    /// Inscription whose message was learned.
+    pub cipher: ContentId,
+    /// Player-facing inscription title.
+    pub title: String,
+    /// The readable message.
+    pub text: String,
+    /// Time the character learned the message.
+    pub learned_at: WorldClock,
+}
+
+/// Recent information available to the character's recall feature.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecentMemories {
+    /// Visited scenes, newest first.
+    pub scenes: Vec<SceneMemory>,
+    /// Reports personally heard, newest first.
+    pub reports: Vec<HeardRumorMemory>,
+    /// Cipher messages personally learned, newest first.
+    pub ciphers: Vec<CipherMemory>,
+}
+
 /// Returns the longest scene recall window granted by active features.
 #[must_use]
 pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalog) -> Option<u8> {
@@ -39,6 +63,16 @@ pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalo
             _ => None,
         })
         .max()
+}
+
+/// Reconstructs all supported memories in one pass over the saved timeline.
+#[must_use]
+pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMemories {
+    recent_trace(state, catalog).map_or_else(RecentMemories::default, |trace| RecentMemories {
+        scenes: trace.memories,
+        reports: trace.heard,
+        ciphers: trace.ciphers,
+    })
 }
 
 /// Reconstructs recent scene visits from the saved event log and world clock.
@@ -71,9 +105,11 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         memories: Vec::new(),
         heard: Vec::new(),
         heard_ids: BTreeSet::new(),
+        ciphers: Vec::new(),
+        cipher_ids: BTreeSet::new(),
     };
     trace.record();
-    trace.walk_back(&state.event_log);
+    trace.walk_back(&state.event_log, state);
     Some(trace)
 }
 
@@ -85,6 +121,8 @@ struct MemoryTrace {
     memories: Vec<SceneMemory>,
     heard: Vec<HeardRumorMemory>,
     heard_ids: BTreeSet<(ContentId, ContentId)>,
+    ciphers: Vec<CipherMemory>,
+    cipher_ids: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
@@ -99,7 +137,26 @@ impl MemoryTrace {
         }
     }
 
-    fn walk_back(&mut self, events: &[GameEvent]) -> bool {
+    fn record_cipher(&mut self, cipher: &ContentId, state: &GameState) {
+        let Some(found) = state.discovered_ciphers.get(cipher) else {
+            return;
+        };
+        let Some(text) = found.readable_text() else {
+            return;
+        };
+        if self.cipher_ids.insert(cipher.clone()) {
+            self.ciphers.push(CipherMemory {
+                cipher: cipher.clone(),
+                title: found.title().to_owned(),
+                text: text.to_owned(),
+                learned_at: WorldClock {
+                    total_minutes: self.cursor,
+                },
+            });
+        }
+    }
+
+    fn walk_back(&mut self, events: &[GameEvent], state: &GameState) -> bool {
         for event in events.iter().rev() {
             if self.cursor < self.oldest {
                 return false;
@@ -117,6 +174,15 @@ impl MemoryTrace {
                         return false;
                     };
                     self.cursor = previous;
+                }
+                GameEvent::CipherAccessGranted { cipher, .. }
+                | GameEvent::CipherSpellCast { cipher, .. }
+                | GameEvent::CipherDeciphered {
+                    cipher,
+                    success: true,
+                    ..
+                } => {
+                    self.record_cipher(cipher, state);
                 }
                 GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
                     if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
@@ -142,7 +208,7 @@ impl MemoryTrace {
                     ..
                 } => {
                     if self.cursor != *current_minute
-                        || !self.walk_back(clock_events)
+                        || !self.walk_back(clock_events, state)
                         || self.cursor != *previous_minute
                     {
                         return false;
@@ -335,5 +401,64 @@ mod tests {
         assert!(recent_heard_rumors(&state, &catalog).is_empty());
         state.character.as_mut().unwrap().features.clear();
         assert!(recent_heard_rumors(&state, &catalog).is_empty());
+    }
+
+    #[test]
+    fn recall_includes_only_deciphered_messages_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let make_cipher = |name: &str| crate::CipherDefinition {
+            id: id(name),
+            title: name.into(),
+            author: "Iren".into(),
+            plaintext: "Find the key".into(),
+            ability: id("test.ability.intelligence"),
+            author_intelligence: 14,
+            author_proficiency: 2,
+            reveal_spell: None,
+        };
+        for (name, access) in [
+            ("test.cipher.old", Some(crate::CipherAccess::Taught)),
+            ("test.cipher.recent", Some(crate::CipherAccess::Magic)),
+            ("test.cipher.unread", None),
+        ] {
+            let mut cipher = crate::DiscoveredCipher::new(make_cipher(name));
+            if let Some(access) = access {
+                cipher.grant(access);
+            }
+            state.discovered_ciphers.insert(id(name), cipher);
+        }
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            GameEvent::CipherAccessGranted {
+                cipher: id("test.cipher.old"),
+                method: crate::CipherAccess::Taught,
+            },
+            GameEvent::ClockAdvanced { minutes: 10 },
+            GameEvent::CipherSpellCast {
+                cipher: id("test.cipher.recent"),
+                magic_events: vec![],
+            },
+            GameEvent::CipherAccessGranted {
+                cipher: id("test.cipher.unread"),
+                method: crate::CipherAccess::Taught,
+            },
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let memories = recent_memories(&state, &catalog).ciphers;
+        assert_eq!(memories.len(), 1);
+        assert_eq!(memories[0].cipher, id("test.cipher.recent"));
+        assert_eq!(memories[0].learned_at.total_minutes, 10);
+        assert_eq!(memories[0].text, "Find the key");
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).ciphers, memories);
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).ciphers.is_empty());
+        state.character.as_mut().unwrap().features.clear();
+        assert!(recent_memories(&state, &catalog).ciphers.is_empty());
     }
 }
