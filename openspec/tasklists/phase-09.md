@@ -101,3 +101,10 @@
 - [x] Complete an escape through a named zone after the other required
   objectives are satisfied. Route the encounter through its escape target.
 - [x] Verify ordering, replay, terminal play, and simulation of the escape.
+
+## Timed boss conditions — 2026-12-21
+
+- [x] Allow a boss phase to apply a ruleset condition to its opponent for a
+  bounded number of rounds. Validate references and duration.
+- [x] Record the effect once, verify replay and forged events, and play the
+  isolated Shield drill through resume.

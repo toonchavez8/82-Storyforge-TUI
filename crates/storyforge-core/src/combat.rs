@@ -515,7 +515,13 @@ impl DuelSetup {
                         boss.phases.iter().all(|phase| {
                             phase.cover.is_none_or(supports_cover)
                                 && match &phase.entry_effect {
-                                    Some(crate::BossEntryEffect::ClearCondition(id)) => {
+                                    Some(
+                                        crate::BossEntryEffect::ClearCondition(id)
+                                        | crate::BossEntryEffect::ApplyCondition {
+                                            condition: id,
+                                            ..
+                                        },
+                                    ) => {
                                         rules.conditions.iter().any(|condition| condition.id == *id)
                                     }
                                     _ => true,

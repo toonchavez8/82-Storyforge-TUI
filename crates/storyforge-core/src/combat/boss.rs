@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BattlefieldActor, CombatObjectiveDefinition, CombatState, CombatTarget, ContentId, Cover,
-    GameEvent,
+    BattlefieldActor, CombatCondition, CombatObjectiveDefinition, CombatState, CombatTarget,
+    ContentId, Cover, GameEvent,
 };
 
 /// Opponent actions that an authored boss phase can allow.
@@ -27,6 +27,13 @@ pub enum BossEntryEffect {
     RestoreHitPoints(u16),
     /// Remove all instances of this condition from the opponent on entry.
     ClearCondition(ContentId),
+    /// Apply a ruleset condition to the opponent for the specified rounds.
+    ApplyCondition {
+        /// Ruleset condition identifier.
+        condition: ContentId,
+        /// Duration in combat rounds.
+        rounds: u16,
+    },
 }
 
 /// A condition that starts a boss phase.
@@ -97,6 +104,9 @@ impl BossDefinition {
                                 (1..=1000).contains(amount)
                             }
                             BossEntryEffect::ClearCondition(_) => true,
+                            BossEntryEffect::ApplyCondition { rounds, .. } => {
+                                (1..=1000).contains(rounds)
+                            }
                         })
                     && phase
                         .intent
@@ -190,6 +200,34 @@ impl CombatState {
             .saturating_add(i32::from(*amount))
             .min(self.setup.enemy_hp);
         (current > previous).then_some(current)
+    }
+
+    pub(crate) fn boss_condition(&self) -> Option<CombatCondition> {
+        let BossEntryEffect::ApplyCondition { condition, rounds } =
+            self.active_boss_phase()?.entry_effect.as_ref()?
+        else {
+            return None;
+        };
+        Some(CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: condition.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: *rounds,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::default(),
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        })
+    }
+
+    pub(crate) fn apply_boss_condition(&mut self, condition: &CombatCondition) {
+        self.conditions.retain(|active| {
+            active.target != CombatTarget::Enemy || active.condition != condition.condition
+        });
+        self.conditions.push(condition.clone());
     }
 
     pub(crate) fn next_boss_phase(&self, hp: i32) -> Option<&BossPhaseDefinition> {
@@ -295,5 +333,14 @@ pub(crate) fn advance_boss(events: &mut Vec<GameEvent>, combat: &mut CombatState
             .conditions
             .retain(|active| active.target != CombatTarget::Enemy || active.condition != condition);
         events.push(GameEvent::CombatBossConditionCleared { phase, condition });
+    }
+    if let Some(condition) = combat.boss_condition() {
+        let phase = combat
+            .active_boss_phase()
+            .expect("the phase was just entered")
+            .id
+            .clone();
+        combat.apply_boss_condition(&condition);
+        events.push(GameEvent::CombatBossConditionApplied { phase, condition });
     }
 }

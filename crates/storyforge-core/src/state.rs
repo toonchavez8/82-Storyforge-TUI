@@ -765,6 +765,13 @@ pub enum GameEvent {
         /// Condition removed from the opponent, if present.
         condition: ContentId,
     },
+    /// A boss phase applied a timed condition to the opponent.
+    CombatBossConditionApplied {
+        /// Phase that supplied the effect.
+        phase: ContentId,
+        /// Complete condition snapshot from the authored effect.
+        condition: CombatCondition,
+    },
     /// The player prepared a counter with an action.
     CombatCounterPrepared {
         /// Authored counter tag.

@@ -1601,3 +1601,11 @@ arcs and objects remain unmodeled. The isolated duel is available through
 `scripts/prepare-2024-chain-lightning-playtest.ps1`. The
 [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114)
 provides the source rule.
+
+## Timed boss conditions — 2026-12-21
+
+Phase 9 and Guide 28 support an authored condition on boss phase entry.
+The condition uses the ruleset definition and replaces the same condition
+on the opponent. Replay validates the phase, condition, and duration.
+The isolated tactical drill applies Shield for three rounds and verifies
+terminal resume. Existing saves retain their active conditions.

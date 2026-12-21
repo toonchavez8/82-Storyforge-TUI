@@ -85,3 +85,15 @@ cargo run -p storyforge-tui -- play --pack target/escape-zone-playtest
 
 Choose **Practice escaping through the shelter**, then **Move away**. The
 escape route opens after any other required objectives are complete.
+
+To play a timed boss condition, prepare an isolated drill.
+
+```powershell
+./scripts/prepare-boss-condition-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/boss-condition-playtest
+```
+
+Choose Ray of Sickness during creation and prepare it at the courtyard's long
+rest. Enter the changing-opponent drill and cast it. The sentinel's phase
+applies Shield for three rounds. Check the log and its Armor Class, then quit
+and relaunch to verify the phase and remaining duration.

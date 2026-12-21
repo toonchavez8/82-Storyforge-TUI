@@ -63,3 +63,8 @@ All 1,165 workspace tests, formatting, locked checks, strict Clippy, strict
 validation of the ten campaign fixtures and three rulesets, and the Academy
 doctor pass. An objective-first simulation completed 1,000 runs with 1,000
 victories in two rounds each. This measures that policy only.
+
+## Timed boss conditions — 2026-12-21
+
+- [x] Support validated, timed condition application on boss phase entry.
+  Verify the isolated tactical drill, replay, and resume.

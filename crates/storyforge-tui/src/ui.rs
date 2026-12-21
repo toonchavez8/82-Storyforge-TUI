@@ -9304,6 +9304,12 @@ fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatBossConditionCleared { phase, condition } => {
             format!("Phase {phase} cleared {condition} from the opponent")
         }
+        GameEvent::CombatBossConditionApplied { phase, condition } => {
+            format!(
+                "Phase {phase} applied {} to the opponent for {} rounds",
+                condition.condition, condition.rounds_remaining
+            )
+        }
         GameEvent::CombatHazardActivated { hazard, saved, .. } => format!(
             "Hazard {hazard} activated (save {})",
             if *saved { "passed" } else { "failed" }
