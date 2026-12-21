@@ -5310,6 +5310,9 @@ fn render_combat_battle(app: &App, combat: &storyforge_core::CombatState, width:
             .zip(enemy.iter())
             .map(|(left, right)| format!("{left:<column_width$}    {right:>column_width$}")),
     );
+    if let Some(aura) = app.engine.visible_duel_aura() {
+        lines.push(format!("Aura · {} · {aura:?}", combat.setup.enemy_name));
+    }
     lines.extend([
         String::new(),
         "-".repeat(inner_width),

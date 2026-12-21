@@ -15837,6 +15837,7 @@ mod tests {
             "test-fingerprint".to_owned(),
         ));
         let mut combat = CombatState::from_setup(DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.reaction").expect("valid encounter ID"),
@@ -16626,6 +16627,7 @@ mod tests {
         }
         state.combat = Some(storyforge_core::CombatState::from_setup(
             storyforge_core::DuelSetup {
+                enemy_aura: None,
                 player_surprised: false,
                 battlefield: None,
                 encounter_id: ContentId::new("test.encounter.expelliarmus-ui").unwrap(),
@@ -16882,6 +16884,7 @@ mod tests {
             },
         );
         let setup = storyforge_core::DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.giants-blood-reaction").unwrap(),
@@ -17093,6 +17096,7 @@ mod tests {
             area_targets: Vec::new(),
         };
         let setup = storyforge_core::DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.spell-deflection").unwrap(),
@@ -21516,6 +21520,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.reparifors-cure").unwrap(),
@@ -21759,6 +21764,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.finite-incantatem").unwrap(),
@@ -29452,6 +29458,71 @@ mod tests {
     }
 
     #[test]
+    fn academy_aura_reading_shows_a_visible_duel_opponent() {
+        let (mut app, save_dir) = level_up_fixture(14);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let feature = ContentId::new("ww.feature.school.divination.aura-reading").unwrap();
+        state.character.as_mut().unwrap().features.insert(feature);
+        let placeholder = ContentId::new("test.placeholder").unwrap();
+        state.player_character = Some(super::PlayerCharacter {
+            name: "Test".into(),
+            pronouns: "they/them".into(),
+            level: 14,
+            experience: 0,
+            abilities: super::AbilityScores::point_buy_default(),
+            background: placeholder.clone(),
+            casting_style: super::CastingStyle::Willpower,
+            study_interest: placeholder.clone(),
+            affiliation: placeholder.clone(),
+            equipment_package: placeholder.clone(),
+            wand: placeholder.clone(),
+            companion: placeholder,
+            traits: Vec::new(),
+            skill_proficiencies: Vec::new(),
+            hp: 20,
+            spellcasting: storyforge_core::SpellcastingState {
+                casting_ability: storyforge_core::Ability::Charisma,
+                known_cantrips: Vec::new(),
+                known_spells: Vec::new(),
+                prepared_spells: Vec::new(),
+                slots: [storyforge_core::SpellSlotState {
+                    remaining: 0,
+                    maximum: 0,
+                }; 9],
+            },
+        });
+        let scene = campaign
+            .scene(&ContentId::new("academy.scene.route-found").unwrap())
+            .unwrap();
+        let mut setup = scene
+            .choices
+            .iter()
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_aura = Some(storyforge_core::AuraDisposition::Hostile);
+        state.combat = Some(CombatState::from_setup(setup));
+        app.engine = campaign_engine(
+            ron::from_str(&ron::to_string(&state).unwrap()).unwrap(),
+            campaign,
+        )
+        .unwrap();
+        let backend = ratatui::backend::TestBackend::new(160, 48);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, &app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert!((0..buffer.area.height).any(|row| {
+            (0..buffer.area.width)
+                .map(|column| buffer[(column, row)].symbol())
+                .collect::<String>()
+                .contains("Aura · Rain Wraith · Hostile")
+        }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_200_aura_reading_release_preserves_exact_saves() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -35284,6 +35355,7 @@ mod tests {
         let mut game = GameState::new(scene);
         game.character = Some(character);
         let mut combat = CombatState::from_setup(DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter.flexible-casting")
@@ -36352,6 +36424,7 @@ mod tests {
         let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
         let mut game = GameState::new(scene);
         game.combat = Some(CombatState::from_setup(DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("academy.encounter.test").expect("valid encounter ID"),

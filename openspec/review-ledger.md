@@ -1811,5 +1811,8 @@ describe the first-turn restriction.
 The W&W Divination feature reveals a present social actor's broad attitude in
 the story pane. Hostile and adversarial bands read as hostile, cold and neutral
 as neutral, and warm and devoted as friendly. The view follows schedules and
-current relationship changes. It omits actors during travel and combat.
-Focused tests cover both catalogs, presence, feature gating, and save resume.
+current relationship changes. Social actors are omitted during travel and combat.
+Visible intelligent duel opponents show an authored aura. Humanoids default to
+hostile or neutral using their hostility. Sight restrictions prevent sensing.
+Focused tests cover both catalogs, presence, feature gating, duel visibility,
+terminal rendering, and save resume.

@@ -330,6 +330,10 @@ pub struct DroppedDuelObject {
 /// Content-authored setup for one one-versus-one duel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelSetup {
+    /// An authored aura for an intelligent opponent. Humanoids without one use
+    /// their hostility to distinguish hostile from neutral.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_aura: Option<crate::AuraDisposition>,
     /// Whether the player fails to notice the threat before the duel starts.
     /// The encounter author determines awareness for this opt-in opening.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1464,6 +1468,7 @@ mod tests {
     #[test]
     fn pre_bonus_action_combat_payload_defaults_to_unused() {
         let setup = DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter").expect("valid encounter ID"),

@@ -638,8 +638,11 @@ exact 0.1.187 saves. Save schema 11 remains current.
   feature. Derive the result from current relationship bands and schedules.
 - [x] Verify feature gating, changing attitudes, actor presence, both catalogs,
   terminal rendering, and exact Academy 0.1.188 save compatibility.
+- [x] Reveal visible intelligent duel opponents with an authored aura or the
+  hostility of a humanoid opponent. Verify sight restrictions and terminal rendering.
 
-The source describes immediate sensing on Wands & Wizards page 24. The current
-view covers campaign social actors in scenes and scheduled locations. Duel
-opponents without a social actor definition have no authored attitude to reveal.
+The source describes immediate sensing on Wands & Wizards page 24. The view
+covers scheduled social actors and visible intelligent duel opponents. Authors
+can specify `enemy_aura` for other intelligent opponents. Humanoids without an
+explicit aura use their hostility. Blinding and blocked sight prevent sensing.
 Standalone W&W advances to 1.4-storyforge.187. Save schema 11 remains current.

@@ -46,7 +46,7 @@ pub enum AttitudeBand {
 }
 
 /// The broad attitude revealed by an aura-reading feature.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AuraDisposition {
     /// The actor is actively hostile or opposed.
     Hostile,

@@ -520,16 +520,7 @@ impl GameEngine {
     /// Returns the broad attitudes of present campaign actors when a feature reveals them.
     #[must_use]
     pub fn visible_auras(&self) -> Vec<crate::VisibleAura> {
-        let Some(character) = self.state.character.as_ref() else {
-            return Vec::new();
-        };
-        let can_sense = self.ruleset_catalog.features.iter().any(|feature| {
-            character.features.contains(&feature.id)
-                && feature
-                    .effects
-                    .contains(&crate::AtomicEffect::SenseIntelligentAttitudes)
-        });
-        if !can_sense
+        if !self.can_sense_attitudes()
             || self.state.combat.is_some()
             || self
                 .state
@@ -542,6 +533,41 @@ impl GameEngine {
         self.social_rules
             .relationships
             .visible_auras(&self.state, &self.living_world)
+    }
+
+    fn can_sense_attitudes(&self) -> bool {
+        self.state.character.as_ref().is_some_and(|character| {
+            self.ruleset_catalog.features.iter().any(|feature| {
+                character.features.contains(&feature.id)
+                    && feature
+                        .effects
+                        .contains(&crate::AtomicEffect::SenseIntelligentAttitudes)
+            })
+        })
+    }
+
+    /// Returns the visible intelligent opponent's aura during an active duel.
+    #[must_use]
+    pub fn visible_duel_aura(&self) -> Option<crate::AuraDisposition> {
+        let combat = self.state.combat.as_ref()?;
+        let opponent = combat.setup.opponent?;
+        if !self.can_sense_attitudes()
+            || combat.outcome.is_some()
+            || combat.enemy_hp <= 0
+            || self.state.player_character.as_ref()?.hp <= 0
+            || !opponent.visible
+            || player_has_condition_tag(combat, &self.ruleset_catalog, crate::ConditionTag::Blinded)
+            || combat.area_blocks_sight_between(CombatTarget::Player, CombatTarget::Enemy)
+        {
+            return None;
+        }
+        combat.setup.enemy_aura.or_else(|| {
+            (opponent.kind == crate::DuelCreatureKind::Humanoid).then_some(if opponent.hostile {
+                crate::AuraDisposition::Hostile
+            } else {
+                crate::AuraDisposition::Neutral
+            })
+        })
     }
 
     /// Returns the inventory rules used to validate item transfers.
@@ -45952,6 +45978,7 @@ mod tests {
 
     pub(super) fn duel_setup() -> DuelSetup {
         DuelSetup {
+            enemy_aura: None,
             player_surprised: false,
             battlefield: None,
             encounter_id: ContentId::new("test.encounter").unwrap(),
@@ -54221,6 +54248,81 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    #[test]
+    fn duel_aura_requires_a_feature_and_a_visible_intelligent_opponent() {
+        let mut engine = duel_movement_engine(30, 30);
+        let feature = ContentId::new("test.feature.aura").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Aura Reading".into(),
+            description: "Sense attitudes".into(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::SenseIntelligentAttitudes],
+        });
+        let combat = engine.state.combat.as_mut().unwrap();
+        let opponent = combat.setup.opponent.as_mut().unwrap();
+        opponent.kind = crate::DuelCreatureKind::Humanoid;
+        opponent.hostile = true;
+        opponent.visible = true;
+        assert_eq!(engine.visible_duel_aura(), None);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert_eq!(
+            engine.visible_duel_aura(),
+            Some(crate::AuraDisposition::Hostile)
+        );
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.opponent.as_mut().unwrap().hostile = false;
+        assert_eq!(
+            engine.visible_duel_aura(),
+            Some(crate::AuraDisposition::Neutral)
+        );
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.opponent.as_mut().unwrap().kind = crate::DuelCreatureKind::Living;
+        assert_eq!(engine.visible_duel_aura(), None);
+        engine.state.combat.as_mut().unwrap().setup.enemy_aura =
+            Some(crate::AuraDisposition::Friendly);
+        assert_eq!(
+            engine.visible_duel_aura(),
+            Some(crate::AuraDisposition::Friendly)
+        );
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .visible = false;
+        assert_eq!(engine.visible_duel_aura(), None);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .visible = true;
+        let condition = add_prone_condition(&mut engine, CombatTarget::Player);
+        engine
+            .ruleset_catalog
+            .conditions
+            .iter_mut()
+            .find(|entry| entry.id == condition)
+            .unwrap()
+            .tags = vec![crate::ConditionTag::Blinded];
+        assert_eq!(engine.visible_duel_aura(), None);
     }
 
     #[test]

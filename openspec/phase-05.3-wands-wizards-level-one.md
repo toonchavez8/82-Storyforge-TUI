@@ -767,7 +767,20 @@ Aura Reading. Return to the Arrival Hall while Iren is at the grounds. The
 story pane shows Iren's broad attitude under **Auras**. Ask Iren for advice
 and check the label again. Quit and relaunch to verify the view resumes.
 
+To see an aura during a duel, prepare a separate copy.
+
+```powershell
+.\scripts\prepare-aura-reading-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/aura-reading-playtest
+```
+
+With Aura Reading, take the service stair and step into the practice ring.
+The combat pane shows the Rain Wraith's hostile aura. The isolated copy authors
+an aura for this intelligent undead opponent and reduces its attack bonus.
+
 The source is Wands & Wizards page 24. The view uses authored social actors and
-their schedules. Duel opponents without relationship data have no aura label.
+their schedules. Duel opponents can specify `enemy_aura` when intelligent.
+Humanoids default to their hostility when no aura is authored. Blinding and
+blocked sight prevent sensing.
 Academy 0.1.189 accepts exact 0.1.188 saves. Standalone W&W advances to
 1.4-storyforge.187. Save schema 11 remains current.
