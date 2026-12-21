@@ -1929,3 +1929,11 @@ action controls. Focused tests cover both outcomes, replay, forged rolls, and
 terminal confirmation. An isolated Academy playtest used a stored result to
 escape and resumed in the escape scene at 80x24. Strict validation passed.
 All 1,503 workspace tests and the full verification suite pass.
+
+## Foresight stabilization and intimidation
+
+The player's Medicine stabilization and authored intimidation checks accept a
+stored result. Focused tests cover both outcomes, replay, and altered events.
+An isolated 80x24 Academy playtest stabilized a downed opponent with a stored
+roll, then resumed at the next round with the remaining result. Its pack
+passed strict validation. Intimidation's encounter rule remains author supplied.

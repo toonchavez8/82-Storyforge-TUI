@@ -26,7 +26,7 @@ pub(super) fn plan(
             .as_ref()
             .is_none_or(|combat| combat.foresight_used_round == Some(combat.round))
     {
-        return rejected_command("Foresight is unavailable for this attack".into());
+        return rejected_command("Foresight is unavailable for this action".into());
     }
     let Some(value) = state
         .foresight_rolls
@@ -112,6 +112,38 @@ pub(super) fn roll(
     }
 }
 
+pub(super) fn roll_check(
+    rng: &mut ChaCha8Rng,
+    request: &DiceRollRequest,
+    foresight: Option<(usize, u8)>,
+) -> Option<(DiceRoll, GameEvent)> {
+    if foresight.is_some() {
+        if request.dice
+            != [DiceGroup {
+                count: 1,
+                sides: 20,
+            }]
+            || request.drop_lowest != 0
+            || request.drop_highest != 0
+        {
+            return None;
+        }
+        roll(
+            rng,
+            &request.label,
+            request.modifier,
+            request.mode,
+            foresight,
+        )
+    } else {
+        let roll = super::roll_dice(rng, request)?;
+        let event = GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        };
+        Some((roll, event))
+    }
+}
+
 pub(super) fn attack_roll(event: &GameEvent) -> Option<&DiceRoll> {
     match event {
         GameEvent::DiceRolled { roll } | GameEvent::ForesightCombatRollUsed { roll, .. } => {
@@ -164,6 +196,10 @@ pub(super) fn apply(
             || valid_contest_check(events, index, roll)
             || matches!(events.get(index + 1), Some(GameEvent::CombatEscapeResolved { total, .. })
                 if *total == roll.total && roll.request.label == "Escape check")
+            || matches!(events.get(index + 1), Some(GameEvent::CombatStabilizationCheckResolved { total, .. })
+                if *total == roll.total && roll.request.label.ends_with(" stabilization check"))
+            || matches!(events.get(index + 1), Some(GameEvent::CombatIntimidationResolved { .. })
+                if roll.request.label == "Combat intimidation")
             || valid_opponent_check(state, events, index, roll, ruleset))
         && state
             .combat

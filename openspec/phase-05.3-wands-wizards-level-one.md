@@ -907,3 +907,9 @@ Create a Divination character with Sensing Danger, then rest to record the
 stored rolls. Enter a practice duel, select **Attempt escape**, and press a
 stored roll number. A successful check leads to the escape scene. Resume the
 save to verify the remaining roll and destination.
+
+For stabilization, use a living opponent with an active Ferula Bandaging
+condition and 0 hit points. Select **Medicine check to stabilize** and press
+a stored roll number. The result replaces the check, including its Advantage,
+and a success restores the authored hit points. In an encounter with an
+authored intimidation rule, the same selection works on **Intimidate**.

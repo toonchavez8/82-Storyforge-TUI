@@ -23415,10 +23415,17 @@ mod tests {
     }
 
     #[test]
-    fn duel_menu_offers_medicine_for_a_ferula_bandaged_downed_opponent() {
+    fn duel_menu_uses_foresight_for_a_ferula_stabilization_check() {
         let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
         let campaign = app.campaign.take().unwrap();
         let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
         state.player_character = Some(crate::headless_character(1));
         let mut setup = campaign
             .scenes
@@ -23468,6 +23475,27 @@ mod tests {
             app.combat_actions(),
             vec![storyforge_core::CombatAction::AttemptStabilization]
         );
+        app.screen = super::Screen::Story;
+        app.focus = super::Focus::Actions;
+        app.settings.confirm_combat_actions = true;
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [20, 1]);
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatStabilizationCheckResolved {
+                success: true,
+                current_hit_points: 1,
+                ..
+            }
+        )));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

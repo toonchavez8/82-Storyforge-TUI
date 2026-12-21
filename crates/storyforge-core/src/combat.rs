@@ -178,6 +178,8 @@ impl CombatAction {
                 | Self::Disarm { .. }
                 | Self::MartialDisarm { .. }
                 | Self::AttemptEscape
+                | Self::AttemptStabilization
+                | Self::Intimidate
         )
     }
 

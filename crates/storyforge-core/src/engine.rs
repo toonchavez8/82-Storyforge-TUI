@@ -8711,6 +8711,7 @@ fn resolve_stabilization_action(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Vec<GameEvent> {
     if !duel_stabilization_available(state, ruleset_catalog) {
         return rejected_command(
@@ -8728,7 +8729,9 @@ fn resolve_stabilization_action(
         return rejected_command("the stabilization check is not configured correctly".to_owned());
     };
     let mut candidate_rng = rng.clone();
-    let Some(roll) = roll_dice(&mut candidate_rng, &request) else {
+    let Some((roll, roll_event)) =
+        foresight_combat::roll_check(&mut candidate_rng, &request, foresight)
+    else {
         return rejected_command("the stabilization check could not be rolled".to_owned());
     };
     let success = roll.total >= i16::from(check.dc);
@@ -8748,9 +8751,7 @@ fn resolve_stabilization_action(
         GameEvent::CombatActionDeclared {
             action: CombatAction::AttemptStabilization,
         },
-        GameEvent::DiceRolled {
-            roll: Box::new(roll.clone()),
-        },
+        roll_event,
         GameEvent::CombatStabilizationCheckResolved {
             condition: active.condition.clone(),
             total: roll.total,
@@ -8846,7 +8847,9 @@ fn stabilization_check_event_is_valid(
         return false;
     };
     let Some(roll) = prior_events.iter().rev().find_map(|event| match event {
-        GameEvent::DiceRolled { roll } => Some(roll.as_ref()),
+        GameEvent::DiceRolled { roll } | GameEvent::ForesightCombatRollUsed { roll, .. } => {
+            Some(roll.as_ref())
+        }
         _ => None,
     }) else {
         return false;
@@ -8865,7 +8868,7 @@ fn stabilization_check_event_is_valid(
         expected_previous_hit_points
     };
     active.condition == *condition
-        && roll.request == request
+        && (roll.request == request || foresight_combat::matches_roll(roll, &request))
         && roll.total == *total
         && *dc == check.dc
         && *success == expected_success
@@ -17739,7 +17742,7 @@ fn resolve_combat_action(
         return rejected_command("use the transformation command to select a change".to_owned());
     }
     if action == CombatAction::AttemptStabilization {
-        return resolve_stabilization_action(state, ruleset_catalog, rng);
+        return resolve_stabilization_action(state, ruleset_catalog, rng, foresight.take());
     }
     if combat.enemy_hp <= 0 {
         return append_combat_end(
@@ -18046,7 +18049,9 @@ fn resolve_combat_action(
                     Ok(check) => check,
                     Err(reason) => return rejected_command(reason),
                 };
-                let Some(roll) = roll_dice(rng, &request) else {
+                let Some((roll, roll_event)) =
+                    foresight_combat::roll_check(rng, &request, foresight.take())
+                else {
                     return rejected_command(
                         "the intimidation check could not be rolled".to_owned(),
                     );
@@ -18055,9 +18060,7 @@ fn resolve_combat_action(
                 let Some(morale) = response_combat.apply_intimidation(success) else {
                     return rejected_command("intimidation is unavailable".to_owned());
                 };
-                events.push(GameEvent::DiceRolled {
-                    roll: Box::new(roll),
-                });
+                events.push(roll_event);
                 events.push(GameEvent::CombatIntimidationResolved { success, morale });
             }
             CombatAction::CallSummon { index } => {
@@ -27938,7 +27941,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 ) && intimidation_check_request(state, ruleset_catalog).is_ok_and(
                     |(request, dc)| {
                         event_index.checked_sub(1).is_some_and(|roll_index| {
-                            matches!(events.get(roll_index), Some(GameEvent::DiceRolled { roll })
+                            matches!(events.get(roll_index), Some(GameEvent::DiceRolled { roll } | GameEvent::ForesightCombatRollUsed { roll, .. })
                             if (roll.total >= i16::from(dc)) == *success)
                                 && replayed_dice_roll_matches(
                                     state,
@@ -28544,6 +28547,193 @@ mod tests {
                 unreachable!()
             };
             roll.dice[0].value = 10;
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+            assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
+        }
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the regression covers the authored condition, both outcomes, and replay validation"
+    )]
+    #[test]
+    fn foresight_replaces_stabilization_checks_and_replays() {
+        for (roll_index, success) in [(0, true), (1, false)] {
+            let mut engine = disarm_engine(17, 0);
+            let medicine = ContentId::new("test.skill.medicine").unwrap();
+            let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+            let bandage = ContentId::new("test.condition.bandaged").unwrap();
+            engine
+                .ruleset_catalog
+                .abilities
+                .push(crate::AbilityDefinition {
+                    id: wisdom.clone(),
+                    title: "Wisdom".into(),
+                    abbreviation: "WIS".into(),
+                    minimum: 3,
+                    maximum: 20,
+                });
+            engine.ruleset_catalog.skills.push(crate::SkillDefinition {
+                id: medicine.clone(),
+                title: "Medicine".into(),
+                ability: wisdom.clone(),
+                aliases: Vec::new(),
+                description: String::new(),
+            });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .abilities
+                .insert(wisdom, 14);
+            let mut condition = engine.ruleset_catalog.conditions[0].clone();
+            condition.id = bandage.clone();
+            condition.tags.clear();
+            condition.action_escape_ability = None;
+            condition.movement_restriction = None;
+            condition.stabilization_check = Some(crate::StabilizationCheck {
+                ability: Ability::Wisdom,
+                skill: medicine,
+                dc: 10,
+                mode: RollMode::Advantage,
+                hit_points_on_success: 1,
+            });
+            engine.ruleset_catalog.conditions.push(condition);
+            let combat = engine.state.combat.as_mut().unwrap();
+            combat.setup.opponent.as_mut().unwrap().kind = crate::DuelCreatureKind::Living;
+            combat.enemy_hp = 0;
+            combat.set_life_state(CombatTarget::Enemy, crate::CombatLifeState::Downed);
+            combat.conditions.push(CombatCondition {
+                target: CombatTarget::Enemy,
+                condition: bandage,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 100,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+            enable_contest_foresight(&mut engine);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatActionWithForesight {
+                action: CombatAction::AttemptStabilization,
+                roll_index,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatStabilizationCheckResolved { success: actual, .. } if *actual == success)));
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::ForesightCombatRollUsed { roll, .. }
+                    if roll.dice[0].value == before.foresight_rolls[roll_index] && roll.request.mode == RollMode::Normal)));
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            if let Some(GameEvent::CombatStabilizationCheckResolved { success, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::CombatStabilizationCheckResolved { .. }))
+            {
+                *success = !*success;
+            }
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+            assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
+        }
+    }
+
+    #[test]
+    fn foresight_replaces_intimidation_checks_and_replays() {
+        for (roll_index, success) in [(0, true), (1, false)] {
+            let mut engine = morale_engine();
+            let tactics = engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .battlefield
+                .as_mut()
+                .unwrap()
+                .tactics
+                .as_mut()
+                .unwrap();
+            tactics.hazards.clear();
+            tactics.morale.as_mut().unwrap().intimidation = Some(crate::MoraleIntimidation {
+                ability: Ability::Charisma,
+                skill: None,
+                dc: 13,
+                loss: 2,
+            });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .classes
+                .push(ClassLevel {
+                    class_id: ContentId::new("test.class.diviner").unwrap(),
+                    level: 1,
+                    hit_die: 8,
+                });
+            enable_contest_foresight(&mut engine);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatActionWithForesight {
+                action: CombatAction::Intimidate,
+                roll_index,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatIntimidationResolved { success: actual, .. } if *actual == success)));
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::ForesightCombatRollUsed { roll, .. }
+                    if roll.dice[0].value == before.foresight_rolls[roll_index])));
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            if let Some(GameEvent::CombatIntimidationResolved { success, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::CombatIntimidationResolved { .. }))
+            {
+                *success = !*success;
+            }
             let mut rejected = before.clone();
             apply_events_with_magic_rules(
                 &mut rejected,
