@@ -454,6 +454,8 @@ struct LoadedSave {
     envelope: Option<SaveEnvelope>,
     notice: Option<String>,
     needs_rewrite: bool,
+    /// Existing files require recovery before the game can write another save.
+    protected: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -4575,6 +4577,7 @@ fn load_save_from_paths(campaign: &LoadedCampaign) -> Result<LoadedSave> {
         envelope: None,
         notice: None,
         needs_rewrite: false,
+        protected: false,
     })
 }
 
@@ -4588,6 +4591,7 @@ fn load_existing_primary(
             envelope: Some(envelope),
             notice: None,
             needs_rewrite: migrated,
+            protected: false,
         }),
         Err(primary_error) if backup.exists() => {
             if let Ok((envelope, _)) = read_compatible_save(backup, compatibility) {
@@ -4598,16 +4602,18 @@ fn load_existing_primary(
                         "Primary save was damaged; restored the backup ({primary_error})."
                     )),
                     needs_rewrite: true,
+                    protected: false,
                 });
             }
-            if save_has_fingerprint_mismatch(backup, compatibility) {
+            if save_is_incompatible(backup, compatibility) {
                 return Ok(LoadedSave {
                     envelope: None,
                     notice: Some(
-                        "The primary save is unreadable and its backup uses different campaign or ruleset content; both files were left in place."
+                        "The primary save is unreadable and its backup is incompatible. Both files were left in place. Restore matching content or a compatible Storyforge version."
                             .to_owned(),
                     ),
                     needs_rewrite: false,
+                    protected: true,
                 });
             }
             let archived = archive_save(path);
@@ -4619,6 +4625,7 @@ fn load_existing_primary(
                     recovery_location(archived)
                 )),
                 needs_rewrite: false,
+                protected: false,
             })
         }
         Err(error) => {
@@ -4630,6 +4637,7 @@ fn load_existing_primary(
                     recovery_location(archived)
                 )),
                 needs_rewrite: false,
+                protected: false,
             })
         }
     }
@@ -4649,16 +4657,18 @@ fn recover_backup(
             envelope: Some(envelope),
             notice: Some("Primary save was missing; restored the backup.".to_owned()),
             needs_rewrite: true,
+            protected: false,
         }));
     }
-    if save_has_fingerprint_mismatch(backup, compatibility) {
+    if save_is_incompatible(backup, compatibility) {
         return Ok(Some(LoadedSave {
             envelope: None,
             notice: Some(
-                "The backup uses different campaign or ruleset content and was left in place. Restore matching content to resume it."
+                "The backup is incompatible and was left in place. Restore matching content or a compatible Storyforge version to resume it."
                     .to_owned(),
             ),
             needs_rewrite: false,
+            protected: true,
         }));
     }
     let _ = archive_save(backup);
@@ -4684,7 +4694,7 @@ fn preserve_incompatible_save(
     backup: &Path,
     compatibility: SaveCompatibility<'_>,
 ) -> Option<LoadedSave> {
-    if !save_has_fingerprint_mismatch(path, compatibility)
+    if !save_is_incompatible(path, compatibility)
         || read_compatible_save(path, compatibility).is_ok()
     {
         return None;
@@ -4696,31 +4706,33 @@ fn preserve_incompatible_save(
         return Some(LoadedSave {
             envelope: Some(backup_envelope),
             notice: Some(
-                "The primary save uses different campaign or ruleset content and was left in place; a matching backup was loaded."
+                "The primary save is incompatible and was left in place. A matching backup is available. Preserve the primary before restoring the backup."
                     .to_owned(),
             ),
             needs_rewrite: false,
+            protected: true,
         });
     }
 
     Some(LoadedSave {
         envelope: None,
         notice: Some(
-            "The save uses different campaign or ruleset content and was left in place. Restore matching content to resume it."
+            "The save is incompatible and was left in place. Restore matching content or a compatible Storyforge version to resume it."
                 .to_owned(),
         ),
         needs_rewrite: false,
+        protected: true,
     })
 }
 
-fn save_has_fingerprint_mismatch(path: &Path, compatibility: SaveCompatibility<'_>) -> bool {
+fn save_is_incompatible(path: &Path, compatibility: SaveCompatibility<'_>) -> bool {
     let Ok(text) = fs::read_to_string(path) else {
         return false;
     };
     let Ok(envelope) = ron::from_str::<SaveEnvelope>(&text) else {
         return false;
     };
-    matches!(
+    let supported_schema = matches!(
         envelope.schema_version,
         SAVE_SCHEMA_VERSION
             | PREVIOUS_SAVE_SCHEMA_VERSION
@@ -4733,12 +4745,14 @@ fn save_has_fingerprint_mismatch(path: &Path, compatibility: SaveCompatibility<'
             | SCHEMA_THREE_SAVE_SCHEMA_VERSION
             | LEGACY_SAVE_SCHEMA_VERSION
             | LEGACY_VERSIONED_SAVE_SCHEMA_VERSION
-    ) && envelope.campaign_id == compatibility.campaign_id
-        && (envelope.ruleset_id.is_empty() || envelope.ruleset_id == compatibility.ruleset_id)
-        && ((!envelope.ruleset_fingerprint.is_empty()
+    );
+    !supported_schema
+        || envelope.campaign_id != compatibility.campaign_id
+        || (!envelope.ruleset_id.is_empty() && envelope.ruleset_id != compatibility.ruleset_id)
+        || (!envelope.ruleset_fingerprint.is_empty()
             && envelope.ruleset_fingerprint != compatibility.ruleset_fingerprint)
-            || (!envelope.content_fingerprint.is_empty()
-                && envelope.content_fingerprint != compatibility.content_fingerprint))
+        || (!envelope.content_fingerprint.is_empty()
+            && envelope.content_fingerprint != compatibility.content_fingerprint)
 }
 
 /// Writes a save through a temporary file and retains the previous file as a backup.
@@ -5501,6 +5515,7 @@ impl App {
             envelope: save,
             notice,
             needs_rewrite: save_needs_rewrite,
+            protected,
         } = if mode == CampaignLaunchMode::Load {
             load_save(&campaign)?
         } else {
@@ -5508,11 +5523,15 @@ impl App {
                 envelope: None,
                 notice: None,
                 needs_rewrite: false,
+                protected: false,
             }
         };
+        if protected {
+            return Ok(Self::save_recovery(
+                notice.expect("protected saves have recovery instructions"),
+            ));
+        }
         let mut needs_rewrite = save_needs_rewrite;
-        let ruleset_id = campaign.ruleset.manifest.id.clone();
-        let ruleset_fingerprint = campaign.ruleset.fingerprint.clone();
         let state = match save.as_ref() {
             Some(save) => save.payload.game.clone(),
             None => initial_game_state(&campaign)?,
@@ -5558,24 +5577,7 @@ impl App {
             app.creation.configured_step = 0;
         }
         app.initialize_world();
-        if app.engine.state().character.is_none()
-            && let Some(legacy) = app.engine.state().player_character.as_ref()
-        {
-            let aggregate = CharacterAggregate::from_legacy_with_catalog(
-                legacy,
-                ruleset_id,
-                ruleset_fingerprint,
-                &app.campaign
-                    .as_ref()
-                    .expect("loaded app campaign should be present")
-                    .ruleset
-                    .catalog,
-            )?;
-            app.engine.dispatch(GameCommand::InstallCharacterAggregate {
-                character: Box::new(aggregate),
-            });
-            needs_rewrite = true;
-        }
+        needs_rewrite |= app.upgrade_legacy_character()?;
         if save.is_some() && app.engine.state().short_rest_hit_dice_spent.is_none() {
             needs_rewrite |= app.synchronize_loaded_campaign_progress();
         }
@@ -5587,6 +5589,30 @@ impl App {
             app.persist_save()?;
         }
         Ok(app)
+    }
+
+    fn upgrade_legacy_character(&mut self) -> Result<bool> {
+        if self.engine.state().character.is_some() {
+            return Ok(false);
+        }
+        let Some(legacy) = self.engine.state().player_character.as_ref() else {
+            return Ok(false);
+        };
+        let campaign = self
+            .campaign
+            .as_ref()
+            .expect("loaded app campaign should be present");
+        let aggregate = CharacterAggregate::from_legacy_with_catalog(
+            legacy,
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+            &campaign.ruleset.catalog,
+        )?;
+        self.engine
+            .dispatch(GameCommand::InstallCharacterAggregate {
+                character: Box::new(aggregate),
+            });
+        Ok(true)
     }
 
     /// Loads the highlighted campaign and replaces the start-menu state.
@@ -37209,6 +37235,52 @@ mod tests {
         );
         assert!(!backup_path(&path).exists());
         fs::remove_dir_all(directory).expect("test save directory should be removable");
+    }
+
+    #[test]
+    fn incompatible_saves_remain_unchanged_on_exit() {
+        for scenario in [
+            "content", "backup", "damaged", "missing", "campaign", "schema",
+        ] {
+            let (app, directory) = level_up_fixture(1);
+            app.persist_save().unwrap();
+            let path = directory.join(".storyforge-save.ron");
+            let backup = super::backup_path(&path);
+            let valid = fs::read_to_string(&path).unwrap();
+            let mut incompatible: SaveEnvelope = ron::from_str(&valid).unwrap();
+            match scenario {
+                "campaign" => incompatible.campaign_id = "another-campaign".to_owned(),
+                "schema" => incompatible.schema_version = u32::MAX,
+                _ => incompatible.content_fingerprint = "different-content".to_owned(),
+            }
+            let incompatible = ron::to_string(&incompatible).unwrap();
+            match scenario {
+                "backup" => {
+                    fs::write(&path, &incompatible).unwrap();
+                    fs::write(&backup, &valid).unwrap();
+                }
+                "damaged" => {
+                    fs::write(&path, "unreadable").unwrap();
+                    fs::write(&backup, &incompatible).unwrap();
+                }
+                "missing" => {
+                    fs::remove_file(&path).unwrap();
+                    fs::write(&backup, &incompatible).unwrap();
+                }
+                _ => fs::write(&path, &incompatible).unwrap(),
+            }
+            let primary_before = fs::read(&path).ok();
+            let backup_before = fs::read(&backup).ok();
+            let mut recovery =
+                App::load_campaign_mode(app.campaign.unwrap(), super::CampaignLaunchMode::Load)
+                    .unwrap();
+            assert!(recovery.recovery_message.is_some(), "{scenario}");
+            recovery.transcript_confirm();
+            recovery.transcript_save().unwrap();
+            assert_eq!(fs::read(&path).ok(), primary_before, "{scenario}");
+            assert_eq!(fs::read(&backup).ok(), backup_before, "{scenario}");
+            fs::remove_dir_all(directory).unwrap();
+        }
     }
 
     #[test]

@@ -14,3 +14,7 @@ The [pack guide](../../docs/private-packs.md) documents local selection,
 overrides, recovery, and the public staging check. The [boundary tests](../../crates/storyforge-content/tests/pack_boundaries.rs)
 exercise original fixtures. Save metadata retains the ordered mod identities
 and fingerprints. Older saves without mod metadata load as unmodded saves.
+
+- [x] Protect incompatible primary and backup saves through exit. Check
+  campaign identity, ruleset fingerprints, and supported save versions before
+  allowing another autosave.

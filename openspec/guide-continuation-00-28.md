@@ -551,3 +551,8 @@ items. This keeps the sheet consistent with the AC shown during Fighter entry.
 
 The sheet and dashboard now show the authoritative wallet balance. The
 Academy purchase and sale route verifies the displayed amount and resume.
+
+## Save protection - 2026-12-21
+
+An incompatible save opens a recovery screen before play. The primary and
+backup remain unchanged on exit while the matching content is restored.

@@ -2165,3 +2165,10 @@ The dashboard and inventory field now read the game wallet in campaign base
 units. The Academy purchase and sale test checks the transcript balance.
 The 80x24 terminal route changed the balance from 12 to 8 after a purchase
 and retained 8 after relaunch.
+
+## Incompatible save protection - 2026-12-21
+
+An incompatible save now opens recovery before gameplay or autosave. The
+focused test covers a changed fingerprint, a matching backup, a damaged or
+missing primary, a different campaign, and an unsupported schema. It checks
+both files after exit.

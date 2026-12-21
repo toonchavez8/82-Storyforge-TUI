@@ -35,6 +35,11 @@ multi-die and advantage rolls and is covered by resume tests.
 The backup makes interrupted replacement recoverable on platforms that cannot
 atomically overwrite an existing file with `rename`.
 
+An incompatible primary or backup remains in place. Resume opens the recovery
+screen when writing a new autosave could replace either file. If a matching
+backup exists, preserve the primary before restoring that backup. Restoring the
+matching campaign, ruleset, and Storyforge version permits a later resume.
+
 ## Scene migration for Guides 06-09
 
 Content schema 1 replaces target-only assumptions with typed optional fields.
