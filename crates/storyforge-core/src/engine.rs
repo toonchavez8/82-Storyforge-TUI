@@ -879,6 +879,20 @@ impl GameEngine {
             .is_ok()
     }
 
+    /// Returns the authored reveal spell for an unread discovered cipher.
+    #[must_use]
+    pub fn cipher_reveal_spell(&self, cipher: &ContentId) -> Option<&crate::SpellDefinition> {
+        let found = self.state.discovered_ciphers.get(cipher)?;
+        if found.access().is_some() || !found.is_valid_for(&self.ruleset_catalog) {
+            return None;
+        }
+        let spell = found.reveal_spell()?;
+        self.ruleset_catalog
+            .spells
+            .iter()
+            .find(|entry| &entry.id == spell)
+    }
+
     /// Whether a combatant is currently affected by a ruleset's Prone condition.
     #[must_use]
     pub fn duel_combatant_is_prone(&self, target: CombatTarget) -> bool {
@@ -1970,6 +1984,18 @@ fn handle_command_inner(
                 roll: Box::new(roll),
             }]
         }
+        GameCommand::DecipherCipherWithSpell { cipher, slot_level } => {
+            match plan_cipher_spell_cast(
+                state,
+                runtime_rules.ruleset,
+                runtime_rules.magic,
+                cipher,
+                *slot_level,
+            ) {
+                Ok(event) => vec![event],
+                Err(reason) => rejected_command(reason),
+            }
+        }
         GameCommand::WriteCipher { title, plaintext } => {
             match crate::cipher::plan_write_cipher(state, runtime_rules.ruleset, title, plaintext) {
                 Ok(cipher) => vec![GameEvent::CipherWritten {
@@ -2901,6 +2927,58 @@ mod shop_hours_tests {
         assert!(shop_location_rejection(&state, &shop_id, None).is_some());
         state.world.as_mut().unwrap().clock = WorldClock { total_minutes: 480 };
         assert!(shop_location_rejection(&state, &shop_id, None).is_none());
+    }
+}
+
+fn plan_cipher_spell_cast(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    magic_rules: &MagicRules,
+    cipher: &ContentId,
+    slot_level: Option<u8>,
+) -> Result<GameEvent, String> {
+    if state.combat.is_some()
+        || state
+            .world
+            .as_ref()
+            .is_some_and(|world| world.journey.is_some())
+    {
+        return Err("cipher spells are unavailable during combat or travel".into());
+    }
+    let found = state
+        .discovered_ciphers
+        .get(cipher)
+        .ok_or("the cipher has not been discovered")?;
+    if found.access().is_some() || !found.is_valid_for(catalog) {
+        return Err("the cipher is already readable or invalid".into());
+    }
+    let spell = found
+        .reveal_spell()
+        .ok_or("this cipher has no reveal spell")?;
+    let character_level = state
+        .character
+        .as_ref()
+        .ok_or("a character is required")?
+        .total_level();
+    let command = MagicCommand::CastSpell {
+        spell: spell.clone(),
+        slot_level,
+        character_level,
+    };
+    let events = handle_game_magic_command(state, catalog, magic_rules, &command);
+    match events.as_slice() {
+        [GameEvent::Magic(events)] if spell_cast_resolution_from_magic_events(events).is_some() => {
+            Ok(GameEvent::CipherSpellCast {
+                cipher: cipher.clone(),
+                magic_events: (**events).clone(),
+            })
+        }
+        [GameEvent::CommandRejected { reason }] => Err(reason.clone()),
+        [GameEvent::Magic(events)] => match events.as_slice() {
+            [crate::MagicEvent::MagicCommandRejected { reason }] => Err(reason.clone()),
+            _ => Err("the reveal spell did not resolve".into()),
+        },
+        _ => Err("the reveal spell did not resolve".into()),
     }
 }
 
@@ -14066,6 +14144,9 @@ fn spell_cast_resolution_from_magic_events(
 fn spell_cast_resolution_from_game_event(event: &GameEvent) -> Option<&SpellCastResolution> {
     match event {
         GameEvent::Magic(events) => spell_cast_resolution_from_magic_events(events),
+        GameEvent::CipherSpellCast { magic_events, .. } => {
+            spell_cast_resolution_from_magic_events(magic_events)
+        }
         GameEvent::TargetedSpellCast(cast) => {
             spell_cast_resolution_from_magic_events(&cast.magic_events)
         }
@@ -14954,8 +15035,8 @@ fn scene_effect_events(
                 }
             }
             SceneEffect::GrantCipherAccess { cipher, method } => {
-                if *method == crate::CipherAccess::IntelligenceCheck {
-                    return Err("an Intelligence check must use the decipher command".into());
+                if *method != crate::CipherAccess::Taught {
+                    return Err("checks and magic must use their decipher commands".into());
                 }
                 let found = discovered_ciphers
                     .get_mut(cipher)
@@ -24260,6 +24341,44 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     found.grant(*method);
                 }
             }
+            GameEvent::CipherSpellCast {
+                cipher,
+                magic_events,
+            } => {
+                let Some(resolution) = spell_cast_resolution_from_magic_events(magic_events) else {
+                    continue;
+                };
+                let Ok(expected) = plan_cipher_spell_cast(
+                    state,
+                    ruleset_catalog,
+                    magic_rules,
+                    cipher,
+                    resolution.slot_level,
+                ) else {
+                    continue;
+                };
+                if expected != *event {
+                    continue;
+                }
+                let Ok(active_rules) = magic_rules_for_state(magic_rules, ruleset_catalog, state)
+                else {
+                    continue;
+                };
+                let Some(character) = state.character.as_mut() else {
+                    continue;
+                };
+                if active_rules
+                    .apply_events(
+                        &mut character.spellcasting,
+                        magic_events,
+                        &ruleset_catalog.spells,
+                    )
+                    .is_ok()
+                    && let Some(found) = state.discovered_ciphers.get_mut(cipher)
+                {
+                    found.grant(crate::CipherAccess::Magic);
+                }
+            }
             GameEvent::CipherDeciphered {
                 cipher,
                 roll,
@@ -31111,6 +31230,143 @@ mod tests {
             Vec::new(),
         ));
         Ok((state, ruleset))
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks cast rejection, atomic replay, and save restoration together"
+    )]
+    fn cipher_spell_cast_requires_access_and_replays_atomically() -> Result<(), crate::IdError> {
+        let (mut state, mut catalog) = flexible_casting_fixture()?;
+        let ability = ContentId::new("test.ability.intelligence")?;
+        catalog.abilities.push(crate::AbilityDefinition {
+            id: ability.clone(),
+            title: "Intelligence".into(),
+            abbreviation: "INT".into(),
+            minimum: 1,
+            maximum: 20,
+        });
+        let cipher = crate::CipherDefinition {
+            id: ContentId::new("test.cipher.sealed")?,
+            title: "Sealed note".into(),
+            author: "Iren".into(),
+            plaintext: "Find the key".into(),
+            ability,
+            author_intelligence: 14,
+            author_proficiency: 2,
+            reveal_spell: Some(catalog.spells[0].id.clone()),
+        };
+        assert!(cipher.is_valid_for(&catalog));
+        state.discovered_ciphers.insert(
+            cipher.id.clone(),
+            crate::DiscoveredCipher::new(cipher.clone()),
+        );
+        let before = state.clone();
+        for missing_access in [true, false] {
+            let mut unavailable = before.clone();
+            let magic = &mut unavailable.character.as_mut().unwrap().spellcasting;
+            if missing_access {
+                magic.known_spells.clear();
+            } else {
+                magic.slots.get_mut(&1).unwrap().current = 0;
+            }
+            let expected = unavailable.clone();
+            let mut engine = GameEngine::new_with_ruleset(
+                unavailable,
+                7,
+                InventoryRules::default(),
+                catalog.clone(),
+            );
+            let events = engine.dispatch(GameCommand::DecipherCipherWithSpell {
+                cipher: cipher.id.clone(),
+                slot_level: Some(1),
+            });
+            assert!(matches!(
+                events.first(),
+                Some(GameEvent::CommandRejected { .. })
+            ));
+            assert_eq!(engine.state().character, expected.character);
+            assert_eq!(
+                engine.state().discovered_ciphers,
+                expected.discovered_ciphers
+            );
+        }
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 7, InventoryRules::default(), catalog.clone());
+        let command = |slot_level| GameCommand::DecipherCipherWithSpell {
+            cipher: cipher.id.clone(),
+            slot_level,
+        };
+        let rejected = engine.dispatch(command(None));
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().character, before.character);
+        let events = engine.dispatch(command(Some(1)));
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CipherSpellCast { .. }]
+        ));
+        assert_eq!(
+            engine.state().discovered_ciphers[&cipher.id].access(),
+            Some(crate::CipherAccess::Magic)
+        );
+        assert_eq!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            3
+        );
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(
+            replayed.discovered_ciphers,
+            engine.state().discovered_ciphers
+        );
+        let mut forged = events.clone();
+        if let GameEvent::CipherSpellCast { magic_events, .. } = &mut forged[0] {
+            magic_events.pop();
+        }
+        let mut unchanged = before.clone();
+        apply_events_with_magic_rules(
+            &mut unchanged,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(unchanged.character, before.character);
+        assert_eq!(unchanged.discovered_ciphers, before.discovered_ciphers);
+        assert!(matches!(
+            engine.dispatch(command(Some(1))).first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        let saved = ron::to_string(engine.state()).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(
+            restored.discovered_ciphers,
+            engine.state().discovered_ciphers
+        );
+        let mut invalid = cipher;
+        invalid.reveal_spell = Some(ContentId::new("test.spell.missing")?);
+        assert!(!invalid.is_valid_for(&catalog));
+        Ok(())
     }
 
     fn wandless_casting_fixture() -> Result<(GameState, RulesetCatalog), crate::IdError> {

@@ -2318,7 +2318,7 @@ fn valid_cipher_effect(effect: &SceneEffect, catalog: &storyforge_core::RulesetC
     match effect {
         SceneEffect::DiscoverCipher { cipher } => cipher.is_valid_for(catalog),
         SceneEffect::GrantCipherAccess { method, .. } => {
-            *method != storyforge_core::CipherAccess::IntelligenceCheck
+            *method == storyforge_core::CipherAccess::Taught
         }
         _ => true,
     }
@@ -4077,6 +4077,42 @@ mod tests {
         choice.effects.push(SceneEffect::GrantCipherAccess {
             cipher: ContentId::new("academy.cipher.gate-note").unwrap(),
             method: storyforge_core::CipherAccess::IntelligenceCheck,
+        });
+        assert_eq!(
+            validate_campaign(&campaign)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "scene.invalid-cipher")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn campaign_validation_requires_a_supported_cipher_reveal_spell() {
+        use storyforge_core::{CipherAccess, SceneEffect};
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| {
+                choice.effects.iter().any(|effect| {
+                    matches!(effect,
+                        SceneEffect::DiscoverCipher { cipher } if cipher.reveal_spell.is_some()
+                    )
+                })
+            })
+            .unwrap();
+        for effect in &mut choice.effects {
+            if let SceneEffect::DiscoverCipher { cipher } = effect {
+                cipher.reveal_spell = Some(ContentId::new("test.spell.missing").unwrap());
+            }
+        }
+        choice.effects.push(SceneEffect::GrantCipherAccess {
+            cipher: ContentId::new("academy.cipher.sealed-note").unwrap(),
+            method: CipherAccess::Magic,
         });
         assert_eq!(
             validate_campaign(&campaign)

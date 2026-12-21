@@ -123,6 +123,13 @@ pub enum GameCommand {
         /// Discovered cipher to read.
         cipher: ContentId,
     },
+    /// Cast the spell specified by an inscription to reveal its hidden message.
+    DecipherCipherWithSpell {
+        /// Discovered inscription with an authored reveal spell.
+        cipher: ContentId,
+        /// Slot to spend, or `None` for a cantrip.
+        slot_level: Option<u8>,
+    },
     /// Create a written cipher using an active feature.
     WriteCipher {
         /// Player-facing title.
@@ -509,7 +516,7 @@ impl GameCommand {
             Self::Exam(_) => "exam",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
             Self::WriteCipher { .. } => "write-cipher",
-            Self::DecipherCipher { .. } => "decipher-cipher",
+            Self::DecipherCipher { .. } | Self::DecipherCipherWithSpell { .. } => "decipher-cipher",
             Self::SelectNextChoice { .. } => "next-choice",
             Self::SelectPreviousChoice { .. } => "previous-choice",
             Self::InstallCharacter { .. } | Self::InstallCharacterAggregate { .. } => {

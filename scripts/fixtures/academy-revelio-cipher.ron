@@ -1,0 +1,865 @@
+(
+    schema_version: 11,
+    campaign_id: "academy-demo",
+    campaign_version: "0.1.182",
+    campaign_schema_version: Some(1),
+    ruleset_id: "storyforge.wands-wizards",
+    ruleset_version: "1.4-storyforge.194",
+    ruleset_fingerprint: "c03587f65f687aee6ff66548272ad5441a61a83a50fba884b7fdc7a6091b13f5",
+    slot: autosave,
+    content_fingerprint: "f7e745767a8ced05cb9e84a20f6a0af20380badba3bdd4598e9bd4f85226b3ca",
+    payload: (
+        creation: (
+            stage: Complete,
+            configured_step: 27,
+            draft: (
+                name: "Mira",
+                pronouns: "he/him",
+                background: None,
+                casting_style: None,
+                ability_generation: Some(PointBuy),
+                ability_scores: Some((
+                    strength: 8,
+                    dexterity: 15,
+                    constitution: 15,
+                    intelligence: 15,
+                    wisdom: 8,
+                    charisma: 8,
+                )),
+                study_interest: None,
+                affiliation: None,
+                equipment_package: None,
+                companion: None,
+                wand: None,
+                traits: [],
+                skill_proficiencies: [],
+                selections: {
+                    "ww.category.background": [
+                        "ww.background.artist",
+                    ],
+                    "ww.category.blood": [
+                        "ww.blood.muggle-born",
+                    ],
+                    "ww.category.casting_style": [
+                        "ww.casting.willpower",
+                    ],
+                    "ww.category.equipment": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "ww.category.familiar": [
+                        "ww.familiar.owl",
+                    ],
+                    "ww.category.feat": [
+                        "ww.feat.remarkable-aim",
+                    ],
+                    "ww.category.house": [
+                        "ww.house.gryffindor",
+                    ],
+                    "ww.category.school": [
+                        "ww.school.charms",
+                    ],
+                    "ww.category.school_feature": [
+                        "ww.school_feature.charms.called-shot",
+                    ],
+                    "ww.category.skills": [
+                        "ww.training.athletics",
+                        "ww.training.deception",
+                    ],
+                    "ww.category.wand": [
+                        "ww.wand.pine-unicorn",
+                    ],
+                    "ww.category.willpower_cantrips": [
+                        "ww.magic.willpower-accio",
+                        "ww.magic.willpower-alohomora",
+                        "ww.magic.willpower-capto",
+                        "ww.magic.willpower-devicto",
+                    ],
+                    "ww.category.willpower_spells": [
+                        "ww.magic.willpower-arresto-momentum",
+                        "ww.magic.willpower-diffindo",
+                        "ww.magic.willpower-protego",
+                    ],
+                },
+                ability_adjustments: {
+                    "ww.house.gryffindor": [
+                        "core.ability.dexterity",
+                    ],
+                },
+            ),
+            visited_shops: [],
+            inspected_companions: [],
+            wand_candidates: [],
+            candidate_seed: 3600265228027022420,
+            roll_nonce: 0,
+            ability_method_history: [
+                PointBuy,
+            ],
+            ability_rolls: [],
+            assigned_rolls: (None, None, None, None, None, None),
+            point_buy_scores: (
+                strength: 8,
+                dexterity: 15,
+                constitution: 15,
+                intelligence: 15,
+                wisdom: 8,
+                charisma: 8,
+            ),
+        ),
+        game: (
+            active_scene: "academy.scene.arrival",
+            selected_choice: 0,
+            turn: 11,
+            event_log: [],
+            player_character: Some((
+                name: "Mira",
+                pronouns: "he/him",
+                level: 5,
+                experience: 6500,
+                abilities: (
+                    strength: 8,
+                    dexterity: 15,
+                    constitution: 15,
+                    intelligence: 15,
+                    wisdom: 8,
+                    charisma: 8,
+                ),
+                background: "ww.background.artist",
+                casting_style: Willpower,
+                study_interest: "ww.school.charms",
+                affiliation: "ww.house.gryffindor",
+                equipment_package: "ww.equipment.hand-me-down",
+                wand: "ww.wand.pine-unicorn",
+                companion: "ww.familiar.owl",
+                traits: [
+                    "ww.feat.remarkable-aim",
+                ],
+                skill_proficiencies: [
+                    "ww.skill.athletics",
+                    "ww.skill.deception",
+                    "ww.skill.insight",
+                    "ww.skill.performance",
+                ],
+                hp: 49,
+                spellcasting: (
+                    casting_ability: Charisma,
+                    known_cantrips: [
+                        "ww.spell.accio",
+                        "ww.spell.alohomora",
+                        "ww.spell.capto",
+                        "ww.spell.devicto",
+                        "ww.spell.cistem-aperio",
+                    ],
+                    known_spells: [
+                        "ww.spell.arresto-momentum",
+                        "ww.spell.diffindo",
+                        "ww.spell.protego",
+                        "ww.spell.calvorio",
+                        "ww.spell.glacius",
+                        "ww.spell.muffliato",
+                        "ww.spell.incendio",
+                        "ww.spell.revelio",
+                        "ww.spell.locomotor",
+                    ],
+                    prepared_spells: [
+                        "ww.spell.arresto-momentum",
+                        "ww.spell.diffindo",
+                        "ww.spell.protego",
+                    ],
+                    slots: ((
+                        remaining: 4,
+                        maximum: 4,
+                    ), (
+                        remaining: 3,
+                        maximum: 3,
+                    ), (
+                        remaining: 2,
+                        maximum: 2,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    ), (
+                        remaining: 0,
+                        maximum: 0,
+                    )),
+                ),
+            )),
+            character: Some((
+                ruleset_id: "storyforge.wands-wizards",
+                ruleset_fingerprint: "c03587f65f687aee6ff66548272ad5441a61a83a50fba884b7fdc7a6091b13f5",
+                origin: Created,
+                identity: (
+                    name: "Mira",
+                    pronouns: "he/him",
+                ),
+                experience: 6500,
+                exhaustion_levels: 0,
+                abilities: {
+                    "core.ability.charisma": 9,
+                    "core.ability.constitution": 16,
+                    "core.ability.dexterity": 16,
+                    "core.ability.intelligence": 15,
+                    "core.ability.strength": 8,
+                    "core.ability.wisdom": 8,
+                },
+                selections: {
+                    "ww.category.background": [
+                        "ww.background.artist",
+                    ],
+                    "ww.category.blood": [
+                        "ww.blood.muggle-born",
+                    ],
+                    "ww.category.casting_style": [
+                        "ww.casting.willpower",
+                    ],
+                    "ww.category.equipment": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "ww.category.familiar": [
+                        "ww.familiar.owl",
+                    ],
+                    "ww.category.feat": [
+                        "ww.feat.remarkable-aim",
+                    ],
+                    "ww.category.house": [
+                        "ww.house.gryffindor",
+                    ],
+                    "ww.category.metamagic": [
+                        "ww.metamagic.careful-spell",
+                        "ww.metamagic.distant-spell",
+                    ],
+                    "ww.category.school": [
+                        "ww.school.charms",
+                    ],
+                    "ww.category.school_feature": [
+                        "ww.school_feature.charms.called-shot",
+                    ],
+                    "ww.category.skills": [
+                        "ww.training.athletics",
+                        "ww.training.deception",
+                    ],
+                    "ww.category.wand": [
+                        "ww.wand.pine-unicorn",
+                    ],
+                    "ww.category.willpower_cantrips": [
+                        "ww.magic.willpower-accio",
+                        "ww.magic.willpower-alohomora",
+                        "ww.magic.willpower-capto",
+                        "ww.magic.willpower-devicto",
+                    ],
+                    "ww.category.willpower_spells": [
+                        "ww.magic.willpower-arresto-momentum",
+                        "ww.magic.willpower-diffindo",
+                        "ww.magic.willpower-protego",
+                    ],
+                },
+                classes: [
+                    (
+                        class_id: "ww.casting.willpower",
+                        level: 5,
+                        hit_die: 10,
+                    ),
+                ],
+                proficiencies: {
+                    Skill: [
+                        "ww.skill.athletics",
+                        "ww.skill.deception",
+                        "ww.skill.insight",
+                        "ww.skill.performance",
+                    ],
+                    SavingThrow: [
+                        "core.ability.charisma",
+                        "core.ability.constitution",
+                    ],
+                },
+                features: [
+                    "ww.feature.feat.remarkable-aim",
+                    "ww.feature.gryffindor",
+                    "ww.feature.school.charms.called-shot",
+                    "ww.feature.sorcerous-resilience",
+                    "ww.feature.willpower",
+                    "ww.feature.willpower.spell-deflection",
+                ],
+                resources: {
+                    "core.resource.hit_points": (
+                        current: 49,
+                        maximum: 49,
+                    ),
+                    "ww.resource.corruption": (
+                        current: 99,
+                        maximum: 99,
+                    ),
+                    "ww.resource.giants-blood-condition-resistance": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.hit-dice": (
+                        current: 5,
+                        maximum: 5,
+                    ),
+                    "ww.resource.magical-adrenaline-uses": (
+                        current: 3,
+                        maximum: 3,
+                    ),
+                    "ww.resource.signature-spell-avis": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-confringo": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-conjunctivia": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-deprimo": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-depulso": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-dissonus-ululatus": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-evanesco": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-expecto-patronum": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-expulso": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-fianto-duri": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-fortissimum": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-herbivicus": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-ignis-laqueis": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-impedimenta": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-intus-sunt": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-langlock": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-legilimens": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-lumos-maxima": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-melofors": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-novum-spirare": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-repello-inimicum": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.signature-spell-revelio": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                    "ww.resource.sorcery_points": (
+                        current: 5,
+                        maximum: 5,
+                    ),
+                    "ww.resource.veela-charm-uses": (
+                        current: 1,
+                        maximum: 1,
+                    ),
+                },
+                inventory: [
+                    "ww.item.art-tools",
+                    "ww.item.sketch-pad",
+                    "ww.item.hand-me-down-schoolbag",
+                    "ww.item.darned-robes",
+                    "ww.item.darned-robes",
+                    "ww.item.darned-robes",
+                    "ww.item.pointed-hat",
+                    "ww.item.parchment-roll",
+                    "ww.item.quill",
+                    "ww.item.black-ink",
+                    "ww.item.money-pouch",
+                    "ww.currency.sickle",
+                    "ww.currency.sickle",
+                    "ww.currency.sickle",
+                    "ww.currency.sickle",
+                    "ww.currency.sickle",
+                ],
+                spellcasting: (
+                    casting_ability: Some("core.ability.charisma"),
+                    known_spells: [
+                        "ww.spell.accio",
+                        "ww.spell.alohomora",
+                        "ww.spell.capto",
+                        "ww.spell.devicto",
+                        "ww.spell.arresto-momentum",
+                        "ww.spell.diffindo",
+                        "ww.spell.protego",
+                        "ww.spell.calvorio",
+                        "ww.spell.glacius",
+                        "ww.spell.muffliato",
+                        "ww.spell.cistem-aperio",
+                        "ww.spell.incendio",
+                        "ww.spell.revelio",
+                        "ww.spell.locomotor",
+                    ],
+                    bonus_spells: [
+                        "ww.spell.muffliato",
+                    ],
+                    prepared_spells: [
+                        "ww.spell.arresto-momentum",
+                        "ww.spell.diffindo",
+                        "ww.spell.protego",
+                    ],
+                    slots: {
+                        1: (
+                            current: 4,
+                            maximum: 4,
+                        ),
+                        2: (
+                            current: 3,
+                            maximum: 3,
+                        ),
+                        3: (
+                            current: 2,
+                            maximum: 2,
+                        ),
+                    },
+                    temporary_slots: {},
+                ),
+                modifiers: {
+                    "core.derived.armor_class": [
+                        Constant(3),
+                    ],
+                },
+                extensions: {
+                    "choice.ww.category.feat.count": List([
+                        Integer(1),
+                        Integer(1),
+                    ]),
+                    "core.casting_ability": Id("core.ability.charisma"),
+                    "core.hit_die": Integer(10),
+                    "option.ww.background.artist.feature": Text("Apprentice"),
+                    "option.ww.wand.pine-unicorn.core": Text("Unicorn Hair"),
+                    "option.ww.wand.pine-unicorn.flexibility": Text("Slightly Swishy"),
+                    "option.ww.wand.pine-unicorn.length_inches": Integer(11),
+                    "option.ww.wand.pine-unicorn.wood": Text("Pine"),
+                },
+                provenance: {
+                    "core.ability.dexterity": [
+                        "ww.house.gryffindor",
+                    ],
+                    "inventory.ww.currency.sickle": [
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.art-tools": [
+                        "ww.background.artist",
+                    ],
+                    "inventory.ww.item.black-ink": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.darned-robes": [
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.hand-me-down-schoolbag": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.money-pouch": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.parchment-roll": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.pointed-hat": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.quill": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "inventory.ww.item.sketch-pad": [
+                        "ww.background.artist",
+                    ],
+                    "modifier.core.derived.armor_class": [
+                        "ww.casting.willpower",
+                    ],
+                    "ww.background.artist": [
+                        "ww.background.artist",
+                    ],
+                    "ww.blood.muggle-born": [
+                        "ww.blood.muggle-born",
+                    ],
+                    "ww.casting.willpower": [
+                        "ww.casting.willpower",
+                    ],
+                    "ww.equipment.hand-me-down": [
+                        "ww.equipment.hand-me-down",
+                    ],
+                    "ww.familiar.owl": [
+                        "ww.familiar.owl",
+                    ],
+                    "ww.feat.remarkable-aim": [
+                        "ww.feat.remarkable-aim",
+                    ],
+                    "ww.feature.feat.remarkable-aim": [
+                        "ww.feature.feat.remarkable-aim",
+                    ],
+                    "ww.feature.gryffindor": [
+                        "ww.feature.gryffindor",
+                    ],
+                    "ww.feature.school.charms.called-shot": [
+                        "ww.feature.school.charms.called-shot",
+                    ],
+                    "ww.feature.sorcerous-resilience": [
+                        "ww.feature.sorcerous-resilience",
+                    ],
+                    "ww.feature.willpower": [
+                        "ww.feature.willpower",
+                    ],
+                    "ww.feature.willpower.spell-deflection": [
+                        "ww.casting.willpower",
+                    ],
+                    "ww.house.gryffindor": [
+                        "ww.house.gryffindor",
+                    ],
+                    "ww.magic.willpower-accio": [
+                        "ww.magic.willpower-accio",
+                    ],
+                    "ww.magic.willpower-alohomora": [
+                        "ww.magic.willpower-alohomora",
+                    ],
+                    "ww.magic.willpower-arresto-momentum": [
+                        "ww.magic.willpower-arresto-momentum",
+                    ],
+                    "ww.magic.willpower-capto": [
+                        "ww.magic.willpower-capto",
+                    ],
+                    "ww.magic.willpower-devicto": [
+                        "ww.magic.willpower-devicto",
+                    ],
+                    "ww.magic.willpower-diffindo": [
+                        "ww.magic.willpower-diffindo",
+                    ],
+                    "ww.magic.willpower-protego": [
+                        "ww.magic.willpower-protego",
+                    ],
+                    "ww.school.charms": [
+                        "ww.school.charms",
+                    ],
+                    "ww.school_feature.charms.called-shot": [
+                        "ww.school_feature.charms.called-shot",
+                    ],
+                    "ww.training.athletics": [
+                        "ww.training.athletics",
+                    ],
+                    "ww.training.deception": [
+                        "ww.training.deception",
+                    ],
+                    "ww.wand.pine-unicorn": [
+                        "ww.wand.pine-unicorn",
+                    ],
+                },
+            )),
+            rng_seed: 42,
+            rng_counter: 0,
+            flags: {},
+            scene_history: [
+                "academy.scene.arrival",
+                "academy.scene.arrival",
+            ],
+            last_check: None,
+            combat: None,
+            inventory: (
+                stacks: {},
+                unique_items: {},
+                quest_items: [],
+                capacity_slots: 12,
+                next_instance_id: 1,
+            ),
+            equipment: (
+                wand: None,
+                robe: None,
+                accessories: (None, None),
+                utility: None,
+                familiar_gear: None,
+                weapon: None,
+                attuned_items: [],
+            ),
+            money: 12,
+            shops: {
+                "academy.shop.inscription-supplies": (
+                    id: "academy.shop.inscription-supplies",
+                    revision: 1,
+                    products: {
+                        "academy.item.rune-chalk": (
+                            quantity: 8,
+                            base_unit_price: 1,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                        ),
+                    },
+                ),
+                "academy.shop.lantern-apothecary": (
+                    id: "academy.shop.lantern-apothecary",
+                    revision: 10,
+                    products: {
+                        "academy.item.brewing-kit": (
+                            quantity: 2,
+                            base_unit_price: 4,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                        ),
+                        "academy.item.clean-water": (
+                            quantity: 6,
+                            base_unit_price: 1,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                        ),
+                        "academy.item.common-herb": (
+                            quantity: 6,
+                            base_unit_price: 2,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: Some((
+                                base_unit_price: 1,
+                                modifiers: (
+                                    shop_markup: 10000,
+                                    scarcity: 10000,
+                                    faction: 10000,
+                                    relationship: 10000,
+                                    difficulty: 10000,
+                                    minimum_legal_price: 1,
+                                ),
+                            )),
+                        ),
+                        "academy.item.concentrated-mending-tonic": (
+                            quantity: 2,
+                            base_unit_price: 8,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                            required_option: Some("ww.background.potioneer"),
+                        ),
+                        "academy.item.mending-tonic": (
+                            quantity: 0,
+                            base_unit_price: 5,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: Some((
+                                base_unit_price: 1,
+                                modifiers: (
+                                    shop_markup: 10000,
+                                    scarcity: 10000,
+                                    faction: 10000,
+                                    relationship: 10000,
+                                    difficulty: 10000,
+                                    minimum_legal_price: 1,
+                                ),
+                            )),
+                        ),
+                        "academy.item.ward-pin": (
+                            quantity: 1,
+                            base_unit_price: 4,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                        ),
+                        "core.item.rations": (
+                            quantity: 10,
+                            base_unit_price: 1,
+                            modifiers: (
+                                shop_markup: 10000,
+                                scarcity: 10000,
+                                faction: 10000,
+                                relationship: 10000,
+                                difficulty: 10000,
+                                minimum_legal_price: 1,
+                            ),
+                            buyback: None,
+                        ),
+                    },
+                ),
+            },
+            claimed_loot_containers: [],
+            claimed_experience_awards: [
+                "academy.xp.brass-seal",
+            ],
+            quests: {
+                "academy.quest.practice-ring": (
+                    state: Active,
+                    objectives: {
+                        "find-stair": Active,
+                    },
+                    applied_rewards: [],
+                    last_updated_minute: Some(0),
+                ),
+            },
+            class_sessions: {
+                "academy.class.charms-practice": (
+                    status: Invited,
+                    at_minute: 0,
+                ),
+            },
+            discovered_ciphers: {
+                "academy.cipher.sealed-note": (
+                    definition: (
+                        id: "academy.cipher.sealed-note",
+                        title: "Sealed note",
+                        author: "Iren",
+                        plaintext: "The brass key is kept in the west cabinet.",
+                        ability: "core.ability.intelligence",
+                        author_intelligence: 14,
+                        author_proficiency: 2,
+                        reveal_spell: Some("ww.spell.revelio"),
+                    ),
+                    access: None,
+                ),
+            },
+            known_recipes: [],
+            world: Some((
+                current_location: "academy.location.grounds",
+                clock: (
+                    total_minutes: 0,
+                ),
+                lunar_cycle: Some((
+                    cycle_days: 28,
+                    full_moon_day: 0,
+                    sunset_minute: 1080,
+                    sunrise_minute: 360,
+                )),
+                journey: None,
+                can_rest: true,
+                schedules: [
+                    (
+                        id: "academy.schedule.first-bell",
+                        at_minute: 480,
+                        flag_key: Some("world.first-bell"),
+                        flag_value: Some(1),
+                        target_scene: None,
+                    ),
+                ],
+                triggered_schedules: [],
+                last_travel_event: None,
+            )),
+        ),
+        creation_log: [
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "Your identity is clear.",
+            "Your method for shaping ability is set.",
+            "Your abilities are ready for the academy.",
+            "An ability grows into its new shape.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "A choice is recorded.",
+            "Your character is ready. The opening scene begins.",
+        ],
+        dice_log: [],
+    ),
+)

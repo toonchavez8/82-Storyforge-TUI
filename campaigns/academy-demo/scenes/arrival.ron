@@ -144,6 +144,23 @@
                 GrantCipherAccess(cipher: "academy.cipher.gate-note", method: Taught),
             ],
         ),
+        (
+            id: "inspect-sealed-cipher",
+            label: "Inspect the magically sealed note.",
+            target: Some("academy.scene.arrival"),
+            effects: [
+                DiscoverCipher(cipher: (
+                    id: "academy.cipher.sealed-note",
+                    title: "Sealed note",
+                    author: "Iren",
+                    plaintext: "The brass key is kept in the west cabinet.",
+                    ability: "core.ability.intelligence",
+                    author_intelligence: 14,
+                    author_proficiency: 2,
+                    reveal_spell: Some("ww.spell.revelio"),
+                )),
+            ],
+        ),
     ],
     terminal: false,
 )

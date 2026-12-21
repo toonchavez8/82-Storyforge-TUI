@@ -782,6 +782,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
                 | "1.4-storyforge.193"
+                | "1.4-storyforge.194"
         )
     {
         return Ok(());
@@ -850,6 +851,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
                 | "1.4-storyforge.193"
+                | "1.4-storyforge.194"
         )
     {
         return Ok(());
@@ -927,6 +929,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.191"
                 | "1.4-storyforge.192"
                 | "1.4-storyforge.193"
+                | "1.4-storyforge.194"
         )
     {
         return Ok(());
@@ -957,7 +960,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=193).contains(&number))
+                    .is_ok_and(|number| (27..=194).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1677,7 +1680,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=193).contains(&number))
+                    .is_ok_and(|number| (154..=194).contains(&number))
         })
 }
 
@@ -1820,6 +1823,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.191"
             | "1.4-storyforge.192"
             | "1.4-storyforge.193"
+            | "1.4-storyforge.194"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -1916,6 +1920,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.191"
                     | "1.4-storyforge.192"
                     | "1.4-storyforge.193"
+                    | "1.4-storyforge.194"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -1958,6 +1963,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.191"
                     | "1.4-storyforge.192"
                     | "1.4-storyforge.193"
+                    | "1.4-storyforge.194"
             )))
 }
 
@@ -2286,6 +2292,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.194" {
+        if previous_version == "1.4-storyforge.193" {
+            return envelope.ruleset_fingerprint
+                == "de92c90114dd78ba3d8a57f97722b648940ba9e2a483933575fc9f7d00bd85dd"
+                && envelope.content_fingerprint
+                    == "b14948c2be800474f6f218c5d104bd2563d9782c701a8c46cbf4984c8a551061";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.193");
+    }
     if current_version == "1.4-storyforge.193" {
         if previous_version == "1.4-storyforge.192" {
             return envelope.ruleset_fingerprint
@@ -4584,6 +4599,8 @@ pub(crate) enum CipherOption {
     Written(u64),
     /// A cipher discovered during play.
     Discovered(ContentId),
+    /// Cast the authored spell to reveal a discovered cipher.
+    RevealWithSpell(ContentId),
     /// Teach a written cipher to a present character.
     Teach { cipher: u64, actor: ContentId },
 }
@@ -11011,6 +11028,15 @@ impl App {
                 .cloned()
                 .map(CipherOption::Discovered),
         );
+        options.extend(
+            self.engine
+                .state()
+                .discovered_ciphers
+                .keys()
+                .filter(|cipher| self.engine.cipher_reveal_spell(cipher).is_some())
+                .cloned()
+                .map(CipherOption::RevealWithSpell),
+        );
         let recipients = self.engine.cipher_teaching_recipients();
         for (cipher, written) in &self.engine.state().ciphers {
             options.extend(
@@ -11113,6 +11139,9 @@ impl App {
                 Some(CipherOption::Teach { cipher, actor }) => {
                     self.teach_cipher(cipher, actor);
                 }
+                Some(CipherOption::RevealWithSpell(cipher)) => {
+                    self.reveal_cipher_with_spell(cipher);
+                }
                 Some(CipherOption::Discovered(cipher))
                     if self
                         .engine
@@ -11148,6 +11177,31 @@ impl App {
                 }
                 _ => {}
             },
+        }
+    }
+
+    fn reveal_cipher_with_spell(&mut self, cipher: ContentId) {
+        let Some(spell) = self.engine.cipher_reveal_spell(&cipher) else {
+            return;
+        };
+        let slot_level = (spell.level > 0).then_some(spell.level);
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::DecipherCipherWithSpell { cipher, slot_level });
+        match events.first() {
+            Some(GameEvent::CipherSpellCast { .. }) => {
+                self.creation_message = Some("The inscription is revealed.".into());
+                self.cipher_selected = self
+                    .cipher_selected
+                    .min(self.cipher_options().len().saturating_sub(1));
+                if let Err(error) = self.persist_save() {
+                    self.creation_message = Some(format!("Spell cast, but saving failed: {error}"));
+                }
+            }
+            Some(GameEvent::CommandRejected { reason }) => {
+                self.creation_message = Some(reason.clone());
+            }
+            _ => {}
         }
     }
 
@@ -28979,6 +29033,41 @@ mod tests {
             &unknown,
             "1.4-storyforge.186",
             "1.4-storyforge.187"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, before);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_193_cipher_spell_release_preserves_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let before = app.engine.state().clone();
+        let mut previous = save_envelope(
+            before.clone(),
+            "b14948c2be800474f6f218c5d104bd2563d9782c701a8c46cbf4984c8a551061",
+        );
+        previous.ruleset_version = "1.4-storyforge.193".to_owned();
+        previous.ruleset_fingerprint =
+            "de92c90114dd78ba3d8a57f97722b648940ba9e2a483933575fc9f7d00bd85dd".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.193",
+            "1.4-storyforge.194"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.193",
+            "1.4-storyforge.194"
         ));
         fs::write(
             super::save_path(campaign),

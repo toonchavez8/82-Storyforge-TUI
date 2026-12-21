@@ -1374,3 +1374,17 @@ exact published predecessors.
 `79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05`.
 2024 campaign fingerprint
 `72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd`.
+
+## Revelio cipher access — 2026-12-20
+
+The Academy's sealed note names Revelio as its reveal spell. The core validates
+the cast and applies its slot expenditure and cipher access together. Content
+validation rejects unknown reveal spells and direct magical grants. Focused
+tests cover missing access, empty slots, forged events, and save migration.
+The [playtest](phase-05.3-wands-wizards-level-one.md#revelio-cipher-playtest--2026-12-20)
+uses an isolated level-five fixture and verifies terminal resume.
+
+Academy ruleset fingerprint
+`c03587f65f687aee6ff66548272ad5441a61a83a50fba884b7fdc7a6091b13f5`.
+Academy content fingerprint
+`f7e745767a8ced05cb9e84a20f6a0af20380badba3bdd4598e9bd4f85226b3ca`.

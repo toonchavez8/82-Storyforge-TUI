@@ -641,3 +641,23 @@ to verify the memory persists.
 The 2014 Player's Handbook, page 167, describes recall of things seen or
 heard within the past month. The W&W source lists Keen Mind on PDF page 55.
 Private exchanges between NPCs remain outside the player's memories.
+
+## Revelio cipher playtest — 2026-12-20
+
+Run the following commands from the workspace. The script creates an isolated
+copy with a level-five Willpower caster who knows Revelio and has found the
+sealed note. The fixture has an empty event history and uses earned experience
+from a temporary playtest copy.
+
+```powershell
+.\scripts\prepare-cipher-revelio-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/cipher-revelio-playtest
+```
+
+Press `C` and choose **Reveal Sealed note with Revelio**. The original message
+appears and one level-three slot is spent. Quit and relaunch the copy to verify
+the message remains readable. The Academy also offers the sealed note at the
+Rain Gate for characters who learn Revelio through level-up.
+
+Revelio exposes the hidden message in this authored enchantment. The ruleset
+does not grant general code-breaking to every divination spell.

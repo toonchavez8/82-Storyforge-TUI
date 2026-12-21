@@ -6013,6 +6013,15 @@ fn cipher_preview(app: &App) -> Option<String> {
                 cipher.ciphertext()
             ))
         }
+        CipherOption::RevealWithSpell(id) => {
+            let spell = app.engine.cipher_reveal_spell(id)?;
+            let cipher = app.engine.state().discovered_ciphers.get(id)?;
+            Some(format!(
+                "{}\n\nCast {} to reveal the message. The spell must be available. A leveled cast spends a slot.",
+                cipher.title(),
+                spell.title
+            ))
+        }
         CipherOption::Teach { cipher, actor } => {
             let written = app.engine.state().ciphers.get(cipher)?;
             let recipient = app.engine.relationship_rules().actor(actor)?;
@@ -6038,6 +6047,11 @@ fn cipher_labels(app: &App) -> Vec<String> {
                 .discovered_ciphers
                 .get(&id)
                 .map(|cipher| cipher.title().to_owned()),
+            CipherOption::RevealWithSpell(id) => {
+                let spell = app.engine.cipher_reveal_spell(&id)?;
+                let cipher = app.engine.state().discovered_ciphers.get(&id)?;
+                Some(format!("Reveal {} with {}", cipher.title(), spell.title))
+            }
             CipherOption::Teach { cipher, actor } => {
                 let written = app.engine.state().ciphers.get(&cipher)?;
                 let recipient = app.engine.relationship_rules().actor(&actor)?;
@@ -8690,6 +8704,7 @@ fn game_event_line(
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::CipherDiscovered { .. }
         | GameEvent::CipherAccessGranted { .. }
+        | GameEvent::CipherSpellCast { .. }
         | GameEvent::CipherDeciphered { .. }
         | GameEvent::CipherWritten { .. } => cipher_event_line(event),
         GameEvent::ExperienceAwarded(award) => format!(
@@ -8810,6 +8825,7 @@ fn cipher_event_line(event: &GameEvent) -> String {
         GameEvent::CipherAccessGranted { cipher, method } => {
             format!("Cipher {cipher} deciphered ({method:?})")
         }
+        GameEvent::CipherSpellCast { cipher, .. } => format!("Spell revealed cipher: {cipher}"),
         GameEvent::CipherDeciphered { roll, success, .. } => format!(
             "Cipher check: {} ({})",
             roll.total,

@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.165, embedded W&W 1.4-storyforge.177,
-standalone W&W 1.4-storyforge.167, D&D 2014 SRD 0.1.6 and 2024 SRD 0.1.7. Save schema
+Current content versions: Academy 0.1.182, embedded W&W 1.4-storyforge.194,
+standalone W&W 1.4-storyforge.180, D&D 2014 SRD 0.1.10 and 2024 SRD 0.1.15. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -580,4 +580,12 @@ remain open.
   Iren's lesson to the Academy and verify discovery, failure, teaching, and resume.
 - [x] Teach a written cipher to a present campaign character. Save the recipient,
   reject duplicate and unavailable lessons, and verify replay and terminal resume.
-- [ ] Connect magical deciphering to a specific supported spell or feature.
+- [x] Connect a magically sealed Academy note to Revelio. Casting requires the
+  authored spell, its normal components, and an available slot. The cast and
+  reveal replay together. Validate spell references and reject direct magical
+  scene grants. Verify unavailable spells, depleted slots, forged events, and
+  terminal resume. Academy .181 to .182 accepts exact predecessor fingerprints.
+
+The spell reveals this authored enchantment. Other inscriptions can name a
+different supported spell. Reveal spells currently require standard casting
+components and no separate effects, scaling, or ritual behavior.

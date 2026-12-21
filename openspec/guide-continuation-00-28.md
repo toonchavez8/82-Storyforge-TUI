@@ -453,3 +453,11 @@ to both SRD spellbooks. The 2014 profile also gains Ray of Frost. The bundled
 choices support advancement through level five. The duel represents one target
 and does not automate close-range critical hits against paralyzed creatures.
 Versions 0.1.10 and 0.1.15 migrate exact predecessors.
+
+## Revelio cipher access — 2026-12-20
+
+Phase 5.3 links the Academy's magically sealed note to Revelio. The terminal
+checks spell access and components, spends a slot, and saves the revealed text.
+The isolated playtest covers casting and resume. Authored reveal spells must
+use standard casting and have no separate effects. Academy 0.1.182 accepts
+the exact 0.1.181 predecessor.

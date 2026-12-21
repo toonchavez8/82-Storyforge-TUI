@@ -21,6 +21,9 @@ pub struct CipherDefinition {
     pub author_intelligence: i16,
     /// Author's proficiency bonus when the cipher was written.
     pub author_proficiency: i16,
+    /// Optional spell that reveals this particular magically concealed message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reveal_spell: Option<ContentId>,
 }
 
 impl CipherDefinition {
@@ -46,6 +49,16 @@ impl CipherDefinition {
                 .abilities
                 .iter()
                 .any(|ability| ability.id == self.ability)
+            && self.reveal_spell.as_ref().is_none_or(|id| {
+                catalog.spells.iter().any(|spell| {
+                    spell.id == *id
+                        && spell.effects.is_empty()
+                        && spell.cantrip_scaling.is_empty()
+                        && spell.upcast.is_empty()
+                        && !spell.ritual
+                        && spell.casting == crate::SpellCasting::default()
+                })
+            })
     }
 
     /// The difficulty recorded by the author's ability score and proficiency.
@@ -130,6 +143,16 @@ impl DiscoveredCipher {
     #[must_use]
     pub const fn access(&self) -> Option<CipherAccess> {
         self.access
+    }
+
+    /// The spell that can reveal this inscription, when the author provided one.
+    #[must_use]
+    pub fn reveal_spell(&self) -> Option<&ContentId> {
+        self.definition.reveal_spell.as_ref()
+    }
+
+    pub(crate) fn is_valid_for(&self, catalog: &RulesetCatalog) -> bool {
+        self.definition.is_valid_for(catalog)
     }
 
     pub(crate) fn grant(&mut self, method: CipherAccess) {
@@ -461,6 +484,7 @@ mod tests {
             ability: id("test.ability.intelligence"),
             author_intelligence: 1,
             author_proficiency: 0,
+            reveal_spell: None,
         }
     }
 

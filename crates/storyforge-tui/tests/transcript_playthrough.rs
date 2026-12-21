@@ -236,6 +236,42 @@ fn academy_linguist_teaches_a_cipher_to_iren_and_resumes() {
 }
 
 #[test]
+fn academy_revelio_reveals_a_cipher_and_spends_a_slot() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    fs::write(
+        pack.join(".storyforge-save.ron"),
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron"),
+    )
+    .unwrap();
+    let revealed = transcript_stdout(&run_transcript(&pack, &settings, ":keys C\n2\n:quit\n"));
+    assert!(
+        revealed.contains("Reveal Sealed note with Revelio"),
+        "{revealed}"
+    );
+    assert!(
+        revealed.contains("SpellSlotSpent(level:3,previous:2,current:1)"),
+        "{revealed}"
+    );
+    assert!(
+        revealed.contains("Original: The brass key is kept in the west cabinet."),
+        "{revealed}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys C\n:quit\n"));
+    assert!(
+        resumed.contains("Original: The brass key is kept in the west cabinet."),
+        "{resumed}"
+    );
+    assert!(
+        !resumed.contains("Reveal Sealed note with Revelio"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_discovered_cipher_can_be_taught_and_resumed_without_linguist() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

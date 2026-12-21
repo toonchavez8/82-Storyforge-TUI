@@ -460,6 +460,14 @@ pub enum GameEvent {
         /// Authored access method.
         method: crate::CipherAccess,
     },
+
+    /// A spell was cast to reveal a particular discovered inscription.
+    CipherSpellCast {
+        /// Inscription revealed by the cast.
+        cipher: ContentId,
+        /// Validated spellcasting events, including any slot expenditure.
+        magic_events: Vec<crate::MagicEvent>,
+    },
     /// An Intelligence check attempted to decipher a discovered cipher.
     CipherDeciphered {
         /// Discovered cipher.
@@ -1282,11 +1290,11 @@ pub enum SceneEffect {
         /// Cipher written by a character in the campaign.
         cipher: Box<crate::CipherDefinition>,
     },
-    /// Grant access after an authored lesson or magical deciphering.
+    /// Grant access after an authored lesson.
     GrantCipherAccess {
         /// Previously discovered cipher.
         cipher: ContentId,
-        /// Taught or Magic. Checks must use the decipher command.
+        /// Taught. Checks and magic use their respective commands.
         method: crate::CipherAccess,
     },
     /// Adds a campaign recipe to the character's known recipes.
