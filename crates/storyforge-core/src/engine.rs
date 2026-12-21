@@ -45,6 +45,9 @@ mod combat_ai;
 #[path = "foresight_combat.rs"]
 mod foresight_combat;
 
+#[path = "foresight_spell.rs"]
+mod foresight_spell;
+
 /// Owns the authoritative game state and processes player commands.
 ///
 /// The engine follows a simple command → event → state flow:
@@ -309,6 +312,11 @@ struct RuntimeRules<'a> {
 }
 
 impl GameEngine {
+    /// Returns whether a visible duel opponent can be targeted with Foresight.
+    #[must_use]
+    pub fn can_use_spell_foresight(&self) -> bool {
+        foresight_spell::available(&self.state, &self.ruleset_catalog)
+    }
     /// Creates a new game engine.
     ///
     /// # Parameters
@@ -2247,6 +2255,14 @@ fn handle_command_inner(
             }
             events
         }
+        GameCommand::CastSpellAtTargetWithForesight { .. } => {
+            let mut candidate_rng = rng.clone();
+            let events = foresight_spell::plan(state, command, runtime_rules, &mut candidate_rng);
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
         GameCommand::DeclineCombatReaction => {
             let mut candidate_rng = rng.clone();
             let events = decline_combat_reaction(state, runtime_rules.ruleset, &mut candidate_rng);
@@ -2401,6 +2417,7 @@ fn handle_command_inner(
             runtime_rules.magic,
             command,
             rng,
+            None,
         ),
         GameCommand::LevelUp(selection) => {
             crate::level_up::handle_level_up(state, runtime_rules.ruleset, selection, rng)
@@ -2674,6 +2691,7 @@ fn handle_game_targeted_spell_command(
     magic_rules: &MagicRules,
     command: &GameCommand,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Vec<GameEvent> {
     let request = match command {
         GameCommand::CastSpellAtTarget {
@@ -2817,7 +2835,14 @@ fn handle_game_targeted_spell_command(
         },
         _ => return rejected_command("the command is not a targeted spell cast".to_owned()),
     };
-    handle_game_targeted_spell_cast(state, ruleset_catalog, magic_rules, &request, rng)
+    handle_game_targeted_spell_cast(
+        state,
+        ruleset_catalog,
+        magic_rules,
+        &request,
+        rng,
+        foresight,
+    )
 }
 
 fn handle_game_ritual_spell_cast(
@@ -2882,6 +2907,7 @@ fn handle_game_ritual_spell_cast(
         magic_rules,
         &request,
         &mut candidate_rng,
+        None,
     );
     if matches!(cast_events.first(), Some(GameEvent::CommandRejected { .. })) {
         return cast_events;
@@ -3413,6 +3439,7 @@ struct SpellEffectResolutionContext<'a> {
     heightened_save_pending: &'a Cell<bool>,
     forceful_magic_bonus_dice: &'a [crate::DiceGroup],
     forceful_magic_bonus_pending: &'a Cell<bool>,
+    foresight_attack: Option<&'a Cell<Option<(usize, u8)>>>,
     condition_to_remove: Option<&'a crate::ContentId>,
     held_object_target: Option<&'a crate::ContentId>,
     object_drop_direction: Option<crate::DuelObjectDirection>,
@@ -3429,6 +3456,7 @@ struct SpellCastSource<'a> {
     casting_ability_modifier_override: Option<i16>,
     automatic_success_target: Option<CombatTarget>,
     use_player_casting_features: bool,
+    foresight_attack_used: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -3515,6 +3543,7 @@ struct TargetedSpellEffectsContext<'a> {
     condition_to_remove: Option<&'a crate::ContentId>,
     held_object_target: Option<&'a crate::ContentId>,
     object_drop_direction: Option<crate::DuelObjectDirection>,
+    foresight_attack: Option<&'a Cell<Option<(usize, u8)>>>,
 }
 
 fn targeted_magic_command(request: &TargetedSpellCastRequest) -> MagicCommand {
@@ -3634,6 +3663,7 @@ fn handle_game_targeted_spell_cast(
     magic_rules: &MagicRules,
     request: &TargetedSpellCastRequest,
     rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
 ) -> Vec<GameEvent> {
     if request.ritual {
         if request.target != CombatTarget::Player
@@ -3851,6 +3881,7 @@ fn handle_game_targeted_spell_cast(
             delayed: None,
         });
     }
+    let foresight_attack = Cell::new(foresight);
     let context = TargetedSpellEffectsContext {
         ruleset_catalog,
         magic_rules: Some(&active_rules),
@@ -3861,12 +3892,30 @@ fn handle_game_targeted_spell_cast(
         condition_to_remove: request.condition_to_remove.as_ref(),
         held_object_target: request.held_object_target.as_ref(),
         object_drop_direction: request.object_drop_direction,
+        foresight_attack: Some(&foresight_attack),
     };
     let (projected_state, applications, dice_rolls) =
         match apply_targeted_spell_effects(state, &context, &mut candidate_rng) {
             Ok(result) => result,
             Err(reason) => return rejected_command(reason),
         };
+    let mut selected_attack = if let Some((index, _)) = foresight {
+        if foresight_attack.get().is_some() {
+            return rejected_command("the spell did not make an attack roll".into());
+        }
+        let Some(roll) = applications
+            .iter()
+            .find_map(|application| match application {
+                SpellEffectApplication::RangedSpellAttack { roll, .. } => Some(roll.clone()),
+                _ => None,
+            })
+        else {
+            return rejected_command("the spell did not make an attack roll".into());
+        };
+        Some((index, roll))
+    } else {
+        None
+    };
     let has_hostile_interruption = applications.iter().any(|application| {
         matches!(
             application,
@@ -3895,8 +3944,21 @@ fn handle_game_targeted_spell_cast(
     let mut events = Vec::new();
     events.extend(casting_check);
     events.push(GameEvent::TargetedSpellCast(Box::new(cast)));
-    events.extend(dice_rolls.into_iter().map(|roll| GameEvent::DiceRolled {
-        roll: Box::new(roll),
+    events.extend(dice_rolls.into_iter().map(|roll| {
+        if selected_attack
+            .as_ref()
+            .is_some_and(|(_, expected)| *expected == roll)
+        {
+            let (index, _) = selected_attack.take().expect("the selected attack exists");
+            GameEvent::ForesightSpellRollUsed {
+                index,
+                roll: Box::new(roll),
+            }
+        } else {
+            GameEvent::DiceRolled {
+                roll: Box::new(roll),
+            }
+        }
     }));
 
     if let Some(pending) = state
@@ -4693,6 +4755,7 @@ fn apply_targeted_spell_effects(
         heightened_save_pending: &heightened_save_pending,
         forceful_magic_bonus_dice: &forceful_magic_bonus_dice,
         forceful_magic_bonus_pending: &forceful_magic_bonus_pending,
+        foresight_attack: context.foresight_attack,
         condition_to_remove: context.condition_to_remove,
         held_object_target: context.held_object_target,
         object_drop_direction: context.object_drop_direction,
@@ -4701,6 +4764,9 @@ fn apply_targeted_spell_effects(
     let mut dice_rolls = Vec::new();
     for effect in player_spell_effects(state, context.ruleset_catalog, &context.resolution.effects)
     {
+        let foresight_pending = context
+            .foresight_attack
+            .is_some_and(|cell| cell.get().is_some());
         let (application, mut rolls) = match effect {
             SpellEffect::RangedSpellAttack { on_hit, .. } => {
                 resolve_ranged_spell_attack(&projected_state, &resolution_context, on_hit, rng)?
@@ -4786,6 +4852,10 @@ fn apply_targeted_spell_effects(
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: foresight_pending
+                    && context
+                        .foresight_attack
+                        .is_some_and(|cell| cell.get().is_none()),
             },
         )?;
         applications.push(application);
@@ -4849,8 +4919,20 @@ fn resolve_ranged_spell_attack(
             || context.resolution.spell.to_string(),
             |spell| spell.title.clone(),
         );
-    let roll = roll_attack_with_mode(rng, &format!("{spell_name} attack"), modifier, mode)
-        .ok_or_else(|| "the spell attack dice could not be rolled".to_owned())?;
+    let foresight = if context.use_player_casting_features && context.target == CombatTarget::Enemy
+    {
+        context.foresight_attack.and_then(Cell::take)
+    } else {
+        None
+    };
+    let (roll, _) = foresight_combat::roll(
+        rng,
+        &format!("{spell_name} attack"),
+        modifier,
+        mode,
+        foresight,
+    )
+    .ok_or_else(|| "the spell attack dice could not be rolled".to_owned())?;
     let target_ac = ranged_spell_target_armor_class(
         state,
         context.ruleset_catalog,
@@ -4916,6 +4998,7 @@ fn resolve_ranged_spell_attack(
                     casting_ability_modifier_override: context.casting_ability_modifier_override,
                     automatic_success_target: context.automatic_success_target,
                     use_player_casting_features: context.use_player_casting_features,
+                    foresight_attack_used: false,
                 },
             )?;
             applications.push(application);
@@ -5021,6 +5104,7 @@ fn resolve_area_spell_effect(
             heightened_save_pending: context.heightened_save_pending,
             forceful_magic_bonus_dice: context.forceful_magic_bonus_dice,
             forceful_magic_bonus_pending: context.forceful_magic_bonus_pending,
+            foresight_attack: None,
             condition_to_remove: context.condition_to_remove,
             held_object_target: context.held_object_target,
             object_drop_direction: context.object_drop_direction,
@@ -5056,6 +5140,7 @@ fn resolve_area_spell_effect(
                 casting_ability_modifier_override: context.casting_ability_modifier_override,
                 automatic_success_target: context.automatic_success_target,
                 use_player_casting_features: context.use_player_casting_features,
+                foresight_attack_used: false,
             },
         )?;
         let push = match &application {
@@ -5212,6 +5297,7 @@ fn resolve_hit_point_budget_area_condition(
         casting_ability_modifier_override: context.casting_ability_modifier_override,
         automatic_success_target: context.automatic_success_target,
         use_player_casting_features: context.use_player_casting_features,
+        foresight_attack_used: false,
     };
     for target in targets {
         let hit_points = target_hit_points(&projected_state, context.ruleset_catalog, target)?.0;
@@ -5239,6 +5325,7 @@ fn resolve_hit_point_budget_area_condition(
                 heightened_save_pending: context.heightened_save_pending,
                 forceful_magic_bonus_dice: context.forceful_magic_bonus_dice,
                 forceful_magic_bonus_pending: context.forceful_magic_bonus_pending,
+                foresight_attack: None,
                 condition_to_remove: context.condition_to_remove,
                 held_object_target: context.held_object_target,
                 object_drop_direction: context.object_drop_direction,
@@ -5672,6 +5759,7 @@ fn resolve_saving_throw(
                 casting_ability_modifier_override: context.casting_ability_modifier_override,
                 automatic_success_target: context.automatic_success_target,
                 use_player_casting_features: context.use_player_casting_features,
+                foresight_attack_used: false,
             },
         )?;
         applications.push(application);
@@ -11296,6 +11384,7 @@ fn apply_deferred_nonverbal_hostile_spell_condition(
         casting_ability_modifier_override: None,
         automatic_success_target: None,
         use_player_casting_features: true,
+        foresight_attack_used: false,
     };
     apply_langlock_condition_application(
         state,
@@ -11484,6 +11573,13 @@ fn apply_spell_effect_application_with_damage_override(
                 target,
                 ruleset_catalog,
             );
+            let mode = if cast_source.foresight_attack_used
+                && roll.request.mode == crate::RollMode::Normal
+            {
+                crate::RollMode::Normal
+            } else {
+                mode
+            };
             validate_attack_roll(roll, modifier, mode)?;
             let expected_ac = ranged_spell_target_armor_class(
                 state,
@@ -20956,6 +21052,7 @@ fn hostile_spell_cast_source<'a>(
         casting_ability_modifier_override: action.spellcasting_ability_modifier.map(i16::from),
         automatic_success_target,
         use_player_casting_features: false,
+        foresight_attack_used: false,
     }
 }
 
@@ -20984,6 +21081,7 @@ fn resolve_hostile_spell_applications(
         heightened_save_pending: &heightened_save_pending,
         forceful_magic_bonus_dice: &forceful_magic_bonus_dice,
         forceful_magic_bonus_pending: &forceful_magic_bonus_pending,
+        foresight_attack: None,
         condition_to_remove: None,
         held_object_target: None,
         object_drop_direction: None,
@@ -22510,6 +22608,7 @@ fn apply_delayed_spell_completion(
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )?;
     }
@@ -22553,6 +22652,7 @@ fn resolve_delayed_spell_completion(
         condition_to_remove: pending.cast.condition_to_remove.as_ref(),
         held_object_target: pending.cast.held_object_target.as_ref(),
         object_drop_direction: pending.cast.object_drop_direction,
+        foresight_attack: None,
     };
     let mut candidate_rng = rng.clone();
     let (_, applications, rolls) =
@@ -23885,6 +23985,34 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if let Some(GameEvent::ForesightSpellCastChosen {
+            spell,
+            slot_level,
+            character_level,
+            target,
+            roll_index,
+        }) = events.get(index)
+        {
+            let command = GameCommand::CastSpellAtTargetWithForesight {
+                spell: spell.clone(),
+                slot_level: *slot_level,
+                character_level: *character_level,
+                target: *target,
+                roll_index: *roll_index,
+            };
+            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::ForesightSpellRollUsed { .. })
+        ) {
+            return;
+        }
         if let Some(GameEvent::ForesightCombatActionChosen { action, roll_index }) =
             events.get(index)
         {
@@ -24797,6 +24925,7 @@ fn replay_ritual_targeted_spell_cast(
         runtime_rules.magic,
         &request,
         &mut replay_rng,
+        None,
     );
     if expected.is_empty()
         || matches!(expected.first(), Some(GameEvent::CommandRejected { .. }))
@@ -25506,6 +25635,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
     let mut pending_boss_entry = std::collections::VecDeque::new();
     for (event_index, event) in events.iter().enumerate() {
         match event {
+            GameEvent::ForesightSpellRollUsed { .. } => {
+                foresight_spell::apply(state, events, event_index, ruleset_catalog);
+            }
             GameEvent::ForesightCombatRollUsed { .. } => {
                 foresight_combat::apply(state, events, event_index, ruleset_catalog);
             }
@@ -27244,6 +27376,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         casting_ability_modifier_override: None,
                         automatic_success_target: None,
                         use_player_casting_features: true,
+                        foresight_attack_used: matches!(
+                            events.first(),
+                            Some(GameEvent::ForesightSpellCastChosen { .. })
+                        ) && events
+                            .iter()
+                            .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. })),
                     };
                     let application_result = if defer_hostile_condition {
                         apply_hostile_spell_interruption_application_with_condition_timing(
@@ -27405,7 +27543,8 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CompanionWorld(_)
             | GameEvent::Companion(_)
             | GameEvent::Secret(_) => return,
-            GameEvent::ForesightCombatActionChosen { .. }
+            GameEvent::ForesightSpellCastChosen { .. }
+            | GameEvent::ForesightCombatActionChosen { .. }
             | GameEvent::CombatHitPointsSensed { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
             | GameEvent::ShortRestSpellExchange { .. }
@@ -36622,6 +36761,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )
         .expect("the spell save should consume the recorded penalty");
@@ -36648,6 +36788,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )
         .expect("spell replay should consume the same penalty");
@@ -36678,6 +36819,7 @@ mod tests {
                     casting_ability_modifier_override: None,
                     automatic_success_target: None,
                     use_player_casting_features: true,
+                    foresight_attack_used: false,
                 },
             )
             .is_err()
@@ -36811,6 +36953,7 @@ mod tests {
             heightened_save_pending: &heightened_save_pending,
             forceful_magic_bonus_dice: &[],
             forceful_magic_bonus_pending: &forceful_magic_bonus_pending,
+            foresight_attack: None,
             condition_to_remove: None,
             held_object_target: None,
             object_drop_direction: None,
@@ -36853,6 +36996,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )
         .expect("event replay should validate the same hostile DC");
@@ -36881,6 +37025,7 @@ mod tests {
                     casting_ability_modifier_override: None,
                     automatic_success_target: None,
                     use_player_casting_features: true,
+                    foresight_attack_used: false,
                 },
             )
             .is_err()
@@ -36961,6 +37106,7 @@ mod tests {
             heightened_save_pending: &pending,
             forceful_magic_bonus_dice: &[],
             forceful_magic_bonus_pending: &pending,
+            foresight_attack: None,
             condition_to_remove: None,
             held_object_target: None,
             object_drop_direction: None,
@@ -37008,6 +37154,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: false,
+                foresight_attack_used: false,
             };
             let before = state.clone();
             super::apply_spell_effect_application(
@@ -37141,6 +37288,7 @@ mod tests {
             heightened_save_pending: &heightened_save_pending,
             forceful_magic_bonus_dice: &[],
             forceful_magic_bonus_pending: &forceful_magic_bonus_pending,
+            foresight_attack: None,
             condition_to_remove: None,
             held_object_target: None,
             object_drop_direction: None,
@@ -37202,6 +37350,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: Some(CombatTarget::Player),
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )
         .expect("authorized automatic success should replay");
@@ -37231,6 +37380,7 @@ mod tests {
                     casting_ability_modifier_override: None,
                     automatic_success_target: Some(CombatTarget::Player),
                     use_player_casting_features: true,
+                    foresight_attack_used: false,
                 },
             )
             .is_err()
@@ -37256,6 +37406,7 @@ mod tests {
                     casting_ability_modifier_override: None,
                     automatic_success_target: None,
                     use_player_casting_features: true,
+                    foresight_attack_used: false,
                 },
             )
             .is_err()
@@ -40242,6 +40393,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
             true,
         )
@@ -41168,6 +41320,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
             Some(&spell_id),
             Some(8),
@@ -41232,6 +41385,7 @@ mod tests {
             heightened_save_pending: &heightened_save_pending,
             forceful_magic_bonus_dice: &[],
             forceful_magic_bonus_pending: &forceful_magic_bonus_pending,
+            foresight_attack: None,
             condition_to_remove: None,
             held_object_target: None,
             object_drop_direction: None,
@@ -49616,6 +49770,7 @@ mod tests {
                 casting_ability_modifier_override: None,
                 automatic_success_target: None,
                 use_player_casting_features: true,
+                foresight_attack_used: false,
             },
         )
         .expect("the effect replay marks the downed target stable");
@@ -54698,6 +54853,108 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    #[test]
+    fn foresight_replaces_a_named_spell_attack_and_replays() {
+        let mut engine = slugulus_exhaustion_engine(42, 5, 0);
+        let class = ContentId::new("test.class.diviner").unwrap();
+        let feature = ContentId::new("test.feature.foresight").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let character = engine.state.character.as_mut().unwrap();
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        engine.state.foresight_rolls = vec![20, 1];
+        install_reaction_block(&mut engine, CombatTarget::Enemy);
+        engine
+            .ruleset_catalog
+            .conditions
+            .last_mut()
+            .unwrap()
+            .attack_rolls_against = Some(RollMode::Advantage);
+        assert_eq!(
+            super::combat_attack_roll_mode(
+                engine.state(),
+                engine.state().combat.as_ref(),
+                CombatTarget::Player,
+                CombatTarget::Enemy,
+                &engine.ruleset_catalog
+            ),
+            RollMode::Advantage
+        );
+        let command = GameCommand::CastSpellAtTargetWithForesight {
+            spell: ContentId::new("test.spell.slugulus").unwrap(),
+            slot_level: None,
+            character_level: 1,
+            target: CombatTarget::Enemy,
+            roll_index: 0,
+        };
+        let before = engine.state().clone();
+        let events = engine.dispatch(command.clone());
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::ForesightSpellRollUsed { index: 0, roll } if roll.dice[0].value == 20)));
+        assert_eq!(engine.state().foresight_rolls, [1]);
+        let rolled_dice = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::DiceRolled { roll } => Some(u64::try_from(roll.dice.len()).unwrap()),
+                _ => None,
+            })
+            .sum::<u64>();
+        assert_eq!(engine.state().rng_counter, before.rng_counter + rolled_dice);
+        let mut replay = before.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.character, engine.state().character);
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        let mut forged = events;
+        let Some(GameEvent::ForesightSpellRollUsed { roll, .. }) = forged
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. }))
+        else {
+            unreachable!()
+        };
+        roll.dice[0].value = 19;
+        let mut rejected = before;
+        let original = rejected.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(rejected, original);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.foresight_used_round = Some(combat.round);
+        assert!(matches!(
+            engine.dispatch(command).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
     }
 
     #[test]

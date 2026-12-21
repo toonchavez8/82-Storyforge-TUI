@@ -293,6 +293,26 @@ pub struct ExperienceAward {
 /// replay functionality, achievements, or analytics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// A targeted spell was chosen with a stored Foresight result.
+    ForesightSpellCastChosen {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Selected slot level, or `None` for a cantrip.
+        slot_level: Option<u8>,
+        /// Current total character level.
+        character_level: u8,
+        /// Spell target.
+        target: CombatTarget,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+    /// A stored result replaced a targeted spell attack roll.
+    ForesightSpellRollUsed {
+        /// Position in the current Foresight pool.
+        index: usize,
+        /// Resolved attack roll.
+        roll: Box<DiceRoll>,
+    },
     /// A player chose a duel attack using a recorded Foresight roll.
     ForesightCombatActionChosen {
         /// Attack action to resolve.

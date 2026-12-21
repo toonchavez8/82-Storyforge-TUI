@@ -674,8 +674,11 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   detection. Verify the pool, random stream, and scene outcome during replay.
 - [x] Allow stored results on the duel's cantrip and leveled attack actions.
   Verify confirmation, replay, and spell slot consumption.
-- [ ] Extend replacement to selected spells, saving throws, and visible
-  creatures. Passive checks have no roll to replace.
+- [x] Allow a stored result on the first attack of a named spell cast at a
+  visible duel opponent. Verify casting resources, replay, and terminal use.
+- [ ] Extend replacement to saving throws and other visible creatures, and
+  to named casts with Metamagic or other adjustments. Passive checks have no
+  roll to replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional

@@ -1,0 +1,117 @@
+use super::{
+    ChaCha8Rng, CombatTarget, GameCommand, GameEvent, GameState, RulesetCatalog, RuntimeRules,
+    SpellEffectApplication, can_observe_duel_opponent, foresight_combat, foresight_pool_size,
+    handle_game_targeted_spell_command, rejected_command,
+};
+
+pub(super) fn available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    foresight_pool_size(state, ruleset).is_some()
+        && !state.foresight_rolls.is_empty()
+        && can_observe_duel_opponent(state, ruleset)
+        && state.combat.as_ref().is_some_and(|combat| {
+            combat.foresight_used_round != Some(combat.round)
+                && combat.pending_enemy_attack.is_none()
+                && combat.pending_enemy_spell.is_none()
+        })
+}
+
+pub(super) fn plan(
+    state: &GameState,
+    command: &GameCommand,
+    runtime: &RuntimeRules<'_>,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let GameCommand::CastSpellAtTargetWithForesight {
+        spell,
+        slot_level,
+        character_level,
+        target,
+        roll_index,
+    } = command
+    else {
+        return rejected_command("the command is not a Foresight spell cast".into());
+    };
+    if *target != CombatTarget::Enemy || !available(state, runtime.ruleset) {
+        return rejected_command("Foresight is unavailable for this spell attack".into());
+    }
+    let Some(value) = state
+        .foresight_rolls
+        .get(*roll_index)
+        .copied()
+        .filter(|value| (1..=20).contains(value))
+    else {
+        return rejected_command("that Foresight roll is unavailable".into());
+    };
+    let cast = GameCommand::CastSpellAtTarget {
+        spell: spell.clone(),
+        slot_level: *slot_level,
+        character_level: *character_level,
+        target: *target,
+    };
+    let mut events = handle_game_targeted_spell_command(
+        state,
+        runtime.ruleset,
+        runtime.magic,
+        &cast,
+        rng,
+        Some((*roll_index, value)),
+    );
+    if !events
+        .iter()
+        .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. }))
+    {
+        return if matches!(
+            events.first(),
+            Some(GameEvent::CommandRejected { .. } | GameEvent::Magic(_))
+        ) {
+            events
+        } else {
+            rejected_command("the spell did not make an attack roll".into())
+        };
+    }
+    events.insert(
+        0,
+        GameEvent::ForesightSpellCastChosen {
+            spell: spell.clone(),
+            slot_level: *slot_level,
+            character_level: *character_level,
+            target: *target,
+            roll_index: *roll_index,
+        },
+    );
+    events
+}
+
+pub(super) fn apply(
+    state: &mut GameState,
+    events: &[GameEvent],
+    event_index: usize,
+    ruleset: &RulesetCatalog,
+) {
+    let Some(GameEvent::ForesightSpellRollUsed { index, roll }) = events.get(event_index) else {
+        return;
+    };
+    let [die] = roll.dice.as_slice() else { return };
+    let cast_roll_matches = events[..event_index].iter().any(|event| match event {
+        GameEvent::TargetedSpellCast(cast) if cast.target == CombatTarget::Enemy => {
+            cast.applications.iter().any(|application| matches!(application,
+                SpellEffectApplication::RangedSpellAttack { roll: attack, .. } if attack == roll.as_ref()))
+        }
+        _ => false,
+    });
+    if matches!(events.first(), Some(GameEvent::ForesightSpellCastChosen { roll_index, .. }) if roll_index == index)
+        && cast_roll_matches
+        && foresight_pool_size(state, ruleset).is_some()
+        && state.foresight_rolls.get(*index) == Some(&die.value)
+        && foresight_combat::matches_roll(roll, &roll.request)
+        && state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.foresight_used_round != Some(combat.round))
+    {
+        state.foresight_rolls.remove(*index);
+        if let Some(combat) = state.combat.as_mut() {
+            combat.foresight_used_round = Some(combat.round);
+        }
+    }
+}

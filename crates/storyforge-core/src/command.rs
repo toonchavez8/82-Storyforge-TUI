@@ -224,7 +224,7 @@ pub enum GameCommand {
         /// Action to resolve.
         action: CombatAction,
     },
-    /// Replace the first weapon or unarmed attack roll with a stored Foresight result.
+    /// Replace the first duel attack roll with a stored Foresight result.
     CombatActionWithForesight {
         /// Attack action to resolve.
         action: CombatAction,
@@ -362,6 +362,20 @@ pub enum GameCommand {
         character_level: u8,
         /// Character or opponent affected by the spell.
         target: crate::CombatTarget,
+    },
+
+    /// Cast a targeted spell using a stored result for its first attack roll.
+    CastSpellAtTargetWithForesight {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Selected slot level, or `None` for a cantrip.
+        slot_level: Option<u8>,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Opponent affected by the spell.
+        target: crate::CombatTarget,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
     },
 
     /// Casts a known ritual-tagged spell on the player after one minute passes.
@@ -579,6 +593,7 @@ impl GameCommand {
             Self::Magic(_)
             | Self::FlexibleCasting { .. }
             | Self::CastSpellAtTarget { .. }
+            | Self::CastSpellAtTargetWithForesight { .. }
             | Self::CastRitualSpellAtTarget { .. }
             | Self::CastFreeSpellAtTarget { .. }
             | Self::CastSpellAtTargetWithMetamagic { .. }

@@ -8365,6 +8365,42 @@ impl App {
     }
 
     fn confirm_spellbook_cast(&mut self) {
+        self.confirm_spellbook_cast_with_foresight(None);
+    }
+
+    fn spellbook_foresight_command(
+        &self,
+        command: GameCommand,
+        resolution: &SpellCastResolution,
+        roll_index: usize,
+    ) -> Option<GameCommand> {
+        if !self.engine.can_use_spell_foresight()
+            || !resolution
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::RangedSpellAttack { .. }))
+        {
+            return None;
+        }
+        let GameCommand::CastSpellAtTarget {
+            spell,
+            slot_level,
+            character_level,
+            target: CombatTarget::Enemy,
+        } = command
+        else {
+            return None;
+        };
+        Some(GameCommand::CastSpellAtTargetWithForesight {
+            spell,
+            slot_level,
+            character_level,
+            target: CombatTarget::Enemy,
+            roll_index,
+        })
+    }
+
+    fn confirm_spellbook_cast_with_foresight(&mut self, foresight: Option<usize>) {
         if !self.spellbook_cast_pending {
             return;
         }
@@ -8394,6 +8430,15 @@ impl App {
             }
         };
         let command = self.spellbook_cast_command(spell, &resolution);
+        let command = if let Some(roll_index) = foresight {
+            let Some(command) = self.spellbook_foresight_command(command, &resolution, roll_index)
+            else {
+                return;
+            };
+            command
+        } else {
+            command
+        };
         let events = self.dispatch_spellbook_command(command);
         let rejection = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
@@ -8808,6 +8853,30 @@ impl App {
         }));
         if let Some(distance_feet) = self.spellbook_drop_distance_preview(&resolution) {
             preview.push(format!("Drop distance at this slot: {distance_feet} feet."));
+        }
+        if self.engine.can_use_spell_foresight()
+            && self.spellbook_cast_target == CombatTarget::Enemy
+            && resolution
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::RangedSpellAttack { .. }))
+            && matches!(
+                self.spellbook_cast_command(resolution.spell.clone(), &resolution),
+                GameCommand::CastSpellAtTarget { .. }
+            )
+        {
+            let rolls = self
+                .engine
+                .state()
+                .foresight_rolls
+                .iter()
+                .enumerate()
+                .map(|(index, value)| format!("{}={value}", index + 1))
+                .collect::<Vec<_>>()
+                .join(", ");
+            preview.push(format!(
+                "Foresight {rolls}. Press a roll number to use it for the attack."
+            ));
         }
         Some(preview.join("\n"))
     }
@@ -13171,6 +13240,11 @@ impl App {
             }
 
             UiAction::UseForesight(index)
+                if self.screen == Screen::Spellbook && self.spellbook_cast_pending =>
+            {
+                self.confirm_spellbook_cast_with_foresight(Some(usize::from(index)));
+            }
+            UiAction::UseForesight(index)
                 if self.screen == Screen::Story && self.focus == Focus::Actions =>
             {
                 self.confirm_story_choice_with_foresight(Some(usize::from(index)));
@@ -14582,6 +14656,7 @@ impl App {
             match event {
                 GameEvent::DiceRolled { roll }
                 | GameEvent::ForesightCombatRollUsed { roll, .. }
+                | GameEvent::ForesightSpellRollUsed { roll, .. }
                 | GameEvent::CombatSpellCastingChecked { roll, .. }
                 | GameEvent::CombatHostileSpellCastingChecked { roll, .. }
                 | GameEvent::CharacterLeveledUp {
@@ -29668,6 +29743,63 @@ mod tests {
             );
             fs::remove_dir_all(save_dir).unwrap();
         }
+    }
+
+    #[test]
+    fn academy_foresight_can_replace_a_named_spell_attack_from_the_spellbook() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.intellect", None);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        let spell = ContentId::new("ww.spell.devicto").unwrap();
+        character.spellcasting.known_spells.push(spell.clone());
+        state.foresight_rolls = vec![20, 1];
+        state.player_character = Some(crate::headless_character(20));
+        let mut setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .find_map(|choice| choice.combat.clone())
+            .unwrap();
+        setup.enemy_hp = 1000;
+        setup.enemy_attack_bonus = -20;
+        setup.victory_target = None;
+        setup.opponent.as_mut().unwrap().distance_feet = 10;
+        state.combat = Some(CombatState::from_setup(setup));
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|entry| entry.id == spell)
+            .unwrap();
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert!(
+            app.spellbook_cast_preview_text()
+                .unwrap()
+                .contains("Foresight")
+        );
+        app.update(UiAction::UseForesight(0));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert!(
+            app.engine
+                .state()
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { .. }))
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.foresight_rolls, [1]);
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

@@ -1854,3 +1854,10 @@ spent result and preserves the outcome. The isolated playtest supports this path
 The duel's cantrip and leveled attack actions accept stored results before
 rolling. Replay verifies the attack and damage, and the leveled action still
 spends its slot. Named spellbook attacks remain pending.
+
+## Foresight named spell attacks
+
+Ordinary targeted spell casts can use a stored result for their first attack
+against the visible duel opponent. Replay regenerates the cast and checks its
+attack, effects, and resource spending. The spellbook stages the choice and
+shows the numbered input. Adjusted casts and saving throws remain open.
