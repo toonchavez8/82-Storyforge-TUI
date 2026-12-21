@@ -6487,7 +6487,14 @@ fn render_combat_action_label(
             .find(|(i, _)| *i == index)
             .map_or_else(
                 || "Use interaction".to_owned(),
-                |(_, item)| format!("Use {}", item.title),
+                |(_, item)| {
+                    let verb = if combat.retrieval_item(&item.id).is_some() {
+                        "Retrieve"
+                    } else {
+                        "Use"
+                    };
+                    format!("{verb} {}", item.title)
+                },
             ),
         CombatAction::Grapple => "Grapple (contest)".to_owned(),
         CombatAction::Intimidate => "Intimidate opponent".to_owned(),

@@ -156,3 +156,13 @@
 - [x] Add an optional once-per-encounter ability and skill check that can reduce
   morale. Validate the skill against the active ruleset.
 - [x] Verify success, failure, forged results, save/resume, and terminal surrender.
+
+
+## Item retrieval objectives
+
+- [x] Add an authored retrieval objective that awards one stackable inventory
+  item through a nearby player or helper interaction.
+- [x] Validate the interaction and item references. Reject duplicate retrievals
+  and inventory failures before consuming the interaction.
+- [x] Test inventory changes, replay, save round trips, and the isolated
+  courtyard terminal route.

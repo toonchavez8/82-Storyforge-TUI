@@ -26,7 +26,10 @@ fn actions(engine: &GameEngine) -> Vec<CombatAction> {
         .flat_map(|value| &value.objectives)
         .filter(|objective| objective.required)
         .filter_map(|objective| match &objective.kind {
-            CombatObjectiveKind::DisableInteractable(id) => Some(id),
+            CombatObjectiveKind::DisableInteractable(id)
+            | CombatObjectiveKind::RetrieveItem {
+                interactable: id, ..
+            } => Some(id),
             _ => None,
         })
         .collect();

@@ -3293,3 +3293,55 @@ fn wizard_ice_storm_casts_and_resumes_in_both_editions() {
         assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
     }
 }
+
+#[test]
+fn tactical_retrieval_is_playable_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/tactical-demo"), &pack);
+    let manifest = pack.join("campaign.toml");
+    let contents = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, format!("{contents}\ninventory-capacity = 12\n")).unwrap();
+    let scene_path = pack.join("scenes/courtyard.ron");
+    let scene = fs::read_to_string(&scene_path).unwrap()
+        .replace(r#"title: "Ward switch""#, r#"title: "Ward control cache""#)
+        .replace(
+            r#"id: "tactics.objective.disable-ward", title: "Disable the ward""#,
+            r#"id: "tactics.objective.retrieve-supplies", title: "Recover the ward supplies""#,
+        )
+        .replace(
+            r#"DisableInteractable("tactics.interaction.ward-switch")"#,
+            r#"RetrieveItem(interactable: "tactics.interaction.ward-switch", item: "core.item.rations")"#,
+        );
+    fs::write(scene_path, scene).unwrap();
+    fs::write(
+        pack.join("world.ron"),
+        include_str!("../../../scripts/fixtures/tactical-courtyard-world.ron"),
+    )
+    .unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let entered = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n3\n:quit\n"),
+    ));
+    let retrieve = action_number(&entered, "Retrieve Ward control cache");
+    let resolved = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{retrieve}\n:quit\n"),
+    ));
+    assert!(resolved.contains("CombatObjectiveCompleted"), "{resolved}");
+    assert!(resolved.contains("core.item.rations"), "{resolved}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        !resumed.contains("Event: CombatInteractableUsed"),
+        "{resumed}"
+    );
+}

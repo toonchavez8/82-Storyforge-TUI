@@ -1,0 +1,7 @@
+(
+    starting_location: Some("tactics.location.courtyard"),
+    locations: [(id: "tactics.location.courtyard", title: "Covered Courtyard",
+        description: "A safe place to prepare for the drills.", can_rest: true)],
+    routes: [],
+    schedules: [],
+)

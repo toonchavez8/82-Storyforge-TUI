@@ -1739,3 +1739,15 @@ catalog validation, and terminal cast and resume have focused tests. Temporary
 difficult terrain affects ground movement through the end of the caster's next
 turn. Overlapping areas count once, and flight bypasses the terrain. The duel
 projects the cylinder onto its distance line.
+
+
+## Tactical item retrieval
+
+A retrieval objective awards one stackable inventory item when its interaction
+is used. The content validator checks the item and interaction references.
+Capacity and stack-limit failures leave the interaction and objective untouched.
+Both player and helper interactions use the same award checks.
+
+The [courtyard playtest](../campaigns/tactical-demo/README.md) covers retrieval
+and resume. Existing saves retain their prior objective types. The new
+objective is stored in the encounter definition when present.

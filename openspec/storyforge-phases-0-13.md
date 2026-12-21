@@ -693,6 +693,8 @@ scope.
 
 - [ ] Add companions in combat, cover, hazards, reactions, objectives, morale,
   surrender, boss phases, and explainable deterministic AI.
+- [x] Support inventory-backed item retrieval through validated battlefield
+  interactions. The courtyard playtest covers the award and resume.
 
 ## Phase 10: three-arc campaign foundation
 
@@ -768,8 +770,10 @@ TUI playtesting remains pending. Phase 6 / Guide 13 continues toward Guide 23
 / Phase 23 / version `1.23.1`; npm/npx remains out of scope.
 
 Phase 6 update (2026-12-03): Charms' level-6 Target Practice now adds half the
-Dexterity modifier, rounded up, to spell attack rolls in both W&W packs. Thetyped `BonusHalfDexterityToSpellAttack` effect is recomputed during replay;
-spell save DCs remain unchanged. No persistent field changed, so save schema11 remains current. Academy `.101` to `.102` checks exact previous fingerprints
+Dexterity modifier, rounded up, to spell attack rolls in both W&W packs. The
+typed `BonusHalfDexterityToSpellAttack` effect is recomputed during replay;
+spell save DCs remain unchanged. No persistent field changed, so save schema
+11 remains current. Academy `.101` to `.102` checks exact previous fingerprints
 `851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19` /
 `d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a`; standalone
 W&W `.95` to `.96` accepts adjacent patch saves. Academy is 0.1.94 / embedded

@@ -75,6 +75,13 @@ pub struct InteractableDefinition {
 pub enum CombatObjectiveKind {
     /// Disable the named interactable.
     DisableInteractable(ContentId),
+    /// Retrieve a stackable item from an interactable.
+    RetrieveItem {
+        /// Interaction that retrieves the item.
+        interactable: ContentId,
+        /// Inventory definition awarded once on retrieval.
+        item: ContentId,
+    },
     /// Reach an inclusive interval on the battlefield axis.
     Reach {
         /// Inclusive starting coordinate.
@@ -154,6 +161,7 @@ impl TacticalDefinition {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         let mut ids = BTreeSet::new();
+        let mut retrievals = BTreeSet::new();
         let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
         let interactions: BTreeSet<_> = self.interactables.iter().map(|item| &item.id).collect();
         super::zones::valid_zones(&self.zones, &self.visibility)
@@ -236,6 +244,9 @@ impl TacticalDefinition {
                     && !objective.title.trim().is_empty()
                     && match &objective.kind {
                         CombatObjectiveKind::DisableInteractable(id) => interactions.contains(id),
+                        CombatObjectiveKind::RetrieveItem { interactable, .. } => {
+                            interactions.contains(interactable) && retrievals.insert(interactable)
+                        }
                         CombatObjectiveKind::Reach { start, end } => {
                             start <= end && valid_coordinate(*start) && valid_coordinate(*end)
                         }
@@ -251,6 +262,25 @@ impl TacticalDefinition {
 }
 
 impl CombatState {
+    /// Returns the inventory item awarded when this interaction is used.
+    #[must_use]
+    pub fn retrieval_item(&self, interactable: &ContentId) -> Option<&ContentId> {
+        self.setup
+            .battlefield
+            .as_ref()?
+            .tactics
+            .as_ref()?
+            .objectives
+            .iter()
+            .find_map(|objective| match &objective.kind {
+                CombatObjectiveKind::RetrieveItem {
+                    interactable: id,
+                    item,
+                } if id == interactable => Some(item),
+                _ => None,
+            })
+    }
+
     /// Returns unused interactions currently within the player's reach.
     #[must_use]
     pub fn available_interactables(&self) -> Vec<(u16, &InteractableDefinition)> {
@@ -301,9 +331,10 @@ impl CombatState {
             .filter(|objective| {
                 !field.completed_objectives.contains(&objective.id)
                     && match &objective.kind {
-                        CombatObjectiveKind::DisableInteractable(id) => {
-                            field.disabled_interactables.contains(id)
-                        }
+                        CombatObjectiveKind::DisableInteractable(id)
+                        | CombatObjectiveKind::RetrieveItem {
+                            interactable: id, ..
+                        } => field.disabled_interactables.contains(id),
                         CombatObjectiveKind::Reach { start, end } => field
                             .positions
                             .get(&BattlefieldActor::Player)

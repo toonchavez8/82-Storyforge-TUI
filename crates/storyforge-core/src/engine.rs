@@ -17118,6 +17118,37 @@ fn resolve_surrender_response(
     append_enemy_turn(events, &projected_state, &projected, hp, ac, ruleset, rng)
 }
 
+// Validate the inventory award before consuming the interaction. Both player
+// and summoned-helper interactions use the same capacity and stack rules.
+fn retrieve_interaction_item(
+    state: &GameState,
+    combat: &CombatState,
+    interactable: &ContentId,
+    rules: &InventoryRules,
+) -> Result<Option<GameEvent>, String> {
+    let Some(item) = combat.retrieval_item(interactable) else {
+        return Ok(None);
+    };
+    let command = crate::ItemCommand::AddStack {
+        item: item.clone(),
+        quantity: 1,
+    };
+    let events = crate::handle_item_command_with_character(
+        &state.inventory,
+        &state.equipment,
+        rules,
+        state.character.as_ref(),
+        &command,
+    );
+    match events.into_iter().next() {
+        Some(event @ crate::ItemEvent::StackAdded { .. }) => {
+            Ok(Some(GameEvent::Item(Box::new(event))))
+        }
+        Some(crate::ItemEvent::ItemCommandRejected { reason }) => Err(reason),
+        _ => Err("the retrieved item could not be added".to_owned()),
+    }
+}
+
 /// Resolves one player combat action and, when needed, the enemy response.
 #[expect(
     clippy::too_many_lines,
@@ -17550,10 +17581,16 @@ fn resolve_combat_action(
                         "the interaction is unavailable or out of range".to_owned(),
                     );
                 };
+                let reward =
+                    match retrieve_interaction_item(state, combat, &item.id, inventory_rules) {
+                        Ok(reward) => reward,
+                        Err(reason) => return rejected_command(reason),
+                    };
                 field.disabled_interactables.insert(item.id.clone());
                 events.push(GameEvent::CombatInteractableUsed {
                     interactable: item.id.clone(),
                 });
+                events.extend(reward);
             }
             CombatAction::UseSummon {
                 summon_index,
@@ -17574,11 +17611,17 @@ fn resolve_combat_action(
                     .expect("available summon has tactics")
                     .summons[usize::from(summon_index)]
                 .id;
+                let reward =
+                    match retrieve_interaction_item(state, combat, &item.id, inventory_rules) {
+                        Ok(reward) => reward,
+                        Err(reason) => return rejected_command(reason),
+                    };
                 field.disabled_interactables.insert(item.id.clone());
                 events.push(GameEvent::CombatSummonInteraction {
                     summon: summon.clone(),
                     interactable: item.id.clone(),
                 });
+                events.extend(reward);
             }
             _ => unreachable!(),
         }
@@ -29109,6 +29152,80 @@ mod tests {
             &engine.magic_rules,
         );
         assert_eq!(replayed.combat, resumed.state().combat);
+    }
+
+    #[test]
+    fn retrieval_requires_inventory_space_and_replays_once() {
+        let mut engine = ward_objective_engine();
+        let item = ContentId::new("test.item.supplies").unwrap();
+        engine
+            .inventory_rules
+            .insert(
+                item.clone(),
+                InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit: Some(5),
+                    quest_item: false,
+                    equipment_slot: None,
+                    equipment_requirements: Vec::new(),
+                    requires_attunement: false,
+                    attunement_requirements: Vec::new(),
+                    incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.objectives[0].kind = crate::CombatObjectiveKind::RetrieveItem {
+            interactable: tactics.interactables[0].id.clone(),
+            item: item.clone(),
+        };
+        engine.state.inventory = Inventory::new(0);
+        let before = engine.state().clone();
+        let command = GameCommand::CombatAction {
+            action: CombatAction::UseInteractable { index: 0 },
+        };
+        let rejected = engine.dispatch(command.clone());
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().inventory, before.inventory);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+        engine.state.inventory.ensure_capacity(1);
+        let before = engine.state().clone();
+        let events = engine.dispatch(command);
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatObjectiveCompleted { .. }))
+        );
+        assert!(events.iter().any(|event| matches!(event, GameEvent::Item(event)
+            if matches!(event.as_ref(), crate::ItemEvent::StackAdded { item: id, current_quantity: 1, .. } if id == &item))));
+        assert_eq!(engine.state().inventory.stacks().get(&item), Some(&1));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        assert_eq!(replayed.combat, engine.state().combat);
+        let restored: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
+        assert_eq!(restored.inventory, replayed.inventory);
+        assert_eq!(restored.combat, replayed.combat);
     }
 
     #[test]

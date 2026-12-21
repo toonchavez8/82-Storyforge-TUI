@@ -110,3 +110,19 @@ Choose Ray of Sickness during creation and prepare it at the courtyard's long
 rest. Enter the changing-opponent drill and cast it. The sentinel's phase
 applies Shield for three rounds. Check the log and its Armor Class, then quit
 and relaunch to verify the phase and remaining duration.
+
+
+## Item retrieval playtest
+
+Prepare an isolated courtyard with a supply-retrieval objective.
+
+```powershell
+./scripts/prepare-retrieval-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/retrieval-playtest
+```
+
+Finish creation, choose **Practice disabling the courtyard ward**, and select
+**Retrieve Ward control cache**. The action adds one Rations stack and completes
+the objective. Check the inventory with `i`, then quit and resume. The
+isolated copy has 12 inventory slots. Choose a new `-Destination` to preserve
+an earlier playtest.

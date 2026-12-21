@@ -73,4 +73,6 @@ victories in two rounds each. This measures that policy only.
 
 - [x] Add a named-zone escape goal and a distinct opponent escape outcome.
   Verify the isolated Observatory route and resume.
+- [x] Support inventory-backed retrieval objectives with terminal and replay
+  coverage in the isolated courtyard drill.
 - [ ] Review forced player surrender and remaining supported AI choices.

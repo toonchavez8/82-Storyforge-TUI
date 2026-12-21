@@ -212,6 +212,41 @@ fn ending_reference_errors(
     errors
 }
 
+fn validate_tactical_retrievals(
+    campaign: &LoadedCampaign,
+    duel: &storyforge_core::DuelSetup,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(tactics) = duel
+        .battlefield
+        .as_ref()
+        .and_then(|field| field.tactics.as_ref())
+    else {
+        return;
+    };
+    for objective in &tactics.objectives {
+        if let storyforge_core::CombatObjectiveKind::RetrieveItem { item, .. } = &objective.kind
+            && !campaign.ruleset.catalog.items.iter().any(|definition| {
+                definition.id == *item
+                    && definition
+                        .inventory
+                        .as_ref()
+                        .is_some_and(|rules| rules.stack_limit.is_some())
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-retrieval-item",
+                message: format!(
+                    "objective `{}` in encounter `{}` requires a stackable inventory item `{item}`",
+                    objective.id, duel.encounter_id
+                ),
+                path: None,
+            });
+        }
+    }
+}
+
 /// Validates a fully loaded campaign and returns every issue that was found.
 ///
 /// Validation intentionally collects all problems instead of stopping at the
@@ -1156,6 +1191,9 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     ),
                     path: None,
                 });
+            }
+            if let Some(duel) = &choice.combat {
+                validate_tactical_retrievals(campaign, duel, &mut diagnostics);
             }
             if let Some(duel) = &choice.combat
                 && !duel.has_valid_battlefield(&campaign.ruleset.catalog)
@@ -2920,6 +2958,34 @@ mod tests {
                 .count(),
             3
         );
+    }
+
+    #[test]
+    fn tactical_retrieval_requires_a_stackable_inventory_item() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/tactical-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        for item in [
+            "core.item.rations",
+            "srd2014.item.spellbook",
+            "test.item.missing",
+        ] {
+            let tactics = campaign
+                .scenes
+                .iter_mut()
+                .flat_map(|scene| &mut scene.choices)
+                .filter_map(|choice| choice.combat.as_mut())
+                .filter_map(|duel| duel.battlefield.as_mut())
+                .find_map(|field| field.tactics.as_mut())
+                .unwrap();
+            tactics.objectives[0].kind = storyforge_core::CombatObjectiveKind::RetrieveItem {
+                interactable: tactics.interactables[0].id.clone(),
+                item: ContentId::new(item).unwrap(),
+            };
+            let invalid = validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-retrieval-item");
+            assert_eq!(invalid, item != "core.item.rations");
+        }
     }
 
     #[test]
