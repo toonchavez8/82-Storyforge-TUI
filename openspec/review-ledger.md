@@ -1659,6 +1659,14 @@ helper. A saved set prevents a second call. Older saves retain their existing
 helper records until the next round transition. Core tests verify replay and
 reject early expiry. The Observatory transcript checks expiry after resume.
 
+## Caster dismissal — 2026-12-21
+
+Guide 28 now offers an explicit dismissal for an active helper. The action
+keeps the current round and retires the helper for the encounter. Replay
+requires the matching declared action. The retired set reads the earlier
+`expired_summons` field. The Observatory transcript dismisses a saved helper
+and verifies the next resume.
+
 ## 2014 Wizard Blight — 2026-12-21
 
 Both 2014 catalogs grant Blight with a Constitution save, half necrotic

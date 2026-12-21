@@ -17069,6 +17069,21 @@ fn resolve_combat_action(
             Err(reason) => rejected_command(reason),
         };
     }
+    if let CombatAction::DismissSummon { index } = action {
+        let Some((_, summon)) = combat
+            .available_summon_dismissals()
+            .into_iter()
+            .find(|(i, _)| *i == index)
+        else {
+            return rejected_command("the selected helper is not active".to_owned());
+        };
+        return vec![
+            GameEvent::CombatActionDeclared { action },
+            GameEvent::CombatSummonDismissed {
+                summon: summon.id.clone(),
+            },
+        ];
+    }
     if action == CombatAction::ReleaseGrapple {
         let Some(grapple) = owned_grapple(combat, ruleset_catalog) else {
             return rejected_command("there is no grapple to release".to_owned());
@@ -17095,6 +17110,7 @@ fn resolve_combat_action(
             action,
             CombatAction::RespondToSurrender { .. }
                 | CombatAction::DismissBonusCondition { .. }
+                | CombatAction::DismissSummon { .. }
                 | CombatAction::ReleaseConcentration
                 | CombatAction::MoveCloser
                 | CombatAction::MoveAway
@@ -17836,6 +17852,7 @@ fn resolve_combat_action(
                 | CombatAction::PrepareCounter { .. }
                 | CombatAction::UseInteractable { .. }
                 | CombatAction::CallSummon { .. }
+                | CombatAction::DismissSummon { .. }
                 | CombatAction::UseSummon { .. }
                 | CombatAction::AttemptEscape
                 | CombatAction::AttemptStabilization
@@ -18376,6 +18393,7 @@ fn resolve_combat_action(
         | CombatAction::MoveThroughOpponent
         | CombatAction::UseInteractable { .. }
         | CombatAction::CallSummon { .. }
+        | CombatAction::DismissSummon { .. }
         | CombatAction::UseSummon { .. }
         | CombatAction::StandUp
         | CombatAction::DismissBonusCondition { .. } => unreachable!(),
@@ -23533,6 +23551,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::MartialDisarm { .. }
                     | CombatAction::MaintainDedication
                     | CombatAction::ReleaseConcentration
+                    | CombatAction::DismissSummon { .. }
                     | CombatAction::AttemptStabilization
                     | CombatAction::RemoveActionRemovableCondition { .. }
                     | CombatAction::DismissBonusCondition { .. }
@@ -25636,6 +25655,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             action,
                             CombatAction::MaintainDedication
                                 | CombatAction::ReleaseConcentration
+                                | CombatAction::DismissSummon { .. }
                                 | CombatAction::MoveCloser
                                 | CombatAction::MoveAway
                                 | CombatAction::MoveThroughOpponent
@@ -26864,6 +26884,19 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::CombatSummonExpired { summon } => {
                 if let Some(combat) = state.combat.as_mut() {
                     combat.expire_summon(summon);
+                }
+            }
+            GameEvent::CombatSummonDismissed { summon } => {
+                if let Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::DismissSummon { index },
+                }) = events.first()
+                    && let Some(combat) = state.combat.as_mut()
+                    && combat
+                        .available_summon_dismissals()
+                        .iter()
+                        .any(|(i, definition)| i == index && definition.id == *summon)
+                {
+                    combat.dismiss_summon(*index);
                 }
             }
             GameEvent::CombatSummonInteraction {
@@ -28224,9 +28257,88 @@ mod tests {
         assert!(combat.available_summon_calls().is_empty());
         let field = combat.battlefield.as_ref().unwrap();
         assert!(field.summons.is_empty());
-        assert!(field.expired_summons.contains(&summon));
+        assert!(field.retired_summons.contains(&summon));
         let saved: GameState = ron::from_str(&ron::to_string(&replayed).unwrap()).unwrap();
         assert_eq!(saved.combat, replayed.combat);
+    }
+
+    #[test]
+    fn summoned_helpers_can_be_dismissed_without_spending_a_turn() {
+        let mut engine = ward_objective_engine();
+        let summon = ContentId::new("test.summon.mote").unwrap();
+        let tactics = engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.hazards.clear();
+        tactics.summons.push(crate::SummonDefinition {
+            id: summon.clone(),
+            title: "Mote".into(),
+            rounds: 3,
+            range_feet: 5,
+            interactions: vec![tactics.interactables[0].id.clone()],
+        });
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CallSummon { index: 0 },
+        });
+        let mut replayed = engine.state().clone();
+        let round = replayed.combat.as_ref().unwrap().round;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &[GameEvent::CombatSummonDismissed {
+                summon: summon.clone(),
+            }],
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::DismissSummon { index: 0 },
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatSummonDismissed { summon: id } if *id == summon
+        )));
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
+        );
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        let combat = replayed.combat.as_ref().unwrap();
+        assert_eq!(combat.round, round);
+        assert!(combat.available_summon_dismissals().is_empty());
+        assert!(combat.available_summon_calls().is_empty());
+        let legacy = ron::to_string(&replayed)
+            .unwrap()
+            .replace("retired_summons", "expired_summons");
+        let restored: GameState = ron::from_str(&legacy).unwrap();
+        assert_eq!(restored.combat, replayed.combat);
+        assert!(
+            engine
+                .dispatch(GameCommand::CombatAction {
+                    action: CombatAction::DismissSummon { index: 0 },
+                })
+                .iter()
+                .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        );
     }
 
     #[test]

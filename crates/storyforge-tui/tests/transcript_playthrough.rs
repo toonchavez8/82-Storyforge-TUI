@@ -2456,6 +2456,40 @@ fn observatory_helper_expires_after_resume() {
 }
 
 #[test]
+fn observatory_helper_can_be_dismissed_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let called = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{creation}\n2\n1\n8\n:quit\n"),
+    ));
+    let dismiss = action_number(&called, "Dismiss lantern mote");
+    let dismissed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{dismiss}\n:quit\n"),
+    ));
+    assert!(dismissed.contains("CombatSummonDismissed"), "{dismissed}");
+    assert!(
+        !dismissed.contains("Event: CombatRoundAdvanced"),
+        "{dismissed}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(resumed.contains("Duel, round 2"), "{resumed}");
+    assert!(!resumed.contains("Dismiss lantern mote"), "{resumed}");
+    assert!(!resumed.contains("Call lantern mote"), "{resumed}");
+}
+
+#[test]
 fn wizard_level_three_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

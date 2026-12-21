@@ -115,7 +115,7 @@ impl CombatState {
             .enumerate()
             .filter_map(|(index, definition)| {
                 if field.summons.contains_key(&definition.id)
-                    || field.expired_summons.contains(&definition.id)
+                    || field.retired_summons.contains(&definition.id)
                 {
                     return None;
                 }
@@ -147,7 +147,7 @@ impl CombatState {
 
     /// Removes a helper only after its authored lifetime has ended.
     pub(crate) fn expire_summon(&mut self, summon: &ContentId) -> bool {
-        let Some(field) = self.battlefield.as_mut() else {
+        let Some(field) = self.battlefield.as_ref() else {
             return false;
         };
         if field
@@ -157,8 +157,46 @@ impl CombatState {
         {
             return false;
         }
-        field.summons.remove(summon);
-        field.expired_summons.insert(summon.clone());
+        self.retire_summon(summon)
+    }
+
+    /// Lists active helpers the player can dismiss.
+    #[must_use]
+    pub fn available_summon_dismissals(&self) -> Vec<(u16, &SummonDefinition)> {
+        let Some(field) = &self.battlefield else {
+            return Vec::new();
+        };
+        self.summon_definitions()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, definition)| {
+                field
+                    .summons
+                    .get(&definition.id)
+                    .filter(|ally| self.round < ally.expires_round)?;
+                Some((u16::try_from(index).ok()?, definition))
+            })
+            .collect()
+    }
+
+    /// Ends an active helper selected by its authored index.
+    pub(crate) fn dismiss_summon(&mut self, index: u16) -> Option<ContentId> {
+        let (_, definition) = self
+            .available_summon_dismissals()
+            .into_iter()
+            .find(|(i, _)| *i == index)?;
+        let summon = definition.id.clone();
+        self.retire_summon(&summon).then_some(summon)
+    }
+
+    fn retire_summon(&mut self, summon: &ContentId) -> bool {
+        let Some(field) = self.battlefield.as_mut() else {
+            return false;
+        };
+        if field.summons.remove(summon).is_none() {
+            return false;
+        }
+        field.retired_summons.insert(summon.clone());
         true
     }
 

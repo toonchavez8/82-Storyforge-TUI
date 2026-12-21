@@ -6467,25 +6467,9 @@ fn render_combat_action_label(
     action: CombatAction,
 ) -> String {
     match action {
-        CombatAction::CallSummon { index } => combat
-            .available_summon_calls()
-            .into_iter()
-            .find(|(i, _)| *i == index)
-            .map_or_else(
-                || "Call helper".into(),
-                |(_, summon)| format!("Call {}", summon.title),
-            ),
-        CombatAction::UseSummon {
-            summon_index,
-            interaction_index,
-        } => combat
-            .available_summon_interactions()
-            .into_iter()
-            .find(|(s, i, _)| *s == summon_index && *i == interaction_index)
-            .map_or_else(
-                || "Direct helper".into(),
-                |(_, _, item)| format!("Direct helper: {}", item.title),
-            ),
+        CombatAction::CallSummon { .. }
+        | CombatAction::DismissSummon { .. }
+        | CombatAction::UseSummon { .. } => render_summon_action_label(combat, action),
         CombatAction::PrepareCounter { index } => {
             combat.counters().get(usize::from(index)).map_or_else(
                 || "Prepare counter".to_owned(),
@@ -6561,6 +6545,42 @@ fn render_combat_action_label(
                 || "Dismiss condition (bonus action)".to_owned(),
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
+    }
+}
+
+fn render_summon_action_label(
+    combat: &storyforge_core::CombatState,
+    action: CombatAction,
+) -> String {
+    match action {
+        CombatAction::CallSummon { index } => combat
+            .available_summon_calls()
+            .into_iter()
+            .find(|(i, _)| *i == index)
+            .map_or_else(
+                || "Call helper".into(),
+                |(_, summon)| format!("Call {}", summon.title),
+            ),
+        CombatAction::DismissSummon { index } => combat
+            .available_summon_dismissals()
+            .into_iter()
+            .find(|(i, _)| *i == index)
+            .map_or_else(
+                || "Dismiss helper".into(),
+                |(_, summon)| format!("Dismiss {}", summon.title),
+            ),
+        CombatAction::UseSummon {
+            summon_index,
+            interaction_index,
+        } => combat
+            .available_summon_interactions()
+            .into_iter()
+            .find(|(s, i, _)| *s == summon_index && *i == interaction_index)
+            .map_or_else(
+                || "Direct helper".into(),
+                |(_, _, item)| format!("Direct helper: {}", item.title),
+            ),
+        _ => unreachable!("only summon actions are rendered here"),
     }
 }
 
@@ -9124,6 +9144,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::RespondToSurrender { .. } => "Responded to surrender",
         CombatAction::UseInteractable { .. } => "Used battlefield interaction",
         CombatAction::CallSummon { .. } => "Called a helper",
+        CombatAction::DismissSummon { .. } => "Dismissed a helper",
         CombatAction::UseSummon { .. } => "Directed a helper",
         CombatAction::Grapple => "Attempted grapple",
         CombatAction::MartialGrapple => "Attempted bonus-action grapple",
@@ -9331,6 +9352,7 @@ fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatInteractableUsed { interactable } => format!("Used {interactable}"),
         GameEvent::CombatSummonCalled { summon, .. } => format!("Called {summon}"),
         GameEvent::CombatSummonExpired { summon } => format!("{summon} expired"),
+        GameEvent::CombatSummonDismissed { summon } => format!("Dismissed {summon}"),
         GameEvent::CombatSummonInteraction {
             summon,
             interactable,

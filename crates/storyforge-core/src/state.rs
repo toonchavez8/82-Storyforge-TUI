@@ -830,6 +830,11 @@ pub enum GameEvent {
         /// Authored helper identifier.
         summon: ContentId,
     },
+    /// The player dismissed a temporary helper.
+    CombatSummonDismissed {
+        /// Authored helper identifier.
+        summon: ContentId,
+    },
     /// A called helper operated a nearby interaction.
     CombatSummonInteraction {
         /// Authored helper identifier.

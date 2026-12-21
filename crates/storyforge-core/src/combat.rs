@@ -49,6 +49,11 @@ pub enum CombatAction {
         /// Index into the authored summons.
         index: u16,
     },
+    /// Dismiss an active helper without spending the turn.
+    DismissSummon {
+        /// Index into the authored summons.
+        index: u16,
+    },
     /// Direct a called helper to operate an interaction.
     UseSummon {
         /// Index into the authored summons.

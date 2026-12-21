@@ -14661,6 +14661,7 @@ impl App {
                     action,
                     CombatAction::ReleaseConcentration
                         | CombatAction::ReleaseGrapple
+                        | CombatAction::DismissSummon { .. }
                         | CombatAction::MoveCloser
                         | CombatAction::MoveAway
                         | CombatAction::MoveThroughOpponent
@@ -14700,6 +14701,9 @@ impl App {
                     summon_index,
                     interaction_index,
                 });
+            }
+            for (index, _) in combat.available_summon_dismissals() {
+                actions.push(CombatAction::DismissSummon { index });
             }
             for object_index in 0..combat.enemy_held_objects.len() {
                 let Ok(object_index) = u16::try_from(object_index) else {

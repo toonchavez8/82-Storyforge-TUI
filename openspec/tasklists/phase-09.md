@@ -130,3 +130,10 @@
 - [x] Verify replay, forged early expiry, save/resume, and the isolated
   Observatory terminal route. Legacy saved helpers expire on the next round
   advance after their deadline.
+
+## Caster dismissal — 2026-12-21
+
+- [x] Let the player dismiss an active helper without spending a turn. Record
+  the dismissal and prevent another call in the same encounter.
+- [x] Verify event validation, save compatibility, and terminal dismissal
+  after resume.
