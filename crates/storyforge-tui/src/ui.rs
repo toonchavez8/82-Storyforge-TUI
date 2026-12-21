@@ -5262,6 +5262,14 @@ fn render_combat_with_foresight(
         && let Some(hint) = foresight_story_hint(app.engine.state(), "a duel attack or check")
     {
         text.push_str(&hint);
+        if app.engine.can_use_spell_foresight()
+            && app
+                .combat_actions()
+                .get(app.engine.state().selected_choice)
+                .is_some_and(|action| action.supports_foresight_check())
+        {
+            text.push_str("\nPress 4–6 to use the matching roll on the opponent's defense.");
+        }
     }
     text
 }
@@ -8939,7 +8947,8 @@ pub(crate) fn game_event_line(
         GameEvent::ForesightSpellRollUsed { roll, .. } => format!("Foresight spell roll: {}", roll.total),
         GameEvent::ForesightAdjustedSpellCastChosen { .. }
         | GameEvent::ForesightSpellCastChosen { .. }
-        | GameEvent::ForesightCombatActionChosen { .. } => String::new(),
+        | GameEvent::ForesightCombatActionChosen { .. }
+        | GameEvent::ForesightOpponentCheckChosen { .. } => String::new(),
         GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::Companion(event) => companion_event_line(event),

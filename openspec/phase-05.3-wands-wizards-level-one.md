@@ -814,9 +814,10 @@ can also use a stored result. Detection still rolls independently. Basic duel
 spell attacks and named spell casts can use a result, including casts with
 Metamagic, free-cast resources, or other adjustments. A targeted spell can also
 replace the visible opponent's saving throw. Visible active companions can
-use a stored result for a duel strike. A player can also replace a grapple or
-disarm check while the opponent rolls independently. Other modeled creatures
-and checks remain pending. Passive checks have no roll.
+use a stored result for a duel strike. A player can also replace either side's
+grapple or disarm check while the other side rolls independently. Replacing
+the opponent's check requires sight. Other modeled creatures and checks remain
+pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -877,3 +878,5 @@ remaining pool and the companion's action are saved.
 For a grapple or disarm, approach an opponent with an authored size and
 defense check. Select the action and press a stored roll number before
 confirming. The Ward Pin encounter in Academy also offers a disarm target.
+Press `4`, `5`, or `6` to use the matching stored result on the visible
+opponent's defense. Keys `1`, `2`, and `3` apply to the player's check.

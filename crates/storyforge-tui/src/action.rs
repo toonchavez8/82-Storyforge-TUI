@@ -94,6 +94,8 @@ pub enum UiAction {
 
     /// Use the numbered Foresight roll on the selected scene check.
     UseForesight(u8),
+    /// Use the numbered Foresight roll on the visible opponent's contest check.
+    UseOpponentForesight(u8),
 
     /// Switch to the next color theme.
     NextTheme,
@@ -202,6 +204,9 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('1') => Self::UseForesight(0),
             KeyCode::Char('2') => Self::UseForesight(1),
             KeyCode::Char('3') => Self::UseForesight(2),
+            KeyCode::Char('4') => Self::UseOpponentForesight(0),
+            KeyCode::Char('5') => Self::UseOpponentForesight(1),
+            KeyCode::Char('6') => Self::UseOpponentForesight(2),
 
             // v keeps the dice tray discoverable without colliding with movement keys.
             KeyCode::Char('v') => Self::ToggleDiceTray,

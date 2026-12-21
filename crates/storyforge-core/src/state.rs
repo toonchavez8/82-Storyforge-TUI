@@ -327,11 +327,18 @@ pub enum GameEvent {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
-    /// A stored Foresight result replaced a duel attack roll.
+    /// A player chose a visible opponent's defense check for Foresight.
+    ForesightOpponentCheckChosen {
+        /// Contest action to resolve.
+        action: CombatAction,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+    /// A stored Foresight result replaced a duel attack or check roll.
     ForesightCombatRollUsed {
         /// Position in the current Foresight pool.
         index: usize,
-        /// Resolved attack roll with its normal modifier.
+        /// Resolved d20 roll with its normal modifier.
         roll: Box<DiceRoll>,
     },
     /// A long rest recorded new Foresight rolls.

@@ -685,6 +685,8 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   Check sight, legal actions, the round limit, replay, and terminal selection.
 - [x] Allow a player's grapple and disarm checks to use a stored result.
   Preserve the opponent's independent check and verify replay and terminal use.
+- [x] Allow a visible opponent's grapple or disarm defense to use a stored
+  result. Preserve the player's independent check and verify sight and replay.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

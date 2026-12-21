@@ -12,8 +12,12 @@ pub(super) fn plan(
     ruleset: &RulesetCatalog,
     inventory: &InventoryRules,
     rng: &mut ChaCha8Rng,
+    opponent: bool,
 ) -> Vec<GameEvent> {
-    if !(action.supports_foresight_attack() || action.supports_foresight_check())
+    if (opponent
+        && (!action.supports_foresight_check()
+            || !super::foresight_spell::available(state, ruleset)))
+        || !(action.supports_foresight_attack() || action.supports_foresight_check())
         || foresight_pool_size(state, ruleset).is_none()
         || state
             .combat
@@ -30,8 +34,16 @@ pub(super) fn plan(
     else {
         return rejected_command("that Foresight roll is unavailable".into());
     };
-    let mut events =
-        resolve_combat_action(state, action, ruleset, inventory, rng, Some((index, value)));
+    let selection = Some((index, value));
+    let mut events = resolve_combat_action(
+        state,
+        action,
+        ruleset,
+        inventory,
+        rng,
+        if opponent { None } else { selection },
+        if opponent { selection } else { None },
+    );
     if matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
         return events;
     }
@@ -41,13 +53,18 @@ pub(super) fn plan(
     {
         return rejected_command("the selected action did not make an eligible roll".into());
     }
-    events.insert(
-        0,
+    let chosen = if opponent {
+        GameEvent::ForesightOpponentCheckChosen {
+            action,
+            roll_index: index,
+        }
+    } else {
         GameEvent::ForesightCombatActionChosen {
             action,
             roll_index: index,
-        },
-    );
+        }
+    };
+    events.insert(0, chosen);
     events
 }
 
@@ -142,7 +159,8 @@ pub(super) fn apply(
         && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..
         }) if *total == roll.total)
-            || valid_contest_check(events, index, roll))
+            || valid_contest_check(events, index, roll)
+            || valid_opponent_check(state, events, index, roll, ruleset))
         && state
             .combat
             .as_ref()
@@ -152,6 +170,37 @@ pub(super) fn apply(
         if let Some(combat) = state.combat.as_mut() {
             combat.foresight_used_round = Some(combat.round);
         }
+    }
+}
+
+fn valid_opponent_check(
+    state: &GameState,
+    events: &[GameEvent],
+    index: usize,
+    roll: &DiceRoll,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    if !super::can_observe_duel_opponent(state, ruleset)
+        || !matches!(
+            index.checked_sub(1).and_then(|prior| events.get(prior)),
+            Some(GameEvent::DiceRolled { .. })
+        )
+    {
+        return false;
+    }
+    match events.get(index + 1) {
+        Some(GameEvent::CombatGrappleResolved { opponent_total, .. }) => {
+            *opponent_total == roll.total
+                && roll.request.label == format!("{} grapple defense", combat.setup.enemy_name)
+        }
+        Some(GameEvent::CombatDisarmResolved { opponent_total, .. }) => {
+            *opponent_total == roll.total
+                && roll.request.label == format!("{} disarm defense", combat.setup.enemy_name)
+        }
+        _ => false,
     }
 }
 
@@ -173,12 +222,20 @@ pub(super) fn replay(
     runtime: &RuntimeRules<'_>,
     action: CombatAction,
     roll_index: usize,
+    opponent: bool,
 ) -> Option<usize> {
-    let command = GameCommand::CombatActionWithForesight { action, roll_index };
+    let command = if opponent {
+        GameCommand::CombatActionWithOpponentForesight { action, roll_index }
+    } else {
+        GameCommand::CombatActionWithForesight { action, roll_index }
+    };
     let expected = handle_command_with_rng(state, &command, runtime, &mut rng_from_state(state));
     if !matches!(
         expected.first(),
-        Some(GameEvent::ForesightCombatActionChosen { .. })
+        Some(
+            GameEvent::ForesightCombatActionChosen { .. }
+                | GameEvent::ForesightOpponentCheckChosen { .. }
+        )
     ) || events.get(index..index.checked_add(expected.len())?) != Some(expected.as_slice())
     {
         return None;

@@ -2240,13 +2240,15 @@ fn handle_command_inner(
                 runtime_rules.inventory,
                 &mut candidate_rng,
                 None,
+                None,
             );
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                 *rng = candidate_rng;
             }
             events
         }
-        GameCommand::CombatActionWithForesight { action, roll_index } => {
+        GameCommand::CombatActionWithForesight { action, roll_index }
+        | GameCommand::CombatActionWithOpponentForesight { action, roll_index } => {
             let mut candidate_rng = rng.clone();
             let events = foresight_combat::plan(
                 state,
@@ -2255,6 +2257,10 @@ fn handle_command_inner(
                 runtime_rules.ruleset,
                 runtime_rules.inventory,
                 &mut candidate_rng,
+                matches!(
+                    command,
+                    GameCommand::CombatActionWithOpponentForesight { .. }
+                ),
             );
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                 *rng = candidate_rng;
@@ -6636,6 +6642,7 @@ fn grapple_contest_rolls(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
     foresight: Option<(usize, u8)>,
+    opponent_foresight: Option<(usize, u8)>,
 ) -> Result<(DiceRoll, DiceRoll, ContentId), String> {
     let (ability, modifier) = opponent_strength_or_dexterity_check(&combat.setup, ruleset)
         .ok_or_else(|| "the opponent has no authored grapple defense check".to_owned())?;
@@ -6650,12 +6657,14 @@ fn grapple_contest_rolls(
     let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Enemy);
     let modifier = apply_exhaustion_d20_penalty(i16::from(modifier), exhaustion)?;
     let mode = apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true);
-    let opponent = roll_attack_with_mode(
+    let opponent = foresight_combat::roll(
         rng,
         &format!("{} grapple defense", combat.setup.enemy_name),
         modifier,
         mode,
+        opponent_foresight,
     )
+    .map(|(roll, _)| roll)
     .ok_or_else(|| "the opponent's grapple defense could not be rolled".to_owned())?;
     Ok((player, opponent, ability.clone()))
 }
@@ -17605,6 +17614,7 @@ fn resolve_combat_action(
     inventory_rules: &InventoryRules,
     rng: &mut ChaCha8Rng,
     mut foresight: Option<(usize, u8)>,
+    mut opponent_foresight: Option<(usize, u8)>,
 ) -> Vec<GameEvent> {
     let Some(combat) = &state.combat else {
         return vec![GameEvent::CommandRejected {
@@ -18284,11 +18294,18 @@ fn resolve_combat_action(
     match action {
         CombatAction::Grapple | CombatAction::MartialGrapple | CombatAction::MartialPin => {
             let check_foresight = foresight.take();
-            let (player_check, opponent_check, opponent_ability) =
-                match grapple_contest_rolls(state, combat, ruleset_catalog, rng, check_foresight) {
-                    Ok(rolls) => rolls,
-                    Err(reason) => return rejected_command(reason),
-                };
+            let opponent_check_foresight = opponent_foresight.take();
+            let (player_check, opponent_check, opponent_ability) = match grapple_contest_rolls(
+                state,
+                combat,
+                ruleset_catalog,
+                rng,
+                check_foresight,
+                opponent_check_foresight,
+            ) {
+                Ok(rolls) => rolls,
+                Err(reason) => return rejected_command(reason),
+            };
             let success = player_check.total > opponent_check.total;
             let previous_conditions = combat.conditions.clone();
             let current_conditions = if success && action == CombatAction::MartialPin {
@@ -18305,9 +18322,10 @@ fn resolve_combat_action(
                 previous_conditions.clone()
             };
             events.push(combat_check_event(player_check.clone(), check_foresight));
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(opponent_check.clone()),
-            });
+            events.push(combat_check_event(
+                opponent_check.clone(),
+                opponent_check_foresight,
+            ));
             events.push(GameEvent::CombatGrappleResolved {
                 player_total: player_check.total,
                 opponent_total: opponent_check.total,
@@ -18391,11 +18409,13 @@ fn resolve_combat_action(
                 Ok(modifier) => modifier,
                 Err(reason) => return rejected_command(reason),
             };
-            let Some(opponent_check) = roll_attack_with_mode(
+            let opponent_check_foresight = opponent_foresight.take();
+            let Some((opponent_check, _)) = foresight_combat::roll(
                 rng,
                 &format!("{} disarm defense", combat.setup.enemy_name),
                 opponent_modifier,
                 opponent_mode,
+                opponent_check_foresight,
             ) else {
                 return rejected_command(
                     "the opponent's disarm defense could not be rolled".to_owned(),
@@ -18415,9 +18435,10 @@ fn resolve_combat_action(
                 });
             }
             events.push(combat_check_event(player_check.clone(), check_foresight));
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(opponent_check.clone()),
-            });
+            events.push(combat_check_event(
+                opponent_check.clone(),
+                opponent_check_foresight,
+            ));
             events.push(GameEvent::CombatDisarmResolved {
                 object: object.clone(),
                 player_total: player_check.total,
@@ -18609,21 +18630,24 @@ fn resolve_combat_action(
             }
             if action == CombatAction::MartialTakedown {
                 let check_foresight = foresight.take();
+                let opponent_check_foresight = opponent_foresight.take();
                 let (player_check, opponent_check, opponent_ability) = match grapple_contest_rolls(
                     state,
                     combat,
                     ruleset_catalog,
                     rng,
                     check_foresight,
+                    opponent_check_foresight,
                 ) {
                     Ok(rolls) => rolls,
                     Err(reason) => return rejected_command(reason),
                 };
                 let success = player_check.total > opponent_check.total;
                 events.push(combat_check_event(player_check.clone(), check_foresight));
-                events.push(GameEvent::DiceRolled {
-                    roll: Box::new(opponent_check.clone()),
-                });
+                events.push(combat_check_event(
+                    opponent_check.clone(),
+                    opponent_check_foresight,
+                ));
                 events.push(GameEvent::CombatGrappleResolved {
                     player_total: player_check.total,
                     opponent_total: opponent_check.total,
@@ -24073,8 +24097,10 @@ pub fn apply_events_with_campaign_rules(
         ) {
             return;
         }
-        if let Some(GameEvent::ForesightCombatActionChosen { action, roll_index }) =
-            events.get(index)
+        if let Some(
+            GameEvent::ForesightCombatActionChosen { action, roll_index }
+            | GameEvent::ForesightOpponentCheckChosen { action, roll_index },
+        ) = events.get(index)
         {
             let Some(count) = foresight_combat::replay(
                 state,
@@ -24083,6 +24109,10 @@ pub fn apply_events_with_campaign_rules(
                 &runtime_rules,
                 *action,
                 *roll_index,
+                matches!(
+                    events.get(index),
+                    Some(GameEvent::ForesightOpponentCheckChosen { .. })
+                ),
             ) else {
                 return;
             };
@@ -27609,6 +27639,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::ForesightAdjustedSpellCastChosen { .. }
             | GameEvent::ForesightSpellCastChosen { .. }
             | GameEvent::ForesightCombatActionChosen { .. }
+            | GameEvent::ForesightOpponentCheckChosen { .. }
             | GameEvent::CombatHitPointsSensed { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
             | GameEvent::ShortRestSpellExchange { .. }
@@ -28444,6 +28475,76 @@ mod tests {
                 );
                 assert_eq!(rejected.combat, before.combat);
                 assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
+            }
+        }
+    }
+
+    #[test]
+    fn foresight_replaces_visible_opponent_contest_checks_and_replays() {
+        for action in [
+            CombatAction::Grapple,
+            CombatAction::Disarm { object_index: 1 },
+        ] {
+            for roll_index in 0..2 {
+                let mut engine = disarm_engine(17, 6);
+                enable_contest_foresight(&mut engine);
+                let before = engine.state().clone();
+                let mut rng = super::rng_from_state(&before);
+                let player =
+                    super::roll_attack_with_mode(&mut rng, "player", 6, RollMode::Normal).unwrap();
+                let command = GameCommand::CombatActionWithOpponentForesight { action, roll_index };
+                let events = engine.dispatch(command.clone());
+                let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = events
+                    .iter()
+                    .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+                else {
+                    panic!("missing opponent Foresight check");
+                };
+                assert_eq!(roll.dice[0].value, before.foresight_rolls[roll_index]);
+                assert_eq!(roll.request.modifier, 6);
+                assert!(events.iter().any(|event| matches!(event, GameEvent::DiceRolled { roll } if roll.dice == player.dice)));
+                assert!(events.iter().any(|event| matches!(event,
+                    GameEvent::CombatGrappleResolved { player_total, opponent_total, success, .. }
+                        | GameEvent::CombatDisarmResolved { player_total, opponent_total, success, .. }
+                        if *player_total == player.total && *opponent_total == roll.total && *success == (player.total > roll.total)
+                )));
+                let mut replay = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replay,
+                    &events,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replay.combat, engine.state().combat);
+                assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+                assert_eq!(replay.rng_counter, engine.state().rng_counter);
+                let mut forged = events;
+                let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = forged
+                    .iter_mut()
+                    .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+                else {
+                    unreachable!();
+                };
+                roll.dice[0].value = 10;
+                let mut rejected = before.clone();
+                apply_events_with_magic_rules(
+                    &mut rejected,
+                    &forged,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(rejected.combat, before.combat);
+                assert_eq!(rejected.foresight_rolls, [20, 1]);
+                let combat = engine.state.combat.as_mut().unwrap();
+                combat.setup.opponent.as_mut().unwrap().visible = false;
+                assert!(matches!(
+                    engine.dispatch(command).as_slice(),
+                    [GameEvent::CommandRejected { .. }]
+                ));
             }
         }
     }

@@ -1899,3 +1899,14 @@ and terminal confirmation. An 80x24 Academy playtest entered the Ward Pin
 encounter, spent a stored result on Grapple, and resumed the saved duel.
 All 1,499 workspace tests and the full verification suite pass. The isolated
 playtest pack passes strict validation.
+
+## Foresight opponent contest checks
+
+A visible opponent's grapple or disarm defense can use a stored result.
+The player's check still rolls normally. The terminal offers keys 4–6 for
+the opponent, with the same confirmation and round limit.
+
+Tests cover both contests, sight restrictions, independent rolls, forged
+events, and replay. The isolated Academy playtest spent a result on the
+opponent's grapple defense and resumed the saved duel.
+All 1,500 workspace tests and the full verification suite pass.

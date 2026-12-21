@@ -154,7 +154,7 @@ pub struct App {
     pub(crate) art_frame: Option<usize>,
     pub(crate) art_playback: Option<ArtPlayback>,
     pub(crate) pending_combat_action: Option<CombatAction>,
-    pub(crate) pending_combat_foresight: Option<(CombatAction, usize)>,
+    pub(crate) pending_combat_foresight: Option<(CombatAction, usize, bool)>,
 
     /// Which house palette is currently active.
     ///
@@ -12353,7 +12353,10 @@ impl App {
     )]
     fn update(&mut self, action: UiAction) {
         if self.pending_combat_foresight.is_some()
-            && !matches!(action, UiAction::Confirm | UiAction::UseForesight(_))
+            && !matches!(
+                action,
+                UiAction::Confirm | UiAction::UseForesight(_) | UiAction::UseOpponentForesight(_)
+            )
         {
             self.pending_combat_foresight = None;
             self.creation_message = None;
@@ -13283,7 +13286,12 @@ impl App {
             UiAction::UseForesight(index)
                 if self.screen == Screen::Story && self.focus == Focus::Actions =>
             {
-                self.confirm_story_choice_with_foresight(Some(usize::from(index)));
+                self.confirm_story_choice_with_foresight(Some(usize::from(index)), false);
+            }
+            UiAction::UseOpponentForesight(index)
+                if self.screen == Screen::Story && self.focus == Focus::Actions =>
+            {
+                self.confirm_story_choice_with_foresight(Some(usize::from(index)), true);
             }
             UiAction::Confirm if self.screen == Screen::Story && self.focus == Focus::Actions => {
                 self.confirm_story_choice();
@@ -13467,6 +13475,7 @@ impl App {
             | UiAction::RemoveSelection
             | UiAction::ContextAction
             | UiAction::UseForesight(_)
+            | UiAction::UseOpponentForesight(_)
             | UiAction::None => {}
         }
     }
@@ -14426,76 +14435,87 @@ impl App {
 
     /// Resolves the currently highlighted visible story choice through the core engine.
     fn confirm_story_choice(&mut self) {
-        self.confirm_story_choice_with_foresight(None);
+        self.confirm_story_choice_with_foresight(None, false);
     }
 
-    fn confirm_story_choice_with_foresight(&mut self, foresight: Option<usize>) {
-        if self.engine.state().combat.is_some() {
-            if self.engine.state().combat.as_ref().is_some_and(|combat| {
-                combat.pending_condition_resistance.is_some()
-                    || !combat.pending_hazard_resistances.is_empty()
-            }) {
-                self.confirm_condition_resistance();
+    fn confirm_combat_action_with_foresight(&mut self, foresight: Option<usize>, opponent: bool) {
+        if self.engine.state().combat.as_ref().is_some_and(|combat| {
+            combat.pending_condition_resistance.is_some()
+                || !combat.pending_hazard_resistances.is_empty()
+        }) {
+            self.confirm_condition_resistance();
+            return;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_some())
+        {
+            self.confirm_hostile_spell_reaction();
+            return;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_attack.is_some())
+        {
+            return;
+        }
+        let actions = self.combat_actions();
+        let action = actions[self.engine.state().selected_choice % actions.len()];
+        let foresight = foresight.map(|index| (index, opponent)).or_else(|| {
+            self.pending_combat_foresight
+                .filter(|(pending, _, _)| *pending == action)
+                .map(|(_, index, opponent)| (index, opponent))
+        });
+        if let Some((index, opponent)) = foresight {
+            if !(action.supports_foresight_attack() || action.supports_foresight_check())
+                || (opponent
+                    && (!action.supports_foresight_check()
+                        || !self.engine.can_use_spell_foresight()))
+                || self.engine.state().foresight_rolls.get(index).is_none()
+            {
                 return;
             }
-            if self
-                .engine
-                .state()
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.pending_enemy_spell.is_some())
+            if self.settings.confirm_combat_actions
+                && self.pending_combat_foresight != Some((action, index, opponent))
             {
-                self.confirm_hostile_spell_reaction();
-                return;
-            }
-            if self
-                .engine
-                .state()
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.pending_enemy_attack.is_some())
-            {
-                return;
-            }
-            let actions = self.combat_actions();
-            let action = actions[self.engine.state().selected_choice % actions.len()];
-            let foresight = foresight.or_else(|| {
-                self.pending_combat_foresight
-                    .filter(|(pending, _)| *pending == action)
-                    .map(|(_, index)| index)
-            });
-            if let Some(index) = foresight {
-                if !(action.supports_foresight_attack() || action.supports_foresight_check())
-                    || self.engine.state().foresight_rolls.get(index).is_none()
-                {
-                    return;
-                }
-                if self.settings.confirm_combat_actions
-                    && self.pending_combat_foresight != Some((action, index))
-                {
-                    self.pending_combat_foresight = Some((action, index));
-                    self.creation_message =
-                        Some("Press Enter to confirm Foresight, or Esc to cancel.".into());
-                    return;
-                }
-            } else if self.settings.confirm_combat_actions
-                && self.pending_combat_action != Some(action)
-            {
-                self.pending_combat_action = Some(action);
+                self.pending_combat_foresight = Some((action, index, opponent));
                 self.creation_message =
-                    Some("Press Enter again to confirm, or Esc to cancel.".into());
+                    Some("Press Enter to confirm Foresight, or Esc to cancel.".into());
                 return;
             }
-            self.pending_combat_action = None;
-            self.pending_combat_foresight = None;
-            self.creation_message = None;
-            let command = foresight.map_or(GameCommand::CombatAction { action }, |roll_index| {
+        } else if self.settings.confirm_combat_actions && self.pending_combat_action != Some(action)
+        {
+            self.pending_combat_action = Some(action);
+            self.creation_message = Some("Press Enter again to confirm, or Esc to cancel.".into());
+            return;
+        }
+        self.pending_combat_action = None;
+        self.pending_combat_foresight = None;
+        self.creation_message = None;
+        let command = match foresight {
+            Some((roll_index, true)) => {
+                GameCommand::CombatActionWithOpponentForesight { action, roll_index }
+            }
+            Some((roll_index, false)) => {
                 GameCommand::CombatActionWithForesight { action, roll_index }
-            });
-            let events = self.engine.dispatch_interactive(command);
-            self.record_game_rolls(&events);
-            self.sync_character_from_engine();
-            let _ = self.persist_save();
+            }
+            None => GameCommand::CombatAction { action },
+        };
+        let events = self.engine.dispatch_interactive(command);
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        let _ = self.persist_save();
+    }
+
+    fn confirm_story_choice_with_foresight(&mut self, foresight: Option<usize>, opponent: bool) {
+        if self.engine.state().combat.is_some() {
+            self.confirm_combat_action_with_foresight(foresight, opponent);
             return;
         }
         let selected = self.engine.state().selected_choice;
@@ -14512,6 +14532,9 @@ impl App {
             check: choice.check.clone(),
             combat: choice.combat.clone(),
         });
+        if opponent {
+            return;
+        }
         let command = if let Some(roll_index) = foresight {
             GameCommand::ChooseSceneChoiceWithForesight { choice, roll_index }
         } else {
@@ -29790,64 +29813,76 @@ mod tests {
 
     #[test]
     fn academy_foresight_can_replace_a_grapple_check_in_the_terminal() {
-        let (mut app, save_dir) = level_up_fixture(6);
-        let campaign = app.campaign.as_ref().unwrap();
-        let mut state = app.engine.state().clone();
-        state
-            .character
-            .as_mut()
-            .unwrap()
-            .features
-            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
-        state.foresight_rolls = vec![20, 1];
-        state.player_character = Some(crate::headless_character(20));
-        let scene = campaign
-            .scene(&ContentId::new("academy.scene.route-found").unwrap())
-            .unwrap();
-        let mut combat = CombatState::from_setup(
-            scene
-                .choices
+        for key in ['1', '4'] {
+            let (mut app, save_dir) = level_up_fixture(6);
+            let campaign = app.campaign.as_ref().unwrap();
+            let mut state = app.engine.state().clone();
+            state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+            state.foresight_rolls = vec![20, 1];
+            state.player_character = Some(crate::headless_character(20));
+            let scene = campaign
+                .scene(&ContentId::new("academy.scene.route-found").unwrap())
+                .unwrap();
+            let mut combat = CombatState::from_setup(
+                scene
+                    .choices
+                    .iter()
+                    .find_map(|choice| choice.combat.clone())
+                    .unwrap(),
+            );
+            let opponent = combat.setup.opponent.as_mut().unwrap();
+            opponent.distance_feet = 5;
+            opponent.size = Some(storyforge_core::CreatureSize::Medium);
+            combat
+                .setup
+                .enemy_ability_check_modifiers
+                .insert(ContentId::new("core.ability.dexterity").unwrap(), 0);
+            combat.setup.enemy_attack_bonus = -20;
+            state.combat = Some(combat);
+            app.engine = campaign_engine(state, campaign).unwrap();
+            app.screen = super::Screen::Story;
+            app.focus = super::Focus::Actions;
+            app.settings.confirm_combat_actions = true;
+            let actions = app.combat_actions();
+            let index = actions
                 .iter()
-                .find_map(|choice| choice.combat.clone())
-                .unwrap(),
-        );
-        let opponent = combat.setup.opponent.as_mut().unwrap();
-        opponent.distance_feet = 5;
-        opponent.size = Some(storyforge_core::CreatureSize::Medium);
-        combat
-            .setup
-            .enemy_ability_check_modifiers
-            .insert(ContentId::new("core.ability.dexterity").unwrap(), 0);
-        combat.setup.enemy_attack_bonus = -20;
-        state.combat = Some(combat);
-        app.engine = campaign_engine(state, campaign).unwrap();
-        app.screen = super::Screen::Story;
-        app.focus = super::Focus::Actions;
-        app.settings.confirm_combat_actions = true;
-        let actions = app.combat_actions();
-        let index = actions
-            .iter()
-            .position(|action| *action == storyforge_core::CombatAction::Grapple)
-            .unwrap();
-        for _ in 0..index {
-            app.engine.dispatch(GameCommand::SelectNextChoice {
-                choice_count: actions.len(),
-            });
+                .position(|action| *action == storyforge_core::CombatAction::Grapple)
+                .unwrap();
+            for _ in 0..index {
+                app.engine.dispatch(GameCommand::SelectNextChoice {
+                    choice_count: actions.len(),
+                });
+            }
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Char(key),
+                KeyModifiers::NONE,
+            )));
+            assert_eq!(app.engine.state().foresight_rolls, [20, 1]);
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+            )));
+            assert_eq!(app.engine.state().foresight_rolls, [1]);
+            assert!(
+                app.engine
+                    .state()
+                    .event_log
+                    .iter()
+                    .any(|event| matches!(event,
+                        GameEvent::ForesightCombatRollUsed { roll, .. } if if key == '1' {
+                            roll.request.label == "Grapple: Strength (Athletics) check"
+                        } else {
+                            roll.request.label.ends_with("grapple defense")
+                        }
+                    ))
+            );
+            fs::remove_dir_all(save_dir).unwrap();
         }
-        app.handle_event(&Event::Key(KeyEvent::new(
-            KeyCode::Char('1'),
-            KeyModifiers::NONE,
-        )));
-        assert_eq!(app.engine.state().foresight_rolls, [20, 1]);
-        app.handle_event(&Event::Key(KeyEvent::new(
-            KeyCode::Enter,
-            KeyModifiers::NONE,
-        )));
-        assert_eq!(app.engine.state().foresight_rolls, [1]);
-        assert!(app.engine.state().event_log.iter().any(|event| matches!(event,
-            GameEvent::ForesightCombatRollUsed { roll, .. } if roll.request.label == "Grapple: Strength (Athletics) check"
-        )));
-        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

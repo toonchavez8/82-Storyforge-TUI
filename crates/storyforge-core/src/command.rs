@@ -232,6 +232,14 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Replace the visible opponent's defense check during a duel contest.
+    CombatActionWithOpponentForesight {
+        /// Grapple or disarm action to resolve.
+        action: CombatAction,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
 
@@ -591,6 +599,7 @@ impl GameCommand {
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",
             Self::CombatActionWithForesight { .. } => "combat-action-foresight",
+            Self::CombatActionWithOpponentForesight { .. } => "combat-opponent-foresight",
             Self::DeclineCombatReaction
             | Self::UsePreparedCounter
             | Self::ResolveCombatReaction { .. }
