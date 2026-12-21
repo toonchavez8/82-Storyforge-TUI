@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    AtomicEffect, CharacterAggregate, ContentId, GameEvent, GameState, RulesetCatalog, WorldClock,
+    AtomicEffect, CharacterAggregate, ContentId, GameEvent, GameState, RulesetCatalog,
+    SecretJournalEntry, WorldClock,
 };
 
 /// The most recent time a scene was observed within a feature's recall window.
@@ -39,6 +40,15 @@ pub struct CipherMemory {
     pub learned_at: WorldClock,
 }
 
+/// Testimony personally recorded during an investigation within the recall window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestimonyMemory {
+    /// The account actually received, including its confidence.
+    pub entry: SecretJournalEntry,
+    /// Time the character received the account.
+    pub learned_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -48,6 +58,8 @@ pub struct RecentMemories {
     pub reports: Vec<HeardRumorMemory>,
     /// Cipher messages personally learned, newest first.
     pub ciphers: Vec<CipherMemory>,
+    /// Investigation accounts personally received, newest first.
+    pub testimonies: Vec<TestimonyMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -72,6 +84,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         scenes: trace.memories,
         reports: trace.heard,
         ciphers: trace.ciphers,
+        testimonies: trace.testimonies,
     })
 }
 
@@ -107,6 +120,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         heard_ids: BTreeSet::new(),
         ciphers: Vec::new(),
         cipher_ids: BTreeSet::new(),
+        testimonies: Vec::new(),
+        testimony_sources: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -123,6 +138,8 @@ struct MemoryTrace {
     heard_ids: BTreeSet<(ContentId, ContentId)>,
     ciphers: Vec<CipherMemory>,
     cipher_ids: BTreeSet<ContentId>,
+    testimonies: Vec<TestimonyMemory>,
+    testimony_sources: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
@@ -183,6 +200,19 @@ impl MemoryTrace {
                     ..
                 } => {
                     self.record_cipher(cipher, state);
+                }
+                GameEvent::Secret(event) => {
+                    if let Some(entry) = &event.entry
+                        && entry.source == event.source
+                        && self.testimony_sources.insert(entry.source.clone())
+                    {
+                        self.testimonies.push(TestimonyMemory {
+                            entry: entry.clone(),
+                            learned_at: WorldClock {
+                                total_minutes: self.cursor,
+                            },
+                        });
+                    }
                 }
                 GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
                     if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
@@ -460,5 +490,58 @@ mod tests {
         assert!(recent_memories(&state, &catalog).ciphers.is_empty());
         state.character.as_mut().unwrap().features.clear();
         assert!(recent_memories(&state, &catalog).ciphers.is_empty());
+    }
+
+    #[test]
+    fn recall_includes_only_received_testimony_with_its_original_confidence() {
+        let (mut state, catalog) = fixture();
+        let account = |source: &str, confidence| SecretJournalEntry {
+            secret: id("test.secret.route"),
+            source: id(source),
+            actor: id("test.actor.iren"),
+            knowledge: crate::SecretKnowledge::Suspects,
+            confidence,
+            testimony: "The route may close after dusk.".into(),
+        };
+        let event = |entry: SecretJournalEntry, success| {
+            GameEvent::Secret(Box::new(crate::SecretEvent {
+                source: entry.source.clone(),
+                roll: None,
+                success,
+                entry: Some(entry),
+            }))
+        };
+        let old = account("test.source.old", crate::SecretConfidence::Partial);
+        let recent = account("test.source.recent", crate::SecretConfidence::Rumor);
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            event(old, true),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            event(recent.clone(), false),
+            event(recent.clone(), false),
+            GameEvent::Secret(Box::new(crate::SecretEvent {
+                source: id("test.source.silent"),
+                roll: None,
+                success: false,
+                entry: None,
+            })),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![TestimonyMemory {
+            entry: recent,
+            learned_at: WorldClock { total_minutes: 10 },
+        }];
+        assert_eq!(recent_memories(&state, &catalog).testimonies, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).testimonies, expected);
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).testimonies.is_empty());
+        state.character.as_mut().unwrap().features.clear();
+        assert!(recent_memories(&state, &catalog).testimonies.is_empty());
     }
 }

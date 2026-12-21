@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.183, embedded W&W 1.4-storyforge.195,
-standalone W&W 1.4-storyforge.181, D&D 2014 SRD 0.1.10 and 2024 SRD 0.1.15. Save schema
+Current content versions: Academy 0.1.184, embedded W&W 1.4-storyforge.196,
+standalone W&W 1.4-storyforge.182, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -558,6 +558,11 @@ Recall of information delivered outside scene narratives remains open.
 - [x] Include personally deciphered or taught cipher messages in Memories.
   Use the time access was granted, deduplicate inscriptions, and keep unread
   messages private. Verify the recall boundary, terminal journal, and resume.
+- [x] Include investigation testimony personally received, including fallback
+  accounts after failed checks. Preserve confidence and the time learned.
+- [x] Add the Academy gate-seal investigation and verify recall, expiry, save
+  restoration, and exact Academy `.183` to `.184` migration. Standalone W&W
+  advances to `.182`.
 - [ ] Extend authored recall to other information delivered outside scenes and
   conversations beyond deciphered messages.
 

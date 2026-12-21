@@ -231,6 +231,51 @@ fn academy_keen_mind_recalls_a_report_after_hearing_it() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_investigation_testimony() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let prefix = "1\n".repeat(9);
+    let creation = format!(
+        "{prefix}23\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n"
+    );
+    let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+    assert!(story.contains("Your character is ready"), "{story}");
+    let unread = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(!unread.contains("The gate seal · Iren"), "{unread}");
+    let options = transcript_stdout(&run_transcript(&pack, &settings, ":keys V\n:quit\n"));
+    let ask = action_number(&options, "Ask Iren about the gate seal");
+    let journal = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys V\n{ask}\n:back\n:keys l ddddddd\n:quit\n"),
+    ));
+    assert!(
+        journal.contains("The gate seal · Iren · Confirmed"),
+        "{journal}"
+    );
+    assert!(
+        journal.contains("Iren confirms that the brass gate seal is renewed at sunrise."),
+        "{journal}"
+    );
+    let resumed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(
+        resumed.contains("The gate seal · Iren · Confirmed"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_linguist_writes_and_resumes_a_cipher() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

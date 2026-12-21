@@ -164,8 +164,8 @@ pub use magic::{
     apply_magic_events, spell_effects_for_cast_level,
 };
 pub use memory::{
-    CipherMemory, HeardRumorMemory, RecentMemories, SceneMemory, recent_heard_rumors,
-    recent_memories, recent_scene_memories, scene_recall_days,
+    CipherMemory, HeardRumorMemory, RecentMemories, SceneMemory, TestimonyMemory,
+    recent_heard_rumors, recent_memories, recent_scene_memories, scene_recall_days,
 };
 pub use metamorph::MetamorphChange;
 pub use physical::{CarryingLimits, CarryingRules};

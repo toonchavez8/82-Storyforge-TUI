@@ -671,3 +671,15 @@ Quit and relaunch to verify the entry persists.
 
 The memory uses the time the message became readable. Unread inscriptions stay
 hidden, and the entry expires from Memories after the 30-day window.
+
+## Keen Mind investigation testimony — 2026-12-20
+
+Create a Keen Mind character in an isolated Academy copy. At the Rain Gate,
+press `V` and ask Iren about the gate seal. Press `Esc`, open the journal with
+`l`, and move to **Memories**. The account appears with its confidence and
+the time it was received. Quit and relaunch the copy to verify the entry.
+
+An unsuccessful investigation contributes only when it provides an authored
+account. The recall uses the recorded account and expires after 30 days.
+Academy 0.1.184 accepts the exact 0.1.183 predecessor. The standalone W&W
+ruleset advances to 1.4-storyforge.182. Save schema 11 remains current.

@@ -197,6 +197,19 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 actions: options.into_iter().map(|(_, label, _)| label).collect(),
             }
         }
+        Screen::Investigations => {
+            let body = secret_journal_text(app);
+            View {
+                key: format!("investigations:{body}"),
+                heading: "Investigations".into(),
+                body,
+                actions: app
+                    .investigation_sources()
+                    .into_iter()
+                    .map(|source| source.label.clone())
+                    .collect(),
+            }
+        }
         Screen::Regions => {
             let body = regional_details(app);
             View {
@@ -4061,6 +4074,29 @@ fn memory_journal(app: &App) -> String {
                 memory.title,
                 memory.learned_at.display(),
                 memory.text
+            ),
+        )
+    }));
+    entries.extend(memories.testimonies.into_iter().map(|memory| {
+        let entry = memory.entry;
+        let title = app
+            .engine
+            .social_rules()
+            .secrets
+            .definition(&entry.secret)
+            .map_or(entry.secret.as_str(), |secret| secret.title.as_str());
+        let speaker = app
+            .engine
+            .relationship_rules()
+            .actor(&entry.actor)
+            .map_or(entry.actor.as_str(), |actor| actor.name.as_str());
+        (
+            memory.learned_at.total_minutes,
+            format!(
+                "{title} · {speaker} · {:?} [{}]\n{}",
+                entry.confidence,
+                memory.learned_at.display(),
+                entry.testimony
             ),
         )
     }));

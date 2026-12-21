@@ -1528,3 +1528,11 @@ Version 0.1.19 accepts exact 0.1.18 saves. The ruleset fingerprint is
 `f32631ad20dbb1c370861009e17a0f88dbcb8e303c0e656c7a8af51615fbf04f`.
 The campaign fingerprint is
 `9b9c4849dc757d2ab454b8946187bed34e5fdbb4f034405216753a236eabda77`.
+
+## Keen Mind investigation testimony — 2026-12-20
+
+Phase 5.3 now recalls accounts personally received through investigations,
+including authored fallback testimony. The saved event provides the original
+text and confidence. Recall deduplicates sources and respects the 30-day
+window. The Academy gate-seal playthrough verifies the journal and resume.
+The exact Academy predecessor migrates without changing the save schema.

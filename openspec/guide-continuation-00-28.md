@@ -505,3 +505,12 @@ accepts exact 0.1.12 saves.
 The 2024 Wizard can cast Blight against a visible duel opponent. Constitution
 saves halve necrotic damage, and higher slots add 1d8. Plants remain
 unmodeled. Version 0.1.19 accepts exact 0.1.18 saves.
+
+## Keen Mind investigation testimony — 2026-12-20
+
+The Memories journal recalls personally received investigation accounts with
+their original confidence and time. An unsuccessful check contributes its
+authored fallback when one exists. The Academy gate-seal source demonstrates
+the route with terminal recall and resume. Academy 0.1.184 accepts exact
+0.1.183 saves, and standalone W&W advances to 1.4-storyforge.182. Other
+authored information remains under review.
