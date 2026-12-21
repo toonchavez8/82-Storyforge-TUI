@@ -1768,7 +1768,9 @@ impl SpellTargets {
                     && opponent.distance_feet <= feet
                     && matches!(
                         opponent.kind,
-                        crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Beast
+                        crate::DuelCreatureKind::Living
+                            | crate::DuelCreatureKind::Humanoid
+                            | crate::DuelCreatureKind::Beast
                     )
             }),
             Self::VisibleBeingWithin { feet } => opponent.is_some_and(|opponent| {
@@ -3404,6 +3406,34 @@ mod tests {
         assert!(!targets.allows_opponent(opponent(DuelCreatureKind::Living, false, 30)));
         assert!(!targets.allows_opponent(opponent(DuelCreatureKind::Living, true, 91)));
         assert!(!targets.allows_opponent(None));
+    }
+
+    #[test]
+    fn visible_living_targets_include_humanoids_and_exclude_constructs_and_undead() {
+        let targets = SpellTargets::VisibleLivingWithin { feet: 30 };
+        let opponent = |kind| {
+            Some(DuelOpponent {
+                kind,
+                visible: true,
+                distance_feet: 30,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: None,
+                on_ground: None,
+                wearing_shoes: None,
+            })
+        };
+        for kind in [
+            DuelCreatureKind::Living,
+            DuelCreatureKind::Humanoid,
+            DuelCreatureKind::Beast,
+        ] {
+            assert!(targets.allows_opponent(opponent(kind)));
+        }
+        for kind in [DuelCreatureKind::Construct, DuelCreatureKind::Undead] {
+            assert!(!targets.allows_opponent(opponent(kind)));
+        }
     }
 
     #[test]

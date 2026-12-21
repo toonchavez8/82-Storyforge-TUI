@@ -190,3 +190,11 @@ The full edition adapters, class features, and spell catalogs remain open.
   and half lightning damage on success in both 2024 catalogs.
 - [x] Verify the spellbook, terminal casting and resume, and exact 0.1.20
   save migration to 0.1.21. Additional arcs and objects remain unmodeled.
+
+## 2014 Wizard Blight
+
+- [x] Add Constitution saves, half necrotic damage on success, and 1d8 per
+  higher slot to both 2014 catalogs.
+- [x] Verify living targets, spellbook access, terminal casting and resume,
+  and exact 0.1.15 save migration to 0.1.16. Plant and noncreature effects
+  remain unmodeled.

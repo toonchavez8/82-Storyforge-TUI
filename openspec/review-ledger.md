@@ -1650,3 +1650,12 @@ terminal resume. Existing saves retain their active conditions.
 Phase 9 and Guide 28 let an opponent pursue an authored exit zone and escape.
 The outcome uses the optional opponent-escape scene or the victory route.
 The isolated Observatory drill verifies movement, escape, and resume.
+
+## 2014 Wizard Blight — 2026-12-21
+
+Both 2014 catalogs grant Blight with a Constitution save, half necrotic
+damage on success, and 1d8 per higher slot. Tests cover living targets,
+terminal casting and resume, and exact 0.1.15 save migration. Plant and
+noncreature effects remain unmodeled. Prepare the isolated duel with
+`scripts/prepare-2014-blight-playtest.ps1`. The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122)
+provides the source rule.

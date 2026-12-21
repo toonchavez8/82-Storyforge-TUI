@@ -105,3 +105,15 @@ Press `p`, select **Chain Lightning**, press `z`, and confirm. The initial
 target makes a Dexterity save for half lightning damage. Quit and relaunch
 to verify the saved duel. The duel does not model additional arcs or objects.
 Use a fresh destination to repeat the playtest.
+
+To playtest 2014 Blight, prepare an isolated duel.
+
+```powershell
+./scripts/prepare-2014-blight-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-blight-playtest
+```
+
+Press `p`, select **Blight**, press `z`, and confirm. The living target makes
+a Constitution save for half necrotic damage. Quit and relaunch to verify
+the saved duel. Plant and noncreature effects remain untracked. Use a fresh
+destination to repeat the playtest.

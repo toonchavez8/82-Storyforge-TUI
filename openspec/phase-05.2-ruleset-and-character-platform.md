@@ -333,6 +333,16 @@ The isolated terminal playtest verifies casting and resume. The
 [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_OGL_V5.1.pdf#page=124)
 contains the source rule.
 
+## 2014 Wizard Blight
+
+Both 2014 catalogs grant Blight to the Wizard. A visible living opponent
+within 30 feet makes a Constitution save against 8d8 necrotic damage, taking
+half on success. Each higher slot adds 1d8. The duel excludes constructs and
+undead from living targets. Plant-specific and noncreature effects remain
+untracked. Version 0.1.16 accepts exact 0.1.15 saves. The isolated playtest
+verifies casting and resume. The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122)
+provides the source rule.
+
 ## 2024 Wizard Chain Lightning
 
 Both 2024 catalogs grant Chain Lightning to the Wizard. The initial target
