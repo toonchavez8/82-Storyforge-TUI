@@ -166,7 +166,9 @@ The full edition adapters, class features, and spell catalogs remain open.
 
 - [x] Configure fast, normal, and slow durations in both 2014 SRD packs.
 - [x] Verify passive Perception, terminal travel and resume, and exact 0.1.13
-  save migration to 0.1.14. Slow-pace stealth remains open.
+  save migration to 0.1.14.
+- [x] Gate the authored roadside stealth approach to Slow pace and verify
+  its availability and resolution in the terminal.
 
 ## 2024 travel pace
 

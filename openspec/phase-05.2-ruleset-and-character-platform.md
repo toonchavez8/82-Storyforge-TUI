@@ -315,6 +315,10 @@ describe the source rules.
 The 2014 SRD packs configure fast, normal, and slow travel durations. Fast travel
 reduces passive Wisdom (Perception) by 5 while a journey is active. The isolated
 Observatory route verifies each duration, the penalty, and resume. Version
-0.1.14 accepts exact 0.1.13 saves. Slow-pace stealth remains open. The
+0.1.14 accepts exact 0.1.13 saves. The
 [2014 travel rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring)
 describe the source rule.
+
+The isolated 2014 route also offers a Dexterity (Stealth) approach through
+roadside cover at Slow pace. Authors can gate such choices with
+`TravelPaceIs(Slow)`. The condition requires an active journey.

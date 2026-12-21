@@ -521,4 +521,4 @@ W&W journeys offer Fast, Normal, and Slow durations. Passive Wisdom
 (Perception) takes the fast-pace penalty unless the character has Dungeon
 Delver. The isolated Academy route compares the results and resumes the active
 journey. Older saves default to Normal, and exact Academy 0.1.184 saves migrate
-to 0.1.185. Slow-pace stealth remains open.
+to 0.1.185. An authored roadside stealth approach is available at Slow pace.

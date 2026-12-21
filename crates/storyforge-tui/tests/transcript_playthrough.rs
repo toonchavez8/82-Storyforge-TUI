@@ -110,9 +110,26 @@ fn add_travel_watch_fixture(pack: &Path) {
         &anchor[anchor.find('\n').unwrap()..]
     );
     fs::write(path, world.replacen(anchor, &replacement, 1)).unwrap();
+    let watch_path = pack.join("scenes/observant-watch.ron");
+    let watch = fs::read_to_string(&watch_path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let watch_anchor = "    ],\n    terminal: false,";
+    assert_eq!(watch.matches(watch_anchor).count(), 1);
+    let choice = include_str!("../../../scripts/fixtures/travel-stealth-choice.ron");
+    fs::write(
+        watch_path,
+        watch.replacen(watch_anchor, &format!("{choice}{watch_anchor}"), 1),
+    )
+    .unwrap();
+    fs::write(
+        pack.join("scenes/travel-quiet-passage.ron"),
+        include_str!("../../../scripts/fixtures/travel-stealth-result.ron"),
+    )
+    .unwrap();
 }
 
-fn fast_travel_watch(root: &Path, pack: &Path, settings: &Path, feat: usize) -> String {
+fn prepare_academy_travel_character(root: &Path, pack: &Path, settings: &Path, feat: usize) {
     copy_pack(&root.join("campaigns/academy-demo"), pack);
     add_travel_watch_fixture(pack);
     let prefix = "1\n".repeat(9);
@@ -121,11 +138,53 @@ fn fast_travel_watch(root: &Path, pack: &Path, settings: &Path, feat: usize) -> 
     );
     let story = transcript_stdout(&run_transcript(pack, settings, &creation));
     assert!(story.contains("Your character is ready"), "{story}");
+}
+
+fn fast_travel_watch(root: &Path, pack: &Path, settings: &Path, feat: usize) -> String {
+    prepare_academy_travel_character(root, pack, settings, feat);
     transcript_stdout(&run_transcript(
         pack,
         settings,
         ":keys m x\n1\n:keys n\n:back\n1\n:quit\n",
     ))
+}
+
+#[test]
+fn academy_slow_travel_offers_a_stealth_approach() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let probe = temporary.0.join("probe");
+    copy_pack(&root.join("campaigns/academy-demo"), &probe);
+    let options = transcript_stdout(&run_transcript(
+        &probe,
+        &temporary.0.join("probe.ron"),
+        &format!("{}:quit\n", "1\n".repeat(9)),
+    ));
+    let feat = action_number(&options, "Dungeon Delver");
+    for (name, pace_keys) in [("fast", " x"), ("normal", ""), ("slow", " x x")] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        prepare_academy_travel_character(&root, &pack, &settings, feat);
+        let input = format!(":keys m{pace_keys}\n1\n:keys n\n:back\n:quit\n");
+        let watch = transcript_stdout(&run_transcript(&pack, &settings, &input));
+        assert_eq!(
+            watch.contains("Move past the prefect quietly."),
+            name == "slow",
+            "{watch}"
+        );
+        if name == "slow" {
+            let choice = action_number(&watch, "Move past the prefect quietly.");
+            let result = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{choice}\n:quit\n"),
+            ));
+            assert!(
+                result.contains("label:\"travel-stealth check\""),
+                "{result}"
+            );
+        }
+    }
 }
 
 fn passive_watch_total(output: &str) -> i16 {
@@ -159,14 +218,28 @@ fn wizard_2014_travel_paces_change_duration_and_passive_perception() {
             include_str!("../../../scripts/fixtures/srd2014-travel-watch.ron"),
         )
         .unwrap();
+        fs::write(
+            pack.join("scenes/quiet-passage.ron"),
+            include_str!("../../../scripts/fixtures/srd2014-travel-stealth-result.ron"),
+        )
+        .unwrap();
         let creation = "1\n1\n1\n1\n2\n1\n2\n3\n1\n1\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n1\n2\n3\n1\n2\n3\n4\n5\n6\n:confirm\n";
-        let input = format!("{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n:quit\n");
+        let sneak = if name == "slow" { "2\n" } else { "" };
+        let input = format!("{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n{sneak}:quit\n");
         let output = transcript_stdout(&run_transcript(&pack, &settings, &input));
         assert!(output.contains("Your character is ready"), "{output}");
         assert!(
             output.contains(&format!("ClockAdvanced(minutes:{minutes})")),
             "{output}"
         );
+        assert_eq!(
+            output.contains("Slip past the keeper under cover."),
+            name == "slow",
+            "{output}"
+        );
+        if name == "slow" {
+            assert!(output.contains("label:\"sneak check\""), "{output}");
+        }
         totals.push(passive_watch_total(&output));
         let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
         assert!(resumed.contains("Journey active"), "{resumed}");

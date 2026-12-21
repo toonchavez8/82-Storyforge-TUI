@@ -89,3 +89,5 @@ Fast, Slow, and Normal. Start the route and press `n` to advance. Return to the
 story and watch the keeper's signal. Fast travel reduces passive Perception by
 5. Quit and relaunch while traveling to check the saved pace. Use a fresh
 destination for another playtest.
+
+At Slow pace, the roadside scene also offers a stealth approach through cover.

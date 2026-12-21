@@ -22651,28 +22651,12 @@ fn append_combat_end(
 #[must_use]
 pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondition) -> bool {
     match condition {
-        crate::SceneCondition::Time(condition) => {
-            let Some(world) = &state.world else {
-                return false;
-            };
-            let active = match condition {
-                crate::simulation::DialogueTimeCondition::DuringActivity(id) => state
-                    .living_world
-                    .active
-                    .get(id)
-                    .map(|entry| &entry.definition),
-                _ => None,
-            };
-            let completed = match condition {
-                crate::simulation::DialogueTimeCondition::ActivityCompleted(id)
-                    if state.living_world.completed.contains(id) =>
-                {
-                    std::slice::from_ref(id)
-                }
-                _ => &[],
-            };
-            condition.matches(world.clock, active, completed)
-        }
+        crate::SceneCondition::TravelPaceIs(pace) => state
+            .world
+            .as_ref()
+            .and_then(|world| world.journey.as_ref())
+            .is_some_and(|journey| journey.pace == *pace),
+        crate::SceneCondition::Time(condition) => scene_time_condition_matches(state, condition),
         crate::SceneCondition::HasMemory {
             actor,
             memory,
@@ -22748,6 +22732,32 @@ pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondit
             state.flags.get(key).copied().unwrap_or_default() == *value
         }
     }
+}
+
+fn scene_time_condition_matches(
+    state: &GameState,
+    condition: &crate::simulation::DialogueTimeCondition,
+) -> bool {
+    let Some(world) = &state.world else {
+        return false;
+    };
+    let active = match condition {
+        crate::simulation::DialogueTimeCondition::DuringActivity(id) => state
+            .living_world
+            .active
+            .get(id)
+            .map(|entry| &entry.definition),
+        _ => None,
+    };
+    let completed = match condition {
+        crate::simulation::DialogueTimeCondition::ActivityCompleted(id)
+            if state.living_world.completed.contains(id) =>
+        {
+            std::slice::from_ref(id)
+        }
+        _ => &[],
+    };
+    condition.matches(world.clock, active, completed)
 }
 
 /// Evaluates a scene condition using the campaign's relationship profiles.
@@ -59591,6 +59601,80 @@ mod tests {
         ));
         assert_eq!(engine.state().world, before);
         assert_eq!(engine.state().rng_counter, 0);
+    }
+
+    #[test]
+    fn travel_pace_conditions_require_an_active_matching_journey() {
+        use crate::{SceneCondition, TravelPace};
+
+        let id = |name| ContentId::new(name).unwrap();
+        let mut state = GameState::new(id("test.scene"));
+        let condition = SceneCondition::TravelPaceIs(TravelPace::Slow);
+        assert!(!super::scene_condition_matches(&state, &condition));
+        let mut world = WorldState::new(id("test.start"), true, Vec::new());
+        world.journey = Some(crate::JourneyState {
+            setup: crate::JourneySetup {
+                route_id: id("test.route"),
+                from: id("test.start"),
+                to: id("test.end"),
+                distance: 2,
+                event_slots: Vec::new(),
+                destination_can_rest: true,
+            },
+            pace: TravelPace::Normal,
+            minutes_per_segment: None,
+            progress: 0,
+            planned_events: vec![None, None],
+            triggered_events: std::collections::BTreeSet::new(),
+        });
+        state.world = Some(world);
+        let mut engine = GameEngine::new(state, 42);
+        let choice = GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "sneak".to_owned(),
+                hidden: false,
+                disabled: false,
+                condition: Some(condition.clone()),
+                target: None,
+                effects: vec![SceneEffect::SetFlag {
+                    key: "sneaked".to_owned(),
+                    value: 1,
+                }],
+                check: None,
+                combat: None,
+            }),
+        };
+        for pace in [TravelPace::Normal, TravelPace::Fast] {
+            engine
+                .state
+                .world
+                .as_mut()
+                .unwrap()
+                .journey
+                .as_mut()
+                .unwrap()
+                .pace = pace;
+            assert!(!super::scene_condition_matches(engine.state(), &condition));
+            assert!(matches!(
+                engine.dispatch(choice.clone()).first(),
+                Some(GameEvent::CommandRejected { .. })
+            ));
+            assert!(!engine.state().flags.contains_key("sneaked"));
+        }
+        engine
+            .state
+            .world
+            .as_mut()
+            .unwrap()
+            .journey
+            .as_mut()
+            .unwrap()
+            .pace = TravelPace::Slow;
+        assert!(super::scene_condition_matches(engine.state(), &condition));
+        engine.dispatch(choice);
+        assert_eq!(engine.state().flags.get("sneaked"), Some(&1));
+        engine.state.world.as_mut().unwrap().journey = None;
+        assert!(!super::scene_condition_matches(engine.state(), &condition));
     }
 
     fn assert_travel_advantage_cancellation(engine: &mut GameEngine, mut opposed: GameCommand) {

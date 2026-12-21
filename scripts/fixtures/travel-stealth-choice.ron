@@ -1,0 +1,12 @@
+        (
+            id: "travel-stealth",
+            label: "Move past the prefect quietly.",
+            condition: Some(TravelPaceIs(Slow)),
+            check: Some((
+                ability: Dexterity,
+                skill: Some("ww.skill.stealth"),
+                dc: 12,
+                success_target: Some("academy.scene.travel-quiet-passage"),
+                failure_target: Some("academy.scene.observant-watch"),
+            )),
+        ),

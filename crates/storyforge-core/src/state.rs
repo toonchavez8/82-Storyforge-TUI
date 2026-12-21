@@ -1214,6 +1214,8 @@ pub struct CombatDamageAdjustment {
 pub enum SceneCondition {
     /// Requires an authored time or calendar condition.
     Time(crate::simulation::DialogueTimeCondition),
+    /// Requires an active journey at the selected pace.
+    TravelPaceIs(crate::TravelPace),
     /// Requires a remembered action, optionally discussed.
     HasMemory {
         /// Actor holding the memory.

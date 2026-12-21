@@ -12,4 +12,5 @@ New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force 
 Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "fixtures/srd2014-travel-world.ron") -Destination (Join-Path $destinationPath "world.ron")
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "fixtures/srd2014-travel-watch.ron") -Destination (Join-Path $destinationPath "scenes/road-watch.ron")
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "fixtures/srd2014-travel-stealth-result.ron") -Destination (Join-Path $destinationPath "scenes/quiet-passage.ron")
 Write-Host "Prepared isolated 2014 travel pace playtest at $destinationPath"

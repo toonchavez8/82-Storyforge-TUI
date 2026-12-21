@@ -1556,3 +1556,9 @@ route verifies each duration and passive Perception in the terminal. Version
 Both 2024 packs configure skill-check modes by pace. The Glass Observatory
 route verifies active and passive Perception, Survival, and Stealth in the
 terminal. Version 0.1.20 accepts exact 0.1.19 saves.
+
+## Slow-travel stealth — 2026-12-20
+
+The isolated Academy and 2014 Observatory routes offer a covered stealth
+approach at Slow pace. `TravelPaceIs` checks the active journey before the
+choice can resolve. Terminal tests cover availability and the stealth roll.

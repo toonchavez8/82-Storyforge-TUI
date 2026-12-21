@@ -1,0 +1,7 @@
+(
+    id: "observatory.scene.quiet-passage",
+    title: "A Quiet Passage",
+    body: ["You move through the roadside cover without drawing the keeper's attention."],
+    choices: [(id: "continue", label: "Continue toward the observatory.", target: Some("observatory.scene.arrival"))],
+    terminal: false,
+)

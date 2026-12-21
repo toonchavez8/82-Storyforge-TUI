@@ -511,7 +511,8 @@ identifies the corresponding edition.
 - [x] Add an isolated terminal route that compares the passive check with and
   without Dungeon Delver. Standalone W&W advances to `.183`.
 
-Slow-pace stealth and travel benefits from other features remain open. The
+The isolated Academy route now offers a covered stealth approach at Slow pace
+using `TravelPaceIs(Slow)`. Travel benefits from other features remain open. The
 [2014 travel rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring)
 and [feat errata](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014)
 provide the travel and exemption rules. Save schema 11 remains current.

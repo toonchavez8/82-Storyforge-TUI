@@ -700,6 +700,8 @@ character without Dungeon Delver to compare the passive Perception result.
 Quit and relaunch the copy to verify the active journey retains its pace.
 
 The source's fast pace shortens travel time and reduces passive Perception by
-five. Dungeon Delver removes that penalty. Slow-pace stealth remains open.
+five. Dungeon Delver removes that penalty. The isolated route also offers a
+stealth approach through cover at Slow pace using `TravelPaceIs(Slow)`.
+Select Slow with two presses of `x` to try the approach after advancing.
 Academy 0.1.185 accepts exact 0.1.184 saves, and standalone W&W advances to
 1.4-storyforge.183. Older journeys default to Normal in save schema 11.

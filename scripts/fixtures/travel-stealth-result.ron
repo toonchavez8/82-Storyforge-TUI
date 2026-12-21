@@ -1,0 +1,7 @@
+(
+    id: "academy.scene.travel-quiet-passage",
+    title: "A Quiet Passage",
+    body: ["You move through the roadside cover without drawing the prefect's attention."],
+    choices: [(id: "continue", label: "Return to the academy.", target: Some("academy.scene.arrival"))],
+    terminal: false,
+)
