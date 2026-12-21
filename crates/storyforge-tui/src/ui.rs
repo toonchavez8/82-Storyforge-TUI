@@ -4644,7 +4644,8 @@ fn render_exam_details(app: &App) -> String {
             storyforge_core::ExamCommand::Prepare { option, .. } => {
                 exam.preparations.iter().find(|entry| &entry.id == option)
             }
-            storyforge_core::ExamCommand::Take { assistance, .. } => assistance
+            storyforge_core::ExamCommand::Take { assistance, .. }
+            | storyforge_core::ExamCommand::TakeWithForesight { assistance, .. } => assistance
                 .as_ref()
                 .and_then(|id| exam.assistance.iter().find(|entry| &entry.id == id)),
         };
@@ -4699,7 +4700,7 @@ fn render_exam_actions(app: &App) -> String {
     if actions.is_empty() {
         return "No actions available.".to_owned();
     }
-    actions
+    let mut text = actions
         .iter()
         .enumerate()
         .skip(app.exam_action_selected.saturating_sub(4))
@@ -4715,7 +4716,14 @@ fn render_exam_actions(app: &App) -> String {
             )
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    if let Some((_, command)) = actions.get(app.exam_action_selected)
+        && app.engine.can_use_exam_foresight(command)
+        && let Some(hint) = foresight_story_hint(app.engine.state(), "this exam check")
+    {
+        text.push_str(&hint);
+    }
+    text
 }
 
 fn render_puzzle_details(app: &App) -> String {

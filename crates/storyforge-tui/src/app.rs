@@ -11362,13 +11362,25 @@ impl App {
         self.creation_message = None;
     }
 
-    fn confirm_exam_action(&mut self) {
+    fn confirm_exam_action(&mut self, foresight: Option<usize>) {
         let Some((_, command)) = self.exam_actions().get(self.exam_action_selected).cloned() else {
             return;
+        };
+        let command = match (command, foresight) {
+            (storyforge_core::ExamCommand::Take { exam, assistance }, Some(roll_index)) => {
+                storyforge_core::ExamCommand::TakeWithForesight {
+                    exam,
+                    assistance,
+                    roll_index,
+                }
+            }
+            (_, Some(_)) => return,
+            (command, None) => command,
         };
         let events = self
             .engine
             .dispatch_interactive(GameCommand::Exam(Box::new(command)));
+        self.record_game_rolls(&events);
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
             _ => None,
@@ -13547,6 +13559,9 @@ impl App {
                 }
             }
 
+            UiAction::UseForesight(index) if self.screen == Screen::Exams => {
+                self.confirm_exam_action(Some(usize::from(index)));
+            }
             UiAction::UseForesight(index) if self.screen == Screen::Investigations => {
                 self.confirm_investigation(Some(usize::from(index)));
             }
@@ -13632,7 +13647,7 @@ impl App {
             UiAction::Confirm if self.screen == Screen::Investigations => {
                 self.confirm_investigation(None);
             }
-            UiAction::Confirm if self.screen == Screen::Exams => self.confirm_exam_action(),
+            UiAction::Confirm if self.screen == Screen::Exams => self.confirm_exam_action(None),
             UiAction::Confirm if self.screen == Screen::Wait => self.confirm_wait(),
             UiAction::Confirm if self.screen == Screen::Resources => {
                 self.gather_selected_resource();
@@ -15006,6 +15021,13 @@ impl App {
                     } = crafting_event.as_ref()
                     {
                         self.dice_tray.record(check.dice.clone());
+                    }
+                }
+                GameEvent::ExamChanged(transition) => {
+                    if let Some(result) = &transition.current.result
+                        && let Some(roll) = &result.check.dice
+                    {
+                        self.dice_tray.record(roll.clone());
                     }
                 }
                 GameEvent::Secret(event) => {
@@ -38508,6 +38530,75 @@ mod tests {
         let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
         let memories = storyforge_core::recent_memories(resumed.state(), &campaign.ruleset.catalog);
         assert_eq!(memories.puzzle_hints.len(), 1);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+    #[test]
+    fn exam_foresight_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, ClassLevel, FeatureDefinition};
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let class = ContentId::new("ww.casting.intellect").unwrap();
+        let feature = ContentId::new("ww.feature.playtest-foresight").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        state.character = Some(character);
+        state.foresight_rolls = vec![20, 1];
+        let mut world = storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        );
+        world.clock.total_minutes = 30;
+        state.world = Some(world);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenExams);
+        app.update(UiAction::Confirm);
+        let exam = app.selected_exam().unwrap().id.clone();
+        assert!(rendered_journal(&app).contains("Foresight 1=20, 2=1"));
+        app.update(UiAction::UseForesight(0));
+        assert_eq!(app.engine.state().foresight_rolls, [1]);
+        assert_eq!(
+            app.engine.state().exams[&exam]
+                .result
+                .as_ref()
+                .unwrap()
+                .check
+                .roll,
+            20
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().exams, app.engine.state().exams);
+        assert_eq!(resumed.state().foresight_rolls, [1]);
         fs::remove_dir_all(save_dir).unwrap();
     }
 }

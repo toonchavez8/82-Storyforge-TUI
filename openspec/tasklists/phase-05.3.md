@@ -703,6 +703,9 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 - [x] Allow a stored result on an active investigation check. Preserve the
   original random stream, replay the selected result, and reject passive or
   automatic investigations. Verify the terminal selection and save resume.
+- [x] Allow a stored result on an active final exam check. Preserve the
+  selected assistance and score, reject passive checks, and verify replay,
+  terminal selection, and resume.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

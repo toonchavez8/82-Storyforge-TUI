@@ -218,6 +218,15 @@ pub enum ExamCommand {
         /// Optional authored assistance.
         assistance: Option<ContentId>,
     },
+    /// Take the final check using a stored Foresight result.
+    TakeWithForesight {
+        /// Exam to take.
+        exam: ContentId,
+        /// Optional authored assistance.
+        assistance: Option<ContentId>,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
 }
 
 impl ExamCommand {
@@ -225,7 +234,9 @@ impl ExamCommand {
     #[must_use]
     pub const fn exam(&self) -> &ContentId {
         match self {
-            Self::Prepare { exam, .. } | Self::Take { exam, .. } => exam,
+            Self::Prepare { exam, .. }
+            | Self::Take { exam, .. }
+            | Self::TakeWithForesight { exam, .. } => exam,
         }
     }
 }
@@ -290,7 +301,8 @@ pub(crate) fn validate_action<'a>(
             }
             check_flag(find_option(&definition.preparations, option)?)?;
         }
-        ExamCommand::Take { assistance, .. } => {
+        ExamCommand::Take { assistance, .. }
+        | ExamCommand::TakeWithForesight { assistance, .. } => {
             let progress = progress.ok_or_else(|| "select a preparation first".to_owned())?;
             if progress.result.is_some() {
                 return Err("this exam has already been taken".to_owned());
@@ -336,7 +348,8 @@ pub(crate) fn transition(
                 selected.consequence_flag.clone(),
             )
         }
-        ExamCommand::Take { assistance, .. } => {
+        ExamCommand::Take { assistance, .. }
+        | ExamCommand::TakeWithForesight { assistance, .. } => {
             let mut progress = previous
                 .clone()
                 .ok_or_else(|| "select a preparation first".to_owned())?;
@@ -416,6 +429,10 @@ mod tests {
     }
 
     fn fixture(seed: u64) -> (GameEngine, QuestRules, ContentId) {
+        fixture_with_passive(seed, false)
+    }
+
+    fn fixture_with_passive(seed: u64, passive: bool) -> (GameEngine, QuestRules, ContentId) {
         let exam = id("test.exam.charms");
         let location = id("test.location.school");
         let session = id("test.class.charms");
@@ -466,7 +483,11 @@ mod tests {
             check: AbilityCheckDefinition {
                 ability: Ability::Intelligence,
                 skill: None,
-                tags: Vec::new(),
+                tags: if passive {
+                    vec![crate::AbilityCheckTag::Passive]
+                } else {
+                    Vec::new()
+                },
                 dc: 12,
                 stealth: None,
                 mode: RollMode::Normal,
@@ -639,5 +660,128 @@ mod tests {
         ));
         assert_eq!(engine.state().exams, before.exams);
         assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test covers exam outcomes and replay integrity"
+    )]
+    fn exam_foresight_preserves_randomness_and_rejects_forged_replay() {
+        use crate::{AtomicEffect, ClassLevel, FeatureDefinition, RulesetCatalog};
+
+        let class = id("test.class.diviner");
+        let feature = id("test.feature.foresight");
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        for (passive, index, value, success) in [
+            (false, 0, 20, true),
+            (false, 1, 1, false),
+            (true, 0, 20, false),
+        ] {
+            let (initial, rules, exam) = fixture_with_passive(42, passive);
+            let mut state = initial.state().clone();
+            state.world.as_mut().unwrap().clock.total_minutes = 30;
+            state.flags.insert("notes".into(), 1);
+            let character = state.character.as_mut().unwrap();
+            character.classes.push(ClassLevel {
+                class_id: class.clone(),
+                level: 1,
+                hit_die: 6,
+            });
+            character.features.insert(feature.clone());
+            state.foresight_rolls = vec![20, 1];
+            let mut engine = GameEngine::new_with_ruleset(
+                state,
+                42,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            )
+            .with_quest_rules(rules.clone());
+            let prepare = ExamCommand::Prepare {
+                exam: exam.clone(),
+                option: id("test.exam-option.review"),
+            };
+            assert!(!engine.can_use_exam_foresight(&prepare));
+            let preparation = engine.dispatch(GameCommand::Exam(Box::new(prepare)));
+            let take = ExamCommand::Take {
+                exam: exam.clone(),
+                assistance: None,
+            };
+            assert_eq!(engine.can_use_exam_foresight(&take), !passive);
+            let before = engine.state().clone();
+            let invalid = engine.dispatch(GameCommand::Exam(Box::new(
+                ExamCommand::TakeWithForesight {
+                    exam: exam.clone(),
+                    assistance: None,
+                    roll_index: 9,
+                },
+            )));
+            assert!(matches!(
+                invalid.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().foresight_rolls, before.foresight_rolls);
+            let events = engine.dispatch(GameCommand::Exam(Box::new(
+                ExamCommand::TakeWithForesight {
+                    exam: exam.clone(),
+                    assistance: None,
+                    roll_index: index,
+                },
+            )));
+            if passive {
+                assert!(matches!(
+                    events.as_slice(),
+                    [GameEvent::CommandRejected { .. }]
+                ));
+                assert_eq!(engine.state().exams, before.exams);
+                assert_eq!(engine.state().foresight_rolls, before.foresight_rolls);
+                continue;
+            }
+            let result = engine.state().exams[&exam].result.as_ref().unwrap();
+            assert_eq!(result.check.roll, value);
+            assert_eq!(result.check.success, success);
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            let replay = |target: &mut GameState, events: &[GameEvent]| {
+                crate::apply_events_with_crafting_and_quest_rules(
+                    target,
+                    events,
+                    &crate::InventoryRules::default(),
+                    &crate::LootRules::default(),
+                    &catalog,
+                    &crate::MagicRules::default(),
+                    &crate::CraftingRules::default(),
+                    &rules,
+                );
+            };
+            let mut restored = before.clone();
+            replay(&mut restored, &events);
+            assert_eq!(restored.exams, engine.state().exams);
+            assert_eq!(restored.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(restored.rng_counter, before.rng_counter);
+            let mut forged = events;
+            let GameEvent::ExamChanged(transition) = &mut forged[0] else {
+                unreachable!()
+            };
+            transition.current.result.as_mut().unwrap().score.total += 1;
+            let mut rejected = before.clone();
+            replay(&mut rejected, &forged);
+            assert_eq!(rejected, before);
+            assert!(matches!(
+                preparation.as_slice(),
+                [GameEvent::ExamChanged(_)]
+            ));
+        }
     }
 }

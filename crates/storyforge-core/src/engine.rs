@@ -1434,6 +1434,16 @@ impl GameEngine {
                 })
     }
 
+    /// Reports whether the selected exam action can use a stored Foresight result.
+    #[must_use]
+    pub fn can_use_exam_foresight(&self, command: &crate::ExamCommand) -> bool {
+        matches!(command, crate::ExamCommand::Take { .. })
+            && foresight_pool_size(&self.state, &self.ruleset_catalog).is_some()
+            && !self.state.foresight_rolls.is_empty()
+            && crate::exam::validate_action(&self.state, &self.quest_rules, command)
+                .is_ok_and(|exam| !exam.check.tags.contains(&crate::AbilityCheckTag::Passive))
+    }
+
     /// Checks a proposed short-rest slot recovery without spending the feature.
     ///
     /// # Errors
@@ -14887,7 +14897,31 @@ fn handle_exam_command(
         Ok(definition) => definition,
         Err(reason) => return rejected_command(reason),
     };
-    let check = if matches!(command, crate::ExamCommand::Take { .. }) {
+    let foresight = if let crate::ExamCommand::TakeWithForesight { roll_index, .. } = command {
+        if foresight_pool_size(state, ruleset).is_none()
+            || definition
+                .check
+                .tags
+                .contains(&crate::AbilityCheckTag::Passive)
+        {
+            return rejected_command("Foresight is unavailable for this exam".into());
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(*roll_index)
+            .copied()
+            .filter(|value| (1..=20).contains(value))
+        else {
+            return rejected_command("that Foresight roll is unavailable".into());
+        };
+        Some((*roll_index, value))
+    } else {
+        None
+    };
+    let check = if matches!(
+        command,
+        crate::ExamCommand::Take { .. } | crate::ExamCommand::TakeWithForesight { .. }
+    ) {
         let choice = SceneChoiceSelection {
             choice_id: definition.id.to_string(),
             hidden: false,
@@ -14905,7 +14939,7 @@ fn handle_exam_command(
             ruleset,
             regions,
             rng,
-            None,
+            foresight,
         ) {
             Ok((events, _)) => events,
             Err(reason) => return rejected_command(reason),
@@ -27768,7 +27802,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 if matches!(expected.as_slice(), [GameEvent::ExamChanged(event)] if event == transition)
                 {
                     if let Some(result) = &transition.current.result {
-                        if let Some(dice) = &result.check.dice {
+                        if let crate::ExamCommand::TakeWithForesight { roll_index, .. } =
+                            &transition.command
+                        {
+                            state.foresight_rolls.remove(*roll_index);
+                        } else if let Some(dice) = &result.check.dice {
                             state.rng_counter = state
                                 .rng_counter
                                 .saturating_add(u64::try_from(dice.dice.len()).unwrap_or(u64::MAX));

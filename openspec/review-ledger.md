@@ -2070,3 +2070,20 @@ Run `.\scripts\prepare-keen-mind-hints-playtest.ps1` with a fresh destination
 to repeat the playtest. Open Puzzles with `P`, select Side Passage Runes with
 Left or Right, start it, and reveal the middle-mark hint. Open `l` and select
 Memories.
+
+## Exam Foresight — 2026-12-21
+
+Active final exam checks can spend a stored Foresight roll. Preparation and
+assistance still apply. The command records the selected index, preserves the
+random stream, and leaves passive checks ineligible.
+
+The live Academy terminal playtest selected the Charms exam, reviewed notes,
+and spent the stored 20. The check succeeded at 22 against DC 12 and the
+overall exam score remained below the pass threshold. Relaunch showed the
+remaining stored 1. Focused tests cover both outcomes, invalid choices,
+replay tampering, terminal selection, and save restoration. All 1,530
+workspace tests, formatting, locked checks, strict Clippy, both strict
+validations, and Academy doctor passed.
+
+Run `.\scripts\prepare-foresight-playtest.ps1 -Exam` with a fresh destination.
+Open Exams with `X`, select a preparation, and press the displayed roll number.

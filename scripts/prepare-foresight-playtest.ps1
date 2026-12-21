@@ -2,7 +2,8 @@ param(
     [string]$Destination = (Join-Path $PSScriptRoot "../target/foresight-playtest"),
     [switch]$Stealth,
     [switch]$SustainedSpell,
-    [switch]$Investigation
+    [switch]$Investigation,
+    [switch]$Exam
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,6 +47,16 @@ if ($Investigation) {
     }
     $secrets = $secrets.Replace($marker, $marker + [Environment]::NewLine + '        check: Some((ability: Wisdom, dc: 12)),')
     [System.IO.File]::WriteAllText($sourcePath, $secrets, [System.Text.UTF8Encoding]::new($false))
+}
+if ($Exam) {
+    $examPath = Join-Path $destinationPath "exams.ron"
+    $exams = [System.IO.File]::ReadAllText($examPath)
+    $marker = 'available_at: 30,'
+    if ([regex]::Matches($exams, [regex]::Escape($marker)).Count -ne 1) {
+        throw "The Academy exam availability could not be identified uniquely."
+    }
+    $exams = $exams.Replace($marker, 'available_at: 0,')
+    [System.IO.File]::WriteAllText($examPath, $exams, [System.Text.UTF8Encoding]::new($false))
 }
 if ($Stealth) {
     $scenePath = Join-Path $destinationPath "scenes/arrival.ron"
@@ -95,7 +106,7 @@ if ($SustainedSpell) {
     [System.IO.File]::WriteAllText($victoryPath, $victory, [System.Text.UTF8Encoding]::new($false))
 }
 
-if ($Investigation) {
+if ($Investigation -or $Exam) {
     $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
     $fixture = Join-Path $PSScriptRoot "fixtures/academy-revelio-cipher.ron"
     Push-Location $root
