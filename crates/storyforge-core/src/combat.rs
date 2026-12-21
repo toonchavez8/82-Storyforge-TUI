@@ -177,13 +177,23 @@ impl CombatAction {
                 | Self::MartialTakedown
                 | Self::Disarm { .. }
                 | Self::MartialDisarm { .. }
+                | Self::AttemptEscape
         )
     }
 
     /// Returns whether the action can replace a visible opponent's check or save.
     #[must_use]
     pub const fn supports_opponent_foresight(self) -> bool {
-        self.supports_foresight_check() || matches!(self, Self::UseSustainedSpell)
+        matches!(
+            self,
+            Self::Grapple
+                | Self::MartialGrapple
+                | Self::MartialPin
+                | Self::MartialTakedown
+                | Self::Disarm { .. }
+                | Self::MartialDisarm { .. }
+                | Self::UseSustainedSpell
+        )
     }
 }
 

@@ -1921,3 +1921,11 @@ Focused tests cover both save outcomes, forged rolls, and replay. An isolated
 Academy playtest cast Orbis, used the remaining stored result on its follow-up,
 and resumed the duel in the 80x24 terminal. The playtest pack passes strict
 validation. All 1,502 workspace tests and the full verification suite pass.
+
+## Foresight duel escape checks
+
+The player's Dexterity escape check accepts a stored result through the duel
+action controls. Focused tests cover both outcomes, replay, forged rolls, and
+terminal confirmation. An isolated Academy playtest used a stored result to
+escape and resumed in the escape scene at 80x24. Strict validation passed.
+All 1,503 workspace tests and the full verification suite pass.

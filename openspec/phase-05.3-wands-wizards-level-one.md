@@ -895,3 +895,15 @@ force the initial save to fail. If necessary, take another action to reach the
 next round. Select **Crush with Orbis** and press the number shown for the
 opponent's stored save. The combat log shows the outcome and damage. Resume the
 save to confirm the round and remaining pool persist.
+
+For a duel escape check, prepare a copy with the default Foresight fixture.
+
+```powershell
+.\scripts\prepare-foresight-playtest.ps1 -Destination target/foresight-escape-playtest
+cargo run -p storyforge-tui -- play --pack target/foresight-escape-playtest
+```
+
+Create a Divination character with Sensing Danger, then rest to record the
+stored rolls. Enter a practice duel, select **Attempt escape**, and press a
+stored roll number. A successful check leads to the escape scene. Resume the
+save to verify the remaining roll and destination.

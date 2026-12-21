@@ -690,6 +690,8 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 - [x] Allow a visible opponent's sustained spell save to use a stored result.
   Verify the original spell DC, round advancement, movement, replay, and
   terminal selection.
+- [x] Allow the player's duel escape check to use a stored result. Verify both
+  escape outcomes, replay, and terminal resume.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

@@ -18990,17 +18990,19 @@ fn resolve_combat_action(
                 Err(reason) => return rejected_command(reason),
             };
             let escape_mode = apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true);
-            let Some(roll) =
-                roll_attack_with_mode(rng, "Escape check", escape_modifier, escape_mode)
-            else {
+            let Some((roll, roll_event)) = foresight_combat::roll(
+                rng,
+                "Escape check",
+                escape_modifier,
+                escape_mode,
+                foresight.take(),
+            ) else {
                 return vec![GameEvent::CommandRejected {
                     reason: "the escape dice could not be rolled".to_owned(),
                 }];
             };
             let success = roll.total >= i16::from(combat.setup.escape_dc);
-            events.push(GameEvent::DiceRolled {
-                roll: Box::new(roll.clone()),
-            });
+            events.push(roll_event);
             events.push(GameEvent::CombatEscapeResolved {
                 total: roll.total,
                 dc: combat.setup.escape_dc,
@@ -28485,6 +28487,74 @@ mod tests {
                 assert_eq!(rejected.combat, before.combat);
                 assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
             }
+        }
+    }
+
+    #[test]
+    fn foresight_replaces_escape_checks_and_replays() {
+        for (roll_index, expected_success) in [(0, true), (1, false)] {
+            let mut engine = disarm_engine(17, 0);
+            engine.state.combat.as_mut().unwrap().setup.movement = Some(crate::DuelMovement {
+                environment: crate::DuelMovementEnvironment::Ground,
+                retreat_limit_feet: 120,
+                enemy_speed_feet: 0,
+                enemy_attack_range_feet: 5,
+                player_basic_range_feet: 60,
+            });
+            engine.state.combat.as_mut().unwrap().setup.escape_dc = 15;
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .enemy_attack_bonus = -20;
+            enable_contest_foresight(&mut engine);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatActionWithForesight {
+                action: CombatAction::AttemptEscape,
+                roll_index,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatEscapeResolved { success, .. } if *success == expected_success)));
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::ForesightCombatRollUsed { index, roll }
+                    if *index == roll_index && roll.dice[0].value == before.foresight_rolls[roll_index])));
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            if !expected_success {
+                assert_eq!(engine.state().combat.as_ref().unwrap().round, 2);
+            }
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+            let mut forged = events;
+            let Some(GameEvent::ForesightCombatRollUsed { roll, .. }) = forged
+                .iter_mut()
+                .find(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+            else {
+                unreachable!()
+            };
+            roll.dice[0].value = 10;
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(rejected.combat, before.combat);
+            assert_eq!(rejected.foresight_rolls, before.foresight_rolls);
         }
     }
 

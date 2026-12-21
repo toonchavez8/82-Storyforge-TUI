@@ -156,12 +156,14 @@ pub(super) fn apply(
         && matches_roll(roll, &roll.request)
         && events[..index].iter().any(|event| {
             matches!(event, GameEvent::CombatActionDeclared { action }
-                if action.supports_foresight_attack() || action.supports_opponent_foresight())
+                if action.supports_foresight_attack() || action.supports_foresight_check() || action.supports_opponent_foresight())
         })
         && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..
         }) if *total == roll.total)
             || valid_contest_check(events, index, roll)
+            || matches!(events.get(index + 1), Some(GameEvent::CombatEscapeResolved { total, .. })
+                if *total == roll.total && roll.request.label == "Escape check")
             || valid_opponent_check(state, events, index, roll, ruleset))
         && state
             .combat

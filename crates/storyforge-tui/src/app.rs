@@ -29746,11 +29746,12 @@ mod tests {
     }
 
     #[test]
-    fn academy_foresight_duel_attack_can_be_confirmed_in_the_terminal() {
+    fn academy_foresight_duel_rolls_can_be_confirmed_in_the_terminal() {
         for action in [
             storyforge_core::CombatAction::UnarmedStrike,
             storyforge_core::CombatAction::CastCantrip,
             storyforge_core::CombatAction::CastLeveledSpell,
+            storyforge_core::CombatAction::AttemptEscape,
         ] {
             let (mut app, save_dir) = level_up_fixture(6);
             let campaign = app.campaign.as_ref().unwrap();
