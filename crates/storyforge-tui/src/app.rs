@@ -4229,7 +4229,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 24] = [
+const SRD_2014: [(&str, &str); 25] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4325,6 +4325,10 @@ const SRD_2014: [(&str, &str); 24] = [
     (
         "0.1.23",
         "e0ad7587f1c0c16586b68537c598fe5fe884634dca10fc94ad5e2d0cc96fc8ba",
+    ),
+    (
+        "0.1.24",
+        "7b7c65947100c06bfa286cc25785e6498bf183d6feee99c8b06f2fb9eb8b4b0d",
     ),
 ];
 const SRD_2024: [(&str, &str); 28] = [
@@ -4499,8 +4503,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.24",
-            "7b7c65947100c06bfa286cc25785e6498bf183d6feee99c8b06f2fb9eb8b4b0d",
+            "0.1.25",
+            "a3d74f04ea30861f9e38eee909373418274be464830ee6d944bb8f8210d6aa91",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -19191,6 +19195,7 @@ mod tests {
         assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
         app.update(UiAction::MoveDown);
         app.update(UiAction::Confirm);
+        assert_fighter_style_selection(&mut app);
         let workflow = app.level_up.as_ref().unwrap();
         assert_eq!(workflow.class_id, fighter);
         assert_eq!(
@@ -19227,6 +19232,33 @@ mod tests {
             app.engine.state().character
         );
         fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    fn assert_fighter_style_selection(app: &mut App) {
+        use crate::action::UiAction;
+
+        assert_eq!(
+            app.level_up.as_ref().unwrap().mode,
+            LevelUpMode::FeatureChoices(0)
+        );
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        let category = ContentId::new("srd2014.category.fighting-style").unwrap();
+        assert_eq!(
+            app.level_up.as_ref().unwrap().selection.new_feature_choices[&category],
+            [ContentId::new("srd2014.option.style-dueling").unwrap()]
+        );
+        app.update(UiAction::MoveDown);
+        app.update(UiAction::Confirm);
+        assert!(
+            !app.level_up
+                .as_ref()
+                .unwrap()
+                .selection
+                .new_feature_choices
+                .contains_key(&category)
+        );
+        app.update(UiAction::Confirm);
     }
 
     #[test]
@@ -36234,7 +36266,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 3] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 4] = [
+        (
+            "2014",
+            "0.1.24",
+            "699b7955d04b77f3fffe10e552651903004fe455857e67838659ea00bedc98f7",
+        ),
         (
             "2014",
             "0.1.23",
@@ -36548,7 +36585,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 28 } else { 24 }
+                if name == "dnd-5e-2024-srd" { 28 } else { 25 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

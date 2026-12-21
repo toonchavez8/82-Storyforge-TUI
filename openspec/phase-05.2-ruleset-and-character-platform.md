@@ -466,3 +466,15 @@ save fields.
 The [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
 and [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
 provide the source rules.
+
+## 2014 Dueling style
+
+Fighter entry can select Dueling. A tagged one-handed melee profile adds 2 to
+its damage rolls while the style is active. The equipment model has one weapon
+slot, so the profile represents a weapon wielded in one hand. The bonus is
+included in replay validation and does not change attack rolls or critical dice.
+Ruleset 0.1.25 accepts exact 0.1.24 saves. The remaining styles and 2024 mastery
+choices are still open.
+The isolated terminal route selected Dueling, equipped the Longsword, and
+recorded a damage modifier of 3 with Strength 13. Resume retained the style
+and equipped item.

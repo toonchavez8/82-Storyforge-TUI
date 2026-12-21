@@ -556,3 +556,10 @@ Academy purchase and sale route verifies the displayed amount and resume.
 
 An incompatible save opens a recovery screen before play. The primary and
 backup remain unchanged on exit while the matching content is restored.
+
+## 2014 Dueling style - 2026-12-21
+
+Fighter entry now offers Defense and Dueling. A tagged one-handed melee
+profile receives the Dueling damage bonus, and replay checks the modifier.
+Other styles and 2024 mastery choices remain open.
+The isolated terminal route verified the bonus, equipped item, and resume.

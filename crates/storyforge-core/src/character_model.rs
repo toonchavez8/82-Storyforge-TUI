@@ -1089,6 +1089,7 @@ fn apply_effects(
             }
             AtomicEffect::MinimumHitDieHealing { .. }
             | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
+            | AtomicEffect::WeaponDamageBonusWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::IgnoreClimbingMovementCost

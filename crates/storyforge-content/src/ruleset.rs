@@ -3034,6 +3034,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::WeaponDamageBonusWhileEquipped { bonus, .. } => {
+                if !allow_feature_passives || *bonus == 0 || *bonus > 10 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-equipped-weapon-damage-bonus",
+                        message: "equipped weapon damage bonuses must be declared by a feature and be between 1 and 10".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::LunarTransformation { alignment } => {
                 if !allow_feature_passives || alignment.trim().is_empty() {
                     diagnostics.push(Diagnostic {
@@ -6413,6 +6423,33 @@ mod tests {
                 diagnostic.code == "ruleset.invalid-equipped-armor-class-bonus"
             })
         );
+    }
+
+    #[test]
+    fn dueling_requires_a_valid_feature_bonus_and_qualifying_item() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2014.feature.fighter.dueling")
+            .unwrap();
+        let AtomicEffect::WeaponDamageBonusWhileEquipped { item_tag, bonus } =
+            &mut feature.effects[0]
+        else {
+            panic!("Dueling must use the equipped weapon bonus");
+        };
+        assert!(
+            ruleset
+                .catalog
+                .items
+                .iter()
+                .any(|item| { item.tags.contains(item_tag) && item.weapon_profile.is_some() })
+        );
+        *bonus = 0;
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-equipped-weapon-damage-bonus"
+        }));
     }
 
     #[test]

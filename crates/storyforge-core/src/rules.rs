@@ -615,6 +615,16 @@ pub enum AtomicEffect {
         /// Positive Armor Class bonus.
         bonus: u8,
     },
+    /// Add damage to strikes with an equipped weapon bearing the specified tag.
+    ///
+    /// The equipment model supports one weapon slot. Packs can tag weapons
+    /// whose current profile satisfies a style's wielding requirements.
+    WeaponDamageBonusWhileEquipped {
+        /// Tag identifying the qualifying weapon profile.
+        item_tag: ContentId,
+        /// Positive bonus added once to each qualifying damage roll.
+        bonus: u8,
+    },
     /// Grant Advantage on saves against effects that apply a condition with this tag.
     ///
     /// This passive effect is resolved from an active feature definition when

@@ -43,6 +43,8 @@ their first class level. The existing save field can store those rolls.
   the existing class. Verify both SRD editions and terminal resume.
 - [x] Offer 2014 Fighter as a new class with its multiclass proficiencies,
   Second Wind, and the supported Defense style. Verify equipment and resume.
+- [x] Offer the 2014 Dueling style for a tagged one-handed melee profile.
+  Verify its damage bonus during replay and in the terminal.
 - [ ] Add the remaining Fighter styles and 2024 weapon mastery choices before
   offering 2024 Fighter entry.
 - [x] Validate the multiclass prerequisites of every current class and the
@@ -295,3 +297,12 @@ mastery choices remain open. The isolated
 `scripts/prepare-second-wind-playtest.ps1` fixture starts at 3/10 HP
 in a duel. Focus Actions with `j`, move down to Second Wind, and press Enter.
 Quit and relaunch to confirm the hit points and remaining use.
+
+## 2014 Dueling verification
+
+- [x] Apply Dueling only to tagged one-handed melee profiles. Check active
+  features, item tags, critical damage, and replay.
+- [x] Validate the feature's bonus and retain the exact 0.1.24 save predecessor.
+
+The equipment model supports one weapon slot. Additional styles and 2024
+weapon mastery choices remain open.

@@ -19083,7 +19083,11 @@ fn resolve_combat_action(
                         &DiceRollRequest {
                             label: "Weapon strike damage".to_owned(),
                             dice: damage_dice,
-                            modifier: ability_modifier,
+                            modifier: weapon_strike_damage_modifier(
+                                state,
+                                ruleset_catalog,
+                                ability_modifier,
+                            ),
                             mode: crate::RollMode::Normal,
                             drop_lowest: 0,
                             drop_highest: 0,
@@ -19758,7 +19762,7 @@ fn weapon_strike_damage_is_valid(
     let damage_request = DiceRollRequest {
         label: "Weapon strike damage".to_owned(),
         dice: damage_dice,
-        modifier: context.ability_modifier,
+        modifier: weapon_strike_damage_modifier(state, ruleset_catalog, context.ability_modifier),
         mode: crate::RollMode::Normal,
         drop_lowest: 0,
         drop_highest: 0,
@@ -19771,6 +19775,37 @@ fn weapon_strike_damage_is_valid(
         damage_event_index,
         &damage_request,
     ) && adjustment.rolled_damage == i32::from(damage_roll.total.max(0))
+}
+
+fn weapon_strike_damage_modifier(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    ability_modifier: i16,
+) -> i16 {
+    let Some(item) = state
+        .equipment
+        .equipped_in(crate::EquipmentSlot::Weapon)
+        .and_then(|id| state.inventory.unique_items().get(&id))
+        .and_then(|instance| {
+            catalog
+                .items
+                .iter()
+                .find(|item| item.id == instance.definition_id)
+        })
+    else {
+        return ability_modifier;
+    };
+    active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::WeaponDamageBonusWhileEquipped { item_tag, bonus }
+                if item.tags.contains(item_tag) =>
+            {
+                Some(i16::from(*bonus))
+            }
+            _ => None,
+        })
+        .fold(ability_modifier, i16::saturating_add)
 }
 
 fn weapon_strike_attack_roll_is_valid(
@@ -54131,6 +54166,66 @@ mod tests {
             20,
             "replay must reject forged weapon damage"
         );
+    }
+
+    #[test]
+    fn equipped_weapon_style_bonus_is_conditional_and_replay_checked() {
+        for (active, tagged, expected) in [
+            (false, false, 2),
+            (false, true, 2),
+            (true, false, 2),
+            (true, true, 4),
+        ] {
+            let mut engine = weapon_strike_engine(5, weapon_critical_seed(), false);
+            let tag = ContentId::new("test.item-tag.one-handed-melee").unwrap();
+            let feature = ContentId::new("test.feature.dueling").unwrap();
+            if tagged {
+                engine
+                    .ruleset_catalog
+                    .items
+                    .last_mut()
+                    .unwrap()
+                    .tags
+                    .insert(tag.clone());
+            }
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Dueling".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::WeaponDamageBonusWhileEquipped {
+                    item_tag: tag,
+                    bonus: 2,
+                }],
+            });
+            if active {
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .features
+                    .insert(feature);
+            }
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrike,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" && roll.request.modifier == expected
+            )));
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
     }
 
     #[test]

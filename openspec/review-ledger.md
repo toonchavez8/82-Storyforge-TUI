@@ -2172,3 +2172,13 @@ An incompatible save now opens recovery before gameplay or autosave. The
 focused test covers a changed fingerprint, a matching backup, a damaged or
 missing primary, a different campaign, and an unsupported schema. It checks
 both files after exit.
+
+## 2014 Dueling style - 2026-12-21
+
+Fighter entry offers Dueling with a tagged one-handed melee profile.
+The weapon damage bonus is checked during replay and leaves attack rolls and
+critical dice unchanged. Version 0.1.25 accepts exact 0.1.24 saves. The
+one-weapon equipment slot represents the style's wielding restriction.
+An 80x24 run selected Dueling, equipped the Longsword, and recorded a
+weapon damage modifier of 3 with Strength 13. Relaunch retained the style,
+equipment, and duel round. All 1,541 workspace tests and strict gates pass.
