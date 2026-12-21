@@ -483,3 +483,10 @@ Both Wizard packs include Cone of Cold with Constitution saves, half damage,
 and slot scaling. The terminal playtest covers casting and resume. The duel
 represents one opponent and leaves frozen statues unmodeled. Versions 0.1.12
 and 0.1.17 accept exact predecessor saves.
+
+## 2024 Wizard Stoneskin — 2026-12-20
+
+The 2024 spellbook offers Stoneskin in the duel. The caster concentrates to
+resist physical damage, and the terminal fixture verifies a slashing hit and
+resume. Other willing targets and costly components remain unmodeled.
+Version 0.1.18 accepts exact 0.1.17 saves.

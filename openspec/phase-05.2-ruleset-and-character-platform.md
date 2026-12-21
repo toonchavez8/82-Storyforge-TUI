@@ -270,3 +270,12 @@ Versions 0.1.12 and 0.1.17 accept exact predecessor saves.
 The [2014 SRD](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD-OGL_V5.1.pdf#page=127)
 and [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#ConeOfCold)
 describe the spell. The 2024 campaign includes an isolated terminal playtest.
+
+## 2024 Wizard Stoneskin
+
+The 2024 Wizard can cast Stoneskin on the caster during a duel. Concentration
+maintains resistance to bludgeoning, piercing, and slashing damage for up to
+one hour. The duel does not track other willing targets or costly material
+components. The 2014 version still requires a distinction between magical and
+nonmagical damage. The [2024 spell rules](https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions#Stoneskin)
+describe the source rule. Version 0.1.18 accepts exact 0.1.17 saves.

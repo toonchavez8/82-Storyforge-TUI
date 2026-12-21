@@ -146,3 +146,15 @@ cargo run -p storyforge-tui -- play --pack target/cone-of-cold-playtest
 Press `p` in the practice circle, select **Cone of Cold**, press `z`, and
 confirm. Check the Constitution save and cold damage in the combat log. Quit
 and relaunch to verify the resulting scene or duel.
+
+For a focused Stoneskin playtest, prepare a fresh copy.
+
+```powershell
+./scripts/prepare-stoneskin-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/stoneskin-playtest
+```
+
+Press `p`, select **Stoneskin**, press `z`, and confirm. Quit and relaunch at
+the Shield reaction. Decline the reaction with `Esc` to see the slashing damage
+halved and the Stoneskin concentration save. The duel models self-protection.
+Other willing targets and costly material components are not tracked.

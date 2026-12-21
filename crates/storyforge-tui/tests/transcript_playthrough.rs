@@ -1728,6 +1728,42 @@ fn wizard_blur_affects_attacks_and_releases_after_resume() {
 }
 
 #[test]
+fn wizard_2024_stoneskin_resists_physical_damage_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+    fs::write(
+        pack.join(".storyforge-save.ron"),
+        include_str!("../../../scripts/fixtures/srd2024-wizard-stoneskin.ron"),
+    )
+    .unwrap();
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:quit\n",
+    ));
+    assert!(cast.contains("Spell cast resolved."), "{cast}");
+    assert!(cast.contains("srd2024.condition.stoneskin"), "{cast}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":back\n:quit\n"));
+    assert!(
+        resumed.contains("damage_type:\"srd2024.damage.slashing\""),
+        "{resumed}"
+    );
+    assert!(resumed.contains("resisted:true"), "{resumed}");
+    assert!(
+        resumed.contains("Stoneskin: Constitution concentration save"),
+        "{resumed}"
+    );
+    let final_resume = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        !final_resume.contains("Event: TargetedSpellCast"),
+        "{final_resume}"
+    );
+}
+
+#[test]
 fn wizard_cone_of_cold_saves_and_resumes_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

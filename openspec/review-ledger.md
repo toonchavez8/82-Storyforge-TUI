@@ -1464,3 +1464,17 @@ The release pseudo-terminal probe measured startup p95 at 81.039 ms and
 navigation inputs. The probe confirmed 200 ms of idle silence. These results
 meet the initial budgets on this PC. Other terminal hosts and machines can
 run the same opt-in checks.
+
+## 2024 Wizard Stoneskin — 2026-12-20
+
+Both 2024 catalogs grant Stoneskin to Wizards. The duel models the caster's
+concentration and resistance to bludgeoning, piercing, and slashing damage for
+up to one hour. Other willing targets and costly components remain unmodeled.
+The 2014 rule requires a distinction between magical and nonmagical damage.
+The terminal fixture casts the spell, resumes at a reaction, and verifies
+resistance and the concentration save. Exact 0.1.17 saves migrate to 0.1.18.
+
+2024 ruleset fingerprint
+`312879f001dbfad050896f92b67983873cb845fa0845dfb5ac877965d949e396`.
+2024 campaign fingerprint
+`e63103522387d0d91818fd4ae6d76eb03bd77641298e5471b7a2c24174646a3c`.

@@ -11167,6 +11167,55 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_stoneskin_grants_only_physical_resistance() {
+        for root in [
+            "../../rulesets/dnd-5e-2024-srd",
+            "../../campaigns/srd-2024-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.stoneskin")
+                .unwrap();
+            assert_eq!(spell.level, 4);
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            assert!(spell.casting.concentration);
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::ApplyCondition { condition, rounds: 600, .. }]
+                    if condition.as_str() == "srd2024.condition.stoneskin"
+            ));
+            assert!(
+                ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .flat_map(|profile| &profile.spell_grants)
+                    .any(|grant| grant.source.as_str() == "srd2024.class.wizard"
+                        && grant.spells.contains(&spell.id))
+            );
+            let mut damage_types: Vec<_> = ruleset
+                .catalog
+                .condition_damage_resistances
+                .iter()
+                .filter(|resistance| resistance.condition.as_str() == "srd2024.condition.stoneskin")
+                .map(|resistance| resistance.damage_type.as_str())
+                .collect();
+            damage_types.sort_unstable();
+            assert_eq!(
+                damage_types,
+                [
+                    "srd2024.damage.bludgeoning",
+                    "srd2024.damage.piercing",
+                    "srd2024.damage.slashing"
+                ]
+            );
+        }
+    }
+
+    #[test]
     fn srd_cone_of_cold_scales_constitution_saves_in_both_editions() {
         for edition in ["2014", "2024"] {
             for root in [

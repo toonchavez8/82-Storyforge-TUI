@@ -137,3 +137,11 @@ The full edition adapters, class features, and spell catalogs remain open.
   half damage on success, and one extra d8 per higher slot.
 - [x] Verify both catalogs, exact predecessor migrations, and terminal casting
   and resume. The duel represents one opponent in the cone.
+
+## 2024 Wizard Stoneskin
+
+- [x] Add concentration and physical damage resistance to the 2024 Wizard
+  spellbook. Verify the caster's protection, concentration save, and resume.
+- [x] Accept exact 0.1.17 saves in version 0.1.18. Other willing targets and
+  costly material components remain unmodeled. The 2014 version also needs
+  nonmagical damage distinctions.
