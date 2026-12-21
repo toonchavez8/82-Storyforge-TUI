@@ -107,21 +107,48 @@ fn zone_candidates(
         return Vec::new();
     }
     let mut zones = std::collections::BTreeSet::new();
+    let player_zone = combat
+        .zone_for(&crate::BattlefieldActor::Player)
+        .map(|zone| &zone.id);
     goals
         .iter()
-        .filter(|goal| goal.kind == crate::AiGoalKind::ReachZone && goal.is_active(view))
+        .filter(|goal| {
+            matches!(
+                goal.kind,
+                crate::AiGoalKind::ReachZone | crate::AiGoalKind::ControlZone
+            ) && goal.is_active(view)
+        })
         .filter_map(|goal| {
             let zone = goal.target.as_ref()?;
+            if goal.kind == crate::AiGoalKind::ControlZone && player_zone == Some(zone) {
+                return None;
+            }
             (zones.insert(zone) && super::enemy_zone_move(state, combat, catalog, zone).is_some())
                 .then(|| AiCandidate {
                     action: AiAction::MoveToZone(zone.clone()),
                     objective: 10,
+                    zone_control: (player_zone != Some(zone)).then(|| zone.clone()),
                     damage: 0,
                     support: 0,
                     resource_cost: 0,
                 })
         })
         .collect()
+}
+
+fn assign_zone_control(combat: &CombatState, candidates: &mut [AiCandidate]) {
+    let player_zone = combat
+        .zone_for(&crate::BattlefieldActor::Player)
+        .map(|zone| &zone.id);
+    let controlled = combat
+        .zone_for(&crate::BattlefieldActor::Opponent)
+        .filter(|zone| Some(&zone.id) != player_zone)
+        .map(|zone| zone.id.clone());
+    for candidate in candidates {
+        if !matches!(candidate.action, AiAction::MoveToZone(_)) {
+            candidate.zone_control.clone_from(&controlled);
+        }
+    }
 }
 
 /// Selects only actions the duel resolver can currently attempt.
@@ -161,6 +188,7 @@ pub(super) fn select(
         candidates.push(AiCandidate {
             action: AiAction::AdvanceObjective,
             objective: 10,
+            zone_control: None,
             damage: 0,
             support: 0,
             resource_cost: 0,
@@ -175,6 +203,7 @@ pub(super) fn select(
         candidates.push(AiCandidate {
             action: AiAction::BasicAttack,
             objective: 0,
+            zone_control: None,
             damage: 2,
             support: 0,
             resource_cost: 0,
@@ -193,6 +222,7 @@ pub(super) fn select(
         candidates.push(AiCandidate {
             action: AiAction::CastSpell,
             objective: 0,
+            zone_control: None,
             damage,
             support,
             resource_cost: u8::from(spell.level > 0),
@@ -202,11 +232,13 @@ pub(super) fn select(
         candidates.push(AiCandidate {
             action: AiAction::Wait,
             objective: 0,
+            zone_control: None,
             damage: 0,
             support: 0,
             resource_cost: 0,
         });
     }
+    assign_zone_control(combat, &mut candidates);
     let decision =
         choose_ai_action_with_goals(profile, view, &candidates, goals, || rng.next_u32())
             .ok_or_else(|| "the opponent's AI profile is invalid".to_owned())?;

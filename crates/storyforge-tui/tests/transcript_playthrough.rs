@@ -1642,6 +1642,40 @@ fn observatory_zone_goal_moves_the_keeper_and_resumes() {
 }
 
 #[test]
+fn observatory_zone_control_keeps_the_keeper_on_the_dais() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    copy_pack(&root.join("campaigns/shattered-observatory"), &pack);
+    let scene_path = pack.join("scenes/floor.ron");
+    let scene = std::fs::read_to_string(&scene_path).unwrap();
+    let goal = include_str!("../../../scripts/fixtures/observatory-reach-zone-goal.ron")
+        .trim()
+        .replace("kind: ReachZone", "kind: ControlZone");
+    let scene = scene
+        .replace("ai_goals: [", &format!("ai_goals: [\n{goal}"))
+        .replace("enemy_speed_feet: 0", "enemy_speed_feet: 15");
+    std::fs::write(scene_path, scene).unwrap();
+    let creation = include_str!("../../../scripts/arc-demo-transcript.txt")
+        .lines()
+        .take(26)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &temporary.0.join("settings.ron"),
+        &format!("{creation}\n1\n1\n7\n7\n7\n:quit\n"),
+    ));
+    assert!(output.contains("MoveToZone"), "{output}");
+    assert!(output.contains("Mirror dais"), "{output}");
+    assert!(
+        output.contains("goal:\"observatory.goal.dais\",score:100"),
+        "{output}"
+    );
+    assert!(output.contains("CombatThreatAdvanced"), "{output}");
+}
+
+#[test]
 fn observatory_stealth_and_helper_survive_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

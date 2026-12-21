@@ -39,8 +39,9 @@
   survival, protection, objectives, and resource conservation.
 - [x] Add target-validated ReachZone goals and speed-limited movement. Verify
   the isolated Observatory playtest and resume.
-- [ ] Add remaining AI action types for zone control, escape, and
-  surrender, and review remaining boss effects against the guide.
+- [x] Score uncontested zone control while allowing attacks and objectives.
+- [ ] Add AI actions for escape and surrender, and review remaining boss
+  effects against the guide.
 
 ## Verification — 2026-12-19
 

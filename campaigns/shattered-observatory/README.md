@@ -32,6 +32,12 @@ zone and distance changes. Quit after the first move and reopen the pack to
 verify the keeper finishes moving after resume. The script preserves existing
 directories. Choose a new destination if the default already exists.
 
+To have the keeper control the dais while pursuing other goals, run
+`./scripts/prepare-zone-ai-playtest.ps1 -Destination target/zone-control-playtest -Goal ControlZone`.
+Play the new pack with `cargo run -p storyforge-tui -- play --pack target/zone-control-playtest`.
+The keeper can act while holding an uncontested zone. If the player enters the
+same zone, its control score falls to zero.
+
 1. Align the first mirror to trigger the keeper's phase change.
 2. Move toward the second mirror and align it before the third ritual step.
 3. On another run, release the groundskeeper as the optional objective.

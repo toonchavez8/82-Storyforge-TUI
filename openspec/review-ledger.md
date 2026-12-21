@@ -12,6 +12,10 @@ Validation rejects missing or unknown zone targets. Tests cover scoring,
 movement, replay, altered events, and resume. The isolated Observatory
 playtest makes the keeper move to the dais.
 
+Zone control also scores actions taken while the opponent holds an uncontested
+zone. A player in the same zone removes that contribution. The Observatory
+playtest supports a separate control-goal fixture.
+
 ## Inventory weight limits
 
 Rulesets can enable weight limits by providing a complete item-weight map in

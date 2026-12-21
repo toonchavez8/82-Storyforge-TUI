@@ -79,6 +79,8 @@ pub enum AiGoalKind {
     CompleteObjective,
     /// Move toward the named tactical zone.
     ReachZone,
+    /// Hold an uncontested tactical zone or move toward it.
+    ControlZone,
     /// Penalize spending a limited resource.
     ConserveResources,
 }
@@ -101,7 +103,7 @@ pub struct AiGoalDefinition {
     pub id: ContentId,
     /// The public consequence to score.
     pub kind: AiGoalKind,
-    /// The tactical zone to reach, required for `ReachZone`.
+    /// The tactical zone to reach or control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<ContentId>,
     /// Importance from one to ten.
@@ -116,7 +118,8 @@ impl AiGoalDefinition {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         (1..=10).contains(&self.weight)
-            && (matches!(self.kind, AiGoalKind::ReachZone) == self.target.is_some())
+            && (matches!(self.kind, AiGoalKind::ReachZone | AiGoalKind::ControlZone)
+                == self.target.is_some())
             && self.when.iter().all(|condition| match condition {
                 AiGoalCondition::OwnHitPointsAtMostPercent(percent) => (1..100).contains(percent),
                 _ => true,
@@ -149,7 +152,11 @@ impl AiGoalDefinition {
             AiGoalKind::ReachZone if matches!(&candidate.action, AiAction::MoveToZone(zone) if Some(zone) == self.target.as_ref()) => {
                 i32::from(candidate.objective)
             }
-            AiGoalKind::Survive | AiGoalKind::CompleteObjective | AiGoalKind::ReachZone => 0,
+            AiGoalKind::ControlZone if candidate.zone_control == self.target => 10,
+            AiGoalKind::Survive
+            | AiGoalKind::CompleteObjective
+            | AiGoalKind::ReachZone
+            | AiGoalKind::ControlZone => 0,
             AiGoalKind::ConserveResources => -i32::from(candidate.resource_cost),
         };
         value * i32::from(self.weight)
@@ -230,6 +237,8 @@ pub struct AiCandidate {
     pub action: AiAction,
     /// Expected progress toward the objective, from 0 to 10.
     pub objective: u8,
+    /// Uncontested zone held or approached by this action.
+    pub zone_control: Option<ContentId>,
     /// Estimated damage, from 0 to 10.
     pub damage: u8,
     /// Estimated support, from 0 to 10.
@@ -428,13 +437,14 @@ mod tests {
         let basic = AiCandidate {
             action: AiAction::BasicAttack,
             objective: 0,
+            zone_control: None,
             damage: 2,
             support: 0,
             resource_cost: 0,
         };
         let spell = AiCandidate {
             action: AiAction::CastSpell,
-            ..basic
+            ..basic.clone()
         };
         let first = choose_ai_action(profile, view(), std::slice::from_ref(&basic), || {
             panic!("unexpected draw")
@@ -459,6 +469,7 @@ mod tests {
             AiCandidate {
                 action: AiAction::BasicAttack,
                 objective: 0,
+                zone_control: None,
                 damage: 3,
                 support: 0,
                 resource_cost: 0,
@@ -466,6 +477,7 @@ mod tests {
             AiCandidate {
                 action: AiAction::AdvanceObjective,
                 objective: 10,
+                zone_control: None,
                 damage: 0,
                 support: 0,
                 resource_cost: 0,
@@ -473,6 +485,7 @@ mod tests {
             AiCandidate {
                 action: AiAction::CastSpell,
                 objective: 0,
+                zone_control: None,
                 damage: 4,
                 support: 2,
                 resource_cost: 1,
@@ -557,6 +570,7 @@ mod tests {
             AiCandidate {
                 action: AiAction::BasicAttack,
                 objective: 0,
+                zone_control: None,
                 damage: 3,
                 support: 0,
                 resource_cost: 0,
@@ -564,6 +578,7 @@ mod tests {
             AiCandidate {
                 action: AiAction::CastSpell,
                 objective: 0,
+                zone_control: None,
                 damage: 0,
                 support: 3,
                 resource_cost: 1,

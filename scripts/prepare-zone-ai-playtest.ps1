@@ -1,5 +1,7 @@
 param(
-    [string]$Destination = (Join-Path $PSScriptRoot "../target/zone-ai-playtest")
+    [string]$Destination = (Join-Path $PSScriptRoot "../target/zone-ai-playtest"),
+    [ValidateSet("ReachZone", "ControlZone")]
+    [string]$Goal = "ReachZone"
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,7 +12,10 @@ if (Test-Path -LiteralPath $destinationPath) {
 }
 
 $scene = Get-Content -LiteralPath (Join-Path $source "scenes/floor.ron") -Raw
-$goal = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/observatory-reach-zone-goal.ron") -Raw).Trim()
+$goalDefinition = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/observatory-reach-zone-goal.ron") -Raw).Trim()
+if ($Goal -eq "ControlZone") {
+    $goalDefinition = $goalDefinition.Replace("kind: ReachZone", "kind: ControlZone")
+}
 $goalsAnchor = "ai_goals: ["
 $speedAnchor = "enemy_speed_feet: 0"
 foreach ($anchor in @($goalsAnchor, $speedAnchor)) {
@@ -18,7 +23,7 @@ foreach ($anchor in @($goalsAnchor, $speedAnchor)) {
         throw "The Observatory floor setup has changed."
     }
 }
-$scene = $scene.Replace($goalsAnchor, "$goalsAnchor`n$goal")
+$scene = $scene.Replace($goalsAnchor, "$goalsAnchor`n$goalDefinition")
 $scene = $scene.Replace($speedAnchor, "enemy_speed_feet: 15")
 New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force | Out-Null
 Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse

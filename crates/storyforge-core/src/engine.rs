@@ -20596,10 +20596,12 @@ fn append_enemy_movement(
         .and_then(|field| field.tactics.as_ref())
         .is_some_and(|tactics| {
             tactics.ai.is_some()
-                && tactics
-                    .ai_goals
-                    .iter()
-                    .any(|goal| goal.kind == crate::AiGoalKind::ReachZone)
+                && tactics.ai_goals.iter().any(|goal| {
+                    matches!(
+                        goal.kind,
+                        crate::AiGoalKind::ReachZone | crate::AiGoalKind::ControlZone
+                    )
+                })
         })
     {
         return Ok(false);
@@ -22217,6 +22219,12 @@ fn enemy_zone_move(
     if zone.start > zone.end {
         return None;
     }
+    let direction = if position >= player { 1 } else { -1 };
+    if (direction > 0 && zone.end < player.saturating_add(clearance))
+        || (direction < 0 && zone.start > player.saturating_sub(clearance))
+    {
+        return None;
+    }
     let destination = position.clamp(zone.start, zone.end);
     if destination == position {
         return None;
@@ -22226,7 +22234,6 @@ fn enemy_zone_move(
         return None;
     }
     let budget = i32::from(speed / cost);
-    let direction = if position >= player { 1 } else { -1 };
     let desired =
         position.saturating_add(destination.saturating_sub(position).clamp(-budget, budget));
     let next = if direction > 0 {
@@ -26815,6 +26822,132 @@ mod tests {
         );
         assert_eq!(node.stock(engine.state()).remaining, 1);
         assert_eq!(engine.state().inventory.stacks().get(&item), Some(&1));
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the scenario checks movement, control, contesting, and replay together"
+    )]
+    fn tactical_ai_controls_uncontested_zones_while_attacking() {
+        let mut engine = ward_objective_engine();
+        let zone = ContentId::new("test.zone.dais").unwrap();
+        let entry = ContentId::new("test.zone.entry").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let movement = combat.setup.movement.as_mut().unwrap();
+        movement.enemy_speed_feet = 10;
+        movement.enemy_attack_range_feet = 60;
+        let tactics = combat
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap();
+        tactics.zones = vec![
+            crate::TacticalZone {
+                id: entry.clone(),
+                title: "Entry".to_owned(),
+                start: -5,
+                end: 5,
+            },
+            crate::TacticalZone {
+                id: zone.clone(),
+                title: "Dais".to_owned(),
+                start: 35,
+                end: 40,
+            },
+        ];
+        tactics.visibility = vec![crate::ZoneVisibility {
+            from: entry,
+            to: zone.clone(),
+            cover: crate::Cover::None,
+            blocks_sight: false,
+            bidirectional: true,
+        }];
+        tactics.ai = Some(crate::AiProfile {
+            personality: crate::AiPersonality::Strategic,
+            weights: None,
+        });
+        tactics.ai_goals = vec![
+            crate::AiGoalDefinition {
+                id: ContentId::new("test.goal.control").unwrap(),
+                kind: crate::AiGoalKind::ControlZone,
+                target: Some(zone),
+                weight: 10,
+                when: Vec::new(),
+            },
+            crate::AiGoalDefinition {
+                id: ContentId::new("test.goal.damage").unwrap(),
+                kind: crate::AiGoalKind::DealDamage,
+                target: None,
+                weight: 1,
+                when: Vec::new(),
+            },
+        ];
+        assert!(tactics.is_valid());
+        let command = GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        };
+        let first = engine.dispatch(command.clone());
+        assert!(first.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatMoved {
+                actor: CombatActor::Enemy,
+                current_distance_feet: 35,
+                ..
+            }
+        )));
+        let before = engine.state().clone();
+        let held = engine.dispatch(command.clone());
+        let decision = held
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatAiDecision { decision } => Some(decision),
+                _ => None,
+            })
+            .unwrap();
+        let selected = &decision.scores[decision.winning_index];
+        assert_eq!(selected.action, crate::AiAction::BasicAttack);
+        assert_eq!(selected.goals[0].score, 100);
+        assert!(
+            !held
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatMoved { .. }))
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &held,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+
+        let combat = engine.state.combat.as_mut().unwrap();
+        let positions = &mut combat.battlefield.as_mut().unwrap().positions;
+        positions.insert(crate::BattlefieldActor::Player, 35);
+        positions.insert(crate::BattlefieldActor::Opponent, 40);
+        combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
+        let contested = engine.dispatch(command);
+        let decision = contested
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatAiDecision { decision } => Some(decision),
+                _ => None,
+            })
+            .unwrap();
+        let selected = &decision.scores[decision.winning_index];
+        assert_eq!(selected.action, crate::AiAction::BasicAttack);
+        assert_eq!(selected.goals[0].score, 0);
+        assert!(
+            !contested
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatMoved { .. }))
+        );
     }
 
     #[test]
