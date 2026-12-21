@@ -31,6 +31,7 @@ fn can_target_player(targets: SpellTargets, distance: u16, slot: u8) -> bool {
         }
         SpellTargets::PointWithin { .. }
         | SpellTargets::SelfOnly
+        | SpellTargets::VisibleHumanoidWithin { .. }
         | SpellTargets::VisibleCreatureWearingShoesWithin { .. }
         | SpellTargets::VisibleCreatureWithinSizeBySlot { .. }
         | SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { .. } => false,

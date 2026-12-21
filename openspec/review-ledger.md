@@ -1350,3 +1350,27 @@ exercise the 2014 spells and point selection in both editions. Versions
 `2fd3a501b6109347c3d170652175acb5e2ce7d273085b888a7337c22cddc7986`.
 2024 campaign fingerprint
 `a751b9bc02fa639f4064e2bdae347db402c20782a37659eb18afead1ef50d9fc`.
+
+## Wizard advancement through level five
+
+[Hold Person](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=141)
+requires a visible humanoid and concentration. The target repeats its Wisdom
+save at the end of each turn. The 2014 rule is in
+[SRD 5.1](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=154).
+The duel models one target and leaves automatic close-range critical hits
+unmodeled. The 2014 [Ray of Frost](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=174)
+provides the fourth cantrip.
+
+Content tests check available choices through level five in both editions.
+The [Hold Person playtest](../campaigns/srd-2024-wizard/README.md) checks
+concentration, repeated saves, and resume. Versions 0.1.10 and 0.1.15 accept
+exact published predecessors.
+
+2014 ruleset fingerprint
+`1a7e03dfab1fe39b2afb048947c57f6b0b7a07ce9be18e5e4c2a07ac05ce9f50`.
+2014 campaign fingerprint
+`394967a5934db455b3ee773a48e9de24c8625e400cf2845e06bb822d7a08c161`.
+2024 ruleset fingerprint
+`79b31930eefeb3dafb062b8d3aff70860d3940f8c6060af14a4b02ddb5995f05`.
+2024 campaign fingerprint
+`72c302b3122793ed29a4deb741b2728dfdb177332beb5120bc1fd73dd5619bbd`.

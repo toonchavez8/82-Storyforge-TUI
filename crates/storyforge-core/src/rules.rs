@@ -1657,6 +1657,11 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a visible humanoid in range.
+    VisibleHumanoidWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
     /// Require a visible creature in range, adding range for each slot above
     /// the spell's base level.
     VisibleCreatureWithinRangeBySlot {
@@ -1722,6 +1727,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { .. }
                 | Self::VisibleBeingWithin { .. }
                 | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleHumanoidWithin { .. }
                 | Self::VisibleCreatureWithinRangeBySlot { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
                 | Self::VisibleCreatureWithinSizeBySlot { .. }
@@ -1762,6 +1768,11 @@ impl SpellTargets {
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
             }
+            Self::VisibleHumanoidWithin { feet } => opponent.is_some_and(|opponent| {
+                opponent.visible
+                    && opponent.distance_feet <= feet
+                    && opponent.kind == crate::DuelCreatureKind::Humanoid
+            }),
             Self::VisibleCreatureWithinRangeBySlot {
                 base_feet,
                 base_slot_level,
@@ -1854,6 +1865,7 @@ impl SpellTargets {
             | Self::VisibleLivingWithin { .. }
             | Self::VisibleBeingWithin { .. }
             | Self::VisibleCreatureWithin { .. }
+            | Self::VisibleHumanoidWithin { .. }
             | Self::VisibleCreatureWithinRangeBySlot { .. }
             | Self::VisibleCreatureWearingShoesWithin { .. }
             | Self::PointWithin { .. }

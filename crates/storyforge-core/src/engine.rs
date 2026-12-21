@@ -43894,6 +43894,40 @@ mod tests {
     }
 
     #[test]
+    fn humanoid_targeting_requires_a_visible_humanoid_in_range() {
+        let targets = crate::SpellTargets::VisibleHumanoidWithin { feet: 60 };
+        let mut opponent = crate::DuelOpponent {
+            kind: crate::DuelCreatureKind::Humanoid,
+            distance_feet: 60,
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        };
+        assert!(targets.requires_visible_opponent());
+        assert!(targets.allows_opponent(Some(opponent)));
+        opponent.visible = false;
+        assert!(!targets.allows_opponent(Some(opponent)));
+        opponent.visible = true;
+        opponent.distance_feet = 61;
+        assert!(!targets.allows_opponent(Some(opponent)));
+        opponent.distance_feet = 30;
+        for kind in [
+            crate::DuelCreatureKind::Living,
+            crate::DuelCreatureKind::Beast,
+            crate::DuelCreatureKind::Undead,
+            crate::DuelCreatureKind::Construct,
+        ] {
+            opponent.kind = kind;
+            assert!(!targets.allows_opponent(Some(opponent)));
+        }
+        assert!(!targets.allows_opponent(None));
+    }
+
+    #[test]
     fn point_targeted_areas_include_combatants_at_and_beyond_the_opponent()
     -> Result<(), crate::IdError> {
         let spell_id = ContentId::new("test.spell.fireball")?;

@@ -1303,6 +1303,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             SpellTargets::VisibleLivingWithin { feet: 0 }
                 | SpellTargets::VisibleBeingWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithin { feet: 0 }
+                | SpellTargets::VisibleHumanoidWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithinRangeBySlot { base_feet: 0, .. }
                 | SpellTargets::VisibleCreatureWearingShoesWithin { feet: 0 }
                 | SpellTargets::VisibleCreatureWithinSizeBySlot { feet: 0, .. }
@@ -11245,6 +11246,86 @@ mod tests {
                             && actual.as_str() == damage_type)
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn srd_wizard_spellbooks_support_advancement_through_level_five() {
+        for edition in ["2014", "2024"] {
+            for root in [
+                format!("../../rulesets/dnd-5e-{edition}-srd"),
+                format!("../../campaigns/srd-{edition}-wizard/ruleset"),
+            ] {
+                let ruleset =
+                    load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+                let class = format!("srd{edition}.class.wizard");
+                let profile = ruleset
+                    .catalog
+                    .magic_profiles
+                    .iter()
+                    .find(|profile| profile.class_id.as_str() == class)
+                    .unwrap();
+                let grants = profile
+                    .spell_grants
+                    .iter()
+                    .find(|grant| grant.source.as_str() == class)
+                    .unwrap();
+                let spells = grants
+                    .spells
+                    .iter()
+                    .filter_map(|id| ruleset.catalog.spells.iter().find(|spell| &spell.id == id))
+                    .collect::<Vec<_>>();
+                for row in profile.class_progression.iter().take(5) {
+                    let max_level = row
+                        .slot_maxima
+                        .iter()
+                        .rposition(|slots| *slots > 0)
+                        .unwrap()
+                        + 1;
+                    assert!(
+                        spells.iter().filter(|spell| spell.level == 0).count()
+                            >= usize::from(row.cantrips_known)
+                    );
+                    assert!(spells.iter().filter(|spell| spell.level > 0 && usize::from(spell.level) <= max_level).count()
+                        >= usize::from(row.spells_known));
+                }
+                let hold = spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == format!("srd{edition}.spell.hold-person"))
+                    .unwrap();
+                assert_eq!(
+                    hold.casting.targets,
+                    SpellTargets::VisibleHumanoidWithin { feet: 60 }
+                );
+                assert!(hold.casting.concentration);
+                assert!(
+                    matches!(hold.effects.as_slice(), [SpellEffect::SavingThrow {
+                    ability, on_success, on_failure, ..
+                }] if ability.as_str() == "core.ability.wisdom" && on_success.is_empty()
+                    && matches!(on_failure.as_slice(), [SpellEffect::ApplyCondition {
+                        condition, rounds: 10, ends_on_save: Some(save), ..
+                    }] if condition.as_str() == format!("srd{edition}.condition.paralyzed")
+                        && save.as_str() == "core.ability.wisdom"))
+                );
+                let condition = ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|condition| {
+                        condition.id.as_str() == format!("srd{edition}.condition.paralyzed")
+                    })
+                    .unwrap();
+                assert!(condition.prevents_actions);
+                assert_eq!(
+                    condition.attack_rolls_against,
+                    Some(storyforge_core::RollMode::Advantage)
+                );
+                assert_eq!(
+                    condition.movement_restriction,
+                    Some(storyforge_core::MovementRestriction::Stopped)
+                );
+                assert_eq!(condition.auto_fail_saves.len(), 2);
             }
         }
     }

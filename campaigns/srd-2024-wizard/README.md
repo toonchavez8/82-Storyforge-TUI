@@ -111,3 +111,15 @@ five-foot points, then confirm. A center close to you can also affect you.
 For **Lightning Bolt**, start with a fresh destination using `-Destination`,
 select it in the spellbook, and confirm. The duel represents the opponent in
 the line. Quit and relaunch to check the saved duel.
+
+For a focused Hold Person playtest, prepare an isolated copy.
+
+```powershell
+./scripts/prepare-hold-person-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/hold-person-playtest
+```
+
+The save starts in a duel with a humanoid Practice Echo. Press `p`, select
+**Hold Person**, press `z`, and confirm. The target fails its initial and
+first repeat save in this playtest. Quit and resume, then release concentration
+to let the opponent act again.

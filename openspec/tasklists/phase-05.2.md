@@ -117,3 +117,9 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Add Blur, Scorching Ray, Shatter, and Fog Cloud to both 2014 packs.
 - [x] Allow Shatter to select any five-foot point within range in both editions.
 - [x] Verify casting, slot scaling, resume, and exact predecessor migrations.
+
+## Wizard advancement through level five
+
+- [x] Add Hold Person to both editions and the fourth 2014 Wizard cantrip.
+- [x] Verify spellbook choices cover each progression row through level five.
+- [x] Verify humanoid targeting, repeated saves, concentration, and resume.

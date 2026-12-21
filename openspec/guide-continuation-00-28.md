@@ -445,3 +445,11 @@ The 2014 packs add Blur, Scorching Ray, Shatter, and Fog Cloud. Shatter now
 selects a point within range in both editions. The terminal playtests cover
 casting and resume. The duel represents construct saves and excludes unattended
 objects and corners. Versions 0.1.9 and 0.1.14 migrate exact predecessors.
+
+## Wizard advancement through level five
+
+Hold Person adds humanoid targeting, concentration, and repeated Wisdom saves
+to both SRD spellbooks. The 2014 profile also gains Ray of Frost. The bundled
+choices support advancement through level five. The duel represents one target
+and does not automate close-range critical hits against paralyzed creatures.
+Versions 0.1.10 and 0.1.15 migrate exact predecessors.

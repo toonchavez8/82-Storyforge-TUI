@@ -236,3 +236,14 @@ throw Disadvantage to constructs. Other inorganic creatures and unattended
 objects remain outside its model. Blur's sight exceptions and fog around
 corners are also unmodeled. Versions 0.1.9 and 0.1.14 accept exact predecessor
 saves for the 2014 and 2024 packs.
+
+## Wizard advancement through level five
+
+Both editions include Hold Person. It targets a visible humanoid within 60 feet
+and requires concentration. A failed Wisdom save paralyzes the target, which
+repeats the save at the end of each turn. The duel models one target and does
+not automatically turn hits within five feet into critical hits.
+
+The 2014 Wizard gains Ray of Frost as a fourth cantrip. Both bundled spellbooks
+now contain enough eligible choices to advance through level five. Versions
+0.1.10 and 0.1.15 accept exact predecessor saves.
