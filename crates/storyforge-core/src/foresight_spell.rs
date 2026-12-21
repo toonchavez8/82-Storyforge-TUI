@@ -57,7 +57,7 @@ pub(super) fn plan(
     if cast.foresight_cast_target() != Some(CombatTarget::Enemy)
         || !available(state, runtime.ruleset)
     {
-        return rejected_command("Foresight is unavailable for this spell attack".into());
+        return rejected_command("Foresight is unavailable for this spell target".into());
     }
     let Some(value) = state
         .foresight_rolls
@@ -85,7 +85,7 @@ pub(super) fn plan(
         ) {
             events
         } else {
-            rejected_command("the spell did not make an attack roll".into())
+            rejected_command("the spell did not make an attack or saving throw".into())
         };
     }
     events.insert(0, chosen);
@@ -105,7 +105,8 @@ pub(super) fn apply(
     let cast_roll_matches = events[..event_index].iter().any(|event| match event {
         GameEvent::TargetedSpellCast(cast) if cast.target == CombatTarget::Enemy => {
             cast.applications.iter().any(|application| matches!(application,
-                SpellEffectApplication::RangedSpellAttack { roll: attack, .. } if attack == roll.as_ref()))
+                SpellEffectApplication::RangedSpellAttack { roll: resolved, .. }
+                | SpellEffectApplication::SavingThrow { roll: resolved, .. } if resolved == roll.as_ref()))
         }
         _ => false,
     });

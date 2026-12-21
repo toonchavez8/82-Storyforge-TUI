@@ -812,8 +812,9 @@ and press the number of the stored roll before confirming. The first attack
 uses the result, and the duel records its round. The player's stealth approach
 can also use a stored result. Detection still rolls independently. Basic duel
 spell attacks and named spell casts can use a result, including casts with
-Metamagic, free-cast resources, or other adjustments. Saving throws and other
-visible creatures remain pending. Passive checks have no roll.
+Metamagic, free-cast resources, or other adjustments. A targeted spell can also
+replace the visible opponent's saving throw. Other visible creatures remain
+pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -853,3 +854,7 @@ preview to spend the corresponding stored result. The spell resolves normally
 and the combat log records the Foresight attack.
 The same keys work after selecting a slot, free cast, or Metamagic option.
 Normal costs are paid when the cast resolves.
+
+For a saving throw, learn **Flipendo** and target the visible opponent in the
+duel. Press a stored roll number in the cast preview. The selected result
+becomes the opponent's save, and the spell applies the matching outcome.

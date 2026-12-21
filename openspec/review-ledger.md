@@ -1867,3 +1867,10 @@ shows the numbered input. Adjusted casts and saving throws remain open.
 Targeted casts retain Metamagic, free-cast resources, and other selected
 adjustments when a stored result replaces the first attack. The engine replays
 the original cast and checks resource costs. Saving throws remain open.
+
+## Foresight spell saving throws
+
+Targeted spells can replace the visible duel opponent's saving throw. Tests
+cover successful and failed saves, normalizing advantage or disadvantage to
+the stored result, slot spending, replay, and forged events. The spellbook
+offers the choice before casting. Other visible creatures remain open.

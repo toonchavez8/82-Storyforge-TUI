@@ -313,11 +313,11 @@ pub enum GameEvent {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
-    /// A stored result replaced a targeted spell attack roll.
+    /// A stored result replaced a targeted spell attack or saving throw.
     ForesightSpellRollUsed {
         /// Position in the current Foresight pool.
         index: usize,
-        /// Resolved attack roll.
+        /// Resolved d20 roll.
         roll: Box<DiceRoll>,
     },
     /// A player chose a duel attack using a recorded Foresight roll.
