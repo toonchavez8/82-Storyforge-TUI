@@ -1842,3 +1842,9 @@ The player selects the result before rolling and can confirm the action in the
 terminal. A saved round marker prevents a second use in that round. Replay
 regenerates the command and checks the attack and damage. Other attacks,
 saving throws, and visible creatures remain open.
+
+## Foresight stealth approaches
+
+The player can spend a stored result on an opposed stealth approach. The
+observer's detection roll still advances the random stream. Replay checks the
+spent result and preserves the outcome. The isolated playtest supports this path.

@@ -1,5 +1,6 @@
 param(
-    [string]$Destination = (Join-Path $PSScriptRoot "../target/foresight-playtest")
+    [string]$Destination = (Join-Path $PSScriptRoot "../target/foresight-playtest"),
+    [switch]$Stealth
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,5 +24,26 @@ Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
     $catalog,
     [System.Text.UTF8Encoding]::new($false)
 )
+if ($Stealth) {
+    $scenePath = Join-Path $destinationPath "scenes/arrival.ron"
+    $scene = [System.IO.File]::ReadAllText($scenePath)
+    $start = $scene.IndexOf('id: "search_route"', [System.StringComparison]::Ordinal)
+    $end = $scene.IndexOf('id: "follow_bell"', [System.StringComparison]::Ordinal)
+    if ($start -lt 0 -or $end -le $start) {
+        throw "The route choice could not be identified."
+    }
+    $choice = $scene.Substring($start, $end - $start)
+    $marker = 'dc: 12,'
+    if ([regex]::Matches($choice, [regex]::Escape($marker)).Count -ne 1) {
+        throw "The route check could not be identified uniquely."
+    }
+    $choice = $choice.Replace('Search for another route.', 'Slip toward the service stair.')
+    $choice = $choice.Replace('ability: Intelligence,', 'ability: Dexterity,')
+    $choice = $choice.Replace('ww.skill.investigation', 'ww.skill.stealth')
+    $choice = $choice.Replace('mode: Advantage,', 'mode: Normal,')
+    $choice = $choice.Replace($marker, "$marker`n                    stealth: Some((partial_target: `"academy.scene.signal-discovered`")),")
+    $scene = $scene.Substring(0, $start) + $choice + $scene.Substring($end)
+    [System.IO.File]::WriteAllText($scenePath, $scene, [System.Text.UTF8Encoding]::new($false))
+}
 Write-Host "Prepared isolated Foresight playtest at $destinationPath"
 Write-Host "This copy grants Foresight with Sensing Danger for early testing."

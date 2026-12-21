@@ -15002,10 +15002,13 @@ fn resolve_scene_choice_check(
     let mut ordinary = check.clone();
     ordinary.stealth = None;
     let (mut events, _) =
-        resolve_scene_ability_check(state, choice, &ordinary, ruleset, regions, rng, None)?;
+        resolve_scene_ability_check(state, choice, &ordinary, ruleset, regions, rng, foresight)?;
     let [
-        GameEvent::DiceRolled { roll: approach },
-        GameEvent::AbilityCheckRolled { .. },
+        GameEvent::DiceRolled { .. } | GameEvent::ForesightRollUsed { .. },
+        GameEvent::AbilityCheckRolled {
+            dice: Some(approach),
+            ..
+        },
     ] = events.as_slice()
     else {
         return Err("the stealth approach could not be resolved".to_owned());
@@ -15294,9 +15297,10 @@ fn resolve_scene_choice(
     }
     let foresight = if let Some(index) = foresight_index {
         if foresight_pool_size(state, ruleset_catalog).is_none()
-            || choice.check.as_ref().is_none_or(|check| {
-                check.stealth.is_some() || check.tags.contains(&crate::AbilityCheckTag::Passive)
-            })
+            || choice
+                .check
+                .as_ref()
+                .is_none_or(|check| check.tags.contains(&crate::AbilityCheckTag::Passive))
         {
             return rejected_command("Foresight is unavailable for this choice".to_owned());
         }
@@ -25455,7 +25459,14 @@ fn apply_foresight_event(
             }
         }
         GameEvent::ForesightRollUsed { index, value } => {
-            let valid_check = matches!(events.get(event_index + 1),
+            let check_index = if matches!(events.get(event_index + 1),
+                Some(GameEvent::DiceRolled { roll }) if roll.request.label == "Stealth detection")
+            {
+                event_index + 2
+            } else {
+                event_index + 1
+            };
+            let valid_check = matches!(events.get(check_index),
                     Some(GameEvent::AbilityCheckRolled { roll, dice: Some(dice), .. })
                         if roll == value && dice.dice.len() == 1
                             && dice.dice[0].sides == 20 && dice.dice[0].value == *value);
@@ -54683,6 +54694,70 @@ mod tests {
             ),
             RollMode::Disadvantage
         );
+    }
+
+    #[test]
+    fn foresight_replaces_a_stealth_approach_and_replays_detection() {
+        let mut engine =
+            ravenclaw_check_engine(42, true, false, false, false, false, false, false).unwrap();
+        let feature = ContentId::new("test.feature.foresight").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: "Stored rolls".into(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![ContentId::new("ww.class.intellect").unwrap()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        engine.state.foresight_rolls = vec![20, 4];
+        let GameCommand::ChooseSceneChoice { mut choice } =
+            ability_check_command(Ability::Dexterity, None)
+        else {
+            unreachable!()
+        };
+        let check = choice.check.as_mut().unwrap();
+        check.dc = 12;
+        check.stealth = Some(crate::StealthOpeningDefinition {
+            partial_target: ContentId::new("test.partial").unwrap(),
+        });
+        check.success_target = Some(ContentId::new("test.undetected").unwrap());
+        check.failure_target = Some(ContentId::new("test.detected").unwrap());
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::ChooseSceneChoiceWithForesight {
+            choice,
+            roll_index: 0,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::StealthOpeningResolved { .. }))
+        );
+        assert_eq!(engine.state().foresight_rolls, [4]);
+        assert_eq!(engine.state().rng_counter, before.rng_counter + 1);
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        assert_eq!(replay.last_check, engine.state().last_check);
+        assert_eq!(replay.active_scene, engine.state().active_scene);
     }
 
     #[test]

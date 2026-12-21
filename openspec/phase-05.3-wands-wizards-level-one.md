@@ -809,8 +809,9 @@ The pool is saved, and replay verifies the generated results against the
 gameplay random stream. Using a result on an active scene check consumes it
 without advancing that stream. In a duel, select a weapon or unarmed strike
 and press the number of the stored roll before confirming. The first attack
-uses the result, and the duel records its round. Other attacks, saving throws,
-visible creatures, and opposed or passive checks remain pending.
+uses the result, and the duel records its round. The player's stealth approach
+can also use a stored result. Detection still rolls independently. Other attacks,
+saving throws, and visible creatures remain pending. Passive checks have no roll.
 
 For an isolated terminal playtest, prepare a copy and launch it.
 
@@ -830,3 +831,14 @@ For a duel check in the isolated copy, take the service stair and enter the
 practice ring. Move into range, select **Unarmed strike**, and press a stored
 roll number. Press Enter if combat confirmation is enabled. The combat log
 records the result. The next round can use the remaining roll.
+
+To test an opposed stealth approach, prepare a separate copy.
+
+```powershell
+.\scripts\prepare-foresight-playtest.ps1 -Destination target/foresight-stealth-playtest -Stealth
+cargo run -p storyforge-tui -- play --pack target/foresight-stealth-playtest
+```
+
+Choose the Divination and Sensing Danger features during creation, then rest.
+Select **Slip toward the service stair** and press a stored roll number. The
+log shows the independent detection roll and the resulting opening.
