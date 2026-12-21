@@ -1794,3 +1794,11 @@ sequence.
 The isolated courtyard drill clears poison, restores hit points, and applies
 Shield. Its terminal test resumes after the phase change. Core tests cover
 effect order, missing references, nested sequences, and forged events.
+
+## Sensing Danger initiative
+
+The W&W Divination feature adds half the proficiency bonus, rounded down, to
+the configured initiative value. Both packs show initiative on the character
+sheet. Tests cover the two selection paths, proficiency progression, and save
+restoration. The source's protection from surprise while conscious remains open
+until the combat system models surprise.

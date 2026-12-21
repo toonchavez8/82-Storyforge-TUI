@@ -19,6 +19,7 @@
         ]),
         (id: "ww.sheet.combat", title: "Combat", fields: [
             (id: "ww.field.hp", label: "Health", kind: Resource, source: "resources.hit_points"),
+            (id: "ww.field.initiative", label: "Initiative", kind: Number, source: "derived.core.derived.initiative"),
             (id: "ww.field.swimming", label: "Swimming speed", kind: Text, source: "movement.swimming_speed"),
             (id: "ww.field.hit_dice", label: "Hit Dice", kind: Resource, source: "resources.ww.resource.hit-dice"),
             (id: "ww.field.equipment", label: "Equipment", kind: Inventory, source: "inventory"),

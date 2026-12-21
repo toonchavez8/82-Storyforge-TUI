@@ -354,6 +354,33 @@ fn academy_dungeon_delver_preserves_passive_perception_at_fast_pace() {
 }
 
 #[test]
+fn academy_sensing_danger_shows_initiative_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, feature, initiative) in [("sensing", 2, 4), ("fortune", 1, 3)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let creation = format!(
+            "1\n1\n5\n{feature}\n{}1\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n2\n1\n2\n3\n26\n1\n2\n3\n:confirm\n:quit\n",
+            "1\n".repeat(5)
+        );
+        let story = transcript_stdout(&run_transcript(&pack, &settings, &creation));
+        assert!(story.contains("School of Magic: Divination"), "{story}");
+        let sheet = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+        assert!(
+            sheet.contains(&format!("Initiative: {initiative}")),
+            "{sheet}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+        assert!(
+            resumed.contains(&format!("Initiative: {initiative}")),
+            "{resumed}"
+        );
+    }
+}
+
+#[test]
 fn academy_keen_mind_shows_direction_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

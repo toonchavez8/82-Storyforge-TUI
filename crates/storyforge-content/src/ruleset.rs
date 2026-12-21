@@ -28,6 +28,7 @@ fn formula_uses_sorcery_points(formula: &RuleFormula, class_id: &ContentId) -> b
         RuleFormula::Add(formulas) | RuleFormula::Multiply(formulas) => formulas
             .iter()
             .any(|formula| formula_uses_sorcery_points(formula, class_id)),
+        RuleFormula::HalfRoundedDown(child) => formula_uses_sorcery_points(child, class_id),
         RuleFormula::Minimum(left, right) | RuleFormula::Maximum(left, right) => {
             formula_uses_sorcery_points(left, class_id)
                 || formula_uses_sorcery_points(right, class_id)
@@ -4042,6 +4043,16 @@ fn validate_formula(
                 );
             }
         }
+        RuleFormula::HalfRoundedDown(child) => {
+            validate_formula(
+                child,
+                abilities,
+                classes,
+                magic_profiles,
+                derived,
+                diagnostics,
+            );
+        }
         RuleFormula::Minimum(left, right) | RuleFormula::Maximum(left, right) => {
             validate_formula(
                 left,
@@ -4128,6 +4139,7 @@ fn formula_derived_ids(formula: &RuleFormula) -> Vec<&ContentId> {
         RuleFormula::Add(children) | RuleFormula::Multiply(children) => {
             children.iter().flat_map(formula_derived_ids).collect()
         }
+        RuleFormula::HalfRoundedDown(child) => formula_derived_ids(child),
         RuleFormula::Minimum(left, right) | RuleFormula::Maximum(left, right) => {
             let mut ids = formula_derived_ids(left);
             ids.extend(formula_derived_ids(right));
@@ -5422,6 +5434,78 @@ mod tests {
                 apply_option(&mut character, option, catalog).unwrap();
                 assert_eq!(character.abilities[&charisma], (score + 1).min(20));
                 assert!(character.features.contains(&feature.id));
+            }
+        }
+    }
+
+    #[test]
+    fn sensing_danger_adds_half_proficiency_to_initiative_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+            ruleset_path("wands-wizards"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let catalog = &ruleset.catalog;
+            let initiative = ContentId::new("core.derived.initiative").unwrap();
+            for (style, option_id) in [
+                (
+                    "ww.casting.willpower",
+                    "ww.school_feature.divination.sensing-danger",
+                ),
+                (
+                    "ww.casting.intellect",
+                    "ww.school_feature.divination.intellect-level-3.sensing-danger",
+                ),
+            ] {
+                let class = catalog
+                    .classes
+                    .iter()
+                    .find(|class| class.id.as_str() == style)
+                    .unwrap();
+                let option = catalog
+                    .options
+                    .iter()
+                    .find(|option| option.id.as_str() == option_id)
+                    .unwrap();
+                let mut character = CharacterAggregate::new(
+                    ruleset.manifest.id.clone(),
+                    ruleset.fingerprint.clone(),
+                );
+                character
+                    .abilities
+                    .insert(ContentId::new("core.ability.dexterity").unwrap(), 14);
+                character.selections.insert(
+                    ContentId::new("ww.category.casting_style").unwrap(),
+                    vec![class.id.clone()],
+                );
+                character.selections.insert(
+                    ContentId::new("ww.category.school").unwrap(),
+                    vec![ContentId::new("ww.school.divination").unwrap()],
+                );
+                for level in 1..=20 {
+                    character
+                        .add_class_level(class, &ruleset.manifest.capabilities)
+                        .unwrap();
+                    if level == 3 {
+                        apply_option(&mut character, option, catalog).unwrap();
+                    }
+                    let expected = if level < 3 {
+                        2
+                    } else {
+                        2 + i32::from(storyforge_core::proficiency_bonus(level)) / 2
+                    };
+                    let derived = derive_character(&character, catalog).unwrap();
+                    assert_eq!(
+                        derived.values[&initiative], expected,
+                        "{style} level {level}"
+                    );
+                }
+                let saved = ron::to_string(&character).unwrap();
+                let resumed: CharacterAggregate = ron::from_str(&saved).unwrap();
+                assert_eq!(
+                    derive_character(&resumed, catalog).unwrap().values[&initiative],
+                    5
+                );
             }
         }
     }

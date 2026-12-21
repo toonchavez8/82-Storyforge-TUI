@@ -1460,6 +1460,9 @@ fn evaluate_formula_inner(
                 )?)
                 .ok_or(CharacterError::FormulaOverflow)
         }),
+        RuleFormula::HalfRoundedDown(child) => {
+            Ok(evaluate_formula_inner(child, character, catalog, cache, active)?.div_euclid(2))
+        }
         RuleFormula::Minimum(left, right) => Ok(evaluate_formula_inner(
             left, character, catalog, cache, active,
         )?

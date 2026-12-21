@@ -327,6 +327,8 @@ pub enum RuleFormula {
     Add(Vec<Self>),
     /// Product of all child expressions.
     Multiply(Vec<Self>),
+    /// Half of an expression, rounded down toward negative infinity.
+    HalfRoundedDown(Box<Self>),
     /// Lower of two expressions.
     Minimum(Box<Self>, Box<Self>),
     /// Higher of two expressions.

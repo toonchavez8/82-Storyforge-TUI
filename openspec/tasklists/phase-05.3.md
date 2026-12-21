@@ -619,3 +619,13 @@ remain open.
 The spell reveals this authored enchantment. Other inscriptions can name a
 different supported spell. Reveal spells currently require standard casting
 components and no separate effects, scaling, or ritual behavior.
+
+## Sensing Danger initiative
+
+- [x] Add half the proficiency bonus, rounded down, to initiative in both W&W packs.
+- [x] Show the derived initiative on the configured character sheet and verify
+  progression and exact save compatibility. Academy 0.1.187 accepts 0.1.186.
+- [ ] Model surprise and prevent it while a character with Sensing Danger is conscious.
+
+The Divination feature appears on page 23 of the user-provided Wands & Wizards
+guide. Standalone W&W advances to 1.4-storyforge.185. Save schema 11 remains current.

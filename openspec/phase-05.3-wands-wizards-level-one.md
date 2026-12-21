@@ -732,3 +732,21 @@ learning time. Quit and relaunch to verify the entry persists.
 The journal uses the recorded learning event and the current pack's recipe
 definition. Recipes learned outside the 30-day window stay available for
 crafting and leave the recall journal. Other unrecorded information remains open.
+
+## Sensing Danger playtest
+
+Copy the Academy to a new directory and start the copy from the workspace.
+
+```powershell
+Copy-Item -LiteralPath campaigns/academy-demo -Destination target/sensing-danger-playtest -Recurse
+cargo run -p storyforge-tui -- play --pack target/sensing-danger-playtest
+```
+
+Choose Willpower or Technique, then Divination and Sensing Danger. Finish
+creation and press `c` to open the character sheet. The Combat section shows
+Initiative with half the proficiency bonus added, rounded down. Quit and
+relaunch the copy to verify the value persists. A Divination character with
+Fortune Teller provides a comparison at the same Dexterity.
+
+Protection from surprise while conscious remains open. The current duel does
+not yet model surprise.

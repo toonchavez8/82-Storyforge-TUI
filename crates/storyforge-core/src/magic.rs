@@ -1306,6 +1306,7 @@ fn formula_uses_sorcery_points(formula: &crate::RuleFormula, class_id: &ContentI
         crate::RuleFormula::Add(formulas) | crate::RuleFormula::Multiply(formulas) => formulas
             .iter()
             .any(|formula| formula_uses_sorcery_points(formula, class_id)),
+        crate::RuleFormula::HalfRoundedDown(child) => formula_uses_sorcery_points(child, class_id),
         crate::RuleFormula::Minimum(left, right) | crate::RuleFormula::Maximum(left, right) => {
             formula_uses_sorcery_points(left, class_id)
                 || formula_uses_sorcery_points(right, class_id)
