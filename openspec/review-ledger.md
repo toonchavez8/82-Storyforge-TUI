@@ -1326,3 +1326,27 @@ Ruleset fingerprint
 `c4eea8ead7774b81feaf983a80b8307513eea39a3676ac9cb40983a91d50f2f7`.
 Campaign fingerprint
 `3a8edecf70c17e2658b7ee877922bdf70804064af3d801869eb918455e8d8e7a`.
+
+## Wizard spellbook parity and Shatter targeting
+
+The 2014 packs add [Blur](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=123),
+[Scorching Ray](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=176),
+[Shatter](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=178),
+and [Fog Cloud](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=146).
+The 2024 Shatter definition now also follows its
+[point targeting](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=161).
+The 2014 inorganic-creature rule is represented for constructs. Corners,
+unattended objects, and special sight remain outside the duel model.
+
+Source checks cover the four packs and slot scaling. Terminal transcripts
+exercise the 2014 spells and point selection in both editions. Versions
+0.1.9 and 0.1.14 accept exact published predecessors.
+
+2014 ruleset fingerprint
+`3910e65c3d36a140d5cbc04eb4537345c646808e419593bd0f99144963c158e0`.
+2014 campaign fingerprint
+`b26dcaf5139e9f61206ba41e8848f227c7af193bf6fb95c988a522b4a4e42aa8`.
+2024 ruleset fingerprint
+`2fd3a501b6109347c3d170652175acb5e2ce7d273085b888a7337c22cddc7986`.
+2024 campaign fingerprint
+`a751b9bc02fa639f4064e2bdae347db402c20782a37659eb18afead1ef50d9fc`.

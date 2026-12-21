@@ -52,3 +52,15 @@ to start casting, then `o` to change the center. Confirm to resolve the spell.
 For **Lightning Bolt**, use a fresh destination with `-Destination` and select
 it in the spellbook. Quit and relaunch to check the saved duel. The duel models
 one opponent and does not track corners or unattended object ignition.
+
+To playtest the 2014 level-two additions and Fog Cloud, prepare a fresh copy.
+
+```powershell
+./scripts/prepare-2014-level-two-spells-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2014-level-two-spells-playtest
+```
+
+Enter the practice circle and press `p`. Select **Blur**, **Scorching Ray**,
+**Shatter**, or **Fog Cloud**. Press `z` and confirm. For Shatter, press `o`
+to move the center. Use a fresh copy for each spell and relaunch to verify
+the saved duel.

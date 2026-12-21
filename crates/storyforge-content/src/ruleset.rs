@@ -11095,18 +11095,22 @@ mod tests {
     }
 
     #[test]
-    fn srd_2024_blur_uses_concentration_and_disadvantage_in_both_packs() {
+    fn srd_blur_uses_concentration_and_disadvantage_in_both_editions() {
         let roots = [
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+            ("2024", "../../rulesets/dnd-5e-2024-srd"),
+            ("2024", "../../campaigns/srd-2024-wizard/ruleset"),
+            ("2014", "../../rulesets/dnd-5e-2014-srd"),
+            ("2014", "../../campaigns/srd-2014-wizard/ruleset"),
         ];
-        for root in roots {
-            let ruleset = load_ruleset(&root).expect("2024 SRD pack should load");
+        for (edition, root) in roots {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+            let ruleset = load_ruleset(&root).expect("SRD pack should load");
+            let prefix = format!("srd{edition}");
             let blur = ruleset
                 .catalog
                 .spells
                 .iter()
-                .find(|spell| spell.id.as_str() == "srd2024.spell.blur")
+                .find(|spell| spell.id.as_str() == format!("{prefix}.spell.blur"))
                 .unwrap();
             assert_eq!(blur.level, 2);
             assert_eq!(blur.casting.targets, SpellTargets::SelfOnly);
@@ -11116,13 +11120,13 @@ mod tests {
             assert!(
                 matches!(blur.effects.as_slice(), [SpellEffect::ApplyCondition {
                 condition, rounds: 10, ..
-            }] if condition.as_str() == "srd2024.condition.blur")
+            }] if condition.as_str() == format!("{prefix}.condition.blur"))
             );
             let condition = ruleset
                 .catalog
                 .conditions
                 .iter()
-                .find(|condition| condition.id.as_str() == "srd2024.condition.blur")
+                .find(|condition| condition.id.as_str() == format!("{prefix}.condition.blur"))
                 .unwrap();
             assert_eq!(
                 condition.attack_rolls_against,
@@ -11134,8 +11138,10 @@ mod tests {
                     .magic_profiles
                     .iter()
                     .flat_map(|profile| &profile.spell_grants)
-                    .any(|grant| grant.source.as_str() == "srd2024.class.wizard"
-                        && grant.spells.contains(&blur.id))
+                    .any(
+                        |grant| grant.source.as_str() == format!("{prefix}.class.wizard")
+                            && grant.spells.contains(&blur.id)
+                    )
             );
         }
     }
@@ -11244,6 +11250,37 @@ mod tests {
     }
 
     #[test]
+    fn srd_fog_cloud_scales_its_area_in_both_editions() {
+        for edition in ["2014", "2024"] {
+            for root in [
+                format!("../../rulesets/dnd-5e-{edition}-srd"),
+                format!("../../campaigns/srd-{edition}-wizard/ruleset"),
+            ] {
+                let ruleset =
+                    load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root)).unwrap();
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == format!("srd{edition}.spell.fog-cloud"))
+                    .unwrap();
+                assert_eq!(spell.level, 1);
+                assert!(spell.casting.concentration);
+                for (slot, radius) in [(1, 20), (3, 60), (9, 180)] {
+                    let effects =
+                        storyforge_core::spell_effects_for_cast_level(spell, slot, 5).unwrap();
+                    assert!(
+                        matches!(effects.as_slice(), [SpellEffect::CreateCombatArea {
+                        radius_feet, duration_rounds: 600, range_feet: 120,
+                        disperses_at_wind_speed_mph: Some(10), ..
+                    }] if *radius_feet == radius)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn point_targeting_requires_an_area_and_positive_range() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
         let spell = ruleset
@@ -11267,19 +11304,23 @@ mod tests {
     }
 
     #[test]
-    fn srd_2024_scorching_ray_and_shatter_match_the_source_in_both_packs() {
+    fn srd_scorching_ray_and_shatter_match_the_source_in_both_editions() {
         let roots = [
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd"),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+            ("2024", "../../rulesets/dnd-5e-2024-srd"),
+            ("2024", "../../campaigns/srd-2024-wizard/ruleset"),
+            ("2014", "../../rulesets/dnd-5e-2014-srd"),
+            ("2014", "../../campaigns/srd-2014-wizard/ruleset"),
         ];
-        for root in roots {
-            let ruleset = load_ruleset(&root).expect("2024 SRD pack should load");
+        for (edition, root) in roots {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+            let ruleset = load_ruleset(&root).expect("SRD pack should load");
+            let prefix = format!("srd{edition}");
             let wizard = ruleset
                 .catalog
                 .magic_profiles
                 .iter()
                 .flat_map(|profile| &profile.spell_grants)
-                .find(|grant| grant.source.as_str() == "srd2024.class.wizard")
+                .find(|grant| grant.source.as_str() == format!("{prefix}.class.wizard"))
                 .expect("Wizard spell grants should exist");
             let find_spell = |id: &str| {
                 let spell = ruleset
@@ -11292,7 +11333,7 @@ mod tests {
                 assert!(wizard.spells.contains(&spell.id));
                 spell
             };
-            let ray = find_spell("srd2024.spell.scorching-ray");
+            let ray = find_spell(&format!("{prefix}.spell.scorching-ray"));
             assert_eq!(
                 ray.casting.targets,
                 SpellTargets::OpponentWithin { feet: 120 }
@@ -11305,13 +11346,13 @@ mod tests {
                     SpellEffect::RangedSpellAttack { on_hit, .. }
                         if matches!(on_hit.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
                             if dice == &[storyforge_core::DiceGroup { count: 2, sides: 6 }]
-                                && damage_type.as_str() == "srd2024.damage.fire")
+                                && damage_type.as_str() == format!("{prefix}.damage.fire"))
                 )));
             }
-            let shatter = find_spell("srd2024.spell.shatter");
+            let shatter = find_spell(&format!("{prefix}.spell.shatter"));
             assert_eq!(
                 shatter.casting.targets,
-                SpellTargets::VisibleCreatureWithin { feet: 60 }
+                SpellTargets::PointWithin { feet: 60 }
             );
             assert_eq!(
                 shatter.casting.save_disadvantage_for,
@@ -11347,7 +11388,7 @@ mod tests {
                 assert!(
                     matches!(on_success.as_slice(), [SpellEffect::Damage { dice, damage_type, .. }]
                     if dice == &[storyforge_core::DiceGroup { count, sides: 8 }]
-                        && damage_type.as_str() == "srd2024.damage.thunder")
+                        && damage_type.as_str() == format!("{prefix}.damage.thunder"))
                 );
             }
         }

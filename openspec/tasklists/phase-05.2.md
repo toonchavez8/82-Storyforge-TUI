@@ -111,3 +111,9 @@ The full edition adapters, class features, and spell catalogs remain open.
 - [x] Add Fireball and Lightning Bolt to both 2014 SRD packs.
 - [x] Verify slot scaling, terminal point selection, casting, and resume.
 - [x] Migrate exact 0.1.7 saves to 0.1.8.
+
+## 2014 Wizard spellbook additions and Shatter targeting
+
+- [x] Add Blur, Scorching Ray, Shatter, and Fog Cloud to both 2014 packs.
+- [x] Allow Shatter to select any five-foot point within range in both editions.
+- [x] Verify casting, slot scaling, resume, and exact predecessor migrations.

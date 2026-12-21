@@ -226,3 +226,13 @@ half damage on success, and one extra d6 per higher slot. The duel supports
 five-foot Fireball points and represents Lightning Bolt as a line aimed at the
 opponent. It does not model corners or ignition of unattended objects.
 Version 0.1.8 accepts exact 0.1.7 saves.
+
+## 2014 Wizard spellbook additions and Shatter targeting
+
+The 2014 Wizard gains Blur, Scorching Ray, Shatter, and Fog Cloud. Shatter
+selects a point within 60 feet in both editions, so the caster can be affected
+and the opponent need not be visible. The 2014 duel applies Shatter's saving
+throw Disadvantage to constructs. Other inorganic creatures and unattended
+objects remain outside its model. Blur's sight exceptions and fog around
+corners are also unmodeled. Versions 0.1.9 and 0.1.14 accept exact predecessor
+saves for the 2014 and 2024 packs.

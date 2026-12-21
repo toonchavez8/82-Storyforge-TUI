@@ -438,3 +438,10 @@ Fireball and Lightning Bolt are also available in both 2014 SRD packs.
 The terminal playtest covers casting, point selection, and resume. The duel
 does not model corners or object ignition. Version 0.1.8 migrates exact 0.1.7
 saves.
+
+## Wizard spellbook parity and Shatter targeting
+
+The 2014 packs add Blur, Scorching Ray, Shatter, and Fog Cloud. Shatter now
+selects a point within range in both editions. The terminal playtests cover
+casting and resume. The duel represents construct saves and excludes unattended
+objects and corners. Versions 0.1.9 and 0.1.14 migrate exact predecessors.

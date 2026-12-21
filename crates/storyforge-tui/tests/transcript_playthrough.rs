@@ -1646,6 +1646,61 @@ fn wizard_blur_affects_attacks_and_releases_after_resume() {
 }
 
 #[test]
+fn wizard_2014_level_two_spells_are_playable_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    for (name, input, expected) in [
+        (
+            "blur",
+            "1\n:keys p\n:keys z\n:confirm\n:quit\n",
+            "mode:Disadvantage",
+        ),
+        (
+            "ray",
+            "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
+            "RangedSpellAttack(roll:",
+        ),
+        (
+            "shatter",
+            "1\n:keys p\n:keys Down Down z\n:keys o\n:confirm\n:quit\n",
+            "roll_mode:Disadvantage",
+        ),
+        (
+            "fog",
+            "1\n:keys p\n:keys Down Down Down z\n:confirm\n:quit\n",
+            "CombatAreaCreated",
+        ),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/srd-2014-wizard"), &pack);
+        fs::write(
+            pack.join(".storyforge-save.ron"),
+            include_str!("../../../scripts/fixtures/srd2014-wizard-level-two-spells.ron"),
+        )
+        .unwrap();
+        let output = transcript_stdout(&run_transcript(&pack, &settings, input));
+        assert!(output.contains("Spell cast resolved."), "{output}");
+        assert!(output.contains(expected), "{output}");
+        if name == "ray" {
+            assert_eq!(output.matches("RangedSpellAttack(roll:").count(), 3);
+        }
+        if name == "shatter" {
+            assert!(
+                output.contains("area_center_feet_from_player:Some(35)"),
+                "{output}"
+            );
+        }
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(
+            resumed.contains("Duel") || resumed.contains("Practice Echo"),
+            "{resumed}"
+        );
+        assert!(!resumed.contains("Event: TargetedSpellCast"), "{resumed}");
+    }
+}
+
+#[test]
 fn wizard_level_two_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
@@ -1657,7 +1712,7 @@ fn wizard_level_two_spells_are_playable_in_the_terminal() {
         ),
         (
             "shatter",
-            "1\n:keys p\n:keys Down z\n:confirm\n:quit\n",
+            "1\n:keys p\n:keys Down z\n:keys o\n:confirm\n:quit\n",
             "roll_mode:Disadvantage",
         ),
     ] {
@@ -1676,6 +1731,10 @@ fn wizard_level_two_spells_are_playable_in_the_terminal() {
             assert_eq!(output.matches("RangedSpellAttack(roll:").count(), 3);
         } else {
             assert!(output.contains("Shatter shared area damage"), "{output}");
+            assert!(
+                output.contains("area_center_feet_from_player:Some(35)"),
+                "{output}"
+            );
         }
         let resume_input = if name == "shatter" {
             ":back\n:keys p\n:quit\n"
