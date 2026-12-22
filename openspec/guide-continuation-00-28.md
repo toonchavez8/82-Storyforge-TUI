@@ -687,3 +687,17 @@ with Monster Hunting can spend ten minutes identifying the mooncalf and choose
 whether to mark it Hunted. The mark persists until the next study. Tagged
 tracking and recall checks require the matching Hunted creature. Direction and
 distance sensing remain open.
+
+## Monster Hunting sensing - 2026-12-22
+
+The Academy route now reports the Hunted mooncalf's direction and distance
+while tracking. Both W&W catalogs supply the 30-foot range. Scene-authored
+locations provide observations, with the active result cleared on a new
+choice, scene change, travel, rest, or duel. Older saves default to no active
+observation. Live creature movement remains a future world-position task.
+
+Prepare a fresh isolated copy with
+`./scripts/prepare-monster-hunting-playtest.ps1 -Destination target/monster-hunting-sensing-playtest`.
+Play that pack, take the service stair, study and mark the mooncalf, then
+follow its tracks. Quit and resume to see the northeast, 20-foot observation.
+Choose another action to clear the observation.

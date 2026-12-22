@@ -187,6 +187,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hunted_creature: Option<crate::CreatureTracks>,
 
+    /// Active tracking observation, cleared when another choice or scene is entered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunted_tracking: Option<crate::HuntedTracking>,
+
     /// Serializable world, clock, and journey aggregate.
     #[serde(default)]
     pub world: Option<WorldState>,
@@ -263,6 +267,7 @@ impl GameState {
             identified_magic_items: BTreeSet::new(),
             scene_conditions: BTreeMap::new(),
             hunted_creature: None,
+            hunted_tracking: None,
             world: None,
         }
     }
@@ -553,6 +558,12 @@ pub enum GameEvent {
         previous_hunted: Option<ContentId>,
         /// Whether the character chose to mark this creature as Hunted.
         mark_hunted: bool,
+    },
+
+    /// Active tracking revealed a location when the creature was within range.
+    HuntedCreatureTrackingStarted {
+        /// The tracking activity and its permitted observation.
+        tracking: Box<crate::HuntedTracking>,
     },
 
     /// A story flag was changed by a scene effect.
@@ -1564,6 +1575,13 @@ pub enum SceneEffect {
         tracks: Box<crate::CreatureTracks>,
         /// Whether to mark this creature as Hunted after studying.
         mark_hunted: bool,
+    },
+    /// Begin tracking a Hunted creature at an authored scene-relative location.
+    TrackHuntedCreature {
+        /// Individual creature being followed.
+        creature: ContentId,
+        /// Its current position relative to the observer.
+        location: crate::CreatureLocation,
     },
     /// Sets a story flag.
     SetFlag {

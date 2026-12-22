@@ -183,13 +183,18 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 };
             }
             let scene = app.active_scene();
+            let mut body = scene.map_or_else(String::new, |scene| app.visible_scene_text(scene));
+            if let Some(tracking) = &app.engine.state().hunted_tracking {
+                body.push_str("\n\n");
+                body.push_str(&hunted_tracking_text(tracking));
+            }
             View {
                 key: scene.map_or_else(
                     || "story:empty".into(),
                     |scene| format!("story:{}", scene.id),
                 ),
                 heading: scene.map_or_else(|| "Story".into(), |scene| scene.title.clone()),
-                body: scene.map_or_else(String::new, |scene| app.visible_scene_text(scene)),
+                body,
                 actions: app
                     .visible_choices()
                     .iter()
@@ -4039,6 +4044,16 @@ fn inspiration_text(pending: &crate::app::PendingInspiration) -> String {
     )
 }
 
+fn hunted_tracking_text(tracking: &storyforge_core::HuntedTracking) -> String {
+    match tracking.sensed {
+        Some(location) => format!(
+            "Hunted creature sensed {} · {} ft",
+            location.direction, location.distance_feet
+        ),
+        None => "Tracking Hunted creature · outside sensing range".into(),
+    }
+}
+
 fn story_panel_text(app: &App, width: u16) -> String {
     if let Some(pending) = &app.pending_inspiration {
         return inspiration_text(pending);
@@ -4049,6 +4064,10 @@ fn story_panel_text(app: &App, width: u16) -> String {
                 || "No active scene loaded.".to_owned(),
                 |scene| {
                     let mut text = app.visible_scene_text(scene);
+                    if let Some(tracking) = &app.engine.state().hunted_tracking {
+                        text.push_str("\n\n");
+                        text.push_str(&hunted_tracking_text(tracking));
+                    }
                     if let Some(hint) = foresight_story_hint(app.engine.state(), "an active check")
                     {
                         text.push_str(&hint);
@@ -9407,6 +9426,7 @@ pub(crate) fn game_event_line(
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::Companion(event) => companion_event_line(event),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
+        GameEvent::HuntedCreatureTrackingStarted { tracking } => hunted_tracking_text(tracking),
         GameEvent::CreatureTracksStudied { tracks, mark_hunted, .. } => format!(
             "Tracks identified: {} ({:?}, {:?}, {} ft). {}",
             tracks.name, tracks.kind, tracks.size, tracks.speed_feet,

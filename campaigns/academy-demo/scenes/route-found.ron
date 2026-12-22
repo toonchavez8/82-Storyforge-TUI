@@ -32,6 +32,7 @@
             id: "track-hunted-mooncalf",
             label: "Follow the Hunted mooncalf's tracks.",
             condition: Some(HuntedCreature("academy.creature.mooncalf-01")),
+            effects: [TrackHuntedCreature(creature: "academy.creature.mooncalf-01", location: (direction: Northeast, distance_feet: 20))],
             check: Some((ability: Wisdom, skill: Some("ww.skill.survival"), tags: [TrackHuntedCreature], dc: 12,
                 success_target: Some("academy.scene.route-found"), failure_target: Some("academy.scene.route-found"))),
         ),

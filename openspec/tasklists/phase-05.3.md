@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.197, embedded W&W 1.4-storyforge.209,
-standalone W&W 1.4-storyforge.195, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.198, embedded W&W 1.4-storyforge.210,
+standalone W&W 1.4-storyforge.196, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -790,5 +790,6 @@ saved pool defaults to empty for older saves.
   replaces or clears the prior mark.
 - [x] Bind tagged tracking and recall checks to the currently Hunted creature.
   Verify feature gating, time, save round-trip, replay, and the Academy route.
-- [ ] Sense direction and distance within 30 feet while actively tracking the
-  Hunted creature. Model the creature's current position and tracking context.
+- [x] Sense direction and distance within 30 feet while actively tracking the
+  Hunted creature. Scene-authored observations supply the current location.
+  Verify the boundary, context, replay, save resume, and terminal route.

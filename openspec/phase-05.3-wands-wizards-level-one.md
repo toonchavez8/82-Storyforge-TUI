@@ -1052,3 +1052,18 @@ checks identify the currently Hunted creature before their tagged Advantage
 applies. An optional saved Hunted record defaults to empty in older saves.
 Schema 11 remains current. Direction and distance sensing during active tracking
 remain open until current creature positions are represented.
+
+## Monster Hunting sensing - 2026-12-22
+
+Source page 25 grants direction and distance within 30 feet while actively
+tracking the Hunted creature. Both catalogs declare the sensing range as a
+typed feature effect. A scene supplies the creature's current relative
+location when the tracking check begins. The engine records the observation
+only within range. Another choice, a scene change, travel, rest, or a duel ends
+the active observation. A saved observation defaults to empty for older saves.
+
+The Academy route offers a 20-foot northeast observation after marking the
+mooncalf. The story panel retains the observation on resume. Creature movement
+between scenes remains authored until the world provides live positions.
+Academy 0.1.198 accepts exact 0.1.197 saves, and standalone W&W advances to
+1.4-storyforge.196. Save schema 11 remains current.

@@ -3024,6 +3024,17 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::SenseHuntedCreature { range_feet } => {
+                if !allow_feature_passives || *range_feet == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-hunted-sense",
+                        message: "Hunted sensing requires an atomic feature and a positive range"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::StudyCreatureTracks => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -15937,6 +15948,7 @@ mod tests {
                 ruleset.catalog.features[feature_index].effects,
                 [
                     storyforge_core::AtomicEffect::StudyCreatureTracks,
+                    storyforge_core::AtomicEffect::SenseHuntedCreature { range_feet: 30 },
                     storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
                         ability: storyforge_core::Ability::Wisdom,
                         tags: vec![storyforge_core::AbilityCheckTag::TrackHuntedCreature],

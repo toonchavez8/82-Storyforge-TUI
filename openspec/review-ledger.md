@@ -2342,3 +2342,17 @@ Direction and distance sensing during active tracking remain open.
 The terminal study advanced to minute 10, then tracking and recall both
 rolled with Advantage. The resumed route retained the Hunted choices. All
 1,585 workspace tests and the full verification suite passed.
+
+## Monster Hunting sensing - 2026-12-22
+
+Source page 25 specifies sensing direction and distance within 30 feet during
+active tracking. The typed feature range, matching Hunted identity, and
+scene-relative observation are checked in core. Tests cover 30 and 31 feet,
+invalid locations, feature gating, replay, save round-trip, content validation,
+and exact Academy predecessor fingerprints. The optional field defaults to
+empty in schema 11. Live moving positions remain outside this slice.
+
+The isolated terminal route marked the mooncalf, reported northeast at 20 feet,
+and retained the observation after resume. All 1,588 workspace tests,
+formatting, locked checks, strict Clippy, both validators, and Academy doctor
+passed.

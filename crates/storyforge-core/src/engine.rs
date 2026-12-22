@@ -16239,7 +16239,32 @@ fn scene_choice_effect_events(
     choice: &SceneChoiceSelection,
     ruleset: &RulesetCatalog,
 ) -> Result<Vec<GameEvent>, String> {
-    if let [
+    if let [SceneEffect::TrackHuntedCreature { creature, location }] = choice.effects.as_slice() {
+        let valid_check = choice.check.as_ref().is_some_and(|check| {
+            check.ability == crate::Ability::Wisdom
+                && check
+                    .tags
+                    .contains(&crate::AbilityCheckTag::TrackHuntedCreature)
+        });
+        if !valid_check
+            || choice.combat.is_some()
+            || !matches!(&choice.condition, Some(SceneCondition::HuntedCreature(id)) if id == creature)
+            || !location.is_valid()
+            || !can_track_hunted_creature(state, ruleset, creature)
+        {
+            return Err(
+                "tracking requires a matching Hunted creature, feature, and Wisdom check".into(),
+            );
+        }
+        let range = hunted_sense_range(state, ruleset).expect("tracking requires a sensing range");
+        Ok(vec![GameEvent::HuntedCreatureTrackingStarted {
+            tracking: Box::new(crate::HuntedTracking {
+                creature: creature.clone(),
+                scene: state.active_scene.clone(),
+                sensed: (location.distance_feet <= range).then_some(*location),
+            }),
+        }])
+    } else if let [
         SceneEffect::StudyCreatureTracks {
             tracks,
             mark_hunted,
@@ -16253,6 +16278,60 @@ fn scene_choice_effect_events(
     } else {
         scene_effect_events(state, &choice.effects, &ruleset.experience)
     }
+}
+
+fn hunted_sense_range(state: &GameState, ruleset: &RulesetCatalog) -> Option<u16> {
+    let character = state.character.as_ref()?;
+    ruleset
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            AtomicEffect::SenseHuntedCreature { range_feet } if *range_feet > 0 => {
+                Some(*range_feet)
+            }
+            _ => None,
+        })
+        .max()
+}
+
+fn can_track_hunted_creature(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    creature: &ContentId,
+) -> bool {
+    hunted_sense_range(state, ruleset).is_some()
+        && state
+            .hunted_creature
+            .as_ref()
+            .is_some_and(|tracks| &tracks.creature == creature)
+        && state
+            .player_character
+            .as_ref()
+            .is_some_and(|player| player.hp > 0)
+        && state
+            .world
+            .as_ref()
+            .is_some_and(|world| world.journey.is_none())
+        && state
+            .combat
+            .as_ref()
+            .is_none_or(|combat| combat.outcome.is_some())
+}
+
+fn valid_hunted_tracking(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    tracking: &crate::HuntedTracking,
+) -> bool {
+    can_track_hunted_creature(state, ruleset, &tracking.creature)
+        && tracking.scene == state.active_scene
+        && tracking.sensed.is_none_or(|location| {
+            location.is_valid()
+                && hunted_sense_range(state, ruleset)
+                    .is_some_and(|range| location.distance_feet <= range)
+        })
 }
 
 fn can_study_creature_tracks(
@@ -16370,6 +16449,9 @@ fn scene_effect_events(
     let mut events = Vec::new();
     for effect in effects {
         match effect {
+            SceneEffect::TrackHuntedCreature { .. } => {
+                return Err("tracking must be a standalone scene choice".into());
+            }
             SceneEffect::StudyCreatureTracks { .. } => {
                 return Err("track study must be a standalone scene choice".into());
             }
@@ -25894,6 +25976,16 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(GameEvent::HuntedCreatureTrackingStarted { tracking }) = events.get(index)
+            && (index == 0
+                || !matches!(
+                    events.get(index - 1),
+                    Some(GameEvent::SceneChoiceResolved { .. })
+                )
+                || !valid_hunted_tracking(state, ruleset_catalog, tracking))
+        {
+            return;
+        }
         if let Some(GameEvent::CreatureTracksStudied {
             tracks,
             previous_hunted,
@@ -27188,6 +27280,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 state.flags.insert(key.clone(), *value);
             }
 
+            GameEvent::HuntedCreatureTrackingStarted { tracking } => {
+                if valid_hunted_tracking(state, ruleset_catalog, tracking) {
+                    state.hunted_tracking = Some((**tracking).clone());
+                }
+            }
+            GameEvent::SceneChoiceResolved { .. } => {
+                state.hunted_tracking = None;
+            }
             GameEvent::CreatureTracksStudied {
                 tracks,
                 previous_hunted,
@@ -27256,6 +27356,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
 
             GameEvent::SceneEntered { to, .. } => {
+                if state
+                    .hunted_tracking
+                    .as_ref()
+                    .is_some_and(|tracking| &tracking.scene != to)
+                {
+                    state.hunted_tracking = None;
+                }
                 state.active_scene = to.clone();
                 state.selected_choice = 0;
                 state.scene_history.push(to.clone());
@@ -27269,6 +27376,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             // These events do not currently modify state. Future implementations
             // could increment statistics or write additional diagnostics here.
             GameEvent::CombatStarted { combat } => {
+                state.hunted_tracking = None;
                 state.companions.acted.clear();
                 let mut started = (**combat).clone();
                 if let Some(field) = started.battlefield.as_mut()
@@ -27509,6 +27617,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 spell_slots,
                 temporary_spell_slots,
             } => {
+                state.hunted_tracking = None;
                 set_player_hit_points(state, *hp);
                 for companion in state
                     .companions
@@ -27562,6 +27671,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::ShortRested { resources } => {
+                state.hunted_tracking = None;
                 state.short_rest_hit_dice_spent = None;
                 if let Some(character) = state.character.as_mut() {
                     character.resources.extend(resources.clone());
@@ -28571,6 +28681,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::JourneyStarted { journey } => {
+                state.hunted_tracking = None;
                 if let Some(world) = state.world.as_mut() {
                     world.journey = Some((**journey).clone());
                     world.last_travel_event = None;
@@ -29084,7 +29195,6 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::ExamHeroicInspirationChosen { .. }
             | GameEvent::CraftHeroicInspirationChosen { .. }
             | GameEvent::PotionHeroicInspirationChosen { .. }
-            | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {
                 let valid = matches!(
@@ -66940,6 +67050,149 @@ mod tests {
         assert_eq!(engine.state.world, before.world);
         assert_eq!(engine.state.character, before.character);
         assert_eq!(engine.state.rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the scenario checks the complete tracking and replay lifecycle"
+    )]
+    fn hunted_sensing_respects_range_context_replay_and_saves() {
+        let mut engine = beast_whisperer_engine(142, crate::DuelCreatureKind::Beast, true);
+        engine.state.combat = None;
+        engine.state.world = Some(crate::WorldState::new(
+            ContentId::new("test.location.hall").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        engine.ruleset_catalog.features[0].effects = vec![
+            AtomicEffect::StudyCreatureTracks,
+            AtomicEffect::SenseHuntedCreature { range_feet: 30 },
+        ];
+        let feature = engine.ruleset_catalog.features[0].id.clone();
+        let creature = ContentId::new("test.creature.mooncalf").unwrap();
+        engine.state.hunted_creature = Some(crate::CreatureTracks {
+            creature: creature.clone(),
+            name: "Mooncalf".into(),
+            kind: crate::CreatureTrackKind::Beast,
+            size: crate::CreatureSize::Medium,
+            speed_feet: 30,
+        });
+        let tracking_choice = |id: ContentId, direction, distance_feet| {
+            let mut command = ability_check_command(Ability::Wisdom, None);
+            if let GameCommand::ChooseSceneChoice { choice } = &mut command {
+                choice.condition = Some(SceneCondition::HuntedCreature(id.clone()));
+                choice.check.as_mut().unwrap().tags = vec![AbilityCheckTag::TrackHuntedCreature];
+                choice.effects = vec![SceneEffect::TrackHuntedCreature {
+                    creature: id,
+                    location: crate::CreatureLocation {
+                        direction,
+                        distance_feet,
+                    },
+                }];
+            }
+            command
+        };
+        let before = engine.state.clone();
+        let events = engine.dispatch(tracking_choice(
+            creature.clone(),
+            crate::CreatureDirection::Northeast,
+            30,
+        ));
+        let sensed = crate::CreatureLocation {
+            direction: crate::CreatureDirection::Northeast,
+            distance_feet: 30,
+        };
+        assert_eq!(
+            engine
+                .state
+                .hunted_tracking
+                .as_ref()
+                .and_then(|tracking| tracking.sensed),
+            Some(sensed)
+        );
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::HuntedCreatureTrackingStarted { .. }))
+        );
+        let saved = ron::to_string(&engine.state).unwrap();
+        let restored: GameState = ron::from_str(&saved).unwrap();
+        assert_eq!(restored.hunted_tracking, engine.state.hunted_tracking);
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.hunted_tracking, engine.state.hunted_tracking);
+
+        let mut forged = events.clone();
+        if let Some(GameEvent::HuntedCreatureTrackingStarted { tracking }) = forged
+            .iter_mut()
+            .find(|event| matches!(event, GameEvent::HuntedCreatureTrackingStarted { .. }))
+        {
+            tracking.sensed.as_mut().unwrap().distance_feet = 31;
+        }
+        let mut rejected = before;
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert!(rejected.hunted_tracking.is_none());
+
+        let events = engine.dispatch(tracking_choice(
+            creature.clone(),
+            crate::CreatureDirection::South,
+            31,
+        ));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::HuntedCreatureTrackingStarted { .. }))
+        );
+        assert_eq!(engine.state.hunted_tracking.as_ref().unwrap().sensed, None);
+        let before = engine.state.hunted_tracking.clone();
+        let invalid = engine.dispatch(tracking_choice(
+            creature.clone(),
+            crate::CreatureDirection::Here,
+            10,
+        ));
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state.hunted_tracking, before);
+        let invalid = engine.dispatch(tracking_choice(
+            ContentId::new("test.creature.other").unwrap(),
+            crate::CreatureDirection::East,
+            5,
+        ));
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .remove(&feature);
+        let invalid = engine.dispatch(tracking_choice(creature, crate::CreatureDirection::East, 5));
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine.dispatch(ability_check_command(Ability::Wisdom, None));
+        assert!(engine.state.hunted_tracking.is_none());
     }
 
     #[test]

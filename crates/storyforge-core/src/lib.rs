@@ -47,7 +47,9 @@ mod secret;
 mod state;
 mod world;
 
-pub use hunting::{CreatureTrackKind, CreatureTracks};
+pub use hunting::{
+    CreatureDirection, CreatureLocation, CreatureTrackKind, CreatureTracks, HuntedTracking,
+};
 
 pub use campaign_progress::{
     ArcFactionVariant, ArcTransitionPreview, CampaignArc, CampaignChange, CampaignCommand,

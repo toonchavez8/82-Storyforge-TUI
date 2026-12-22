@@ -1107,6 +1107,7 @@ fn apply_effects(
             | AtomicEffect::CharmHumanoid { .. }
             | AtomicEffect::CalmBeast { .. }
             | AtomicEffect::StudyCreatureTracks
+            | AtomicEffect::SenseHuntedCreature { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
             | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }

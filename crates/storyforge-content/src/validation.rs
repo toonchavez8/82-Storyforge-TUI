@@ -1188,6 +1188,34 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             if choice
                 .effects
                 .iter()
+                .any(|effect| matches!(effect, SceneEffect::TrackHuntedCreature { .. }))
+            {
+                let valid = match choice.effects.as_slice() {
+                    [SceneEffect::TrackHuntedCreature { creature, location }] => {
+                        location.is_valid()
+                            && matches!(&choice.condition, Some(SceneCondition::HuntedCreature(id)) if id == creature)
+                            && choice.check.as_ref().is_some_and(|check| {
+                                check.ability == storyforge_core::Ability::Wisdom
+                                    && check.tags.contains(
+                                        &storyforge_core::AbilityCheckTag::TrackHuntedCreature,
+                                    )
+                            })
+                            && choice.combat.is_none()
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.invalid-hunted-tracking",
+                        message: format!("choice `{}` must track the same Hunted creature with a valid location and Wisdom tracking check", choice.id),
+                        path: None,
+                    });
+                }
+            }
+            if choice
+                .effects
+                .iter()
                 .any(|effect| matches!(effect, SceneEffect::StudyCreatureTracks { .. }))
             {
                 let has_feature = match &choice.condition {
@@ -2520,7 +2548,8 @@ fn validate_relationship_milestones(
                     .experience
                     .awards
                     .contains_key(reward),
-                SceneEffect::StudyCreatureTracks { .. } => false,
+                SceneEffect::StudyCreatureTracks { .. }
+                | SceneEffect::TrackHuntedCreature { .. } => false,
             };
             if !valid {
                 diagnostics.push(Diagnostic {
@@ -2749,10 +2778,11 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
-                SceneEffect::StudyCreatureTracks { .. } => {
+                SceneEffect::StudyCreatureTracks { .. }
+                | SceneEffect::TrackHuntedCreature { .. } => {
                     report(
                         "school.invalid-effect",
-                        "track study must be a scene choice".into(),
+                        "creature tracking and study must be scene choices".into(),
                     );
                 }
                 _ if !valid_cipher_effect(effect, &campaign.ruleset.catalog) => {
@@ -2846,10 +2876,11 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
-                SceneEffect::StudyCreatureTracks { .. } => {
+                SceneEffect::StudyCreatureTracks { .. }
+                | SceneEffect::TrackHuntedCreature { .. } => {
                     report(
                         "quest.invalid-effect",
-                        "track study must be a scene choice".into(),
+                        "creature tracking and study must be scene choices".into(),
                     );
                 }
                 _ if !valid_cipher_effect(reward, &campaign.ruleset.catalog) => {
@@ -3429,6 +3460,33 @@ mod tests {
                 "{diagnostics:?}"
             );
         }
+    }
+
+    #[test]
+    fn hunted_tracking_requires_matching_creature_location_and_check() {
+        use storyforge_core::{CreatureDirection, SceneEffect};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "track-hunted-mooncalf")
+            .unwrap();
+        if let [SceneEffect::TrackHuntedCreature { creature, location }] =
+            choice.effects.as_mut_slice()
+        {
+            *creature = ContentId::new("test.creature.other").unwrap();
+            location.direction = CreatureDirection::Here;
+        } else {
+            panic!("the choice must track a creature");
+        }
+        choice.check.as_mut().unwrap().ability = storyforge_core::Ability::Intelligence;
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-hunted-tracking")
+        );
     }
 
     #[test]
