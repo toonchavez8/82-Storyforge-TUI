@@ -3827,3 +3827,17 @@ Run scripts/prepare-heroic-inspiration-potion-playtest.ps1, then play
 target/inspiration-potion-playtest. Press B, then X to analyze potions.
 Press Enter to preview, then accept or press 1 to reroll. Quit and resume to
 check the saved result.
+
+## Scene light and sight - 2026-12-22
+
+- [x] Apply active light cones and radii to authored scene observations and
+  sight checks. Preserve bright sunlight, dim-light checks, and range limits.
+- [x] Verify light expiration, player targeting, replay validation, and the
+  Academy markers after casting and resuming.
+- [ ] Model persistent facing, opaque coverings, and lighting between combatants
+  when shared spatial lighting is available.
+
+Run `./scripts/prepare-scene-light-playtest.ps1` with a fresh destination.
+Play the copy, cast Lumos, and search for another route. Look at the markers
+10, 25, and 35 feet away. The first is bright, the second is dim, and the
+third remains unseen. Dismiss the light and repeat the first observation.

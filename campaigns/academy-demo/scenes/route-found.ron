@@ -290,6 +290,44 @@
                 failure_target: Some("academy.scene.route-found"))),
         ),
         (
+            id: "look-at-nearby-marker",
+            label: "Look at the alcove marker 10 feet away.",
+            effects: [ObserveInLight(
+                light: Darkness, distance_feet: 10,
+                subject: (id: "academy.visual.near-marker", name: "Near marker",
+                    description: "A blue star marks the near stone.",
+                    grayscale_description: "A star marks the near stone."),
+            )],
+        ),
+        (
+            id: "look-at-middle-marker",
+            label: "Look at the alcove marker 25 feet away.",
+            effects: [ObserveInLight(
+                light: Darkness, distance_feet: 25,
+                subject: (id: "academy.visual.middle-marker", name: "Middle marker",
+                    description: "A red circle marks the middle stone.",
+                    grayscale_description: "A circle marks the middle stone."),
+            )],
+        ),
+        (
+            id: "look-at-far-marker",
+            label: "Look at the alcove marker 35 feet away.",
+            effects: [ObserveInLight(
+                light: Darkness, distance_feet: 35,
+                subject: (id: "academy.visual.far-marker", name: "Far marker",
+                    description: "A green triangle marks the far stone.",
+                    grayscale_description: "A triangle marks the far stone."),
+            )],
+        ),
+        (
+            id: "study-nearby-marker",
+            label: "Study the nearby alcove marker.",
+            check: Some((ability: Wisdom, skill: Some("ww.skill.perception"),
+                tags: [SightInLight(light: Darkness, distance_feet: 10)], dc: 12,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.route-found"))),
+        ),
+        (
             id: "visit-iren-residence",
             label: "Visit Iren's residence.",
             target: Some("academy.scene.residence-threshold"),

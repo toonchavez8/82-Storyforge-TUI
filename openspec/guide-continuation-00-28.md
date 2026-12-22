@@ -792,3 +792,10 @@ Phase 5.3 extends the Memories journal to attended classes. The journal
 reconstructs nested class time and shows the session title and completion
 time. Missed and skipped classes remain absent. Further information received
 outside scenes remains open.
+
+## Scene light and sight - 2026-12-22
+
+Phase 6 applies the light properties of active conditions to authored scene
+observations and sight checks. The Academy markers exercise bright, dim, and
+unseen ranges after casting and resume. Persistent facing, coverings, and
+lighting between combatants remain open.

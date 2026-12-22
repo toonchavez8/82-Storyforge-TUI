@@ -2482,3 +2482,13 @@ All 1,637 workspace tests, formatting, locked checks, strict Clippy, both
 strict validators, and Academy doctor passed. The terminal transcript and
 interactive journal showed Charms practice at 00:30 after attendance and
 resume.
+
+## Scene light and sight - 2026-12-22
+
+Guide 13 records how Lumos and the blue flame affect authored scene sight.
+Guide 12 explains the light boundaries. Guide 23 records the observation,
+check, replay, and save limits.
+
+All 1,640 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and W&W validation, and Academy doctor passed. The terminal transcript
+verified bright, dim, and unseen markers after casting and resuming Lumos.

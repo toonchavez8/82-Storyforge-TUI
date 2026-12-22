@@ -88,7 +88,7 @@ pub struct SeenSubject {
 pub struct VisualObservation {
     /// Scene where the observation occurred.
     pub scene: ContentId,
-    /// Light at the subject's position.
+    /// Authored ambient light at the subject before the observer's light is applied.
     pub light: AmbientLight,
     /// Distance to the subject.
     pub distance_feet: u16,
@@ -141,6 +141,55 @@ pub(crate) fn sight_in_direct_sunlight(check: &crate::AbilityCheckDefinition) ->
     })
 }
 
+// Scene observations can aim a cone at the subject. The scene model has no
+// persistent facing, so this does not illuminate unrelated subjects.
+fn scene_light(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    ambient: AmbientLight,
+    distance: u16,
+) -> AmbientLight {
+    if matches!(ambient, AmbientLight::Bright | AmbientLight::DirectSunlight) {
+        return ambient;
+    }
+    let Some(world) = &state.world else {
+        return ambient;
+    };
+    let mut light = ambient;
+    for active in &world.timed_conditions {
+        if active.target != crate::CombatTarget::Player || active.rounds_remaining == 0 {
+            continue;
+        }
+        let Some(definition) = catalog
+            .conditions
+            .iter()
+            .find(|item| item.id == active.condition)
+        else {
+            continue;
+        };
+        for tag in &definition.tags {
+            let (bright, dim) = match tag {
+                crate::ConditionTag::EmitsLight {
+                    bright_cone_feet,
+                    dim_extension_feet,
+                } => (*bright_cone_feet, *dim_extension_feet),
+                crate::ConditionTag::EmitsLightRadius {
+                    bright_radius_feet,
+                    dim_extension_feet,
+                } => (*bright_radius_feet, *dim_extension_feet),
+                _ => continue,
+            };
+            if distance <= bright {
+                return AmbientLight::Bright;
+            }
+            if distance <= bright.saturating_add(dim) {
+                light = AmbientLight::Dim;
+            }
+        }
+    }
+    light
+}
+
 pub(crate) fn check_vision(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -151,7 +200,7 @@ pub(crate) fn check_vision(
             light,
             distance_feet,
         } => Some(VisionMode::at(
-            *light,
+            scene_light(state, catalog, *light, *distance_feet),
             *distance_feet,
             darkvision_range(state, catalog),
         )),
@@ -187,7 +236,11 @@ pub(crate) fn observe(
     if !subject.is_valid() || !can_observe(state) {
         return Err("the authored visual subject is invalid".into());
     }
-    let vision = VisionMode::at(light, distance_feet, darkvision_range(state, catalog));
+    let vision = VisionMode::at(
+        scene_light(state, catalog, light, distance_feet),
+        distance_feet,
+        darkvision_range(state, catalog),
+    );
     Ok(VisualObservation {
         scene: state.active_scene.clone(),
         light,
@@ -226,7 +279,7 @@ pub(crate) fn valid_observation(
     observation: &VisualObservation,
 ) -> bool {
     let vision = VisionMode::at(
-        observation.light,
+        scene_light(state, catalog, observation.light, observation.distance_feet),
         observation.distance_feet,
         darkvision_range(state, catalog),
     );
@@ -332,6 +385,154 @@ mod tests {
         );
         assert!(VisionMode::Darkvision.impairs_sight_perception());
         assert!(!VisionMode::Bright.impairs_sight_perception());
+    }
+
+    fn light_fixture() -> (GameState, RulesetCatalog, VisualSubject) {
+        let (mut state, mut catalog, subject) = fixture();
+        state.character.as_mut().unwrap().features.clear();
+        let cone = id("test.condition.cone");
+        let radius = id("test.condition.radius");
+        for (condition, tag) in [
+            (
+                cone.clone(),
+                crate::ConditionTag::EmitsLight {
+                    bright_cone_feet: 15,
+                    dim_extension_feet: 15,
+                },
+            ),
+            (
+                radius.clone(),
+                crate::ConditionTag::EmitsLightRadius {
+                    bright_radius_feet: 10,
+                    dim_extension_feet: 10,
+                },
+            ),
+        ] {
+            let mut definition: crate::ConditionDefinition = ron::from_str(
+                "(id: \"test.condition.placeholder\", title: \"Light\", description: \"Light\")",
+            )
+            .unwrap();
+            definition.id = condition;
+            definition.tags.push(tag);
+            catalog.conditions.push(definition);
+        }
+        let active = |condition, target, rounds_remaining| crate::CombatCondition {
+            target,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::default(),
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        let world = state.world.as_mut().unwrap();
+        world
+            .timed_conditions
+            .push(active(cone, crate::CombatTarget::Player, 100));
+        world
+            .timed_conditions
+            .push(active(radius, crate::CombatTarget::Enemy, 100));
+        (state, catalog, subject)
+    }
+
+    #[test]
+    fn active_lights_illuminate_scene_subjects_within_their_authored_ranges() {
+        let (state, catalog, subject) = light_fixture();
+        let darkness = AmbientLight::Darkness;
+        assert_eq!(
+            scene_light(&state, &catalog, darkness, 15),
+            AmbientLight::Bright
+        );
+        assert_eq!(
+            scene_light(&state, &catalog, darkness, 16),
+            AmbientLight::Dim
+        );
+        assert_eq!(
+            scene_light(&state, &catalog, darkness, 30),
+            AmbientLight::Dim
+        );
+        assert_eq!(scene_light(&state, &catalog, darkness, 31), darkness);
+        assert_eq!(
+            scene_light(&state, &catalog, AmbientLight::DirectSunlight, 10),
+            AmbientLight::DirectSunlight
+        );
+        assert_eq!(
+            observe(&state, &catalog, darkness, 15, &subject)
+                .unwrap()
+                .vision,
+            VisionMode::Bright
+        );
+        assert_eq!(
+            observe(&state, &catalog, darkness, 30, &subject)
+                .unwrap()
+                .vision,
+            VisionMode::Dim
+        );
+        assert!(
+            observe(&state, &catalog, darkness, 31, &subject)
+                .unwrap()
+                .subject
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn scene_sight_checks_and_replay_use_active_light() {
+        let (mut state, catalog, subject) = light_fixture();
+        let darkness = AmbientLight::Darkness;
+        let mut check = crate::AbilityCheckDefinition {
+            ability: Ability::Wisdom,
+            skill: Some(id("test.skill.perception")),
+            tags: vec![crate::AbilityCheckTag::SightInLight {
+                light: darkness,
+                distance_feet: 15,
+            }],
+            dc: 12,
+            stealth: None,
+            mode: crate::RollMode::Normal,
+            modifier: 0,
+            success_target: None,
+            failure_target: None,
+        };
+        assert_eq!(
+            check_vision(&state, &catalog, &check),
+            Ok(Some(VisionMode::Bright))
+        );
+        check.tags = vec![crate::AbilityCheckTag::SightInLight {
+            light: darkness,
+            distance_feet: 30,
+        }];
+        assert_eq!(
+            check_vision(&state, &catalog, &check),
+            Ok(Some(VisionMode::Dim))
+        );
+        check.tags = vec![crate::AbilityCheckTag::SightInLight {
+            light: darkness,
+            distance_feet: 31,
+        }];
+        assert!(check_vision(&state, &catalog, &check).is_err());
+        let seen = observe(&state, &catalog, darkness, 15, &subject).unwrap();
+        assert!(valid_observation(&state, &catalog, &seen));
+        let mut forged = seen;
+        forged.distance_feet = 31;
+        assert!(!valid_observation(&state, &catalog, &forged));
+
+        let world = state.world.as_mut().unwrap();
+        world.timed_conditions[0].rounds_remaining = 0;
+        world.timed_conditions[1].target = crate::CombatTarget::Player;
+        assert_eq!(
+            scene_light(&state, &catalog, darkness, 10),
+            AmbientLight::Bright
+        );
+        assert_eq!(
+            scene_light(&state, &catalog, darkness, 20),
+            AmbientLight::Dim
+        );
+        assert_eq!(scene_light(&state, &catalog, darkness, 21), darkness);
     }
 
     #[test]

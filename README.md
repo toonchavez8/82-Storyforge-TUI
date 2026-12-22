@@ -657,3 +657,12 @@ Buy the Brewing Kit twice. The second purchase exceeds the carrying limit.
 Open `I` to see the weight, then quit and resume to verify it remains saved.
 Run `cargo test -p storyforge-tui --test transcript_playthrough --locked academy_carrying_limit`
 to repeat the isolated playthrough.
+
+## Playtest scene light - 2026-12-22
+
+Run `./scripts/prepare-scene-light-playtest.ps1` with a fresh destination, then
+play the resulting pack. At the Rain Gate, press `p`, select Lumos/Nox, press
+`z` and Enter, then return with Esc. Search for another route. Look at the
+near, middle, and far alcove markers. They show bright light, dim light, and
+darkness respectively. Quit and resume to check the light. Use `x` and Enter
+in the story to dismiss it and repeat the near observation.
