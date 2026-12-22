@@ -924,3 +924,19 @@ Run `./scripts/prepare-crinus-muto-playtest.ps1` with a fresh destination.
 In the copied pack, open the spellbook with `p`, select Crinus Muto, and cast
 with `z` and Enter. Return to the story, press `L`, and enter a description.
 Open `c` to inspect Appearance, then quit and resume to verify the change.
+
+## Keen Mind quest journal recall - 2026-12-22
+
+- [x] Recall visible quest and objective updates within the feature's window.
+  Keep the latest recorded state for each quest or objective, and omit locked
+  objectives and reward effects. Verify transition consistency, expiry,
+  feature gating, journal rendering, and save restoration.
+
+The broader recall item remains open for other information the game records.
+
+Run the isolated Keen Mind playtest with
+`./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-quest-playtest`.
+Play that pack, take the service stair, then open the journal with `l` and
+press Left to reach Memories. The new side-passage quest and the updated
+practice-ring objectives appear. Quit and resume to verify the entries.
+All 1,701 workspace tests and strict verification gates passed.

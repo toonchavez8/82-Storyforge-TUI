@@ -2733,3 +2733,21 @@ combination remains fixed.
 The terminal playtest selected Leather Armor and a Dungeoneer's Pack.
 Defense gave Armor Class 13 with the armor equipped, and resume preserved
 it. All 1,699 workspace tests and strict verification gates passed.
+
+## Keen Mind quest journal recall - 2026-12-22
+
+The Memories journal now includes visible quest and objective updates from
+the recorded quest transitions. It keeps the latest state for each entry and
+does not expose locked objectives or reward effects. The trace checks that
+the transitions produce the recorded progress.
+
+Focused tests cover expired and forged updates, feature gating, and a
+terminal journal render after restoring the saved state. Existing saves
+need no new fields.
+
+Run the isolated Keen Mind playtest with
+`./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-quest-playtest`.
+Play that pack, take the service stair, then open the journal with `l` and
+press Left to reach Memories. The new side-passage quest and the updated
+practice-ring objectives appear. Quit and resume to verify the entries.
+All 1,701 workspace tests and strict verification gates passed.

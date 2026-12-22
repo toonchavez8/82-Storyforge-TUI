@@ -41673,6 +41673,44 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
     #[test]
+    fn keen_mind_recalls_visible_quest_journal_updates_after_resume() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let campaign = app.campaign.take().unwrap();
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
+        state.character = Some(character);
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        assert!(app.synchronize_loaded_campaign_progress());
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let journal = rendered_journal(&app);
+        assert!(journal.contains("Find the practice ring"));
+        assert!(journal.contains("Reach the grounds by the service stair."));
+        assert!(!journal.contains("Enter either practice lane."));
+        assert!(!journal.contains("The side passage"));
+        let saved: GameState = ron::from_str(&ron::to_string(app.engine.state()).unwrap()).unwrap();
+        let campaign = app.campaign.as_ref().unwrap();
+        app.engine = campaign_engine(saved, campaign).unwrap();
+        assert_eq!(rendered_journal(&app), journal);
+    }
+
+    #[test]
     fn keen_mind_recalls_only_revealed_puzzle_hints_after_resume() {
         use super::PuzzleUiAction;
         use crate::action::UiAction;

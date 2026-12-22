@@ -93,6 +93,31 @@ pub struct ClassMemory {
     pub completed_at: WorldClock,
 }
 
+/// A quest or objective update made visible in the player's journal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestMemory {
+    /// Quest that supplied the update.
+    pub quest: ContentId,
+    /// Visible state recorded at the time of the update.
+    pub change: QuestMemoryChange,
+    /// Time the update became available in the journal.
+    pub learned_at: WorldClock,
+}
+
+/// A player-facing quest journal change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QuestMemoryChange {
+    /// The quest became visible or reached this state.
+    Quest(crate::QuestState),
+    /// An objective reached a visible state.
+    Objective {
+        /// Stable objective ID within the quest.
+        id: String,
+        /// State recorded in the journal.
+        state: crate::ObjectiveState,
+    },
+}
+
 /// A travel event personally encountered within the recall window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TravelEventMemory {
@@ -134,6 +159,8 @@ pub struct RecentMemories {
     pub exams: Vec<ExamMemory>,
     /// Classes personally attended, newest first.
     pub classes: Vec<ClassMemory>,
+    /// Quest journal updates, newest first.
+    pub quests: Vec<QuestMemory>,
     /// Travel events personally encountered, newest first.
     pub travel_events: Vec<TravelEventMemory>,
     /// Magic items personally identified, newest first.
@@ -167,6 +194,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         puzzle_hints: trace.puzzle_hints,
         exams: trace.exams,
         classes: trace.classes,
+        quests: trace.quests,
         travel_events: trace.travel_events,
         magic_items: trace.magic_items,
     })
@@ -213,6 +241,9 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         exams: Vec::new(),
         classes: Vec::new(),
         class_ids: BTreeSet::new(),
+        quests: Vec::new(),
+        quest_ids: BTreeSet::new(),
+        objective_ids: BTreeSet::new(),
         exam_ids: BTreeSet::new(),
         travel_events: Vec::new(),
         travel_event_ids: BTreeSet::new(),
@@ -243,6 +274,9 @@ struct MemoryTrace {
     exams: Vec<ExamMemory>,
     classes: Vec<ClassMemory>,
     class_ids: BTreeSet<ContentId>,
+    quests: Vec<QuestMemory>,
+    quest_ids: BTreeSet<ContentId>,
+    objective_ids: BTreeSet<(ContentId, String)>,
     exam_ids: BTreeSet<ContentId>,
     travel_events: Vec<TravelEventMemory>,
     travel_event_ids: BTreeSet<ContentId>,
@@ -250,7 +284,114 @@ struct MemoryTrace {
     magic_item_ids: BTreeSet<ContentId>,
 }
 
+fn quest_memory_transitions_match(
+    quest: &ContentId,
+    previous: Option<&crate::QuestProgress>,
+    current: &crate::QuestProgress,
+    transitions: &[crate::QuestEvent],
+) -> bool {
+    let mut projected = previous.cloned().unwrap_or_default();
+    if transitions.is_empty() {
+        return false;
+    }
+    for transition in transitions {
+        match transition {
+            crate::QuestEvent::QuestStarted { quest: id }
+                if id == quest && projected.state == crate::QuestState::Hidden =>
+            {
+                projected.state = crate::QuestState::Active;
+            }
+            crate::QuestEvent::QuestStateChanged {
+                quest: id,
+                previous,
+                current,
+            } if id == quest && projected.state == *previous && previous != current => {
+                projected.state = *current;
+            }
+            crate::QuestEvent::ObjectiveStateChanged {
+                quest: id,
+                objective,
+                previous,
+                current,
+            } if id == quest
+                && projected
+                    .objectives
+                    .get(objective)
+                    .copied()
+                    .unwrap_or_default()
+                    == *previous
+                && previous != current =>
+            {
+                projected.objectives.insert(objective.clone(), *current);
+            }
+            crate::QuestEvent::QuestRewardApplied {
+                quest: id,
+                reward_index,
+                ..
+            } if id == quest && projected.applied_rewards.insert(*reward_index) => {}
+            _ => return false,
+        }
+    }
+    projected.state == current.state
+        && projected.objectives == current.objectives
+        && projected.applied_rewards == current.applied_rewards
+}
+
 impl MemoryTrace {
+    fn record_quest(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) {
+        let crate::QuestSchoolEvent::ProgressChanged {
+            quest,
+            previous,
+            current,
+            transitions,
+        } = event
+        else {
+            return;
+        };
+        if !state
+            .quests
+            .get(quest)
+            .is_some_and(|progress| progress.state != crate::QuestState::Hidden)
+            || !quest_memory_transitions_match(quest, previous.as_ref(), current, transitions)
+        {
+            return;
+        }
+        for transition in transitions.iter().rev() {
+            let change = match transition {
+                crate::QuestEvent::QuestStarted { .. } => self
+                    .quest_ids
+                    .insert(quest.clone())
+                    .then_some(QuestMemoryChange::Quest(crate::QuestState::Active)),
+                crate::QuestEvent::QuestStateChanged { current, .. }
+                    if *current != crate::QuestState::Hidden =>
+                {
+                    self.quest_ids
+                        .insert(quest.clone())
+                        .then_some(QuestMemoryChange::Quest(*current))
+                }
+                crate::QuestEvent::ObjectiveStateChanged {
+                    objective, current, ..
+                } if *current != crate::ObjectiveState::Locked => self
+                    .objective_ids
+                    .insert((quest.clone(), objective.clone()))
+                    .then(|| QuestMemoryChange::Objective {
+                        id: objective.clone(),
+                        state: *current,
+                    }),
+                _ => None,
+            };
+            if let Some(change) = change {
+                self.quests.push(QuestMemory {
+                    quest: quest.clone(),
+                    change,
+                    learned_at: WorldClock {
+                        total_minutes: self.cursor,
+                    },
+                });
+            }
+        }
+    }
+
     fn record_class(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) -> bool {
         let crate::QuestSchoolEvent::ClassChanged {
             session,
@@ -467,6 +608,7 @@ impl MemoryTrace {
                     }
                 }
                 GameEvent::QuestSchool(event) => {
+                    self.record_quest(event, state);
                     if !self.record_class(event, state) {
                         return false;
                     }
@@ -550,6 +692,91 @@ mod tests {
             from: id(from),
             to: id(to),
         }
+    }
+
+    #[test]
+    fn recall_tracks_visible_quest_updates_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let quest = id("test.quest.notes");
+        let current = crate::QuestProgress {
+            state: crate::QuestState::Completed,
+            objectives: [("notes".to_owned(), crate::ObjectiveState::Completed)].into(),
+            ..crate::QuestProgress::default()
+        };
+        let transitions = vec![
+            crate::QuestEvent::QuestStarted {
+                quest: quest.clone(),
+            },
+            crate::QuestEvent::ObjectiveStateChanged {
+                quest: quest.clone(),
+                objective: "notes".into(),
+                previous: crate::ObjectiveState::Locked,
+                current: crate::ObjectiveState::Active,
+            },
+            crate::QuestEvent::ObjectiveStateChanged {
+                quest: quest.clone(),
+                objective: "notes".into(),
+                previous: crate::ObjectiveState::Active,
+                current: crate::ObjectiveState::Completed,
+            },
+            crate::QuestEvent::QuestStateChanged {
+                quest: quest.clone(),
+                previous: crate::QuestState::Active,
+                current: crate::QuestState::Completed,
+            },
+        ];
+        state.quests.insert(quest.clone(), current.clone());
+        let update = |transitions| {
+            GameEvent::QuestSchool(Box::new(crate::QuestSchoolEvent::ProgressChanged {
+                quest: quest.clone(),
+                previous: None,
+                current: current.clone(),
+                transitions,
+            }))
+        };
+        let mut forged = transitions.clone();
+        forged[0] = crate::QuestEvent::QuestStarted {
+            quest: id("test.quest.other"),
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            GameEvent::ClockAdvanced { minutes: 10 },
+            update(transitions),
+            update(forged),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![
+            QuestMemory {
+                quest: quest.clone(),
+                change: QuestMemoryChange::Quest(crate::QuestState::Completed),
+                learned_at: WorldClock { total_minutes: 10 },
+            },
+            QuestMemory {
+                quest,
+                change: QuestMemoryChange::Objective {
+                    id: "notes".into(),
+                    state: crate::ObjectiveState::Completed,
+                },
+                learned_at: WorldClock { total_minutes: 10 },
+            },
+        ];
+        assert_eq!(recent_memories(&state, &catalog).quests, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).quests, expected);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_feature, &catalog)
+                .quests
+                .is_empty()
+        );
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).quests.is_empty());
     }
 
     #[test]

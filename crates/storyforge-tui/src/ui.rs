@@ -4377,6 +4377,12 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| class_memory_entry(app, &memory)),
     );
+    entries.extend(
+        memories
+            .quests
+            .iter()
+            .filter_map(|memory| quest_memory_entry(app, memory)),
+    );
     entries.extend(memories.travel_events.iter().map(travel_memory_entry));
     entries.extend(
         memories
@@ -4394,6 +4400,53 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn quest_memory_entry(app: &App, memory: &storyforge_core::QuestMemory) -> Option<(u64, String)> {
+    let quest = app
+        .campaign
+        .as_ref()?
+        .quests
+        .quests
+        .iter()
+        .find(|quest| quest.id == memory.quest)?;
+    let text = match &memory.change {
+        storyforge_core::QuestMemoryChange::Quest(state) => {
+            let status = match state {
+                QuestState::Hidden => return None,
+                QuestState::Active => "Active",
+                QuestState::Completed => "Completed",
+                QuestState::Failed => "Failed",
+                QuestState::Abandoned => "Abandoned",
+            };
+            format!(
+                "Quest · {} [{status}] [{}]\n{}",
+                quest.title,
+                memory.learned_at.display(),
+                quest.summary
+            )
+        }
+        storyforge_core::QuestMemoryChange::Objective { id, state } => {
+            let objective = quest
+                .objectives
+                .iter()
+                .find(|objective| &objective.id == id)?;
+            let status = match state {
+                ObjectiveState::Locked => return None,
+                ObjectiveState::Active => "Open",
+                ObjectiveState::Completed => "Done",
+                ObjectiveState::Failed => "Failed",
+                ObjectiveState::Abandoned => "Abandoned",
+            };
+            format!(
+                "{} · {status} [{}]\n{}",
+                quest.title,
+                memory.learned_at.display(),
+                objective.text
+            )
+        }
+    };
+    Some((memory.learned_at.total_minutes, text))
 }
 
 fn scene_memory_entry(app: &App, memory: &storyforge_core::SceneMemory) -> Option<(u64, String)> {

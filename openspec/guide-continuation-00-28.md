@@ -975,3 +975,9 @@ open.
 Phase 5.2 now offers both SRD starting armor combinations and both starting
 packs for Fighter creation. The weapon choices remain to be completed.
 The terminal route and save migration cover the new choices.
+
+## Keen Mind quest journal recall - 2026-12-22
+
+Phase 5.3 now recalls visible quest and objective updates in Memories.
+Locked objectives and reward effects remain private. The broader recall
+work continues with other recorded information.
