@@ -3034,6 +3034,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::DamageAtTurnStartInDirectSunlight { amount } => {
+                if !allow_feature_passives || *amount == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-sunlight-damage",
+                        message: "sunlight damage requires an atomic feature and a positive amount"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::ReplaceRestProvisions { .. } => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -16016,15 +16027,24 @@ mod tests {
                         tag: ContentId::new("core.inventory-tag.blood").unwrap(),
                     },
                     storyforge_core::AtomicEffect::DisadvantageInDirectSunlight,
+                    storyforge_core::AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 1 },
                 ]
             );
             feature
                 .effects
                 .push(storyforge_core::AtomicEffect::Darkvision { range_feet: 0 });
+            feature.effects.push(
+                storyforge_core::AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 0 },
+            );
             assert!(
                 validate_ruleset(&ruleset)
                     .iter()
                     .any(|diagnostic| diagnostic.code == "ruleset.invalid-darkvision")
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-sunlight-damage")
             );
         }
     }

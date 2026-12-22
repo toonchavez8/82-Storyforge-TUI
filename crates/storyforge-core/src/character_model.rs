@@ -1112,6 +1112,7 @@ fn apply_effects(
             | AtomicEffect::SenseMagic { .. }
             | AtomicEffect::Darkvision { .. }
             | AtomicEffect::DisadvantageInDirectSunlight
+            | AtomicEffect::DamageAtTurnStartInDirectSunlight { .. }
             | AtomicEffect::ReplaceRestProvisions { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }

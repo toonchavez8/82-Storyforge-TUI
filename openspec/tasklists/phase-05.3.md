@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.204, embedded W&W 1.4-storyforge.216,
-standalone W&W 1.4-storyforge.202, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.205, embedded W&W 1.4-storyforge.217,
+standalone W&W 1.4-storyforge.203, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -850,5 +850,12 @@ saved pool defaults to empty for older saves.
   ordinary bright light.
 - [x] Author Academy checks and a tactical court with sunlit and shaded zones.
   Verify feature and ordinary characters, zone movement, validation, and resume.
-- [ ] Apply one damage at the start of the vampire's turn in direct sunlight.
+- [x] Apply one damage at the start of the vampire's turn in direct sunlight.
   Aging, invitations, and garlic remain open.
+
+## Vampirism turn-start damage - 2026-12-22
+
+- [x] Apply the configured damage once per exposed combat turn. Record the
+  round in the save, validate replay, and resolve concentration and defeat.
+- [x] Verify the Academy court, movement into shade, resume, and the exact
+  predecessor save upgrade. Aging, invitations, and garlic remain open.

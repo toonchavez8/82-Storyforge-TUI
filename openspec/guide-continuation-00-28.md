@@ -756,3 +756,9 @@ Phase 5.3 now applies source-defined sunlight Disadvantage to sight checks and
 attacks. Authored tactical zones distinguish direct sunlight from shade.
 The Academy route verifies the checks and zone save/resume. Turn-start damage
 and the other remaining Vampirism traits stay open.
+
+## Vampirism turn-start damage - 2026-12-22
+
+Phase 5.3 applies one damage at the start of an exposed combat turn. Academy
+play verifies the initial turn, shade, concentration, defeat, and resume.
+Aging, invitations, and garlic remain open.

@@ -120,6 +120,9 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
                 continue;
             }
             let description = match event {
+                storyforge_core::GameEvent::CombatSunlightDamageApplied { amount, .. } => {
+                    format!("Direct sunlight deals {amount} damage to you.")
+                }
                 storyforge_core::GameEvent::VisualObservationResolved { observation } => {
                     ui::visual_observation_text(observation)
                 }

@@ -811,6 +811,9 @@ pub struct CombatState {
     pub enemy_life_state: Option<CombatLifeState>,
     /// Current round number, beginning at one.
     pub round: u32,
+    /// Last round in which direct sunlight damaged the player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sunlight_damage_round: Option<u32>,
     /// Last round in which the player spent Foresight in this duel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foresight_used_round: Option<u32>,
@@ -1323,6 +1326,7 @@ impl CombatState {
             enemy_life_state: Some(CombatLifeState::Conscious),
             setup,
             round: 1,
+            last_sunlight_damage_round: None,
             foresight_used_round: None,
             observed_rounds: 0,
             pending_enemy_attack: None,

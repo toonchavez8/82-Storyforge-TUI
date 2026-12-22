@@ -2433,3 +2433,9 @@ traits remain open.
 Guide 07 records the direct-sunlight rule. Guide 13 demonstrates observer and
 subject exposure and a tactical court with sunlit and shaded zones. Guide 23
 records the remaining turn-start damage and other source traits.
+
+## Vampirism turn-start damage - 2026-12-22
+
+Guide 07 records the damage rule. Guide 13 uses the Academy court to verify
+turn timing and shade. Guide 23 records replay, concentration, defeat, and
+save compatibility. Aging, invitations, and garlic remain open.

@@ -5856,6 +5856,9 @@ fn recent_combat_updates(state: &storyforge_core::GameState, enemy_name: &str) -
         .iter()
         .rev()
         .filter_map(|event| match event {
+            GameEvent::CombatSunlightDamageApplied { amount, .. } => {
+                Some(format!("Direct sunlight deals {amount} damage to you."))
+            }
             GameEvent::CombatDamageApplied { target, amount, .. }
                 if *target == CombatTarget::Enemy =>
             {
@@ -10119,6 +10122,9 @@ fn combat_event_line(event: &GameEvent) -> String {
             *current_distance_feet,
             *movement_spent_feet,
         ),
+        GameEvent::CombatSunlightDamageApplied { amount, .. } => {
+            format!("Direct sunlight deals {amount} damage to the player")
+        }
         GameEvent::CombatDamageApplied { target, amount, .. } if *target == CombatTarget::Enemy => {
             format!("Enemy took {amount} damage")
         }

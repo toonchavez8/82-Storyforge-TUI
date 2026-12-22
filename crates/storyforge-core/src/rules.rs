@@ -964,6 +964,11 @@ pub enum AtomicEffect {
     },
     /// Disadvantage on attacks and sight-based Perception in direct sunlight.
     DisadvantageInDirectSunlight,
+    /// Hit points lost at the start of a turn spent in direct sunlight.
+    DamageAtTurnStartInDirectSunlight {
+        /// Damage before the current hit point limit is applied.
+        amount: u16,
+    },
     /// Replace food and drink with one item carrying the specified tag.
     ///
     /// This applies when the exhaustion profile requires long-rest provisions.

@@ -2073,6 +2073,11 @@ fn handle_command_with_rng(
     }
     let mut candidate_rng = rng.clone();
     let mut events = handle_command_inner(state, command, runtime_rules, &mut candidate_rng);
+    if let Err(reason) =
+        append_sunlight_turn_start(&mut events, state, runtime_rules, &mut candidate_rng)
+    {
+        return rejected_command(reason);
+    }
     if events
         .iter()
         .any(|event| matches!(event, GameEvent::Rested { .. }))
@@ -2102,6 +2107,178 @@ fn handle_command_with_rng(
         *rng = candidate_rng;
     }
     events
+}
+
+fn sunlight_damage_amount(state: &GameState, ruleset: &RulesetCatalog) -> i32 {
+    let Some(character) = &state.character else {
+        return 0;
+    };
+    ruleset
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            AtomicEffect::DamageAtTurnStartInDirectSunlight { amount } => Some(i32::from(*amount)),
+            _ => None,
+        })
+        .fold(0, i32::saturating_add)
+}
+
+fn sunlight_turn_started(events: &[GameEvent]) -> Option<u32> {
+    events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            GameEvent::CombatRoundAdvanced { round } => Some(*round),
+            GameEvent::CombatActionDeclared { .. }
+            | GameEvent::CombatSunlightDamageApplied { .. }
+            | GameEvent::CombatEnded { .. } => Some(0),
+            GameEvent::CombatStarted { combat } => {
+                let surprise_prevented = events.iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatOpeningSurpriseResolved { prevented: true }
+                    )
+                });
+                Some(if !combat.setup.player_surprised || surprise_prevented {
+                    combat.round
+                } else {
+                    0
+                })
+            }
+            _ => None,
+        })
+        .filter(|round| *round > 0)
+}
+
+fn apply_sunlight_damage_event(
+    state: &mut GameState,
+    events: &[GameEvent],
+    index: usize,
+    ruleset: &RulesetCatalog,
+) {
+    let Some(GameEvent::CombatSunlightDamageApplied {
+        round,
+        amount,
+        remaining_hp,
+        concentration_save,
+    }) = events.get(index)
+    else {
+        return;
+    };
+    let valid_turn = sunlight_turn_started(&events[..index]) == Some(*round)
+        && state.combat.as_ref().is_some_and(|combat| {
+            combat.round == *round
+                && combat.outcome.is_none()
+                && combat.last_sunlight_damage_round != Some(*round)
+                && combat.in_direct_sunlight(&crate::BattlefieldActor::Player)
+        });
+    let valid_hp = state.player_character.as_ref().is_some_and(|player| {
+        player.hp > 0
+            && *amount > 0
+            && *amount == sunlight_damage_amount(state, ruleset).min(player.hp)
+            && *remaining_hp == player.hp - *amount
+    });
+    if valid_turn && valid_hp {
+        let expected_save = roll_concentration_save(
+            state,
+            ruleset,
+            CombatTarget::Player,
+            *amount,
+            *remaining_hp,
+            &mut rng_from_state(state),
+        );
+        if expected_save.is_ok_and(|expected| expected == *concentration_save)
+            && apply_combat_damage(
+                state,
+                ruleset,
+                CombatTarget::Player,
+                *amount,
+                *remaining_hp,
+                concentration_save.as_deref(),
+            )
+            .is_ok()
+            && let Some(combat) = state.combat.as_mut()
+        {
+            combat.last_sunlight_damage_round = Some(*round);
+        }
+    }
+}
+
+fn append_sunlight_turn_start(
+    events: &mut Vec<GameEvent>,
+    state: &GameState,
+    rules: &RuntimeRules<'_>,
+    rng: &mut ChaCha8Rng,
+) -> Result<(), String> {
+    let Some(round) = sunlight_turn_started(events) else {
+        return Ok(());
+    };
+    let damage = sunlight_damage_amount(state, rules.ruleset);
+    if damage == 0
+        || events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CombatSunlightDamageApplied { .. } | GameEvent::CombatEnded { .. }
+            )
+        })
+    {
+        return Ok(());
+    }
+    // Earlier events may change positions, hit points, or concentration in this turn.
+    let mut projected = state.clone();
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        events,
+        rules.inventory,
+        rules.loot,
+        rules.ruleset,
+        rules.magic,
+        rules.shop_locations,
+        rules.quests,
+        &rules.social.regions,
+    );
+    let Some(combat) = projected.combat.as_ref() else {
+        return Ok(());
+    };
+    let Some(hp) = projected.player_character.as_ref().map(|player| player.hp) else {
+        return Ok(());
+    };
+    if combat.round != round
+        || combat.last_sunlight_damage_round == Some(round)
+        || !combat.in_direct_sunlight(&crate::BattlefieldActor::Player)
+        || hp <= 0
+    {
+        return Ok(());
+    }
+    let amount = damage.min(hp);
+    let remaining_hp = hp - amount;
+    let concentration_save = roll_concentration_save(
+        &projected,
+        rules.ruleset,
+        CombatTarget::Player,
+        amount,
+        remaining_hp,
+        rng,
+    )?;
+    let roll = concentration_save
+        .as_ref()
+        .map(|save| Box::new(save.roll.clone()));
+    events.push(GameEvent::CombatSunlightDamageApplied {
+        round,
+        amount,
+        remaining_hp,
+        concentration_save,
+    });
+    if let Some(roll) = roll {
+        events.push(GameEvent::DiceRolled { roll });
+    }
+    if remaining_hp == 0 {
+        let ended = append_combat_end(Vec::new(), combat, CombatOutcome::Defeat, &projected);
+        events.extend(ended);
+    }
+    Ok(())
 }
 
 /// Converts a command into events using the engine-owned random stream.
@@ -26205,6 +26382,14 @@ pub fn apply_events_with_campaign_rules(
         {
             return;
         }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::CombatSunlightDamageApplied { .. })
+        ) {
+            apply_sunlight_damage_event(state, events, index, ruleset_catalog);
+            index += 1;
+            continue;
+        }
         apply_events_with_magic_rules_and_shop_locations(
             state,
             &events[index..=index],
@@ -27628,6 +27813,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     }
                 }
                 state.combat = Some(started);
+            }
+            GameEvent::CombatSunlightDamageApplied { .. } => {
+                apply_sunlight_damage_event(state, events, event_index, ruleset_catalog);
             }
             GameEvent::CombatDamageApplied {
                 target,
@@ -31276,6 +31464,204 @@ mod tests {
             assert_eq!(replayed.player_character, engine.state().player_character);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn sunlight_damage_engine() -> GameEngine {
+        let mut engine = duel_movement_engine(20, 0);
+        let feature = ContentId::new("test.feature.sunlight-damage").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Sunlight damage".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 1 }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let definition = sunlight_test_definition();
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions.clear();
+        combat.battlefield = Some(crate::BattlefieldState::new(&definition, 20));
+        combat.setup.battlefield = Some(definition);
+        combat
+            .setup
+            .movement
+            .as_mut()
+            .unwrap()
+            .enemy_attack_range_feet = 5;
+        engine
+    }
+
+    fn replay_sunlight_events(
+        engine: &GameEngine,
+        before: &GameState,
+        events: &[GameEvent],
+    ) -> GameState {
+        let mut replay = before.clone();
+        super::apply_events_with_campaign_rules(
+            &mut replay,
+            events,
+            &engine.inventory_rules,
+            &engine.loot_rules,
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+            &engine.crafting_rules,
+            engine.shop_locations.as_ref(),
+            &engine.quest_rules,
+            &engine.social_rules,
+            &engine.campaign_rules,
+        );
+        replay
+    }
+
+    #[test]
+    fn sunlight_damage_occurs_once_per_exposed_turn_and_replays() {
+        let mut engine = sunlight_damage_engine();
+        let setup = engine.state.combat.take().unwrap().setup;
+        let before = engine.state().clone();
+        let hp = before.player_character.as_ref().unwrap().hp;
+        let start = engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(
+            start.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatSunlightDamageApplied {
+                    round: 1,
+                    amount: 1,
+                    ..
+                }
+            )),
+            "{start:?}"
+        );
+        assert_eq!(engine.state().player_character.as_ref().unwrap().hp, hp - 1);
+        let mut duplicated = start.clone();
+        duplicated.push(
+            start
+                .iter()
+                .find(|event| matches!(event, GameEvent::CombatSunlightDamageApplied { .. }))
+                .unwrap()
+                .clone(),
+        );
+        let replay = replay_sunlight_events(&engine, &before, &duplicated);
+        assert_eq!(replay.player_character, engine.state().player_character);
+        assert_eq!(replay.combat, engine.state().combat);
+
+        engine.state.combat.as_mut().unwrap().bonus_action_used = true;
+        let before = engine.state().clone();
+        let next = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::EndTurn,
+        });
+        assert!(
+            next.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatSunlightDamageApplied {
+                    round: 2,
+                    amount: 1,
+                    ..
+                }
+            )),
+            "{next:?}"
+        );
+        let replay = replay_sunlight_events(&engine, &before, &next);
+        assert_eq!(replay.player_character, engine.state().player_character);
+        assert_eq!(replay.combat, engine.state().combat);
+
+        let moved = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::MoveCloser,
+        });
+        assert!(
+            !moved
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSunlightDamageApplied { .. }))
+        );
+        engine.state.combat.as_mut().unwrap().bonus_action_used = true;
+        let shaded = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::EndTurn,
+        });
+        assert!(
+            !shaded
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatSunlightDamageApplied { .. })),
+            "{shaded:?}"
+        );
+    }
+
+    #[test]
+    fn lethal_sunlight_ends_the_duel_and_rejects_forged_damage() {
+        let mut engine = sunlight_damage_engine();
+        let setup = engine.state.combat.take().unwrap().setup;
+        engine.state.player_character.as_mut().unwrap().hp = 1;
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatSunlightDamageApplied {
+                    remaining_hp: 0,
+                    ..
+                }
+            )),
+            "{events:?}"
+        );
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatEnded {
+                outcome: CombatOutcome::Defeat,
+                ..
+            }
+        )));
+        let replay = replay_sunlight_events(&engine, &before, &events);
+        assert_eq!(replay.player_character, engine.state().player_character);
+        assert_eq!(replay.combat, engine.state().combat);
+
+        let forged = GameEvent::CombatSunlightDamageApplied {
+            round: 1,
+            amount: 1,
+            remaining_hp: 0,
+            concentration_save: None,
+        };
+        let replay = replay_sunlight_events(&engine, &before, &[forged]);
+        assert_eq!(replay.player_character, before.player_character);
+    }
+
+    #[test]
+    fn sunlight_damage_checks_concentration_and_replays_the_roll() {
+        let mut engine = sunlight_damage_engine();
+        let concentrating = concentrating_orbis_engine(23, -128);
+        engine.state.combat.as_mut().unwrap().conditions = concentrating
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .clone();
+        engine.state.combat.as_mut().unwrap().bonus_action_used = true;
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::EndTurn,
+        });
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatSunlightDamageApplied {
+                    concentration_save: Some(_),
+                    ..
+                }
+            )),
+            "{events:?}"
+        );
+        let replay = replay_sunlight_events(&engine, &before, &events);
+        assert_eq!(replay.player_character, engine.state().player_character);
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
     }
 
     fn sunlight_test_definition() -> crate::BattlefieldDefinition {

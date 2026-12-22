@@ -1205,3 +1205,18 @@ labels. Quit and resume to verify the encounter remains in the same zone.
 The source's one point of damage at turn start remains open, along with aging,
 invitations, and garlic. Older saves default to no sunlit zones. Academy
 0.1.204 accepts exact 0.1.203 saves and save schema 11 remains current.
+
+## Vampirism turn-start damage - 2026-12-22
+
+A ruleset feature now deals one damage at the start of each combat turn in
+direct sunlight. The first turn is included unless surprise skips it.
+Moving into sunlight during a turn waits until the next turn. Damage uses the
+usual concentration save and can end the duel in defeat.
+
+The combat state records the last damaged round to prevent duplicate replay.
+Older saves default to no recorded sunlight damage. Academy 0.1.205 accepts
+the exact 0.1.204 predecessor. Save schema 11 remains current.
+
+Use the isolated Vampirism playtest, take the service stair, and enter the
+sunlit practice court. The first turn costs one hit point. Move closer to the
+shaded arch and finish the turn. Resume to verify that no extra damage occurs.

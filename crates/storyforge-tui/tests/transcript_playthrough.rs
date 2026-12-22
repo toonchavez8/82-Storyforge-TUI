@@ -984,11 +984,28 @@ fn academy_vampirism_sunlight_checks_and_zones_are_playable() {
             duel.contains("You zone: Sunlit court (direct sunlight)"),
             "{duel}"
         );
+        assert_eq!(
+            duel.contains("Direct sunlight deals 1 damage to you."),
+            vampire,
+            "{duel}"
+        );
         let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
         assert!(
             resumed.contains("You zone: Sunlit court (direct sunlight)"),
             "{resumed}"
         );
+        assert!(
+            !resumed.contains("Event: Direct sunlight deals 1 damage to you."),
+            "{resumed}"
+        );
+        let hit_points = |screen: &str| {
+            screen
+                .lines()
+                .find(|line| line.contains("HP ["))
+                .map(str::to_owned)
+        };
+        assert!(hit_points(&duel).is_some(), "{duel}");
+        assert_eq!(hit_points(&duel), hit_points(&resumed));
         let closer = action_number(&resumed, "Move closer");
         let moved = transcript_stdout(&run_transcript(
             &pack,

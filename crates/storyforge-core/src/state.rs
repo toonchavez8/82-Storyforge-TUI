@@ -1109,6 +1109,18 @@ pub enum GameEvent {
         /// Completed steps.
         step: u16,
     },
+    /// Direct sunlight damaged the player at the start of their turn.
+    CombatSunlightDamageApplied {
+        /// Round in which the turn began.
+        round: u32,
+        /// Damage after limiting it to the player's remaining hit points.
+        amount: i32,
+        /// Player hit points after the damage.
+        remaining_hp: i32,
+        /// Save to retain concentration after nonlethal damage.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concentration_save: Option<Box<crate::ConcentrationSave>>,
+    },
     /// Damage was applied to a combatant.
     CombatDamageApplied {
         /// Damaged combatant.
