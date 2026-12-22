@@ -805,3 +805,11 @@ lighting between combatants remain open.
 Phase 5.3 now resolves Survivalist's watch benefit in authored interrupted
 rests. The Academy offers a watched and unwatched interruption. Elapsed time
 is recorded without long-rest recovery, and the opening is replay-checked.
+
+## Crinus Muto appearance - 2026-12-22
+
+Phase 5.3 now applies Crinus Muto to the caster for one hour. Phase 6 lets
+players describe an active appearance change and shows it on the configured
+character sheet. The description follows the condition through saves and expires
+with it. Recognition of a drastic change through an observer's Investigation
+action remains open.

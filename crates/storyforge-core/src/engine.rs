@@ -1004,6 +1004,12 @@ impl GameEngine {
         })
     }
 
+    /// Returns player spell conditions with an editable appearance description.
+    #[must_use]
+    pub fn appearance_conditions(&self) -> Vec<(ContentId, Option<String>)> {
+        self.state.appearance_conditions(&self.ruleset_catalog)
+    }
+
     /// Returns whether the character can cast the selected spell as a ritual.
     ///
     /// Eligibility is derived from the active ruleset feature, spell metadata,
@@ -2600,6 +2606,16 @@ fn handle_command_inner(
                 *rng = candidate_rng;
             }
             events
+        }
+        GameCommand::DescribeConditionAppearance {
+            condition,
+            description,
+        } => {
+            match crate::appearance::describe(state, runtime_rules.ruleset, condition, description)
+            {
+                Ok(event) => vec![event],
+                Err(reason) => rejected_command(reason),
+            }
         }
         GameCommand::SelectNextChoice { choice_count }
         | GameCommand::SelectPreviousChoice { choice_count } => {
@@ -5091,6 +5107,7 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
             matches!(
                 tag,
                 crate::ConditionTag::BreathesUnderwater
+                    | crate::ConditionTag::DescribableAppearance
                     | crate::ConditionTag::BreathesInVacuum
                     | crate::ConditionTag::EmitsLight { .. }
                     | crate::ConditionTag::EmitsLightRadius { .. }
@@ -5116,6 +5133,7 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
             matches!(
                 tag,
                 crate::ConditionTag::ActionRemovable
+                    | crate::ConditionTag::DescribableAppearance
                     | crate::ConditionTag::BonusActionRemovable
                     | crate::ConditionTag::UntilDispelled
                     | crate::ConditionTag::EmitsLight { .. }
@@ -7243,6 +7261,7 @@ fn prone_condition_snapshot(
 ) -> Vec<CombatCondition> {
     let mut current = previous.to_vec();
     current.push(CombatCondition {
+        appearance_description: None,
         target: CombatTarget::Enemy,
         condition: definition.id.clone(),
         source_spell: None,
@@ -7311,6 +7330,7 @@ fn grapple_pin_snapshot(
     let mut current = previous.to_vec();
     for target in [CombatTarget::Player, CombatTarget::Enemy] {
         current.push(CombatCondition {
+            appearance_description: None,
             target,
             condition: definition.id.clone(),
             source_spell: None,
@@ -7417,6 +7437,7 @@ fn grappled_condition_snapshot(
         condition.target != CombatTarget::Enemy || condition.condition != definition.id
     });
     current.push(CombatCondition {
+        appearance_description: None,
         target: CombatTarget::Enemy,
         condition: definition.id.clone(),
         source_spell: None,
@@ -14675,8 +14696,10 @@ fn project_condition_change_with_duration_policy(
                 active.concentration_slot_level =
                     source.and_then(|source| source.concentration_slot_level);
                 active.sustained_cast = source.and_then(|source| source.sustained_cast);
+                active.appearance_description = None;
             } else {
                 projected.push(CombatCondition {
+                    appearance_description: None,
                     target,
                     condition: condition.clone(),
                     source_spell: source.map(|source| source.spell.clone()),
@@ -18814,6 +18837,7 @@ fn resolve_calm_beast(
     let mut current_conditions = previous_conditions.clone();
     if success {
         current_conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition.clone(),
             source_spell: None,
@@ -19034,6 +19058,7 @@ fn resolve_charm_action(
             existing.rounds_remaining = *duration_rounds;
         } else {
             current_conditions.push(crate::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: condition.clone(),
                 source_spell: None,
@@ -21962,6 +21987,7 @@ fn apply_hazard_condition(
         }
     });
     let condition = CombatCondition {
+        appearance_description: None,
         target: CombatTarget::Player,
         condition: effect.condition.clone(),
         source_spell: None,
@@ -27788,6 +27814,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 state.character = Some((**character).clone());
             }
 
+            GameEvent::ConditionAppearanceDescribed {
+                condition,
+                description,
+            } => {
+                crate::appearance::apply(state, ruleset_catalog, condition, description);
+            }
             GameEvent::CharacterMetamorphosed { change } => {
                 let declared = state.combat.is_none()
                     || matches!(
@@ -28683,6 +28715,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                                 let mut expected = combat.conditions.clone();
                                 if *success {
                                     expected.push(CombatCondition {
+                                        appearance_description: None,
                                         target: CombatTarget::Enemy,
                                         condition: condition.clone(),
                                         source_spell: None,
@@ -30851,6 +30884,7 @@ mod tests {
             combat.enemy_hp = 0;
             combat.set_life_state(CombatTarget::Enemy, crate::CombatLifeState::Downed);
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: bandage,
                 source_spell: None,
@@ -33407,6 +33441,7 @@ mod tests {
         );
         assert!(combat.setup.has_valid_battlefield(&engine.ruleset_catalog));
         let active = CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition.clone(),
             source_spell: None,
@@ -33422,6 +33457,7 @@ mod tests {
         combat.conditions = vec![
             active.clone(),
             CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 ..active.clone()
             },
@@ -33949,6 +33985,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: penalty.clone(),
                 source_spell: None,
@@ -36249,6 +36286,7 @@ mod tests {
         state.player_character = Some(combat_character(30, 1));
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id,
             source_spell: Some(ContentId::new(source_spell)?),
@@ -36538,6 +36576,7 @@ mod tests {
         let mut state = GameState::new(ContentId::new("test.scene.duel")?);
         let mut combat = CombatState::from_setup(duel_setup());
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id,
             source_spell: Some(ContentId::new("ww.spell.novum-spirare")?),
@@ -36596,6 +36635,7 @@ mod tests {
             state.player_character = Some(combat_character(30, 1));
             let mut combat = CombatState::from_setup(setup);
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: condition.clone(),
                 source_spell: None,
@@ -36756,6 +36796,7 @@ mod tests {
         state.player_character = Some(combat_character(30, 1));
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id.clone(),
             source_spell: None,
@@ -40270,6 +40311,7 @@ mod tests {
             ..RulesetCatalog::default()
         };
         let active = |condition, target, rounds_remaining| CombatCondition {
+            appearance_description: None,
             target,
             condition,
             source_spell: None,
@@ -40338,6 +40380,7 @@ mod tests {
         let mut state = GameState::new(ContentId::new("test.scene.duel")?);
         state.combat = Some(CombatState::from_setup(setup));
         let active = CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id,
             source_spell: None,
@@ -40427,6 +40470,7 @@ mod tests {
         let mut combat = CombatState::from_setup(setup);
         combat.conditions = vec![
             CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: save_condition_id.clone(),
                 source_spell: None,
@@ -40440,6 +40484,7 @@ mod tests {
                 sustained_cast: None,
             },
             CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: penalty_id.clone(),
                 source_spell: None,
@@ -41044,6 +41089,7 @@ mod tests {
         state.player_character = Some(combat_character(20, 0));
         let mut combat = CombatState::from_setup(duel_setup());
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: penalty_id.clone(),
             source_spell: None,
@@ -41242,6 +41288,7 @@ mod tests {
         };
         let mut combat = CombatState::from_setup(duel_setup());
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id.clone(),
             source_spell: Some(ContentId::new("ww.spell.obscuro")?),
@@ -41375,6 +41422,7 @@ mod tests {
             ..RulesetCatalog::default()
         };
         let active_condition = |condition| CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition,
             source_spell: Some(ContentId::new("ww.spell.obscuro").unwrap()),
@@ -41529,6 +41577,7 @@ mod tests {
             ..RulesetCatalog::default()
         };
         let active = |condition| CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition,
             source_spell: None,
@@ -41812,6 +41861,7 @@ mod tests {
         });
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id.clone(),
             source_spell: None,
@@ -41861,6 +41911,7 @@ mod tests {
         setup.enemy_attack_bonus = 0;
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id,
             source_spell: Some(ContentId::new("test.spell.protego")?),
@@ -42143,6 +42194,7 @@ mod tests {
                 .level = character_level;
             let mut combat = CombatState::from_setup(setup);
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: condition.clone(),
                 source_spell: Some(ContentId::new("test.spell.protego")?),
@@ -42453,6 +42505,7 @@ mod tests {
                 .expect("the typed movement restriction should deserialize"),
             );
         let active = CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id,
             source_spell: None,
@@ -42494,6 +42547,7 @@ mod tests {
             .expect("the fixture has a duel")
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 ..active
             });
@@ -42855,6 +42909,7 @@ mod tests {
         });
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(crate::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: automatic_failure,
             source_spell: None,
@@ -42954,6 +43009,7 @@ mod tests {
         setup.enemy_attack_bonus = -128;
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id,
             source_spell: Some(spell_id),
@@ -43256,6 +43312,7 @@ mod tests {
         let condition = ContentId::new("test.condition.cantis").unwrap();
         let mut combat = CombatState::from_setup(duel_setup());
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition.clone(),
             source_spell: Some(ContentId::new("ww.spell.cantis").unwrap()),
@@ -44520,6 +44577,7 @@ mod tests {
             .expect("test duel is active")
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: protego_id,
                 source_spell: None,
@@ -45013,6 +45071,7 @@ mod tests {
 
         let condition_id = ContentId::new("test.condition.ne-ustio").unwrap();
         let active_condition = |source_spell_level, concentration_slot_level| CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition_id.clone(),
             source_spell: Some(spell_id.clone()),
@@ -45211,6 +45270,7 @@ mod tests {
     #[test]
     fn legacy_conditions_default_to_the_effective_source_level_for_concentration() {
         let condition = CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: ContentId::new("test.condition.ne-ustio").unwrap(),
             source_spell: Some(ContentId::new("test.spell.ne-ustio").unwrap()),
@@ -46142,6 +46202,7 @@ mod tests {
         spell_level: u8,
     ) -> CombatCondition {
         CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: ContentId::new(condition).unwrap(),
             source_spell: Some(ContentId::new(source_spell).unwrap()),
@@ -48531,6 +48592,7 @@ mod tests {
         setup.opponent = Some(opponent);
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: blinded_id,
             source_spell: None,
@@ -51983,6 +52045,7 @@ mod tests {
         state.player_character = Some(combat_character(30, 1));
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(crate::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: automatic_failure,
             source_spell: None,
@@ -52676,6 +52739,7 @@ mod tests {
         world.timed_conditions = [condition_id.clone(), persistent_id.clone()]
             .into_iter()
             .map(|condition| CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition,
                 source_spell: None,
@@ -52799,6 +52863,107 @@ mod tests {
             [GameEvent::CommandRejected { .. }]
         ));
         assert_eq!(in_duel.state().world, world_before);
+        Ok(())
+    }
+
+    #[test]
+    fn spell_appearance_is_source_gated_replayable_and_expires() -> Result<(), crate::IdError> {
+        let (mut before, mut ruleset) = ritual_casting_fixture()?;
+        before.player_character = Some(combat_character(20, 0));
+        let spell = ContentId::new("test.spell.ritual-resource")?;
+        let condition = ContentId::new("test.condition.appearance")?;
+        ruleset.spells[0].level = 0;
+        ruleset.spells[0].ritual = false;
+        ruleset.spells[0].effects = vec![SpellEffect::ApplyCondition {
+            condition: condition.clone(),
+            rounds: 600,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        }];
+        ruleset.conditions.push(ron::from_str(
+            r#"(id: "test.condition.appearance", title: "Changed hair", description: "Temporary appearance.", tags: [describable_appearance])"#,
+        ).unwrap());
+        let magic = MagicRules::new(3, SpellPreparation::KnownSpells).unwrap();
+        let mut engine = GameEngine::new_with_magic_rules(
+            before,
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        let describe = |description: &str| GameCommand::DescribeConditionAppearance {
+            condition: condition.clone(),
+            description: description.to_owned(),
+        };
+        assert!(matches!(
+            engine.dispatch(describe("Silver hair")).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let cast = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell,
+            slot_level: None,
+            character_level: 3,
+            target: CombatTarget::Player,
+        });
+        assert!(
+            !matches!(cast.first(), Some(GameEvent::CommandRejected { .. })),
+            "{cast:?}"
+        );
+        assert_eq!(
+            engine.appearance_conditions(),
+            vec![(condition.clone(), None)]
+        );
+        let initial = engine.state().clone();
+        for invalid in ["", "  silver", "silver\nhair"] {
+            let prior = engine.state().clone();
+            assert!(matches!(
+                engine.dispatch(describe(invalid)).as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            let mut after = engine.state().clone();
+            after.event_log.clone_from(&prior.event_log);
+            assert_eq!(after, prior);
+        }
+        let events = engine.dispatch(describe("Silver hair"));
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::ConditionAppearanceDescribed { .. }]
+        ));
+        assert_eq!(
+            engine.appearance_conditions(),
+            vec![(condition.clone(), Some("Silver hair".to_owned()))]
+        );
+        let mut replay = initial.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(replay.world, engine.state().world);
+        let forged = [GameEvent::ConditionAppearanceDescribed {
+            condition: condition.clone(),
+            description: "bad\ntext".to_owned(),
+        }];
+        let mut rejected = initial.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(rejected.world, initial.world);
+        engine.dispatch(GameCommand::Wait { minutes: 59 });
+        assert_eq!(engine.appearance_conditions().len(), 1);
+        engine.dispatch(GameCommand::Wait { minutes: 1 });
+        assert!(engine.appearance_conditions().is_empty());
         Ok(())
     }
 
@@ -53244,6 +53409,7 @@ mod tests {
             let combat = state.combat.as_mut().expect("duel is installed");
             combat.enemy_hp = 0;
             combat.conditions.push(crate::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: bandage_id.clone(),
                 source_spell: Some(ContentId::new("ww.spell.ferula").unwrap()),
@@ -55527,6 +55693,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: ContentId::new("test.condition.orbis").unwrap(),
                 source_spell: Some(orbis.id.clone()),
@@ -57411,6 +57578,7 @@ mod tests {
             let combat = engine.state.combat.as_mut().unwrap();
             combat.enemy_hp = 200;
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition,
                 source_spell: None,
@@ -58830,6 +58998,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target,
                 condition: prone_id.clone(),
                 source_spell: None,
@@ -59259,6 +59428,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: condition_id.clone(),
                 source_spell: None,
@@ -61772,6 +61942,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition,
                 source_spell: None,
@@ -61882,6 +62053,7 @@ mod tests {
             });
             combat.conditions.push(CombatCondition {
                 condition,
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 source_spell: None,
                 source_spell_level: None,
@@ -61968,6 +62140,7 @@ mod tests {
                 stabilization_check: None,
             });
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition,
                 source_spell: None,
@@ -62331,6 +62504,7 @@ mod tests {
         ));
 
         let active = crate::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition,
             source_spell: Some(spell_id.clone()),
@@ -62540,6 +62714,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ward_id,
                 source_spell: None,
@@ -63303,6 +63478,7 @@ mod tests {
             state.player_character = Some(combat_character(30, 1));
             let mut combat = CombatState::from_setup(setup);
             combat.conditions.push(CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: incarcerous_condition,
                 source_spell: Some(ContentId::new("test.spell.incarcerous").unwrap()),
@@ -63317,6 +63493,7 @@ mod tests {
             });
             if protego_maxima {
                 combat.conditions.push(CombatCondition {
+                    appearance_description: None,
                     target: CombatTarget::Enemy,
                     condition: ContentId::new("test.condition.protego-maxima").unwrap(),
                     source_spell: None,
@@ -64738,6 +64915,7 @@ mod tests {
             imposed_levels: 2,
         });
         combat.conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id,
             source_spell: Some(ContentId::new("test.spell.intus-sunt").unwrap()),
@@ -65203,6 +65381,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(CombatCondition {
+                appearance_description: None,
                 target,
                 condition: id,
                 source_spell: None,
@@ -66290,6 +66469,7 @@ mod tests {
             hit_combat.conditions,
             vec![CombatCondition {
                 ends_on_save: None,
+                appearance_description: None,
                 save_timing: crate::ConditionSaveTiming::EndOfTurn,
                 save_dc: None,
                 pending_damage: None,

@@ -139,6 +139,13 @@ pub enum GameCommand {
         /// Requested transformation.
         change: crate::MetamorphChange,
     },
+    /// Describe an active appearance-changing condition without spending a turn.
+    DescribeConditionAppearance {
+        /// Active condition on the player.
+        condition: ContentId,
+        /// Visible description of the changed appearance.
+        description: String,
+    },
     /// Attempt an Intelligence check to decipher an inscription.
     DecipherCipher {
         /// Discovered cipher to read.
@@ -670,6 +677,7 @@ impl GameCommand {
             Self::Exam(_) => "exam",
             Self::ExamWithHeroicInspiration { .. } => "exam-inspiration",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
+            Self::DescribeConditionAppearance { .. } => "describe-appearance",
             Self::WriteCipher { .. } => "write-cipher",
             Self::DecipherCipher { .. }
             | Self::DecipherCipherWithForesight { .. }

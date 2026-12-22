@@ -404,6 +404,13 @@ pub enum GameEvent {
         /// Validated transformation to apply.
         change: crate::MetamorphChange,
     },
+    /// The player described an active appearance-changing condition.
+    ConditionAppearanceDescribed {
+        /// Condition on the player that owns the description.
+        condition: ContentId,
+        /// Player-authored appearance text.
+        description: String,
+    },
     /// The player moved the cursor to a different choice.
     ///
     /// Stores the previously selected choice index.

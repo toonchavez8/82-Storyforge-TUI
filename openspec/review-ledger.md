@@ -2502,3 +2502,16 @@ and unwatched rests. The interruption advances time without granting recovery.
 The watched Survivalist resumed at round 1. Unwatched and feature-free
 controls resumed at round 2. All 1,644 workspace tests and the strict
 verification gates passed.
+
+## Crinus Muto appearance - 2026-12-22
+
+Wands & Wizards page 69 describes a one-hour change to the caster's hair,
+eyebrows, or facial hair. Both packs apply a timed condition. Players can
+describe the change and see it on the configured character sheet. The optional
+condition field defaults to absent in older saves. Refreshing or expiring the
+condition clears its description.
+
+Core tests cover source gating, invalid input, replay, and expiry. Content tests
+cover both packs. The isolated terminal transcript cast the spell, saved
+“Silver hair with violet tips,” and displayed it after resume. Recognition of a
+drastic change through an observer's Investigation action remains open.

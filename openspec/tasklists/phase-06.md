@@ -3841,3 +3841,13 @@ Run `./scripts/prepare-scene-light-playtest.ps1` with a fresh destination.
 Play the copy, cast Lumos, and search for another route. Look at the markers
 10, 25, and 35 feet away. The first is bright, the second is dim, and the
 third remains unseen. Dismiss the light and repeat the first observation.
+
+## Describable spell appearance - 2026-12-22
+
+- [x] Store optional appearance text on an active, source-tagged spell
+  condition. Validate the command and replay, and remove the text when the
+  condition expires or is refreshed.
+- [x] Expose descriptions through the configured character sheet and terminal
+  controls. Preserve old saves with an optional field.
+- [ ] Resolve social recognition of a drastic magical appearance change when
+  an observer and its Investigation action are modeled.

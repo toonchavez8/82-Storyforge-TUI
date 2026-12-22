@@ -309,6 +309,7 @@ mod tests {
             catalog.conditions.push(ron::from_str(&definition).unwrap());
         }
         let condition = |name: &str| crate::CombatCondition {
+            appearance_description: None,
             target: crate::CombatTarget::Enemy,
             condition: id(&format!("test.condition.{name}")),
             source_spell: None,

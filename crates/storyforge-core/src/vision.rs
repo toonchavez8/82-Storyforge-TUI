@@ -417,6 +417,7 @@ mod tests {
             catalog.conditions.push(definition);
         }
         let active = |condition, target, rounds_remaining| crate::CombatCondition {
+            appearance_description: None,
             target,
             condition,
             source_spell: None,

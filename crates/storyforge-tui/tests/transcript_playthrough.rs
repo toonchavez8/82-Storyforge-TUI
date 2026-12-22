@@ -1224,6 +1224,43 @@ fn academy_survivalist_travels_difficult_terrain_without_delay() {
 }
 
 #[test]
+fn academy_crinus_muto_appearance_is_playable_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let original =
+        "                    known_spells: [\n                        \"ww.spell.accio\",";
+    assert_eq!(fixture.matches(original).count(), 1);
+    let save = fixture.replacen(
+        original,
+        "                    known_spells: [\n                        \"ww.spell.crinus-muto\",\n                        \"ww.spell.accio\",",
+        1,
+    );
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:back\n:keys L\n:confirm\n:type Silver hair with violet tips\n:confirm\n:keys c\n:quit\n",
+    ));
+    assert!(cast.contains("Spell cast resolved."), "{cast}");
+    assert!(cast.contains("Silver hair with violet tips"), "{cast}");
+    let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(
+        save.contains("appearance_description: Some(\"Silver hair with violet tips\")"),
+        "{save}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(
+        resumed.contains("Silver hair with violet tips"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_survivalist_rerolls_hit_dice_in_terminal_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

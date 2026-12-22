@@ -427,6 +427,7 @@ pub(crate) fn append_boss_entry_effects(
             }
             BossEntryEffect::ApplyCondition { condition, rounds } => {
                 let condition = CombatCondition {
+                    appearance_description: None,
                     target: CombatTarget::Enemy,
                     condition,
                     source_spell: None,

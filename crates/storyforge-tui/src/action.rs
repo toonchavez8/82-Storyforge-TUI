@@ -37,6 +37,8 @@ pub enum UiAction {
 
     /// Open the active character's transformation controls.
     OpenMetamorphMagic,
+    /// Describe an active appearance-changing spell.
+    OpenConditionAppearance,
 
     /// Open written ciphers.
     OpenCiphers,
@@ -175,6 +177,7 @@ impl From<KeyEvent> for UiAction {
 
             KeyCode::Char('E') => Self::OpenDeferredRecipes,
             KeyCode::Char('A') => Self::OpenMetamorphMagic,
+            KeyCode::Char('L') => Self::OpenConditionAppearance,
             KeyCode::Char('C') => Self::OpenCiphers,
 
             // b opens recipe preview and confirmation.

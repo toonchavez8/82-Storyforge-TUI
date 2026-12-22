@@ -409,6 +409,7 @@ pub struct App {
     pub(crate) metamorph_editing: bool,
     /// Transient appearance description while editing.
     pub(crate) metamorph_input: String,
+    pub(crate) appearance_editor: AppearanceEditor,
 
     /// Active journal category.
     pub(crate) journal_tab: JournalTab,
@@ -880,6 +881,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.220"
                 | "1.4-storyforge.221"
                 | "1.4-storyforge.222"
+                | "1.4-storyforge.223"
         )
     {
         return Ok(());
@@ -1020,6 +1022,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.220"
                 | "1.4-storyforge.221"
                 | "1.4-storyforge.222"
+                | "1.4-storyforge.223"
         )
     {
         return Ok(());
@@ -1079,7 +1082,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=222).contains(&number))
+                    .is_ok_and(|number| (27..=223).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1327,6 +1330,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.204", "1.4-storyforge.205")
                 | ("1.4-storyforge.205", "1.4-storyforge.206")
                 | ("1.4-storyforge.206", "1.4-storyforge.207")
+                | ("1.4-storyforge.207", "1.4-storyforge.208")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1426,6 +1430,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.205"
                         | "1.4-storyforge.206"
                         | "1.4-storyforge.207"
+                        | "1.4-storyforge.208"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1859,7 +1864,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=222).contains(&number))
+                    .is_ok_and(|number| (154..=223).contains(&number))
         })
 }
 
@@ -2033,6 +2038,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.220"
             | "1.4-storyforge.221"
             | "1.4-storyforge.222"
+            | "1.4-storyforge.223"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2456,6 +2462,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.223" {
+        if previous_version == "1.4-storyforge.222" {
+            return envelope.ruleset_fingerprint
+                == "1665f2f02440455bde9c08c9ff34cc919718c92fe0fc4fa445eecafd10d068a1"
+                && envelope.content_fingerprint
+                    == "afc2bf0d71639b8192f64cf31ece3232d3c33f26aaca92743e79f212a5274afa";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.222");
+    }
     if current_version == "1.4-storyforge.222" {
         if previous_version == "1.4-storyforge.221" {
             return envelope.ruleset_fingerprint
@@ -5032,6 +5047,8 @@ pub enum Screen {
 
     /// Appearance and aquatic transformation controls.
     MetamorphMagic,
+    /// Describe an active appearance-changing spell.
+    ConditionAppearance,
 
     /// Learned recipe list and craft preview.
     Crafting,
@@ -5373,7 +5390,19 @@ pub(crate) struct ShopEntry {
     pub(crate) blocked_reason: Option<String>,
 }
 
+/// Draft text and selection for an active spell appearance.
+#[derive(Debug, Default)]
+pub(crate) struct AppearanceEditor {
+    pub(crate) selected: usize,
+    pub(crate) editing: bool,
+    pub(crate) input: String,
+}
+
 impl Default for App {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "initialize the independent application state together"
+    )]
     fn default() -> Self {
         // Temporary bootstrap scene.
         //
@@ -5491,6 +5520,7 @@ impl Default for App {
             metamorph_selected: 0,
             metamorph_editing: false,
             metamorph_input: String::new(),
+            appearance_editor: AppearanceEditor::default(),
             journal_tab: JournalTab::default(),
             pending_inspiration: None,
             long_rest: None,
@@ -12314,6 +12344,55 @@ impl App {
         self.select_focus(Focus::Actions);
     }
 
+    fn open_condition_appearance(&mut self) {
+        if self.engine.appearance_conditions().is_empty() {
+            return;
+        }
+        self.screen = Screen::ConditionAppearance;
+        self.appearance_editor.selected = 0;
+        self.appearance_editor.editing = false;
+        self.creation_message = None;
+        self.select_focus(Focus::Actions);
+    }
+
+    fn edit_condition_appearance(&mut self) {
+        if let Some((_, description)) = self
+            .engine
+            .appearance_conditions()
+            .get(self.appearance_editor.selected)
+        {
+            self.appearance_editor.input = description.clone().unwrap_or_default();
+            self.appearance_editor.editing = true;
+        }
+    }
+
+    fn save_condition_appearance(&mut self) {
+        let Some((condition, _)) = self
+            .engine
+            .appearance_conditions()
+            .get(self.appearance_editor.selected)
+            .cloned()
+        else {
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::DescribeConditionAppearance {
+                condition,
+                description: self.appearance_editor.input.trim().to_owned(),
+            });
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.appearance_editor.editing = false;
+        self.screen = Screen::Story;
+        self.creation_message = None;
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!("Appearance changed, but saving failed: {error}"));
+        }
+    }
+
     fn apply_metamorph_magic(&mut self, change: storyforge_core::MetamorphChange) {
         let events = self
             .engine
@@ -12887,6 +12966,29 @@ impl App {
             return;
         }
 
+        if self.screen == Screen::ConditionAppearance && self.appearance_editor.editing {
+            match key.code {
+                KeyCode::Char(character)
+                    if !key
+                        .modifiers
+                        .contains(crossterm::event::KeyModifiers::CONTROL)
+                        && !character.is_control()
+                        && self.appearance_editor.input.chars().count() < 160 =>
+                {
+                    self.appearance_editor.input.push(character);
+                }
+                KeyCode::Backspace => {
+                    self.appearance_editor.input.pop();
+                }
+                KeyCode::Esc => {
+                    self.appearance_editor.editing = false;
+                }
+                KeyCode::Enter => self.save_condition_appearance(),
+                _ => {}
+            }
+            return;
+        }
+
         if self.screen == Screen::Creation
             && self.creation_step_is(CreationStepKind::Identity)
             && self.handle_identity_key(key.code)
@@ -13406,6 +13508,9 @@ impl App {
             UiAction::OpenMetamorphMagic if self.screen == Screen::Story => {
                 self.open_metamorph_magic();
             }
+            UiAction::OpenConditionAppearance if self.screen == Screen::Story => {
+                self.open_condition_appearance();
+            }
             UiAction::OpenDeferredRecipes if self.screen == Screen::Story => {
                 self.open_deferred_recipes();
             }
@@ -13894,6 +13999,13 @@ impl App {
             UiAction::MoveUp if self.screen == Screen::MetamorphMagic => {
                 self.metamorph_selected = self.metamorph_selected.saturating_sub(1);
             }
+            UiAction::MoveUp if self.screen == Screen::ConditionAppearance => {
+                self.appearance_editor.selected = self.appearance_editor.selected.saturating_sub(1);
+            }
+            UiAction::MoveDown if self.screen == Screen::ConditionAppearance => {
+                self.appearance_editor.selected = (self.appearance_editor.selected + 1)
+                    .min(self.engine.appearance_conditions().len().saturating_sub(1));
+            }
             UiAction::MoveDown if self.screen == Screen::MetamorphMagic => {
                 self.metamorph_selected = (self.metamorph_selected + 1).min(2);
             }
@@ -14124,6 +14236,13 @@ impl App {
             UiAction::Confirm if self.screen == Screen::MetamorphMagic => {
                 self.confirm_metamorph_magic();
             }
+            UiAction::Confirm if self.screen == Screen::ConditionAppearance => {
+                if self.appearance_editor.editing {
+                    self.save_condition_appearance();
+                } else {
+                    self.edit_condition_appearance();
+                }
+            }
             UiAction::Confirm if self.screen == Screen::WorldConditions => {
                 self.dismiss_selected_world_condition();
             }
@@ -14243,6 +14362,7 @@ impl App {
             | UiAction::ExcuseClass
             | UiAction::OpenCrafting
             | UiAction::OpenMetamorphMagic
+            | UiAction::OpenConditionAppearance
             | UiAction::OpenCiphers
             | UiAction::OpenDeferredRecipes
             | UiAction::Confirm
@@ -17972,6 +18092,7 @@ mod tests {
         };
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition.id.clone(),
             source_spell: Some(source_spell.clone()),
@@ -21985,6 +22106,47 @@ mod tests {
     }
 
     #[test]
+    fn academy_223_crinus_muto_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "afc2bf0d71639b8192f64cf31ece3232d3c33f26aaca92743e79f212a5274afa",
+        );
+        previous.ruleset_version = "1.4-storyforge.222".to_owned();
+        previous.ruleset_fingerprint =
+            "1665f2f02440455bde9c08c9ff34cc919718c92fe0fc4fa445eecafd10d068a1".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.222",
+            "1.4-storyforge.223"
+        ));
+        let mut altered = previous.clone();
+        altered.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.222",
+            "1.4-storyforge.223"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.207",
+            "1.4-storyforge.208"
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_222_rest_watch_preserve_exact_saves() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -23982,6 +24144,7 @@ mod tests {
         world
             .timed_conditions
             .push(storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: condition.clone(),
                 source_spell: Some(ContentId::new("ww.spell.novum-spirare").unwrap()),
@@ -24208,6 +24371,7 @@ mod tests {
         });
         combat.conditions = vec![
             storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.melofors").unwrap(),
                 source_spell: Some(ContentId::new("ww.spell.melofors").unwrap()),
@@ -24221,6 +24385,7 @@ mod tests {
                 sustained_cast: None,
             },
             storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.petrificus-paralyzed").unwrap(),
                 source_spell: None,
@@ -24453,6 +24618,7 @@ mod tests {
         });
         combat.conditions = vec![
             storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.furnunculus").unwrap(),
                 source_spell: Some(ContentId::new("ww.spell.furnunculus").unwrap()),
@@ -24466,6 +24632,7 @@ mod tests {
                 sustained_cast: None,
             },
             storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.melofors").unwrap(),
                 source_spell: Some(ContentId::new("ww.spell.melofors").unwrap()),
@@ -24479,6 +24646,7 @@ mod tests {
                 sustained_cast: None,
             },
             storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: ContentId::new("ww.condition.rictusempra").unwrap(),
                 source_spell: Some(ContentId::new("ww.spell.rictusempra").unwrap()),
@@ -25019,6 +25187,7 @@ mod tests {
         });
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: ContentId::new("ww.condition.unconscious").unwrap(),
             source_spell: None,
@@ -25424,6 +25593,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Enemy,
                 condition: ContentId::new("ww.condition.incarcerous").unwrap(),
                 source_spell: None,
@@ -25884,6 +26054,7 @@ mod tests {
             storyforge_core::CombatLifeState::Downed,
         );
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: ContentId::new("ww.condition.ferula-bandaged").unwrap(),
             source_spell: Some(ContentId::new("ww.spell.ferula").unwrap()),
@@ -26894,6 +27065,7 @@ mod tests {
             .unwrap()
             .conditions
             .push(storyforge_core::CombatCondition {
+                appearance_description: None,
                 target: CombatTarget::Player,
                 condition: forced_failure,
                 source_spell: None,
@@ -32651,6 +32823,7 @@ mod tests {
         setup.opponent.as_mut().unwrap().distance_feet = 10;
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: ContentId::new("ww.condition.impedimenta").unwrap(),
             source_spell: Some(ContentId::new("ww.spell.impedimenta").unwrap()),
@@ -34557,6 +34730,68 @@ mod tests {
     }
 
     #[test]
+    fn crinus_muto_appearance_controls_save_and_resume() {
+        use crate::action::UiAction;
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(30));
+        state.world = Some(WorldState::new(
+            ContentId::new("academy.location.gate").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state
+            .world
+            .as_mut()
+            .unwrap()
+            .timed_conditions
+            .push(storyforge_core::CombatCondition {
+                appearance_description: None,
+                target: storyforge_core::CombatTarget::Player,
+                condition: ContentId::new("ww.condition.crinus-muto").unwrap(),
+                source_spell: Some(ContentId::new("ww.spell.crinus-muto").unwrap()),
+                source_spell_level: Some(0),
+                concentration_slot_level: None,
+                rounds_remaining: 600,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+        app.engine = super::campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('L'),
+            KeyModifiers::SHIFT,
+        )));
+        assert_eq!(app.screen, Screen::ConditionAppearance);
+        app.update(UiAction::Confirm);
+        for character in "Silver hair".chars() {
+            app.handle_event(&Event::Key(KeyEvent::new(
+                KeyCode::Char(character),
+                KeyModifiers::NONE,
+            )));
+        }
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.screen, Screen::Story);
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.world, app.engine.state().world);
+        assert_eq!(
+            app.engine.appearance_conditions()[0].1.as_deref(),
+            Some("Silver hair")
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn metamorph_magic_controls_edit_and_save_appearance_and_swimming() {
         use crate::action::UiAction;
         use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
@@ -35700,6 +35935,7 @@ mod tests {
         );
         combat.setup.opponent.as_mut().unwrap().visible = true;
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Enemy,
             condition: ContentId::new("ww.condition.orbis").unwrap(),
             source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
@@ -35754,6 +35990,7 @@ mod tests {
         let mut state = app.engine.state().clone();
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Enemy,
             condition: ContentId::new("ww.condition.orbis").unwrap(),
             source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
@@ -35895,6 +36132,7 @@ mod tests {
         let mut state = app.engine.state().clone();
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Player,
             condition: ContentId::new("ww.condition.protego").unwrap(),
             source_spell: Some(ContentId::new("ww.spell.protego").unwrap()),
@@ -35955,6 +36193,7 @@ mod tests {
             .known_spells = vec![conjunctivia_id.clone(), melofors_id.clone()];
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Player,
             condition: condition_id.clone(),
             source_spell: Some(ContentId::new("ww.spell.obscuro").unwrap()),
@@ -36087,6 +36326,7 @@ mod tests {
         let mut state = app.engine.state().clone();
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Player,
             condition: ContentId::new("ww.condition.petrificus-prone").unwrap(),
             source_spell: None,
@@ -36157,6 +36397,7 @@ mod tests {
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
             condition: ContentId::new("ww.condition.orbis").unwrap(),
+            appearance_description: None,
             target: storyforge_core::CombatTarget::Enemy,
             source_spell: Some(ContentId::new("ww.spell.orbis").unwrap()),
             source_spell_level: Some(2),

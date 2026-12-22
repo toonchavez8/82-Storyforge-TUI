@@ -403,6 +403,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 Screen::Spellbook => spellbook_list_text(app),
                 Screen::Ciphers => render_cipher_actions(app),
                 Screen::MetamorphMagic => render_metamorph_actions(app),
+                Screen::ConditionAppearance => render_condition_appearance(app),
                 Screen::RecipeChoices => render_deferred_recipe_actions(app),
                 Screen::WorldConditions => render_world_conditions_actions(app),
                 Screen::Help => "Use :keys followed by key names or letters. Examples include :keys c and :keys Esc.".into(),
@@ -952,6 +953,12 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
             "Type appearance   Enter confirm   Esc cancel"
         } else {
             "↑/↓ choose   Enter use action   Esc back"
+        }));
+    } else if app.screen == Screen::ConditionAppearance {
+        spans.push(Span::raw(if app.appearance_editor.editing {
+            "Type appearance   Enter confirm   Esc cancel"
+        } else {
+            "↑/↓ choose   Enter edit   Esc back"
         }));
     } else if app.screen == Screen::WorldConditions {
         spans.push(Span::raw("↑/↓ choose   Enter dismiss   Esc back"));
@@ -4165,6 +4172,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         }
         Screen::Ciphers => "Write, review, or decipher messages.".to_owned(),
         Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
+        Screen::ConditionAppearance => "Describe the appearance changed by an active spell.".to_owned(),
         Screen::Crafting => app.pending_inspiration.as_ref().map_or_else(
             || render_crafting_preview(app),
             inspiration_text,
@@ -4188,6 +4196,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::RecipeChoices => "Pending Choices",
         Screen::Ciphers => "Ciphers",
         Screen::MetamorphMagic => "Metamorph Magic",
+        Screen::ConditionAppearance => "Spell Appearance",
         Screen::Crafting => "Crafting Preview",
         Screen::Inventory => "Inventory",
         Screen::Shop => "Shop",
@@ -6344,6 +6353,8 @@ fn render_actions_panel(frame: &mut Frame, area: Rect, app: &App) {
         render_cipher_actions(app)
     } else if app.screen == Screen::MetamorphMagic {
         render_metamorph_actions(app)
+    } else if app.screen == Screen::ConditionAppearance {
+        render_condition_appearance(app)
     } else if app.screen == Screen::WorldConditions {
         render_world_conditions_actions(app)
     } else if app.screen == Screen::Story {
@@ -6519,6 +6530,9 @@ fn append_story_hints(app: &App, lines: &mut Vec<String>) {
     }
     if app.engine.puzzle_definitions().next().is_some() {
         lines.push("[P] Puzzles".to_owned());
+    }
+    if !app.engine.appearance_conditions().is_empty() {
+        lines.push("[L] Describe spell appearance".to_owned());
     }
     if !app.engine.cohort_standings().is_empty() {
         lines.push("[H] Cohort standings".to_owned());
@@ -6811,6 +6825,31 @@ fn render_metamorph_actions(app: &App) -> String {
             " "
         };
         lines.push(format!("{marker} {choice}"));
+    }
+    if let Some(message) = &app.creation_message {
+        lines.push(message.clone());
+    }
+    lines.join("\n")
+}
+
+fn render_condition_appearance(app: &App) -> String {
+    if app.appearance_editor.editing {
+        return format!(
+            "\nDescribe the changed appearance.\n\n> {}\n\n[Enter] Apply  [Esc] Cancel",
+            app.appearance_editor.input
+        );
+    }
+    let mut lines = Vec::new();
+    for (index, (condition, description)) in app.engine.appearance_conditions().iter().enumerate() {
+        let marker = if index == app.appearance_editor.selected {
+            ">"
+        } else {
+            " "
+        };
+        lines.push(format!(
+            "{marker} {condition}: {}",
+            description.as_deref().unwrap_or("Not described")
+        ));
     }
     if let Some(message) = &app.creation_message {
         lines.push(message.clone());
@@ -9107,7 +9146,7 @@ fn dynamic_field_lines(
             }
         }
         SheetFieldKind::Wand => {
-            let value = resolve_source(&field.source, character, derived, catalog);
+            let value = resolve_source(&field.source, character, derived, catalog, state);
             let details = character
                 .selections
                 .iter()
@@ -9140,7 +9179,7 @@ fn dynamic_field_lines(
         | SheetFieldKind::Number
         | SheetFieldKind::Familiar
         | SheetFieldKind::Schedule => {
-            let value = resolve_source(&field.source, character, derived, catalog);
+            let value = resolve_source(&field.source, character, derived, catalog, state);
             lines.push(format!("{}: {}", field.label, value));
         }
         SheetFieldKind::Inventory => {
@@ -9243,11 +9282,33 @@ fn character_inventory_lines(
     lines
 }
 
+fn appearance_display(
+    character: &CharacterAggregate,
+    catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
+) -> String {
+    let mut appearance = character
+        .transformed_appearance
+        .clone()
+        .unwrap_or_else(|| "Original".to_owned());
+    for (condition, description) in state.appearance_conditions(catalog) {
+        let title = catalog
+            .conditions
+            .iter()
+            .find(|entry| entry.id == condition)
+            .map_or(condition.as_str(), |entry| entry.title.as_str());
+        appearance.push_str(" · ");
+        appearance.push_str(description.as_deref().unwrap_or(title));
+    }
+    appearance
+}
+
 fn resolve_source(
     source: &str,
     character: &CharacterAggregate,
     derived: &DerivedCharacter,
     catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
 ) -> String {
     if source == "identity.name" {
         return character.identity.name.clone();
@@ -9274,10 +9335,7 @@ fn resolve_source(
             );
     }
     if source == "identity.appearance" {
-        return character
-            .transformed_appearance
-            .clone()
-            .unwrap_or_else(|| "Original".to_owned());
+        return appearance_display(character, catalog, state);
     }
     if source == "identity.size" {
         return format!("{:?}", derived.size);
@@ -10866,6 +10924,7 @@ mod tests {
             stabilization_check: None,
         }];
         let current = vec![CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Enemy,
             condition: condition_id.clone(),
             source_spell: None,
@@ -11584,6 +11643,7 @@ mod tests {
             Vec::new(),
         );
         world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition.id.clone(),
             source_spell: Some(ContentId::new("ww.spell.ferula").unwrap()),
@@ -11638,6 +11698,7 @@ mod tests {
             Vec::new(),
         );
         world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
             target: CombatTarget::Player,
             condition: condition.id.clone(),
             source_spell: Some(ContentId::new("ww.spell.novum-spirare").unwrap()),

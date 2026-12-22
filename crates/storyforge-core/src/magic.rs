@@ -2841,6 +2841,7 @@ mod tests {
             effects: vec![effect],
         };
         let active = crate::CombatCondition {
+            appearance_description: None,
             target: crate::CombatTarget::Enemy,
             condition: condition.clone(),
             source_spell: Some(id("spell.stupefy")),

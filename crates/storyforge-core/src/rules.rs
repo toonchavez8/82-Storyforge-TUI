@@ -2811,6 +2811,8 @@ pub struct SustainedAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConditionTag {
+    /// Allow the player to describe the appearance changed by this condition.
+    DescribableAppearance,
     /// The affected creature cannot use a wand to cast spells.
     WandUnavailable,
     /// The affected creature cannot perform somatic components.

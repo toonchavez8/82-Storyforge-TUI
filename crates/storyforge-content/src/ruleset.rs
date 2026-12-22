@@ -11898,6 +11898,39 @@ mod tests {
     }
 
     #[test]
+    fn crinus_muto_has_a_timed_describable_self_effect_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ] {
+            let catalog = load_ruleset(&root).unwrap().catalog;
+            let spell = catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.crinus-muto")
+                .unwrap();
+            assert_eq!(spell.level, 0);
+            assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+            let [
+                SpellEffect::ApplyCondition {
+                    condition,
+                    rounds: 600,
+                    ..
+                },
+            ] = spell.effects.as_slice()
+            else {
+                panic!("Crinus Muto should apply a one-hour condition");
+            };
+            assert!(catalog.conditions.iter().any(|entry| {
+                &entry.id == condition
+                    && entry
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::DescribableAppearance)
+            }));
+        }
+    }
+
+    #[test]
     fn incendio_matches_pdf_page_78_initial_save_and_damage_upcasting_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),

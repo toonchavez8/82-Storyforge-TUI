@@ -1249,6 +1249,9 @@ const fn is_zero(value: &u16) -> bool {
 /// One active, ruleset-named condition on a combatant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombatCondition {
+    /// Optional player description for a condition that permits appearance edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance_description: Option<String>,
     /// Combatant affected by the condition.
     pub target: CombatTarget,
     /// Condition identifier supplied by the ruleset.

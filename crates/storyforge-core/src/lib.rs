@@ -6,6 +6,7 @@
 //! `GameState`.
 
 mod aging;
+mod appearance;
 mod campaign_progress;
 mod character;
 mod character_model;

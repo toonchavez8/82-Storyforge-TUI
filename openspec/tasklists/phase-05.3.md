@@ -907,3 +907,19 @@ saved pool defaults to empty for older saves.
 The isolated terminal playtest resumed the watched Survivalist at round 1.
 Unwatched and feature-free controls resumed at round 2. All 1,644 workspace
 tests and the strict verification gates passed.
+
+## Crinus Muto appearance - 2026-12-22
+
+- [x] Apply the source's self-only hair, eyebrow, and facial-hair change
+  for one hour in both Wands & Wizards packs.
+- [x] Allow the player to describe the active change with the shared appearance
+  command. Show it on the configured character sheet and expire it with the spell.
+- [x] Cover rejected descriptions, event replay, expiry, save/resume, and
+  compatibility with the preceding Academy release.
+- [ ] Model recognition of a drastic change through a creature's Investigation
+  action and the caster's spell save DC.
+
+Run `./scripts/prepare-crinus-muto-playtest.ps1` with a fresh destination.
+In the copied pack, open the spellbook with `p`, select Crinus Muto, and cast
+with `z` and Enter. Return to the story, press `L`, and enter a description.
+Open `c` to inspect Appearance, then quit and resume to verify the change.
