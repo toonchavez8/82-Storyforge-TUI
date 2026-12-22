@@ -1,9 +1,9 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.208, embedded W&W 1.4-storyforge.220,
-standalone W&W 1.4-storyforge.206, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
-11 remains current. The later
-version numbers in completed checklist entries are historical milestone values;
+Current content versions: Academy 0.1.216, embedded W&W 1.4-storyforge.228,
+standalone W&W 1.4-storyforge.213, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19.
+Save schema 11 remains current. Version numbers in completed checklist entries
+are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
 
 ## Martial Artist unarmed damage
@@ -960,3 +960,12 @@ strict verification gates passed.
 - [x] Include cohort point changes attributed to each attended class in its
   memory. Match the event, session, day, and saved ledger entry. Omit
   unsupported or duplicate entries and preserve the original reason.
+
+## True Alchemist natural aging - 2026-12-22
+
+- [x] Apply the source's one-year-per-decade natural aging rate when the
+  level-18 Transfiguration feature is active. Preserve fractional minutes
+  across saves and give age immunity precedence.
+- [ ] Model the unique Philosopher's Stone and Elixir of Life when the
+  shared unique-object and transformation rules are available. General
+  natural-cause mortality also remains unmodeled.

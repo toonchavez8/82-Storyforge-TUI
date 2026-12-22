@@ -21,17 +21,37 @@ pub struct TemporaryAge {
 pub struct AgingState {
     /// Age at character creation, when supplied.
     pub initial_years: Option<u16>,
-    /// Time accumulated toward natural aging.
+    /// Whole minutes accumulated toward natural aging.
     pub elapsed_minutes: u64,
+    /// Tenths of an aging minute retained when the natural aging rate is reduced.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub elapsed_tenths: u8,
     /// Temporary increases keyed by their source. Reapplying a source replaces it.
     pub temporary: BTreeMap<ContentId, TemporaryAge>,
+}
+
+// Serde supplies a reference to skip_serializing_if predicates.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(value: &u8) -> bool {
+    *value == 0
+}
+
+/// Rate at which natural age advances with the campaign clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NaturalAgeRate {
+    Frozen,
+    Normal,
+    OneTenth,
 }
 
 impl AgingState {
     /// Whether this state can be omitted from a save.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.initial_years.is_none() && self.elapsed_minutes == 0 && self.temporary.is_empty()
+        self.initial_years.is_none()
+            && self.elapsed_minutes == 0
+            && self.elapsed_tenths == 0
+            && self.temporary.is_empty()
     }
 
     /// Total temporary years currently applied.
@@ -56,9 +76,19 @@ impl AgingState {
         })
     }
 
-    pub(crate) fn advance(&mut self, minutes: u32, year_days: Option<u16>, frozen: bool) {
-        if self.initial_years.is_some() && year_days.is_some_and(|days| days > 0) && !frozen {
-            self.elapsed_minutes = self.elapsed_minutes.saturating_add(u64::from(minutes));
+    pub(crate) fn advance(&mut self, minutes: u32, year_days: Option<u16>, rate: NaturalAgeRate) {
+        if self.initial_years.is_some() && year_days.is_some_and(|days| days > 0) {
+            match rate {
+                NaturalAgeRate::Frozen => {}
+                NaturalAgeRate::Normal => {
+                    self.elapsed_minutes = self.elapsed_minutes.saturating_add(u64::from(minutes));
+                }
+                NaturalAgeRate::OneTenth => {
+                    let tenths = u64::from(self.elapsed_tenths) + u64::from(minutes);
+                    self.elapsed_minutes = self.elapsed_minutes.saturating_add(tenths / 10);
+                    self.elapsed_tenths = u8::try_from(tenths % 10).unwrap_or(0);
+                }
+            }
         }
         self.temporary.retain(|_, effect| {
             effect.remaining_minutes = effect.remaining_minutes.saturating_sub(minutes);
@@ -119,6 +149,23 @@ pub(crate) fn is_frozen(character: &CharacterAggregate, catalog: &RulesetCatalog
                 .iter()
                 .any(|effect| matches!(effect, AtomicEffect::FreezeAge))
     })
+}
+
+pub(crate) fn natural_age_rate(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+) -> NaturalAgeRate {
+    if is_frozen(character, catalog) {
+        return NaturalAgeRate::Frozen;
+    }
+    if catalog.features.iter().any(|feature| {
+        character.features.contains(&feature.id)
+            && feature.effects.contains(&AtomicEffect::AgeAtOneTenthRate)
+    }) {
+        NaturalAgeRate::OneTenth
+    } else {
+        NaturalAgeRate::Normal
+    }
 }
 
 pub(crate) fn valid_event(
@@ -184,20 +231,80 @@ mod tests {
             },
         );
         assert_eq!(age.current_years(Some(1)), Some(27));
-        age.advance(59, Some(1), false);
+        age.advance(59, Some(1), NaturalAgeRate::Normal);
         assert_eq!(age.current_years(Some(1)), Some(27));
-        age.advance(1, Some(1), true);
+        age.advance(1, Some(1), NaturalAgeRate::Frozen);
         assert!(age.temporary.is_empty());
         assert_eq!(age.elapsed_minutes, 59);
-        age.advance(1381, Some(1), false);
+        age.advance(1381, Some(1), NaturalAgeRate::Normal);
         assert_eq!(age.current_years(Some(1)), Some(21));
         assert_eq!(age.current_years(None), Some(20));
     }
 
     #[test]
+    fn reduced_age_keeps_fractional_minutes_across_saves_and_rate_changes() {
+        let mut age = AgingState {
+            initial_years: Some(20),
+            ..AgingState::default()
+        };
+        for _ in 0..9 {
+            age.advance(1, Some(1), NaturalAgeRate::OneTenth);
+        }
+        assert_eq!(age.elapsed_minutes, 0);
+        assert_eq!(age.elapsed_tenths, 9);
+        let mut restored: AgingState = ron::from_str(&ron::to_string(&age).unwrap()).unwrap();
+        restored.advance(1, Some(1), NaturalAgeRate::Frozen);
+        restored.advance(1, Some(1), NaturalAgeRate::Normal);
+        restored.advance(1, Some(1), NaturalAgeRate::OneTenth);
+        assert_eq!(restored.elapsed_minutes, 2);
+        assert_eq!(restored.elapsed_tenths, 0);
+        restored.advance(14_380, Some(1), NaturalAgeRate::OneTenth);
+        assert_eq!(restored.current_years(Some(1)), Some(21));
+        let old: AgingState =
+            ron::from_str("(initial_years:Some(20),elapsed_minutes:7,temporary:{})").unwrap();
+        assert_eq!(old.elapsed_tenths, 0);
+        assert_eq!(old.elapsed_minutes, 7);
+    }
+
+    #[test]
+    fn frozen_age_takes_precedence_over_reduced_age() {
+        let slow = ContentId::new("test.feature.slow").unwrap();
+        let frozen = ContentId::new("test.feature.frozen").unwrap();
+        let mut character =
+            CharacterAggregate::new(ContentId::new("test.rules").unwrap(), "1".into());
+        let mut catalog = RulesetCatalog::default();
+        for (id, effect) in [
+            (slow.clone(), AtomicEffect::AgeAtOneTenthRate),
+            (frozen.clone(), AtomicEffect::FreezeAge),
+        ] {
+            catalog.features.push(crate::FeatureDefinition {
+                id,
+                title: String::new(),
+                description: String::new(),
+                prerequisites: vec![],
+                effects: vec![effect],
+            });
+        }
+        assert_eq!(
+            natural_age_rate(&character, &catalog),
+            NaturalAgeRate::Normal
+        );
+        character.features.insert(slow);
+        assert_eq!(
+            natural_age_rate(&character, &catalog),
+            NaturalAgeRate::OneTenth
+        );
+        character.features.insert(frozen);
+        assert_eq!(
+            natural_age_rate(&character, &catalog),
+            NaturalAgeRate::Frozen
+        );
+    }
+
+    #[test]
     fn unknown_starting_age_stays_unknown() {
         let mut age = AgingState::default();
-        age.advance(1440, Some(1), false);
+        age.advance(1440, Some(1), NaturalAgeRate::Normal);
         assert!(age.is_empty());
         assert_eq!(age.current_years(Some(1)), None);
     }

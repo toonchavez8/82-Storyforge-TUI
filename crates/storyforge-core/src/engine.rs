@@ -30263,10 +30263,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 if state.world.is_some()
                     && let Some(character) = state.character.as_mut()
                 {
-                    let frozen = crate::aging::is_frozen(character, ruleset_catalog);
+                    let rate = crate::aging::natural_age_rate(character, ruleset_catalog);
                     character
                         .age
-                        .advance(*minutes, ruleset_catalog.aging_year_days, frozen);
+                        .advance(*minutes, ruleset_catalog.aging_year_days, rate);
                 }
                 let previous_lunar = state.character.as_ref().map(|character| {
                     crate::lunar_recovery_effects(character, ruleset_catalog, state.world.as_ref())
@@ -32859,6 +32859,44 @@ mod tests {
                 .current_years(Some(1)),
             Some(20)
         );
+    }
+
+    #[test]
+    fn reduced_natural_aging_replays_and_resumes() {
+        let mut engine = aging_engine();
+        let feature = ContentId::new("test.feature.slow-age").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Slow aging".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::AgeAtOneTenthRate],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        let before = engine.state.clone();
+        let events = engine.dispatch(GameCommand::Wait { minutes: 9 });
+        let replay = replay_sunlight_events(&engine, &before, &events);
+        assert_eq!(replay.character, engine.state.character);
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_ruleset(
+            saved,
+            0,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+        );
+        let wait = GameCommand::Wait { minutes: 1_431 };
+        assert_eq!(engine.dispatch(wait.clone()), resumed.dispatch(wait));
+        assert_eq!(engine.state.character, resumed.state.character);
+        let age = &engine.state.character.as_ref().unwrap().age;
+        assert_eq!(age.elapsed_minutes, 144);
+        assert_eq!(age.elapsed_tenths, 0);
+        assert_eq!(age.current_years(Some(1)), Some(20));
     }
 
     #[test]

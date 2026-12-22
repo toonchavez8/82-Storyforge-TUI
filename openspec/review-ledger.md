@@ -2786,3 +2786,22 @@ resume to verify the entry.
 The isolated terminal run attended Charms practice and resumed with Ember's
 +5 points and original reason visible in Memories. All 1,701 workspace tests
 and strict verification gates passed.
+
+## True Alchemist natural aging - 2026-12-22
+
+Wands & Wizards PDF page 19 gives True Alchemist a natural aging rate of one
+year per decade. Both catalogs now grant the typed effect. The clock retains
+tenths of an aging minute across saves and rate changes. Existing saves default
+the new fraction to zero. Age immunity takes precedence.
+
+The focused tests cover feature selection, fractional accumulation, replay,
+old-save defaults, and exact Academy predecessor fingerprints. The unique Stone,
+Elixir, and natural-cause mortality remain open.
+
+All 1,707 workspace tests and strict verification gates passed. The isolated
+terminal fixture starts one aging minute before the next birthday with the
+feature active. Two five-minute waits, separated by a save and resume, moved
+the sheet from age 20 to 21. The fixture activates the feature directly.
+Use ./scripts/prepare-true-alchemist-playtest.ps1 with a fresh destination
+to repeat the check. Open the map, choose a five-minute wait, and inspect the
+character sheet. Quit and resume, then repeat the wait and inspect the sheet.

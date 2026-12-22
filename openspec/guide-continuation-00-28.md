@@ -991,3 +991,8 @@ in attended-class memories. The broader recall work remains open.
 
 Phase 5.3 now shows the original cohort point changes and their reasons in
 attended-class memories. The broader recall work remains open.
+
+## True Alchemist natural aging - 2026-12-22
+
+Phase 5.3 applies the level-18 Transfiguration feature's reduced natural aging
+rate. Unique Stone and Elixir creation and natural-cause mortality remain open.

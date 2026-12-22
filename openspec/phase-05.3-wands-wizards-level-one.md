@@ -1343,3 +1343,10 @@ ask for an inspection. The result shows the roll and DC.
 New casts capture the DC. An older active change uses the player's current DC.
 The inspection is replayable. Autonomous duel actions and persistent observer
 memory remain open.
+
+## True Alchemist natural aging - 2026-12-22
+
+The level-18 Transfiguration feature advances natural age at one tenth of the
+campaign clock's rate. Fractional aging time survives a save and resume.
+Age immunity takes precedence. The Stone, Elixir, and general natural-cause
+mortality require additional rules.

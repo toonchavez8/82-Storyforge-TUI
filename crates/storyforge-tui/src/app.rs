@@ -886,6 +886,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.225"
                 | "1.4-storyforge.226"
                 | "1.4-storyforge.227"
+                | "1.4-storyforge.228"
         )
     {
         return Ok(());
@@ -1031,6 +1032,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.225"
                 | "1.4-storyforge.226"
                 | "1.4-storyforge.227"
+                | "1.4-storyforge.228"
         )
     {
         return Ok(());
@@ -1090,7 +1092,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=227).contains(&number))
+                    .is_ok_and(|number| (27..=228).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1343,6 +1345,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.209", "1.4-storyforge.210")
                 | ("1.4-storyforge.210", "1.4-storyforge.211")
                 | ("1.4-storyforge.211", "1.4-storyforge.212")
+                | ("1.4-storyforge.212", "1.4-storyforge.213")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1447,6 +1450,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.210"
                         | "1.4-storyforge.211"
                         | "1.4-storyforge.212"
+                        | "1.4-storyforge.213"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1880,7 +1884,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=227).contains(&number))
+                    .is_ok_and(|number| (154..=228).contains(&number))
         })
 }
 
@@ -2124,6 +2128,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.225"
             | "1.4-storyforge.226"
             | "1.4-storyforge.227"
+            | "1.4-storyforge.228"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2547,6 +2552,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.228" {
+        if previous_version == "1.4-storyforge.227" {
+            return envelope.ruleset_fingerprint
+                == "58aab717c0132982b3a6e4c55f3ea87857a50420131f0a554a7d875b9158254f"
+                && envelope.content_fingerprint
+                    == "1def11d7f0c00a96018e09bafcb71ef08d4ff2771f8dfa035958def949469818";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.227");
+    }
     if current_version == "1.4-storyforge.227" {
         if previous_version == "1.4-storyforge.226" {
             return envelope.ruleset_fingerprint
@@ -18656,6 +18670,67 @@ mod tests {
     }
 
     #[test]
+    fn true_alchemist_is_available_at_level_eighteen() {
+        let (mut app, save_dir) = level_up_fixture_for_class(
+            17,
+            "ww.casting.technique",
+            Some("ww.school.transfiguration"),
+        );
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let profile = campaign
+            .ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "ww.casting.technique")
+            .unwrap();
+        let category_id = profile.metamagic_category.clone().unwrap();
+        let count = usize::from(profile.progression_at(17).unwrap().metamagic_options);
+        let category = campaign
+            .ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id == category_id)
+            .unwrap();
+        let choices = category.options[..count].to_vec();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .selections
+            .insert(category_id, choices);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        let option_id = ContentId::new("ww.school_feature.transfiguration.true-alchemist").unwrap();
+        let feature_id =
+            ContentId::new("ww.feature.school.transfiguration.true-alchemist").unwrap();
+        app.open_level_up();
+        assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
+        let workflow = app.level_up.as_ref().unwrap();
+        assert_eq!(workflow.next_level, 18);
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::FeatureChoices(0);
+        assert!(
+            app.level_up_feature_choice_candidates()
+                .iter()
+                .any(|option| option.id == option_id)
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let option = campaign
+            .ruleset
+            .catalog
+            .options
+            .iter()
+            .find(|option| option.id == option_id)
+            .unwrap();
+        let mut character = app.engine.state().character.clone().unwrap();
+        apply_option(&mut character, option, &campaign.ruleset.catalog).unwrap();
+        assert!(character.features.contains(&feature_id));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn intellect_level_three_auto_stages_both_school_features_and_required_followup() {
         let (mut app, save_dir) =
             level_up_fixture_for_class(2, "ww.casting.intellect", Some("ww.school.jinxes"));
@@ -22468,6 +22543,47 @@ mod tests {
             "storyforge.wands-wizards",
             "1.4-storyforge.209",
             "1.4-storyforge.210",
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_227_true_alchemist_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "1def11d7f0c00a96018e09bafcb71ef08d4ff2771f8dfa035958def949469818",
+        );
+        previous.ruleset_version = "1.4-storyforge.227".to_owned();
+        previous.ruleset_fingerprint =
+            "58aab717c0132982b3a6e4c55f3ea87857a50420131f0a554a7d875b9158254f".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.227",
+            "1.4-storyforge.228"
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.227",
+            "1.4-storyforge.228"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.212",
+            "1.4-storyforge.213",
         ));
         fs::remove_dir_all(save_dir).unwrap();
     }

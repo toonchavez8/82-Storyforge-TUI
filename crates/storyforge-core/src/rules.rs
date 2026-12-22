@@ -1026,6 +1026,8 @@ pub enum AtomicEffect {
     DisadvantageInDirectSunlight,
     /// Prevent natural and magical aging.
     FreezeAge,
+    /// Accumulate one year of natural aging for every ten elapsed years.
+    AgeAtOneTenthRate,
     /// A residence requires an invitation from one of its occupants.
     RequireResidenceInvitation,
     /// Repel the character by the substance's smell and cause pain on contact or consumption.

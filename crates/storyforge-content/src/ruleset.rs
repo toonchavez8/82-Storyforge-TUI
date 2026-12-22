@@ -3135,6 +3135,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::AgeAtOneTenthRate => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-age-rate",
+                        message: "a natural aging rate requires an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::SubstanceAversion { substance } => {
                 if !allow_feature_passives || !items.contains(substance.as_str()) {
                     diagnostics.push(Diagnostic {
@@ -17003,6 +17013,37 @@ mod tests {
                 validate_ruleset(&ruleset).iter().any(|diagnostic| {
                     diagnostic.code == "ruleset.invalid-passive-feature-effect"
                 })
+            );
+        }
+    }
+
+    #[test]
+    fn true_alchemist_declares_slow_aging_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).unwrap();
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.transfiguration.true-alchemist"
+                })
+                .unwrap();
+            assert_eq!(
+                feature.effects,
+                vec![storyforge_core::AtomicEffect::AgeAtOneTenthRate]
+            );
+            ruleset.catalog.options[0]
+                .effects
+                .push(storyforge_core::AtomicEffect::AgeAtOneTenthRate);
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-age-rate")
             );
         }
     }

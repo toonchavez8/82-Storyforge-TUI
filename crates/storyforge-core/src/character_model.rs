@@ -1128,6 +1128,7 @@ fn apply_effects(
             | AtomicEffect::DisadvantageInDirectSunlight
             | AtomicEffect::RequireResidenceInvitation
             | AtomicEffect::FreezeAge
+            | AtomicEffect::AgeAtOneTenthRate
             | AtomicEffect::SubstanceAversion { .. }
             | AtomicEffect::DamageAtTurnStartInDirectSunlight { .. }
             | AtomicEffect::ReplaceRestProvisions { .. }
