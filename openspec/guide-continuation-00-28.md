@@ -563,3 +563,11 @@ Fighter entry now offers Defense and Dueling. A tagged one-handed melee
 profile receives the Dueling damage bonus, and replay checks the modifier.
 Other styles and 2024 mastery choices remain open.
 The isolated terminal route verified the bonus, equipped item, and resume.
+
+## Companion spell-slot conservation - 2026-12-21
+
+Guide 15's Conserve Spell Slots tactic is available to companions with a
+slot-based aid and a strike. It favors a legal strike or approach while the
+player has more than half their hit points and prioritizes aid at or below
+half. The isolated Lantern Council drill verified the suggestion, slot spend,
+and resume. Guide 28's broader multi-actor choices remain open.

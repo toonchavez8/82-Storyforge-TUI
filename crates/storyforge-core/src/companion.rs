@@ -32,6 +32,8 @@ pub enum CompanionTactic {
     AvoidLethalForce,
     /// Prioritize required battlefield interactions.
     PursueObjective,
+    /// Save spell slots for urgent healing while free actions are available.
+    ConserveSpellSlots,
 }
 
 /// A companion's supported duel actions.
@@ -478,6 +480,13 @@ impl CompanionRules {
                 }
                 CompanionTactic::FocusTarget | CompanionTactic::AvoidLethalForce => {
                     definition.strike.is_some()
+                }
+                CompanionTactic::ConserveSpellSlots => {
+                    definition.strike.is_some()
+                        && definition
+                            .aid
+                            .as_ref()
+                            .is_some_and(|aid| aid.slot_level.is_some())
                 }
                 CompanionTactic::PursueObjective => {
                     definition.movement_feet > 0 || definition.strike.is_some()

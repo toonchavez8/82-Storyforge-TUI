@@ -220,3 +220,9 @@
 
   The 80x24 Observatory drill verified recovery, carried inventory after
   resume, and completion of the remaining mirror.
+
+## Companion resource choices - 2026-12-21
+
+- [x] Add a slot-conserving companion tactic to the legal-action scorer.
+  Verify strike, approach, urgent aid, exhausted slots, replay, and resume.
+  The Lantern Council drill demonstrates the decision at half hit points.

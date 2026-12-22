@@ -2182,3 +2182,12 @@ one-weapon equipment slot represents the style's wielding restriction.
 An 80x24 run selected Dueling, equipped the Longsword, and recorded a
 weapon damage modifier of 3 with Strength 13. Relaunch retained the style,
 equipment, and duel round. All 1,541 workspace tests and strict gates pass.
+
+## Companion spell-slot conservation - 2026-12-21
+
+Guide 15's Conserve Spell Slots tactic scores legal strikes and approaches
+before slot-based aid above half player hit points. Aid takes priority at or
+below half. Capability validation requires a strike and slot-based aid.
+An 80x24 Lantern Council drill showed Strike at 7/8 and 6/8 HP with 2/2 slots,
+then Aid at 4/8. The slot count became 1/2 and survived relaunch. The focused
+tests cover replay, unavailable slots, and an out-of-range approach.

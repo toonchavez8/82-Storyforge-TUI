@@ -318,6 +318,11 @@ pub(super) fn proposal(
         .as_ref()
         .and_then(|map| map.tactics.as_ref());
     let score = |action: CompanionAction| match (record.tactic, action) {
+        (CompanionTactic::ConserveSpellSlots, CompanionAction::Aid)
+            if i64::from(hp) * 2 <= i64::from(maximum) =>
+        {
+            4
+        }
         (CompanionTactic::PursueObjective, CompanionAction::Interact(index))
             if interactions
                 .and_then(|tactics| tactics.interactables.get(usize::from(index)))
@@ -325,16 +330,18 @@ pub(super) fn proposal(
         {
             5
         }
-        (CompanionTactic::PursueObjective, CompanionAction::MoveToObjective) => 3,
-        (_, CompanionAction::MoveToward | CompanionAction::MoveToObjective) => 0,
+        (CompanionTactic::ConserveSpellSlots, CompanionAction::Strike)
+        | (CompanionTactic::PursueObjective, CompanionAction::MoveToObjective) => 3,
         (CompanionTactic::ProtectPlayer, CompanionAction::Strike) if conserve_last_slot => 3,
-        (CompanionTactic::ProtectPlayer | CompanionTactic::Support, CompanionAction::Aid)
+        (CompanionTactic::ConserveSpellSlots, CompanionAction::MoveToward)
+        | (CompanionTactic::ProtectPlayer | CompanionTactic::Support, CompanionAction::Aid)
         | (
             CompanionTactic::FocusTarget
             | CompanionTactic::AvoidLethalForce
             | CompanionTactic::PursueObjective,
             CompanionAction::Strike,
         ) => 2,
+        (_, CompanionAction::MoveToward | CompanionAction::MoveToObjective) => 0,
         _ => 1,
     };
     let action = actions
@@ -342,12 +349,21 @@ pub(super) fn proposal(
         .max_by_key(|action| (score(*action), std::cmp::Reverse(*action)))
         .ok_or("the companion has no legal action")?;
     let reason = match action {
+        CompanionAction::MoveToward if record.tactic == CompanionTactic::ConserveSpellSlots => {
+            "Move toward the opponent while saving the healing slot."
+        }
         CompanionAction::MoveToward => "Move within range of the opponent.",
         CompanionAction::MoveToObjective => "Move toward the next required interaction.",
         CompanionAction::Interact(_) => "Use a reachable battlefield interaction.",
+        CompanionAction::Aid if record.tactic == CompanionTactic::ConserveSpellSlots => {
+            "Spend a slot when healing is urgent or no strike or approach is available."
+        }
         CompanionAction::Aid => "Restore the injured player.",
         CompanionAction::Strike if record.tactic == CompanionTactic::AvoidLethalForce => {
             "Keep the opponent conscious while applying pressure."
+        }
+        CompanionAction::Strike if record.tactic == CompanionTactic::ConserveSpellSlots => {
+            "Press the opponent while saving the healing slot."
         }
         CompanionAction::Strike => "Press the duel opponent.",
     };
@@ -1801,6 +1817,164 @@ mod tests {
         );
         assert_eq!(unchanged.companions, before.companions);
         assert_eq!(unchanged.combat, before.combat);
+    }
+
+    #[test]
+    fn conserve_spell_slots_prefers_free_actions_until_healing_is_urgent() {
+        let actor = id("test.actor.one");
+        let mut rules = social();
+        let mut definition = rules.companions.definition(&actor).unwrap().clone();
+        definition
+            .tactics
+            .insert(CompanionTactic::ConserveSpellSlots);
+        assert!(
+            CompanionRules::new(vec![definition.clone()], vec![], &rules.relationships).is_err()
+        );
+        definition.aid.as_mut().unwrap().slot_level = Some(1);
+        definition.spellcasting.slots.insert(
+            1,
+            crate::CharacterResource {
+                current: 2,
+                maximum: 2,
+            },
+        );
+        rules.companions =
+            CompanionRules::new(vec![definition], vec![], &rules.relationships).unwrap();
+        let mut engine = engine().with_social_rules(rules.clone());
+        command(
+            &mut engine,
+            CompanionCommand::Recruit {
+                actor: actor.clone(),
+            },
+        );
+        let before_tactic = engine.state().clone();
+        let changed = command(
+            &mut engine,
+            CompanionCommand::SetTactic {
+                actor: actor.clone(),
+                tactic: CompanionTactic::ConserveSpellSlots,
+            },
+        );
+        let mut replayed = before_tactic;
+        replay(&mut replayed, &changed, &rules);
+        assert_eq!(replayed.companions, engine.state().companions);
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(duel()),
+        });
+        engine.state.player_character.as_mut().unwrap().hp = 5;
+        assert_eq!(
+            engine.companion_proposal(&actor).unwrap().action,
+            CompanionAction::Strike
+        );
+        engine.state.player_character.as_mut().unwrap().hp = 4;
+        assert_eq!(
+            engine.companion_proposal(&actor).unwrap().action,
+            CompanionAction::Aid
+        );
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed =
+            GameEngine::new(saved.clone(), saved.rng_seed).with_social_rules(rules.clone());
+        let proposal = resumed.companion_proposal(&actor).unwrap();
+        let events = command(
+            &mut resumed,
+            CompanionCommand::ConfirmSuggested { proposal },
+        );
+        assert_eq!(
+            resumed.state().companions.records[&actor]
+                .spellcasting
+                .slots[&1]
+                .current,
+            1
+        );
+        let mut replayed = saved;
+        replay(&mut replayed, &events, &rules);
+        assert_eq!(replayed.companions, resumed.state().companions);
+        assert_eq!(replayed.player_character, resumed.state().player_character);
+        assert_eq!(replayed.rng_counter, resumed.state().rng_counter);
+        resumed.state.companions.acted.clear();
+        resumed
+            .state
+            .companions
+            .records
+            .get_mut(&actor)
+            .unwrap()
+            .spellcasting
+            .slots
+            .get_mut(&1)
+            .unwrap()
+            .current = 0;
+        resumed.state.player_character.as_mut().unwrap().hp = 1;
+        assert_eq!(
+            resumed.companion_proposal(&actor).unwrap().action,
+            CompanionAction::Strike
+        );
+    }
+
+    #[test]
+    fn conserve_spell_slots_approaches_when_striking_is_out_of_range() {
+        let actor = id("test.actor.one");
+        let mut rules = social();
+        let mut definition = rules.companions.definition(&actor).unwrap().clone();
+        definition
+            .tactics
+            .insert(CompanionTactic::ConserveSpellSlots);
+        definition.movement_feet = 30;
+        definition.strike.as_mut().unwrap().range_feet = 5;
+        definition.aid.as_mut().unwrap().slot_level = Some(1);
+        definition.spellcasting.slots.insert(
+            1,
+            crate::CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        rules.companions =
+            CompanionRules::new(vec![definition], vec![], &rules.relationships).unwrap();
+        let mut engine = engine().with_social_rules(rules);
+        command(
+            &mut engine,
+            CompanionCommand::Recruit {
+                actor: actor.clone(),
+            },
+        );
+        command(
+            &mut engine,
+            CompanionCommand::SetTactic {
+                actor: actor.clone(),
+                tactic: CompanionTactic::ConserveSpellSlots,
+            },
+        );
+        let mut setup = duel();
+        setup.movement = Some(crate::DuelMovement {
+            environment: crate::DuelMovementEnvironment::Ground,
+            retreat_limit_feet: 60,
+            enemy_speed_feet: 0,
+            enemy_attack_range_feet: 5,
+            player_basic_range_feet: 60,
+        });
+        setup.battlefield = Some(crate::BattlefieldDefinition {
+            cover_areas: vec![],
+            tactics: None,
+        });
+        engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        engine.state.player_character.as_mut().unwrap().hp = 5;
+        assert_eq!(
+            engine.companion_proposal(&actor).unwrap().action,
+            CompanionAction::MoveToward
+        );
+        engine.state.player_character.as_mut().unwrap().hp = 4;
+        assert_eq!(
+            engine.companion_proposal(&actor).unwrap().action,
+            CompanionAction::Aid
+        );
+        engine.state.player_character.as_mut().unwrap().hp = 5;
+        engine.state.combat.as_mut().unwrap().battlefield = None;
+        assert_eq!(
+            engine.companion_proposal(&actor).unwrap().action,
+            CompanionAction::Aid
+        );
     }
 
     #[test]

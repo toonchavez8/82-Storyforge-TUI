@@ -64,6 +64,21 @@ aid when no slots remain. Protect Player preserves the last slot while you
 have more than half your hit points and a strike is available. A long rest
 restores active companions' slots.
 
+## Conserve Spell Slots playtest
+
+Prepare a fresh copy with `./scripts/prepare-companion-conservation-playtest.ps1`.
+Run `cargo run -p storyforge-tui -- play --pack target/companion-conservation-playtest`.
+Help Iona trim the lantern with `O`, discuss the memory, and recruit her with `U`.
+In `U`, select **Tactic · ConserveSpellSlots**. Enter the courtyard and practice
+circle. Suggested control offers a strike while your injured character has more
+than half their hit points. Confirm it and check that Iona retains both slots.
+
+To advance rounds in this drill, select Attempt escape and decline the Shield
+reaction with Esc if prompted. The high escape difficulty and fixed opponent
+damage make the threshold easy to reach. At half hit points or less, open `U`
+and confirm the Aid player suggestion. Check that one slot remains, then quit
+and reopen the same pack to verify the saved tactic and slot count.
+
 ## Investigations
 
 Press `V` in the hall to ask Rowan or, after the lantern discussion, Iona about

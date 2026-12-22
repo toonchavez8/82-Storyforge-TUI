@@ -51,3 +51,12 @@
   inventory capacity and stack limits before movement or interaction.
 - [x] Preserve the companion award through event replay and save resume.
   Companion capacity uses authored slots until companion ability scores exist.
+
+## Companion spell-slot conservation - 2026-12-21
+
+- [x] Add the Guide 15 Conserve Spell Slots tactic for companions with a
+  slot-based aid and a strike. Prefer a legal strike or approach above half
+  player hit points and aid at or below half. Validate capabilities and test
+  replay, save resume, and the absence of available slots.
+- [x] Verify the suggested action and slot count in the isolated Lantern
+  Council terminal drill.
