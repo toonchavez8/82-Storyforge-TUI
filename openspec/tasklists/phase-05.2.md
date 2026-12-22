@@ -485,3 +485,19 @@ now covers the gap recorded in the preceding verification.
 
 The 2024 Fighter entry, Protection reaction, and remaining equipment choices
 remain open.
+
+## 2014 Fighter armor and pack choices - 2026-12-22
+
+Fighter creation offers Chain Mail or Leather Armor with a Longbow and 20
+Arrows. The player also chooses a Dungeoneer's Pack or an Explorer's Pack.
+The choices grant their selected items and remain separate from multiclass
+proficiencies. The weapon portion of the starting loadout still uses the
+previous fixed combination.
+
+Ruleset 0.1.37 accepts exact 0.1.36 saves. Unfinished Fighter drafts that
+passed the new steps retain their previous Chain Mail and Explorer's Pack
+choices. Older Wizard drafts keep their place in the creation sequence.
+
+The terminal playtest selected Leather Armor and a Dungeoneer's Pack.
+Defense gave Armor Class 13 with the armor equipped, and resume preserved
+it. All 1,699 workspace tests and strict verification gates passed.

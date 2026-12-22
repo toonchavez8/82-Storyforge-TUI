@@ -295,5 +295,13 @@ Open inventory with `I`, select Chain Mail, and press Enter to equip it. The
 character sheet (`c`) shows Armor Class 17. Quit and resume the same pack to
 verify the equipment and Armor Class. Use a new destination for another run.
 
-The fixture uses one valid starting loadout. Additional equipment choices and
-the Protection reaction remain open.
+The weapon portion of the starting loadout is fixed for now. Additional
+weapon choices and the Protection reaction remain open.
+
+## Fighter armor and pack choices
+
+In the Fighter creation route, choose Chain Mail or Leather Armor with a
+Longbow and 20 Arrows. Choose a Dungeoneer's Pack or an Explorer's Pack on
+the next step. Check the selections on the review screen, then open
+inventory to equip the chosen armor. Quit and resume to verify it remains
+equipped. Use a new destination when preparing a second playtest.

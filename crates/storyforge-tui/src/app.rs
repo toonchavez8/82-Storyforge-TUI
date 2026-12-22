@@ -1960,8 +1960,11 @@ fn migrate_published_save_if_needed(
         }
     }
     if srd_upgrade && let Some(catalog) = ruleset_catalog {
-        backfill_srd_slot_recovery(&mut envelope.payload.game, catalog);
-        migrate_srd_fighter_creation_steps(&mut envelope.payload, catalog);
+        migrate_srd_character_and_creation(
+            &mut envelope.payload,
+            catalog,
+            previous_ruleset_version,
+        );
     }
     if srd_upgrade
         && campaign_id == "srd-2024-wizard"
@@ -1987,7 +1990,12 @@ fn migrate_published_save_if_needed(
     true
 }
 
-fn migrate_srd_fighter_creation_steps(payload: &mut SavePayload, catalog: &RulesetCatalog) {
+fn migrate_srd_character_and_creation(
+    payload: &mut SavePayload,
+    catalog: &RulesetCatalog,
+    previous_version: &str,
+) {
+    backfill_srd_slot_recovery(&mut payload.game, catalog);
     if payload.game.character.is_some()
         || payload.game.player_character.is_some()
         || payload.creation.stage != CreationStage::Configured
@@ -2001,9 +2009,45 @@ fn migrate_srd_fighter_creation_steps(payload: &mut SavePayload, catalog: &Rules
     else {
         return;
     };
-    // The previous release had no Fighter creation steps at these positions.
-    if payload.creation.configured_step >= first_new_step {
-        payload.creation.configured_step = payload.creation.configured_step.saturating_add(2);
+    let Some(armor_step) = catalog
+        .creation_steps
+        .iter()
+        .position(|step| step.id.as_str() == "srd2014.step.fighter-armor")
+    else {
+        return;
+    };
+    if previous_version == "0.1.36" {
+        // Earlier Fighter drafts received Chain Mail and an Explorer's Pack.
+        if payload.creation.configured_step >= armor_step {
+            let selections = &mut payload.creation.draft.selections;
+            let fighter = selections
+                .get(&ContentId::new("srd2014.category.class").expect("valid content ID"))
+                .is_some_and(|options| {
+                    options
+                        .iter()
+                        .any(|id| id.as_str() == "srd2014.class.fighter")
+                });
+            if fighter {
+                for (category, option) in [
+                    (
+                        "srd2014.category.fighter-armor",
+                        "srd2014.option.fighter-chain-mail",
+                    ),
+                    (
+                        "srd2014.category.fighter-pack",
+                        "srd2014.option.fighter-explorers-pack",
+                    ),
+                ] {
+                    selections
+                        .entry(ContentId::new(category).expect("valid content ID"))
+                        .or_insert_with(|| vec![ContentId::new(option).expect("valid content ID")]);
+                }
+            }
+            payload.creation.configured_step = payload.creation.configured_step.saturating_add(2);
+        }
+    } else if payload.creation.configured_step >= first_new_step {
+        // Older Wizard drafts predate both sets of Fighter-only steps.
+        payload.creation.configured_step = payload.creation.configured_step.saturating_add(4);
     }
 }
 
@@ -4490,7 +4534,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 36] = [
+const SRD_2014: [(&str, &str); 37] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4634,6 +4678,10 @@ const SRD_2014: [(&str, &str); 36] = [
     (
         "0.1.35",
         "9c54a345bf2131614e07c4895adbe567e21394b47d9402290363e437329519bd",
+    ),
+    (
+        "0.1.36",
+        "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4813,8 +4861,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.36",
-            "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
+            "0.1.37",
+            "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -38745,7 +38793,10 @@ mod tests {
             &campaign.ruleset,
         )
         .unwrap();
-        let (version, fingerprint) = previous.last().unwrap();
+        let (version, fingerprint) = previous
+            .iter()
+            .find(|(version, _)| *version == "0.1.35")
+            .unwrap();
         let campaign_fingerprint = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
         let mut envelope = save_envelope(
             GameState::new(campaign.manifest.entry_scene.clone()),
@@ -38779,14 +38830,76 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.payload.creation.configured_step, 5);
+        assert_eq!(envelope.payload.creation.configured_step, 7);
         assert_eq!(
-            campaign.ruleset.catalog.creation_steps[5].id.as_str(),
+            campaign.ruleset.catalog.creation_steps[7].id.as_str(),
             "srd2014.step.skills"
         );
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 15] = [
+    #[test]
+    fn srd_2014_armor_and_pack_steps_preserve_previous_fighter_drafts() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard");
+        let campaign = load_campaign(&pack).unwrap();
+        let previous = super::previous_srd_fingerprints(
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset,
+        )
+        .unwrap();
+        let (version, fingerprint) = previous.last().unwrap();
+        let campaign_fingerprint = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
+        let mut envelope = save_envelope(
+            GameState::new(campaign.manifest.entry_scene.clone()),
+            &campaign_fingerprint,
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = (*version).to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        envelope.payload.creation = CharacterCreationState::new(42);
+        envelope.payload.creation.stage = CreationStage::Configured;
+        envelope.payload.creation.configured_step = 5;
+        envelope.payload.creation.draft.selections.insert(
+            ContentId::new("srd2014.category.class").unwrap(),
+            vec![ContentId::new("srd2014.class.fighter").unwrap()],
+        );
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: Some(&[super::PreviousSrdFingerprint {
+                ruleset_version: version,
+                ruleset_fingerprint: fingerprint,
+                campaign_fingerprint,
+            }]),
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        let creation = &envelope.payload.creation;
+        assert_eq!(creation.configured_step, 7);
+        for (category, option) in [
+            ("fighter-armor", "fighter-chain-mail"),
+            ("fighter-pack", "fighter-explorers-pack"),
+        ] {
+            assert_eq!(
+                creation.draft.selections
+                    [&ContentId::new(format!("srd2014.category.{category}")).unwrap()],
+                vec![ContentId::new(format!("srd2014.option.{option}")).unwrap()]
+            );
+        }
+    }
+
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 16] = [
+        (
+            "2014",
+            "0.1.36",
+            "341e129e996f7ac929518ffe25fec2cb07b7a3475690eb39f8a8b9e7826898d5",
+        ),
         (
             "2014",
             "0.1.35",
@@ -39160,7 +39273,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 36 } else { 29 }
+                if name.contains("2014") { 37 } else { 29 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

@@ -14596,6 +14596,8 @@ mod tests {
             ("species", vec!["option.human"]),
             ("background", vec!["option.acolyte"]),
             ("class", vec!["class.fighter"]),
+            ("fighter-armor", vec!["option.fighter-chain-mail"]),
+            ("fighter-pack", vec!["option.fighter-explorers-pack"]),
             (
                 "fighter-skills",
                 vec![
@@ -14682,6 +14684,46 @@ mod tests {
                 ron::from_str(&ron::to_string(character).unwrap()).unwrap();
             assert_eq!(&restored, character);
         }
+        for (category, option) in [
+            ("fighter-armor", "fighter-leather-bow"),
+            ("fighter-pack", "fighter-dungeoneers-pack"),
+        ] {
+            state.draft.selections.insert(
+                ContentId::new(format!("srd2014.category.{category}")).unwrap(),
+                vec![ContentId::new(format!("srd2014.option.{option}")).unwrap()],
+            );
+        }
+        let mut completed = state.clone();
+        completed.stage = CreationStage::Complete;
+        let outcome = complete_configured_character(
+            &completed,
+            ruleset.manifest.id.clone(),
+            ruleset.fingerprint.clone(),
+            &ruleset.catalog,
+            &ruleset.manifest.capabilities,
+            ContentId::new("observatory.scene.arrival").unwrap(),
+        )
+        .unwrap();
+        for item in ["leather-armor", "longbow", "arrows", "dungeoneers-pack"] {
+            assert!(
+                outcome
+                    .aggregate
+                    .inventory
+                    .contains(&ContentId::new(format!("srd2014.item.{item}")).unwrap())
+            );
+        }
+        assert!(
+            !outcome
+                .aggregate
+                .inventory
+                .contains(&ContentId::new("srd2014.item.chain-mail").unwrap())
+        );
+        assert!(
+            !outcome
+                .aggregate
+                .inventory
+                .contains(&ContentId::new("srd2014.item.explorers-pack").unwrap())
+        );
         state.configured_step = ruleset
             .catalog
             .creation_steps

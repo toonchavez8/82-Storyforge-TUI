@@ -2718,3 +2718,18 @@ The isolated terminal route creates a Defense Fighter, equips Chain Mail,
 checks Armor Class 17, and resumes with the armor equipped. The starter loadout
 uses one valid SRD combination. Full equipment choices and Protection remain
 open. Ruleset 0.1.36 accepts exact 0.1.35 saves.
+
+## 2014 Fighter armor and packs - 2026-12-22
+
+Fighter creation now offers Chain Mail or Leather Armor with a Longbow and
+20 Arrows, plus a choice of Dungeoneer's Pack or Explorer's Pack. Tests
+verify the selected grants and the absence of the unselected grants.
+
+Ruleset 0.1.37 accepts exact 0.1.36 saves. Draft migration preserves the
+previous Fighter loadout for players who passed the new steps and keeps
+older Wizard drafts at the corresponding step. The Fighter weapon
+combination remains fixed.
+
+The terminal playtest selected Leather Armor and a Dungeoneer's Pack.
+Defense gave Armor Class 13 with the armor equipped, and resume preserved
+it. All 1,699 workspace tests and strict verification gates passed.

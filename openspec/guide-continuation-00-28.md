@@ -969,3 +969,9 @@ armor and weapons can be transferred to runtime inventory and equipped.
 The isolated terminal route checks Defense, Chain Mail, Armor Class, and resume.
 The 2014 equipment choice catalog, Protection, and 2024 Fighter entry remain
 open.
+
+## 2014 Fighter armor and packs - 2026-12-22
+
+Phase 5.2 now offers both SRD starting armor combinations and both starting
+packs for Fighter creation. The weapon choices remain to be completed.
+The terminal route and save migration cover the new choices.
