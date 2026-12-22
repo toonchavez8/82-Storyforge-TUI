@@ -114,6 +114,8 @@ pub enum CombatAction {
     UnarmedStrike,
     /// Use an active ruleset feature that charms an eligible humanoid.
     UseCharmAction,
+    /// Use a ruleset feature to calm a hostile beast.
+    CalmBeast,
     /// Use a ruleset-defined class healing feature as a bonus action.
     UseClassHealing {
         /// Index of the feature in the ruleset catalog.

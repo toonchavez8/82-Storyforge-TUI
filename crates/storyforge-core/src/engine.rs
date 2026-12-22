@@ -588,6 +588,19 @@ impl GameEngine {
         {
             return None;
         }
+        if (opponent.kind == crate::DuelCreatureKind::Humanoid || combat.setup.enemy_aura.is_some())
+            && combat.conditions.iter().any(|active| {
+                active.target == CombatTarget::Enemy
+                    && active.rounds_remaining > 0
+                    && self.ruleset_catalog.conditions.iter().any(|definition| {
+                        definition.id == active.condition
+                            && definition.prevents_hostile_actions
+                            && definition.tags.contains(&crate::ConditionTag::UntilHarmed)
+                    })
+            })
+        {
+            return Some(crate::AuraDisposition::Neutral);
+        }
         combat.setup.enemy_aura.or_else(|| {
             (opponent.kind == crate::DuelCreatureKind::Humanoid).then_some(if opponent.hostile {
                 crate::AuraDisposition::Hostile
@@ -790,6 +803,13 @@ impl GameEngine {
     pub fn duel_charm_action_available(&self) -> bool {
         !self.duel_opponent_has_full_cover()
             && charm_action_available(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Whether a visible hostile beast can be calmed with an available feature.
+    #[must_use]
+    pub fn duel_calm_beast_available(&self) -> bool {
+        !self.duel_opponent_has_full_cover()
+            && calm_beast_feature(&self.state, &self.ruleset_catalog).is_some()
     }
 
     /// Whether the current character can write ciphers.
@@ -4925,11 +4945,28 @@ fn decrement_timed_conditions(
             ruleset,
             &condition.condition,
             crate::ConditionTag::UntilDispelled,
+        ) && !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::UntilHarmed,
         ) {
             condition.rounds_remaining = condition.rounds_remaining.saturating_sub(elapsed_rounds);
         }
     }
     conditions.retain(|condition| condition.rounds_remaining > 0);
+}
+
+fn clear_harm_bound_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    except: Option<&ContentId>,
+) {
+    conditions.retain(|active| {
+        active.target != target
+            || except == Some(&active.condition)
+            || !condition_has_tag(ruleset, &active.condition, crate::ConditionTag::UntilHarmed)
+    });
 }
 
 fn spell_effects_require_duel(
@@ -10730,6 +10767,17 @@ fn resolve_condition_spell_effect(
         damage_at_target_turn_end,
         half_damage,
     );
+    if context.target == CombatTarget::Enemy
+        && rounds.is_some()
+        && context.use_player_casting_features
+    {
+        clear_harm_bound_conditions(
+            &mut current,
+            context.ruleset_catalog,
+            context.target,
+            Some(condition),
+        );
+    }
     Ok((
         SpellEffectApplication::ConditionsChanged {
             target: context.target,
@@ -13377,7 +13425,14 @@ fn apply_damage_spell_effect(
         damage,
         *current_hit_points,
         concentration_save.as_deref(),
-    )
+    )?;
+    if target == CombatTarget::Enemy
+        && damage > 0
+        && let Some(combat) = state.combat.as_mut()
+    {
+        clear_harm_bound_conditions(&mut combat.conditions, ruleset_catalog, target, None);
+    }
+    Ok(())
 }
 
 fn validate_forceful_magic_bonus_order(
@@ -13631,6 +13686,10 @@ fn apply_condition_spell_effect(
         damage_at_target_turn_end,
         half_damage,
     );
+    if target == CombatTarget::Enemy && rounds.is_some() && cast_source.use_player_casting_features
+    {
+        clear_harm_bound_conditions(&mut expected, ruleset_catalog, target, Some(condition));
+    }
     if combat.conditions != previous || expected != current {
         return Err("condition snapshot does not match combat state".to_owned());
     }
@@ -17918,6 +17977,201 @@ fn resolve_metamorph_magic(
     }
 }
 
+fn calm_beast_feature<'a>(
+    state: &'a GameState,
+    ruleset: &'a RulesetCatalog,
+) -> Option<(
+    &'a ContentId,
+    &'a ContentId,
+    &'a ContentId,
+    u8,
+    &'a ContentId,
+)> {
+    if !can_observe_duel_opponent(state, ruleset) {
+        return None;
+    }
+    let combat = state.combat.as_ref().filter(|combat| {
+        combat.outcome.is_none()
+            && combat.enemy_hp > 0
+            && combat.pending_enemy_attack.is_none()
+            && combat.pending_enemy_spell.is_none()
+            && combat.setup.opponent.is_some_and(|opponent| {
+                opponent.kind == crate::DuelCreatureKind::Beast
+                    && opponent.visible
+                    && opponent.hostile
+            })
+            && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+    })?;
+    state
+        .player_character
+        .as_ref()
+        .filter(|player| player.hp > 0)?;
+    let character = state.character.as_ref()?;
+    let derived = derive_current_character(state, ruleset).ok()??;
+    character.features.iter().find_map(|id| {
+        let feature = ruleset.features.iter().find(|feature| feature.id == *id)?;
+        feature.effects.iter().find_map(|effect| {
+            let AtomicEffect::CalmBeast {
+                resource,
+                skill,
+                dc,
+                condition,
+            } = effect
+            else {
+                return None;
+            };
+            (derived
+                .resources
+                .get(resource)
+                .is_some_and(|uses| uses.current > 0)
+                && ruleset.skills.iter().any(|entry| entry.id == *skill)
+                && ruleset.conditions.iter().any(|entry| {
+                    entry.id == *condition
+                        && entry.prevents_hostile_actions
+                        && entry.ends_when_harmed_by_player
+                        && entry.tags.contains(&crate::ConditionTag::UntilHarmed)
+                })
+                && !combat.conditions.iter().any(|active| {
+                    active.target == CombatTarget::Enemy && active.condition == *condition
+                }))
+            .then_some((id, resource, skill, *dc, condition))
+        })
+    })
+}
+
+fn calm_beast_check_request(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    skill: &ContentId,
+) -> Result<DiceRollRequest, String> {
+    let check = crate::AbilityCheckDefinition {
+        ability: Ability::Wisdom,
+        skill: Some(skill.clone()),
+        tags: vec![crate::AbilityCheckTag::CalmBeast],
+        dc: 0,
+        stealth: None,
+        mode: crate::RollMode::Normal,
+        modifier: 0,
+        success_target: None,
+        failure_target: None,
+    };
+    let derived = derive_current_character(state, ruleset)?;
+    let base =
+        configured_ability_modifier(derived.as_ref(), Ability::Wisdom)?.unwrap_or_else(|| {
+            state.player_character.as_ref().map_or(0, |player| {
+                i16::from(ability_modifier(player.abilities.wisdom))
+            })
+        });
+    let skill_modifier = scene_check_skill_modifier(state, derived.as_ref(), ruleset, Some(skill))?;
+    let feature = scene_check_feature_modifier(state, &check, derived.as_ref(), ruleset)?;
+    let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Player);
+    let modifier = apply_exhaustion_d20_penalty(
+        base.saturating_add(skill_modifier).saturating_add(feature),
+        exhaustion,
+    )?;
+    let mut advantage = scene_check_feature_advantage(state, &check, ruleset);
+    let mut disadvantage =
+        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
+    accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
+    let mode = match (advantage, disadvantage) {
+        (true, false) => crate::RollMode::Advantage,
+        (false, true) => crate::RollMode::Disadvantage,
+        _ => crate::RollMode::Normal,
+    };
+    Ok(DiceRollRequest {
+        label: "Beast Whisperer: Wisdom (Magical Creatures)".to_owned(),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: 20,
+        }],
+        modifier,
+        mode,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: proficient_ability_check_d20_floor(state, ruleset, Ability::Wisdom, Some(skill)),
+    })
+}
+
+fn resolve_calm_beast(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some((feature, resource, skill, dc, condition)) = calm_beast_feature(state, ruleset) else {
+        return rejected_command(
+            "a visible hostile beast and an available calming feature are required".to_owned(),
+        );
+    };
+    let Some(combat) = state.combat.as_ref() else {
+        return rejected_command("there is no active duel".to_owned());
+    };
+    let Some(previous_resource) = derive_current_character(state, ruleset)
+        .ok()
+        .flatten()
+        .and_then(|derived| derived.resources.get(resource).copied())
+    else {
+        return rejected_command("the calming resource is unavailable".to_owned());
+    };
+    let request = match calm_beast_check_request(state, ruleset, skill) {
+        Ok(request) => request,
+        Err(reason) => return rejected_command(reason),
+    };
+    let Some(roll) = crate::roll_dice(rng, &request) else {
+        return rejected_command("the calming check could not be rolled".to_owned());
+    };
+    let success = roll.total >= i16::from(dc);
+    let current_resource = crate::CharacterResource {
+        current: previous_resource.current - 1,
+        ..previous_resource
+    };
+    let previous_conditions = combat.conditions.clone();
+    let mut current_conditions = previous_conditions.clone();
+    if success {
+        current_conditions.push(CombatCondition {
+            target: CombatTarget::Enemy,
+            condition: condition.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: u16::MAX,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::default(),
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+    }
+    let events = vec![
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::CalmBeast,
+        },
+        GameEvent::CombatBeastCalmed {
+            feature: feature.clone(),
+            resource: resource.clone(),
+            previous_resource,
+            current_resource,
+            roll: Box::new(roll.clone()),
+            dc,
+            success,
+            previous_conditions,
+            current_conditions: current_conditions.clone(),
+        },
+        GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        },
+    ];
+    let mut projected = state.clone();
+    if let Some(character) = projected.character.as_mut() {
+        character
+            .resources
+            .insert(resource.clone(), current_resource);
+    }
+    if let Some(combat) = projected.combat.as_mut() {
+        combat.conditions = current_conditions;
+    }
+    append_combat_response(events, &projected, ruleset, rng, true).unwrap_or_else(rejected_command)
+}
+
 fn active_charm_action<'a>(
     state: &'a GameState,
     ruleset: &'a RulesetCatalog,
@@ -18827,9 +19081,13 @@ fn resolve_combat_action(
             | CombatAction::Disarm { .. }
             | CombatAction::MartialDisarm { .. }
             | CombatAction::UseCharmAction
+            | CombatAction::CalmBeast
     ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
     {
         return rejected_command("the opponent has full cover from the player".to_owned());
+    }
+    if action == CombatAction::CalmBeast {
+        return resolve_calm_beast(state, ruleset_catalog, rng);
     }
     if action == CombatAction::UseCharmAction {
         let mut events = resolve_charm_action(state, ruleset_catalog, rng);
@@ -18975,7 +19233,7 @@ fn resolve_combat_action(
             };
             let success = player_check.total > opponent_check.total;
             let previous_conditions = combat.conditions.clone();
-            let current_conditions = if success && action == CombatAction::MartialPin {
+            let mut current_conditions = if success && action == CombatAction::MartialPin {
                 let Some(definition) = grapple_pin_definition(ruleset_catalog) else {
                     return rejected_command("the ruleset has no Pin condition".to_owned());
                 };
@@ -18988,6 +19246,14 @@ fn resolve_combat_action(
             } else {
                 previous_conditions.clone()
             };
+            if success {
+                clear_harm_bound_conditions(
+                    &mut current_conditions,
+                    ruleset_catalog,
+                    CombatTarget::Enemy,
+                    None,
+                );
+            }
             events.push(combat_check_event(player_check.clone(), check_foresight));
             events.push(combat_check_event(
                 opponent_check.clone(),
@@ -19224,6 +19490,7 @@ fn resolve_combat_action(
                 | CombatAction::Disarm { .. }
                 | CombatAction::MartialDisarm { .. }
                 | CombatAction::UseCharmAction
+                | CombatAction::CalmBeast
                 | CombatAction::UseMetamorphMagic
                 | CombatAction::UseClassHealing { .. }
                 | CombatAction::StandUp
@@ -19748,6 +20015,7 @@ fn resolve_combat_action(
         | CombatAction::RespondToSurrenderDemand { .. }
         | CombatAction::UseSustainedSpell
         | CombatAction::UseCharmAction
+        | CombatAction::CalmBeast
         | CombatAction::UseMetamorphMagic
         | CombatAction::UseClassHealing { .. }
         | CombatAction::SenseHitPoints
@@ -21137,6 +21405,39 @@ fn append_enemy_turn(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    let harmed = events.iter().any(|event| matches!(event,
+        GameEvent::CombatDamageApplied { target: CombatTarget::Enemy, amount, .. } if *amount > 0
+    ));
+    if harmed
+        && combat.conditions.iter().any(|active| {
+            active.target == CombatTarget::Enemy
+                && condition_has_tag(
+                    ruleset_catalog,
+                    &active.condition,
+                    crate::ConditionTag::UntilHarmed,
+                )
+        })
+    {
+        let mut projected_combat = combat.clone();
+        clear_harm_bound_conditions(
+            &mut projected_combat.conditions,
+            ruleset_catalog,
+            CombatTarget::Enemy,
+            None,
+        );
+        let mut projected_state = state.clone();
+        projected_state.combat = Some(projected_combat.clone());
+        return append_enemy_turn_inner(
+            events,
+            &projected_state,
+            &projected_combat,
+            player_hp,
+            player_ac,
+            ruleset_catalog,
+            rng,
+            false,
+        );
+    }
     append_enemy_turn_inner(
         events,
         state,
@@ -25399,6 +25700,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::RemoveActionRemovableCondition { .. }
                     | CombatAction::DismissBonusCondition { .. }
                     | CombatAction::UseCharmAction
+                    | CombatAction::CalmBeast
                     | CombatAction::UseClassHealing { .. }
             ) || events[index..].iter().any(|candidate| {
                 matches!(
@@ -27393,7 +27695,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     {
                         return None;
                     }
-                    if action == Some(CombatAction::MartialTakedown) {
+                    let mut expected = if action == Some(CombatAction::MartialTakedown) {
                         Some(previous_conditions.clone())
                     } else if *success && action == Some(CombatAction::MartialPin) {
                         Some(grapple_pin_snapshot(
@@ -27405,12 +27707,76 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         Some(grappled_condition_snapshot(previous_conditions, definition))
                     } else {
                         Some(previous_conditions.clone())
+                    }?;
+                    if *success && action != Some(CombatAction::MartialTakedown) {
+                        clear_harm_bound_conditions(
+                            &mut expected,
+                            ruleset_catalog,
+                            CombatTarget::Enemy,
+                            None,
+                        );
                     }
+                    Some(expected)
                 });
                 if let Some(expected) = expected
                     && expected == *current_conditions
                     && let Some(combat) = state.combat.as_mut()
                 {
+                    combat.conditions.clone_from(current_conditions);
+                }
+            }
+            GameEvent::CombatBeastCalmed {
+                feature,
+                resource,
+                previous_resource,
+                current_resource,
+                dc,
+                success,
+                roll,
+                previous_conditions,
+                current_conditions,
+            } => {
+                let valid = calm_beast_feature(state, ruleset_catalog).is_some_and(
+                    |(active, tracked, _, difficulty, condition)| {
+                        active == feature
+                            && tracked == resource
+                            && difficulty == *dc
+                            && *success == (roll.total >= i16::from(*dc))
+                            && state.combat.as_ref().is_some_and(|combat| {
+                                let mut expected = combat.conditions.clone();
+                                if *success {
+                                    expected.push(CombatCondition {
+                                        target: CombatTarget::Enemy,
+                                        condition: condition.clone(),
+                                        source_spell: None,
+                                        source_spell_level: None,
+                                        concentration_slot_level: None,
+                                        rounds_remaining: u16::MAX,
+                                        ends_on_save: None,
+                                        save_timing: crate::ConditionSaveTiming::default(),
+                                        save_dc: None,
+                                        pending_damage: None,
+                                        sustained_cast: None,
+                                    });
+                                }
+                                combat.conditions == *previous_conditions
+                                    && expected == *current_conditions
+                            })
+                    },
+                ) && derive_current_character(state, ruleset_catalog)
+                    .ok()
+                    .flatten()
+                    .and_then(|derived| derived.resources.get(resource).copied())
+                    == Some(*previous_resource)
+                    && current_resource.current == previous_resource.current.saturating_sub(1)
+                    && current_resource.maximum == previous_resource.maximum;
+                if valid
+                    && let Some(character) = state.character.as_mut()
+                    && let Some(combat) = state.combat.as_mut()
+                {
+                    character
+                        .resources
+                        .insert(resource.clone(), *current_resource);
                     combat.conditions.clone_from(current_conditions);
                 }
             }
@@ -27893,6 +28259,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             ruleset_catalog,
                             &condition.condition,
                             crate::ConditionTag::UntilDispelled,
+                        ) && !condition_has_tag(
+                            ruleset_catalog,
+                            &condition.condition,
+                            crate::ConditionTag::UntilHarmed,
                         ) {
                             condition.rounds_remaining =
                                 condition.rounds_remaining.saturating_sub(elapsed);
@@ -48787,6 +49157,244 @@ mod tests {
             setup: Box::new(setup),
         });
         engine
+    }
+
+    fn beast_whisperer_engine(dc: u8, kind: crate::DuelCreatureKind, visible: bool) -> GameEngine {
+        let mut engine = veela_charm_engine(142, 0, true, visible, true, kind, 5);
+        let skill = ContentId::new("test.skill.magical-creatures").unwrap();
+        let wisdom = ContentId::new("core.ability.wisdom").unwrap();
+        let intelligence = ContentId::new("core.ability.intelligence").unwrap();
+        engine
+            .ruleset_catalog
+            .abilities
+            .push(crate::AbilityDefinition {
+                id: intelligence.clone(),
+                title: "Intelligence".to_owned(),
+                abbreviation: "INT".to_owned(),
+                minimum: 1,
+                maximum: 30,
+            });
+        engine.ruleset_catalog.skills.push(crate::SkillDefinition {
+            id: skill.clone(),
+            title: "Magical Creatures".to_owned(),
+            ability: wisdom,
+            aliases: Vec::new(),
+            description: String::new(),
+        });
+        let resource = engine.ruleset_catalog.resources[0].id.clone();
+        let condition = engine.ruleset_catalog.conditions[0].id.clone();
+        engine.ruleset_catalog.resources[0].recovery = Some("short-or-long-rest".to_owned());
+        engine.ruleset_catalog.conditions[0]
+            .tags
+            .push(crate::ConditionTag::UntilHarmed);
+        engine.ruleset_catalog.features[0].effects = vec![
+            AtomicEffect::GrantResource {
+                resource: resource.clone(),
+                maximum: crate::RuleFormula::Constant(1),
+            },
+            AtomicEffect::CalmBeast {
+                resource,
+                skill: skill.clone(),
+                dc,
+                condition,
+            },
+            AtomicEffect::AddAbilityModifierToProficientSkillCheck {
+                skill: skill.clone(),
+                ability: Ability::Intelligence,
+            },
+        ];
+        let character = engine.state.character.as_mut().unwrap();
+        character.abilities.insert(intelligence, 16);
+        character
+            .proficiencies
+            .entry(crate::ProficiencyDomain::Skill)
+            .or_default()
+            .insert(skill);
+        engine
+    }
+
+    #[test]
+    fn beast_whisperer_checks_proficiency_replays_and_ends_on_harm() {
+        let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        assert!(engine.duel_calm_beast_available());
+        let before = engine.state.clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CalmBeast,
+        });
+        let (roll, success) = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatBeastCalmed { roll, success, .. } => Some((roll, *success)),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            roll.request.modifier, 5,
+            "Wisdom, proficiency, and Folio Bruti apply"
+        );
+        assert!(success);
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Enemy,
+                ..
+            }
+        )));
+        assert!(!engine.duel_calm_beast_available());
+        let resource = engine.ruleset_catalog.resources[0].id.clone();
+        assert_eq!(
+            engine.state.character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, engine.state.combat);
+        assert_eq!(replayed.character, engine.state.character);
+        let mut forged = events.clone();
+        for event in &mut forged {
+            if let GameEvent::CombatBeastCalmed { dc, .. } = event {
+                *dc += 1;
+            }
+        }
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(rejected, before);
+        let derived =
+            super::derive_current_character(&engine.state, &engine.ruleset_catalog).unwrap();
+        let recovery = super::short_rest_recovery_snapshots(
+            &engine.state,
+            &engine.ruleset_catalog,
+            derived.as_ref(),
+        );
+        assert_eq!(recovery[&resource].current, 1);
+        let mut damaged = false;
+        for _ in 0..4 {
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::UnarmedStrike,
+            });
+            if events.iter().any(|event| matches!(event, GameEvent::CombatDamageApplied { target: CombatTarget::Enemy, amount, .. } if *amount > 0)) {
+                damaged = true;
+                assert!(events.iter().any(|event| matches!(event, GameEvent::CombatAttackResolved { attacker: CombatActor::Enemy, .. })));
+                break;
+            }
+        }
+        assert!(damaged);
+        assert!(
+            !engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.condition == engine.ruleset_catalog.conditions[0].id)
+        );
+    }
+
+    #[test]
+    fn beast_whisperer_spends_on_failure_and_requires_a_visible_hostile_beast() {
+        for (kind, visible) in [
+            (crate::DuelCreatureKind::Humanoid, true),
+            (crate::DuelCreatureKind::Beast, false),
+        ] {
+            let mut engine = beast_whisperer_engine(30, kind, visible);
+            assert!(!engine.duel_calm_beast_available());
+            let before = engine.state.clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::CalmBeast,
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state.character, before.character);
+        }
+        let mut engine = beast_whisperer_engine(30, crate::DuelCreatureKind::Beast, true);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CalmBeast,
+        });
+        assert!(events.iter().any(|event| matches!(event, GameEvent::CombatBeastCalmed { success: false, current_resource, .. } if current_resource.current == 0)));
+        assert!(!engine.duel_calm_beast_available());
+    }
+
+    #[test]
+    fn a_spell_condition_ends_beast_whisperer_calm() {
+        let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CalmBeast,
+        });
+        let condition = ContentId::new("test.condition.new").unwrap();
+        let spell = ContentId::new("test.spell.condition").unwrap();
+        let previous = engine.state.combat.as_ref().unwrap().conditions.clone();
+        let mut current = super::project_condition_change_with_duration_policy(
+            &previous,
+            CombatTarget::Enemy,
+            &condition,
+            Some(3),
+            None,
+            crate::ConditionSaveTiming::default(),
+            None,
+            None,
+            false,
+        );
+        super::clear_harm_bound_conditions(
+            &mut current,
+            &engine.ruleset_catalog,
+            CombatTarget::Enemy,
+            Some(&condition),
+        );
+        super::apply_condition_spell_effect(
+            &mut engine.state,
+            &engine.ruleset_catalog,
+            CombatTarget::Enemy,
+            &condition,
+            Some(3),
+            None,
+            crate::ConditionSaveTiming::default(),
+            None,
+            false,
+            false,
+            super::SpellCastSource {
+                spell: &spell,
+                level: 1,
+                slot_level: Some(1),
+                resistant_level: 1,
+                save_dc_override: None,
+                spell_attack_bonus_override: None,
+                casting_ability_modifier_override: None,
+                automatic_success_target: None,
+                use_player_casting_features: true,
+                foresight_roll_used: false,
+            },
+            None,
+            None,
+            &previous,
+            &current,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(engine.state.combat.as_ref().unwrap().conditions, current);
+        assert!(current.iter().any(|active| active.condition == condition));
+        assert!(
+            !current
+                .iter()
+                .any(|active| active.condition == engine.ruleset_catalog.conditions[0].id)
+        );
     }
 
     #[test]

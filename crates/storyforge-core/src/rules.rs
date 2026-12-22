@@ -930,6 +930,17 @@ pub enum AtomicEffect {
         /// Whether a hostile target has Advantage on its save.
         advantage_if_hostile: bool,
     },
+    /// Use an action to calm a hostile beast with a Wisdom skill check.
+    CalmBeast {
+        /// Resource spent on each attempt and recovered on a short or long rest.
+        resource: ContentId,
+        /// Skill used for the Wisdom check.
+        skill: ContentId,
+        /// Difficulty selected by the ruleset for this check.
+        dc: u8,
+        /// Persistent condition that suppresses hostile responses until harm.
+        condition: ContentId,
+    },
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
     /// The referenced resource must be defined in the ruleset. The cast level
@@ -2780,6 +2791,8 @@ pub enum ConditionTag {
     GrapplePin,
     /// The condition persists until removed and is not shortened by round advancement.
     UntilDispelled,
+    /// A condition that persists until the affected creature is harmed or receives a condition.
+    UntilHarmed,
     /// The creature spends its movement dancing in place without changing position.
     DancingInPlace,
     /// The affected creature can end this condition by spending its action.

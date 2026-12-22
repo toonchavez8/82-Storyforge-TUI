@@ -671,3 +671,11 @@ Prepare the isolated fixture with
 Incendio echo route. Use a leveled spell to end the turn and let the echo cast
 Incendio. Inspect the dice tray with `v` for the Advantage roll. Quit and resume
 to check the saved duel.
+
+## Beast Whisperer - 2026-12-21
+
+Guide 13 now supports the Magizoology action in a single-opponent duel. Both
+catalogs use a Wisdom (Magical Creatures) check at the configured DC 15 and
+recover the use on a short or long rest. Harm or a player-imposed condition
+ends the calm. Effects on identical beasts and allied actions remain open until
+encounters and parties can identify those targets.

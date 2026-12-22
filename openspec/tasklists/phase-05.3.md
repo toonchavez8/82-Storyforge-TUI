@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.185, embedded W&W 1.4-storyforge.197,
-standalone W&W 1.4-storyforge.183, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.196, embedded W&W 1.4-storyforge.208,
+standalone W&W 1.4-storyforge.194, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -770,3 +770,15 @@ saved pool defaults to empty for older saves.
 - [x] Apply the Jinxes feature's one-level bonus to Dark spells and grant
   Advantage on saves against their effects. Verify direct and repeated saves,
   source and feature gating, replay, both catalogs, and the isolated terminal route.
+
+## Beast Whisperer - 2026-12-21
+
+- [x] Add the Magizoology action, a Wisdom (Magical Creatures) check, and one
+  short-or-long-rest use to both W&W packs. Use the pack's DC of 15 because the
+  source leaves the difficulty unspecified. Apply proficiency and Folio Bruti.
+- [x] Keep a successful calm active through rounds. End it when the player
+  damages the beast or imposes a condition, and resume its hostile response.
+  Verify replay, eligibility, resource recovery, exact Academy migration, and
+  the isolated terminal success and resume.
+- [ ] Extend the effect to identical beasts and allied actions when encounter
+  identities and party targeting are available.

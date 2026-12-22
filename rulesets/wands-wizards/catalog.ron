@@ -18,6 +18,7 @@
         ],
     )),
     conditions: [
+        (id: "ww.condition.beast-calmed", title: "Calmed", description: "The beast is neutral to the party until it receives damage or a condition.", prevents_hostile_actions: true, ends_when_harmed_by_player: true, tags: [until_harmed]),
         (id: "ww.condition.incendio-glacia", title: "Blue flame (Incendio Glacia)", description: "A controlled blue flame rests in the caster's hand for an hour. It sheds light and can be dismissed as a bonus action.", tags: [bonus_action_removable, emits_light_radius(bright_radius_feet: 10, dim_extension_feet: 10)]),
         (id: "ww.condition.wand-unavailable", title: "Wand unavailable", description: "The character cannot use a wand while this condition lasts.", tags: [wand_unavailable]),
         (id: "ww.condition.somatic-unavailable", title: "Somatic components unavailable", description: "The character cannot perform somatic spell components while this condition lasts.", tags: [somatic_unavailable]),
@@ -611,12 +612,13 @@
         (id: "ww.feature.school.magizoology.prepared-ambush", title: "Prepared Ambush", description: "Store a qualifying spell as a triggered trap by spending a spell slot two levels higher than the spell."),
         (id: "ww.feature.school.magizoology.survivalist", title: "Survivalist", description: "Choose Herbology or Survival for proficiency, then choose a proficient one of those skills for doubled proficiency. Group travel ignores difficult terrain, watch prevents surprise, and eligible Hit Dice may be rerolled; these group and rest benefits await party and rest support."),
         (id: "ww.feature.school.magizoology.monster-hunting", title: "Monster Hunting", description: "Gain Advantage on Wisdom checks to track a Hunted creature and Intelligence checks to recall information about it. Track study, automatic identification, Hunted state, and direction and distance sensing are not modeled.", effects: [GrantAbilityCheckAdvantage(ability: Wisdom, tags: [TrackHuntedCreature]), GrantAbilityCheckAdvantage(ability: Intelligence, tags: [RecallHuntedCreature])]),
-        (id: "ww.feature.school.magizoology.beast-whisperer", title: "Beast Whisperer", description: "Use an action to calm a hostile beast after a successful Magical Creatures check; refresh on a short or long rest."),
+        (id: "ww.feature.school.magizoology.beast-whisperer", title: "Beast Whisperer", description: "Use an action for a Wisdom (Magical Creatures) check to calm a hostile beast. Harm or a condition ends the calm. Recover after a short or long rest.", effects: [GrantResource(resource: "ww.resource.beast-whisperer-uses", maximum: Constant(1)), CalmBeast(resource: "ww.resource.beast-whisperer-uses", skill: "ww.skill.magical_creatures", dc: 15, condition: "ww.condition.beast-calmed")]),
         (id: "ww.feature.school.magizoology.exploited-vulnerabilities", title: "Exploited Vulnerabilities", description: "As a bonus action, call out an enemy's weakness; it takes an additional 2d8 damage from allies' damaging spells until the start of your next turn. Uses equal your Intelligence modifier, restored after a long rest."),
         (id: "ww.feature.school.magizoology.draconic-empathy", title: "Draconic Empathy", description: "Wizard's Best Friend required. A dragon you raised from an egg can regard you as an ally and become your beast companion."),
         (id: "ww.feature.school.magizoology.hunters-reflexes", title: "Hunter's Reflexes", description: "As a reaction to a visible creature casting a spell or attacking, cast a spell at it; refresh on a short or long rest."),
     ],
     resources: [
+        (id: "ww.resource.beast-whisperer-uses", title: "Beast Whisperer Uses", maximum: Constant(1), recovery: Some("short-or-long-rest")),
         (id: "ww.resource.hit-dice", title: "Hit Dice", maximum: TotalLevel, recovery: Some("long-rest-half")),
         (id: "ww.resource.magical-adrenaline-uses", title: "Magical Adrenaline Uses", maximum: ProficiencyBonus, recovery: Some("long-rest")),
         (id: "ww.resource.veela-charm-uses", title: "Veela Charm Uses", maximum: Constant(1), recovery: Some("long-rest")),

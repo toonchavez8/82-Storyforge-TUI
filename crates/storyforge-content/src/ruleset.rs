@@ -3973,6 +3973,38 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::CalmBeast {
+                resource,
+                skill,
+                dc,
+                condition,
+            } => {
+                let valid_resource = rest_recovery_resources.contains(resource.as_str())
+                    && effects.iter().any(|effect| matches!(effect,
+                        AtomicEffect::GrantResource { resource: granted, maximum: storyforge_core::RuleFormula::Constant(1) }
+                        if granted == resource));
+                let valid_condition = condition_definitions.iter().any(|definition| {
+                    definition.id == *condition
+                        && definition.prevents_hostile_actions
+                        && definition.ends_when_harmed_by_player
+                        && definition
+                            .tags
+                            .contains(&storyforge_core::ConditionTag::UntilHarmed)
+                });
+                if !allow_feature_passives
+                    || !valid_resource
+                    || !skills.contains(skill.as_str())
+                    || !(1..=30).contains(dc)
+                    || !valid_condition
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-calm-beast",
+                        message: "Beast calming requires an atomic feature, a single recoverable use, a skill, a valid DC, and a persistent harm-ended condition".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::CharmHumanoid {
                 resource,
                 range_feet,
@@ -8566,6 +8598,52 @@ mod tests {
                 .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.forceful-magic")
                 .expect("Jinxes should define Forceful Magic");
             assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&expected));
+        }
+    }
+
+    #[test]
+    fn beast_whisperer_uses_a_recoverable_check_in_both_wands_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.magizoology.beast-whisperer"
+                })
+                .expect("Beast Whisperer is defined");
+            assert!(feature.effects.iter().any(|effect| matches!(effect,
+                AtomicEffect::CalmBeast { skill, dc: 15, condition, .. }
+                    if skill.as_str() == "ww.skill.magical_creatures" && condition.as_str() == "ww.condition.beast-calmed"
+            )));
+            assert!(
+                ruleset
+                    .catalog
+                    .resources
+                    .iter()
+                    .any(
+                        |resource| resource.id.as_str() == "ww.resource.beast-whisperer-uses"
+                            && resource.recovery.as_deref() == Some("short-or-long-rest")
+                    )
+            );
+            ruleset.catalog.options[0]
+                .effects
+                .push(AtomicEffect::CalmBeast {
+                    resource: ContentId::new("missing.resource").unwrap(),
+                    skill: ContentId::new("missing.skill").unwrap(),
+                    dc: 0,
+                    condition: ContentId::new("missing.condition").unwrap(),
+                });
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-calm-beast")
+            );
         }
     }
 

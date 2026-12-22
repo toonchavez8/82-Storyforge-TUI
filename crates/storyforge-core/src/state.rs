@@ -793,6 +793,27 @@ pub enum GameEvent {
         /// Combat conditions after the save result was applied.
         current_conditions: Vec<crate::CombatCondition>,
     },
+    /// A beast-calming check spent a resource and optionally imposed calm.
+    CombatBeastCalmed {
+        /// Feature used for the attempt.
+        feature: ContentId,
+        /// Resource spent on the attempt.
+        resource: ContentId,
+        /// Resource before the attempt.
+        previous_resource: crate::CharacterResource,
+        /// Resource after the attempt.
+        current_resource: crate::CharacterResource,
+        /// Wisdom (Magical Creatures) check.
+        roll: Box<DiceRoll>,
+        /// Difficulty of the check.
+        dc: u8,
+        /// Whether the check succeeded.
+        success: bool,
+        /// Conditions before the attempt.
+        previous_conditions: Vec<crate::CombatCondition>,
+        /// Conditions after the attempt.
+        current_conditions: Vec<crate::CombatCondition>,
+    },
     /// Conditions that end when a player-caused damage event harms the opponent.
     CombatConditionsEndedByDamage {
         /// Conditions before damage ended the matching effects.
@@ -1590,6 +1611,8 @@ pub enum AbilityCheckTag {
     Impersonation,
     /// The character is trying to intimidate an opponent.
     Intimidation,
+    /// The check is made to calm a hostile beast.
+    CalmBeast,
 }
 
 /// Additional data for a scene check opposed by an observer's detection roll.

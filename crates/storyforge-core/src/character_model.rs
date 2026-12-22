@@ -1105,6 +1105,7 @@ fn apply_effects(
             | AtomicEffect::AllowLeveledActionSpellAfterQuickened
             | AtomicEffect::ResistOneConditionOncePerLongRest { .. }
             | AtomicEffect::CharmHumanoid { .. }
+            | AtomicEffect::CalmBeast { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
             | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }

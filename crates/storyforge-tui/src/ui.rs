@@ -6938,6 +6938,7 @@ fn render_combat_action_label(
         }
         CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
+        CombatAction::CalmBeast => "Beast Whisperer · Wisdom (Magical Creatures)".to_owned(),
         CombatAction::UseClassHealing { feature_index } => {
             class_healing_action_label(app, feature_index)
         }
@@ -9761,6 +9762,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::MartialDisarm { .. } => "Attempted Martial Artist Disarm",
         CombatAction::UnarmedStrike => "Attempted unarmed strike",
         CombatAction::UseCharmAction => "Used charm feature",
+        CombatAction::CalmBeast => "Used Beast Whisperer",
         CombatAction::UseClassHealing { .. } => "Used healing feature",
         CombatAction::UseMetamorphMagic => "Used Metamorph Magic",
         CombatAction::SenseHitPoints => "Sensed hit points",

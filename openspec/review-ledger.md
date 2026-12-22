@@ -2315,3 +2315,16 @@ Immediate, repeated, and movement-triggered saves use the source classification.
 The isolated Academy fixture supplies an Incendio opponent for terminal testing.
 The terminal recorded Advantage and resumed in round two. All 1,577 tests and
 the full verification suite passed.
+
+## Beast Whisperer - 2026-12-21
+
+Phase 5.3 adds the page-25 action to both W&W catalogs. A successful Wisdom
+(Magical Creatures) check calms the visible hostile beast. The pack sets DC 15
+because the source leaves it unspecified. Tests cover feature gating, Folio
+Bruti, resource spending and recovery, harm, conditions, replay, and the exact
+Academy predecessor fingerprints. Save schema 11 remains current.
+
+The single-opponent duel supports the player's harm and conditions. Identical
+beasts and allied actions remain open pending encounter identity and party
+targeting.
+The isolated terminal run succeeded, spent the use, and resumed in round two. All 1,582 workspace tests, formatting, locked checks, strict Clippy, both validators, and Academy doctor passed.
