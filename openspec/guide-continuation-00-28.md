@@ -622,3 +622,9 @@ Replay validates the resource spend and complete transition.
 Guide 05B's preview covers active crafting checks. Phase 06 applies the final
 outcome with one ingredient consumption and one time advance. Replay verifies
 the complete transition. Recipes without a check retain their existing flow.
+
+## Heroic Inspiration potion analysis
+
+Guide 05B's preview covers the Phase 06 potion analysis check. The final
+result determines recipe learning. Replay validates the resource, potion, and
+spell slot together.

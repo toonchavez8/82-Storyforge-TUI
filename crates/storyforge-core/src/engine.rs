@@ -1217,7 +1217,17 @@ impl GameEngine {
         item: crate::ItemInstanceId,
         slot_level: u8,
     ) -> Result<i16, String> {
-        let rules = RuntimeRules {
+        potion_deconstruction::analysis_context(
+            &self.state,
+            &self.potion_deconstruction_rules(),
+            item,
+            slot_level,
+        )
+        .map(|context| context.modifier)
+    }
+
+    fn potion_deconstruction_rules(&self) -> RuntimeRules<'_> {
+        RuntimeRules {
             inventory: &self.inventory_rules,
             ruleset: &self.ruleset_catalog,
             loot: &self.loot_rules,
@@ -1228,9 +1238,23 @@ impl GameEngine {
             campaign: &self.campaign_rules,
             living_world: Some(&self.living_world),
             shop_locations: self.shop_locations.as_ref(),
-        };
-        potion_deconstruction::analysis_context(&self.state, &rules, item, slot_level)
-            .map(|context| context.modifier)
+        }
+    }
+
+    /// Previews an eligible potion analysis without consuming the potion or slot.
+    #[must_use]
+    pub fn potion_deconstruction_inspiration_preview(
+        &self,
+        item: crate::ItemInstanceId,
+        slot_level: u8,
+    ) -> Option<(DiceRoll, u8)> {
+        potion_deconstruction::inspiration_preview(
+            &self.state,
+            &self.potion_deconstruction_rules(),
+            item,
+            slot_level,
+            &mut self.rng.clone(),
+        )
     }
 
     /// Reports whether this potion can be analyzed using a stored Foresight roll.
@@ -2694,9 +2718,14 @@ fn handle_command_inner(
             CraftingInput::IngredientQuality(*ingredient_quality),
             rng,
         ),
-        GameCommand::DeconstructPotion { item, slot_level } => {
-            potion_deconstruction::handle(state, runtime_rules, *item, *slot_level, None, rng)
-        }
+        GameCommand::DeconstructPotion { item, slot_level } => potion_deconstruction::handle(
+            state,
+            runtime_rules,
+            *item,
+            *slot_level,
+            potion_deconstruction::AnalysisInput::Standard,
+            rng,
+        ),
         GameCommand::DeconstructPotionWithForesight {
             item,
             slot_level,
@@ -2706,7 +2735,19 @@ fn handle_command_inner(
             runtime_rules,
             *item,
             *slot_level,
-            Some(*roll_index),
+            potion_deconstruction::AnalysisInput::Foresight(*roll_index),
+            rng,
+        ),
+        GameCommand::DeconstructPotionWithHeroicInspiration {
+            item,
+            slot_level,
+            die_index,
+        } => potion_deconstruction::handle(
+            state,
+            runtime_rules,
+            *item,
+            *slot_level,
+            potion_deconstruction::AnalysisInput::Inspiration(*die_index),
             rng,
         ),
         GameCommand::IdentifyMagicItem { item, slot_level } => {
@@ -24617,6 +24658,18 @@ pub fn apply_events_with_campaign_rules(
     while index < events.len() {
         if matches!(
             events.get(index),
+            Some(GameEvent::PotionHeroicInspirationChosen { .. })
+        ) {
+            let Some(count) =
+                potion_deconstruction::replay_inspiration(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
             Some(GameEvent::CraftHeroicInspirationChosen { .. })
         ) {
             let Some(count) = replay_craft_inspiration(state, events, index, &runtime_rules) else {
@@ -28430,6 +28483,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CipherHeroicInspirationChosen { .. }
             | GameEvent::ExamHeroicInspirationChosen { .. }
             | GameEvent::CraftHeroicInspirationChosen { .. }
+            | GameEvent::PotionHeroicInspirationChosen { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {
@@ -64831,6 +64885,120 @@ mod tests {
             engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
             0
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks both outcomes and replay integrity"
+    )]
+    fn potion_analysis_inspiration_replays_both_outcomes_atomically() {
+        let feature = ContentId::new("test.feature.inspiration").unwrap();
+        let resource = ContentId::new("test.resource.inspiration").unwrap();
+        let mut outcomes = [false; 2];
+        for seed in 0..24 {
+            let (mut engine, item) = potion_analysis_engine(12);
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Inspiration".into(),
+                description: String::new(),
+                prerequisites: vec![],
+                effects: vec![
+                    AtomicEffect::GrantResource {
+                        resource: resource.clone(),
+                        maximum: crate::RuleFormula::Constant(1),
+                    },
+                    AtomicEffect::HeroicInspiration {
+                        resource: resource.clone(),
+                    },
+                ],
+            });
+            let character = engine.state.character.as_mut().unwrap();
+            character.features.insert(feature.clone());
+            character.resources.insert(
+                resource.clone(),
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+            engine.state.flags.insert("test.lab-access".to_owned(), 1);
+            engine.state.rng_seed = seed;
+            engine.rng = super::rng_from_state(&engine.state);
+            let before = engine.state.clone();
+            assert!(
+                engine
+                    .potion_deconstruction_inspiration_preview(item, 1)
+                    .is_some()
+            );
+            assert!(
+                engine
+                    .potion_deconstruction_inspiration_preview(item, 2)
+                    .is_none()
+            );
+            let invalid = engine.dispatch(GameCommand::DeconstructPotionWithHeroicInspiration {
+                item,
+                slot_level: 1,
+                die_index: 1,
+            });
+            assert!(matches!(
+                invalid.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state.inventory, before.inventory);
+            assert_eq!(engine.state.character, before.character);
+            assert_eq!(engine.state.rng_counter, before.rng_counter);
+            let events = engine.dispatch(GameCommand::DeconstructPotionWithHeroicInspiration {
+                item,
+                slot_level: 1,
+                die_index: 0,
+            });
+            let [
+                GameEvent::PotionHeroicInspirationChosen { .. },
+                GameEvent::DiceRolled { .. },
+                GameEvent::PotionDeconstructed(result),
+                GameEvent::Magic(_),
+            ] = events.as_slice()
+            else {
+                panic!("unexpected analysis events")
+            };
+            outcomes[usize::from(result.learned_recipe.is_some())] = true;
+            assert_eq!(result.learned_recipe.is_some(), result.check.total >= 12);
+            assert_eq!(engine.state.rng_counter, before.rng_counter + 2);
+            assert_eq!(
+                engine.state.character.as_ref().unwrap().resources[&resource].current,
+                0
+            );
+            assert_eq!(
+                engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+                0
+            );
+            assert!(!engine.state.inventory.unique_items().contains_key(&item));
+            let replay = |events: &[GameEvent]| {
+                let mut state = before.clone();
+                crate::apply_events_with_crafting_rules(
+                    &mut state,
+                    events,
+                    &engine.inventory_rules,
+                    &engine.loot_rules,
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                    &engine.crafting_rules,
+                );
+                state
+            };
+            let mut expected = engine.state.clone();
+            expected.event_log.clone_from(&before.event_log);
+            assert_eq!(replay(&events), expected);
+            assert_eq!(replay(&events[..3]), before);
+            let mut forged = events.clone();
+            let GameEvent::PotionDeconstructed(result) = &mut forged[2] else {
+                unreachable!()
+            };
+            result.check.total += 1;
+            assert_eq!(replay(&forged), before);
+        }
+        assert_eq!(outcomes, [true; 2]);
     }
 
     #[test]

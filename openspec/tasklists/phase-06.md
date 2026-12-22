@@ -3816,3 +3816,14 @@ Press `R` to finish. Relaunch and check the remaining dice on the sheet.
   ingredients and time once, and validate the complete replay.
 - [x] Verify the isolated Mending Tonic terminal route and save resume.
   Unchecked recipes and ingredient-quality matrices keep their existing flows.
+
+## Heroic Inspiration on potion analysis - 2026-12-21
+
+- [x] Reroll an active analysis before deciding whether to learn the recipe.
+  Spend the potion, spell slot, and Inspiration once on either outcome.
+- [x] Validate the complete replay and verify both outcomes and save resume.
+
+Run scripts/prepare-heroic-inspiration-potion-playtest.ps1, then play
+target/inspiration-potion-playtest. Press B, then X to analyze potions.
+Press Enter to preview, then accept or press 1 to reroll. Quit and resume to
+check the saved result.

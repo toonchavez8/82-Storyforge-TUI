@@ -519,6 +519,21 @@ pub enum GameEvent {
         /// Resource after spending the use.
         current_resource: crate::CharacterResource,
     },
+    /// Begins a replay-checked potion analysis using Heroic Inspiration.
+    PotionHeroicInspirationChosen {
+        /// Unique potion instance being analyzed.
+        item: crate::ItemInstanceId,
+        /// Spell slot selected for the analysis.
+        slot_level: u8,
+        /// Original die selected for the reroll.
+        die_index: usize,
+        /// Resource used for the reroll.
+        resource: ContentId,
+        /// Resource before spending the use.
+        previous_resource: crate::CharacterResource,
+        /// Resource after spending the use.
+        current_resource: crate::CharacterResource,
+    },
     /// A visible scene choice was resolved.
     SceneChoiceResolved {
         /// Stable choice identifier.

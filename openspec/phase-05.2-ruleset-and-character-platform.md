@@ -551,3 +551,10 @@ Run scripts/prepare-heroic-inspiration-crafting-playtest.ps1, then play
 target/inspiration-crafting-playtest. Press B, select Mending Tonic, and press
 Enter. Accept or press 1 to reroll. Check the output, ingredients, and time
 after quitting and resuming.
+
+## Heroic Inspiration for potion analysis
+
+An active potion analysis can reroll its d20 before determining whether the
+recipe is learned. The potion and spell slot are spent once on either outcome.
+Replay validates the replacement, result, and spell together. An explicitly
+selected Foresight result retains its own flow.

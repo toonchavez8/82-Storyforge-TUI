@@ -346,3 +346,9 @@ Other Heroic Inspiration roll types remain open.
 - [x] Validate the resource, output, ingredients, and clock events during replay.
 - [x] Verify all outcome tiers, rejected and altered events, terminal selection,
   and save resume in an isolated Academy pack.
+
+## Heroic Inspiration for potion analysis
+
+- [x] Preview the active check and reroll its die before learning a recipe.
+- [x] Validate the resource, spell slot, and destroyed potion during replay.
+- [x] Verify both outcomes, invalid choices, terminal selection, and resume.

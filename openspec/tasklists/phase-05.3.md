@@ -734,3 +734,8 @@ saved pool defaults to empty for older saves.
 
 - [x] Verify the shared crafting preview and save resume with the isolated
   Academy Mending Tonic playtest.
+
+## Heroic Inspiration on potion analysis
+
+- [x] Verify the shared preview and save resume with the isolated Academy
+  Specialis Revelio playtest.

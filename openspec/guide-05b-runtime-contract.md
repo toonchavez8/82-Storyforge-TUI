@@ -91,3 +91,9 @@ Preparation and passive checks retain their normal flow.
 A checked recipe shows the original roll and offers acceptance, a die reroll,
 or cancellation. The final result determines the output. The isolated Academy
 playtest covers the terminal controls and save resume.
+
+## Heroic Inspiration potion analysis preview
+
+A valid potion analysis offers the shared roll preview. Enter accepts, a die
+number rerolls, and Esc cancels. A selected Foresight result retains its own
+flow. The line-oriented interface offers the same choices.

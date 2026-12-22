@@ -961,3 +961,9 @@ result determines the check points while preserving preparation and assistance.
 The shared Phase 5.2 preview can reroll an active crafting check. The final
 result selects the recipe outcome. The isolated Academy playtest supplies a
 synthetic Inspiration feature and a checked Mending Tonic recipe.
+
+## Heroic Inspiration on potion analysis
+
+The shared Phase 5.2 preview applies to the active check for analyzing a potion.
+The isolated Academy fixture uses Specialis Revelio and a synthetic
+Inspiration feature.

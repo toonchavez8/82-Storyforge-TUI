@@ -615,6 +615,16 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Reroll the active check used to analyze a potion.
+    DeconstructPotionWithHeroicInspiration {
+        /// Unique potion instance to analyze.
+        item: crate::ItemInstanceId,
+        /// Spell slot used for the analysis spell.
+        slot_level: u8,
+        /// Original die selected for the reroll.
+        die_index: usize,
+    },
+
     /// Identifies a carried magic consumable using its configured spell.
     IdentifyMagicItem {
         /// Unique item to touch with the wand.
@@ -719,6 +729,7 @@ impl GameCommand {
             | Self::CraftRecipeWithHeroicInspiration { .. }
             | Self::CraftRecipeWithIngredientQuality { .. }
             | Self::DeconstructPotion { .. }
+            | Self::DeconstructPotionWithHeroicInspiration { .. }
             | Self::DeconstructPotionWithForesight { .. } => "craft",
             Self::IdentifyMagicItem { .. } => "identify-item",
             Self::QuestSchool(_) => "quest-school",

@@ -2263,3 +2263,10 @@ Academy terminal route rerolled Mending Tonic into a flawed result. The saved
 game retained the output, ingredient counts, elapsed time, and spent resource.
 Focused tests cover all three outcome tiers and reject altered or incomplete
 replay batches.
+
+## Heroic Inspiration potion analysis - 2026-12-21
+
+Phases 5.2, 5.3, and 6 cover the analysis preview. The isolated Academy terminal
+run rerolled a successful preview into a failed check. Resume retained the
+destroyed potion, spent slot, and spent resource. Focused tests cover both
+outcomes and reject altered or incomplete replay batches.

@@ -109,6 +109,7 @@ pub(crate) enum InspirationAction {
     Cipher(ContentId),
     Exam(Box<storyforge_core::ExamCommand>),
     Craft(ContentId),
+    Potion(storyforge_core::ItemInstanceId, u8),
 }
 
 #[derive(Debug)]
@@ -143,6 +144,16 @@ impl PendingInspiration {
                 GameCommand::CraftRecipeWithHeroicInspiration { recipe, die_index }
             }
             (InspirationAction::Craft(recipe), None) => GameCommand::CraftRecipe { recipe },
+            (InspirationAction::Potion(item, slot_level), Some(die_index)) => {
+                GameCommand::DeconstructPotionWithHeroicInspiration {
+                    item,
+                    slot_level,
+                    die_index,
+                }
+            }
+            (InspirationAction::Potion(item, slot_level), None) => {
+                GameCommand::DeconstructPotion { item, slot_level }
+            }
         }
     }
 }
@@ -11729,6 +11740,19 @@ impl App {
         {
             return;
         }
+        if foresight.is_none()
+            && let Some((roll, dc)) = self.engine.potion_deconstruction_inspiration_preview(
+                item.instance_id,
+                self.deconstruction_slot,
+            )
+        {
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Potion(item.instance_id, self.deconstruction_slot),
+                roll,
+                dc: i16::from(dc),
+            });
+            return;
+        }
         let command = if let Some(roll_index) = foresight {
             GameCommand::DeconstructPotionWithForesight {
                 item: item.instance_id,
@@ -11741,10 +11765,17 @@ impl App {
                 slot_level: self.deconstruction_slot,
             }
         };
+        self.finish_potion_deconstruction(command);
+    }
+
+    fn finish_potion_deconstruction(&mut self, command: GameCommand) {
         let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
-        if let Some(GameEvent::PotionDeconstructed(result)) = events.first() {
+        if let Some(result) = events.iter().find_map(|event| match event {
+            GameEvent::PotionDeconstructed(result) => Some(result),
+            _ => None,
+        }) {
             self.creation_message = Some(if let Some(recipe) = &result.learned_recipe {
                 format!(
                     "Analysis succeeded ({}). Learned {recipe}.",
@@ -12890,6 +12921,7 @@ impl App {
         let cipher = matches!(pending.action, InspirationAction::Cipher(_));
         let exam = matches!(pending.action, InspirationAction::Exam(_));
         let craft = matches!(pending.action, InspirationAction::Craft(_));
+        let potion = matches!(pending.action, InspirationAction::Potion(..));
         let command = pending.into_command(die);
         if investigation {
             self.finish_investigation(command);
@@ -12899,6 +12931,8 @@ impl App {
             self.finish_exam_command(command);
         } else if craft {
             self.finish_crafting_command(command);
+        } else if potion {
+            self.finish_potion_deconstruction(command);
         } else {
             self.finish_story_choice(command);
         }
@@ -22246,10 +22280,7 @@ mod tests {
         }));
     }
 
-    #[test]
-    fn potion_analysis_screen_previews_and_saves_a_foresight_result() {
-        use crate::action::UiAction;
-
+    fn potion_analysis_fixture() -> (App, PathBuf) {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
         let mut app = App::load_new_pack(&pack).unwrap();
         let save_dir = temporary_save_dir();
@@ -22311,6 +22342,14 @@ mod tests {
         app.engine = campaign_engine(state, &campaign).unwrap();
         app.campaign = Some(campaign);
         app.screen = Screen::Story;
+        (app, save_dir)
+    }
+
+    #[test]
+    fn potion_analysis_screen_previews_and_saves_a_foresight_result() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = potion_analysis_fixture();
         let before = app.engine.state().clone();
         app.update(UiAction::OpenCrafting);
         app.update(UiAction::ContextAction);
@@ -22347,6 +22386,84 @@ mod tests {
         app.update(UiAction::ContextAction);
         assert!(!app.crafting_deconstruction);
         assert_eq!(app.known_crafting_recipes().len(), 1);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn potion_analysis_inspiration_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, FeatureDefinition, RuleFormula};
+
+        let (mut app, save_dir) = potion_analysis_fixture();
+        let campaign = app.campaign.as_mut().unwrap();
+        let feature = ContentId::new("test.feature.inspiration").unwrap();
+        let resource = ContentId::new("test.resource.inspiration").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Inspiration".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.features.insert(feature);
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.update(UiAction::OpenCrafting);
+        app.update(UiAction::ContextAction);
+        let before = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+        assert!(app.pending_inspiration.is_some());
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        assert!(app.transcript_select(1));
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            0
+        );
+        assert!(
+            app.creation_message
+                .as_deref()
+                .unwrap()
+                .contains("Analysis succeeded")
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().inventory, app.engine.state().inventory);
+        assert_eq!(resumed.state().character, app.engine.state().character);
+        assert_eq!(
+            resumed.state().known_recipes,
+            app.engine.state().known_recipes
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

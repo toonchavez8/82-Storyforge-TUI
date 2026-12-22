@@ -2,9 +2,16 @@ use super::{
     ChaCha8Rng, ContentId, CraftingCheckResult, DiceGroup, DiceRollRequest, GameEvent, GameState,
     MagicCommand, RuntimeRules, apply_events_with_magic_rules_and_shop_locations,
     crafting_check_modifier, foresight_combat, foresight_pool_size, handle_game_magic_command,
-    rejected_command, rng_from_state, spell_cast_resolution_from_magic_events,
+    heroic_inspiration, rejected_command, rng_from_state, spell_cast_resolution_from_magic_events,
     validate_crafting_environment,
 };
+
+#[derive(Clone, Copy)]
+pub(super) enum AnalysisInput {
+    Standard,
+    Foresight(usize),
+    Inspiration(usize),
+}
 
 pub(super) struct AnalysisContext {
     item: crate::ItemInstance,
@@ -19,7 +26,7 @@ pub(super) fn handle(
     rules: &RuntimeRules<'_>,
     item_id: crate::ItemInstanceId,
     slot_level: u8,
-    foresight_index: Option<usize>,
+    input: AnalysisInput,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
     let AnalysisContext {
@@ -32,7 +39,7 @@ pub(super) fn handle(
         Ok(context) => context,
         Err(reason) => return rejected_command(reason),
     };
-    let foresight = if let Some(index) = foresight_index {
+    let foresight = if let AnalysisInput::Foresight(index) = input {
         if foresight_pool_size(state, rules.ruleset).is_none() {
             return rejected_command("Foresight is unavailable for this analysis".to_owned());
         }
@@ -48,7 +55,72 @@ pub(super) fn handle(
     } else {
         None
     };
-    let request = DiceRollRequest {
+    let inspiration = if let AnalysisInput::Inspiration(die_index) = input {
+        let Some((resource, previous)) =
+            heroic_inspiration::available_resource(state, rules.ruleset)
+        else {
+            return rejected_command("Heroic Inspiration is unavailable".into());
+        };
+        Some((die_index, resource, previous))
+    } else {
+        None
+    };
+    let request = analysis_request(&item, modifier);
+    let mut candidate_rng = rng.clone();
+    let Some((mut dice, _)) = foresight_combat::roll_check(&mut candidate_rng, &request, foresight)
+    else {
+        return rejected_command("the potion analysis check could not be rolled".to_owned());
+    };
+    let mut events = Vec::new();
+    if let Some((die_index, resource, previous_resource)) = inspiration {
+        if die_index >= dice.dice.len() {
+            return rejected_command("that die is unavailable for Heroic Inspiration".into());
+        }
+        let Some(replacement) =
+            heroic_inspiration::reroll_die(&mut dice, die_index, &mut candidate_rng)
+        else {
+            return rejected_command("the inspiration die could not be rolled".into());
+        };
+        events.push(GameEvent::PotionHeroicInspirationChosen {
+            item: item_id,
+            slot_level,
+            die_index,
+            resource,
+            previous_resource,
+            current_resource: crate::CharacterResource {
+                current: 0,
+                maximum: 1,
+            },
+        });
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(replacement),
+        });
+    }
+    let learned_recipe = (dice.total >= i16::from(profile.dc)).then_some(recipe);
+    let check = CraftingCheckResult {
+        ability: profile.ability,
+        skill: Some(profile.skill),
+        dc: profile.dc,
+        modifier,
+        total: dice.total,
+        dice,
+        foresight_index: foresight.map(|(index, _)| index),
+    };
+    *rng = candidate_rng;
+    events.push(GameEvent::PotionDeconstructed(Box::new(
+        crate::PotionDeconstructionResolution {
+            item,
+            slot_level,
+            check,
+            learned_recipe,
+        },
+    )));
+    events.push(spell_event);
+    events
+}
+
+fn analysis_request(item: &crate::ItemInstance, modifier: i16) -> DiceRollRequest {
+    DiceRollRequest {
         label: format!("Potion analysis for {}", item.definition_id),
         dice: vec![DiceGroup {
             count: 1,
@@ -59,32 +131,21 @@ pub(super) fn handle(
         drop_lowest: 0,
         drop_highest: 0,
         d20_floor: None,
-    };
-    let mut candidate_rng = rng.clone();
-    let Some((dice, _)) = foresight_combat::roll_check(&mut candidate_rng, &request, foresight)
-    else {
-        return rejected_command("the potion analysis check could not be rolled".to_owned());
-    };
-    let learned_recipe = (dice.total >= i16::from(profile.dc)).then_some(recipe);
-    let check = CraftingCheckResult {
-        ability: profile.ability,
-        skill: Some(profile.skill),
-        dc: profile.dc,
-        modifier,
-        total: dice.total,
-        dice,
-        foresight_index,
-    };
-    *rng = candidate_rng;
-    vec![
-        GameEvent::PotionDeconstructed(Box::new(crate::PotionDeconstructionResolution {
-            item,
-            slot_level,
-            check,
-            learned_recipe,
-        })),
-        spell_event,
-    ]
+    }
+}
+
+pub(super) fn inspiration_preview(
+    state: &GameState,
+    rules: &RuntimeRules<'_>,
+    item: crate::ItemInstanceId,
+    slot_level: u8,
+    rng: &mut ChaCha8Rng,
+) -> Option<(crate::DiceRoll, u8)> {
+    heroic_inspiration::available_resource(state, rules.ruleset)?;
+    let context = analysis_context(state, rules, item, slot_level).ok()?;
+    let request = analysis_request(&context.item, context.modifier);
+    let (roll, _) = foresight_combat::roll_check(rng, &request, None)?;
+    Some((roll, context.profile.dc))
 }
 
 pub(super) fn analysis_context(
@@ -195,7 +256,10 @@ pub(super) fn replay(
         rules,
         resolution.item.instance_id,
         resolution.slot_level,
-        resolution.check.foresight_index,
+        resolution
+            .check
+            .foresight_index
+            .map_or(AnalysisInput::Standard, AnalysisInput::Foresight),
         &mut rng,
     );
     let end = index.checked_add(expected.len())?;
@@ -203,6 +267,82 @@ pub(super) fn replay(
         return None;
     }
     let mut projected = state.clone();
+    apply_resolution(&mut projected, resolution, &expected[1..], rules)?;
+    *state = projected;
+    Some(expected.len())
+}
+
+pub(super) fn replay_inspiration(
+    state: &mut GameState,
+    events: &[GameEvent],
+    index: usize,
+    rules: &RuntimeRules<'_>,
+) -> Option<usize> {
+    let GameEvent::PotionHeroicInspirationChosen {
+        item,
+        slot_level,
+        die_index,
+        resource,
+        current_resource,
+        ..
+    } = events.get(index)?
+    else {
+        return None;
+    };
+    let expected = handle(
+        state,
+        rules,
+        *item,
+        *slot_level,
+        AnalysisInput::Inspiration(*die_index),
+        &mut rng_from_state(state),
+    );
+    let end = index.checked_add(expected.len())?;
+    if expected.len() != 4 || events.get(index..end) != Some(expected.as_slice()) {
+        return None;
+    }
+    let [
+        _,
+        replacement,
+        GameEvent::PotionDeconstructed(resolution),
+        spell,
+    ] = expected.as_slice()
+    else {
+        return None;
+    };
+    let mut projected = state.clone();
+    projected
+        .character
+        .as_mut()?
+        .resources
+        .insert(resource.clone(), *current_resource);
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        std::slice::from_ref(replacement),
+        rules.inventory,
+        rules.loot,
+        rules.ruleset,
+        rules.magic,
+        rules.shop_locations,
+        rules.quests,
+        &rules.social.regions,
+    );
+    apply_resolution(
+        &mut projected,
+        resolution,
+        std::slice::from_ref(spell),
+        rules,
+    )?;
+    *state = projected;
+    Some(expected.len())
+}
+
+fn apply_resolution(
+    projected: &mut GameState,
+    resolution: &crate::PotionDeconstructionResolution,
+    spell_events: &[GameEvent],
+    rules: &RuntimeRules<'_>,
+) -> Option<()> {
     projected
         .inventory
         .remove_unique_item(resolution.item.instance_id, rules.inventory)
@@ -218,8 +358,8 @@ pub(super) fn replay(
             .saturating_add(u64::try_from(resolution.check.dice.dice.len()).unwrap_or(u64::MAX));
     }
     apply_events_with_magic_rules_and_shop_locations(
-        &mut projected,
-        &expected[1..],
+        projected,
+        spell_events,
         rules.inventory,
         rules.loot,
         rules.ruleset,
@@ -228,6 +368,5 @@ pub(super) fn replay(
         rules.quests,
         &rules.social.regions,
     );
-    *state = projected;
-    Some(expected.len())
+    Some(())
 }
