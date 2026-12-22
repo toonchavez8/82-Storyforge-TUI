@@ -2646,3 +2646,15 @@ verification gates passed. Protection's ally reaction remains open.
 The [SRD 5.1](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
 supplies the armor proficiency rule. The shield fixture records the required
 proficiency in its item definition. Replay checks the disadvantaged strike.
+
+## 2014 Leather Armor and Defense - 2026-12-22
+
+Leather Armor now requires light armor proficiency for unpenalized rolls and
+spellcasting. The existing Defense style adds 1 Armor Class while the armor is
+worn. A shield alone does not activate the style.
+
+The terminal run equipped Leather Armor on a Wizard and confirmed blocked
+casting. After selecting Fighter and Defense, Armor Class reached 12 with armor
+and 14 with a shield. Removing the armor left Armor Class at 12 with the shield.
+Both items and Armor Class 14 survived resume. Ruleset 0.1.32 accepts exact
+0.1.31 saves. All 1,688 workspace tests and strict verification gates passed.

@@ -238,3 +238,13 @@ practice circle and move closer. A weapon strike rolls with disadvantage.
 Open the spellbook (`p`) and cast (`z`) to see the proficiency restriction.
 Unequip the Shield and cast again. Quit and resume to check the saved equipment.
 Choose a new destination for each isolated playtest.
+
+## Leather Armor and Defense playtest
+
+Run ./scripts/prepare-2014-defense-playtest.ps1 with a new -Destination,
+then play that pack with cargo run -p storyforge-tui -- play --pack <destination>.
+Equip Leather Armor in inventory and try casting as a Wizard. Open level-up
+with u, select Fighter, choose Defense, press Tab for Review, and confirm.
+The character sheet shows 12 Armor Class with Leather Armor. Equip the Shield
+to reach 14, then remove the armor to see 12. Equip it again and resume to
+verify both items and the Armor Class.

@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 31] = [
+const SRD_2014: [(&str, &str); 32] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4593,6 +4593,10 @@ const SRD_2014: [(&str, &str); 31] = [
     (
         "0.1.30",
         "f12b2ebdd962cf34b2651e32ee3a3928ecc6ea41cae25743e41afe84b73f7f85",
+    ),
+    (
+        "0.1.31",
+        "9a7981fbc750646780045f1e56e5d00c25539463ebac50d572549c60032d1672",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4772,8 +4776,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.31",
-            "9a7981fbc750646780045f1e56e5d00c25539463ebac50d572549c60032d1672",
+            "0.1.32",
+            "d922b60f92e565a084321cf206d79abe49e0e3f711c3e5033b7a4e9a587b3aee",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -38665,7 +38669,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 10] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 11] = [
+        (
+            "2014",
+            "0.1.31",
+            "9bda0a663d2bbe0f94d0e5792c7b1b12a7316a4ed5077320cacb3c607c5b5b34",
+        ),
         (
             "2014",
             "0.1.30",
@@ -39014,7 +39023,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 31 } else { 29 }
+                if name.contains("2014") { 32 } else { 29 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

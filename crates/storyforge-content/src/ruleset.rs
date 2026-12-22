@@ -6783,6 +6783,71 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_leather_armor_activates_defense_only_while_worn() {
+        for root in [
+            ruleset_path("dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&root).unwrap();
+            let id = |value| ContentId::new(value).unwrap();
+            let leather = ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| item.id == id("srd2014.item.leather-armor"))
+                .unwrap();
+            assert_eq!(
+                leather.armor_proficiency,
+                Some(id("srd2014.proficiency.light-armor"))
+            );
+            let mut character =
+                CharacterAggregate::new(ruleset.manifest.id.clone(), ruleset.fingerprint.clone());
+            character.abilities.insert(id("core.ability.dexterity"), 14);
+            character
+                .features
+                .insert(id("srd2014.feature.fighter.defense"));
+            let rules = ruleset.inventory_rules().unwrap();
+            let mut inventory = storyforge_core::Inventory::new(2);
+            let armor = inventory
+                .add_unique_item(
+                    leather.id.clone(),
+                    None,
+                    storyforge_core::ItemQuality::Standard,
+                    None,
+                    &rules,
+                )
+                .unwrap();
+            let shield = inventory
+                .add_unique_item(
+                    id("srd2014.item.shield"),
+                    None,
+                    storyforge_core::ItemQuality::Standard,
+                    None,
+                    &rules,
+                )
+                .unwrap();
+            let mut equipment = storyforge_core::Equipment::default();
+            let ac = |equipment: &storyforge_core::Equipment| {
+                storyforge_core::derive_character_with_equipment(
+                    &character,
+                    &ruleset.catalog,
+                    &inventory,
+                    equipment,
+                )
+                .unwrap()
+                .values[&id("core.derived.armor_class")]
+            };
+            assert_eq!(ac(&equipment), 12);
+            equipment.equip(&inventory, shield, &rules).unwrap();
+            assert_eq!(ac(&equipment), 14);
+            equipment.equip(&inventory, armor, &rules).unwrap();
+            assert_eq!(ac(&equipment), 16);
+            equipment.unequip(armor).unwrap();
+            assert_eq!(ac(&equipment), 14);
+        }
+    }
+
+    #[test]
     fn srd_2014_shield_and_two_handed_profiles_are_consistent() {
         for root in [
             ruleset_path("dnd-5e-2014-srd"),

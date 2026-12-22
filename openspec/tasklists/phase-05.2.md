@@ -408,3 +408,15 @@ Protection and 2024 mastery choices remain open.
   and prevent spellcasting until the shield is removed or proficiency is gained.
 - [ ] Add Protection's reaction for a visible attacker targeting an ally
   within 5 feet of the defender.
+
+## 2014 Leather Armor and Defense - 2026-12-22
+
+Leather Armor now requires light armor proficiency for unpenalized rolls and
+spellcasting. The existing Defense style adds 1 Armor Class while the armor is
+worn. A shield alone does not activate the style.
+
+The terminal run equipped Leather Armor on a Wizard and confirmed blocked
+casting. After selecting Fighter and Defense, Armor Class reached 12 with armor
+and 14 with a shield. Removing the armor left Armor Class at 12 with the shield.
+Both items and Armor Class 14 survived resume. Ruleset 0.1.32 accepts exact
+0.1.31 saves. All 1,688 workspace tests and strict verification gates passed.
