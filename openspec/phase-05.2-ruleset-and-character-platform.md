@@ -635,3 +635,18 @@ are applied. Ruleset 0.1.31 accepts exact 0.1.30 saves.
 
 The terminal offers the exchange from the long-rest screen and in transcript
 mode. Natural level-18 progression still needs additional spell content.
+
+## 2024 Wizard Signature Spells
+
+At Wizard level 20, choose two level-three spells from the spellbook. They
+remain prepared outside normal preparation capacity. Each can be cast at level
+three without a slot once per short or long rest. A normal slot can still be
+used for other casts.
+
+The ruleset declares a separate rest-recovering resource for each choice.
+Deferred choices support the complete two-spell grant and reject duplicates.
+The same level-up can add the chosen spells to the spellbook. Exact 0.1.31
+saves migrate to 0.1.32 and can recover missing choices in Pending Choices.
+
+The [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
+defines the feature. Natural level-20 progression still needs a larger catalog.

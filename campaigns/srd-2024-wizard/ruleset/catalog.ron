@@ -39,6 +39,7 @@
         (id: "srd2024.category.cantrips", title: "Wizard Cantrips", kind: Spell, minimum: 3, maximum: 3, options: ["srd2024.option.spell-fire-bolt", "srd2024.option.spell-acid-splash", "srd2024.option.spell-poison-spray", "srd2024.option.spell-ray-of-frost"]),
         (id: "srd2024.category.spellbook", title: "Spellbook", kind: Spell, minimum: 6, maximum: 6, options: ["srd2024.option.spell-magic-missile", "srd2024.option.spell-mage-armor", "srd2024.option.spell-shield", "srd2024.option.spell-burning-hands", "srd2024.option.spell-thunderwave", "srd2024.option.spell-ray-of-sickness", "srd2024.option.spell-fog-cloud", "srd2024.option.spell-color-spray"]),
         (deferred_feature_choice: true, id: "srd2024.category.scholar", title: "Scholar Expertise", kind: Custom, minimum: 0, maximum: 1, options: ["srd2024.option.scholar-arcana", "srd2024.option.scholar-history", "srd2024.option.scholar-investigation", "srd2024.option.scholar-medicine", "srd2024.option.scholar-nature", "srd2024.option.scholar-religion"]),
+        (deferred_feature_choice: true, id: "srd2024.category.signature-spells", title: "Signature Spells", kind: Spell, minimum: 0, maximum: 2, options: ["srd2024.spell.fireball", "srd2024.spell.lightning-bolt"]),
         (deferred_feature_choice: true, id: "srd2024.category.mastery-1", title: "Spell Mastery: Level 1", kind: Spell, minimum: 0, maximum: 1, options: ["srd2024.spell.magic-missile", "srd2024.spell.mage-armor", "srd2024.spell.burning-hands", "srd2024.spell.thunderwave", "srd2024.spell.ray-of-sickness", "srd2024.spell.fog-cloud", "srd2024.spell.color-spray"]),
         (deferred_feature_choice: true, id: "srd2024.category.mastery-2", title: "Spell Mastery: Level 2", kind: Spell, minimum: 0, maximum: 1, options: ["srd2024.spell.blur", "srd2024.spell.hold-person", "srd2024.spell.scorching-ray", "srd2024.spell.shatter"]),
     ],
@@ -58,6 +59,8 @@
         (id: "srd2024.step.review", title: "Review", kind: Review),
     ],
     options: [
+        (id: "srd2024.spell.fireball", category: "srd2024.category.signature-spells", title: "Fireball", description: "Always prepared and cast once at level 3 per short or long rest without a slot.", effects: [GrantFreeSpellCast(resource: "srd2024.resource.signature-fireball", cast_level: 3, always_prepared: true)]),
+        (id: "srd2024.spell.lightning-bolt", category: "srd2024.category.signature-spells", title: "Lightning Bolt", description: "Always prepared and cast once at level 3 per short or long rest without a slot.", effects: [GrantFreeSpellCast(resource: "srd2024.resource.signature-lightning-bolt", cast_level: 3, always_prepared: true)]),
         (id: "srd2024.spell.magic-missile", category: "srd2024.category.mastery-1", title: "Magic Missile", description: "Always prepared and cast at its base level without a spell slot.", effects: [GrantAtWillSpellCast(spell: "srd2024.spell.magic-missile", always_prepared: true, requires_action: true, exchange_on_long_rest: true)]),
         (id: "srd2024.spell.mage-armor", category: "srd2024.category.mastery-1", title: "Mage Armor", description: "Always prepared and cast at its base level without a spell slot.", effects: [GrantAtWillSpellCast(spell: "srd2024.spell.mage-armor", always_prepared: true, requires_action: true, exchange_on_long_rest: true)]),
         (id: "srd2024.spell.burning-hands", category: "srd2024.category.mastery-1", title: "Burning Hands", description: "Always prepared and cast at its base level without a spell slot.", effects: [GrantAtWillSpellCast(spell: "srd2024.spell.burning-hands", always_prepared: true, requires_action: true, exchange_on_long_rest: true)]),
@@ -242,6 +245,7 @@
         (class_id: "srd2024.class.wizard", effects: [SetCastingAbility("core.ability.intelligence"), GrantItem("srd2024.item.spellbook"), GrantFeature("srd2024.feature.spellcasting")]),
     ],
     features: [
+        (id: "srd2024.feature.signature-spells", title: "Signature Spells", description: "Choose two level 3 spells from your spellbook. They are always prepared and each can be cast once per short or long rest without a slot."),
         (id: "srd2024.feature.spell-mastery", title: "Spell Mastery", description: "Choose one level 1 and one level 2 action spell from your spellbook. Both are always prepared and can be cast at their base levels without slots."),
         (id: "srd2024.feature.memorize-spell", title: "Memorize Spell", description: "After a short rest, exchange one prepared Wizard spell for another leveled spell in your spellbook."),
         (id: "srd2024.feature.scholar", title: "Scholar", description: "Gain Expertise in one proficient skill among Arcana, History, Investigation, Medicine, Nature, and Religion."),
@@ -305,7 +309,7 @@
             (class_level: 17, proficiency_bonus: 6, cantrips_known: 5, spells_known: 38, slot_maxima: (4, 3, 3, 3, 2, 1, 1, 1, 1), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
             (class_level: 18, proficiency_bonus: 6, cantrips_known: 5, spells_known: 40, slot_maxima: (4, 3, 3, 3, 3, 1, 1, 1, 1), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0, feature_grants: ["srd2024.feature.spell-mastery"], feature_choices: [(category: "srd2024.category.mastery-1", minimum: 1, maximum: 1, spell_level: Some(1)), (category: "srd2024.category.mastery-2", minimum: 1, maximum: 1, spell_level: Some(2))]),
             (class_level: 19, proficiency_bonus: 6, cantrips_known: 5, spells_known: 42, slot_maxima: (4, 3, 3, 3, 3, 2, 1, 1, 1), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
-            (class_level: 20, proficiency_bonus: 6, cantrips_known: 5, spells_known: 44, slot_maxima: (4, 3, 3, 3, 3, 2, 2, 1, 1), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0),
+            (class_level: 20, proficiency_bonus: 6, cantrips_known: 5, spells_known: 44, slot_maxima: (4, 3, 3, 3, 3, 2, 2, 1, 1), sorcery_points: 0, metamagic_options: 0, spell_replacements_on_level_up: 0, feature_grants: ["srd2024.feature.signature-spells"], feature_choices: [(category: "srd2024.category.signature-spells", minimum: 2, maximum: 2, spell_level: Some(3))]),
         ]),
     ],
 
@@ -318,6 +322,8 @@
     resources: [
         (id: "srd2024.resource.hit-dice", title: "Hit Dice", maximum: TotalLevel, recovery: Some("long-rest")),
         (id: "srd2024.resource.second-wind", title: "Second Wind", maximum: ClassLevelTable("srd2024.class.fighter", [2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]), recovery: Some("long-rest"), short_rest_recovery: Some((class_id: "srd2024.class.fighter", minimum_class_level: 1, amount: 1))),
+        (id: "srd2024.resource.signature-fireball", title: "Signature Spell: Fireball", maximum: Constant(1), recovery: Some("short-or-long-rest")),
+        (id: "srd2024.resource.signature-lightning-bolt", title: "Signature Spell: Lightning Bolt", maximum: Constant(1), recovery: Some("short-or-long-rest")),
         (id: "srd2024.resource.arcane-recovery", title: "Arcane Recovery", maximum: Constant(1), recovery: Some("long-rest")),
         (id: "srd2024.resource.heroic-inspiration", title: "Heroic Inspiration", maximum: Constant(1), recovery: Some("long-rest")),
         (id: "core.resource.hit_points", title: "Hit Points", maximum: Derived("core.derived.max_hit_points"), recovery: Some("long-rest")),

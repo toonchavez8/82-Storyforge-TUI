@@ -256,3 +256,26 @@ these actions when run with `--transcript`.
 
 The fixture exercises the feature directly. The current bundled spell catalog
 does not yet supply enough spells for natural progression to level 18.
+
+## Signature Spells playtest
+
+Run the commands from the workspace root.
+
+~~~powershell
+./scripts/prepare-signature-spells-playtest.ps1 -Destination target/signature-spells-playtest
+cargo run -p storyforge-tui -- play --pack target/signature-spells-playtest
+~~~
+
+The isolated fixture starts a synthetic level-20 Wizard. Use a fresh destination
+for each run. Press E in the library to open Pending Choices. Select Fireball
+and Lightning Bolt under Signature Spells. Other unfilled features can remain
+in Pending Choices.
+
+Open the spellbook with p to see both spells prepared. In the practice circle,
+select Fireball and press z to cast it at level 3 without a slot. Confirm the
+target point. A short rest with R restores that spell's free cast. A long rest
+with r also restores it. Each spell has its own use. Quit and relaunch the
+same pack to check that both spells remain prepared.
+
+The fixture exercises the feature directly. The bundled spell catalog still
+needs additional spells for natural progression to level 20.

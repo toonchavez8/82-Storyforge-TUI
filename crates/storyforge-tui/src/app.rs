@@ -4699,7 +4699,7 @@ const SRD_2014: [(&str, &str); 37] = [
         "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
     ),
 ];
-const SRD_2024: [(&str, &str); 31] = [
+const SRD_2024: [(&str, &str); 32] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4824,14 +4824,18 @@ const SRD_2024: [(&str, &str); 31] = [
         "0.1.30",
         "9d28dcab9a3bd133f909fa763b44f8f693f922c3be46069fa4e888b60277176a",
     ),
+    (
+        "0.1.31",
+        "08776a784613d50d64cd2e3ae1076a7757c9f50e959590f8d866f9657043381f",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "2e17db3f2934289493d5bda8e20c717365bac014771bd3380dc84e94c2b44199";
+    "ef569c3bf59fc417c5d18916adcfec59dcd55755de3e7b15a8b4ddfa4d367e86";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 31] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 32] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4863,6 +4867,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 31] = [
     "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3",
     "78ed2b0e450338c57a61d2b6bd05c8abb55afef54a45b3d51cc5c3e703e53ff0",
     "07f3cf4cf039b16f4ed0aa8e6a508fb20de966f2265fb5338f6a0a1d0ae4112d",
+    "2e17db3f2934289493d5bda8e20c717365bac014771bd3380dc84e94c2b44199",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4891,8 +4896,8 @@ fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.31",
-            "08776a784613d50d64cd2e3ae1076a7757c9f50e959590f8d866f9657043381f",
+            "0.1.32",
+            "e1737c85e346c3255cec9c975bd47a517dd007d4072bfb8fe83f464db3cf75e0",
         ),
         _ => return None,
     };
@@ -20268,6 +20273,311 @@ mod tests {
         app.campaign = Some(campaign);
         app.screen = Screen::Story;
         (app, save_dir)
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the regression follows migration, both choices, casting, and rest"
+    )]
+    fn wizard_signature_spells_recover_and_recharge() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let catalog = campaign.ruleset.catalog.clone();
+        let spell = |slug: &str| ContentId::new(format!("srd2024.spell.{slug}")).unwrap();
+        let fireball = spell("fireball");
+        let lightning = spell("lightning-bolt");
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(3));
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 20;
+        character
+            .spellcasting
+            .known_spells
+            .extend([fireball.clone(), lightning.clone()]);
+        let (version, fingerprint) = super::SRD_2024.last().unwrap();
+        let previous_campaign = super::previous_srd_campaign_fingerprint(campaign, fingerprint);
+        let mut envelope = save_envelope(state, &previous_campaign);
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.campaign_version = campaign.manifest.version.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = (*version).to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        let predecessors = [super::PreviousSrdFingerprint {
+            ruleset_version: version,
+            ruleset_fingerprint: fingerprint,
+            campaign_fingerprint: previous_campaign,
+        }];
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: Some(&predecessors),
+            ruleset_catalog: Some(&catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        app.engine = campaign_engine(envelope.payload.game, campaign).unwrap();
+        assert!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .features
+                .contains(&ContentId::new("srd2024.feature.signature-spells").unwrap())
+        );
+        app.update(UiAction::OpenDeferredRecipes);
+        for selected in [&fireball, &lightning] {
+            assert_eq!(app.screen, Screen::RecipeChoices);
+            app.recipe_choice_selected = app
+                .deferred_choices()
+                .iter()
+                .position(|(_, id)| id == selected)
+                .unwrap();
+            app.update(UiAction::Confirm);
+            assert!(
+                app.engine
+                    .state()
+                    .character
+                    .as_ref()
+                    .unwrap()
+                    .spellcasting
+                    .prepared_spells
+                    .contains(selected),
+                "{:?}",
+                app.creation_message
+            );
+        }
+        let before_duplicate = app.engine.state().character.clone();
+        let rejected = app.engine.dispatch(GameCommand::ChooseDeferredFeature {
+            category: ContentId::new("srd2024.category.signature-spells").unwrap(),
+            option: fireball.clone(),
+        });
+        assert!(matches!(
+            rejected.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(app.engine.state().character, before_duplicate);
+        for _ in 0..8 {
+            if app.screen != Screen::RecipeChoices {
+                break;
+            }
+            app.recipe_choice_selected = 0;
+            app.update(UiAction::Confirm);
+        }
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.creation_message);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert!(character.spellcasting.prepared_spells.contains(&fireball));
+        assert!(character.spellcasting.prepared_spells.contains(&lightning));
+        assert!(catalog.is_always_prepared_spell(character, &fireball));
+        assert!(catalog.is_always_prepared_spell(character, &lightning));
+        let resource = ContentId::new("srd2024.resource.signature-fireball").unwrap();
+        let mut state = app.engine.state().clone();
+        state.combat = Some(CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
+            enemy_aura: None,
+            player_surprised: false,
+            battlefield: None,
+            encounter_id: ContentId::new("test.encounter.signature-spells").unwrap(),
+            enemy_name: "Training Dummy".to_owned(),
+            enemy_hp: 500,
+            enemy_ac: 12,
+            enemy_attack_bonus: -20,
+            enemy_saving_throw_modifiers: [(ContentId::new("core.ability.dexterity").unwrap(), 0)]
+                .into(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_held_objects: Vec::new(),
+            enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
+            enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
+            movement: None,
+            enemy_spell_action: None,
+            enemy_damage: DiceRollRequest {
+                label: "Training Dummy".to_owned(),
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                modifier: 0,
+                mode: RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            opponent: Some(storyforge_core::DuelOpponent {
+                kind: storyforge_core::DuelCreatureKind::Living,
+                distance_feet: 30,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: Some(storyforge_core::CreatureSize::Medium),
+                on_ground: Some(true),
+                wearing_shoes: None,
+            }),
+            escape_dc: 12,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            item_heal: 0,
+        }));
+        app.engine = campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|entry| entry.id == fireball)
+            .unwrap();
+        let slots = app
+            .engine
+            .state()
+            .character
+            .as_ref()
+            .unwrap()
+            .spellcasting
+            .slots
+            .clone();
+        app.update(UiAction::CastSpell);
+        assert_eq!(app.spellbook_cast_free_resource, Some(resource.clone()));
+        app.update(UiAction::Confirm);
+        assert!(!app.spellbook_cast_pending, "{:?}", app.creation_message);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(character.resources[&resource].current, 0);
+        assert_eq!(character.spellcasting.slots, slots);
+        let mut state = app.engine.state().clone();
+        state.combat = None;
+        app.engine = campaign_engine(state, app.campaign.as_ref().unwrap()).unwrap();
+        app.engine.dispatch(GameCommand::ShortRest);
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            1
+        );
+        let rest = app
+            .engine
+            .dispatch(GameCommand::RestWithPreparation { spells: Vec::new() });
+        assert!(
+            rest.iter()
+                .any(|event| matches!(event, GameEvent::Rested { .. })),
+            "{rest:?}"
+        );
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert!(character.spellcasting.prepared_spells.contains(&fireball));
+        assert!(character.spellcasting.prepared_spells.contains(&lightning));
+        app.persist_save().unwrap();
+        let loaded = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(loaded.payload.game.character, app.engine.state().character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn wizard_signature_spells_can_include_spells_learned_at_level_twenty() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let mut campaign = app.campaign.take().unwrap();
+        let catalog = &mut campaign.ruleset.catalog;
+        let wizard = ContentId::new("srd2024.class.wizard").unwrap();
+        let fireball = ContentId::new("srd2024.spell.fireball").unwrap();
+        let lightning = ContentId::new("srd2024.spell.lightning-bolt").unwrap();
+        let cantrip = catalog
+            .spells
+            .iter()
+            .find(|spell| spell.level == 0)
+            .unwrap()
+            .clone();
+        let leveled = catalog
+            .spells
+            .iter()
+            .find(|spell| spell.level == 1)
+            .unwrap()
+            .clone();
+        let mut synthetic = Vec::new();
+        for index in 0..51 {
+            let mut spell = if index == 50 {
+                cantrip.clone()
+            } else {
+                leveled.clone()
+            };
+            spell.id = ContentId::new(format!("test.spell.signature-fixture-{index}")).unwrap();
+            spell.title = format!("Fixture spell {index}");
+            synthetic.push(spell.id.clone());
+            catalog.spells.push(spell);
+        }
+        catalog
+            .magic_profiles
+            .iter_mut()
+            .find(|profile| profile.class_id == wizard)
+            .unwrap()
+            .spell_grants[0]
+            .spells
+            .extend(synthetic);
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 19;
+        character.experience = 500_000;
+        character.spellcasting.known_spells = catalog
+            .spells
+            .iter()
+            .filter(|spell| spell.level == 0)
+            .take(5)
+            .map(|spell| spell.id.clone())
+            .chain(
+                catalog
+                    .spells
+                    .iter()
+                    .filter(|spell| {
+                        spell.level > 0 && spell.id != fireball && spell.id != lightning
+                    })
+                    .take(42)
+                    .map(|spell| spell.id.clone()),
+            )
+            .collect();
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.update(UiAction::OpenLevelUp);
+        assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Spells);
+        for spell in [&fireball, &lightning] {
+            let index = app
+                .level_up_candidates()
+                .iter()
+                .position(|entry| &entry.id == spell)
+                .unwrap();
+            app.level_up.as_mut().unwrap().selected = index;
+            app.update(UiAction::Confirm);
+        }
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::FeatureChoices(0);
+        for spell in [&fireball, &lightning] {
+            let index = app
+                .level_up_feature_choice_candidates()
+                .iter()
+                .position(|entry| &entry.id == spell)
+                .unwrap();
+            app.level_up.as_mut().unwrap().selected = index;
+            app.update(UiAction::Confirm);
+        }
+        app.level_up.as_mut().unwrap().mode = LevelUpMode::Review;
+        app.update(UiAction::Confirm);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.level_up);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(character.classes[0].level, 20);
+        assert!(character.spellcasting.prepared_spells.contains(&fireball));
+        assert!(character.spellcasting.prepared_spells.contains(&lightning));
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]
@@ -40148,7 +40458,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 37 } else { 31 }
+                if name.contains("2014") { 37 } else { 32 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

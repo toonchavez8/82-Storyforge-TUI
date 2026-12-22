@@ -1056,6 +1056,9 @@ pub enum AtomicEffect {
         resource: ContentId,
         /// Slot level used when resolving the spell without spending a slot.
         cast_level: u8,
+        /// Keep the selected spell prepared without using preparation capacity.
+        #[serde(default)]
+        always_prepared: bool,
     },
     /// Allow a selected spell to be cast at its base level without a slot.
     ///
@@ -3696,6 +3699,23 @@ impl RulesetCatalog {
     ) -> bool {
         self.at_will_spell_cast(character, spell)
             .is_some_and(|(_, always_prepared)| always_prepared)
+            || (character.spellcasting.known_spells.contains(spell)
+                && self.options.iter().any(|option| {
+                    &option.id == spell
+                        && character
+                            .selections
+                            .get(&option.category)
+                            .is_some_and(|selected| selected.contains(spell))
+                        && option.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                AtomicEffect::GrantFreeSpellCast {
+                                    always_prepared: true,
+                                    ..
+                                }
+                            )
+                        })
+                }))
     }
 
     /// Returns a selected spell's available slot-free cast resource and level.
@@ -3725,6 +3745,7 @@ impl RulesetCatalog {
             AtomicEffect::GrantFreeSpellCast {
                 resource,
                 cast_level,
+                ..
             } => Some((resource, *cast_level)),
             _ => None,
         })?;

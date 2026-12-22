@@ -47632,6 +47632,7 @@ mod tests {
                     effects: vec![AtomicEffect::GrantFreeSpellCast {
                         resource: ContentId::new(format!("test.resource.signature-{slug}"))?,
                         cast_level: 3,
+                        always_prepared: false,
                     }],
                     features: Vec::new(),
                     values: std::collections::BTreeMap::new(),

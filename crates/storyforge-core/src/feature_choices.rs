@@ -20,12 +20,14 @@ fn eligible_option<'a>(
             CharacterChoiceKind::Custom | CharacterChoiceKind::Spell
         )
         || category.minimum != 0
-        || category.maximum != 1
+        || category.maximum == 0
         || !category.options.contains(option_id)
         || character
             .selections
             .get(category_id)
-            .is_some_and(|choices| !choices.is_empty())
+            .is_some_and(|choices| {
+                choices.contains(option_id) || choices.len() >= usize::from(category.maximum)
+            })
         || !category
             .prerequisites
             .iter()
@@ -40,8 +42,8 @@ fn eligible_option<'a>(
                     row.class_level <= class.level
                         && row.feature_choices.iter().any(|grant| {
                             &grant.category == category_id
-                                && grant.minimum == 1
-                                && grant.maximum == 1
+                                && grant.minimum == category.maximum
+                                && grant.maximum == category.maximum
                                 && match category.kind {
                                     CharacterChoiceKind::Spell => {
                                         grant.spell_level.is_some_and(|level| {

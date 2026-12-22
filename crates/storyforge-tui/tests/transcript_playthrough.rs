@@ -3932,6 +3932,47 @@ fn observatory_surrender_terms_survive_resume() {
 }
 
 #[test]
+fn wizard_signature_spells_are_selectable_and_survive_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("signature");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+    let fixture = include_str!("../../../scripts/fixtures/srd2024-wizard-memorize.ron");
+    assert_eq!(fixture.matches("level: 5,").count(), 2);
+    assert_eq!(fixture.matches("experience: 6500,").count(), 2);
+    let ray = "\"srd2024.spell.ray-of-sickness\",";
+    assert_eq!(fixture.matches(ray).count(), 2);
+    let fixture = fixture
+        .replace("level: 5,", "level: 20,")
+        .replace("experience: 6500,", "experience: 500000,")
+        .replace(ray, &format!("{ray}\n                        \"srd2024.spell.fireball\",\n                        \"srd2024.spell.lightning-bolt\","));
+    fs::write(pack.join(".storyforge-save.ron"), fixture).unwrap();
+    let selected = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys E\n:keys Down Down\n:confirm\n:keys Down Down\n:confirm\n:back\n:keys p\n:quit\n",
+    ));
+    assert!(
+        selected.contains("option:\"srd2024.spell.fireball\""),
+        "{selected}"
+    );
+    assert!(
+        selected.contains("option:\"srd2024.spell.lightning-bolt\""),
+        "{selected}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys p\n:quit\n"));
+    assert!(
+        resumed.contains("Level 3: Fireball [prepared]"),
+        "{resumed}"
+    );
+    assert!(
+        resumed.contains("Level 3: Lightning Bolt [prepared]"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn wizard_ice_storm_casts_and_resumes_in_both_editions() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

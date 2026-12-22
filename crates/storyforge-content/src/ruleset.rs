@@ -1061,6 +1061,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             let AtomicEffect::GrantFreeSpellCast {
                 resource,
                 cast_level,
+                always_prepared,
             } = effect
             else {
                 continue;
@@ -1084,7 +1085,10 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 });
             if !spell_choice
                 || !spell.is_some_and(|spell| {
-                    spell.level > 0 && *cast_level >= spell.level && *cast_level <= 9
+                    spell.level > 0
+                        && *cast_level >= spell.level
+                        && *cast_level <= 9
+                        && (!always_prepared || *cast_level == spell.level)
                 })
                 || !rest_recovery
             {
@@ -2230,13 +2234,13 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                     CharacterChoiceKind::Custom | CharacterChoiceKind::Spell
                 )
                 || category.minimum != 0
-                || category.maximum != 1
+                || category.maximum == 0
                 || !ruleset.catalog.magic_profiles.iter().any(|profile| {
                     profile.class_progression.iter().any(|row| {
                         row.feature_choices.iter().any(|grant| {
                             grant.category == category.id
-                                && grant.minimum == 1
-                                && grant.maximum == 1
+                                && grant.minimum == category.maximum
+                                && grant.maximum == category.maximum
                                 && match category.kind {
                                     CharacterChoiceKind::Custom => grant.spell_level.is_none(),
                                     CharacterChoiceKind::Spell => grant.spell_level.is_some(),
@@ -2250,7 +2254,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 severity: Severity::Error,
                 code: "ruleset.invalid-deferred-feature-choice",
                 message: format!(
-                    "category `{}` must be granted as a single class-feature choice",
+                    "category `{}` must be granted as a complete class-feature choice",
                     category.id
                 ),
                 path: None,
@@ -4419,6 +4423,7 @@ fn validate_effects(
             AtomicEffect::GrantFreeSpellCast {
                 resource,
                 cast_level,
+                ..
             } => validate_free_spell_cast_effect(resource, *cast_level, resources, diagnostics),
             AtomicEffect::GrantAtWillSpellCast { spell, .. } => {
                 if allow_feature_passives || !spells.contains(spell.as_str()) {
@@ -11277,6 +11282,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn always_prepared_free_casts_require_the_spell_base_level() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        assert!(validate_ruleset(&ruleset).is_empty());
+        let option = ruleset
+            .catalog
+            .options
+            .iter_mut()
+            .find(|option| option.id.as_str() == "srd2024.spell.fireball")
+            .unwrap();
+        let AtomicEffect::GrantFreeSpellCast { cast_level, .. } = &mut option.effects[0] else {
+            panic!("Signature Spell should grant a free cast");
+        };
+        *cast_level = 4;
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-free-spell-cast")
+        );
     }
 
     #[test]

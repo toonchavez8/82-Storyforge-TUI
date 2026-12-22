@@ -1010,3 +1010,10 @@ Phase 5.2 supports one same-level mastery exchange after a long rest, including
 rests that also exchange a cantrip. The terminal exposes both choices and
 restores them from saves. The spell catalog still needs expansion for natural
 level-18 progression.
+
+## 2024 Wizard Signature Spells - 2026-12-22
+
+Phase 5.2 now supports the level-20 selections, always-prepared spells, and
+independent slot-free casts that recover on a short or long rest. The terminal
+fixture exercises selection and resume. The full spell catalog for natural
+level-20 progression remains open.

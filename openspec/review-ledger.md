@@ -2826,3 +2826,18 @@ The terminal and transcript interfaces expose the choices. Replay validates the
 whole batch, and a regression checks cancellation, combined exchanges, and
 save resume. Ruleset 0.1.31 accepts exact 0.1.30 saves. Natural level-18
 progression still needs a larger spell catalog.
+
+## 2024 Wizard Signature Spells - 2026-12-22
+
+Phase 5.2 now grants two level-three spells at Wizard level 20. Each remains
+prepared and has one slot-free cast per short or long rest. The regression
+covers selection from a level-up, recovery from exact predecessor saves,
+casting, rest recovery, and resume. Ruleset 0.1.32 accepts exact 0.1.31 saves.
+
+The isolated terminal fixture selected Fireball and Lightning Bolt and showed
+both prepared after resume. Natural level-20 progression still needs more
+spell content.
+
+All 1,715 workspace tests and strict verification gates passed.
+The terminal transcript selected both spells
+and confirmed them after resume.

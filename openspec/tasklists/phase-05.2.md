@@ -524,3 +524,21 @@ selected Mage Armor and Blur, then confirmed both prepared after resume.
 All 1,711 workspace tests and strict gates passed. A numbered transcript
 exchanged Mage Armor for Magic Missile, completed the rest, and confirmed the
 prepared spell after resume.
+
+## 2024 Wizard Signature Spells - 2026-12-22
+
+- [x] Grant two distinct level-three spells from the Wizard spellbook at level 20.
+- [x] Keep both prepared outside normal preparation capacity.
+- [x] Track each spell's slot-free cast separately and recover it on a short or long rest.
+- [x] Recover choices from exact predecessor saves and allow spells learned during the level-up.
+- [x] Validate the base cast level and complete class-choice count.
+- [ ] Expand the bundled spell catalog for natural progression to level 20.
+
+Ruleset 0.1.32 accepts exact 0.1.31 saves. Focused tests cover selection,
+duplicate rejection, casting, rest recovery, level-up, and save resume.
+The isolated terminal fixture is available through
+./scripts/prepare-signature-spells-playtest.ps1.
+
+All 1,715 workspace tests and strict verification gates passed.
+The terminal transcript selected both spells
+and confirmed them after resume.

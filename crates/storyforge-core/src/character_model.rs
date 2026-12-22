@@ -1194,7 +1194,18 @@ fn apply_effects(
             AtomicEffect::GrantFreeSpellCast {
                 resource,
                 cast_level,
-            } => apply_free_spell_cast_grant(character, resource, *cast_level, catalog)?,
+                always_prepared,
+            } => {
+                apply_free_spell_cast_grant(character, resource, *cast_level, catalog)?;
+                if *always_prepared {
+                    if !character.spellcasting.known_spells.contains(source) {
+                        return Err(CharacterError::MissingRuleReference(source.clone()));
+                    }
+                    if !character.spellcasting.prepared_spells.contains(source) {
+                        character.spellcasting.prepared_spells.push(source.clone());
+                    }
+                }
+            }
             AtomicEffect::GrantAtWillSpellCast {
                 spell,
                 always_prepared,
