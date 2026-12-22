@@ -327,3 +327,9 @@ Other Heroic Inspiration roll types remain open.
   replay. Reject passive, automatic, unavailable, and invalid selections.
 - [x] Verify the terminal and line-oriented controls with an isolated
   Glass Observatory investigation and save resume.
+
+## Heroic Inspiration for cipher checks
+
+- [x] Preview an active deciphering check and allow one die to be rerolled.
+- [x] Validate the complete replay batch, resource spend, and random stream.
+- [x] Verify terminal selection, both outcomes, invalid choices, and resume.

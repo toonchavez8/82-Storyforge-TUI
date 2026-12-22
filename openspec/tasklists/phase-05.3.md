@@ -719,3 +719,8 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional
 saved pool defaults to empty for older saves.
+
+## Heroic Inspiration on cipher checks
+
+- [x] Offer the shared Phase 5.2 preview for an active cipher check. Verify
+  both outcomes, replay, terminal selection, and resume with an isolated pack.

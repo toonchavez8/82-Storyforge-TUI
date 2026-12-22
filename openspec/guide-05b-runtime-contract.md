@@ -73,3 +73,9 @@ The Glass Observatory chart route exercises the preview at terminal size.
 Opening an active investigation can show a pending roll. The player can
 accept, reroll one die, or cancel. The line-oriented view lists the same
 choices. An investigation records testimony only after the decision.
+
+## Heroic Inspiration cipher preview
+
+An eligible cipher check opens the same full-pane preview as an investigation.
+Enter accepts the roll, the die number rerolls it, and Esc cancels. The
+line-oriented view offers the same decisions.

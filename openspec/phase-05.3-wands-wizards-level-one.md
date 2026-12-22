@@ -944,3 +944,9 @@ Prepare `./scripts/prepare-crafting-foresight-playtest.ps1` and run
 Press `r` for a long rest, then `b` to open Crafting. Select Mending Tonic and
 press a stored roll number to brew. Quit and reopen the same pack to verify the
 remaining roll, ingredients, and elapsed time.
+
+## Heroic Inspiration on cipher checks
+
+The cipher screen offers an after-roll choice when a character has Heroic
+Inspiration. The final Intelligence result determines access to the message.
+The isolated Observatory fixture exercises the shared Phase 5.2 contract.

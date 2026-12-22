@@ -604,3 +604,9 @@ provides a chart check for the isolated terminal playtest.
 Guide 05B's roll preview also supports active investigations. The terminal
 and line-oriented interface offer acceptance, one die reroll, and cancellation.
 The core records the final testimony and validates the resource spend on replay.
+
+## Heroic Inspiration cipher checks
+
+Guide 05B's preview now covers active cipher checks. The core validates the
+replacement and final access result during replay. Spell-based access and
+explicit Foresight selections retain their existing flows.

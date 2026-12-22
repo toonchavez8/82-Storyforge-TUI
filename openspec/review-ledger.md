@@ -2241,3 +2241,10 @@ Phase 5.2 and Guide 05B extend the after-roll decision to active
 investigations. The isolated Observatory fixture provides an inquiry with
 Advantage. Focused tests cover invalid choices, forged and incomplete replay,
 resource spending, terminal selection, and resume.
+
+## Heroic Inspiration cipher checks - 2026-12-21
+
+Phases 5.2 and 5.3 record the after-roll cipher decision. The isolated
+Observatory terminal playtest displayed the preview and rerolled the die.
+Focused tests cover both outcomes, invalid selections, altered replay, and
+save resume.

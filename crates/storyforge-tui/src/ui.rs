@@ -6318,6 +6318,18 @@ fn append_story_hints(app: &App, lines: &mut Vec<String>) {
 }
 
 fn render_cipher_screen(frame: &mut Frame, area: Rect, app: &App) {
+    if let Some(pending) = &app.pending_inspiration {
+        render_pane(
+            frame,
+            area,
+            "Heroic Inspiration",
+            inspiration_text(pending),
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    }
     if app.cipher_editing.is_some() {
         render_pane(
             frame,

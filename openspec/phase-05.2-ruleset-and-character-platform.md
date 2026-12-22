@@ -513,3 +513,15 @@ Run `scripts/prepare-heroic-inspiration-investigation-playtest.ps1`, then
 At the observatory, press `V`, select the keeper's chart inquiry, and press
 Enter. Accept the result or press `1` or `2` to reroll. Quit and resume to
 check the recorded testimony and remaining use.
+
+## Heroic Inspiration for cipher checks
+
+An undeciphered inscription can preview its active Intelligence check.
+The player can accept the roll or spend Inspiration to reroll its die.
+Replay validates the replacement, the result, and the resource spend.
+Spell access and an explicitly selected Foresight result keep their own flows.
+
+Run scripts/prepare-heroic-inspiration-cipher-playtest.ps1, then play
+target/inspiration-cipher-playtest. Focus Actions with j, select Inspect the
+coded chart, and press Enter. Open C, select the chart, and press Enter.
+Accept or press 1 to reroll. Quit and resume to check the result.

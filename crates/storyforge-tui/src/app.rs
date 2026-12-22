@@ -106,13 +106,14 @@ impl ScrollState {
 pub(crate) enum InspirationAction {
     Scene(Box<SceneChoiceSelection>),
     Investigation(ContentId),
+    Cipher(ContentId),
 }
 
 #[derive(Debug)]
 pub(crate) struct PendingInspiration {
     pub(crate) action: InspirationAction,
     pub(crate) roll: DiceRoll,
-    pub(crate) dc: u8,
+    pub(crate) dc: i16,
 }
 
 impl PendingInspiration {
@@ -128,6 +129,10 @@ impl PendingInspiration {
             (InspirationAction::Investigation(source), None) => {
                 GameCommand::InvestigateSecret { source }
             }
+            (InspirationAction::Cipher(cipher), Some(die_index)) => {
+                GameCommand::DecipherCipherWithHeroicInspiration { cipher, die_index }
+            }
+            (InspirationAction::Cipher(cipher), None) => GameCommand::DecipherCipher { cipher },
         }
     }
 }
@@ -11249,7 +11254,7 @@ impl App {
             self.pending_inspiration = Some(PendingInspiration {
                 action: InspirationAction::Investigation(source),
                 roll,
-                dc,
+                dc: i16::from(dc),
             });
             return;
         }
@@ -11990,13 +11995,32 @@ impl App {
     }
 
     fn decipher_cipher(&mut self, cipher: ContentId, foresight: Option<usize>) {
+        if foresight.is_none()
+            && let Some((roll, dc)) = self.engine.cipher_inspiration_preview(&cipher)
+        {
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Cipher(cipher),
+                roll,
+                dc,
+            });
+            return;
+        }
         let command = if let Some(roll_index) = foresight {
             GameCommand::DecipherCipherWithForesight { cipher, roll_index }
         } else {
             GameCommand::DecipherCipher { cipher }
         };
+        self.finish_cipher_check(command);
+    }
+
+    fn finish_cipher_check(&mut self, command: GameCommand) {
         let events = self.engine.dispatch_interactive(command);
-        match events.first() {
+        match events.iter().find(|event| {
+            matches!(
+                event,
+                GameEvent::CipherDeciphered { .. } | GameEvent::CommandRejected { .. }
+            )
+        }) {
             Some(GameEvent::CipherDeciphered { roll, success, .. }) => {
                 self.creation_message = Some(format!(
                     "Intelligence check: {}. {}",
@@ -12823,9 +12847,12 @@ impl App {
         };
         let pending = self.pending_inspiration.take().unwrap();
         let investigation = matches!(pending.action, InspirationAction::Investigation(_));
+        let cipher = matches!(pending.action, InspirationAction::Cipher(_));
         let command = pending.into_command(die);
         if investigation {
             self.finish_investigation(command);
+        } else if cipher {
+            self.finish_cipher_check(command);
         } else {
             self.finish_story_choice(command);
         }
@@ -15046,7 +15073,7 @@ impl App {
             self.pending_inspiration = Some(PendingInspiration {
                 action: InspirationAction::Scene(choice),
                 roll,
-                dc,
+                dc: i16::from(dc),
             });
             return;
         }
@@ -39153,6 +39180,77 @@ mod tests {
 
         assert!(App::spell_cast_has_immune_damage(&[event]));
     }
+    #[test]
+    fn cipher_inspiration_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::ClassLevel;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        character
+            .features
+            .insert(ContentId::new("srd2024.feature.resourceful").unwrap());
+        let resource = ContentId::new("srd2024.resource.heroic-inspiration").unwrap();
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let cipher: storyforge_core::DiscoveredCipher = ron::from_str(
+            r#"(definition: (id: "glass.cipher.chart", title: "Chart", author: "Keeper", plaintext: "Meet at dusk", ability: "core.ability.intelligence", author_intelligence: 10, author_proficiency: 2), access: None)"#,
+        ).unwrap();
+        let id = cipher.id().clone();
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        state.discovered_ciphers.insert(id.clone(), cipher);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Ciphers;
+        app.cipher_selected = app
+            .cipher_options()
+            .iter()
+            .position(
+                |option| matches!(option, super::CipherOption::Discovered(cipher) if cipher == &id),
+            )
+            .unwrap();
+        let before = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+        assert!(app.pending_inspiration.is_some());
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        assert!(app.transcript_select(1));
+        assert_eq!(app.engine.state().rng_counter, before.rng_counter + 2);
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(
+            resumed.state().discovered_ciphers,
+            app.engine.state().discovered_ciphers
+        );
+        assert_eq!(resumed.state().character, app.engine.state().character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
     #[test]
     fn investigation_inspiration_is_selectable_and_survives_resume() {
         use crate::action::UiAction;

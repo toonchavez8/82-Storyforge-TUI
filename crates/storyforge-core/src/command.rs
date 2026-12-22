@@ -144,6 +144,13 @@ pub enum GameCommand {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
+    /// Reroll the deciphering check with Heroic Inspiration.
+    DecipherCipherWithHeroicInspiration {
+        /// Discovered cipher to read.
+        cipher: ContentId,
+        /// Original die to reroll.
+        die_index: usize,
+    },
     /// Cast the spell specified by an inscription to reveal its hidden message.
     DecipherCipherWithSpell {
         /// Discovered inscription with an authored reveal spell.
@@ -641,6 +648,7 @@ impl GameCommand {
             Self::WriteCipher { .. } => "write-cipher",
             Self::DecipherCipher { .. }
             | Self::DecipherCipherWithForesight { .. }
+            | Self::DecipherCipherWithHeroicInspiration { .. }
             | Self::DecipherCipherWithSpell { .. } => "decipher-cipher",
             Self::SelectNextChoice { .. } => "next-choice",
             Self::SelectPreviousChoice { .. } => "previous-choice",

@@ -1503,6 +1503,17 @@ impl GameEngine {
         )
     }
 
+    /// Previews an eligible deciphering check without changing the random stream.
+    #[must_use]
+    pub fn cipher_inspiration_preview(&self, cipher: &ContentId) -> Option<(DiceRoll, i16)> {
+        heroic_inspiration::cipher_preview(
+            &self.state,
+            &self.ruleset_catalog,
+            cipher,
+            &mut self.rng.clone(),
+        )
+    }
+
     /// Reports whether a discovered cipher has an active check eligible for Foresight.
     #[must_use]
     pub fn can_use_cipher_foresight(&self, cipher: &ContentId) -> bool {
@@ -2268,6 +2279,9 @@ fn handle_command_inner(
                 roll: Box::new(roll),
                 foresight_index,
             }]
+        }
+        GameCommand::DecipherCipherWithHeroicInspiration { cipher, die_index } => {
+            heroic_inspiration::plan_cipher(state, runtime_rules.ruleset, cipher, *die_index, rng)
         }
         GameCommand::DecipherCipherWithSpell { cipher, slot_level } => {
             match plan_cipher_spell_cast(
@@ -24444,6 +24458,18 @@ pub fn apply_events_with_campaign_rules(
     while index < events.len() {
         if matches!(
             events.get(index),
+            Some(GameEvent::CipherHeroicInspirationChosen { .. })
+        ) {
+            let Some(count) =
+                heroic_inspiration::replay_cipher(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
             Some(GameEvent::InvestigationHeroicInspirationChosen { .. })
         ) {
             let Some(count) =
@@ -28136,6 +28162,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::StealthOpeningResolved { .. }
             | GameEvent::SceneHeroicInspirationChosen { .. }
             | GameEvent::InvestigationHeroicInspirationChosen { .. }
+            | GameEvent::CipherHeroicInspirationChosen { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {

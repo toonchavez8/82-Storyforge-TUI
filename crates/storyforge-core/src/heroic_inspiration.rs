@@ -65,6 +65,128 @@ fn reroll_die(
     Some(replacement)
 }
 
+pub(super) fn cipher_preview(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    cipher: &ContentId,
+    rng: &mut ChaCha8Rng,
+) -> Option<(DiceRoll, i16)> {
+    available_resource(state, catalog)?;
+    let (request, difficulty) = crate::cipher::decipher_request(state, catalog, cipher).ok()?;
+    Some((roll_dice(rng, &request)?, difficulty))
+}
+
+pub(super) fn plan_cipher(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    cipher: &ContentId,
+    die_index: usize,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some((resource, previous_resource)) = available_resource(state, catalog) else {
+        return rejected_command("Heroic Inspiration is unavailable".into());
+    };
+    let mut candidate = rng.clone();
+    let Some((mut roll, difficulty)) = cipher_preview(state, catalog, cipher, &mut candidate)
+    else {
+        return rejected_command("this cipher check is unavailable".into());
+    };
+    if die_index >= roll.dice.len() {
+        return rejected_command("that die is unavailable for Heroic Inspiration".into());
+    }
+    let Some(replacement) = reroll_die(&mut roll, die_index, &mut candidate) else {
+        return rejected_command("the inspiration die could not be rolled".into());
+    };
+    let success = roll.total >= difficulty;
+    *rng = candidate;
+    vec![
+        GameEvent::CipherHeroicInspirationChosen {
+            cipher: cipher.clone(),
+            die_index,
+            resource,
+            previous_resource,
+            current_resource: CharacterResource {
+                current: 0,
+                maximum: 1,
+            },
+        },
+        GameEvent::DiceRolled {
+            roll: Box::new(replacement),
+        },
+        GameEvent::CipherDeciphered {
+            cipher: cipher.clone(),
+            roll: Box::new(roll),
+            foresight_index: None,
+            success,
+        },
+    ]
+}
+
+pub(super) fn replay_cipher(
+    state: &mut GameState,
+    events: &[GameEvent],
+    index: usize,
+    rules: &RuntimeRules<'_>,
+) -> Option<usize> {
+    let GameEvent::CipherHeroicInspirationChosen {
+        cipher,
+        die_index,
+        resource,
+        current_resource,
+        ..
+    } = events.get(index)?
+    else {
+        return None;
+    };
+    let expected = plan_cipher(
+        state,
+        rules.ruleset,
+        cipher,
+        *die_index,
+        &mut rng_from_state(state),
+    );
+    let end = index.checked_add(expected.len())?;
+    if expected.len() != 3 || events.get(index..end) != Some(expected.as_slice()) {
+        return None;
+    }
+    let [
+        _,
+        replacement,
+        GameEvent::CipherDeciphered { roll, success, .. },
+    ] = expected.as_slice()
+    else {
+        return None;
+    };
+    let mut projected = state.clone();
+    projected
+        .character
+        .as_mut()?
+        .resources
+        .insert(resource.clone(), *current_resource);
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        std::slice::from_ref(replacement),
+        rules.inventory,
+        rules.loot,
+        rules.ruleset,
+        rules.magic,
+        rules.shop_locations,
+        rules.quests,
+        &rules.social.regions,
+    );
+    projected.rng_counter = projected
+        .rng_counter
+        .saturating_add(u64::try_from(roll.dice.len()).ok()?);
+    if *success {
+        projected
+            .discovered_ciphers
+            .get_mut(cipher)?
+            .grant(crate::CipherAccess::IntelligenceCheck);
+    }
+    *state = projected;
+    Some(expected.len())
+}
+
 fn investigation_roll(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -571,6 +693,122 @@ mod tests {
         let mut truncated = before.clone();
         replay(&mut truncated, &forged[..2]);
         assert_eq!(truncated, before);
+    }
+
+    fn cipher_fixture() -> (crate::GameState, crate::RulesetCatalog, crate::ContentId) {
+        let (mut state, mut catalog, _, _) = investigation_fixture();
+        let ability = crate::ContentId::new("core.ability.intelligence").unwrap();
+        catalog.abilities.push(crate::AbilityDefinition {
+            id: ability.clone(),
+            title: "Intelligence".into(),
+            abbreviation: "INT".into(),
+            minimum: 1,
+            maximum: 20,
+        });
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(ability.clone(), 14);
+        let cipher = crate::ContentId::new("test.cipher.chart").unwrap();
+        state.discovered_ciphers.insert(
+            cipher.clone(),
+            crate::DiscoveredCipher::new(crate::CipherDefinition {
+                id: cipher.clone(),
+                title: "Chart".into(),
+                author: "Keeper".into(),
+                plaintext: "Meet at dusk".into(),
+                ability,
+                author_intelligence: 10,
+                author_proficiency: 2,
+                reveal_spell: None,
+            }),
+        );
+        (state, catalog, cipher)
+    }
+
+    #[test]
+    fn cipher_rerolls_validate_replay_and_preserve_rejected_state() {
+        use crate::{GameCommand, GameEngine, GameEvent};
+
+        let (state, catalog, cipher) = cipher_fixture();
+        let mut outcomes = [false; 2];
+        for seed in 0..32 {
+            let mut engine = GameEngine::new_with_ruleset(
+                state.clone(),
+                seed,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            );
+            let before = engine.state().clone();
+            let (preview, _) = engine.cipher_inspiration_preview(&cipher).unwrap();
+            assert_eq!(preview.dice.len(), 1);
+            for (id, die_index) in [
+                (cipher.clone(), 1),
+                (crate::ContentId::new("test.cipher.missing").unwrap(), 0),
+            ] {
+                let rejected = engine.dispatch(GameCommand::DecipherCipherWithHeroicInspiration {
+                    cipher: id,
+                    die_index,
+                });
+                assert!(matches!(
+                    rejected.as_slice(),
+                    [GameEvent::CommandRejected { .. }]
+                ));
+                assert_eq!(engine.state().rng_counter, before.rng_counter);
+                assert_eq!(engine.state().character, before.character);
+                assert_eq!(engine.state().discovered_ciphers, before.discovered_ciphers);
+            }
+            let events = engine.dispatch(GameCommand::DecipherCipherWithHeroicInspiration {
+                cipher: cipher.clone(),
+                die_index: 0,
+            });
+            let [
+                GameEvent::CipherHeroicInspirationChosen { .. },
+                GameEvent::DiceRolled { .. },
+                GameEvent::CipherDeciphered { success, .. },
+            ] = events.as_slice()
+            else {
+                panic!("unexpected cipher events: {events:?}")
+            };
+            outcomes[usize::from(*success)] = true;
+            assert_eq!(engine.state().rng_counter, before.rng_counter + 2);
+            assert_ne!(engine.state().character, before.character);
+            let replay = |target: &mut crate::GameState, events: &[GameEvent]| {
+                crate::apply_events_with_social_rules(
+                    target,
+                    events,
+                    &crate::InventoryRules::default(),
+                    &crate::LootRules::default(),
+                    &catalog,
+                    &crate::MagicRules::default(),
+                    &crate::CraftingRules::default(),
+                    None,
+                    &crate::QuestRules::default(),
+                    &crate::SocialRules::default(),
+                );
+            };
+            let mut restored = before.clone();
+            replay(&mut restored, &events);
+            assert_eq!(restored.rng_counter, engine.state().rng_counter);
+            assert_eq!(restored.character, engine.state().character);
+            assert_eq!(
+                restored.discovered_ciphers,
+                engine.state().discovered_ciphers
+            );
+            let mut forged = events.clone();
+            let GameEvent::CipherDeciphered { success, .. } = &mut forged[2] else {
+                unreachable!()
+            };
+            *success = !*success;
+            let mut rejected = before.clone();
+            replay(&mut rejected, &forged);
+            assert_eq!(rejected, before);
+            replay(&mut rejected, &events[..2]);
+            assert_eq!(rejected, before);
+        }
+        assert_eq!(outcomes, [true, true]);
     }
 
     #[test]
