@@ -2851,3 +2851,15 @@ accepts exact 0.1.32 saves.
 
 The isolated terminal run cast Mage Armor and Blur, then removed both with
 Dispel Magic. Object and independent magical-effect targets remain open.
+
+## 2014 Wizard Dispel Magic - 2026-12-22
+
+Phase 5.2 adds the 2014 spell to the standalone and embedded Wizard catalogs.
+The shared effect checks each higher-level spell separately and validates
+the ordered results on replay. Ruleset 0.1.38 accepts exact 0.1.37 saves.
+
+The isolated terminal transcript removed Mage Armor and Blur and confirmed
+the result after resume. Object and independent magical-effect targets remain
+open for both editions.
+
+All 1,721 workspace tests and strict verification gates passed.

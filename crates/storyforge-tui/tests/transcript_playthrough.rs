@@ -3932,6 +3932,58 @@ fn observatory_surrender_terms_survive_resume() {
 }
 
 #[test]
+fn wizard_2014_dispel_magic_ends_multiple_spells_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2014-wizard"), &pack);
+    let fixture = include_str!("../../../scripts/fixtures/srd2014-wizard-level-two-spells.ron")
+        .replace("\r\n", "\n");
+    let prepared = concat!(
+        "prepared_spells: [\n",
+        "                        \"srd2014.spell.blur\",\n",
+        "                        \"srd2014.spell.scorching-ray\",\n",
+        "                        \"srd2014.spell.shatter\",\n",
+        "                        \"srd2014.spell.fog-cloud\",\n",
+        "                        \"srd2014.spell.fireball\",\n",
+    );
+    assert_eq!(fixture.matches(prepared).count(), 2);
+    let fixture = fixture.replace(
+        prepared,
+        "prepared_spells: [\n                        \"srd2014.spell.blur\",\n",
+    );
+    let armor = "                        \"srd2014.spell.mage-armor\",\n";
+    assert_eq!(fixture.matches(armor).count(), 2);
+    let fixture = fixture.replace(armor, "");
+    let blur = "\"srd2014.spell.blur\",";
+    assert_eq!(fixture.matches(blur).count(), 4);
+    let fixture = fixture.replace(blur, &format!("{blur}\n                        \"srd2014.spell.mage-armor\",\n                        \"srd2014.spell.dispel-magic\","));
+    let shield = "                        \"srd2014.spell.shield\",\n";
+    assert_eq!(fixture.matches(shield).count(), 2);
+    fs::write(
+        pack.join(".storyforge-save.ron"),
+        fixture.replace(shield, ""),
+    )
+    .unwrap();
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        "1\n:keys p\n:keys z\n:confirm\n:back\n:keys p\n:keys Down z\n:confirm\n:back\n:keys p\n:keys Down Down z Tab\n:confirm\n:quit\n",
+    ));
+    let dispel = output
+        .lines()
+        .find(|line| line.contains("AllSpellsDispelled"))
+        .unwrap_or_else(|| panic!("Dispel Magic did not resolve: {output}"));
+    assert_eq!(dispel.matches("DispelResolved(").count(), 2, "{dispel}");
+    assert!(dispel.contains("srd2014.spell.blur"), "{dispel}");
+    assert!(dispel.contains("srd2014.spell.mage-armor"), "{dispel}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("You: Mage Armor"), "{resumed}");
+    assert!(!resumed.contains("You: Blur"), "{resumed}");
+}
+
+#[test]
 fn wizard_dispel_magic_ends_multiple_spells_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

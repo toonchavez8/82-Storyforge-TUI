@@ -554,3 +554,12 @@ and confirmed them after resume.
 Ruleset 0.1.33 accepts exact 0.1.32 saves. Object and independent magical-effect
 targets remain open. The 2014 edition and the broader spell catalog still need
 coverage.
+
+## 2014 Wizard Dispel Magic - 2026-12-22
+
+- [x] Add level-three Dispel Magic to both 2014 Wizard catalogs.
+- [x] Reuse the ordered spell checks and creature targeting from the shared effect.
+- [x] Accept exact 0.1.37 saves in ruleset 0.1.38.
+- [x] Exercise the spell and resume in an isolated terminal playthrough.
+
+Object and independent magical-effect targets remain open for both editions.

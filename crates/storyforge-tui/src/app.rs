@@ -4549,7 +4549,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 37] = [
+const SRD_2014: [(&str, &str); 38] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4697,6 +4697,10 @@ const SRD_2014: [(&str, &str); 37] = [
     (
         "0.1.36",
         "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
+    ),
+    (
+        "0.1.37",
+        "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
     ),
 ];
 const SRD_2024: [(&str, &str); 33] = [
@@ -4896,8 +4900,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.37",
-            "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
+            "0.1.38",
+            "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -40044,7 +40048,10 @@ mod tests {
             &campaign.ruleset,
         )
         .unwrap();
-        let (version, fingerprint) = previous.last().unwrap();
+        let (version, fingerprint) = previous
+            .iter()
+            .find(|(version, _)| *version == "0.1.36")
+            .expect("the Fighter creation migration requires its exact predecessor");
         let campaign_fingerprint = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
         let mut envelope = save_envelope(
             GameState::new(campaign.manifest.entry_scene.clone()),
@@ -40471,7 +40478,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 37 } else { 33 }
+                if name.contains("2014") { 38 } else { 33 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

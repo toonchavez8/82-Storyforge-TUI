@@ -305,3 +305,12 @@ Longbow and 20 Arrows. Choose a Dungeoneer's Pack or an Explorer's Pack on
 the next step. Check the selections on the review screen, then open
 inventory to equip the chosen armor. Quit and resume to verify it remains
 equipped. Use a new destination when preparing a second playtest.
+
+## Dispel Magic playtest
+
+Run ./scripts/prepare-2014-dispel-magic-playtest.ps1, then play the isolated
+pack at target/2014-dispel-magic-playtest. Enter the practice duel. Open the
+spellbook with p and cast Blur, then Mage Armor. Open the spellbook again,
+select Dispel Magic, and cycle the target to yourself with Tab before confirming.
+The duel should show both conditions removed. Quit and resume to verify the
+result persists.

@@ -11288,17 +11288,37 @@ mod tests {
     }
 
     #[test]
-    fn srd_2024_dispel_magic_uses_all_spell_dispels_and_creature_range() {
-        for root in [
-            ruleset_path("dnd-5e-2024-srd"),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+    fn srd_dispel_magic_uses_all_spell_dispels_and_creature_range() {
+        for (root, spell_id, wizard_id) in [
+            (
+                ruleset_path("dnd-5e-2014-srd"),
+                "srd2014.spell.dispel-magic",
+                "srd2014.class.wizard",
+            ),
+            (
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../campaigns/srd-2014-wizard/ruleset"),
+                "srd2014.spell.dispel-magic",
+                "srd2014.class.wizard",
+            ),
+            (
+                ruleset_path("dnd-5e-2024-srd"),
+                "srd2024.spell.dispel-magic",
+                "srd2024.class.wizard",
+            ),
+            (
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../campaigns/srd-2024-wizard/ruleset"),
+                "srd2024.spell.dispel-magic",
+                "srd2024.class.wizard",
+            ),
         ] {
             let ruleset = load_ruleset(&root).unwrap();
             let spell = ruleset
                 .catalog
                 .spells
                 .iter()
-                .find(|spell| spell.id.as_str() == "srd2024.spell.dispel-magic")
+                .find(|spell| spell.id.as_str() == spell_id)
                 .unwrap();
             assert_eq!(spell.level, 3);
             assert_eq!(
@@ -11307,7 +11327,7 @@ mod tests {
             );
             assert_eq!(spell.effects, [SpellEffect::DispelAllSpells]);
             assert!(ruleset.catalog.magic_profiles.iter().any(|profile| {
-                profile.class_id.as_str() == "srd2024.class.wizard"
+                profile.class_id.as_str() == wizard_id
                     && profile
                         .spell_grants
                         .iter()

@@ -663,3 +663,13 @@ The typed effect resolves every modeled spell condition on one creature within
 120 feet. It records and validates each result in stable order, including
 Foresight's replacement of one check. The duel does not model independent
 magical effects or object targets. Ruleset 0.1.33 accepts exact 0.1.32 saves.
+
+## 2014 Wizard Dispel Magic
+
+The [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
+defines the same level-three dispelling threshold and separate checks for
+higher-level spells. The 2014 Wizard catalog uses the shared typed effect
+against modeled spell conditions on a creature within 120 feet.
+
+Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
+targets remain open for both editions.

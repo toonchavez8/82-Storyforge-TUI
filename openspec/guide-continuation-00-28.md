@@ -1024,3 +1024,9 @@ Phase 5.2 now resolves Dispel Magic against all modeled ongoing spell conditions
 on one creature. Separate checks and replay cover higher-level spells. The
 terminal fixture dispels Mage Armor and Blur. Object and independent magical
 effect targets remain open.
+
+## 2014 Wizard Dispel Magic - 2026-12-22
+
+Phase 5.2 now includes Dispel Magic in the 2014 Wizard catalog. The terminal
+playtest removes Mage Armor and Blur from the caster and verifies the result
+after resume. Object and independent magical-effect targets remain open.
