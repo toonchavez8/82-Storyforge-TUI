@@ -382,6 +382,9 @@ pub struct DroppedDuelObject {
 /// Content-authored setup for one one-versus-one duel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DuelSetup {
+    /// An optional encounter that interrupts a long rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_interruption: Option<RestInterruption>,
     /// An authored aura for an intelligent opponent. Humanoids without one use
     /// their hostility to distinguish hostile from neutral.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -462,6 +465,23 @@ pub struct DuelSetup {
     pub item_name: String,
     /// Hit points restored by the item.
     pub item_heal: i32,
+}
+
+/// Authored facts about a threat encountered during a long rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestInterruption {
+    /// Minutes of the eight-hour rest completed before the interruption.
+    pub minutes: u16,
+    /// Whether the player was keeping watch when the interruption occurred.
+    pub player_kept_watch: bool,
+}
+
+impl RestInterruption {
+    /// Whether the interruption occurs before a long rest can finish.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.minutes > 0 && self.minutes < 480
+    }
 }
 
 /// One spell action an opponent may use in the supported two-combatant duel.
@@ -1578,6 +1598,7 @@ mod tests {
     #[test]
     fn pre_bonus_action_combat_payload_defaults_to_unused() {
         let setup = DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,

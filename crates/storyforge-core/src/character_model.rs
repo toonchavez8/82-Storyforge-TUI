@@ -1133,6 +1133,7 @@ fn apply_effects(
             | AtomicEffect::AddPassiveSkillBonus { .. }
             | AtomicEffect::IgnoreFastTravelPassivePenalty
             | AtomicEffect::IgnoreDifficultTerrainWhileTraveling
+            | AtomicEffect::ProtectRestingGroupWhileWatching
             | AtomicEffect::PreventSurpriseWhileConscious
             | AtomicEffect::SenseIntelligentAttitudes
             | AtomicEffect::SenseHitPointsAfterObservation { .. }

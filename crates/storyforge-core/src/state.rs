@@ -726,6 +726,11 @@ pub enum GameEvent {
         roll: Box<DiceRoll>,
     },
 
+    /// An authored threat interrupted a long rest before recovery.
+    RestInterrupted {
+        /// Encounter and watch context used to resolve the interruption.
+        setup: Box<crate::DuelSetup>,
+    },
     /// A duel became active.
     CombatStarted {
         /// Installed combat state.

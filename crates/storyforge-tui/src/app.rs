@@ -879,6 +879,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.219"
                 | "1.4-storyforge.220"
                 | "1.4-storyforge.221"
+                | "1.4-storyforge.222"
         )
     {
         return Ok(());
@@ -1018,6 +1019,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.219"
                 | "1.4-storyforge.220"
                 | "1.4-storyforge.221"
+                | "1.4-storyforge.222"
         )
     {
         return Ok(());
@@ -1077,7 +1079,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=221).contains(&number))
+                    .is_ok_and(|number| (27..=222).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1324,6 +1326,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.203", "1.4-storyforge.204")
                 | ("1.4-storyforge.204", "1.4-storyforge.205")
                 | ("1.4-storyforge.205", "1.4-storyforge.206")
+                | ("1.4-storyforge.206", "1.4-storyforge.207")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1422,6 +1425,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.204"
                         | "1.4-storyforge.205"
                         | "1.4-storyforge.206"
+                        | "1.4-storyforge.207"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1855,7 +1859,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=221).contains(&number))
+                    .is_ok_and(|number| (154..=222).contains(&number))
         })
 }
 
@@ -2028,6 +2032,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.219"
             | "1.4-storyforge.220"
             | "1.4-storyforge.221"
+            | "1.4-storyforge.222"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2451,6 +2456,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.222" {
+        if previous_version == "1.4-storyforge.221" {
+            return envelope.ruleset_fingerprint
+                == "c83e76ae8fdbbc318cb0318f02cae32b9f05e29bbbfb16fd056ac43158efcea1"
+                && envelope.content_fingerprint
+                    == "8c1d25507f98817ce680056c4b6f77fe9c3aa81e1fd6464c8a0b11b38ee5ace4";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.221");
+    }
     if current_version == "1.4-storyforge.221" {
         if previous_version == "1.4-storyforge.220" {
             return envelope.ruleset_fingerprint
@@ -16871,6 +16885,7 @@ mod tests {
             "test-fingerprint".to_owned(),
         ));
         let mut combat = CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -17661,6 +17676,7 @@ mod tests {
         }
         state.combat = Some(storyforge_core::CombatState::from_setup(
             storyforge_core::DuelSetup {
+                rest_interruption: None,
                 enemy_aura: None,
                 player_surprised: false,
                 battlefield: None,
@@ -17918,6 +17934,7 @@ mod tests {
             },
         );
         let setup = storyforge_core::DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -18130,6 +18147,7 @@ mod tests {
             area_targets: Vec::new(),
         };
         let setup = storyforge_core::DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -21967,6 +21985,44 @@ mod tests {
     }
 
     #[test]
+    fn academy_222_rest_watch_preserve_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "8c1d25507f98817ce680056c4b6f77fe9c3aa81e1fd6464c8a0b11b38ee5ace4",
+        );
+        previous.ruleset_version = "1.4-storyforge.221".to_owned();
+        previous.ruleset_fingerprint =
+            "c83e76ae8fdbbc318cb0318f02cae32b9f05e29bbbfb16fd056ac43158efcea1".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.221",
+            "1.4-storyforge.222",
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.221",
+            "1.4-storyforge.222",
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            state.character
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_221_scene_light_preserve_exact_saves() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -24114,6 +24170,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -24358,6 +24415,7 @@ mod tests {
             },
         );
         let mut combat = CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -38833,6 +38891,7 @@ mod tests {
         let mut game = GameState::new(scene);
         game.character = Some(character);
         let mut combat = CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -40052,6 +40111,7 @@ mod tests {
         let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
         let mut game = GameState::new(scene);
         game.combat = Some(CombatState::from_setup(DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,

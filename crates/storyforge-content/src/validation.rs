@@ -1310,6 +1310,22 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                     path: None,
                 });
             }
+            if let Some(rest) = choice
+                .combat
+                .as_ref()
+                .and_then(|duel| duel.rest_interruption)
+                && (!rest.is_valid()
+                    || choice.check.is_some()
+                    || !choice.effects.is_empty()
+                    || choice.target.is_some())
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.invalid-rest-interruption",
+                    message: format!("choice `{}` in scene `{}` must contain only an interrupted rest with 1 to 479 minutes", choice.id, scene.id),
+                    path: None,
+                });
+            }
             if let Some(duel) = &choice.combat {
                 validate_tactical_retrievals(campaign, duel, &mut diagnostics);
             }
@@ -1439,16 +1455,20 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             let has_check_target = choice.check.as_ref().is_some_and(|check| {
                 check.success_target.is_some() || check.failure_target.is_some()
             });
-            let scene_action = matches!(
-                choice.effects.as_slice(),
-                [SceneEffect::ObserveInLight { .. }
-                    | SceneEffect::MagicalAging { .. }
-                    | SceneEffect::InteractWithSubstance { .. }
-                    | SceneEffect::InviteToResidence { .. }
-                    | SceneEffect::SenseMagic { .. }
-                    | SceneEffect::InspectMagic { .. }
-                    | SceneEffect::EndMagicSense]
-            );
+            let scene_action = choice
+                .combat
+                .as_ref()
+                .is_some_and(|duel| duel.rest_interruption.is_some())
+                || matches!(
+                    choice.effects.as_slice(),
+                    [SceneEffect::ObserveInLight { .. }
+                        | SceneEffect::MagicalAging { .. }
+                        | SceneEffect::InteractWithSubstance { .. }
+                        | SceneEffect::InviteToResidence { .. }
+                        | SceneEffect::SenseMagic { .. }
+                        | SceneEffect::InspectMagic { .. }
+                        | SceneEffect::EndMagicSense]
+                );
             if !scene.terminal && choice.target.is_none() && !has_check_target && !scene_action {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
@@ -4173,6 +4193,36 @@ mod tests {
             validate_campaign(&campaign)
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "scene.duplicate-duel-damage-immunity" })
+        );
+    }
+
+    #[test]
+    fn rest_interruptions_require_standalone_choices_and_valid_durations() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| {
+                choice
+                    .combat
+                    .as_ref()
+                    .is_some_and(|duel| duel.rest_interruption.is_some())
+            })
+            .unwrap();
+        choice
+            .combat
+            .as_mut()
+            .unwrap()
+            .rest_interruption
+            .as_mut()
+            .unwrap()
+            .minutes = 480;
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-rest-interruption")
         );
     }
 

@@ -16434,7 +16434,7 @@ fn resolve_scene_choice(
         });
     }
     if let Some(setup) = choice.combat.clone() {
-        return append_duel_start(events, state, setup, ruleset_catalog, rng);
+        return append_encounter_start(events, state, setup, ruleset_catalog, rng);
     }
     events
 }
@@ -16445,6 +16445,14 @@ fn scene_choice_effect_events(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<Vec<GameEvent>, String> {
+    if choice
+        .combat
+        .as_ref()
+        .is_some_and(|duel| duel.rest_interruption.is_some())
+        && (choice.check.is_some() || !choice.effects.is_empty() || choice.target.is_some())
+    {
+        return Err("a rest interruption must be a standalone choice".into());
+    }
     match choice.effects.as_slice() {
         [SceneEffect::MagicalAging { effect }] => {
             plan_magical_aging(state, choice, ruleset, effect, rng)
@@ -17367,16 +17375,89 @@ fn start_duel(
             reason: "the duel setup is invalid".to_owned(),
         }];
     }
-    append_duel_start(Vec::new(), state, setup.clone(), ruleset, rng)
+    append_encounter_start(Vec::new(), state, setup.clone(), ruleset, rng)
 }
 
-fn prevents_opening_surprise(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+fn append_encounter_start(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    setup: DuelSetup,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some(rest) = setup.rest_interruption else {
+        return append_duel_start(events, state, setup, ruleset, rng);
+    };
+    if !rest.is_valid()
+        || setup.enemy_hp <= 0
+        || setup.enemy_ac == 0
+        || setup.item_heal <= 0
+        || setup.item_name.trim().is_empty()
+        || !setup.enemy_damage.is_valid()
+        || !setup.has_valid_movement()
+        || !setup.has_valid_battlefield(ruleset)
+        || state.combat.is_some()
+        || state
+            .player_character
+            .as_ref()
+            .is_none_or(|player| player.hp <= 0)
+        || state
+            .world
+            .as_ref()
+            .is_none_or(|world| !world.can_rest || world.journey.is_some())
+        || lunar_boundary_before_end(state, ruleset, u32::from(rest.minutes)).is_some()
+    {
+        return rejected_command("the authored rest interruption is unavailable".into());
+    }
+    let elapsed = advance_clock_events(state, u32::from(rest.minutes));
+    if elapsed
+        .iter()
+        .any(|event| matches!(event, GameEvent::SceneEntered { .. }))
+    {
+        return rejected_command("a scheduled scene interrupts the rest first".into());
+    }
+    let mut projected = state.clone();
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        &elapsed,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        ruleset,
+        &MagicRules::default(),
+        None,
+        &QuestRules::default(),
+        &crate::RegionRules::default(),
+    );
+    events.push(GameEvent::RestInterrupted {
+        setup: Box::new(setup.clone()),
+    });
+    events.extend(elapsed);
+    events.extend(append_duel_start(
+        Vec::new(),
+        &projected,
+        setup,
+        ruleset,
+        rng,
+    ));
+    events
+}
+
+fn prevents_opening_surprise(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    rest: Option<crate::RestInterruption>,
+) -> bool {
     state
         .player_character
         .as_ref()
         .is_some_and(|player| player.hp > 0)
         && character_has_effect(state, ruleset, |effect| {
             matches!(effect, crate::AtomicEffect::PreventSurpriseWhileConscious)
+                || (rest.is_some_and(|rest| rest.player_kept_watch)
+                    && matches!(
+                        effect,
+                        crate::AtomicEffect::ProtectRestingGroupWhileWatching
+                    ))
         })
 }
 
@@ -17388,6 +17469,7 @@ fn append_duel_start(
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
     let surprised = setup.player_surprised;
+    let rest = setup.rest_interruption;
     events.push(GameEvent::CombatStarted {
         combat: Box::new(CombatState::from_setup(setup)),
     });
@@ -17404,7 +17486,7 @@ fn append_duel_start(
             "a conscious player is required for a surprised duel opening".to_owned(),
         );
     };
-    let prevented = prevents_opening_surprise(state, ruleset);
+    let prevented = prevents_opening_surprise(state, ruleset, rest);
     events.push(GameEvent::CombatOpeningSurpriseResolved { prevented });
     if prevented {
         return events;
@@ -17448,7 +17530,11 @@ fn opening_surprise_skipped(
     ruleset: &RulesetCatalog,
 ) -> bool {
     state.combat.as_ref().is_some_and(|combat| combat.round == 1)
-        && !prevents_opening_surprise(state, ruleset)
+        && !prevents_opening_surprise(
+            state,
+            ruleset,
+            state.combat.as_ref().and_then(|combat| combat.setup.rest_interruption),
+        )
         && events.windows(2).any(|pair| matches!(pair,
             [GameEvent::CombatStarted { combat }, GameEvent::CombatOpeningSurpriseResolved { prevented: false }]
                 if combat.setup.player_surprised
@@ -25828,6 +25914,33 @@ pub fn apply_events_with_campaign_rules(
             index += 1;
             continue;
         }
+        if let Some(GameEvent::RestInterrupted { setup }) = events.get(index) {
+            let expected = append_encounter_start(
+                Vec::new(),
+                state,
+                (**setup).clone(),
+                ruleset_catalog,
+                &mut rng_from_state(state),
+            );
+            if !matches!(expected.first(), Some(GameEvent::RestInterrupted { .. }))
+                || events.get(index..index.saturating_add(expected.len()))
+                    != Some(expected.as_slice())
+            {
+                return;
+            }
+            index += 1;
+            continue;
+        }
+        if let Some(GameEvent::CombatStarted { combat }) = events.get(index)
+            && combat.setup.rest_interruption.is_some()
+            && !events[..index].iter().any(|event| {
+                matches!(event,
+                    GameEvent::RestInterrupted { setup } if **setup == combat.setup
+                )
+            })
+        {
+            return;
+        }
         if let Some(GameEvent::CombatStarted { combat }) = events.get(index)
             && combat.setup.player_surprised
         {
@@ -29773,6 +29886,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::ForesightCombatActionChosen { .. }
             | GameEvent::ForesightOpponentCheckChosen { .. }
             | GameEvent::CombatHitPointsSensed { .. }
+            | GameEvent::RestInterrupted { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
             | GameEvent::ShortRestSpellExchange { .. }
             | GameEvent::LongRestCantripExchange { .. }
@@ -50565,6 +50679,7 @@ mod tests {
 
     pub(super) fn duel_setup() -> DuelSetup {
         DuelSetup {
+            rest_interruption: None,
             enemy_aura: None,
             player_surprised: false,
             battlefield: None,
@@ -60184,6 +60299,142 @@ mod tests {
             .unwrap()
             .tags = vec![crate::ConditionTag::Blinded];
         assert_eq!(engine.visible_duel_aura(), None);
+    }
+
+    #[test]
+    fn survivalist_protects_only_a_watched_rest() {
+        for (has_feature, watch, expected) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let mut engine = duel_movement_engine(30, 0);
+            let mut setup = engine.state.combat.take().unwrap().setup;
+            setup.player_surprised = true;
+            setup.enemy_attack_bonus = -128;
+            setup.rest_interruption = Some(crate::RestInterruption {
+                minutes: 60,
+                player_kept_watch: watch,
+            });
+            engine.state.world = Some(crate::WorldState::new(
+                ContentId::new("test.camp").unwrap(),
+                true,
+                vec![],
+            ));
+            let feature = ContentId::new("test.feature.survivalist").unwrap();
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Survivalist".into(),
+                description: "Protect a resting group".into(),
+                prerequisites: vec![],
+                effects: vec![AtomicEffect::ProtectRestingGroupWhileWatching],
+            });
+            if has_feature {
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .features
+                    .insert(feature);
+            }
+            let before = engine.state.clone();
+            let events = engine.dispatch(GameCommand::StartDuel {
+                setup: Box::new(setup),
+            });
+            assert!(events.contains(&GameEvent::ClockAdvanced { minutes: 60 }));
+            assert!(events.contains(&GameEvent::CombatOpeningSurpriseResolved {
+                prevented: expected
+            }));
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::Rested { .. }))
+            );
+            assert_eq!(
+                engine.state.combat.as_ref().unwrap().round,
+                if expected { 1 } else { 2 }
+            );
+            let mut replayed = before.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(replayed.world, engine.state.world);
+            assert_eq!(replayed.combat, engine.state.combat);
+            assert_eq!(replayed.rng_counter, engine.state.rng_counter);
+            let mut forged = events.clone();
+            if let Some(GameEvent::ClockAdvanced { minutes }) = forged.get_mut(1) {
+                *minutes = 480;
+            }
+            let mut rejected = before.clone();
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(rejected, before);
+            let mut without_rest = before.clone();
+            apply_events_with_magic_rules(
+                &mut without_rest,
+                &events[2..],
+                &InventoryRules::default(),
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &MagicRules::default(),
+            );
+            assert_eq!(without_rest, before);
+        }
+    }
+
+    #[test]
+    fn rest_interruption_requires_a_safe_available_rest_and_valid_duration() {
+        let mut engine = duel_movement_engine(30, 0);
+        let mut setup = engine.state.combat.take().unwrap().setup;
+        engine.state.world = Some(crate::WorldState::new(
+            ContentId::new("test.camp").unwrap(),
+            true,
+            vec![],
+        ));
+        for minutes in [0, 480, u16::MAX] {
+            setup.rest_interruption = Some(crate::RestInterruption {
+                minutes,
+                player_kept_watch: true,
+            });
+            let mut before = engine.state.clone();
+            let events = engine.dispatch(GameCommand::StartDuel {
+                setup: Box::new(setup.clone()),
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            before.event_log.extend(events);
+            assert_eq!(engine.state, before);
+        }
+        setup.rest_interruption = Some(crate::RestInterruption {
+            minutes: 1,
+            player_kept_watch: true,
+        });
+        engine.state.world.as_mut().unwrap().can_rest = false;
+        let mut before = engine.state.clone();
+        let events = engine.dispatch(GameCommand::StartDuel {
+            setup: Box::new(setup),
+        });
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        before.event_log.extend(events);
+        assert_eq!(engine.state, before);
     }
 
     #[test]

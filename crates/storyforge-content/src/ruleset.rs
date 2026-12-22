@@ -4007,6 +4007,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::ProtectRestingGroupWhileWatching => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-rest-watch-feature",
+                        message: "resting group protection must be declared by an atomic feature"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::IgnoreDifficultTerrainWhileTraveling => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -16755,6 +16766,11 @@ mod metamagic_metadata_tests {
                 .find(|feature| feature.id == survivalist_feature)
                 .expect("Survivalist should be defined");
             assert!(feature.effects.contains(&AtomicEffect::RerollLowHitDice));
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::ProtectRestingGroupWhileWatching)
+            );
             assert!(
                 feature
                     .effects

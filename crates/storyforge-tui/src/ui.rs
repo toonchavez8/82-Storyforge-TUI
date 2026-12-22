@@ -10091,6 +10091,16 @@ fn combat_event_line(event: &GameEvent) -> String {
             )
         }
         GameEvent::CombatDelayedSpellCompleted { .. } => "Delayed spell takes effect.".to_owned(),
+        GameEvent::RestInterrupted { setup } => {
+            if setup
+                .rest_interruption
+                .is_some_and(|rest| rest.player_kept_watch)
+            {
+                "The long rest was interrupted while you kept watch.".to_owned()
+            } else {
+                "The long rest was interrupted without you keeping watch.".to_owned()
+            }
+        }
         GameEvent::CombatStarted { combat } => {
             format!("Duel started: {}", combat.setup.enemy_name)
         }

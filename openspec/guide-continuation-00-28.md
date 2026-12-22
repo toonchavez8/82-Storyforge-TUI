@@ -799,3 +799,9 @@ Phase 6 applies the light properties of active conditions to authored scene
 observations and sight checks. The Academy markers exercise bright, dim, and
 unseen ranges after casting and resume. Persistent facing, coverings, and
 lighting between combatants remain open.
+
+## Survivalist rest watch - 2026-12-22
+
+Phase 5.3 now resolves Survivalist's watch benefit in authored interrupted
+rests. The Academy offers a watched and unwatched interruption. Elapsed time
+is recorded without long-rest recovery, and the opening is replay-checked.

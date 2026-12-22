@@ -290,6 +290,34 @@
                 failure_target: Some("academy.scene.route-found"))),
         ),
         (
+            id: "rest-watch",
+            label: "Rest while keeping watch.",
+            combat: Some((
+                rest_interruption: Some((minutes: 60, player_kept_watch: true)),
+                player_surprised: true,
+                encounter_id: "academy.encounter.rest-echo", enemy_name: "Wandering Echo",
+                enemy_hp: 12, enemy_ac: 10, enemy_attack_bonus: 1,
+                enemy_damage: (label: "Echo damage", dice: [(count: 1, sides: 4)], modifier: 0, mode: Normal, drop_lowest: 0, drop_highest: 0),
+                escape_dc: 10, victory_target: Some("academy.scene.duel-victory"),
+                escape_target: Some("academy.scene.duel-escape"), defeat_target: Some("academy.scene.duel-defeat"),
+                item_name: "Ember tonic", item_heal: 4,
+            )),
+        ),
+        (
+            id: "rest-no-watch",
+            label: "Rest without keeping watch.",
+            combat: Some((
+                rest_interruption: Some((minutes: 60, player_kept_watch: false)),
+                player_surprised: true,
+                encounter_id: "academy.encounter.rest-echo", enemy_name: "Wandering Echo",
+                enemy_hp: 12, enemy_ac: 10, enemy_attack_bonus: 1,
+                enemy_damage: (label: "Echo damage", dice: [(count: 1, sides: 4)], modifier: 0, mode: Normal, drop_lowest: 0, drop_highest: 0),
+                escape_dc: 10, victory_target: Some("academy.scene.duel-victory"),
+                escape_target: Some("academy.scene.duel-escape"), defeat_target: Some("academy.scene.duel-defeat"),
+                item_name: "Ember tonic", item_heal: 4,
+            )),
+        ),
+        (
             id: "look-at-nearby-marker",
             label: "Look at the alcove marker 10 feet away.",
             effects: [ObserveInLight(

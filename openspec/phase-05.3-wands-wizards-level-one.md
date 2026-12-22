@@ -1323,3 +1323,12 @@ Quit and resume to verify the same entry. Skipped classes remain absent.
 ./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-mind-class-playtest
 cargo run -p storyforge-tui -- play --pack target/keen-mind-class-playtest
 ~~~
+
+## Survivalist rest watch - 2026-12-22
+
+The source protects the group while the Survivalist keeps watch during rest.
+An encounter may author an interruption before the eight-hour rest ends.
+The watch choice and elapsed time are recorded with the encounter. A
+conscious Survivalist keeping watch prevents the surprised opening. Other
+characters and unwatched rests retain the normal opening rules. General
+automatic rest encounter generation remains outside this authored model.

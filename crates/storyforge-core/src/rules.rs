@@ -540,6 +540,8 @@ impl ItemUseEffect {
 /// One safe, declarative state change granted by rules content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AtomicEffect {
+    /// Protect the resting group from surprise while the character keeps watch.
+    ProtectRestingGroupWhileWatching,
     /// Reroll each short-rest Hit Die whose face is below proficiency once.
     RerollLowHitDice,
     /// Set a minimum for healing from a rolled Hit Die.

@@ -2492,3 +2492,13 @@ check, replay, and save limits.
 All 1,640 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and W&W validation, and Academy doctor passed. The terminal transcript
 verified bright, dim, and unseen markers after casting and resuming Lumos.
+
+## Survivalist rest watch - 2026-12-22
+
+Guide 07 records the feature, Guide 12 describes authored rest interruptions,
+and Guide 23 records replay and migration. The Academy route offers watched
+and unwatched rests. The interruption advances time without granting recovery.
+
+The watched Survivalist resumed at round 1. Unwatched and feature-free
+controls resumed at round 2. All 1,644 workspace tests and the strict
+verification gates passed.

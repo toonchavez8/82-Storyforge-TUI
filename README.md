@@ -666,3 +666,15 @@ play the resulting pack. At the Rain Gate, press `p`, select Lumos/Nox, press
 near, middle, and far alcove markers. They show bright light, dim light, and
 darkness respectively. Quit and resume to check the light. Use `x` and Enter
 in the story to dismiss it and repeat the near observation.
+
+## Playtest Survivalist rest watch - 2026-12-22
+
+Run `./scripts/prepare-survivalist-watch-playtest.ps1` with a fresh destination
+and play the copy. At the Rain Gate, search for another route. Choose
+`Rest while keeping watch`. Survivalist prevents the surprised opening after
+one hour. Resume during the encounter to check the saved state.
+
+Prepare another copy and choose `Rest without keeping watch` to see the
+ordinary opening. For a character without Survivalist, use
+`./scripts/prepare-keen-mind-hints-playtest.ps1` with a fresh destination and
+choose the watched rest. The interrupted rest grants no long-rest recovery.

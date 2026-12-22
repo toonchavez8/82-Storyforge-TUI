@@ -805,8 +805,8 @@ saved pool defaults to empty for older saves.
   batch spending, replay, save resume, and the Academy terminal route.
 - [x] Ignore difficult-terrain travel time for the group when Survivalist is
   active. Verify regional and pace modifiers, preview, and journey resume.
-- [ ] Apply Survivalist's rest-watch benefit when shared rest and watch
-  context are available.
+- [x] Apply Survivalist's rest-watch benefit during an authored interruption
+  when the character is keeping watch.
 
 ## Detecting Traces - 2026-12-22
 
@@ -893,3 +893,17 @@ saved pool defaults to empty for older saves.
   dose sizes, expiry, immunity, replay, resume, and the exact 0.1.207 upgrade.
 - [ ] Define general old-age mortality and penalties if a rules profile
   supplies thresholds. The source gives no universal threshold.
+
+## Survivalist rest watch - 2026-12-22
+
+- [x] Add an opt-in long-rest interruption to encounter content. Record the
+  elapsed minutes and whether the player kept watch. An interrupted rest
+  grants no long-rest recovery.
+- [x] Apply Survivalist's group surprise protection only during a watched
+  rest. Keep other surprise-prevention features and ordinary rests unchanged.
+- [x] Validate the interruption, replay the complete opening, and preserve
+  existing saves. Verify both watch choices and the feature-free case.
+
+The isolated terminal playtest resumed the watched Survivalist at round 1.
+Unwatched and feature-free controls resumed at round 2. All 1,644 workspace
+tests and the strict verification gates passed.
