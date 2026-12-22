@@ -195,6 +195,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub magic_sense: Option<crate::MagicSenseState>,
 
+    /// Last scene-local visual observation, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual_observation: Option<crate::VisualObservation>,
+
     /// Serializable world, clock, and journey aggregate.
     #[serde(default)]
     pub world: Option<WorldState>,
@@ -273,6 +277,7 @@ impl GameState {
             hunted_creature: None,
             hunted_tracking: None,
             magic_sense: None,
+            visual_observation: None,
             world: None,
         }
     }
@@ -583,6 +588,11 @@ pub enum GameEvent {
     },
     /// The player ended concentration on the magic sense.
     MagicSenseEnded,
+    /// Looking at a scene subject resolved its light and visibility.
+    VisualObservationResolved {
+        /// The visible result, or an obscured observation without subject details.
+        observation: Box<crate::VisualObservation>,
+    },
 
     /// A story flag was changed by a scene effect.
     FlagChanged {
@@ -1597,6 +1607,15 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// Look at an authored subject under the given ambient light.
+    ObserveInLight {
+        /// Light at the subject's position.
+        light: crate::AmbientLight,
+        /// Distance from the observer.
+        distance_feet: u16,
+        /// Subject whose details are revealed when visible.
+        subject: Box<crate::VisualSubject>,
+    },
     /// Sense the authored magical sources in this scene.
     SenseMagic {
         /// Magical sources and their positions relative to the player.
@@ -1689,6 +1708,13 @@ pub enum AbilityCheckTag {
     Disarm,
     /// The check relies on the sense of smell.
     Smell,
+    /// A sight-based Perception check under authored ambient light.
+    SightInLight {
+        /// Light at the subject's position.
+        light: crate::AmbientLight,
+        /// Distance to the subject in feet.
+        distance_feet: u16,
+    },
     /// The character is trying to pass as another person.
     Impersonation,
     /// The character is trying to intimidate an opponent.

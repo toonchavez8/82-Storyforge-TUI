@@ -816,3 +816,16 @@ saved pool defaults to empty for older saves.
   Save and resume the sense and inspected auras.
 - [ ] Extend the scene-local model to moving sources and concentration across
   scene transitions or duels when shared positions and concentration are modeled.
+
+## Vampirism vision and proficiency - 2026-12-22
+
+- [x] Offer Vampirism in both Wands & Wizards catalogs with Persuasion
+  proficiency and 120-foot darkvision.
+- [x] Resolve authored bright light, dim light, and darkness. Darkvision turns
+  dim light into bright light and darkness into dim, grayscale vision.
+  Apply Disadvantage to sight-based Perception in dim light or darkness seen
+  through darkvision. Reject unseen checks before rolling.
+- [x] Verify the Academy's dark alcove with and without the feat, including
+  grayscale text, Perception, save resume, and exact migration.
+- [ ] Implement the remaining source traits for sunlight, age, invitations,
+  garlic, and blood sustenance as the corresponding world rules are modeled.

@@ -15605,6 +15605,7 @@ fn resolve_scene_ability_check(
     if check.stealth.is_some() {
         return Err("opposed stealth openings require a scene choice".to_owned());
     }
+    let sight = crate::vision::check_vision(state, ruleset_catalog, check)?;
     let derived = derive_current_character(state, ruleset_catalog)?;
     let base_modifier = match configured_ability_modifier(derived.as_ref(), check.ability)? {
         Some(modifier) => modifier,
@@ -15638,8 +15639,9 @@ fn resolve_scene_ability_check(
     );
     let feature_advantage = scene_check_feature_advantage(state, check, ruleset_catalog);
     let mut advantage = feature_advantage;
-    let mut disadvantage =
-        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
+    let mut disadvantage = exhaustion.attack_and_save_disadvantage
+        || exhaustion.ability_check_disadvantage
+        || sight.is_some_and(crate::VisionMode::impairs_sight_perception);
     accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
     for mode in travel_check_modes(state, check, ruleset_catalog) {
         accumulate_attack_roll_mode(Some(mode), &mut advantage, &mut disadvantage);
@@ -16256,7 +16258,22 @@ fn scene_choice_effect_events(
     choice: &SceneChoiceSelection,
     ruleset: &RulesetCatalog,
 ) -> Result<Vec<GameEvent>, String> {
-    if let [SceneEffect::SenseMagic { sources }] = choice.effects.as_slice() {
+    if let [
+        SceneEffect::ObserveInLight {
+            light,
+            distance_feet,
+            subject,
+        },
+    ] = choice.effects.as_slice()
+    {
+        if choice.check.is_some() || choice.combat.is_some() || choice.target.is_some() {
+            return Err("visual observation must be a standalone scene choice".into());
+        }
+        let observation = crate::vision::observe(state, ruleset, *light, *distance_feet, subject)?;
+        Ok(vec![GameEvent::VisualObservationResolved {
+            observation: Box::new(observation),
+        }])
+    } else if let [SceneEffect::SenseMagic { sources }] = choice.effects.as_slice() {
         if choice.check.is_some() || choice.combat.is_some() || choice.target.is_some() {
             return Err("magic sensing must be a standalone scene choice".into());
         }
@@ -16499,7 +16516,8 @@ fn scene_effect_events(
     let mut events = Vec::new();
     for effect in effects {
         match effect {
-            SceneEffect::SenseMagic { .. }
+            SceneEffect::ObserveInLight { .. }
+            | SceneEffect::SenseMagic { .. }
             | SceneEffect::InspectMagic { .. }
             | SceneEffect::EndMagicSense => {
                 return Err("magic sensing must be a standalone scene choice".into());
@@ -26056,6 +26074,16 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(GameEvent::VisualObservationResolved { observation }) = events.get(index)
+            && (index == 0
+                || !matches!(
+                    events.get(index - 1),
+                    Some(GameEvent::SceneChoiceResolved { .. })
+                )
+                || !crate::vision::valid_observation(state, ruleset_catalog, observation))
+        {
+            return;
+        }
         if let Some(
             event @ (GameEvent::MagicSenseStarted { .. }
             | GameEvent::MagicAuraInspected { .. }
@@ -27405,8 +27433,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::MagicSenseEnded => state.magic_sense = None,
+            GameEvent::VisualObservationResolved { observation } => {
+                if crate::vision::valid_observation(state, ruleset_catalog, observation) {
+                    state.visual_observation = Some((**observation).clone());
+                }
+            }
             GameEvent::SceneChoiceResolved { .. } => {
                 state.hunted_tracking = None;
+                state.visual_observation = None;
             }
             GameEvent::CreatureTracksStudied {
                 tracks,
@@ -27477,6 +27511,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
 
             GameEvent::SceneEntered { to, .. } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 if state
                     .hunted_tracking
                     .as_ref()
@@ -27498,6 +27533,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             // could increment statistics or write additional diagnostics here.
             GameEvent::CombatStarted { combat } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 state.hunted_tracking = None;
                 state.companions.acted.clear();
                 let mut started = (**combat).clone();
@@ -27740,6 +27776,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 temporary_spell_slots,
             } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 state.hunted_tracking = None;
                 set_player_hit_points(state, *hp);
                 for companion in state
@@ -27795,6 +27832,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::ShortRested { resources } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 state.hunted_tracking = None;
                 state.short_rest_hit_dice_spent = None;
                 if let Some(character) = state.character.as_mut() {
@@ -27806,6 +27844,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::ShortRestHitDieSpent { .. } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 short_rest_hit_dice::apply_spent(state, ruleset_catalog, event);
             }
             GameEvent::ShortRestSlotRecovery { slots, .. } => {
@@ -28807,6 +28846,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             }
             GameEvent::JourneyStarted { journey } => {
                 state.magic_sense = None;
+                state.visual_observation = None;
                 state.hunted_tracking = None;
                 if let Some(world) = state.world.as_mut() {
                     world.journey = Some((**journey).clone());

@@ -1140,3 +1140,30 @@ cargo run -p storyforge-tui -- play --pack target/detecting-traces-playtest
 Take the service stair toward the practice ring. Concentrate to sense nearby
 magic, then inspect the stair lantern's aura. Quit and relaunch to confirm the
 school remains visible. End the sense to clear the observation.
+
+## Vampirism vision and proficiency - 2026-12-22
+
+Source page 55 grants Persuasion proficiency and 120-foot darkvision. Both
+Wands & Wizards catalogs offer these benefits. The shared vision model treats
+dim light as bright and darkness as dim within range. Darkvision uses
+authored grayscale descriptions. Sight-based Perception in dim light or
+darkvision rolls with Disadvantage. An unseen subject cannot be checked.
+
+The Academy's dark alcove lets the player observe a plaque and examine its
+markings. A character without darkvision cannot see the plaque. The observation
+and its visible description survive resume. Lighting and distances are
+authored for this scene.
+
+Sunlight effects, aging, invitations, garlic, and blood sustenance remain open.
+The optional observation defaults to empty for older saves. Save schema 11
+remains current. Academy 0.1.202 accepts exact 0.1.201 saves, and standalone
+Wands & Wizards advances to 1.4-storyforge.200.
+
+```powershell
+./scripts/prepare-vampirism-playtest.ps1 -Destination target/vampirism-playtest
+cargo run -p storyforge-tui -- play --pack target/vampirism-playtest
+```
+
+Take the service stair toward the practice ring. Look into the dark alcove,
+quit, and relaunch to check the grayscale observation. Examine the markings
+to see the sight-based Perception roll.

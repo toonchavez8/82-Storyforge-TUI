@@ -1110,6 +1110,7 @@ fn apply_effects(
             | AtomicEffect::StudyCreatureTracks
             | AtomicEffect::SenseHuntedCreature { .. }
             | AtomicEffect::SenseMagic { .. }
+            | AtomicEffect::Darkvision { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
             | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }

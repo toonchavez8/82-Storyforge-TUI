@@ -229,6 +229,24 @@
                 item_heal: 4,
             )),
         ),
+        (
+            id: "look-into-alcove",
+            label: "Look into the dark alcove.",
+            effects: [ObserveInLight(
+                light: Darkness, distance_feet: 80,
+                subject: (id: "academy.visual.star-plaque", name: "Star plaque",
+                    description: "A blue star marks the center of the plaque.",
+                    grayscale_description: "A star marks the center of the plaque."),
+            )],
+        ),
+        (
+            id: "study-alcove-markings",
+            label: "Examine the markings in the dark alcove.",
+            check: Some((ability: Wisdom, skill: Some("ww.skill.perception"),
+                tags: [SightInLight(light: Darkness, distance_feet: 80)], dc: 12,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.route-found"))),
+        ),
     ],
     terminal: false,
 )

@@ -957,6 +957,11 @@ pub enum AtomicEffect {
         /// Range and material thresholds for the sense.
         profile: crate::MagicSenseProfile,
     },
+    /// See dim light and darkness within the configured distance.
+    Darkvision {
+        /// Maximum darkvision distance in feet.
+        range_feet: u16,
+    },
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
     /// The referenced resource must be defined in the ruleset. The cast level

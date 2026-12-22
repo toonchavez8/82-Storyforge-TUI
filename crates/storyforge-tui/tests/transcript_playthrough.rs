@@ -936,6 +936,72 @@ fn academy_keen_mind_recalls_a_travel_event_after_arrival_and_resume() {
 }
 
 #[test]
+fn academy_vampirism_sees_in_darkness_and_resumes_without_color() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for (name, has_darkvision) in [("ordinary", false), ("vampire", true)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let save = if has_darkvision {
+            fixture.replacen(
+                "                features: [",
+                "                features: [\n                    \"ww.feature.feat.vampirism\",",
+                1,
+            )
+        } else {
+            fixture.clone()
+        };
+        fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+        let arrival = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        let stair = action_number(&arrival, "Take the service stair toward the practice ring.");
+        let route = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{stair}\n:quit\n"),
+        ));
+        let look = action_number(&route, "Look into the dark alcove.");
+        let observed = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{look}\n:quit\n"),
+        ));
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        if has_darkvision {
+            assert!(
+                observed.contains("Star plaque · shades of gray"),
+                "{observed}"
+            );
+            assert!(resumed.contains("A star marks the center"), "{resumed}");
+        } else {
+            assert!(
+                observed.contains("The darkness hides the subject."),
+                "{observed}"
+            );
+            assert!(!resumed.contains("Star plaque"), "{resumed}");
+        }
+        assert!(!observed.contains("A blue star"), "{observed}");
+        let examine = action_number(&resumed, "Examine the markings in the dark alcove.");
+        let check = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{examine}\n:quit\n"),
+        ));
+        if has_darkvision {
+            assert!(check.contains("mode:Disadvantage"), "{check}");
+        } else {
+            assert!(
+                check.contains("the subject cannot be seen in this light"),
+                "{check}"
+            );
+            assert!(!check.contains("DiceRolled"), "{check}");
+        }
+    }
+}
+
+#[test]
 fn academy_detecting_traces_inspects_visible_auras_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

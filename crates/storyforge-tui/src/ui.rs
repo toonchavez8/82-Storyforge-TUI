@@ -192,6 +192,10 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 body.push_str("\n\n");
                 body.push_str(&magic_sense_text(sense));
             }
+            if let Some(observation) = &app.engine.state().visual_observation {
+                body.push_str("\n\n");
+                body.push_str(&visual_observation_text(observation));
+            }
             View {
                 key: scene.map_or_else(
                     || "story:empty".into(),
@@ -4046,6 +4050,19 @@ fn inspiration_text(pending: &crate::app::PendingInspiration) -> String {
         "{}\n\nEnter to accept, press a die number to reroll, or Esc to cancel.",
         inspiration_summary(pending)
     )
+}
+
+pub(crate) fn visual_observation_text(observation: &storyforge_core::VisualObservation) -> String {
+    let Some(subject) = &observation.subject else {
+        return "The darkness hides the subject.".into();
+    };
+    let light = match observation.vision {
+        storyforge_core::VisionMode::Bright => "bright light",
+        storyforge_core::VisionMode::Dim => "dim light",
+        storyforge_core::VisionMode::Darkvision => "shades of gray",
+        storyforge_core::VisionMode::Unseen => return "The darkness hides the subject.".into(),
+    };
+    format!("{} · {light}\n{}", subject.name, subject.description)
 }
 
 pub(crate) fn magic_sense_text(sense: &storyforge_core::MagicSenseState) -> String {
@@ -9461,6 +9478,9 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::VisualObservationResolved { observation } => {
+            visual_observation_text(observation)
+        }
         GameEvent::MagicSenseStarted { sense } => magic_sense_text(sense),
         GameEvent::MagicAuraInspected { source } => format!("Magic aura inspected: {source}"),
         GameEvent::MagicSenseEnded => "Magic sense ended.".into(),

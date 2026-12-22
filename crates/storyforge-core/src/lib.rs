@@ -46,7 +46,12 @@ mod rules;
 mod school;
 mod secret;
 mod state;
+mod vision;
 mod world;
+
+pub use vision::{
+    AmbientLight, SeenSubject, VisionMode, VisualObservation, VisualSubject, darkvision_range,
+};
 
 pub use hunting::{
     CreatureDirection, CreatureLocation, CreatureTrackKind, CreatureTracks, HuntedTracking,

@@ -2408,3 +2408,15 @@ Tests cover boundaries, combined wood and dirt, feature gating, invalid
 authorship, replay, exact save migration, and terminal resume. All 1,603
 workspace tests, formatting, locked checks, strict Clippy, both strict
 validators, and Academy doctor passed. The isolated terminal route passed.
+
+## Vampirism vision and proficiency - 2026-12-22
+
+Source page 55 supplies Persuasion proficiency and 120-foot darkvision. The
+shared vision model resolves authored light and distance, uses grayscale
+descriptions in darkness, and applies Disadvantage to sight-based Perception
+in dim light and darkvision. Unseen checks consume no roll. The Academy route
+compares ordinary sight with darkvision and preserves the observation on resume.
+
+Sunlight, age, invitations, garlic, and blood sustenance remain open.
+All 1,608 workspace tests, formatting, locked checks, strict Clippy, both strict
+validators, Academy doctor, and the isolated terminal route passed.

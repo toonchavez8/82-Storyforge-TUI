@@ -1149,6 +1149,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     // Validate every scene independently.
     for scene in &campaign.scenes {
         validate_magic_sense_scene(campaign, scene, &mut diagnostics);
+        validate_visual_observations(campaign, scene, &mut diagnostics);
         // Choice IDs only need to be unique within their own scene.
         let mut choice_ids = BTreeSet::new();
 
@@ -1437,7 +1438,8 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             });
             let scene_action = matches!(
                 choice.effects.as_slice(),
-                [SceneEffect::SenseMagic { .. }
+                [SceneEffect::ObserveInLight { .. }
+                    | SceneEffect::SenseMagic { .. }
                     | SceneEffect::InspectMagic { .. }
                     | SceneEffect::EndMagicSense]
             );
@@ -1628,6 +1630,62 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     });
 
     diagnostics
+}
+
+fn validate_visual_observations(
+    campaign: &LoadedCampaign,
+    scene: &crate::SceneDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for choice in &scene.choices {
+        if let Some(check) = &choice.check {
+            let sight_count = check
+                .tags
+                .iter()
+                .filter(|tag| matches!(tag, storyforge_core::AbilityCheckTag::SightInLight { .. }))
+                .count();
+            if sight_count > 0
+                && (sight_count != 1
+                    || check.ability != storyforge_core::Ability::Wisdom
+                    || check.skill.is_none())
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.invalid-sight-check",
+                    message: format!(
+                        "choice `{}` needs one light condition and a Wisdom skill",
+                        choice.id
+                    ),
+                    path: None,
+                });
+            }
+        }
+        if !choice
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, SceneEffect::ObserveInLight { .. }))
+        {
+            continue;
+        }
+        let valid = matches!(choice.effects.as_slice(),
+            [SceneEffect::ObserveInLight { subject, .. }] if subject.is_valid());
+        if !valid
+            || choice.check.is_some()
+            || choice.combat.is_some()
+            || choice.target.is_some()
+            || campaign.world.starting_location.is_none()
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-visual-observation",
+                message: format!(
+                    "choice `{}` must be a standalone observation with complete descriptions",
+                    choice.id
+                ),
+                path: None,
+            });
+        }
+    }
 }
 
 fn validate_magic_sense_scene(
@@ -2629,6 +2687,7 @@ fn validate_relationship_milestones(
                     .contains_key(reward),
                 SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => false,
@@ -2862,6 +2921,7 @@ fn validate_school(
             match effect {
                 SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => {
@@ -2963,6 +3023,7 @@ fn validate_quests(
             match reward {
                 SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => {

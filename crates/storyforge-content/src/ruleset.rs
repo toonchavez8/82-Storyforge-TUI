@@ -3024,6 +3024,17 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::Darkvision { range_feet } => {
+                if !allow_feature_passives || *range_feet == 0 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-darkvision",
+                        message: "darkvision requires an atomic feature and a positive range"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::SenseMagic { profile } => {
                 if !allow_feature_passives || !profile.is_valid() {
                     diagnostics.push(Diagnostic {
@@ -15955,6 +15966,41 @@ mod tests {
                 validate_ruleset(&ruleset).iter().any(|diagnostic| {
                     diagnostic.code == "ruleset.invalid-passive-feature-effect"
                 })
+            );
+        }
+    }
+
+    #[test]
+    fn vampirism_declares_persuasion_and_darkvision_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W pack should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter_mut()
+                .find(|feature| feature.id.as_str() == "ww.feature.feat.vampirism")
+                .expect("Vampirism should be available");
+            assert_eq!(
+                feature.effects,
+                vec![
+                    storyforge_core::AtomicEffect::GrantProficiency {
+                        domain: storyforge_core::ProficiencyDomain::Skill,
+                        id: ContentId::new("ww.skill.persuasion").unwrap(),
+                    },
+                    storyforge_core::AtomicEffect::Darkvision { range_feet: 120 },
+                ]
+            );
+            feature
+                .effects
+                .push(storyforge_core::AtomicEffect::Darkvision { range_feet: 0 });
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-darkvision")
             );
         }
     }
