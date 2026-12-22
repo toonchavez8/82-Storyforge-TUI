@@ -11905,33 +11905,49 @@ impl App {
                         .get(&cipher)
                         .is_some_and(|found| found.access().is_none()) =>
                 {
-                    let events = self
-                        .engine
-                        .dispatch_interactive(GameCommand::DecipherCipher { cipher });
-                    match events.first() {
-                        Some(GameEvent::CipherDeciphered { roll, success, .. }) => {
-                            self.creation_message = Some(format!(
-                                "Intelligence check: {}. {}",
-                                roll.total,
-                                if *success {
-                                    "Deciphered."
-                                } else {
-                                    "The code remains unclear."
-                                }
-                            ));
-                            if let Err(error) = self.persist_save() {
-                                self.creation_message =
-                                    Some(format!("Check resolved, but saving failed: {error}"));
-                            }
-                        }
-                        Some(GameEvent::CommandRejected { reason }) => {
-                            self.creation_message = Some(reason.clone());
-                        }
-                        _ => {}
-                    }
+                    self.decipher_cipher(cipher, None);
                 }
                 _ => {}
             },
+        }
+    }
+
+    fn decipher_cipher(&mut self, cipher: ContentId, foresight: Option<usize>) {
+        let command = if let Some(roll_index) = foresight {
+            GameCommand::DecipherCipherWithForesight { cipher, roll_index }
+        } else {
+            GameCommand::DecipherCipher { cipher }
+        };
+        let events = self.engine.dispatch_interactive(command);
+        match events.first() {
+            Some(GameEvent::CipherDeciphered { roll, success, .. }) => {
+                self.creation_message = Some(format!(
+                    "Intelligence check: {}. {}",
+                    roll.total,
+                    if *success {
+                        "Deciphered."
+                    } else {
+                        "The code remains unclear."
+                    }
+                ));
+                if let Err(error) = self.persist_save() {
+                    self.creation_message =
+                        Some(format!("Check resolved, but saving failed: {error}"));
+                }
+            }
+            Some(GameEvent::CommandRejected { reason }) => {
+                self.creation_message = Some(reason.clone());
+            }
+            _ => {}
+        }
+    }
+
+    fn decipher_cipher_with_foresight(&mut self, index: usize) {
+        if let Some(CipherOption::Discovered(cipher)) =
+            self.cipher_options().get(self.cipher_selected).cloned()
+            && self.engine.can_use_cipher_foresight(&cipher)
+        {
+            self.decipher_cipher(cipher, Some(index));
         }
     }
 
@@ -13629,6 +13645,9 @@ impl App {
             }
             UiAction::UseForesight(index) if self.screen == Screen::Investigations => {
                 self.confirm_investigation(Some(usize::from(index)));
+            }
+            UiAction::UseForesight(index) if self.screen == Screen::Ciphers => {
+                self.decipher_cipher_with_foresight(usize::from(index));
             }
             UiAction::UseForesight(index)
                 if self.screen == Screen::Spellbook && self.spellbook_cast_pending =>
@@ -30679,6 +30698,44 @@ mod tests {
                 .collect::<String>()
                 .contains("Aura · Rain Wraith · Hostile")
         }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_cipher_foresight_can_be_selected_in_the_terminal() {
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
+        let cipher: storyforge_core::DiscoveredCipher = ron::from_str(
+            r#"(definition: (id: "test.cipher.note", title: "Note", author: "Iren", plaintext: "Meet at dusk", ability: "core.ability.intelligence", author_intelligence: 14, author_proficiency: 2, reveal_spell: None), access: None)"#,
+        ).unwrap();
+        let id = cipher.id().clone();
+        state.discovered_ciphers.insert(id.clone(), cipher);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = super::Screen::Ciphers;
+        app.cipher_selected = app
+            .cipher_options()
+            .iter()
+            .position(
+                |option| matches!(option, super::CipherOption::Discovered(cipher) if cipher == &id),
+            )
+            .unwrap();
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, vec![1]);
+        assert_eq!(
+            app.engine.state().discovered_ciphers[&id].readable_text(),
+            Some("Meet at dusk")
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

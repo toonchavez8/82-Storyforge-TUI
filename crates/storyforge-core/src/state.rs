@@ -542,6 +542,9 @@ pub enum GameEvent {
         cipher: ContentId,
         /// Check result.
         roll: Box<DiceRoll>,
+        /// Position of the stored Foresight result, when used.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foresight_index: Option<usize>,
         /// Whether the check met the author's difficulty.
         success: bool,
     },

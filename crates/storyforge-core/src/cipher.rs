@@ -489,6 +489,127 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks both outcomes and replay integrity"
+    )]
+    fn foresight_deciphering_preserves_randomness_and_rejects_forged_replay() {
+        use crate::{AtomicEffect, ClassLevel, GameCommand, GameEngine, GameEvent};
+
+        let (mut state, mut catalog) = fixture();
+        let class = id("test.class.diviner");
+        let feature = id("test.feature.foresight");
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Foresight".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::GrantForesight {
+                classes: vec![class.clone()],
+                rolls: 2,
+                improved_at_level: 10,
+                improved_rolls: 3,
+            }],
+        });
+        let character = state.character.as_mut().unwrap();
+        character.classes.push(ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        state.foresight_rolls = vec![20, 1];
+        let mut definition = authored_cipher();
+        definition.author_intelligence = 14;
+        definition.author_proficiency = 2;
+        let cipher = definition.id.clone();
+        state
+            .discovered_ciphers
+            .insert(cipher.clone(), DiscoveredCipher::new(definition));
+        let replay = |target: &mut GameState, events: &[GameEvent]| {
+            crate::apply_events_with_magic_rules(
+                target,
+                events,
+                &crate::InventoryRules::default(),
+                &crate::LootRules::default(),
+                &catalog,
+                &crate::MagicRules::default(),
+            );
+        };
+        for (index, value, success) in [(0, 20, true), (1, 1, false)] {
+            let mut engine = GameEngine::new_with_ruleset(
+                state.clone(),
+                42,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            );
+            assert!(engine.can_use_cipher_foresight(&cipher));
+            let rejected = engine.dispatch(GameCommand::DecipherCipherWithForesight {
+                cipher: cipher.clone(),
+                roll_index: 9,
+            });
+            assert!(matches!(
+                rejected.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().foresight_rolls, state.foresight_rolls);
+            let events = engine.dispatch(GameCommand::DecipherCipherWithForesight {
+                cipher: cipher.clone(),
+                roll_index: index,
+            });
+            let [
+                GameEvent::CipherDeciphered {
+                    roll,
+                    success: actual,
+                    ..
+                },
+            ] = events.as_slice()
+            else {
+                panic!("expected a cipher check")
+            };
+            assert_eq!(roll.dice[0].value, value);
+            assert_eq!(*actual, success);
+            assert_eq!(engine.state().rng_counter, state.rng_counter);
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            let mut restored = state.clone();
+            replay(&mut restored, &events);
+            assert_eq!(
+                restored.discovered_ciphers,
+                engine.state().discovered_ciphers
+            );
+            assert_eq!(restored.foresight_rolls, engine.state().foresight_rolls);
+            assert_eq!(restored.rng_counter, state.rng_counter);
+            let mut forged = events;
+            let GameEvent::CipherDeciphered { roll, .. } = &mut forged[0] else {
+                unreachable!()
+            };
+            roll.dice[0].value = 10;
+            roll.total = 13;
+            let mut unchanged = state.clone();
+            replay(&mut unchanged, &forged);
+            assert_eq!(unchanged, state);
+        }
+        state.character.as_mut().unwrap().features.clear();
+        let mut engine = GameEngine::new_with_ruleset(
+            state.clone(),
+            42,
+            crate::InventoryRules::default(),
+            catalog,
+        );
+        assert!(!engine.can_use_cipher_foresight(&cipher));
+        assert!(matches!(
+            engine
+                .dispatch(GameCommand::DecipherCipherWithForesight {
+                    cipher,
+                    roll_index: 0,
+                })
+                .as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().foresight_rolls, state.foresight_rolls);
+    }
+
+    #[test]
     fn deciphering_uses_the_readers_ability_and_preserves_failed_checks() {
         let (mut state, catalog) = fixture();
         let definition = authored_cipher();
@@ -507,6 +628,7 @@ mod tests {
             crate::InventoryRules::default(),
             catalog.clone(),
         );
+        let before_check = engine.state().clone();
         let events = engine.dispatch(crate::GameCommand::DecipherCipher {
             cipher: definition.id.clone(),
         });
@@ -515,6 +637,35 @@ mod tests {
             Some(crate::GameEvent::CipherDeciphered { success: true, .. })
         ));
         assert_eq!(engine.state().rng_counter, state.rng_counter + 1);
+        let mut replayed = before_check.clone();
+        crate::apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &catalog,
+            &crate::MagicRules::default(),
+        );
+        assert_eq!(
+            replayed.discovered_ciphers,
+            engine.state().discovered_ciphers
+        );
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let mut forged = events.clone();
+        let crate::GameEvent::CipherDeciphered { roll, .. } = &mut forged[0] else {
+            unreachable!()
+        };
+        roll.total += 1;
+        let mut unchanged = before_check.clone();
+        crate::apply_events_with_magic_rules(
+            &mut unchanged,
+            &forged,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &catalog,
+            &crate::MagicRules::default(),
+        );
+        assert_eq!(unchanged, before_check);
         assert_eq!(
             engine.state().discovered_ciphers[&definition.id].readable_text(),
             Some("Meet at dusk")

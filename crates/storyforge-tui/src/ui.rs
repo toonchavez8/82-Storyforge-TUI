@@ -6314,8 +6314,13 @@ fn cipher_preview(app: &App) -> Option<String> {
                 || "Press Enter to attempt an Intelligence check.".to_owned(),
                 |text| format!("Original: {text}"),
             );
+            let foresight = if app.engine.can_use_cipher_foresight(id) {
+                foresight_story_hint(app.engine.state(), "this cipher").unwrap_or_default()
+            } else {
+                String::new()
+            };
             Some(format!(
-                "{}\nAuthor: {}\n\nCiphertext: {}\n\n{reading}",
+                "{}\nAuthor: {}\n\nCiphertext: {}\n\n{reading}{foresight}",
                 cipher.title(),
                 cipher.author(),
                 cipher.ciphertext()

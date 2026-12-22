@@ -571,3 +571,10 @@ slot-based aid and a strike. It favors a legal strike or approach while the
 player has more than half their hit points and prioritizes aid at or below
 half. The isolated Lantern Council drill verified the suggestion, slot spend,
 and resume. Guide 28's broader multi-actor choices remain open.
+
+## Cipher Foresight - 2026-12-21
+
+Phase 5.3 lets a discovered cipher use a stored Foresight result for its active
+check. Replay validates the selected value and preserves the random stream.
+The Academy terminal deciphered the sealed note with 18 and resumed with 6
+remaining. Other modeled checks remain under review.

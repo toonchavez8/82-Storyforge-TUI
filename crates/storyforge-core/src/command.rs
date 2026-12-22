@@ -130,6 +130,13 @@ pub enum GameCommand {
         /// Discovered cipher to read.
         cipher: ContentId,
     },
+    /// Decipher an inscription using a stored Foresight result.
+    DecipherCipherWithForesight {
+        /// Discovered cipher to read.
+        cipher: ContentId,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// Cast the spell specified by an inscription to reveal its hidden message.
     DecipherCipherWithSpell {
         /// Discovered inscription with an authored reveal spell.
@@ -598,7 +605,9 @@ impl GameCommand {
             Self::Exam(_) => "exam",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
             Self::WriteCipher { .. } => "write-cipher",
-            Self::DecipherCipher { .. } | Self::DecipherCipherWithSpell { .. } => "decipher-cipher",
+            Self::DecipherCipher { .. }
+            | Self::DecipherCipherWithForesight { .. }
+            | Self::DecipherCipherWithSpell { .. } => "decipher-cipher",
             Self::SelectNextChoice { .. } => "next-choice",
             Self::SelectPreviousChoice { .. } => "previous-choice",
             Self::InstallCharacter { .. } | Self::InstallCharacterAggregate { .. } => {

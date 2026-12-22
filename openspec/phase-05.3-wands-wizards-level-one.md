@@ -918,3 +918,16 @@ For a higher-level dispel, select **Finite Incantatem** in the spellbook.
 Choose the affected creature and press a stored roll number in the cast
 preview. The casting ability modifier and dispel DC still apply. A spell
 that ends automatically has no check to replace.
+
+## Cipher Foresight - 2026-12-21
+
+A discovered cipher's Intelligence check can use a stored Foresight result.
+The command preserves the random stream and records the selected pool index.
+Replay checks the stored value and the original difficulty. The optional event
+field defaults to absent for older data.
+
+Prepare `./scripts/prepare-cipher-foresight-playtest.ps1` and run
+`cargo run -p storyforge-tui -- play --pack target/cipher-foresight-playtest`.
+Press `r` for a long rest, then `C` to open Ciphers. Select Sealed note and press
+the number of a stored roll. Quit and reopen the same pack to verify the message
+and remaining rolls.

@@ -2191,3 +2191,10 @@ below half. Capability validation requires a strike and slot-based aid.
 An 80x24 Lantern Council drill showed Strike at 7/8 and 6/8 HP with 2/2 slots,
 then Aid at 4/8. The slot count became 1/2 and survived relaunch. The focused
 tests cover replay, unavailable slots, and an out-of-range approach.
+
+## Cipher Foresight - 2026-12-21
+
+The active decipher check accepts a stored roll. Replay verifies its value,
+index, and result, and ordinary checks are regenerated from the random stream.
+The 80x24 Academy drill spent 18 to decipher the sealed note and resumed with 6.
+Focused tests cover success, failure, invalid selections, and forged results.

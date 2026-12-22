@@ -1436,6 +1436,14 @@ impl GameEngine {
                 })
     }
 
+    /// Reports whether a discovered cipher has an active check eligible for Foresight.
+    #[must_use]
+    pub fn can_use_cipher_foresight(&self, cipher: &ContentId) -> bool {
+        foresight_pool_size(&self.state, &self.ruleset_catalog).is_some()
+            && !self.state.foresight_rolls.is_empty()
+            && crate::cipher::decipher_request(&self.state, &self.ruleset_catalog, cipher).is_ok()
+    }
+
     /// Reports whether the selected exam action can use a stored Foresight result.
     #[must_use]
     pub fn can_use_exam_foresight(&self, command: &crate::ExamCommand) -> bool {
@@ -2153,14 +2161,37 @@ fn handle_command_inner(
             Ok(events) => events,
             Err(reason) => rejected_command(reason),
         },
-        GameCommand::DecipherCipher { cipher } => {
+        GameCommand::DecipherCipher { cipher }
+        | GameCommand::DecipherCipherWithForesight { cipher, .. } => {
             let (request, difficulty) =
                 match crate::cipher::decipher_request(state, runtime_rules.ruleset, cipher) {
                     Ok(check) => check,
                     Err(reason) => return rejected_command(reason),
                 };
+            let foresight_index = match command {
+                GameCommand::DecipherCipherWithForesight { roll_index, .. } => Some(*roll_index),
+                _ => None,
+            };
+            let foresight = if let Some(index) = foresight_index {
+                if foresight_pool_size(state, runtime_rules.ruleset).is_none() {
+                    return rejected_command("Foresight is unavailable for this cipher".into());
+                }
+                let Some(value) = state
+                    .foresight_rolls
+                    .get(index)
+                    .copied()
+                    .filter(|v| (1..=20).contains(v))
+                else {
+                    return rejected_command("that Foresight roll is unavailable".into());
+                };
+                Some((index, value))
+            } else {
+                None
+            };
             let mut candidate_rng = rng.clone();
-            let Some(roll) = roll_dice(&mut candidate_rng, &request) else {
+            let Some((roll, _)) =
+                foresight_combat::roll_check(&mut candidate_rng, &request, foresight)
+            else {
                 return rejected_command("the cipher check could not be rolled".into());
             };
             *rng = candidate_rng;
@@ -2168,6 +2199,7 @@ fn handle_command_inner(
                 cipher: cipher.clone(),
                 success: roll.total >= difficulty,
                 roll: Box::new(roll),
+                foresight_index,
             }]
         }
         GameCommand::DecipherCipherWithSpell { cipher, slot_level } => {
@@ -26070,15 +26102,28 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::CipherDeciphered {
                 cipher,
                 roll,
+                foresight_index,
                 success,
             } => {
-                if let Ok((request, difficulty)) =
+                let Ok((request, difficulty)) =
                     crate::cipher::decipher_request(state, ruleset_catalog, cipher)
-                    && roll.request == request
-                    && validate_attack_roll(roll, request.modifier, crate::RollMode::Normal).is_ok()
-                    && *success == (roll.total >= difficulty)
-                {
-                    state.rng_counter = state.rng_counter.saturating_add(1);
+                else {
+                    continue;
+                };
+                let valid_roll = if let Some(index) = foresight_index {
+                    foresight_pool_size(state, ruleset_catalog).is_some()
+                        && foresight_combat::matches_roll(roll, &request)
+                        && state.foresight_rolls.get(*index)
+                            == roll.dice.first().map(|die| &die.value)
+                } else {
+                    roll_dice(&mut rng_from_state(state), &request).as_ref() == Some(roll.as_ref())
+                };
+                if valid_roll && *success == (roll.total >= difficulty) {
+                    if let Some(index) = foresight_index {
+                        state.foresight_rolls.remove(*index);
+                    } else {
+                        state.rng_counter = state.rng_counter.saturating_add(1);
+                    }
                     if *success && let Some(found) = state.discovered_ciphers.get_mut(cipher) {
                         found.grant(crate::CipherAccess::IntelligenceCheck);
                     }
