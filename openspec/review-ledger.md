@@ -2285,3 +2285,13 @@ isolated Academy terminal run identified Mending Tonic, sold it at Lantern Row,
 and displayed its properties in Memories after resuming. Tests cover legacy
 carried items, recall expiry, feature gating, and altered identification replay.
 The optional event field preserves existing saves without a schema change.
+
+## Extended Assistance - 2026-12-21
+
+Phase 5.3 implements the Healing school feature described on source page 22.
+Both Wands & Wizards catalogs declare the passive and identify the two modeled
+touch spells. Core target checks and the terminal use the same effective range.
+The isolated Academy fixture grants the feature early for a 55-foot practice
+cast. Tests cover range boundaries, non-Healing spells, invalid touch metadata,
+replay, and the exact Academy predecessor fingerprints. Standalone W&W accepts
+the adjacent patch. Save schema 11 remains current.

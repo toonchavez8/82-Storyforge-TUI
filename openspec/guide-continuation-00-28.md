@@ -640,3 +640,9 @@ Unfinished exams and results outside the recall window stay hidden.
 Memories retains the definition of an item the character identified, including
 after the item leaves inventory. Older events recover a still-carried item.
 The current ruleset supplies its description and properties.
+
+## Extended Assistance - 2026-12-21
+
+Healing spells use the active feature's doubled range. Explicit touch ranges
+become 60 feet. The isolated Academy fixture demonstrates a ranged Reparifors
+cast and save resume. Existing character choices and save schema 11 are retained.

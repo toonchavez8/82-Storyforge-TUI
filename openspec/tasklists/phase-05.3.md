@@ -751,3 +751,9 @@ saved pool defaults to empty for older saves.
 - [x] Recall personally identified magic item properties within the feature's
   window after sale or consumption. Verify legacy carried items, replay,
   terminal display, and resume with an isolated Academy fixture.
+
+## Extended Assistance - 2026-12-21
+
+- [x] Apply the Healing school's range increase to measured and touch spells.
+  Preserve target restrictions, validate touch metadata, and verify replay,
+  both catalogs, exact Academy save migration, and the isolated terminal route.

@@ -862,6 +862,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
                 | "1.4-storyforge.204"
+                | "1.4-storyforge.205"
         )
     {
         return Ok(());
@@ -941,6 +942,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
                 | "1.4-storyforge.204"
+                | "1.4-storyforge.205"
         )
     {
         return Ok(());
@@ -1029,6 +1031,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.202"
                 | "1.4-storyforge.203"
                 | "1.4-storyforge.204"
+                | "1.4-storyforge.205"
         )
     {
         return Ok(());
@@ -1088,7 +1091,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=204).contains(&number))
+                    .is_ok_and(|number| (27..=205).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1319,6 +1322,7 @@ fn is_compatible_wands_wizards_patch(
                     | ("1.4-storyforge.187", "1.4-storyforge.188")
                     | ("1.4-storyforge.188", "1.4-storyforge.189")
                 | ("1.4-storyforge.189", "1.4-storyforge.190")
+                | ("1.4-storyforge.190", "1.4-storyforge.191")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1401,6 +1405,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.188"
                         | "1.4-storyforge.189"
                         | "1.4-storyforge.190"
+                        | "1.4-storyforge.191"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1834,7 +1839,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=204).contains(&number))
+                    .is_ok_and(|number| (154..=205).contains(&number))
         })
 }
 
@@ -1990,6 +1995,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.202"
             | "1.4-storyforge.203"
             | "1.4-storyforge.204"
+            | "1.4-storyforge.205"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2097,6 +2103,7 @@ fn needs_potioneer_creation_migration(
                     | "1.4-storyforge.202"
                     | "1.4-storyforge.203"
                     | "1.4-storyforge.204"
+                    | "1.4-storyforge.205"
             ) && !matches!(
                 previous,
                 "1.4-storyforge.154"
@@ -2509,6 +2516,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.205" {
+        if previous_version == "1.4-storyforge.204" {
+            return envelope.ruleset_fingerprint
+                == "3dad0d41353e90d813302de1034f472fb024220c1793444e0b9144e495f5625e"
+                && envelope.content_fingerprint
+                    == "6dda1285a526ea10da4c31ec2b3cd985f14eaca2abbe884f33346aa77028bffd";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.204");
+    }
     if current_version == "1.4-storyforge.204" {
         if previous_version == "1.4-storyforge.203" {
             return envelope.ruleset_fingerprint
@@ -7894,16 +7910,16 @@ impl App {
         let Some((spell_id, spell_level, targets, requires_stabilization)) = self
             .spellbook_entries()
             .get(self.spellbook_selected)
-            .map(|spell| {
-                (
+            .and_then(|spell| {
+                Some((
                     spell.id.clone(),
                     spell.level,
-                    spell.casting.targets,
+                    self.engine.player_spell_targets(&spell.id)?,
                     spell
                         .effects
                         .iter()
                         .any(|effect| matches!(effect, SpellEffect::Stabilize)),
-                )
+                ))
             })
         else {
             self.creation_message = Some("Select a known spell first.".to_owned());
@@ -8105,7 +8121,7 @@ impl App {
     fn spellbook_point_range(&self) -> Option<u16> {
         self.spellbook_entries()
             .get(self.spellbook_selected)
-            .and_then(|spell| match spell.casting.targets {
+            .and_then(|spell| match self.engine.player_spell_targets(&spell.id)? {
                 storyforge_core::SpellTargets::PointWithin { feet } => Some(feet),
                 _ => None,
             })
@@ -9097,15 +9113,13 @@ impl App {
         }
         let entries = self.spellbook_entries();
         let spell = entries.get(self.spellbook_selected)?;
-        let storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. } =
-            spell.casting.targets
+        let targets = self.engine.player_spell_targets(&spell.id)?;
+        let storyforge_core::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. } = targets
         else {
             return None;
         };
-        let maximum_size = spell
-            .casting
-            .targets
-            .maximum_size_at_level(self.spellbook_cast_slot.unwrap_or_default())?;
+        let maximum_size =
+            targets.maximum_size_at_level(self.spellbook_cast_slot.unwrap_or_default())?;
         Some(format!(
             "Target: visible creature with known size up to {maximum_size:?} within {feet} feet."
         ))
@@ -21776,6 +21790,47 @@ mod tests {
             .envelope
             .unwrap();
         assert_eq!(loaded.payload.game, *app.engine.state());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_205_extended_assistance_upgrade_requires_exact_fingerprints() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "6dda1285a526ea10da4c31ec2b3cd985f14eaca2abbe884f33346aa77028bffd",
+        );
+        previous.ruleset_version = "1.4-storyforge.204".to_owned();
+        previous.ruleset_fingerprint =
+            "3dad0d41353e90d813302de1034f472fb024220c1793444e0b9144e495f5625e".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.204",
+            "1.4-storyforge.205"
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.204",
+            "1.4-storyforge.205"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.190",
+            "1.4-storyforge.191"
+        ));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

@@ -853,6 +853,8 @@ pub enum AtomicEffect {
     /// This passive is resolved when a known Healing spell targets a visible
     /// beast within the spell's configured range.
     AllowHealingSpellsOnBeasts,
+    /// Double the range of Healing spells, with touch spells reaching 60 feet.
+    ExtendHealingSpellRange,
     /// Allows this character to cast known spells with the ritual tag.
     ///
     /// This passive capability is checked by the spell-casting command; it
@@ -1068,6 +1070,9 @@ impl SpellDefinition {
     #[must_use]
     pub fn has_valid_effects(&self) -> bool {
         if self.ritual && self.level == 0 {
+            return false;
+        }
+        if self.casting.touch_range && !self.casting.targets.supports_touch_range() {
             return false;
         }
         if (self.casting.save_disadvantage_for.is_some()
@@ -1625,6 +1630,9 @@ pub struct SpellCasting {
     /// Additional restrictions for an actor target.
     #[serde(default)]
     pub targets: SpellTargets,
+    /// Whether the spell's source range is touch. Its normal duel reach is five feet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub touch_range: bool,
     /// Creature kind that makes saving throws against this spell with Disadvantage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_disadvantage_for: Option<crate::DuelCreatureKind>,
@@ -1666,6 +1674,7 @@ impl Default for SpellCasting {
         Self {
             time: SpellCastingTime::default(),
             targets: SpellTargets::default(),
+            touch_range: false,
             save_disadvantage_for: None,
             save_disadvantage_for_kinds: Vec::new(),
             cantrip_slot_upcast: false,
@@ -1802,6 +1811,91 @@ pub enum SpellTargets {
 }
 
 impl SpellTargets {
+    /// Whether this target policy can represent a spell whose source range is touch.
+    #[must_use]
+    pub const fn supports_touch_range(self) -> bool {
+        matches!(
+            self,
+            Self::VisibleLivingWithin { feet: 5 }
+                | Self::VisibleBeingWithin { feet: 5 }
+                | Self::VisibleCreatureWithin { feet: 5 }
+                | Self::VisibleCreatureExceptUndeadWithin { feet: 5 }
+                | Self::VisibleHumanoidWithin { feet: 5 }
+                | Self::OpponentWithin { feet: 5 }
+        )
+    }
+
+    /// Extends a spell's range while preserving its target restrictions.
+    ///
+    /// Touch range becomes 60 feet. Other measured ranges and their slot
+    /// scaling double. Self and unspecified ranges remain unchanged. Returns
+    /// `None` if a measured range exceeds the supported distance.
+    #[must_use]
+    pub fn extended_range(self, touch_range: bool) -> Option<Self> {
+        if touch_range && !self.supports_touch_range() {
+            return None;
+        }
+        let range = |feet: u16| {
+            if touch_range {
+                Some(60)
+            } else {
+                feet.checked_mul(2)
+            }
+        };
+        Some(match self {
+            Self::AnyActor | Self::SelfOnly => self,
+            Self::VisibleLivingWithin { feet } => Self::VisibleLivingWithin { feet: range(feet)? },
+            Self::VisibleBeingWithin { feet } => Self::VisibleBeingWithin { feet: range(feet)? },
+            Self::VisibleCreatureWithin { feet } => {
+                Self::VisibleCreatureWithin { feet: range(feet)? }
+            }
+            Self::VisibleCreatureExceptUndeadWithin { feet } => {
+                Self::VisibleCreatureExceptUndeadWithin { feet: range(feet)? }
+            }
+            Self::VisibleHumanoidWithin { feet } => {
+                Self::VisibleHumanoidWithin { feet: range(feet)? }
+            }
+            Self::VisibleCreatureWithinRangeBySlot {
+                base_feet,
+                base_slot_level,
+                feet_per_slot_above_base,
+            } => Self::VisibleCreatureWithinRangeBySlot {
+                base_feet: range(base_feet)?,
+                base_slot_level,
+                feet_per_slot_above_base: feet_per_slot_above_base.checked_mul(2)?,
+            },
+            Self::VisibleCreatureWearingShoesWithin { feet } => {
+                Self::VisibleCreatureWearingShoesWithin { feet: range(feet)? }
+            }
+            Self::VisibleCreatureWithinSizeBySlot {
+                feet,
+                base_slot_level,
+                base_maximum_size,
+                size_increases_per_slot_above,
+            } => Self::VisibleCreatureWithinSizeBySlot {
+                feet: range(feet)?,
+                base_slot_level,
+                base_maximum_size,
+                size_increases_per_slot_above,
+            },
+            Self::PointWithin { feet } => Self::PointWithin { feet: range(feet)? },
+            Self::OpponentWithin { feet } => Self::OpponentWithin { feet: range(feet)? },
+            Self::VisibleGroundedOpponentAtMostSizeWithin { feet, maximum_size } => {
+                Self::VisibleGroundedOpponentAtMostSizeWithin {
+                    feet: range(feet)?,
+                    maximum_size,
+                }
+            }
+            Self::BeingOrBeastWithin {
+                feet,
+                beasts_from_slot,
+            } => Self::BeingOrBeastWithin {
+                feet: range(feet)?,
+                beasts_from_slot,
+            },
+        })
+    }
+
     /// Whether this target policy requires the caster to see the opponent.
     #[must_use]
     pub const fn requires_visible_opponent(self) -> bool {

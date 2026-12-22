@@ -3774,6 +3774,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::ExtendHealingSpellRange => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "Healing spell range bonuses must be granted by an atomic feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::AllowHealingSpellsOnBeasts => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -8533,6 +8544,46 @@ mod tests {
                 .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.forceful-magic")
                 .expect("Jinxes should define Forceful Magic");
             assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&expected));
+        }
+    }
+
+    #[test]
+    fn extended_assistance_and_touch_ranges_are_typed_in_both_wands_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| {
+                    feature.id.as_str() == "ww.feature.school.healing.extended-assistance"
+                })
+                .expect("Extended Assistance is defined");
+            assert_eq!(feature.effects, [AtomicEffect::ExtendHealingSpellRange]);
+            for id in ["ww.spell.brackium-emendo", "ww.spell.reparifors"] {
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter_mut()
+                    .find(|spell| spell.id.as_str() == id)
+                    .expect("the touch spell is defined");
+                assert!(spell.casting.touch_range);
+                assert!(spell.has_valid_effects());
+                spell.casting.targets = SpellTargets::SelfOnly;
+                assert!(!spell.has_valid_effects());
+            }
+            ruleset.catalog.options[0]
+                .effects
+                .push(AtomicEffect::ExtendHealingSpellRange);
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
         }
     }
 

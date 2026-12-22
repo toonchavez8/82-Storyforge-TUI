@@ -683,6 +683,19 @@ impl GameEngine {
         )
     }
 
+    /// Returns the player's effective targeting policy, including active range features.
+    ///
+    /// Returns `None` for an unknown spell or an unrepresentable range.
+    #[must_use]
+    pub fn player_spell_targets(&self, spell_id: &crate::ContentId) -> Option<crate::SpellTargets> {
+        let spell = self
+            .ruleset_catalog
+            .spells
+            .iter()
+            .find(|spell| &spell.id == spell_id)?;
+        player_spell_targets(&self.state, &self.ruleset_catalog, spell)
+    }
+
     /// Label for the action granted by a concentration effect on the opponent.
     #[must_use]
     pub fn sustained_spell_action_title(&self) -> Option<&str> {
@@ -4095,6 +4108,7 @@ fn handle_game_targeted_spell_cast(
             request.target,
             0,
             request.area_center_feet_from_player,
+            true,
         )
     {
         return rejected_command(reason);
@@ -4435,6 +4449,30 @@ fn shoe_targeting_error(opponent: crate::DuelOpponent, feet: u16) -> String {
     }
 }
 
+fn player_spell_targets(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    spell: &crate::SpellDefinition,
+) -> Option<crate::SpellTargets> {
+    let extends_range = spell.school.eq_ignore_ascii_case("healing")
+        && state.character.as_ref().is_some_and(|character| {
+            ruleset.features.iter().any(|feature| {
+                character.features.contains(&feature.id)
+                    && feature
+                        .effects
+                        .contains(&crate::AtomicEffect::ExtendHealingSpellRange)
+            })
+        });
+    if extends_range {
+        spell
+            .casting
+            .targets
+            .extended_range(spell.casting.touch_range)
+    } else {
+        Some(spell.casting.targets)
+    }
+}
+
 fn spell_target_allows_opponent(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -4442,11 +4480,11 @@ fn spell_target_allows_opponent(
     opponent: Option<crate::DuelOpponent>,
     effective_spell_level: u8,
 ) -> bool {
-    let meets_target_policy = spell
-        .casting
-        .targets
-        .allows_opponent_at_level(opponent, effective_spell_level)
-        || match (spell.casting.targets, opponent) {
+    let Some(targets) = player_spell_targets(state, ruleset, spell) else {
+        return false;
+    };
+    let meets_target_policy = targets.allows_opponent_at_level(opponent, effective_spell_level)
+        || match (targets, opponent) {
             (crate::SpellTargets::VisibleBeingWithin { feet }, Some(opponent)) => {
                 let caretaker_active = state.character.as_ref().is_some_and(|character| {
                     ruleset.features.iter().any(|feature| {
@@ -4464,7 +4502,7 @@ fn spell_target_allows_opponent(
             }
             _ => false,
         };
-    let caster_can_see_opponent = !spell.casting.targets.requires_visible_opponent()
+    let caster_can_see_opponent = !targets.requires_visible_opponent()
         || (!active_condition_definitions(combat_conditions(state), ruleset, CombatTarget::Player)
             .any(|condition| condition.tags.contains(&crate::ConditionTag::Blinded))
             && !state.combat.as_ref().is_some_and(|combat| {
@@ -4512,24 +4550,23 @@ fn validate_opponent_spell_target(
     ) {
         return Ok(());
     }
+    let targets = player_spell_targets(state, ruleset, spell)
+        .ok_or_else(|| "the spell's extended range exceeds the supported distance".to_owned())?;
     if let (crate::SpellTargets::VisibleCreatureWearingShoesWithin { feet }, Some(opponent)) =
-        (spell.casting.targets, combat.setup.opponent)
+        (targets, combat.setup.opponent)
     {
         return Err(shoe_targeting_error(opponent, feet));
     }
     if let (
         crate::SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { feet, maximum_size },
         Some(opponent),
-    ) = (spell.casting.targets, combat.setup.opponent)
+    ) = (targets, combat.setup.opponent)
     {
         validate_grounded_size_target(opponent, feet, maximum_size)?;
     }
     if let (crate::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. }, Some(opponent)) =
-        (spell.casting.targets, combat.setup.opponent)
-        && let Some(maximum_size) = spell
-            .casting
-            .targets
-            .maximum_size_at_level(effective_spell_level)
+        (targets, combat.setup.opponent)
+        && let Some(maximum_size) = targets.maximum_size_at_level(effective_spell_level)
     {
         validate_creature_size_target(opponent, feet, maximum_size)?;
     }
@@ -4538,7 +4575,7 @@ fn validate_opponent_spell_target(
             beasts_from_slot, ..
         },
         Some(opponent),
-    ) = (spell.casting.targets, combat.setup.opponent)
+    ) = (targets, combat.setup.opponent)
         && opponent.kind == crate::DuelCreatureKind::Beast
         && effective_spell_level < beasts_from_slot
     {
@@ -4563,6 +4600,8 @@ fn targeted_spell_casting_time(
         .iter()
         .find(|spell| &spell.id == spell_id)
         .ok_or_else(|| format!("unknown spell `{spell_id}`"))?;
+    player_spell_targets(state, ruleset, spell)
+        .ok_or_else(|| "the spell's extended range exceeds the supported distance".to_owned())?;
     let time = if quickened_spell {
         if spell.casting.time != crate::SpellCastingTime::Action {
             return Err("Quickened Spell applies only to action spells".to_owned());
@@ -5372,6 +5411,7 @@ fn resolve_area_spell_effect(
         context.target,
         radius_feet,
         center_feet_from_player,
+        context.use_player_casting_features,
     )?;
     if targets.is_empty() {
         return Ok((
@@ -5741,15 +5781,26 @@ fn area_affected_targets_for_spell(
     center: CombatTarget,
     radius_feet: u16,
     center_feet_from_player: Option<u16>,
+    use_player_casting_features: bool,
 ) -> Result<Vec<CombatTarget>, String> {
-    let point_range = ruleset_catalog
+    let targets = ruleset_catalog
         .spells
         .iter()
         .find(|spell| &spell.id == spell_id)
-        .and_then(|spell| match spell.casting.targets {
-            crate::SpellTargets::PointWithin { feet } => Some(feet),
-            _ => None,
-        });
+        .map(|spell| {
+            if use_player_casting_features {
+                player_spell_targets(state, ruleset_catalog, spell).ok_or_else(|| {
+                    "the spell's extended range exceeds the supported distance".to_owned()
+                })
+            } else {
+                Ok(spell.casting.targets)
+            }
+        })
+        .transpose()?;
+    let point_range = match targets {
+        Some(crate::SpellTargets::PointWithin { feet }) => Some(feet),
+        _ => None,
+    };
     let Some(range) = point_range else {
         return area_affected_targets(state, center, radius_feet, center_feet_from_player);
     };
@@ -12285,6 +12336,7 @@ fn apply_spell_effect_application_with_damage_override(
                 *center,
                 *radius_feet,
                 *center_feet_from_player,
+                cast_source.use_player_casting_features,
             )?;
             if targets
                 .iter()
@@ -46383,6 +46435,139 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture checks range boundaries, casting, and replay together"
+    )]
+    fn extended_assistance_respects_touch_school_and_active_feature() -> Result<(), crate::IdError>
+    {
+        let spell_id = ContentId::new("test.spell.healing")?;
+        let feature_id = ContentId::new("test.feature.extended-assistance")?;
+        let mut ruleset = spell_catalog(spell_id.clone());
+        ruleset.features.push(FeatureDefinition {
+            id: feature_id.clone(),
+            title: "Extended Assistance".to_owned(),
+            description: "Extend Healing spell ranges.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::ExtendHealingSpellRange],
+        });
+        let spell = &mut ruleset.spells[0];
+        spell.school = "Healing".to_owned();
+        spell.casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 5 };
+        spell.casting.touch_range = true;
+        spell.effects = vec![SpellEffect::Healing {
+            dice: vec![DiceGroup { count: 1, sides: 4 }],
+        }];
+        assert!(spell.has_valid_effects());
+
+        let mut character = character_with_known_spell(spell_id.clone())?;
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut state = GameState::new(ContentId::new("test.scene.start")?);
+        state.rng_seed = 87;
+        let mut setup = duel_setup();
+        setup.enemy_hp = 10;
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            kind: crate::DuelCreatureKind::Living,
+            distance_feet: 60,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.character = Some(character);
+        state.player_character = Some(combat_character(3, 1));
+        state.combat = Some(CombatState::from_setup(setup));
+        assert_eq!(
+            super::player_spell_targets(&state, &ruleset, &ruleset.spells[0]),
+            Some(crate::SpellTargets::VisibleCreatureWithin { feet: 5 })
+        );
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature_id);
+        assert_eq!(
+            super::player_spell_targets(&state, &ruleset, &ruleset.spells[0]),
+            Some(crate::SpellTargets::VisibleCreatureWithin { feet: 60 })
+        );
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state.clone(),
+            87,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        assert!(engine.spell_target_allows_opponent_at_level(&spell_id, 1));
+        let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: spell_id,
+            slot_level: Some(1),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::TargetedSpellCast(_))
+        ));
+        let mut replayed = state.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let opponent = state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap();
+        opponent.distance_feet = 61;
+        assert!(!super::spell_target_allows_opponent(
+            &state,
+            &ruleset,
+            &ruleset.spells[0],
+            state.combat.as_ref().unwrap().setup.opponent,
+            1,
+        ));
+        ruleset.spells[0].casting.touch_range = false;
+        assert_eq!(
+            super::player_spell_targets(&state, &ruleset, &ruleset.spells[0]),
+            Some(crate::SpellTargets::VisibleCreatureWithin { feet: 10 })
+        );
+        ruleset.spells[0].school = "Charms".to_owned();
+        assert_eq!(
+            super::player_spell_targets(&state, &ruleset, &ruleset.spells[0]),
+            Some(crate::SpellTargets::VisibleCreatureWithin { feet: 5 })
+        );
+        ruleset.spells[0].school = "Healing".to_owned();
+        ruleset.spells[0].casting.targets = crate::SpellTargets::PointWithin { feet: u16::MAX };
+        assert!(super::player_spell_targets(&state, &ruleset, &ruleset.spells[0]).is_none());
+        ruleset.spells[0].casting.touch_range = true;
+        assert!(!ruleset.spells[0].has_valid_effects());
+        Ok(())
+    }
+
+    #[test]
     fn caretaker_allows_visible_beasts_only_for_healing_spells() -> Result<(), crate::IdError> {
         let (mut state, mut ruleset, _) = level_up_fixture()?;
         state.player_character = Some(combat_character(3, 1));
@@ -49879,6 +50064,7 @@ mod tests {
                 CombatTarget::Player,
                 20,
                 center,
+                false,
             )
         };
         assert_eq!(targets(None).unwrap(), [CombatTarget::Player]);
@@ -49901,6 +50087,7 @@ mod tests {
                 CombatTarget::Enemy,
                 20,
                 Some(30),
+                false,
             )
             .is_err()
         );

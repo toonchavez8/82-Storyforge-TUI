@@ -989,3 +989,18 @@ Tab, and confirm. The fixture supplies the identification profile and spell.
 New identification events retain the revealed definition. Replay checks the
 definition and spell expenditure. Older events can recover the definition from
 a still-carried item. This optional event field needs no save schema change.
+
+## Extended Assistance - 2026-12-21
+
+The Healing school feature from source page 22 doubles the range of Healing
+spells. Touch spells reach 60 feet. Other schools retain their normal ranges.
+The ruleset records touch explicitly for Brackium Emendo and Reparifors.
+Target restrictions and visibility still apply, including when a feature
+permits targeting a beast. Measured ranges and slot-based range increases
+are checked for overflow.
+
+The isolated `scripts/prepare-extended-assistance-playtest.ps1` fixture grants
+the feature early and places a visible practice opponent 55 feet away. Play
+`target/extended-assistance-playtest`, take the service stair, and enter the
+practice ring. Open `p`, select Reparifors, press `z`, and confirm the default opponent
+target with Enter. Tab cycles targets. Quit and resume to check the saved cast.
