@@ -770,6 +770,9 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         if occupies_weapon_slot != item.weapon_profile.is_some()
             || item.weapon_profile.as_ref().is_some_and(|profile| {
                 profile.reach_feet == 0
+                    || profile
+                        .normal_range_feet
+                        .is_some_and(|range| range == 0 || range > profile.reach_feet)
                     || profile.damage_dice.is_empty()
                     || profile
                         .damage_dice
@@ -3153,6 +3156,16 @@ fn validate_effects(
                         severity: Severity::Error,
                         code: "ruleset.invalid-equipped-weapon-damage-bonus",
                         message: "equipped weapon damage bonuses must be declared by a feature and be between 1 and 10".to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::WeaponAttackBonusWhileEquipped { bonus, .. } => {
+                if !allow_feature_passives || *bonus == 0 || *bonus > 10 {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-equipped-weapon-attack-bonus",
+                        message: "equipped weapon attack bonuses must be declared by a feature and be between 1 and 10".to_owned(),
                         path: None,
                     });
                 }
@@ -6712,6 +6725,48 @@ mod tests {
         assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-equipped-weapon-damage-bonus"
         }));
+    }
+
+    #[test]
+    fn archery_requires_a_valid_feature_bonus_and_ranged_profile() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2014.feature.fighter.archery")
+            .unwrap();
+        let AtomicEffect::WeaponAttackBonusWhileEquipped { item_tag, bonus } =
+            &mut feature.effects[0]
+        else {
+            panic!("Archery must use the equipped weapon attack bonus");
+        };
+        assert!(ruleset.catalog.items.iter().any(|item| {
+            item.tags.contains(item_tag)
+                && item
+                    .weapon_profile
+                    .as_ref()
+                    .is_some_and(|profile| profile.normal_range_feet == Some(80))
+        }));
+        *bonus = 0;
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-equipped-weapon-attack-bonus"
+        }));
+        ruleset
+            .catalog
+            .items
+            .iter_mut()
+            .find(|item| item.id.as_str() == "srd2014.item.shortbow")
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap()
+            .normal_range_feet = Some(321);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
+        );
     }
 
     #[test]
@@ -10309,6 +10364,7 @@ mod tests {
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
                 damage_type: ContentId::new("core.damage.slashing").unwrap(),
                 reach_feet: 10,
+                normal_range_feet: None,
                 proficiency: ContentId::new("test.weapon.simple").unwrap(),
                 magical: false,
             }),

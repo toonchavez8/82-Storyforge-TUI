@@ -558,3 +558,16 @@ An active potion analysis can reroll its d20 before determining whether the
 recipe is learned. The potion and spell slot are spent once on either outcome.
 Replay validates the replacement, result, and spell together. An explicitly
 selected Foresight result retains its own flow.
+
+## 2014 Archery style
+
+Fighter entry offers Archery. A tagged ranged weapon receives 2 on its attack
+rolls while the feature is active. The shortbow has an 80-foot normal range and
+a 320-foot maximum range. The strike model applies Disadvantage beyond normal
+range and when a capable hostile opponent is within five feet and can see the
+attacker. The duel represents sight with its existing obstruction and Blinded
+conditions. Ranged attacks against a prone opponent have Disadvantage.
+
+Replay recomputes the attack modifier and roll mode. Ruleset 0.1.26 accepts
+exact 0.1.25 saves. Ammunition consumption and recovery remain open.
+Other styles and 2024 mastery choices remain open.

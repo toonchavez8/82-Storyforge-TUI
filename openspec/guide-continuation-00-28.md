@@ -845,3 +845,10 @@ separate saving throw or combat outcome. World transformations remain open.
 
 The isolated terminal route and save resume show Comical form in round 2.
 All 1,666 workspace tests and the required verification commands passed.
+
+## 2014 Archery style - 2026-12-22
+
+Fighter entry offers Archery. The tagged Shortbow gains 2 on attack rolls and
+uses normal and long ranges. The strike and replay paths check the same bonus
+and Disadvantage rules. Ammunition remains unmodeled. Other styles and 2024
+mastery choices remain open.

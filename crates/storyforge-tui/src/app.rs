@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 25] = [
+const SRD_2014: [(&str, &str); 26] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4569,6 +4569,10 @@ const SRD_2014: [(&str, &str); 25] = [
     (
         "0.1.24",
         "7b7c65947100c06bfa286cc25785e6498bf183d6feee99c8b06f2fb9eb8b4b0d",
+    ),
+    (
+        "0.1.25",
+        "a3d74f04ea30861f9e38eee909373418274be464830ee6d944bb8f8210d6aa91",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4748,8 +4752,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.25",
-            "a3d74f04ea30861f9e38eee909373418274be464830ee6d944bb8f8210d6aa91",
+            "0.1.26",
+            "76f87c16b2eb603c248d0a62ae026244baecde65d2d1f558a76330db78432f89",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -19773,6 +19777,15 @@ mod tests {
 
     #[test]
     fn fighter_multiclass_entry_grants_defense_and_resumes() {
+        assert_fighter_multiclass_style_and_resume(0, "defense");
+    }
+
+    #[test]
+    fn fighter_multiclass_entry_grants_archery_and_resumes() {
+        assert_fighter_multiclass_style_and_resume(2, "archery");
+    }
+
+    fn assert_fighter_multiclass_style_and_resume(style_index: usize, style: &str) {
         use crate::action::UiAction;
         use storyforge_core::ProficiencyDomain;
 
@@ -19833,13 +19846,13 @@ mod tests {
         assert_eq!(app.level_up.as_ref().unwrap().mode, LevelUpMode::Class);
         app.update(UiAction::MoveDown);
         app.update(UiAction::Confirm);
-        assert_fighter_style_selection(&mut app);
+        assert_fighter_style_selection(&mut app, style_index);
         let workflow = app.level_up.as_ref().unwrap();
         assert_eq!(workflow.class_id, fighter);
         assert_eq!(
             workflow.selection.new_feature_choices
                 [&ContentId::new("srd2014.category.fighting-style").unwrap()],
-            [ContentId::new("srd2014.option.style-defense").unwrap()]
+            [ContentId::new(format!("srd2014.option.style-{style}")).unwrap()]
         );
         app.level_up.as_mut().unwrap().mode = LevelUpMode::Review;
         app.update(UiAction::Confirm);
@@ -19850,7 +19863,7 @@ mod tests {
         assert!(
             character
                 .features
-                .contains(&ContentId::new("srd2014.feature.fighter.defense").unwrap())
+                .contains(&ContentId::new(format!("srd2014.feature.fighter.{style}")).unwrap())
         );
         assert!(
             character
@@ -19872,7 +19885,7 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
-    fn assert_fighter_style_selection(app: &mut App) {
+    fn assert_fighter_style_selection(app: &mut App, style_index: usize) {
         use crate::action::UiAction;
 
         assert_eq!(
@@ -19896,6 +19909,9 @@ mod tests {
                 .new_feature_choices
                 .contains_key(&category)
         );
+        for _ in 0..style_index {
+            app.update(UiAction::MoveDown);
+        }
         app.update(UiAction::Confirm);
     }
 
@@ -38574,7 +38590,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 4] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 5] = [
+        (
+            "2014",
+            "0.1.25",
+            "a541799b4fc935a833d460efe7b10bcbb833f44969ff2c8d010420501c9c1de2",
+        ),
         (
             "2014",
             "0.1.24",
@@ -38893,7 +38914,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 29 } else { 25 }
+                if name == "dnd-5e-2024-srd" { 29 } else { 26 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

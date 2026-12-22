@@ -2566,3 +2566,17 @@ use typed creature targeting and a persistent form condition in duels.
 The terminal playtest and transcript test both show Comical form after the
 cast and after resume. All 1,666 workspace tests and the required verification
 commands passed. The source provides no separate banishment rule.
+
+## 2014 Archery style - 2026-12-22
+
+Fighter entry offers Archery. A tagged ranged weapon gains 2 on attack rolls.
+The Shortbow uses an 80-foot normal range and a 320-foot maximum range.
+Replay checks the bonus and the roll mode. Nearby hostile opponents impose
+Disadvantage when able to act and see the attacker. Ranged attacks against
+prone targets also have Disadvantage.
+
+The isolated terminal run recorded a +5 attack at 30 feet and Disadvantage
+at five feet. Resume retained Fighter and the equipped Shortbow. Ruleset
+0.1.26 accepts exact 0.1.25 saves. Ammunition handling remains open.
+All 1,671 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validations, and doctor passed.

@@ -169,3 +169,17 @@ Open level-up with `u`, select Fighter and choose Dueling. Open inventory with
 `j` or `k`, and select Move closer until the opponent is 5 feet away. Select
 Weapon Strike. The damage roll includes 2 from Dueling. Quit and relaunch the
 same copy to check the style and equipped item. Use `-Destination` for a fresh copy.
+
+## Archery playtest
+
+Run `./scripts/prepare-2014-archery-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-archery-playtest`.
+Open level-up with `u`, select Fighter and choose Archery. Open inventory with
+`I` and equip the Shortbow. Enter the practice circle and select Weapon Strike
+from Actions. At five feet the ranged attack has Disadvantage while the hostile
+opponent can act and see the player. Move farther away to compare the roll.
+Quit and relaunch the same copy to check the style and equipment. Use
+`-Destination` with a new directory to repeat the playtest.
+
+The shortbow uses an 80-foot normal range and a 320-foot maximum range.
+Ammunition consumption and recovery remain unmodeled.

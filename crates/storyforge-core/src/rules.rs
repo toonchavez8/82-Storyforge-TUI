@@ -466,8 +466,11 @@ pub struct WeaponProfile {
     pub damage_dice: Vec<DiceGroup>,
     /// Typed damage category used by resistances.
     pub damage_type: ContentId,
-    /// Maximum authored duel distance in feet.
+    /// Maximum authored duel distance in feet, including long range for ranged weapons.
     pub reach_feet: u16,
+    /// Normal range for a ranged weapon. Distances above it impose Disadvantage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_range_feet: Option<u16>,
     /// Weapon proficiency identifier that grants proficiency bonus when known.
     pub proficiency: ContentId,
     /// Whether attacks with this weapon count as magical for damage resistance.
@@ -627,6 +630,13 @@ pub enum AtomicEffect {
         /// Tag identifying the qualifying weapon profile.
         item_tag: ContentId,
         /// Positive bonus added once to each qualifying damage roll.
+        bonus: u8,
+    },
+    /// Add to attacks with an equipped weapon bearing the specified tag.
+    WeaponAttackBonusWhileEquipped {
+        /// Tag identifying the qualifying weapon profile.
+        item_tag: ContentId,
+        /// Positive bonus added to each qualifying attack roll.
         bonus: u8,
     },
     /// Grant Advantage on saves against effects that apply a condition with this tag.

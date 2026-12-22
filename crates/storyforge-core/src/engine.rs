@@ -20677,7 +20677,8 @@ fn resolve_combat_action(
                 ability_modifier.saturating_add(i16::from(proficiency_bonus(level)))
             } else {
                 ability_modifier
-            };
+            }
+            .saturating_add(equipped_weapon_attack_bonus(state, ruleset_catalog));
             let attack_modifier = match apply_exhaustion_d20_penalty(
                 attack_modifier,
                 exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player),
@@ -20697,13 +20698,7 @@ fn resolve_combat_action(
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
             for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
                 let attack_state = attack_projection.as_ref().unwrap_or(state);
-                let attack_mode = combat_attack_roll_mode(
-                    attack_state,
-                    attack_state.combat.as_ref(),
-                    CombatTarget::Player,
-                    CombatTarget::Enemy,
-                    ruleset_catalog,
-                );
+                let attack_mode = weapon_strike_attack_mode(attack_state, profile, ruleset_catalog);
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Weapon strike attack",
@@ -21325,19 +21320,14 @@ fn weapon_strike_replay_context<'rules>(
         ability_modifier.saturating_add(i16::from(proficiency_bonus(level)))
     } else {
         ability_modifier
-    };
+    }
+    .saturating_add(equipped_weapon_attack_bonus(state, ruleset_catalog));
     let attack_modifier = apply_exhaustion_d20_penalty(
         attack_modifier,
         exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player),
     )
     .ok()?;
-    let attack_mode = combat_attack_roll_mode(
-        state,
-        state.combat.as_ref(),
-        CombatTarget::Player,
-        CombatTarget::Enemy,
-        ruleset_catalog,
-    );
+    let attack_mode = weapon_strike_attack_mode(state, profile, ruleset_catalog);
     let enemy_ac = duel_armor_class(
         combat.setup.enemy_ac,
         combat,
@@ -21472,6 +21462,33 @@ fn weapon_strike_damage_modifier(
             _ => None,
         })
         .fold(ability_modifier, i16::saturating_add)
+}
+
+fn equipped_weapon_attack_bonus(state: &GameState, catalog: &RulesetCatalog) -> i16 {
+    let Some(item) = state
+        .equipment
+        .equipped_in(crate::EquipmentSlot::Weapon)
+        .and_then(|id| state.inventory.unique_items().get(&id))
+        .and_then(|instance| {
+            catalog
+                .items
+                .iter()
+                .find(|item| item.id == instance.definition_id)
+        })
+    else {
+        return 0;
+    };
+    active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::WeaponAttackBonusWhileEquipped { item_tag, bonus }
+                if item.tags.contains(item_tag) =>
+            {
+                Some(i16::from(*bonus))
+            }
+            _ => None,
+        })
+        .fold(0, i16::saturating_add)
 }
 
 fn weapon_strike_attack_roll_is_valid(
@@ -25434,6 +25451,26 @@ fn condition_attack_roll_mode(
     feature_advantage: bool,
     initial_disadvantage: bool,
 ) -> crate::RollMode {
+    condition_attack_roll_mode_for_weapon(
+        combat,
+        attacker,
+        target,
+        ruleset_catalog,
+        feature_advantage,
+        initial_disadvantage,
+        false,
+    )
+}
+
+fn condition_attack_roll_mode_for_weapon(
+    combat: Option<&CombatState>,
+    attacker: CombatTarget,
+    target: CombatTarget,
+    ruleset_catalog: &RulesetCatalog,
+    feature_advantage: bool,
+    initial_disadvantage: bool,
+    ranged_attack: bool,
+) -> crate::RollMode {
     let Some(combat) = combat else {
         return attack_mode_from_flags(feature_advantage, initial_disadvantage);
     };
@@ -25465,16 +25502,20 @@ fn condition_attack_roll_mode(
                 &active.condition,
                 crate::ConditionTag::Prone,
             ) {
-                combat
-                    .setup
-                    .opponent
-                    .map_or(definition.attack_rolls_against, |opponent| {
-                        Some(if opponent.distance_feet <= 5 {
-                            crate::RollMode::Advantage
-                        } else {
-                            crate::RollMode::Disadvantage
+                if ranged_attack {
+                    Some(crate::RollMode::Disadvantage)
+                } else {
+                    combat
+                        .setup
+                        .opponent
+                        .map_or(definition.attack_rolls_against, |opponent| {
+                            Some(if opponent.distance_feet <= 5 {
+                                crate::RollMode::Advantage
+                            } else {
+                                crate::RollMode::Disadvantage
+                            })
                         })
-                    })
+                }
             } else {
                 definition.attack_rolls_against
             };
@@ -25518,6 +25559,17 @@ fn combat_attack_roll_mode(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
 ) -> crate::RollMode {
+    combat_attack_roll_mode_with_range(state, combat, attacker, target, ruleset_catalog, None)
+}
+
+fn combat_attack_roll_mode_with_range(
+    state: &GameState,
+    combat: Option<&CombatState>,
+    attacker: CombatTarget,
+    target: CombatTarget,
+    ruleset_catalog: &RulesetCatalog,
+    ranged_disadvantage: Option<bool>,
+) -> crate::RollMode {
     let grapple_advantage = attacker == CombatTarget::Player
         && target == CombatTarget::Enemy
         && combat.is_some_and(|combat| {
@@ -25545,17 +25597,65 @@ fn combat_attack_roll_mode(
         && combat.is_some_and(|combat| {
             combat.in_direct_sunlight(&attacker.into()) || combat.in_direct_sunlight(&target.into())
         });
-    let disadvantage = sunlight_disadvantage
+    let disadvantage = ranged_disadvantage == Some(true)
+        || sunlight_disadvantage
         || broomstick_flight_disadvantage(state, combat, attacker, ruleset_catalog)
         || exhaustion_effects_for_target(state, ruleset_catalog, attacker)
             .attack_and_save_disadvantage;
-    condition_attack_roll_mode(
+    if ranged_disadvantage.is_none() {
+        return condition_attack_roll_mode(
+            combat,
+            attacker,
+            target,
+            ruleset_catalog,
+            grapple_advantage,
+            disadvantage,
+        );
+    }
+    condition_attack_roll_mode_for_weapon(
         combat,
         attacker,
         target,
         ruleset_catalog,
         grapple_advantage,
         disadvantage,
+        ranged_disadvantage.is_some(),
+    )
+}
+
+fn weapon_strike_attack_mode(
+    state: &GameState,
+    profile: &crate::WeaponProfile,
+    ruleset: &RulesetCatalog,
+) -> crate::RollMode {
+    let combat = state.combat.as_ref();
+    let ranged_disadvantage = profile.normal_range_feet.map(|normal_range| {
+        combat.is_some_and(|combat| {
+            combat.setup.opponent.is_some_and(|opponent| {
+                opponent.distance_feet > normal_range
+                    || (opponent.distance_feet <= 5
+                        && opponent.hostile
+                        && !active_condition_definitions(
+                            &combat.conditions,
+                            ruleset,
+                            CombatTarget::Enemy,
+                        )
+                        .any(|condition| {
+                            condition.prevents_actions
+                                || condition.tags.contains(&crate::ConditionTag::Blinded)
+                        })
+                        && !combat
+                            .area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player))
+            })
+        })
+    });
+    combat_attack_roll_mode_with_range(
+        state,
+        combat,
+        CombatTarget::Player,
+        CombatTarget::Enemy,
+        ruleset,
+        ranged_disadvantage,
     )
 }
 
@@ -57003,6 +57103,7 @@ mod tests {
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
                 damage_type,
                 reach_feet: 10,
+                normal_range_feet: None,
                 proficiency: proficiency.clone(),
                 magical: false,
             }),
@@ -58114,6 +58215,196 @@ mod tests {
             assert_eq!(replayed.combat, engine.state().combat);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    #[test]
+    fn ranged_weapon_style_and_range_are_replay_checked() {
+        for (distance, active, tagged, expected_bonus, expected_mode) in [
+            (10, false, true, 0, crate::RollMode::Normal),
+            (10, true, false, 0, crate::RollMode::Normal),
+            (80, true, true, 2, crate::RollMode::Normal),
+            (5, true, true, 2, crate::RollMode::Disadvantage),
+            (81, true, true, 2, crate::RollMode::Disadvantage),
+            (320, true, true, 2, crate::RollMode::Disadvantage),
+        ] {
+            let mut engine = weapon_strike_engine(distance, weapon_critical_seed(), false);
+            let tag = ContentId::new("test.item-tag.ranged").unwrap();
+            let feature = ContentId::new("test.feature.archery").unwrap();
+            let item = engine.ruleset_catalog.items.last_mut().unwrap();
+            if tagged {
+                item.tags.insert(tag.clone());
+            }
+            let profile = item.weapon_profile.as_mut().unwrap();
+            profile.reach_feet = 320;
+            profile.normal_range_feet = Some(80);
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Archery".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::WeaponAttackBonusWhileEquipped {
+                    item_tag: tag,
+                    bonus: 2,
+                }],
+            });
+            if active {
+                engine
+                    .state
+                    .character
+                    .as_mut()
+                    .unwrap()
+                    .features
+                    .insert(feature);
+            }
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrike,
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike attack"
+                    && roll.request.modifier == 4 + expected_bonus && roll.request.mode == expected_mode
+            )));
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        }
+    }
+
+    #[test]
+    fn ranged_weapon_cannot_strike_beyond_long_range() {
+        let mut engine = weapon_strike_engine(321, weapon_critical_seed(), false);
+        let profile = engine
+            .ruleset_catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap();
+        profile.reach_feet = 320;
+        profile.normal_range_feet = Some(80);
+        assert!(!engine.duel_weapon_strike_available());
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+        );
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    fn ranged_attacks_respect_blindness_incapacitation_and_prone_targets() {
+        let mut engine = weapon_strike_engine(5, weapon_critical_seed(), false);
+        let profile = engine
+            .ruleset_catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap();
+        profile.reach_feet = 320;
+        profile.normal_range_feet = Some(80);
+        let profile = profile.clone();
+        let condition_id = ContentId::new("test.condition.ranged-target").unwrap();
+        engine
+            .ruleset_catalog
+            .conditions
+            .push(crate::ConditionDefinition {
+                id: condition_id,
+                title: "Target condition".to_owned(),
+                description: String::new(),
+                prevents_actions: false,
+                prevents_hostile_actions: false,
+                ends_when_harmed_by_player: false,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: vec![crate::ConditionTag::Blinded],
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                movement_restriction: None,
+                armor_class_modifier: None,
+                saving_throw_modifiers: std::collections::BTreeMap::new(),
+                movement_trigger: None,
+                action_escape_ability: None,
+                stabilization_check: None,
+            });
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions = super::prone_condition_snapshot(
+            &combat.conditions,
+            engine.ruleset_catalog.conditions.last().unwrap(),
+        );
+        assert_eq!(
+            super::weapon_strike_attack_mode(&engine.state, &profile, &engine.ruleset_catalog),
+            crate::RollMode::Normal
+        );
+        let condition = engine.ruleset_catalog.conditions.last_mut().unwrap();
+        condition.tags.clear();
+        condition.prevents_actions = true;
+        assert_eq!(
+            super::weapon_strike_attack_mode(&engine.state, &profile, &engine.ruleset_catalog),
+            crate::RollMode::Normal
+        );
+        let condition = engine.ruleset_catalog.conditions.last_mut().unwrap();
+        condition.prevents_actions = false;
+        condition.tags.push(crate::ConditionTag::Prone);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .hostile = false;
+        assert_eq!(
+            super::weapon_strike_attack_mode(&engine.state, &profile, &engine.ruleset_catalog),
+            crate::RollMode::Disadvantage
+        );
+        engine
+            .ruleset_catalog
+            .conditions
+            .last_mut()
+            .unwrap()
+            .tags
+            .clear();
+        engine
+            .ruleset_catalog
+            .conditions
+            .last_mut()
+            .unwrap()
+            .attack_rolls_against = Some(crate::RollMode::Advantage);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .hostile = true;
+        assert_eq!(
+            super::weapon_strike_attack_mode(&engine.state, &profile, &engine.ruleset_catalog),
+            crate::RollMode::Normal
+        );
     }
 
     #[test]

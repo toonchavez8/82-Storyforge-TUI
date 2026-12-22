@@ -45,6 +45,8 @@ their first class level. The existing save field can store those rolls.
   Second Wind, and the supported Defense style. Verify equipment and resume.
 - [x] Offer the 2014 Dueling style for a tagged one-handed melee profile.
   Verify its damage bonus during replay and in the terminal.
+- [x] Offer the 2014 Archery style for tagged ranged weapons. Verify range,
+  attack modifiers, replay, and the isolated Shortbow playtest.
 - [ ] Add the remaining Fighter styles and 2024 weapon mastery choices before
   offering 2024 Fighter entry.
 - [x] Validate the multiclass prerequisites of every current class and the
@@ -352,3 +354,14 @@ Other Heroic Inspiration roll types remain open.
 - [x] Preview the active check and reroll its die before learning a recipe.
 - [x] Validate the resource, spell slot, and destroyed potion during replay.
 - [x] Verify both outcomes, invalid choices, terminal selection, and resume.
+
+## 2014 Archery verification
+
+- [x] Offer Archery during Fighter entry and apply its typed attack bonus to
+  tagged ranged weapons.
+- [x] Validate ranged profiles and feature bonuses, and check normal range,
+  long range, nearby opponents, and deterministic strike replay.
+- [x] Preserve exact 0.1.25 save compatibility and provide an isolated
+  Shortbow playtest.
+
+Ammunition handling, other styles, and 2024 mastery choices remain open.
