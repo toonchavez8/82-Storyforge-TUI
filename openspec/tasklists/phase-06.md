@@ -1908,8 +1908,8 @@ Manual Densaugeo check: use an Academy duel save with Densaugeo known and a
 visible opponent within 60 feet. Stage the spell in `p`, confirm the preview
 shows one ranged spell attack and 2d8 psychic damage, then select a 2nd-level
 slot and verify one extra d8 appears. On a hit, check the opponent takes the
-damage and its next attack uses Disadvantage; the one-round condition should
-expire after that response. Save and resume to check the spent slot and combat
+damage and its next attack uses Disadvantage. The condition should clear after
+that attack, including a miss. Save and resume to check the spent slot and combat
 result persist. A miss must apply neither damage nor the condition.
 
 Manual Diffindo check: use an Academy duel fixture with Diffindo known, a
@@ -3851,3 +3851,17 @@ third remains unseen. Dismiss the light and repeat the first observation.
   controls. Preserve old saves with an optional field.
 - [ ] Resolve social recognition of a drastic magical appearance change when
   an observer and its Investigation action are modeled.
+
+## Densaugeo and the next attack - 2026-12-22
+
+- [x] Consume the disadvantage condition when the affected creature makes its
+  next attack, including a miss. Later attacks in the same action use their
+  normal roll mode.
+- [x] Preserve the condition through the player's next turn when an enemy
+  applies it. Validate spell and combat replay and the exact preceding save.
+- [x] Update both Wands & Wizards catalogs and their versioned fingerprints.
+
+Run `./scripts/prepare-densaugeo-playtest.ps1` with a fresh destination.
+Play the copy, take the service stair to the practice ring, and open `p`.
+Select Densaugeo and cast with `z` and Enter. On a hit, inspect the opponent's
+attack roll for Disadvantage. The condition clears after that attack.

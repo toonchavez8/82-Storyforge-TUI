@@ -13800,7 +13800,9 @@ mod tests {
             assert!(ruleset.catalog.conditions.iter().any(|condition| {
                 condition.id.as_str() == "ww.condition.densaugeo"
                     && !condition.prevents_actions
-                    && condition.attack_rolls_by == Some(storyforge_core::RollMode::Disadvantage)
+                    && condition
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::DisadvantageOnNextAttack)
             }));
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
                 profile.spell_grants.iter().any(|grant| {

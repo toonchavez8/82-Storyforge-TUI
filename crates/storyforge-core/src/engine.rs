@@ -5547,6 +5547,7 @@ fn resolve_ranged_spell_attack(
     let mut applications = Vec::new();
     if hit {
         let mut projected_state = state.clone();
+        spend_next_attack_conditions(&mut projected_state, context.ruleset_catalog, attacker);
         let on_hit_effects = spell_attack_on_hit_effects(on_hit, &roll);
         applications.reserve(on_hit_effects.len());
         for effect in &on_hit_effects {
@@ -9680,6 +9681,8 @@ fn resolve_spell_effect_application_with_damage_override(
                 damage_application.delayed_damage(damage_at_target_turn_end.as_ref());
             let duration = condition_duration_for_target(
                 state,
+                context.ruleset_catalog,
+                condition,
                 context.target,
                 *rounds,
                 target_duration_overrides,
@@ -9798,13 +9801,26 @@ fn resolve_spell_effect_application_with_damage_override(
 
 fn condition_duration_for_target(
     state: &GameState,
+    ruleset: &RulesetCatalog,
+    condition: &crate::ContentId,
     target: CombatTarget,
     base_rounds: u16,
     overrides: &[crate::SpellConditionDurationOverride],
 ) -> Result<ConditionDuration, String> {
+    // Duel rounds advance after the enemy acts. A condition on the player
+    // must survive that boundary to affect the player's next turn.
+    let turn_offset = u16::from(
+        state.combat.is_some()
+            && target == CombatTarget::Player
+            && condition_has_tag(
+                ruleset,
+                condition,
+                crate::ConditionTag::DisadvantageOnNextAttack,
+            ),
+    );
     if overrides.is_empty() {
         return Ok(ConditionDuration {
-            rounds: base_rounds,
+            rounds: base_rounds.saturating_add(turn_offset),
             replace_existing: false,
         });
     }
@@ -9821,7 +9837,9 @@ fn condition_duration_for_target(
         .iter()
         .find(|duration| duration.target_kind == target_kind);
     Ok(ConditionDuration {
-        rounds: override_duration.map_or(base_rounds, |duration| duration.rounds),
+        rounds: override_duration
+            .map_or(base_rounds, |duration| duration.rounds)
+            .saturating_add(turn_offset),
         replace_existing: override_duration.is_some(),
     })
 }
@@ -12341,6 +12359,7 @@ fn apply_spell_effect_application_with_damage_override(
             if *target_ac != expected_ac || *hit != expected_hit {
                 return Err("spell attack snapshot does not match the current target".to_owned());
             }
+            spend_next_attack_conditions(state, ruleset_catalog, attacker);
             if expected_hit {
                 let on_hit_effects = spell_attack_on_hit_effects(on_hit, roll);
                 if on_hit_effects.len() != applications.len() {
@@ -12841,8 +12860,14 @@ fn apply_spell_effect_application_with_damage_override(
                 current,
             },
         ) if target == *actual_target && condition == actual_condition => {
-            let duration =
-                condition_duration_for_target(state, target, *rounds, target_duration_overrides)?;
+            let duration = condition_duration_for_target(
+                state,
+                ruleset_catalog,
+                condition,
+                target,
+                *rounds,
+                target_duration_overrides,
+            )?;
             apply_world_condition_spell_effect(
                 state,
                 ruleset_catalog,
@@ -12912,8 +12937,14 @@ fn apply_spell_effect_application_with_damage_override(
         {
             let delayed_damage =
                 damage_application.delayed_damage(damage_at_target_turn_end.as_ref());
-            let rounds =
-                condition_duration_for_target(state, target, *rounds, target_duration_overrides)?;
+            let rounds = condition_duration_for_target(
+                state,
+                ruleset_catalog,
+                condition,
+                target,
+                *rounds,
+                target_duration_overrides,
+            )?;
             let duration = rounds;
             apply_condition_spell_effect(
                 state,
@@ -20331,13 +20362,7 @@ fn resolve_combat_action(
                 Ok(modifier) => modifier,
                 Err(reason) => return rejected_command(reason),
             };
-            let attack_mode = combat_attack_roll_mode(
-                state,
-                Some(combat),
-                CombatTarget::Player,
-                CombatTarget::Enemy,
-                ruleset_catalog,
-            );
+            let mut attack_projection = None;
             let Ok(damage_type) = ContentId::new("core.damage.bludgeoning") else {
                 return rejected_command("the bludgeoning damage type is invalid".to_owned());
             };
@@ -20356,6 +20381,14 @@ fn resolve_combat_action(
                 attack_action_attack_count(state, ruleset_catalog)
             };
             for _ in 0..attacks {
+                let attack_state = attack_projection.as_ref().unwrap_or(state);
+                let attack_mode = combat_attack_roll_mode(
+                    attack_state,
+                    attack_state.combat.as_ref(),
+                    CombatTarget::Player,
+                    CombatTarget::Enemy,
+                    ruleset_catalog,
+                );
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Unarmed strike attack",
@@ -20429,6 +20462,10 @@ fn resolve_combat_action(
                     if remaining_enemy_hp == 0 {
                         return events;
                     }
+                }
+                if attack_projection.is_none() {
+                    attack_projection =
+                        next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
                 }
             }
             if action == CombatAction::MartialTakedown {
@@ -20511,13 +20548,7 @@ fn resolve_combat_action(
                 Ok(modifier) => modifier,
                 Err(reason) => return rejected_command(reason),
             };
-            let attack_mode = combat_attack_roll_mode(
-                state,
-                Some(combat),
-                CombatTarget::Player,
-                CombatTarget::Enemy,
-                ruleset_catalog,
-            );
+            let mut attack_projection = None;
             let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
@@ -20528,6 +20559,14 @@ fn resolve_combat_action(
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
             for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
+                let attack_state = attack_projection.as_ref().unwrap_or(state);
+                let attack_mode = combat_attack_roll_mode(
+                    attack_state,
+                    attack_state.combat.as_ref(),
+                    CombatTarget::Player,
+                    CombatTarget::Enemy,
+                    ruleset_catalog,
+                );
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Weapon strike attack",
@@ -20612,6 +20651,10 @@ fn resolve_combat_action(
                     if remaining_enemy_hp == 0 {
                         return events;
                     }
+                }
+                if attack_projection.is_none() {
+                    attack_projection =
+                        next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
                 }
             }
         }
@@ -25206,6 +25249,46 @@ fn within_weapon_duel_range(combat: &CombatState, profile: &crate::WeaponProfile
             .is_some_and(|opponent| opponent.distance_feet <= profile.reach_feet)
 }
 
+fn spend_next_attack_conditions(
+    state: &mut GameState,
+    ruleset: &RulesetCatalog,
+    attacker: CombatTarget,
+) {
+    if let Some(combat) = state.combat.as_mut() {
+        combat.conditions.retain(|active| {
+            active.target != attacker
+                || !condition_has_tag(
+                    ruleset,
+                    &active.condition,
+                    crate::ConditionTag::DisadvantageOnNextAttack,
+                )
+        });
+    }
+}
+
+fn next_attack_projection(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    attacker: CombatTarget,
+) -> Option<GameState> {
+    let has_condition = state.combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|active| {
+            active.target == attacker
+                && active.rounds_remaining > 0
+                && condition_has_tag(
+                    ruleset,
+                    &active.condition,
+                    crate::ConditionTag::DisadvantageOnNextAttack,
+                )
+        })
+    });
+    has_condition.then(|| {
+        let mut projected = state.clone();
+        spend_next_attack_conditions(&mut projected, ruleset, attacker);
+        projected
+    })
+}
+
 fn condition_attack_roll_mode(
     combat: Option<&CombatState>,
     attacker: CombatTarget,
@@ -25230,6 +25313,9 @@ fn condition_attack_roll_mode(
             continue;
         };
         if active.target == attacker {
+            disadvantage |= definition
+                .tags
+                .contains(&crate::ConditionTag::DisadvantageOnNextAttack);
             accumulate_attack_roll_mode(
                 definition.attack_rolls_by,
                 &mut advantage,
@@ -26479,7 +26565,17 @@ pub fn apply_events_with_campaign_rules(
             }) || (matches!(
                 action,
                 CombatAction::WeaponStrike | CombatAction::UnarmedStrike
-            ) && attack_action_attack_count(state, ruleset_catalog) > 1))
+            ) && attack_action_attack_count(state, ruleset_catalog) > 1)
+                || state.combat.as_ref().is_some_and(|combat| {
+                    combat.conditions.iter().any(|active| {
+                        active.rounds_remaining > 0
+                            && condition_has_tag(
+                                ruleset_catalog,
+                                &active.condition,
+                                crate::ConditionTag::DisadvantageOnNextAttack,
+                            )
+                    })
+                }))
         {
             let Some(applied_count) = replay_command_batch(
                 state,
@@ -27782,6 +27878,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
 ) {
     // Events must be applied in the order they were generated.
     let mut pending_boss_entry = std::collections::VecDeque::new();
+    let mut pending_attack_condition_spend = None;
     for (event_index, event) in events.iter().enumerate() {
         match event {
             GameEvent::ForesightSpellRollUsed { .. } => {
@@ -28297,15 +28394,18 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         &mut rng,
                     )
                     .is_ok_and(|expected| expected == *concentration_save)
-                    {
-                        let _ = apply_combat_damage(
+                        && apply_combat_damage(
                             state,
                             ruleset_catalog,
                             *target,
                             *amount,
                             *remaining_hp,
                             concentration_save.as_deref(),
-                        );
+                        )
+                        .is_ok()
+                        && let Some(attacker) = pending_attack_condition_spend.take()
+                    {
+                        spend_next_attack_conditions(state, ruleset_catalog, attacker);
                     }
                 }
             }
@@ -29928,10 +30028,6 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatActionDeclared { .. }
             | GameEvent::SustainedSpellActionResolved { .. }
             | GameEvent::CombatConditionEscapeResolved { success: false, .. }
-            | GameEvent::CombatAttackResolved {
-                attacker: CombatActor::Player,
-                ..
-            }
             | GameEvent::CombatEscapeResolved { .. }
             | GameEvent::CombatReactionChosen { .. }
             | GameEvent::HeadmasterActionChosen { .. }
@@ -30455,11 +30551,29 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     combat.pending_condition_resistance = None;
                 }
             }
-            GameEvent::CombatAttackResolved {
-                attacker: CombatActor::Enemy,
-                ..
-            } => {
-                if let Some(combat) = state.combat.as_mut() {
+            GameEvent::CombatAttackResolved { attacker, hit, .. } => {
+                let target = match attacker {
+                    CombatActor::Player => CombatTarget::Player,
+                    CombatActor::Enemy => CombatTarget::Enemy,
+                };
+                let declared = events[..event_index].iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatActionDeclared { .. }
+                            | GameEvent::CombatReactionChosen { .. }
+                            | GameEvent::CombatReactionDeclined
+                            | GameEvent::TargetedSpellCast(_)
+                    )
+                });
+                if declared && *hit {
+                    pending_attack_condition_spend = Some(target);
+                } else if declared {
+                    spend_next_attack_conditions(state, ruleset_catalog, target);
+                    pending_attack_condition_spend = None;
+                }
+                if *attacker == CombatActor::Enemy
+                    && let Some(combat) = state.combat.as_mut()
+                {
                     combat.pending_enemy_attack = None;
                 }
             }
@@ -57756,6 +57870,250 @@ mod tests {
             200,
             "replay rejects a forged weapon vulnerability marker"
         );
+    }
+
+    fn add_next_attack_penalty(engine: &mut GameEngine, target: CombatTarget) {
+        let condition = ContentId::new("test.condition.next-attack").unwrap();
+        engine.ruleset_catalog.conditions.push(ron::from_str(
+            r#"(id: "test.condition.next-attack", title: "Next attack", description: "Disadvantage on the next attack.", tags: [disadvantage_on_next_attack])"#,
+        ).unwrap());
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(CombatCondition {
+                appearance_description: None,
+                target,
+                condition,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 1,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+    }
+
+    #[test]
+    fn next_attack_disadvantage_is_spent_once_during_multiattack() {
+        for action in [CombatAction::WeaponStrike, CombatAction::UnarmedStrike] {
+            for armor_class in [5, 100] {
+                let mut engine = weapon_strike_engine(5, extra_attack_seed(action), false);
+                let _class_id = add_extra_attack_progression(&mut engine);
+                engine.state.character.as_mut().unwrap().classes[0].level = 5;
+                let combat = engine.state.combat.as_mut().unwrap();
+                combat.setup.enemy_ac = armor_class;
+                combat.enemy_hp = 100;
+                add_next_attack_penalty(&mut engine, CombatTarget::Player);
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::CombatAction { action });
+                let modes: Vec<_> = events
+                    .iter()
+                    .filter_map(super::foresight_combat::attack_roll)
+                    .filter(|roll| roll.request.label.ends_with("strike attack"))
+                    .map(|roll| roll.request.mode)
+                    .collect();
+                assert_eq!(
+                    modes,
+                    [RollMode::Disadvantage, RollMode::Normal],
+                    "{events:?}"
+                );
+                assert!(
+                    engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .unwrap()
+                        .conditions
+                        .is_empty()
+                );
+                let mut replay = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replay,
+                    &events,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(replay.combat, engine.state().combat);
+                assert_eq!(replay.rng_counter, engine.state().rng_counter);
+
+                let mut forged = events.clone();
+                let roll = forged
+                    .iter_mut()
+                    .find_map(|event| match event {
+                        GameEvent::DiceRolled { roll }
+                            if roll.request.label.ends_with("strike attack") =>
+                        {
+                            Some(roll)
+                        }
+                        _ => None,
+                    })
+                    .unwrap();
+                roll.request.mode = RollMode::Normal;
+                let mut rejected = before.clone();
+                apply_events_with_magic_rules(
+                    &mut rejected,
+                    &forged,
+                    &engine.inventory_rules,
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                );
+                assert_eq!(rejected, before);
+            }
+        }
+    }
+
+    #[test]
+    fn next_attack_disadvantage_is_spent_on_a_spell_attack() {
+        for armor_class in [5, 100] {
+            let mut engine = slugulus_exhaustion_engine(1302, armor_class, 0);
+            add_next_attack_penalty(&mut engine, CombatTarget::Player);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: ContentId::new("test.spell.slugulus").unwrap(),
+                slot_level: None,
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            let roll = events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::TargetedSpellCast(cast) => {
+                        cast.applications
+                            .iter()
+                            .find_map(|application| match application {
+                                SpellEffectApplication::RangedSpellAttack { roll, .. } => {
+                                    Some(roll)
+                                }
+                                _ => None,
+                            })
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("expected a spell attack: {events:?}"));
+            assert_eq!(roll.request.mode, RollMode::Disadvantage);
+            assert!(
+                engine
+                    .state()
+                    .combat
+                    .as_ref()
+                    .unwrap()
+                    .conditions
+                    .iter()
+                    .all(|active| active.target != CombatTarget::Player)
+            );
+            let mut replay = before;
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        }
+    }
+
+    #[test]
+    fn hostile_next_attack_penalty_survives_the_round_and_is_spent() -> Result<(), crate::IdError> {
+        let mut engine = weapon_strike_engine(5, 1301, false);
+        add_next_attack_penalty(&mut engine, CombatTarget::Player);
+        let condition = ContentId::new("test.condition.next-attack")?;
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions.clear();
+        combat.setup.enemy_hp = 100;
+        combat.enemy_hp = 100;
+        combat.setup.enemy_ac = 100;
+        combat.setup.escape_dc = 30;
+        let spell_id = ContentId::new("test.spell.enemy-curse")?;
+        let mut spell = spell_catalog(spell_id.clone()).spells.remove(0);
+        spell.effects = vec![SpellEffect::RangedSpellAttack {
+            on_hit: vec![SpellEffect::ApplyCondition {
+                condition: condition.clone(),
+                rounds: 1,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            }],
+            on_hit_cantrip_scaling: Vec::new(),
+            on_hit_upcast: Vec::new(),
+            additional_attacks_upcast: Vec::new(),
+        }];
+        engine.ruleset_catalog.spells.push(spell);
+        combat.setup.enemy_spell_action = Some(Box::new(crate::DuelHostileSpellAction {
+            spell: spell_id,
+            cast_level: 1,
+            caster_level: 3,
+            save_dc: 14,
+            spell_attack_bonus: Some(30),
+            spellcasting_ability_modifier: Some(3),
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        }));
+        let before = engine.state().clone();
+        let cast = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::AttemptEscape,
+        });
+        assert!(
+            cast.iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellCast(_))),
+            "{cast:?}"
+        );
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert!(
+            combat
+                .conditions
+                .iter()
+                .any(|active| active.target == CombatTarget::Player
+                    && active.condition == condition
+                    && active.rounds_remaining == 1),
+            "{cast:?}"
+        );
+        let attack = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+        let roll = attack
+            .iter()
+            .filter_map(super::foresight_combat::attack_roll)
+            .find(|roll| roll.request.label == "Weapon strike attack")
+            .unwrap();
+        assert_eq!(roll.request.mode, RollMode::Disadvantage);
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .all(|active| active.condition != condition)
+        );
+        let mut replay = before;
+        for events in [&cast, &attack] {
+            apply_events_with_magic_rules(
+                &mut replay,
+                events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            replay.event_log.extend(events.iter().cloned());
+        }
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        Ok(())
     }
 
     #[test]

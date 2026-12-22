@@ -2515,3 +2515,16 @@ Core tests cover source gating, invalid input, replay, and expiry. Content tests
 cover both packs. The isolated terminal transcript cast the spell, saved
 “Silver hair with violet tips,” and displayed it after resume. Recognition of a
 drastic change through an observer's Investigation action remains open.
+
+## Densaugeo and the next attack - 2026-12-22
+
+Phase 6 now consumes the shared next-attack disadvantage condition after one
+attack, including a miss. Multiattack and spell attack tests verify roll modes
+and replay. A hostile application survives the round boundary until the
+player's next turn. The exact Academy .223-to-.224 save upgrade preserves state.
+
+The isolated terminal transcript cast Densaugeo for 7 psychic damage. The
+Rain Wraith rolled with Disadvantage and missed. Resume showed round 2 with
+9 enemy HP, the spent slot, and no active condition. All 1,653 workspace tests,
+formatting, locked checks, strict Clippy, strict Academy and W&W validation,
+and Academy doctor passed.

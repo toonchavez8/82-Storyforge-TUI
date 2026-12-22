@@ -813,3 +813,10 @@ players describe an active appearance change and shows it on the configured
 character sheet. The description follows the condition through saves and expires
 with it. Recognition of a drastic change through an observer's Investigation
 action remains open.
+
+## Densaugeo and the next attack - 2026-12-22
+
+Phase 6 now removes Densaugeo's disadvantage after the affected creature makes
+one attack. Subsequent attacks in a multiattack action use their own roll mode.
+The player retains the condition through their next turn when an enemy
+applies it. Both Wands & Wizards catalogs use the shared condition tag.

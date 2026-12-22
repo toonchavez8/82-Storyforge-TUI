@@ -2813,6 +2813,8 @@ pub struct SustainedAction {
 pub enum ConditionTag {
     /// Allow the player to describe the appearance changed by this condition.
     DescribableAppearance,
+    /// Remove the condition after the affected creature makes an attack roll.
+    DisadvantageOnNextAttack,
     /// The affected creature cannot use a wand to cast spells.
     WandUnavailable,
     /// The affected creature cannot perform somatic components.
