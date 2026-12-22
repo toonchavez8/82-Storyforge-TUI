@@ -634,3 +634,9 @@ spell slot together.
 The Memories journal reconstructs completed exam results from the saved
 timeline. It preserves the assessment and selected preparation and assistance.
 Unfinished exams and results outside the recall window stay hidden.
+
+## Keen Mind identified magic items - 2026-12-21
+
+Memories retains the definition of an item the character identified, including
+after the item leaves inventory. Older events recover a still-carried item.
+The current ruleset supplies its description and properties.

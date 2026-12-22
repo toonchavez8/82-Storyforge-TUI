@@ -82,6 +82,15 @@ pub struct ExamMemory {
     pub learned_at: WorldClock,
 }
 
+/// A magic item definition personally identified by the character.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MagicItemMemory {
+    /// Definition whose properties were revealed.
+    pub definition: ContentId,
+    /// Time the character identified the item.
+    pub identified_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -99,6 +108,8 @@ pub struct RecentMemories {
     pub puzzle_hints: Vec<PuzzleHintMemory>,
     /// Final exam results personally received, newest first.
     pub exams: Vec<ExamMemory>,
+    /// Magic items personally identified, newest first.
+    pub magic_items: Vec<MagicItemMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -127,6 +138,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         recipes: trace.recipes,
         puzzle_hints: trace.puzzle_hints,
         exams: trace.exams,
+        magic_items: trace.magic_items,
     })
 }
 
@@ -170,6 +182,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         puzzle_hint_ids: BTreeSet::new(),
         exams: Vec::new(),
         exam_ids: BTreeSet::new(),
+        magic_items: Vec::new(),
+        magic_item_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -194,9 +208,44 @@ struct MemoryTrace {
     puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
     exams: Vec<ExamMemory>,
     exam_ids: BTreeSet<ContentId>,
+    magic_items: Vec<MagicItemMemory>,
+    magic_item_ids: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
+    fn record_magic_item(
+        &mut self,
+        item: crate::ItemInstanceId,
+        definition: Option<&ContentId>,
+        state: &GameState,
+    ) {
+        if !state.identified_magic_items.contains(&item) {
+            return;
+        }
+        let carried = state
+            .inventory
+            .unique_items()
+            .get(&item)
+            .map(|item| &item.definition_id);
+        if definition
+            .zip(carried)
+            .is_some_and(|(recorded, actual)| recorded != actual)
+        {
+            return;
+        }
+        let Some(definition) = definition.or(carried) else {
+            return;
+        };
+        if self.magic_item_ids.insert(definition.clone()) {
+            self.magic_items.push(MagicItemMemory {
+                definition: definition.clone(),
+                identified_at: WorldClock {
+                    total_minutes: self.cursor,
+                },
+            });
+        }
+    }
+
     fn record_exam(&mut self, transition: &crate::ExamTransition, state: &GameState) {
         let exam = transition.command.exam();
         let Some(result) = &transition.current.result else {
@@ -329,6 +378,11 @@ impl MemoryTrace {
                 }
                 GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
                 GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
+                GameEvent::MagicItemIdentified {
+                    item, definition, ..
+                } => {
+                    self.record_magic_item(*item, definition.as_ref(), state);
+                }
                 GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
                     if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
                         event.as_ref()
@@ -842,5 +896,93 @@ mod tests {
             .event_log
             .push(GameEvent::ClockAdvanced { minutes: 1 });
         assert!(recent_memories(&state, &catalog).exams.is_empty());
+    }
+
+    #[test]
+    fn recall_remembers_identified_items_after_removal_and_uses_legacy_carried_items() {
+        let (mut state, catalog) = fixture();
+        let first = id("test.item.first");
+        let second = id("test.item.second");
+        let mut rules = crate::InventoryRules::new();
+        for definition in [&first, &second] {
+            rules
+                .insert(
+                    definition.clone(),
+                    crate::InventoryItemRules {
+                        slot_cost: 1,
+                        stack_limit: None,
+                        quest_item: false,
+                        equipment_slot: None,
+                        equipment_requirements: vec![],
+                        requires_attunement: false,
+                        attunement_requirements: vec![],
+                        incompatible_equipment_tags: BTreeSet::new(),
+                    },
+                )
+                .unwrap();
+        }
+        state.inventory = crate::Inventory::new(10);
+        let first_id = state
+            .inventory
+            .add_unique_item(
+                first.clone(),
+                None,
+                crate::ItemQuality::Standard,
+                None,
+                &rules,
+            )
+            .unwrap();
+        let second_id = state
+            .inventory
+            .add_unique_item(
+                second.clone(),
+                None,
+                crate::ItemQuality::Standard,
+                None,
+                &rules,
+            )
+            .unwrap();
+        state
+            .inventory
+            .remove_unique_item(first_id, &rules)
+            .unwrap();
+        state.identified_magic_items.extend([first_id, second_id]);
+        let identified = |item, definition| GameEvent::MagicItemIdentified {
+            item,
+            slot_level: 1,
+            definition,
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            identified(first_id, Some(first.clone())),
+            identified(second_id, Some(first.clone())),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            identified(second_id, None),
+            identified(first_id, Some(first.clone())),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![
+            MagicItemMemory {
+                definition: first,
+                identified_at: WorldClock { total_minutes: 10 },
+            },
+            MagicItemMemory {
+                definition: second,
+                identified_at: WorldClock { total_minutes: 10 },
+            },
+        ];
+        assert_eq!(recent_memories(&state, &catalog).magic_items, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).magic_items, expected);
+        state.identified_magic_items.clear();
+        assert!(recent_memories(&state, &catalog).magic_items.is_empty());
+        state.identified_magic_items.extend([first_id, second_id]);
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).magic_items.is_empty());
     }
 }

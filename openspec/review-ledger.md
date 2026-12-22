@@ -2277,3 +2277,11 @@ Phases 5.3 and 7 include personally received final exam assessments in Memories.
 The isolated Academy terminal run waited 30 minutes, completed the Charms
 Assessment, and displayed the same failed score after resume. Tests cover the
 recall window, feature gating, duplicate and stale events, and saved results.
+
+## Keen Mind identified magic items - 2026-12-21
+
+Phase 5.3 records the revealed item definition in identification events. The
+isolated Academy terminal run identified Mending Tonic, sold it at Lantern Row,
+and displayed its properties in Memories after resuming. Tests cover legacy
+carried items, recall expiry, feature gating, and altered identification replay.
+The optional event field preserves existing saves without a schema change.

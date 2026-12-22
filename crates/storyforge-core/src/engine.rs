@@ -64777,6 +64777,18 @@ mod tests {
         expected.event_log.clone_from(&before.event_log);
         assert_eq!(replay(&events), expected);
         assert_eq!(replay(&events[..1]), before);
+        let mut legacy = events.clone();
+        let GameEvent::MagicItemIdentified { definition, .. } = &mut legacy[0] else {
+            unreachable!()
+        };
+        *definition = None;
+        assert_eq!(replay(&legacy), expected);
+        let mut altered = events.clone();
+        let GameEvent::MagicItemIdentified { definition, .. } = &mut altered[0] else {
+            unreachable!()
+        };
+        *definition = Some(ContentId::new("test.item.other").unwrap());
+        assert_eq!(replay(&altered), before);
         let mut forged = events;
         if let GameEvent::MagicItemIdentified { slot_level, .. } = &mut forged[0] {
             *slot_level = 2;

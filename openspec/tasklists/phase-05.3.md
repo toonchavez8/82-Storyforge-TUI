@@ -745,3 +745,9 @@ saved pool defaults to empty for older saves.
 - [x] Recall completed exam assessments within the feature's window, preserving
   the original score, check, preparation, and assistance. Exclude preparation
   and stale results. Verify expiry, feature gating, terminal display, and resume.
+
+## Keen Mind identified magic items - 2026-12-21
+
+- [x] Recall personally identified magic item properties within the feature's
+  window after sale or consumption. Verify legacy carried items, replay,
+  terminal display, and resume with an isolated Academy fixture.

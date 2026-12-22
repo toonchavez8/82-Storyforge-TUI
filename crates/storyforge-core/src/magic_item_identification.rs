@@ -89,10 +89,21 @@ pub(super) fn handle(
     slot_level: u8,
 ) -> Vec<GameEvent> {
     match cast(state, rules, item, slot_level) {
-        Ok(spell_event) => vec![
-            GameEvent::MagicItemIdentified { item, slot_level },
-            spell_event,
-        ],
+        Ok(spell_event) => {
+            let definition = state
+                .inventory
+                .unique_items()
+                .get(&item)
+                .map(|item| item.definition_id.clone());
+            vec![
+                GameEvent::MagicItemIdentified {
+                    item,
+                    slot_level,
+                    definition,
+                },
+                spell_event,
+            ]
+        }
         Err(reason) => rejected_command(reason),
     }
 }
@@ -103,10 +114,22 @@ pub(super) fn replay(
     index: usize,
     rules: &RuntimeRules<'_>,
 ) -> Option<usize> {
-    let GameEvent::MagicItemIdentified { item, slot_level } = events.get(index)? else {
+    let GameEvent::MagicItemIdentified {
+        item,
+        slot_level,
+        definition,
+    } = events.get(index)?
+    else {
         return None;
     };
-    let expected = handle(state, rules, *item, *slot_level);
+    let mut expected = handle(state, rules, *item, *slot_level);
+    // Legacy events did not retain the definition. The original cast still
+    // validates the carried instance and its identification profile.
+    if definition.is_none()
+        && let Some(GameEvent::MagicItemIdentified { definition, .. }) = expected.first_mut()
+    {
+        *definition = None;
+    }
     let end = index.checked_add(expected.len())?;
     if expected.len() != 2 || events.get(index..end) != Some(expected.as_slice()) {
         return None;

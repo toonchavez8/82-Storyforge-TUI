@@ -1417,6 +1417,10 @@ pub enum GameEvent {
         item: crate::ItemInstanceId,
         /// Spell slot used to identify it.
         slot_level: u8,
+        /// Definition revealed to the character, retained after the item leaves inventory.
+        /// Older events can recover this from a still-carried instance.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        definition: Option<ContentId>,
     },
 
     /// A puzzle action changed its instance and any associated costs or flags.

@@ -22185,7 +22185,7 @@ mod tests {
     }
 
     #[test]
-    fn magic_consumable_identification_previews_and_saves() {
+    fn magic_consumable_identification_and_keen_mind_recall_survive_removal() {
         use crate::action::UiAction;
 
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
@@ -22207,6 +22207,9 @@ mod tests {
             hit_die: 10,
         });
         character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
+        character
             .spellcasting
             .known_spells
             .push(ContentId::new("ww.spell.specialis-revelio").unwrap());
@@ -22221,6 +22224,11 @@ mod tests {
         let mut state = GameState::new(campaign.manifest.entry_scene.clone());
         state.inventory = storyforge_core::Inventory::new(20);
         state.character = Some(character);
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        ));
         let item = state
             .inventory
             .add_unique_item(
@@ -22257,11 +22265,27 @@ mod tests {
                 .current,
             0
         );
-        let saved = super::load_save(app.campaign.as_ref().unwrap())
-            .unwrap()
-            .envelope
-            .unwrap();
+        app.engine.dispatch_interactive(GameCommand::Item(Box::new(
+            storyforge_core::ItemCommand::RemoveUniqueItem { instance: item },
+        )));
+        assert!(
+            !app.engine
+                .state()
+                .inventory
+                .unique_items()
+                .contains_key(&item)
+        );
+        app.persist_save().unwrap();
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
         assert!(saved.payload.game.identified_magic_items.contains(&item));
+        app.engine = campaign_engine(saved.payload.game, campaign).unwrap();
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let journal = rendered_journal(&app);
+        assert!(journal.contains("Identified Mending Tonic"), "{journal}");
+        assert!(journal.contains("A single dose restores health"));
+        assert!(journal.contains("Drink the dose from the inventory."));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

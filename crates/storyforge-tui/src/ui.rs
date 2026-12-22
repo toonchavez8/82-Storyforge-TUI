@@ -4304,6 +4304,12 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| exam_memory_entry(app, &memory)),
     );
+    entries.extend(
+        memories
+            .magic_items
+            .into_iter()
+            .filter_map(|memory| magic_item_memory_entry(app, &memory)),
+    );
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()
@@ -4314,6 +4320,51 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn magic_item_memory_entry(
+    app: &App,
+    memory: &storyforge_core::MagicItemMemory,
+) -> Option<(u64, String)> {
+    let catalog = &app.campaign.as_ref()?.ruleset.catalog;
+    let profile = catalog
+        .magic_item_identifications
+        .iter()
+        .find(|profile| profile.item == memory.definition)?;
+    let title = catalog
+        .items
+        .iter()
+        .find(|item| item.id == memory.definition)?
+        .title
+        .as_str();
+    let spell_title = |id: &ContentId| {
+        catalog
+            .spells
+            .iter()
+            .find(|spell| &spell.id == id)
+            .map_or_else(|| id.to_string(), |spell| spell.title.clone())
+    };
+    let mut lines = vec![format!(
+        "Identified {title} [{}]",
+        memory.identified_at.display()
+    )];
+    lines.extend(profile.properties.iter().cloned());
+    lines.push(format!("Usage: {}", profile.usage));
+    if let Some(spell) = &profile.created_by {
+        lines.push(format!("Created by: {}", spell_title(spell)));
+    }
+    if !profile.affecting_spells.is_empty() {
+        lines.push(format!(
+            "Affecting spells: {}",
+            profile
+                .affecting_spells
+                .iter()
+                .map(spell_title)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    Some((memory.identified_at.total_minutes, lines.join("\n")))
 }
 
 fn testimony_memory_entry(app: &App, memory: storyforge_core::TestimonyMemory) -> (u64, String) {

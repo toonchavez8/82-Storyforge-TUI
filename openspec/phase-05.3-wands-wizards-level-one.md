@@ -973,3 +973,19 @@ Inspiration feature.
 Memories includes the final exam result the character received. The journal
 shows the score, check, preparation, and selected assistance. Preparation
 alone does not reveal a result. The saved event timeline supplies the time.
+
+## Keen Mind identified magic items - 2026-12-21
+
+Identify a carried magic item with Specialis Revelio, then sell the item at an
+accepting shop. Open the journal with `l` and move to **Memories**. The item
+properties and usage remain available after the sale and after resuming.
+
+Use `./scripts/prepare-keen-mind-magic-item-playtest.ps1` to prepare the isolated
+Academy fixture. Play `target/keen-mind-magic-item-playtest`, open the inventory
+with `I`, select Mending Tonic, and press `Y`. Choose Specialis Revelio and
+confirm. Travel to Lantern Row, open the shop with `S`, switch to selling with
+Tab, and confirm. The fixture supplies the identification profile and spell.
+
+New identification events retain the revealed definition. Replay checks the
+definition and spell expenditure. Older events can recover the definition from
+a still-carried item. This optional event field needs no save schema change.
