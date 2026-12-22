@@ -927,6 +927,17 @@ impl GameEngine {
             && weapon_damage_reroll_threshold(&self.state, &self.ruleset_catalog).is_some()
     }
 
+    /// Whether the player can spend a bonus action on a second light melee weapon.
+    #[must_use]
+    pub fn duel_two_weapon_fighting_available(&self) -> bool {
+        self.duel_weapon_strike_available()
+            && self.state.combat.as_ref().is_some_and(|combat| {
+                !combat.bonus_action_used
+                    && two_weapon_offhand_profile(&self.state, &self.ruleset_catalog)
+                        .is_some_and(|profile| within_weapon_duel_range(combat, profile))
+            })
+    }
+
     /// Returns the number of attacks in the character's supported Attack action.
     #[must_use]
     pub fn duel_attack_action_attack_count(&self) -> u8 {
@@ -19959,6 +19970,7 @@ fn resolve_combat_action(
         CombatAction::UnarmedStrike
             | CombatAction::WeaponStrike
             | CombatAction::WeaponStrikeRerollLowDamage
+            | CombatAction::WeaponStrikeWithOffhand
             | CombatAction::CastCantrip
             | CombatAction::CastLeveledSpell
             | CombatAction::Grapple
@@ -20004,7 +20016,9 @@ fn resolve_combat_action(
     }
     if matches!(
         action,
-        CombatAction::WeaponStrike | CombatAction::WeaponStrikeRerollLowDamage
+        CombatAction::WeaponStrike
+            | CombatAction::WeaponStrikeRerollLowDamage
+            | CombatAction::WeaponStrikeWithOffhand
     ) {
         if action == CombatAction::WeaponStrikeRerollLowDamage
             && weapon_damage_reroll_threshold(state, ruleset_catalog).is_none()
@@ -20021,6 +20035,15 @@ fn resolve_combat_action(
         if !within_weapon_duel_range(combat, profile) {
             return rejected_command(
                 "the opponent is beyond the equipped weapon's reach".to_owned(),
+            );
+        }
+        if action == CombatAction::WeaponStrikeWithOffhand
+            && (combat.bonus_action_used
+                || two_weapon_offhand_profile(state, ruleset_catalog)
+                    .is_none_or(|offhand| !within_weapon_duel_range(combat, offhand)))
+        {
+            return rejected_command(
+                "two light melee weapons and an available bonus action are required".to_owned(),
             );
         }
     }
@@ -20380,6 +20403,7 @@ fn resolve_combat_action(
                 | CombatAction::UnarmedStrike
                 | CombatAction::WeaponStrike
                 | CombatAction::WeaponStrikeRerollLowDamage
+                | CombatAction::WeaponStrikeWithOffhand
                 | CombatAction::Grapple
                 | CombatAction::MartialGrapple
                 | CombatAction::MartialPin
@@ -20665,7 +20689,9 @@ fn resolve_combat_action(
                 return events;
             }
         }
-        CombatAction::WeaponStrike | CombatAction::WeaponStrikeRerollLowDamage => {
+        CombatAction::WeaponStrike
+        | CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeWithOffhand => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
             }
@@ -20813,6 +20839,31 @@ fn resolve_combat_action(
                     attack_projection =
                         next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
                 }
+            }
+            if action == CombatAction::WeaponStrikeWithOffhand
+                && let Err(reason) = append_offhand_weapon_attack(
+                    state,
+                    ruleset_catalog,
+                    attack_projection.as_ref().unwrap_or(state),
+                    remaining_enemy_hp,
+                    &mut events,
+                    rng,
+                    foresight.take(),
+                )
+            {
+                return rejected_command(reason);
+            }
+            if events.iter().any(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        remaining_hp: 0,
+                        ..
+                    }
+                )
+            }) {
+                return events;
             }
         }
         CombatAction::UseItem => {
@@ -21304,12 +21355,105 @@ struct WeaponStrikeReplayContext<'rules> {
     enemy_ac: u8,
 }
 
+fn append_offhand_weapon_attack(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    attack_state: &GameState,
+    remaining_hp: i32,
+    events: &mut Vec<GameEvent>,
+    rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
+) -> Result<(), String> {
+    let slot = crate::EquipmentSlot::OffhandWeapon;
+    let context = weapon_strike_replay_context(state, catalog, slot)
+        .ok_or_else(|| "the offhand weapon cannot attack".to_owned())?;
+    let mode = weapon_strike_attack_mode(attack_state, context.profile, catalog);
+    let (attack, attack_event) = foresight_combat::roll(
+        rng,
+        "Weapon strike attack",
+        context.attack_modifier,
+        mode,
+        foresight,
+    )
+    .ok_or_else(|| "the offhand attack could not be rolled".to_owned())?;
+    let hit = attack_hits(&attack, context.enemy_ac);
+    let critical = attack
+        .dice
+        .iter()
+        .any(|die| die.kept && die.sides == 20 && die.value == 20);
+    events.push(GameEvent::CombatOffhandAttackStarted);
+    events.push(attack_event);
+    events.push(GameEvent::CombatAttackResolved {
+        attacker: CombatActor::Player,
+        total: attack.total,
+        target_ac: context.enemy_ac,
+        hit,
+    });
+    if hit {
+        let mut dice = context.profile.damage_dice.clone();
+        if critical {
+            dice.extend(context.profile.damage_dice.iter().copied());
+        }
+        let request = DiceRollRequest {
+            label: "Weapon strike damage".to_owned(),
+            dice,
+            modifier: weapon_strike_damage_modifier_in_slot(
+                state,
+                catalog,
+                offhand_damage_ability_modifier(state, catalog, context.ability_modifier),
+                slot,
+            ),
+            mode: crate::RollMode::Normal,
+            drop_lowest: 0,
+            drop_highest: 0,
+            d20_floor: None,
+        };
+        let damage = roll_dice(rng, &request)
+            .ok_or_else(|| "the offhand damage could not be rolled".to_owned())?;
+        let rolled_damage = i32::from(damage.total.max(0));
+        let defenses = typed_damage_adjustments(
+            state,
+            catalog,
+            CombatTarget::Enemy,
+            &context.profile.damage_type,
+            context.profile.magical,
+            false,
+        );
+        let amount = damage_after_typed_adjustments(
+            rolled_damage,
+            defenses.multiplier,
+            false,
+            defenses.resisted,
+            defenses.immune,
+        )
+        .min(remaining_hp);
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(damage),
+        });
+        events.push(GameEvent::CombatDamageApplied {
+            target: CombatTarget::Enemy,
+            amount,
+            remaining_hp: remaining_hp.saturating_sub(amount).max(0),
+            concentration_save: None,
+            damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
+                damage_type: context.profile.damage_type.clone(),
+                rolled_damage,
+                resisted: defenses.resisted,
+                vulnerable: defenses.vulnerable,
+                immune: defenses.immune,
+            })),
+        });
+    }
+    Ok(())
+}
+
 fn weapon_strike_replay_context<'rules>(
     state: &GameState,
     ruleset_catalog: &'rules RulesetCatalog,
+    slot: crate::EquipmentSlot,
 ) -> Option<WeaponStrikeReplayContext<'rules>> {
     let combat = state.combat.as_ref()?;
-    let profile = equipped_weapon_profile(state, ruleset_catalog)?;
+    let profile = equipped_weapon_profile_in_slot(state, ruleset_catalog, slot)?;
     let character = state
         .player_character
         .as_ref()
@@ -21346,7 +21490,11 @@ fn weapon_strike_replay_context<'rules>(
     } else {
         ability_modifier
     }
-    .saturating_add(equipped_weapon_attack_bonus(state, ruleset_catalog));
+    .saturating_add(equipped_weapon_attack_bonus_in_slot(
+        state,
+        ruleset_catalog,
+        slot,
+    ));
     let attack_modifier = apply_exhaustion_d20_penalty(
         attack_modifier,
         exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player),
@@ -21378,7 +21526,7 @@ fn weapon_strike_damage_is_valid(
 ) -> bool {
     let reroll_threshold = match events.first() {
         Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrike,
+            action: CombatAction::WeaponStrike | CombatAction::WeaponStrikeWithOffhand,
         }) => None,
         Some(GameEvent::CombatActionDeclared {
             action: CombatAction::WeaponStrikeRerollLowDamage,
@@ -21390,7 +21538,13 @@ fn weapon_strike_damage_is_valid(
         }
         _ => return false,
     };
-    let Some(context) = weapon_strike_replay_context(state, ruleset_catalog) else {
+    let offhand = events[..damage_event_index].contains(&GameEvent::CombatOffhandAttackStarted);
+    let slot = if offhand {
+        crate::EquipmentSlot::OffhandWeapon
+    } else {
+        crate::EquipmentSlot::Weapon
+    };
+    let Some(context) = weapon_strike_replay_context(state, ruleset_catalog, slot) else {
         return false;
     };
     if adjustment.damage_type != context.profile.damage_type {
@@ -21422,9 +21576,6 @@ fn weapon_strike_damage_is_valid(
     else {
         return false;
     };
-    if attack_index >= damage_index {
-        return false;
-    }
     if attack_index >= damage_index
         || !weapon_strike_attack_roll_is_valid(
             state,
@@ -21438,23 +21589,8 @@ fn weapon_strike_damage_is_valid(
     {
         return false;
     }
-    let mut damage_dice = context.profile.damage_dice.clone();
-    let critical = attack_roll
-        .dice
-        .iter()
-        .any(|die| die.kept && die.sides == 20 && die.value == 20);
-    if critical {
-        damage_dice.extend(context.profile.damage_dice.iter().copied());
-    }
-    let damage_request = DiceRollRequest {
-        label: "Weapon strike damage".to_owned(),
-        dice: damage_dice,
-        modifier: weapon_strike_damage_modifier(state, ruleset_catalog, context.ability_modifier),
-        mode: crate::RollMode::Normal,
-        drop_lowest: 0,
-        drop_highest: 0,
-        d20_floor: None,
-    };
+    let damage_request =
+        weapon_strike_damage_request(state, ruleset_catalog, &context, attack_roll, slot);
     if !replayed_dice_roll_matches(
         state,
         events,
@@ -21473,6 +21609,37 @@ fn weapon_strike_damage_is_valid(
         reroll_threshold,
     )
     .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
+}
+
+fn weapon_strike_damage_request(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    context: &WeaponStrikeReplayContext<'_>,
+    attack: &crate::DiceRoll,
+    slot: crate::EquipmentSlot,
+) -> DiceRollRequest {
+    let mut dice = context.profile.damage_dice.clone();
+    if attack
+        .dice
+        .iter()
+        .any(|die| die.kept && die.sides == 20 && die.value == 20)
+    {
+        dice.extend(context.profile.damage_dice.iter().copied());
+    }
+    let ability = if slot == crate::EquipmentSlot::OffhandWeapon {
+        offhand_damage_ability_modifier(state, catalog, context.ability_modifier)
+    } else {
+        context.ability_modifier
+    };
+    DiceRollRequest {
+        label: "Weapon strike damage".to_owned(),
+        dice,
+        modifier: weapon_strike_damage_modifier_in_slot(state, catalog, ability, slot),
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    }
 }
 
 fn replayed_weapon_damage_total(
@@ -21570,9 +21737,23 @@ fn weapon_strike_damage_modifier(
     catalog: &RulesetCatalog,
     ability_modifier: i16,
 ) -> i16 {
+    weapon_strike_damage_modifier_in_slot(
+        state,
+        catalog,
+        ability_modifier,
+        crate::EquipmentSlot::Weapon,
+    )
+}
+
+fn weapon_strike_damage_modifier_in_slot(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    ability_modifier: i16,
+    slot: crate::EquipmentSlot,
+) -> i16 {
     let Some(item) = state
         .equipment
-        .equipped_in(crate::EquipmentSlot::Weapon)
+        .equipped_in(slot)
         .and_then(|id| state.inventory.unique_items().get(&id))
         .and_then(|instance| {
             catalog
@@ -21606,9 +21787,17 @@ fn weapon_strike_damage_modifier(
 }
 
 fn equipped_weapon_attack_bonus(state: &GameState, catalog: &RulesetCatalog) -> i16 {
+    equipped_weapon_attack_bonus_in_slot(state, catalog, crate::EquipmentSlot::Weapon)
+}
+
+fn equipped_weapon_attack_bonus_in_slot(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    slot: crate::EquipmentSlot,
+) -> i16 {
     let Some(item) = state
         .equipment
-        .equipped_in(crate::EquipmentSlot::Weapon)
+        .equipped_in(slot)
         .and_then(|id| state.inventory.unique_items().get(&id))
         .and_then(|instance| {
             catalog
@@ -21630,6 +21819,21 @@ fn equipped_weapon_attack_bonus(state: &GameState, catalog: &RulesetCatalog) -> 
             _ => None,
         })
         .fold(0, i16::saturating_add)
+}
+
+fn offhand_damage_ability_modifier(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    modifier: i16,
+) -> i16 {
+    let adds_modifier = active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .any(|effect| matches!(effect, crate::AtomicEffect::OffhandWeaponAbilityModifier));
+    if adds_modifier {
+        modifier
+    } else {
+        modifier.min(0)
+    }
 }
 
 fn weapon_strike_attack_roll_is_valid(
@@ -25520,7 +25724,15 @@ fn equipped_weapon_profile<'a>(
     state: &GameState,
     ruleset_catalog: &'a RulesetCatalog,
 ) -> Option<&'a crate::WeaponProfile> {
-    let instance_id = state.equipment.equipped_in(crate::EquipmentSlot::Weapon)?;
+    equipped_weapon_profile_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
+}
+
+fn equipped_weapon_profile_in_slot<'a>(
+    state: &GameState,
+    ruleset_catalog: &'a RulesetCatalog,
+    slot: crate::EquipmentSlot,
+) -> Option<&'a crate::WeaponProfile> {
+    let instance_id = state.equipment.equipped_in(slot)?;
     let instance = state.inventory.unique_items().get(&instance_id)?;
     let item = ruleset_catalog
         .items
@@ -25531,6 +25743,25 @@ fn equipped_weapon_profile<'a>(
         && inventory.equipment_slot == Some(crate::EquipmentSlot::Weapon))
     .then_some(item.weapon_profile.as_ref())
     .flatten()
+}
+
+fn two_weapon_offhand_profile<'a>(
+    state: &GameState,
+    catalog: &'a RulesetCatalog,
+) -> Option<&'a crate::WeaponProfile> {
+    let main_id = state.equipment.equipped_in(crate::EquipmentSlot::Weapon)?;
+    let offhand_id = state
+        .equipment
+        .equipped_in(crate::EquipmentSlot::OffhandWeapon)?;
+    let main = equipped_weapon_profile(state, catalog)?;
+    let offhand =
+        equipped_weapon_profile_in_slot(state, catalog, crate::EquipmentSlot::OffhandWeapon)?;
+    (main_id != offhand_id
+        && main.light
+        && main.normal_range_feet.is_none()
+        && offhand.light
+        && offhand.normal_range_feet.is_none())
+    .then_some(offhand)
 }
 
 fn within_weapon_duel_range(combat: &CombatState, profile: &crate::WeaponProfile) -> bool {
@@ -26924,11 +27155,13 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::UseCharmAction
                     | CombatAction::CalmBeast
                     | CombatAction::UseClassHealing { .. }
+                    | CombatAction::WeaponStrikeWithOffhand
             ) || events[index..].iter().any(|candidate| {
                 matches!(
                     candidate,
                     GameEvent::CombatConditionsEndedByDamage { .. }
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
+                        | GameEvent::CombatOffhandAttackStarted
                         | GameEvent::CombatMartialGrappleOffered
                         | GameEvent::CombatPlayerSurrenderDemanded
                         | GameEvent::CombatOpponentDisabledTarget { .. }
@@ -28679,6 +28912,19 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
                 state.combat = Some(started);
             }
+            GameEvent::CombatOffhandAttackStarted => {
+                if matches!(
+                    events.first(),
+                    Some(GameEvent::CombatActionDeclared {
+                        action: CombatAction::WeaponStrikeWithOffhand
+                    })
+                ) && two_weapon_offhand_profile(state, ruleset_catalog).is_some()
+                    && let Some(combat) = state.combat.as_mut()
+                    && !combat.bonus_action_used
+                {
+                    combat.bonus_action_used = true;
+                }
+            }
             GameEvent::CombatSunlightDamageApplied { .. } => {
                 apply_sunlight_damage_event(state, events, event_index, ruleset_catalog);
             }
@@ -28700,8 +28946,17 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     Some(GameEvent::CombatActionDeclared {
                         action: CombatAction::WeaponStrike
                             | CombatAction::WeaponStrikeRerollLowDamage
+                            | CombatAction::WeaponStrikeWithOffhand
                     })
                 );
+                let weapon_slot =
+                    if events[..event_index].contains(&GameEvent::CombatOffhandAttackStarted) {
+                        crate::EquipmentSlot::OffhandWeapon
+                    } else {
+                        crate::EquipmentSlot::Weapon
+                    };
+                let strike_profile =
+                    equipped_weapon_profile_in_slot(state, ruleset_catalog, weapon_slot);
                 let movement_damage_type = events[..event_index].iter().rev().find_map(|prior| {
                     let GameEvent::CombatConditionMovementSaveResolved {
                         target: saved_target,
@@ -28763,9 +29018,9 @@ fn apply_events_with_magic_rules_and_shop_locations(
                                 adjustment.damage_type.as_str() == "core.damage.bludgeoning"
                             }
                             CombatTarget::Enemy if weapon_strike => {
-                                equipped_weapon_profile(state, ruleset_catalog).is_some_and(
-                                    |profile| profile.damage_type == adjustment.damage_type,
-                                )
+                                strike_profile.is_some_and(|profile| {
+                                    profile.damage_type == adjustment.damage_type
+                                })
                             }
                             CombatTarget::Enemy => false,
                         };
@@ -28777,8 +29032,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         } else if *target == CombatTarget::Enemy && unarmed_strike {
                             false
                         } else if *target == CombatTarget::Enemy && weapon_strike {
-                            equipped_weapon_profile(state, ruleset_catalog)
-                                .is_some_and(|profile| profile.magical)
+                            strike_profile.is_some_and(|profile| profile.magical)
                         } else {
                             true
                         };
@@ -58443,6 +58697,182 @@ mod tests {
             super::weapon_strike_damage_modifier(&engine.state, &engine.ruleset_catalog, 2),
             2
         );
+    }
+
+    fn two_weapon_fighting_engine(seed: u64, style: bool, dexterity: u8) -> GameEngine {
+        let mut engine = weapon_strike_engine(5, seed, false);
+        let main = engine.ruleset_catalog.items.last_mut().unwrap();
+        main.weapon_profile.as_mut().unwrap().light = true;
+        let main_id = main.id.clone();
+        let mut offhand = main.clone();
+        offhand.id = ContentId::new("test.item.offhand").unwrap();
+        let profile = offhand.weapon_profile.as_mut().unwrap();
+        profile.attack_ability = Ability::Dexterity;
+        profile.damage_type = ContentId::new("core.damage.piercing").unwrap();
+        let offhand_id = offhand.id.clone();
+        let item_rules = engine.inventory_rules.get(&main_id).unwrap().clone();
+        engine
+            .inventory_rules
+            .insert(offhand_id.clone(), item_rules)
+            .unwrap();
+        engine
+            .inventory_rules
+            .set_offhand_eligible(main_id.clone())
+            .unwrap();
+        engine
+            .inventory_rules
+            .set_offhand_eligible(offhand_id.clone())
+            .unwrap();
+        engine.ruleset_catalog.items.push(offhand);
+        engine.state.inventory = Inventory::new(2);
+        engine.state.equipment = Equipment::default();
+        let main = engine
+            .state
+            .inventory
+            .add_unique_item(
+                main_id,
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        let offhand = engine
+            .state
+            .inventory
+            .add_unique_item(
+                offhand_id,
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        engine
+            .state
+            .equipment
+            .equip(&engine.state.inventory, main, &engine.inventory_rules)
+            .unwrap();
+        engine
+            .state
+            .equipment
+            .equip_offhand_with_character(
+                &engine.state.inventory,
+                offhand,
+                &engine.inventory_rules,
+                None,
+            )
+            .unwrap();
+        engine
+            .state
+            .player_character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .dexterity = dexterity;
+        if style {
+            let feature = ContentId::new("test.feature.two-weapon-fighting").unwrap();
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Two-Weapon Fighting".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::OffhandWeaponAbilityModifier],
+            });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature);
+        }
+        engine.state.combat.as_mut().unwrap().enemy_hp = 200;
+        engine
+    }
+
+    #[test]
+    fn two_weapon_fighting_checks_bonus_action_and_replays_both_profiles() {
+        for (style, dexterity, expected) in [(false, 14, 0), (false, 8, -1), (true, 14, 2)] {
+            let mut witnessed = false;
+            for seed in 0..100 {
+                let mut engine = two_weapon_fighting_engine(seed, style, dexterity);
+                assert!(engine.duel_two_weapon_fighting_available());
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::CombatAction {
+                    action: CombatAction::WeaponStrikeWithOffhand,
+                });
+                let marker = events
+                    .iter()
+                    .position(|event| *event == GameEvent::CombatOffhandAttackStarted)
+                    .unwrap();
+                let damage = events[marker + 1..].iter().find_map(|event| match event {
+                    GameEvent::DiceRolled { roll }
+                        if roll.request.label == "Weapon strike damage" =>
+                    {
+                        Some(roll)
+                    }
+                    _ => None,
+                });
+                if let Some(damage) = damage {
+                    assert_eq!(damage.request.modifier, expected);
+                    assert!(events[marker..].iter().any(|event| matches!(event,
+                        GameEvent::CombatDamageApplied { damage_adjustment: Some(adjustment), .. }
+                        if adjustment.damage_type.as_str() == "core.damage.piercing")));
+                    let mut replayed = before.clone();
+                    apply_events_with_magic_rules(
+                        &mut replayed,
+                        &events,
+                        &engine.inventory_rules,
+                        &LootRules::default(),
+                        &engine.ruleset_catalog,
+                        &engine.magic_rules,
+                    );
+                    assert_eq!(replayed.combat, engine.state().combat);
+                    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+                    let mut forged = events.clone();
+                    let roll = forged[marker + 1..]
+                        .iter_mut()
+                        .find_map(|event| match event {
+                            GameEvent::DiceRolled { roll }
+                                if roll.request.label == "Weapon strike damage" =>
+                            {
+                                Some(roll)
+                            }
+                            _ => None,
+                        })
+                        .unwrap();
+                    roll.total = roll.total.saturating_add(10);
+                    let mut rejected = before.clone();
+                    apply_events_with_magic_rules(
+                        &mut rejected,
+                        &forged,
+                        &engine.inventory_rules,
+                        &LootRules::default(),
+                        &engine.ruleset_catalog,
+                        &engine.magic_rules,
+                    );
+                    assert_eq!(rejected.combat, before.combat);
+                    assert_eq!(rejected.rng_counter, before.rng_counter);
+                    witnessed = true;
+                    break;
+                }
+            }
+            assert!(witnessed);
+        }
+        let mut engine = two_weapon_fighting_engine(0, true, 14);
+        engine.state.combat.as_mut().unwrap().bonus_action_used = true;
+        assert!(!engine.duel_two_weapon_fighting_available());
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrikeWithOffhand,
+        });
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
     }
 
     fn great_weapon_fighting_engine(seed: u64, active: bool, tagged: bool) -> GameEngine {

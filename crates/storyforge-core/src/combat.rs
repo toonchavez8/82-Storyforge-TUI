@@ -127,6 +127,8 @@ pub enum CombatAction {
     WeaponStrike,
     /// Strike and reroll eligible low weapon damage dice once.
     WeaponStrikeRerollLowDamage,
+    /// Take the Attack action and spend a bonus action to strike with the offhand.
+    WeaponStrikeWithOffhand,
     /// Cast a repeatable low-power spell.
     CastCantrip,
     /// Spend a first-level slot for a stronger spell.

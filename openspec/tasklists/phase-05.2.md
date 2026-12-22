@@ -377,7 +377,7 @@ Ammunition handling, other styles, and 2024 mastery choices remain open.
   Greatsword playtest.
 - [ ] Offer individual die choices after the initial damage roll.
 
-Protection, Two-Weapon Fighting, and 2024 mastery choices remain open.
+Protection and 2024 mastery choices remain open.
 
 ## 2014 offhand equipment verification
 
@@ -386,4 +386,14 @@ Protection, Two-Weapon Fighting, and 2024 mastery choices remain open.
 - [x] Validate equipment replay, save defaults, and Dueling's sole-weapon
   condition. Provide inventory controls and an isolated Shortsword playtest.
 - [x] Preserve exact 0.1.27 save compatibility.
-- [ ] Add the Two-Weapon Fighting bonus attack and style modifier.
+- [x] Add the Two-Weapon Fighting bonus attack and style modifier.
+
+## 2014 Two-Weapon Fighting verification
+
+- [x] Offer an optional bonus attack with two light melee weapons and apply
+  the second weapon's attack profile and damage type.
+- [x] Apply negative ability modifiers by default and positive modifiers with
+  the Fighter style. Reject an unavailable bonus action and validate replay.
+- [x] Preserve exact 0.1.28 saves.
+- [x] Verify Fighter selection, offhand damage, and resume in the terminal.
+- [ ] Add thrown weapon choices and an after-attack bonus-action prompt.

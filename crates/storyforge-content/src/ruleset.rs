@@ -3157,6 +3157,17 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::OffhandWeaponAbilityModifier => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-offhand-ability-modifier",
+                        message: "offhand ability modifiers must be granted by a feature"
+                            .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::WeaponDamageBonusWhileEquipped { bonus, .. }
             | AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { bonus, .. } => {
                 if !allow_feature_passives || *bonus == 0 || *bonus > 10 {

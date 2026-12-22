@@ -763,6 +763,8 @@ pub enum GameEvent {
         /// Selected action.
         action: CombatAction,
     },
+    /// The player spent a bonus action on the second light melee weapon.
+    CombatOffhandAttackStarted,
     /// A successful unarmed strike offered the Martial Artist bonus grapple.
     CombatMartialGrappleOffered,
     /// The player used or declined the offered bonus-action grapple.

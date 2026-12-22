@@ -2604,3 +2604,15 @@ damage while the second weapon is equipped. Ruleset 0.1.28 accepts exact
 The isolated terminal run equipped two Shortswords and showed both slots
 after resume. All 1,680 workspace tests, formatting, locked checks, strict
 Clippy, strict content validations, and doctor passed.
+
+## 2014 Two-Weapon Fighting - 2026-12-22
+
+Fighter entry now offers Two-Weapon Fighting. With two light melee weapons,
+the optional strike spends a bonus action for an offhand attack. Replay checks
+both profiles and the ability modifier. A negative modifier applies by default.
+The style also adds a positive modifier.
+
+The isolated terminal run recorded a +1 offhand damage modifier and resumed
+with both Shortswords. Ruleset 0.1.29 accepts exact 0.1.28 saves.
+Thrown choices and an after-attack prompt remain open. All 1,682 workspace
+tests and the strict verification gates passed.

@@ -582,7 +582,7 @@ rolls for replay validation.
 The current menu chooses the reroll policy before the strike. Choosing
 individual dice after seeing their faces remains open. The Greatsword's profile
 represents its two-handed use. Ruleset 0.1.27 accepts exact
-0.1.26 saves. Protection, Two-Weapon Fighting, and 2024 mastery choices remain
+0.1.26 saves. Protection and 2024 mastery choices remain
 open.
 
 ## 2014 offhand equipment
@@ -594,5 +594,23 @@ replace the current weapon while the offhand is occupied. Dueling's typed effect
 checks that the offhand is empty.
 
 Ruleset 0.1.28 accepts exact 0.1.27 saves. The new equipment field defaults to
-empty in older saves. The Shortsword provides a playable example. The bonus
-attack and Two-Weapon Fighting style remain open.
+empty in older saves. The Shortsword provides a playable example. This slice
+established the equipment needed for the bonus attack.
+
+## 2014 Two-Weapon Fighting
+
+With two distinct light melee weapons equipped, the player can choose a strike
+that spends the bonus action on one additional offhand attack. The Attack
+action still uses the character's supported number of attacks. The offhand
+attack uses its own ability, proficiency, damage type, and critical dice.
+Its damage includes a negative ability modifier by default. The Fighter's
+Two-Weapon Fighting style also adds a positive modifier.
+
+Replay checks the complete action and both weapon profiles. The menu chooses
+the bonus attack before rolling. Thrown weapon choices and selecting the
+bonus action after seeing the first attack remain open. Ruleset 0.1.29 accepts
+exact 0.1.28 saves. The source is the [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf).
+
+The isolated terminal run selected the Fighter style, equipped two Shortswords,
+and recorded an offhand hit with a +1 damage modifier. Resume retained the
+style and both items. Thrown choices and an after-attack prompt remain open.

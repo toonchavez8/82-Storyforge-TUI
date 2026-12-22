@@ -181,6 +181,18 @@ opponent can act and see the player. Move farther away to compare the roll.
 Quit and relaunch the same copy to check the style and equipment. Use
 `-Destination` with a new directory to repeat the playtest.
 
+## Two-Weapon Fighting playtest
+
+Run `./scripts/prepare-2014-two-weapon-fighting-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-two-weapon-fighting-playtest`.
+Open level-up with `u`, choose Fighter, and select Two-Weapon Fighting.
+Open inventory with `I`, equip one Shortsword with Enter, then select the other
+and press `B`. Enter the practice circle and move closer to five feet. Focus
+Actions with `j` or `k` and select Weapon strike · offhand bonus attack.
+The second strike adds the ability modifier to damage. Quit and resume to
+check the style and both equipped items. Use `-Destination` with a new directory
+to repeat the playtest.
+
 The shortbow uses an 80-foot normal range and a 320-foot maximum range.
 Ammunition consumption and recovery remain unmodeled.
 

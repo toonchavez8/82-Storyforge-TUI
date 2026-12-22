@@ -1096,6 +1096,7 @@ fn apply_effects(
             | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
             | AtomicEffect::WeaponDamageBonusWhileEquipped { .. }
             | AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { .. }
+            | AtomicEffect::OffhandWeaponAbilityModifier
             | AtomicEffect::WeaponAttackBonusWhileEquipped { .. }
             | AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)

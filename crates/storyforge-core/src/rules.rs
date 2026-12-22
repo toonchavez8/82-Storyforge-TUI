@@ -641,6 +641,8 @@ pub enum AtomicEffect {
         /// Positive bonus added to each qualifying damage roll.
         bonus: u8,
     },
+    /// Add the ability modifier to damage from the second weapon in two-weapon fighting.
+    OffhandWeaponAbilityModifier,
     /// Add to attacks with an equipped weapon bearing the specified tag.
     WeaponAttackBonusWhileEquipped {
         /// Tag identifying the qualifying weapon profile.
