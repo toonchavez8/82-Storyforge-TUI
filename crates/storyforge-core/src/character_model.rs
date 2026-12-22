@@ -2159,6 +2159,7 @@ mod tests {
                 modifiers: BTreeMap::new(),
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: None,
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -2216,6 +2217,7 @@ mod tests {
                 modifiers,
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile.clone()),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -2304,6 +2306,7 @@ mod tests {
                 )]),
                 use_effects: BTreeMap::new(),
                 inventory: Some(profile.clone()),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             features: vec![FeatureDefinition {

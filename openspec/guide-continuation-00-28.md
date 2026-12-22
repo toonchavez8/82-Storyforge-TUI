@@ -891,3 +891,15 @@ offhand and two-handed weapons. The terminal run raised Armor Class from 10 to
 0.1.30 accepts exact 0.1.29 saves. The fixture requires shield proficiency.
 Nonproficient penalties and Protection's ally reaction remain open. All 1,685
 workspace tests and the strict verification gates passed.
+
+## 2014 nonproficient shields - 2026-12-22
+
+The SRD 5.1 shield can be equipped without proficiency. Pack-authored armor
+proficiency determines disadvantage on Strength and Dexterity checks, saves,
+and attacks, and whether spellcasting is available. Other armor items need their
+own proficiency metadata before these penalties apply to them.
+
+The isolated terminal run showed Armor Class 12, a disadvantaged weapon strike,
+blocked casting, and a successful cast after removing the shield. Ruleset
+0.1.31 accepts exact 0.1.30 saves. All 1,687 workspace tests and the strict
+verification gates passed. Protection's ally reaction remains open.

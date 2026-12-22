@@ -745,6 +745,28 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         InventoryRules::with_attunement_limit(ruleset.manifest.capabilities.attunement_limit)
             .unwrap_or_default();
     for item in &ruleset.catalog.items {
+        if item.armor_proficiency.is_some()
+            && !item.inventory.as_ref().is_some_and(|profile| {
+                profile.stack_limit.is_none()
+                    && matches!(
+                        profile.equipment_slot,
+                        Some(
+                            storyforge_core::EquipmentSlot::Robe
+                                | storyforge_core::EquipmentSlot::Shield
+                        )
+                    )
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-armor-proficiency-profile",
+                message: format!(
+                    "item `{}` needs a unique armor or shield slot for an armor proficiency",
+                    item.id
+                ),
+                path: None,
+            });
+        }
         if item.title.trim().is_empty() {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -6783,10 +6805,16 @@ mod tests {
                 Some(storyforge_core::EquipmentSlot::Shield)
             );
             assert_eq!(
-                shield.inventory.as_ref().unwrap().equipment_requirements,
-                [RulePredicate::HasArmorProficiency(id(
-                    "srd2014.proficiency.shields"
-                ))]
+                shield.armor_proficiency,
+                Some(id("srd2014.proficiency.shields"))
+            );
+            assert!(
+                shield
+                    .inventory
+                    .as_ref()
+                    .unwrap()
+                    .equipment_requirements
+                    .is_empty()
             );
             assert_eq!(
                 shield.modifiers[&id("core.derived.armor_class")],
@@ -10463,6 +10491,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::new(),
             use_effects: std::collections::BTreeMap::new(),
             inventory: None,
+            armor_proficiency: None,
             weapon_profile: None,
         });
 
@@ -10471,6 +10500,23 @@ mod tests {
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "ruleset.invalid-item"
                 && diagnostic.message.contains("ww.item.untitled")
+        }));
+    }
+
+    #[test]
+    fn validation_should_require_an_armor_slot_for_armor_proficiency() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let shield = ruleset
+            .catalog
+            .items
+            .iter_mut()
+            .find(|item| item.id.as_str() == "srd2014.item.shield")
+            .unwrap();
+        shield.inventory.as_mut().unwrap().equipment_slot = Some(EquipmentSlot::Weapon);
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-armor-proficiency-profile"
+                && diagnostic.message.contains("srd2014.item.shield")
         }));
     }
 
@@ -10495,6 +10541,7 @@ mod tests {
                 attunement_requirements: Vec::new(),
                 incompatible_equipment_tags: BTreeSet::new(),
             }),
+            armor_proficiency: None,
             weapon_profile: Some(WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],

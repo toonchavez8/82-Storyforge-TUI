@@ -227,3 +227,14 @@ Open inventory with `I`. Equip one Shortsword with Enter, select the other,
 and press `B` to equip it in the off hand. Both slots appear in inventory
 details. Quit and resume to check that both items remain equipped. Use
 `-Destination` with a new directory to repeat the playtest.
+
+## Nonproficient shield playtest
+
+Run `./scripts/prepare-2014-shield-playtest.ps1 -Destination target/shield-penalties`, then
+`cargo run -p storyforge-tui -- play --pack target/shield-penalties`.
+Keep the Wizard's initial class and equip the Shortsword and Shield in inventory
+(`I`). The character sheet (`c`) shows 2 additional Armor Class. Enter the
+practice circle and move closer. A weapon strike rolls with disadvantage.
+Open the spellbook (`p`) and cast (`z`) to see the proficiency restriction.
+Unequip the Shield and cast again. Quit and resume to check the saved equipment.
+Choose a new destination for each isolated playtest.

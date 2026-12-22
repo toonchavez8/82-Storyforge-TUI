@@ -404,7 +404,7 @@ Protection and 2024 mastery choices remain open.
 - [x] Enforce hand conflicts with offhand weapons and two-handed weapons.
 - [x] Preserve exact 0.1.29 saves and replay shield equipment events.
 - [x] Provide an isolated terminal playtest for equipment and resume.
-- [ ] Model nonproficient shield penalties. The current SRD fixture requires
-  shield proficiency to equip.
+- [x] Apply nonproficient shield penalties to Strength and Dexterity rolls,
+  and prevent spellcasting until the shield is removed or proficiency is gained.
 - [ ] Add Protection's reaction for a visible attacker targeting an ally
   within 5 feet of the defender.

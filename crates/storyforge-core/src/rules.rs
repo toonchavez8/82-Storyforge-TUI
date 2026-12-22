@@ -454,6 +454,9 @@ pub struct ItemDefinition {
     /// Effects of drinking a single unique dose, keyed by its actual quality.
     #[serde(default)]
     pub use_effects: BTreeMap<crate::ItemQuality, ItemUseEffect>,
+    /// Armor proficiency needed to use this equipped item without penalties.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armor_proficiency: Option<ContentId>,
     /// Optional combat profile for an equipped weapon item.
     #[serde(default)]
     pub weapon_profile: Option<WeaponProfile>,

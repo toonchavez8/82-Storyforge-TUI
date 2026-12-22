@@ -11414,6 +11414,7 @@ mod tests {
                     modifiers: std::collections::BTreeMap::new(),
                     use_effects: std::collections::BTreeMap::new(),
                     inventory: None,
+                    armor_proficiency: None,
                     weapon_profile: None,
                 },
                 ItemDefinition {
@@ -11425,6 +11426,7 @@ mod tests {
                     modifiers: std::collections::BTreeMap::new(),
                     use_effects: std::collections::BTreeMap::new(),
                     inventory: None,
+                    armor_proficiency: None,
                     weapon_profile: None,
                 },
             ],
@@ -11549,6 +11551,7 @@ mod tests {
                 modifiers,
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(profile.clone()),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()

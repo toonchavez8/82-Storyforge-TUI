@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 30] = [
+const SRD_2014: [(&str, &str); 31] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4589,6 +4589,10 @@ const SRD_2014: [(&str, &str); 30] = [
     (
         "0.1.29",
         "08435969f755bb2269d28b3f1e74efc55ddacd7a9ed6fe8dc2b129d81a058938",
+    ),
+    (
+        "0.1.30",
+        "f12b2ebdd962cf34b2651e32ee3a3928ecc6ea41cae25743e41afe84b73f7f85",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4768,8 +4772,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.30",
-            "f12b2ebdd962cf34b2651e32ee3a3928ecc6ea41cae25743e41afe84b73f7f85",
+            "0.1.31",
+            "9a7981fbc750646780045f1e56e5d00c25539463ebac50d572549c60032d1672",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -19251,6 +19255,7 @@ mod tests {
                     attunement_requirements: Vec::new(),
                     incompatible_equipment_tags: std::collections::BTreeSet::new(),
                 }),
+                armor_proficiency: None,
                 weapon_profile: None,
             });
             campaign.shops = ShopCatalog {
@@ -38660,7 +38665,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 9] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 10] = [
+        (
+            "2014",
+            "0.1.30",
+            "36507bfb7ac932b64ca886e92524cdee1571e197599da6707203d202f5a4c01c",
+        ),
         (
             "2014",
             "0.1.29",
@@ -39004,7 +39014,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 30 } else { 29 }
+                if name.contains("2014") { 31 } else { 29 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
@@ -39191,6 +39201,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::new(),
             use_effects: std::collections::BTreeMap::new(),
             inventory: Some(profile),
+            armor_proficiency: None,
             weapon_profile: None,
         });
         let inventory_rules = campaign

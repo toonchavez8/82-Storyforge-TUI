@@ -764,7 +764,7 @@ impl GameEngine {
     #[must_use]
     pub fn duel_has_casting_restrictions(&self) -> bool {
         let (wand, somatic) = player_casting_restrictions(&self.state, &self.ruleset_catalog);
-        wand || somatic
+        wand || somatic || wears_nonproficient_armor(&self.state, &self.ruleset_catalog)
     }
 
     /// Checks whether the caster can supply a resolved spell's required components.
@@ -6789,6 +6789,9 @@ fn saving_throw_roll_factors(
     let heightened = target == heightened_target && heightened_save_pending.replace(false);
     let disadvantage = heightened
         || lunar_save_disadvantage(state, ruleset_catalog, target, ability)
+        || (target == CombatTarget::Player
+            && saving_throw_ability(ability)
+                .is_some_and(|ability| armor_impairs_ability(state, ruleset_catalog, ability)))
         || exhaustion_effects_for_target(state, ruleset_catalog, target)
             .attack_and_save_disadvantage
         || condition_save_roll_mode(conditions, ruleset_catalog, target, ability)
@@ -6984,6 +6987,34 @@ fn apply_exhaustion_roll_mode(
         }
         (mode, false) => mode,
     }
+}
+
+fn wears_nonproficient_armor(state: &GameState, ruleset: &RulesetCatalog) -> bool {
+    let proficiencies = state
+        .character
+        .as_ref()
+        .and_then(|character| character.proficiencies.get(&ProficiencyDomain::Armor));
+    state.equipment.equipped_instances().any(|instance_id| {
+        state
+            .inventory
+            .unique_items()
+            .get(&instance_id)
+            .is_some_and(|instance| {
+                ruleset
+                    .items
+                    .iter()
+                    .find(|item| item.id == instance.definition_id)
+                    .and_then(|item| item.armor_proficiency.as_ref())
+                    .is_some_and(|required| {
+                        proficiencies.is_none_or(|known| !known.contains(required))
+                    })
+            })
+    })
+}
+
+fn armor_impairs_ability(state: &GameState, ruleset: &RulesetCatalog, ability: Ability) -> bool {
+    matches!(ability, Ability::Strength | Ability::Dexterity)
+        && wears_nonproficient_armor(state, ruleset)
 }
 
 fn apply_exhaustion_d20_penalty(
@@ -7533,7 +7564,12 @@ fn roll_player_strength_check(
     } else {
         crate::RollMode::Normal
     };
-    let mode = apply_exhaustion_roll_mode(mode, exhaustion, true);
+    let mode = apply_save_disadvantage(
+        mode,
+        exhaustion.attack_and_save_disadvantage
+            || exhaustion.ability_check_disadvantage
+            || armor_impairs_ability(state, ruleset, strength),
+    );
     if foresight.is_some() {
         return foresight_combat::roll(rng, label, modifier, mode, foresight)
             .map(|(roll, _)| roll)
@@ -7824,7 +7860,10 @@ fn combat_save_roll_mode_excluding(
             excluded_condition,
         ),
         exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
-            || lunar_save_disadvantage(state, ruleset, target, ability),
+            || lunar_save_disadvantage(state, ruleset, target, ability)
+            || (target == CombatTarget::Player
+                && saving_throw_ability(ability)
+                    .is_some_and(|ability| armor_impairs_ability(state, ruleset, ability))),
     )
 }
 
@@ -7838,7 +7877,10 @@ fn combat_save_roll_mode(
     apply_save_disadvantage(
         condition_save_roll_mode(conditions, ruleset, target, ability),
         exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
-            || lunar_save_disadvantage(state, ruleset, target, ability),
+            || lunar_save_disadvantage(state, ruleset, target, ability)
+            || (target == CombatTarget::Player
+                && saving_throw_ability(ability)
+                    .is_some_and(|ability| armor_impairs_ability(state, ruleset, ability))),
     )
 }
 
@@ -11492,7 +11534,12 @@ fn roll_depulso_contest(
     let caster_exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Player);
     let caster_modifier =
         apply_exhaustion_d20_penalty(i16::from(caster_modifier), caster_exhaustion)?;
-    let caster_mode = apply_exhaustion_roll_mode(caster_mode, caster_exhaustion, true);
+    let caster_mode = apply_save_disadvantage(
+        caster_mode,
+        caster_exhaustion.attack_and_save_disadvantage
+            || caster_exhaustion.ability_check_disadvantage
+            || armor_impairs_ability(state, ruleset, Ability::Strength),
+    );
     let target_exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Enemy);
     let target_modifier =
         apply_exhaustion_d20_penalty(i16::from(target_modifier), target_exhaustion)?;
@@ -16004,6 +16051,7 @@ fn resolve_scene_ability_check(
     let mut advantage = feature_advantage;
     let mut disadvantage = exhaustion.attack_and_save_disadvantage
         || exhaustion.ability_check_disadvantage
+        || armor_impairs_ability(state, ruleset_catalog, check.ability)
         || sight.is_some_and(crate::VisionMode::impairs_sight_perception)
         || (sight.is_some()
             && crate::vision::sight_in_direct_sunlight(check)
@@ -19444,6 +19492,11 @@ fn resolve_combat_action(
         action,
         CombatAction::CastCantrip | CombatAction::CastLeveledSpell
     ) {
+        if wears_nonproficient_armor(state, ruleset_catalog) {
+            return rejected_command(
+                "spellcasting requires proficiency with equipped armor".to_owned(),
+            );
+        }
         let (wand, somatic) = player_casting_restrictions(state, ruleset_catalog);
         if wand || somatic {
             return rejected_command(
@@ -20562,13 +20615,7 @@ fn resolve_combat_action(
             };
             for _ in 0..attacks {
                 let attack_state = attack_projection.as_ref().unwrap_or(state);
-                let attack_mode = combat_attack_roll_mode(
-                    attack_state,
-                    attack_state.combat.as_ref(),
-                    CombatTarget::Player,
-                    CombatTarget::Enemy,
-                    ruleset_catalog,
-                );
+                let attack_mode = unarmed_strike_attack_mode(attack_state, ruleset_catalog);
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Unarmed strike attack",
@@ -20889,7 +20936,10 @@ fn resolve_combat_action(
                 Ok(modifier) => modifier,
                 Err(reason) => return rejected_command(reason),
             };
-            let escape_mode = apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true);
+            let escape_mode = apply_save_disadvantage(
+                apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true),
+                armor_impairs_ability(state, ruleset_catalog, Ability::Dexterity),
+            );
             let Some((roll, roll_event)) = foresight_combat::roll(
                 rng,
                 "Escape check",
@@ -21322,13 +21372,7 @@ fn unarmed_strike_damage_is_valid(
     ) else {
         return false;
     };
-    let attack_mode = combat_attack_roll_mode(
-        state,
-        state.combat.as_ref(),
-        CombatTarget::Player,
-        CombatTarget::Enemy,
-        ruleset_catalog,
-    );
+    let attack_mode = unarmed_strike_attack_mode(state, ruleset_catalog);
     let Ok(enemy_ac) = duel_armor_class(
         combat.setup.enemy_ac,
         combat,
@@ -25931,7 +25975,15 @@ fn combat_attack_roll_mode(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
 ) -> crate::RollMode {
-    combat_attack_roll_mode_with_range(state, combat, attacker, target, ruleset_catalog, None)
+    combat_attack_roll_mode_with_range(
+        state,
+        combat,
+        attacker,
+        target,
+        ruleset_catalog,
+        None,
+        false,
+    )
 }
 
 fn combat_attack_roll_mode_with_range(
@@ -25941,6 +25993,7 @@ fn combat_attack_roll_mode_with_range(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
     ranged_disadvantage: Option<bool>,
+    armor_disadvantage: bool,
 ) -> crate::RollMode {
     let grapple_advantage = attacker == CombatTarget::Player
         && target == CombatTarget::Enemy
@@ -25970,6 +26023,7 @@ fn combat_attack_roll_mode_with_range(
             combat.in_direct_sunlight(&attacker.into()) || combat.in_direct_sunlight(&target.into())
         });
     let disadvantage = ranged_disadvantage == Some(true)
+        || armor_disadvantage
         || sunlight_disadvantage
         || broomstick_flight_disadvantage(state, combat, attacker, ruleset_catalog)
         || exhaustion_effects_for_target(state, ruleset_catalog, attacker)
@@ -26028,6 +26082,19 @@ fn weapon_strike_attack_mode(
         CombatTarget::Enemy,
         ruleset,
         ranged_disadvantage,
+        armor_impairs_ability(state, ruleset, profile.attack_ability),
+    )
+}
+
+fn unarmed_strike_attack_mode(state: &GameState, ruleset: &RulesetCatalog) -> crate::RollMode {
+    combat_attack_roll_mode_with_range(
+        state,
+        state.combat.as_ref(),
+        CombatTarget::Player,
+        CombatTarget::Enemy,
+        ruleset,
+        None,
+        armor_impairs_ability(state, ruleset, Ability::Strength),
     )
 }
 
@@ -28019,6 +28086,9 @@ fn validate_casting_components(
     ruleset: &RulesetCatalog,
     resolution: &SpellCastResolution,
 ) -> Result<(), String> {
+    if wears_nonproficient_armor(state, ruleset) {
+        return Err("spellcasting requires proficiency with equipped armor".to_owned());
+    }
     let (wand, somatic) = player_casting_restrictions(state, ruleset);
     if !wand && !somatic {
         return Ok(());
@@ -52291,6 +52361,7 @@ mod tests {
                     },
                 )]
                 .into(),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -57496,6 +57567,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::new(),
             use_effects: std::collections::BTreeMap::new(),
             inventory: Some(item_rules),
+            armor_proficiency: None,
             weapon_profile: Some(crate::WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
@@ -58615,6 +58687,141 @@ mod tests {
             assert_eq!(replayed.combat, engine.state().combat);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn nonproficient_shield_engine() -> (GameEngine, ContentId, ContentId) {
+        let mut engine = weapon_strike_engine(5, weapon_critical_seed(), false);
+        let shield_id = ContentId::new("test.item.shield").unwrap();
+        let proficiency = ContentId::new("test.proficiency.shields").unwrap();
+        let mut shield = engine.ruleset_catalog.items.last().unwrap().clone();
+        let weapon_id = shield.id.clone();
+        shield.id = shield_id.clone();
+        shield.weapon_profile = None;
+        shield.armor_proficiency = Some(proficiency.clone());
+        shield.inventory.as_mut().unwrap().equipment_slot = Some(EquipmentSlot::Shield);
+        engine
+            .inventory_rules
+            .insert(shield_id.clone(), shield.inventory.clone().unwrap())
+            .unwrap();
+        engine.ruleset_catalog.items.push(shield);
+        engine.state.inventory = Inventory::new(2);
+        engine.state.equipment = Equipment::default();
+        let weapon = engine
+            .state
+            .inventory
+            .add_unique_item(
+                weapon_id.clone(),
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        engine
+            .state
+            .equipment
+            .equip(&engine.state.inventory, weapon, &engine.inventory_rules)
+            .unwrap();
+        let shield = engine
+            .state
+            .inventory
+            .add_unique_item(
+                shield_id,
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        engine
+            .state
+            .equipment
+            .equip(&engine.state.inventory, shield, &engine.inventory_rules)
+            .unwrap();
+        (engine, weapon_id, proficiency)
+    }
+
+    #[test]
+    fn nonproficient_shield_impairs_strength_and_dexterity_and_blocks_casting() {
+        let (mut engine, weapon_id, proficiency) = nonproficient_shield_engine();
+        let profile = engine
+            .ruleset_catalog
+            .items
+            .iter()
+            .find(|item| item.id == weapon_id)
+            .unwrap()
+            .weapon_profile
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            super::weapon_strike_attack_mode(&engine.state, profile, &engine.ruleset_catalog),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            super::unarmed_strike_attack_mode(&engine.state, &engine.ruleset_catalog),
+            RollMode::Disadvantage
+        );
+        for (ability, expected) in [
+            ("core.ability.strength", RollMode::Disadvantage),
+            ("core.ability.dexterity", RollMode::Disadvantage),
+            ("core.ability.wisdom", RollMode::Normal),
+        ] {
+            assert_eq!(
+                super::combat_save_roll_mode(
+                    &engine.state,
+                    &[],
+                    &engine.ruleset_catalog,
+                    CombatTarget::Player,
+                    &ContentId::new(ability).unwrap()
+                ),
+                expected
+            );
+        }
+        let resolution: crate::SpellCastResolution = ron::from_str(
+            r#"(spell:"test.spell.example",slot_level:None,character_level:1,effects:[])"#,
+        )
+        .unwrap();
+        assert!(
+            super::validate_casting_components(&engine.state, &engine.ruleset_catalog, &resolution)
+                .is_err()
+        );
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+        assert!(events.iter().any(|event| matches!(event, GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike attack" && roll.request.mode == RollMode::Disadvantage)));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .proficiencies
+            .entry(crate::ProficiencyDomain::Armor)
+            .or_default()
+            .insert(proficiency);
+        assert!(!super::wears_nonproficient_armor(
+            &engine.state,
+            &engine.ruleset_catalog
+        ));
+        assert!(
+            super::validate_casting_components(&engine.state, &engine.ruleset_catalog, &resolution)
+                .is_ok()
+        );
+        assert_eq!(
+            super::unarmed_strike_attack_mode(&engine.state, &engine.ruleset_catalog),
+            RollMode::Normal
+        );
     }
 
     #[test]
@@ -69909,6 +70116,7 @@ mod tests {
             modifiers: std::collections::BTreeMap::default(),
             inventory: engine.inventory_rules.get(&definition_id).cloned(),
             use_effects: std::collections::BTreeMap::default(),
+            armor_proficiency: None,
             weapon_profile: None,
         });
         engine
@@ -71472,6 +71680,7 @@ mod tests {
                 )]),
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -71570,6 +71779,7 @@ mod tests {
                 ]),
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
+                armor_proficiency: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
