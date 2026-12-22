@@ -99,6 +99,7 @@ fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>)
             | SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
             | SpellEffect::AddExhaustion { .. }
             | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
             | SpellEffect::SceneFlag { .. }
             | SpellEffect::CreateCombatArea { .. }
@@ -203,6 +204,7 @@ fn spell_effect_automatic_success_feature_ids(effects: &[SpellEffect], ids: &mut
             | SpellEffect::RemoveCondition { .. }
             | SpellEffect::RemoveOneCondition { .. }
             | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
             | SpellEffect::Knockback { .. }
             | SpellEffect::PullTogether { .. }
@@ -271,6 +273,7 @@ fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<ContentId>) {
             | SpellEffect::RemoveOneCondition { .. }
             | SpellEffect::InterruptHostileSpell { .. }
             | SpellEffect::DispelSpell { .. }
+            | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
             | SpellEffect::Knockback { .. }
             | SpellEffect::PullTogether { .. }
@@ -11281,6 +11284,35 @@ mod tests {
                     option.id
                 );
             }
+        }
+    }
+
+    #[test]
+    fn srd_2024_dispel_magic_uses_all_spell_dispels_and_creature_range() {
+        for root in [
+            ruleset_path("dnd-5e-2024-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&root).unwrap();
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.dispel-magic")
+                .unwrap();
+            assert_eq!(spell.level, 3);
+            assert_eq!(
+                spell.casting.targets,
+                storyforge_core::SpellTargets::CreatureWithin { feet: 120 }
+            );
+            assert_eq!(spell.effects, [SpellEffect::DispelAllSpells]);
+            assert!(ruleset.catalog.magic_profiles.iter().any(|profile| {
+                profile.class_id.as_str() == "srd2024.class.wizard"
+                    && profile
+                        .spell_grants
+                        .iter()
+                        .any(|grant| grant.spells.contains(&spell.id))
+            }));
         }
     }
 

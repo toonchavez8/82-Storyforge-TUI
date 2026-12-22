@@ -279,3 +279,22 @@ same pack to check that both spells remain prepared.
 
 The fixture exercises the feature directly. The bundled spell catalog still
 needs additional spells for natural progression to level 20.
+
+## Dispel Magic playtest
+
+Run the commands from the workspace root.
+
+~~~powershell
+./scripts/prepare-dispel-magic-playtest.ps1 -Destination target/dispel-magic-playtest
+cargo run -p storyforge-tui -- play --pack target/dispel-magic-playtest
+~~~
+
+Choose a fresh destination. Enter the practice circle and open the spellbook
+with p. Cast Mage Armor with z and Enter. Press Esc to return to the duel.
+Open p again and cast Blur. Return with Esc, then select Dispel Magic in the
+spellbook. Press z, use Tab to target yourself, and confirm. Both spell
+conditions should disappear. Quit and relaunch the copy to check the result.
+
+The fixture omits Shield so a reaction prompt does not interrupt the sequence.
+The duel tracks ongoing spell conditions on creatures. Object and free-standing
+magical-effect targets remain outside this playtest.

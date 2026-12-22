@@ -1484,6 +1484,7 @@ fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
             *excludes_transfiguration,
             required_school.as_deref(),
         ),
+        SpellEffect::DispelAllSpells => spell_level > 0,
     }
 }
 
@@ -1910,6 +1911,11 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Target a creature within range without requiring sight.
+    CreatureWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
     /// Require a visible opponent of the specified kind in range.
     VisibleCreatureKindWithin {
         /// Maximum distance from the caster in feet.
@@ -1992,6 +1998,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { feet: 5 }
                 | Self::VisibleBeingWithin { feet: 5 }
                 | Self::VisibleCreatureWithin { feet: 5 }
+                | Self::CreatureWithin { feet: 5 }
                 | Self::VisibleCreatureKindWithin { feet: 5, .. }
                 | Self::VisibleCreatureExceptUndeadWithin { feet: 5 }
                 | Self::VisibleHumanoidWithin { feet: 5 }
@@ -2023,6 +2030,7 @@ impl SpellTargets {
             Self::VisibleCreatureWithin { feet } => {
                 Self::VisibleCreatureWithin { feet: range(feet)? }
             }
+            Self::CreatureWithin { feet } => Self::CreatureWithin { feet: range(feet)? },
             Self::VisibleCreatureKindWithin { feet, kind } => Self::VisibleCreatureKindWithin {
                 feet: range(feet)?,
                 kind,
@@ -2128,6 +2136,9 @@ impl SpellTargets {
             }),
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
+            }
+            Self::CreatureWithin { feet } => {
+                opponent.is_some_and(|opponent| opponent.distance_feet <= feet)
             }
             Self::VisibleCreatureKindWithin { feet, kind } => opponent.is_some_and(|opponent| {
                 opponent.visible && opponent.distance_feet <= feet && opponent.kind == kind
@@ -2236,6 +2247,7 @@ impl SpellTargets {
             | Self::VisibleLivingWithin { .. }
             | Self::VisibleBeingWithin { .. }
             | Self::VisibleCreatureWithin { .. }
+            | Self::CreatureWithin { .. }
             | Self::VisibleCreatureKindWithin { .. }
             | Self::VisibleCreatureExceptUndeadWithin { .. }
             | Self::VisibleHumanoidWithin { .. }
@@ -2627,6 +2639,9 @@ pub enum SpellEffect {
         #[serde(default)]
         automatic_success_feature: Option<ContentId>,
     },
+    /// End each ongoing spell on the target, checking separately for spells
+    /// above the effective level of this cast.
+    DispelAllSpells,
     /// Remove every active spell effect whose target condition carries this tag.
     DispelSpellsByConditionTag {
         /// Typed condition tag identifying the defensive effects to end.
@@ -3905,6 +3920,31 @@ mod tests {
         for kind in [DuelCreatureKind::Construct, DuelCreatureKind::Undead] {
             assert!(!targets.allows_opponent(opponent(kind)));
         }
+    }
+
+    #[test]
+    fn creature_range_without_sight_allows_self_and_checks_distance() {
+        let targets = SpellTargets::CreatureWithin { feet: 120 };
+        let mut opponent = DuelOpponent {
+            kind: DuelCreatureKind::Living,
+            distance_feet: 120,
+            visible: false,
+            hostile: true,
+            attracted_to_character: false,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        };
+        assert!(targets.allows_player());
+        assert!(!targets.requires_visible_opponent());
+        assert!(targets.allows_opponent(Some(opponent)));
+        opponent.distance_feet = 121;
+        assert!(!targets.allows_opponent(Some(opponent)));
+        assert_eq!(
+            targets.extended_range(false),
+            Some(SpellTargets::CreatureWithin { feet: 240 })
+        );
     }
 
     #[test]

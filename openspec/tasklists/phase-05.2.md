@@ -542,3 +542,15 @@ The isolated terminal fixture is available through
 All 1,715 workspace tests and strict verification gates passed.
 The terminal transcript selected both spells
 and confirmed them after resume.
+
+## 2024 Wizard Dispel Magic - 2026-12-22
+
+- [x] Add level-three Dispel Magic to the 2024 Wizard spellbook catalog.
+- [x] End each modeled ongoing spell on the target at or below the cast level.
+- [x] Check separately for higher-level spells and validate the full result on replay.
+- [x] Support self and in-range creature targets without requiring sight.
+- [x] Add an isolated terminal route that removes Mage Armor and Blur.
+
+Ruleset 0.1.33 accepts exact 0.1.32 saves. Object and independent magical-effect
+targets remain open. The 2014 edition and the broader spell catalog still need
+coverage.

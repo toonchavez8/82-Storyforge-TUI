@@ -4528,6 +4528,9 @@ fn handle_game_targeted_spell_cast(
                     Some(roll.clone())
                 }
                 SpellEffectApplication::DispelResolved { check, .. } => check.clone(),
+                SpellEffectApplication::AllSpellsDispelled { attempts } => {
+                    attempts.iter().find_map(dispel_check_roll).cloned()
+                }
                 _ => None,
             })
         else {
@@ -5264,6 +5267,7 @@ fn spell_effects_require_duel(
         | SpellEffect::ApplyConditionOnSaveFailureBy { .. }
         | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
         | SpellEffect::DispelSpell { .. }
+        | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
         | SpellEffect::Knockback { .. }
         | SpellEffect::PullTogether { .. }
@@ -6942,6 +6946,7 @@ fn effects_apply_condition_tag_filter(
         | SpellEffect::RemoveCondition { .. }
         | SpellEffect::RemoveOneCondition { .. }
         | SpellEffect::DispelSpell { .. }
+        | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
         | SpellEffect::Knockback { .. }
         | SpellEffect::PullTogether { .. }
@@ -9906,6 +9911,7 @@ fn resolve_spell_effect_application_with_damage_override(
             automatic_success_feature.as_ref(),
             rng,
         ),
+        SpellEffect::DispelAllSpells => resolve_all_spell_dispels(state, context, rng),
         SpellEffect::DispelSpellsByConditionTag { tag } => {
             resolve_tagged_spell_dispel_effect(state, context, *tag)
         }
@@ -10116,6 +10122,31 @@ fn resolve_dispel_spell_effect(
     if cast_spell_level < automatic_spell_level {
         return Err("dispel spell was cast below its minimum level".to_owned());
     }
+    resolve_dispel_candidate(
+        state,
+        context,
+        candidate,
+        selection_roll,
+        automatic_success_feature,
+        rng,
+    )
+}
+
+fn resolve_dispel_candidate(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    candidate: Option<&DispelCandidate>,
+    selection_roll: Option<DiceRoll>,
+    automatic_success_feature: Option<&crate::ContentId>,
+    rng: &mut ChaCha8Rng,
+) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
+    let previous = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "dispel spell requires an active duel".to_owned())?
+        .conditions
+        .clone();
+    let cast_spell_level = context.resolution.effective_spell_level();
     let Some(candidate) = candidate else {
         return Ok((
             SpellEffectApplication::DispelResolved {
@@ -10173,6 +10204,45 @@ fn resolve_dispel_spell_effect(
         current,
     };
     Ok((application, None))
+}
+
+fn resolve_all_spell_dispels(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    rng: &mut ChaCha8Rng,
+) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
+    let mut projected = state.clone();
+    let conditions = &state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "dispel spell requires an active duel".to_owned())?
+        .conditions;
+    let candidates = active_dispel_candidates(
+        conditions,
+        context.ruleset_catalog,
+        context.target,
+        false,
+        None,
+    );
+    let mut attempts = Vec::with_capacity(candidates.len());
+    for candidate in &candidates {
+        let (application, _) =
+            resolve_dispel_candidate(&projected, context, Some(candidate), None, None, rng)?;
+        let SpellEffectApplication::DispelResolved { current, .. } = &application else {
+            return Err("dispel did not produce a spell result".to_owned());
+        };
+        projected
+            .combat
+            .as_mut()
+            .ok_or_else(|| "dispel spell requires an active duel".to_owned())?
+            .conditions
+            .clone_from(current);
+        attempts.push(application);
+    }
+    Ok((
+        SpellEffectApplication::AllSpellsDispelled { attempts },
+        None,
+    ))
 }
 
 fn roll_dispel_check(
@@ -10404,6 +10474,10 @@ fn auxiliary_spell_effect_rolls(application: &SpellEffectApplication) -> Vec<Dic
             check,
             ..
         } => selection_roll.iter().chain(check.iter()).cloned().collect(),
+        SpellEffectApplication::AllSpellsDispelled { attempts } => attempts
+            .iter()
+            .flat_map(auxiliary_spell_effect_rolls)
+            .collect(),
         SpellEffectApplication::HeldObjectKnockbackResolved {
             caster_check,
             holder_check,
@@ -10419,6 +10493,16 @@ fn auxiliary_spell_effect_rolls(application: &SpellEffectApplication) -> Vec<Dic
             ..
         } => vec![save.roll.clone()],
         _ => Vec::new(),
+    }
+}
+
+fn dispel_check_roll(application: &SpellEffectApplication) -> Option<&DiceRoll> {
+    match application {
+        SpellEffectApplication::DispelResolved { check, .. } => check.as_ref(),
+        SpellEffectApplication::AllSpellsDispelled { attempts } => {
+            attempts.iter().find_map(dispel_check_roll)
+        }
+        _ => None,
     }
 }
 
@@ -13403,6 +13487,9 @@ fn apply_spell_effect_application_with_damage_override(
                 current,
             )?;
         }
+        (SpellEffect::DispelAllSpells, SpellEffectApplication::AllSpellsDispelled { attempts }) => {
+            apply_all_spell_dispels(state, ruleset_catalog, target, cast_spell_level, attempts)?;
+        }
         (
             SpellEffect::DispelSpellsByConditionTag { tag },
             SpellEffectApplication::TaggedSpellsDispelled {
@@ -14390,6 +14477,74 @@ fn apply_condition_cure_spell_effect(
         }
         _ => Err("condition cure snapshot does not match combat state".to_owned()),
     }
+}
+
+fn apply_all_spell_dispels(
+    state: &mut GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    cast_level: u8,
+    attempts: &[SpellEffectApplication],
+) -> Result<(), String> {
+    if !(1..=9).contains(&cast_level) {
+        return Err("dispel cast level is outside the supported range".to_owned());
+    }
+    let conditions = &state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "dispel effects require an active duel".to_owned())?
+        .conditions;
+    let candidates = active_dispel_candidates(conditions, ruleset, target, false, None);
+    if attempts.len() != candidates.len() {
+        return Err("dispel results must cover every ongoing spell on the target".to_owned());
+    }
+    let mut projected = state.clone();
+    for (candidate, attempt) in candidates.iter().zip(attempts) {
+        let SpellEffectApplication::DispelResolved {
+            target: actual_target,
+            condition,
+            source_spell,
+            source_spell_level,
+            cast_spell_level,
+            selection_roll,
+            check,
+            dc,
+            dispelled,
+            previous,
+            current,
+        } = attempt
+        else {
+            return Err("dispel result has an unexpected effect".to_owned());
+        };
+        if *actual_target != target
+            || *cast_spell_level != cast_level
+            || source_spell.as_ref() != Some(&candidate.source_spell)
+            || selection_roll.is_some()
+        {
+            return Err("dispel result does not match the ordered spell list".to_owned());
+        }
+        apply_dispel_spell_effect(
+            &mut projected,
+            ruleset,
+            target,
+            1,
+            false,
+            None,
+            None,
+            cast_level,
+            condition.as_ref(),
+            source_spell.as_ref(),
+            *source_spell_level,
+            None,
+            check.as_ref(),
+            *dc,
+            *dispelled,
+            previous,
+            current,
+        )?;
+    }
+    *state = projected;
+    Ok(())
 }
 
 #[expect(
@@ -54860,6 +55015,165 @@ mod tests {
             assert_eq!(*success, *total >= i16::from(*dc));
         }
         Ok(())
+    }
+
+    fn dispel_all_engine(seed: u64, conditions: Vec<CombatCondition>) -> GameEngine {
+        let mut engine = finite_incantatem_engine(seed, conditions);
+        let spell = engine
+            .ruleset_catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id.as_str() == "test.spell.finite-incantatem")
+            .unwrap();
+        spell.title = "Dispel Magic".to_owned();
+        spell.level = 3;
+        spell.school = "Abjuration".to_owned();
+        spell.casting.targets = crate::SpellTargets::CreatureWithin { feet: 120 };
+        spell.effects = vec![SpellEffect::DispelAllSpells];
+        engine
+    }
+
+    #[test]
+    fn dispel_all_checks_each_higher_spell_and_replays_the_complete_list() {
+        let low = source_spell_condition("test.spell.low-charm", "test.condition.low", 1);
+        let low_side = source_spell_condition("test.spell.low-charm", "test.condition.side", 1);
+        let high = source_spell_condition("test.spell.high-charm", "test.condition.high", 5);
+        let transfiguration =
+            source_spell_condition("test.spell.transfiguration", "test.condition.form", 4);
+        let mut other_target = low.clone();
+        other_target.target = CombatTarget::Enemy;
+        let mut engine = dispel_all_engine(
+            42,
+            vec![low, low_side, high, transfiguration, other_target.clone()],
+        );
+        let before = engine.state().clone();
+        let events = cast_finite_incantatem(&mut engine, 3, None);
+        let Some(GameEvent::TargetedSpellCast(cast)) = events.first() else {
+            panic!("Dispel Magic should resolve: {events:?}");
+        };
+        let [SpellEffectApplication::AllSpellsDispelled { attempts }] =
+            cast.applications.as_slice()
+        else {
+            panic!("Dispel Magic should record every spell: {cast:?}");
+        };
+        assert_eq!(attempts.len(), 3);
+        assert!(attempts.iter().any(|attempt| matches!(
+            attempt,
+            SpellEffectApplication::DispelResolved {
+                source_spell_level: Some(1),
+                check: None,
+                dispelled: true,
+                ..
+            }
+        )));
+        assert_eq!(
+            attempts
+                .iter()
+                .filter(|attempt| matches!(
+                    attempt,
+                    SpellEffectApplication::DispelResolved {
+                        check: Some(_),
+                        dc: Some(_),
+                        ..
+                    }
+                ))
+                .count(),
+            2
+        );
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.target == other_target.target
+                    && active.source_spell == other_target.source_spell
+                    && active.condition == other_target.condition)
+        );
+        let mut replay = before.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+
+        let mut incomplete = attempts.clone();
+        incomplete.pop();
+        let mut rejected = before.clone();
+        assert!(
+            super::apply_all_spell_dispels(
+                &mut rejected,
+                &engine.ruleset_catalog,
+                CombatTarget::Player,
+                3,
+                &incomplete
+            )
+            .is_err()
+        );
+        assert_eq!(rejected.combat, before.combat);
+        let mut reordered = attempts.clone();
+        reordered.swap(0, 1);
+        assert!(
+            super::apply_all_spell_dispels(
+                &mut rejected,
+                &engine.ruleset_catalog,
+                CombatTarget::Player,
+                3,
+                &reordered
+            )
+            .is_err()
+        );
+        assert_eq!(rejected.combat, before.combat);
+    }
+
+    #[test]
+    fn foresight_replaces_one_check_in_a_multi_spell_dispel() {
+        let mut active = source_spell_condition("test.spell.high-charm", "test.condition.high", 5);
+        active.target = CombatTarget::Enemy;
+        let mut engine = dispel_all_engine(42, vec![active]);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .classes
+            .push(ClassLevel {
+                class_id: ContentId::new("test.class.diviner").unwrap(),
+                level: 1,
+                hit_die: 6,
+            });
+        enable_contest_foresight(&mut engine);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTargetWithForesight {
+            spell: ContentId::new("test.spell.finite-incantatem").unwrap(),
+            slot_level: Some(3),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+            roll_index: 0,
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::ForesightSpellRollUsed { index: 0, .. }))
+        );
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
     }
 
     #[test]

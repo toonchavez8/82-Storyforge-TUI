@@ -650,3 +650,16 @@ saves migrate to 0.1.32 and can recover missing choices in Pending Choices.
 
 The [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
 defines the feature. Natural level-20 progression still needs a larger catalog.
+
+## 2024 Wizard Dispel Magic
+
+The [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
+defines an action that ends each ongoing spell on a target at or below the
+cast level. Higher-level spells require separate spellcasting ability checks
+against DC 10 plus the source spell level. A higher slot raises the automatic
+threshold.
+
+The typed effect resolves every modeled spell condition on one creature within
+120 feet. It records and validates each result in stable order, including
+Foresight's replacement of one check. The duel does not model independent
+magical effects or object targets. Ruleset 0.1.33 accepts exact 0.1.32 saves.

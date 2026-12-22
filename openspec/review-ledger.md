@@ -2841,3 +2841,13 @@ spell content.
 All 1,715 workspace tests and strict verification gates passed.
 The terminal transcript selected both spells
 and confirmed them after resume.
+
+## 2024 Wizard Dispel Magic - 2026-12-22
+
+Phase 5.2 now resolves each modeled ongoing spell on a creature within 120 feet.
+Higher-level spells receive independent ability checks. Replay verifies the
+complete ordered result, and Foresight can replace one check. Ruleset 0.1.33
+accepts exact 0.1.32 saves.
+
+The isolated terminal run cast Mage Armor and Blur, then removed both with
+Dispel Magic. Object and independent magical-effect targets remain open.

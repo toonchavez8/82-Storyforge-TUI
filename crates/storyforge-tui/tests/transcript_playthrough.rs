@@ -3932,6 +3932,50 @@ fn observatory_surrender_terms_survive_resume() {
 }
 
 #[test]
+fn wizard_dispel_magic_ends_multiple_spells_in_the_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/srd-2024-wizard"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/srd2024-wizard-blur.ron").replace("\r\n", "\n");
+    let blur = "\"srd2024.spell.blur\",";
+    assert_eq!(fixture.matches(blur).count(), 4);
+    let fixture = fixture.replace(
+        blur,
+        &format!("{blur}\n                        \"srd2024.spell.dispel-magic\","),
+    );
+    let prepared = format!("prepared_spells: [\n                        {blur}");
+    assert_eq!(fixture.matches(&prepared).count(), 2);
+    let fixture = fixture
+        .replace(
+            &prepared,
+            &format!("{prepared}\n                        \"srd2024.spell.mage-armor\","),
+        )
+        .lines()
+        .filter(|line| !line.contains("\"srd2024.spell.shield\","))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(pack.join(".storyforge-save.ron"), fixture).unwrap();
+    let output = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        "1\n:keys p\n:keys Down Down Down Down Down Down Down Down z\n:confirm\n:back\n:keys p\n:keys z\n:confirm\n:back\n:keys p\n:keys Down z Tab\n:confirm\n:quit\n",
+    ));
+    let dispel = output
+        .lines()
+        .find(|line| line.contains("AllSpellsDispelled"))
+        .unwrap();
+    assert_eq!(dispel.matches("DispelResolved(").count(), 2, "{dispel}");
+    assert!(dispel.contains("srd2024.spell.blur"), "{dispel}");
+    assert!(dispel.contains("srd2024.spell.mage-armor"), "{dispel}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(!resumed.contains("You: Mage Armor"), "{resumed}");
+    assert!(!resumed.contains("You: Blur"), "{resumed}");
+}
+
+#[test]
 fn wizard_signature_spells_are_selectable_and_survive_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

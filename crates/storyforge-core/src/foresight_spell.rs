@@ -113,10 +113,12 @@ pub(super) fn apply(
     let [die] = roll.dice.as_slice() else { return };
     let cast_roll_matches = events[..event_index].iter().any(|event| match event {
         GameEvent::TargetedSpellCast(cast) => {
-            cast.applications.iter().any(|application| matches!(application,
-                SpellEffectApplication::RangedSpellAttack { roll: resolved, .. }
-                | SpellEffectApplication::SavingThrow { roll: resolved, .. }
-                | SpellEffectApplication::DispelResolved { check: Some(resolved), .. } if resolved == roll.as_ref()))
+            cast.applications.iter().any(|application| {
+                matches!(application,
+                    SpellEffectApplication::RangedSpellAttack { roll: resolved, .. }
+                    | SpellEffectApplication::SavingThrow { roll: resolved, .. } if resolved == roll.as_ref())
+                    || super::dispel_check_roll(application) == Some(roll.as_ref())
+            })
         }
         _ => false,
     });

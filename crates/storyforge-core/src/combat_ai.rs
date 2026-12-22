@@ -17,6 +17,7 @@ fn can_target_player(targets: SpellTargets, distance: u16, slot: u8) -> bool {
         SpellTargets::VisibleLivingWithin { feet }
         | SpellTargets::VisibleBeingWithin { feet }
         | SpellTargets::VisibleCreatureWithin { feet }
+        | SpellTargets::CreatureWithin { feet }
         | SpellTargets::VisibleCreatureExceptUndeadWithin { feet }
         | SpellTargets::OpponentWithin { feet }
         | SpellTargets::BeingOrBeastWithin { feet, .. } => distance <= feet,

@@ -1017,3 +1017,10 @@ Phase 5.2 now supports the level-20 selections, always-prepared spells, and
 independent slot-free casts that recover on a short or long rest. The terminal
 fixture exercises selection and resume. The full spell catalog for natural
 level-20 progression remains open.
+
+## 2024 Wizard Dispel Magic - 2026-12-22
+
+Phase 5.2 now resolves Dispel Magic against all modeled ongoing spell conditions
+on one creature. Separate checks and replay cover higher-level spells. The
+terminal fixture dispels Mage Armor and Blur. Object and independent magical
+effect targets remain open.

@@ -1192,6 +1192,7 @@ fn hostile_spell_effect_supported(
         | crate::SpellEffect::RemoveCondition { .. }
         | crate::SpellEffect::RemoveOneCondition { .. }
         | crate::SpellEffect::DispelSpell { .. }
+        | crate::SpellEffect::DispelAllSpells
         | crate::SpellEffect::DispelSpellsByConditionTag { .. }
         | crate::SpellEffect::Knockback { .. }
         | crate::SpellEffect::PullTogether { .. }

@@ -975,6 +975,10 @@ fn apply_slot_upcast(spell: &SpellDefinition, effective_level: u8, effects: &mut
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "slot scaling handles every spell effect in one exhaustive match"
+)]
 fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell_level: u8) {
     match effect {
         SpellEffect::RangedSpellAttack {
@@ -1063,6 +1067,7 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         | SpellEffect::RemoveCondition { .. }
         | SpellEffect::RemoveOneCondition { .. }
         | SpellEffect::DispelSpell { .. }
+        | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
         | SpellEffect::Stabilize
         | SpellEffect::Knockback { .. }
@@ -2283,6 +2288,11 @@ pub enum SpellEffectApplication {
         previous: Vec<CombatCondition>,
         /// Duel conditions after the attempt.
         current: Vec<CombatCondition>,
+    },
+    /// Each ongoing spell on the target received a separate dispel attempt.
+    AllSpellsDispelled {
+        /// Ordered, independently validated dispel results.
+        attempts: Vec<SpellEffectApplication>,
     },
     /// All target conditions carrying a defensive tag and their source spells were removed.
     TaggedSpellsDispelled {

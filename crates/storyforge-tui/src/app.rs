@@ -4699,7 +4699,7 @@ const SRD_2014: [(&str, &str); 37] = [
         "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
     ),
 ];
-const SRD_2024: [(&str, &str); 32] = [
+const SRD_2024: [(&str, &str); 33] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4828,14 +4828,18 @@ const SRD_2024: [(&str, &str); 32] = [
         "0.1.31",
         "08776a784613d50d64cd2e3ae1076a7757c9f50e959590f8d866f9657043381f",
     ),
+    (
+        "0.1.32",
+        "e1737c85e346c3255cec9c975bd47a517dd007d4072bfb8fe83f464db3cf75e0",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "ef569c3bf59fc417c5d18916adcfec59dcd55755de3e7b15a8b4ddfa4d367e86";
+    "ede1a305843fba17c13a4c96c359a19edcd49816a44ba2f9d4de4bfacbe46936";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 32] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 33] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4868,6 +4872,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 32] = [
     "78ed2b0e450338c57a61d2b6bd05c8abb55afef54a45b3d51cc5c3e703e53ff0",
     "07f3cf4cf039b16f4ed0aa8e6a508fb20de966f2265fb5338f6a0a1d0ae4112d",
     "2e17db3f2934289493d5bda8e20c717365bac014771bd3380dc84e94c2b44199",
+    "ef569c3bf59fc417c5d18916adcfec59dcd55755de3e7b15a8b4ddfa4d367e86",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4896,8 +4901,8 @@ fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.32",
-            "e1737c85e346c3255cec9c975bd47a517dd007d4072bfb8fe83f464db3cf75e0",
+            "0.1.33",
+            "356cd7cb15f75eaf56373993d45eef6b9a1d2a6f1d314487e5df7155274c43ad",
         ),
         _ => return None,
     };
@@ -8577,6 +8582,7 @@ impl App {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
+                | storyforge_core::SpellTargets::CreatureWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureKindWithin { feet, .. }
                 | storyforge_core::SpellTargets::VisibleCreatureExceptUndeadWithin { feet }
                 | storyforge_core::SpellTargets::VisibleHumanoidWithin { feet }
@@ -9218,7 +9224,7 @@ impl App {
     ) -> bool {
         self.engine.can_use_spell_foresight_for_target(target)
             && resolution.effects.iter().any(|effect| match effect {
-                SpellEffect::DispelSpell { .. } => true,
+                SpellEffect::DispelSpell { .. } | SpellEffect::DispelAllSpells => true,
                 SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. } => {
                     target == CombatTarget::Enemy
                 }
@@ -17039,6 +17045,9 @@ fn spell_effect_preview(effect: &SpellEffect) -> String {
             required_school.as_deref(),
             automatic_success_feature.is_some(),
         ),
+        SpellEffect::DispelAllSpells => {
+            "End each ongoing spell on the target at or below this cast's level. Check separately for each higher-level spell.".to_owned()
+        }
         SpellEffect::DispelSpellsByConditionTag { tag } => {
             format!("Dispel all active spells tagged {tag:?}")
         }
@@ -20628,7 +20637,11 @@ mod tests {
         character.spellcasting.known_spells = catalog
             .spells
             .iter()
-            .filter(|spell| !spell.id.as_str().starts_with("test.") && spell.id != blur)
+            .filter(|spell| {
+                !spell.id.as_str().starts_with("test.")
+                    && spell.id != blur
+                    && spell.id.as_str() != "srd2024.spell.dispel-magic"
+            })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
             .chain(std::iter::once(synthetic[18].clone()))
@@ -40458,7 +40471,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 37 } else { 32 }
+                if name.contains("2014") { 37 } else { 33 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
