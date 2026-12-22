@@ -470,8 +470,7 @@ provide the source rules.
 ## 2014 Dueling style
 
 Fighter entry can select Dueling. A tagged one-handed melee profile adds 2 to
-its damage rolls while the style is active. The equipment model has one weapon
-slot, so the profile represents a weapon wielded in one hand. The bonus is
+its damage rolls while the style is active and no second weapon is equipped. The bonus is
 included in replay validation and does not change attack rolls or critical dice.
 Ruleset 0.1.25 accepts exact 0.1.24 saves. The remaining styles and 2024 mastery
 choices are still open.
@@ -581,7 +580,19 @@ before rerolls. Separate dice events preserve the original and replacement
 rolls for replay validation.
 
 The current menu chooses the reroll policy before the strike. Choosing
-individual dice after seeing their faces remains open. The one-weapon slot
-represents the Greatsword's two-handed use. Ruleset 0.1.27 accepts exact
+individual dice after seeing their faces remains open. The Greatsword's profile
+represents its two-handed use. Ruleset 0.1.27 accepts exact
 0.1.26 saves. Protection, Two-Weapon Fighting, and 2024 mastery choices remain
 open.
+
+## 2014 offhand equipment
+
+The inventory supports a second light melee weapon through the offhand action.
+Both weapons must be eligible and must be different instances. Normal equipment
+requirements and tag conflicts still apply. A noneligible primary weapon cannot
+replace the current weapon while the offhand is occupied. Dueling's typed effect
+checks that the offhand is empty.
+
+Ruleset 0.1.28 accepts exact 0.1.27 saves. The new equipment field defaults to
+empty in older saves. The Shortsword provides a playable example. The bonus
+attack and Two-Weapon Fighting style remain open.

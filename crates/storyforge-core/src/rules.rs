@@ -471,6 +471,9 @@ pub struct WeaponProfile {
     /// Normal range for a ranged weapon. Distances above it impose Disadvantage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub normal_range_feet: Option<u16>,
+    /// Whether this weapon has the light property.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub light: bool,
     /// Weapon proficiency identifier that grants proficiency bonus when known.
     pub proficiency: ContentId,
     /// Whether attacks with this weapon count as magical for damage resistance.
@@ -624,12 +627,18 @@ pub enum AtomicEffect {
     },
     /// Add damage to strikes with an equipped weapon bearing the specified tag.
     ///
-    /// The equipment model supports one weapon slot. Packs can tag weapons
-    /// whose current profile satisfies a style's wielding requirements.
+    /// Packs can tag weapons whose profile satisfies a style's requirements.
     WeaponDamageBonusWhileEquipped {
         /// Tag identifying the qualifying weapon profile.
         item_tag: ContentId,
         /// Positive bonus added once to each qualifying damage roll.
+        bonus: u8,
+    },
+    /// Add damage with a tagged weapon while no second weapon is equipped.
+    WeaponDamageBonusWhileSoleWeaponEquipped {
+        /// Tag identifying the qualifying weapon profile.
+        item_tag: ContentId,
+        /// Positive bonus added to each qualifying damage roll.
         bonus: u8,
     },
     /// Add to attacks with an equipped weapon bearing the specified tag.

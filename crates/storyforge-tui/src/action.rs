@@ -93,6 +93,8 @@ pub enum UiAction {
 
     /// Perform the action bound to the current screen's context menu.
     ContextAction,
+    /// Equip the selected light melee weapon in the off hand.
+    EquipOffhandWeapon,
 
     /// Use the numbered Foresight roll on the selected scene check.
     UseForesight(u8),
@@ -186,6 +188,7 @@ impl From<KeyEvent> for UiAction {
             // Shift+i opens the full inventory screen; lowercase i keeps the compact sidebar.
             KeyCode::Char('I') => Self::OpenInventory,
             KeyCode::Char('Y') => Self::IdentifyMagicItem,
+            KeyCode::Char('B') => Self::EquipOffhandWeapon,
 
             // Shift+s opens runtime commerce; Tab changes the active selection mode.
             KeyCode::Char('S') => Self::OpenShop,

@@ -195,3 +195,12 @@ A damage die showing 1 or 2 receives one replacement roll. The replacement
 stands even if it is 1 or 2. The ordinary Weapon strike remains available.
 Quit and resume to check the equipment and repeat the action. Use
 `-Destination` with a new directory to repeat the playtest.
+
+## Offhand equipment playtest
+
+Run `./scripts/prepare-2014-offhand-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-offhand-equipment-playtest`.
+Open inventory with `I`. Equip one Shortsword with Enter, select the other,
+and press `B` to equip it in the off hand. Both slots appear in inventory
+details. Quit and resume to check that both items remain equipped. Use
+`-Destination` with a new directory to repeat the playtest.

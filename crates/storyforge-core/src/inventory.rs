@@ -51,6 +51,8 @@ pub enum EquipmentSlot {
     FamiliarGear,
     /// A weapon held by the character.
     Weapon,
+    /// A second light melee weapon, selected through the offhand action.
+    OffhandWeapon,
 }
 
 /// Inventory limits and equipment slot supplied by validated content.
@@ -84,6 +86,8 @@ pub struct InventoryRules {
     items: BTreeMap<ContentId, InventoryItemRules>,
     #[serde(default)]
     item_tags: BTreeMap<ContentId, BTreeSet<ContentId>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    offhand_eligible: BTreeSet<ContentId>,
     #[serde(default)]
     attunement_limit: Option<u8>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -99,6 +103,7 @@ impl InventoryRules {
         Self {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
+            offhand_eligible: BTreeSet::new(),
             attunement_limit: None,
             weights_half_pounds: BTreeMap::new(),
             carrying_limit_half_pounds: None,
@@ -118,6 +123,7 @@ impl InventoryRules {
         Ok(Self {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
+            offhand_eligible: BTreeSet::new(),
             attunement_limit: limit,
             weights_half_pounds: BTreeMap::new(),
             carrying_limit_half_pounds: None,
@@ -176,6 +182,28 @@ impl InventoryRules {
     #[must_use]
     pub fn item_tags(&self, item: &ContentId) -> Option<&BTreeSet<ContentId>> {
         self.item_tags.get(item)
+    }
+
+    /// Marks a unique weapon as eligible for the second weapon slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the item lacks a unique Weapon-slot profile.
+    pub fn set_offhand_eligible(&mut self, item: ContentId) -> Result<(), InventoryError> {
+        let profile = self
+            .get(&item)
+            .ok_or_else(|| InventoryError::MissingItemRules(item.clone()))?;
+        if profile.stack_limit.is_some() || profile.equipment_slot != Some(EquipmentSlot::Weapon) {
+            return Err(InventoryError::InvalidOffhandWeapon);
+        }
+        self.offhand_eligible.insert(item);
+        Ok(())
+    }
+
+    /// Returns whether a content item is a light melee weapon.
+    #[must_use]
+    pub fn is_offhand_eligible(&self, item: &ContentId) -> bool {
+        self.offhand_eligible.contains(item)
     }
 
     /// Returns the pack-defined maximum number of attuned item instances.
@@ -753,6 +781,8 @@ pub struct Equipment {
     familiar_gear: Option<ItemInstanceId>,
     #[serde(default)]
     weapon: Option<ItemInstanceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    offhand_weapon: Option<ItemInstanceId>,
     #[serde(default)]
     attuned_items: BTreeSet<ItemInstanceId>,
 }
@@ -790,6 +820,32 @@ impl Equipment {
         rules: &InventoryRules,
         character: Option<&CharacterAggregate>,
     ) -> Result<Option<ItemInstanceId>, InventoryError> {
+        self.equip_in_hand(inventory, instance_id, rules, character, false)
+    }
+
+    /// Equips a second light melee weapon while a different eligible weapon is held.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either weapon is ineligible or normal equipment checks fail.
+    pub fn equip_offhand_with_character(
+        &mut self,
+        inventory: &Inventory,
+        instance_id: ItemInstanceId,
+        rules: &InventoryRules,
+        character: Option<&CharacterAggregate>,
+    ) -> Result<Option<ItemInstanceId>, InventoryError> {
+        self.equip_in_hand(inventory, instance_id, rules, character, true)
+    }
+
+    fn equip_in_hand(
+        &mut self,
+        inventory: &Inventory,
+        instance_id: ItemInstanceId,
+        rules: &InventoryRules,
+        character: Option<&CharacterAggregate>,
+        offhand: bool,
+    ) -> Result<Option<ItemInstanceId>, InventoryError> {
         if self.contains(instance_id) {
             return Err(InventoryError::AlreadyEquipped(instance_id));
         }
@@ -820,9 +876,27 @@ impl Equipment {
         if item_rules.requires_attunement && !self.attuned_items.contains(&instance_id) {
             return Err(InventoryError::ItemRequiresAttunement(instance_id));
         }
-        let slot = item_rules
+        let mut slot = item_rules
             .equipment_slot
             .ok_or_else(|| InventoryError::NotEquippable(instance.definition_id.clone()))?;
+        if offhand {
+            let main_is_eligible = self
+                .weapon
+                .and_then(|id| inventory.unique_items.get(&id))
+                .is_some_and(|main| rules.is_offhand_eligible(&main.definition_id));
+            if slot != EquipmentSlot::Weapon
+                || !rules.is_offhand_eligible(&instance.definition_id)
+                || !main_is_eligible
+            {
+                return Err(InventoryError::InvalidOffhandWeapon);
+            }
+            slot = EquipmentSlot::OffhandWeapon;
+        } else if slot == EquipmentSlot::Weapon
+            && self.offhand_weapon.is_some()
+            && !rules.is_offhand_eligible(&instance.definition_id)
+        {
+            return Err(InventoryError::InvalidOffhandWeapon);
+        }
         let replaced_instance = self.equipped_in(slot);
         let candidate_tags = rules
             .item_tags(&instance.definition_id)
@@ -877,6 +951,7 @@ impl Equipment {
             EquipmentSlot::Utility,
             EquipmentSlot::FamiliarGear,
             EquipmentSlot::Weapon,
+            EquipmentSlot::OffhandWeapon,
         ] {
             let slot_ref = self.slot_mut(slot);
             if *slot_ref == Some(instance_id) {
@@ -898,6 +973,7 @@ impl Equipment {
             EquipmentSlot::Utility => self.utility,
             EquipmentSlot::FamiliarGear => self.familiar_gear,
             EquipmentSlot::Weapon => self.weapon,
+            EquipmentSlot::OffhandWeapon => self.offhand_weapon,
         }
     }
 
@@ -910,6 +986,7 @@ impl Equipment {
             self.utility,
             self.familiar_gear,
             self.weapon,
+            self.offhand_weapon,
         ]
         .contains(&Some(instance_id))
     }
@@ -930,6 +1007,7 @@ impl Equipment {
             self.utility,
             self.familiar_gear,
             self.weapon,
+            self.offhand_weapon,
         ]
         .into_iter()
         .flatten()
@@ -1020,6 +1098,7 @@ impl Equipment {
             EquipmentSlot::Utility => &mut self.utility,
             EquipmentSlot::FamiliarGear => &mut self.familiar_gear,
             EquipmentSlot::Weapon => &mut self.weapon,
+            EquipmentSlot::OffhandWeapon => &mut self.offhand_weapon,
         }
     }
 }
@@ -1111,6 +1190,9 @@ pub enum InventoryError {
     /// The item definition does not provide an equipment slot.
     #[error("item `{0}` cannot be equipped")]
     NotEquippable(ContentId),
+    /// A second weapon requires two distinct light melee weapons.
+    #[error("offhand equipment requires two light melee weapons")]
+    InvalidOffhandWeapon,
     /// Character source data is required to evaluate an item's requirements.
     #[error("character data is required to equip item `{0}`")]
     MissingCharacterForEquipmentRequirements(ContentId),
@@ -1164,6 +1246,9 @@ pub enum InventoryError {
 }
 
 fn validate_item_rules(item: &ContentId, rules: &InventoryItemRules) -> Result<(), InventoryError> {
+    if rules.equipment_slot == Some(EquipmentSlot::OffhandWeapon) {
+        return Err(InventoryError::InvalidOffhandWeapon);
+    }
     if rules.slot_cost == 0 {
         return Err(InventoryError::InvalidSlotCost(item.clone()));
     }

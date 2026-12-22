@@ -21591,6 +21591,15 @@ fn weapon_strike_damage_modifier(
             {
                 Some(i16::from(*bonus))
             }
+            crate::AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { item_tag, bonus }
+                if item.tags.contains(item_tag)
+                    && state
+                        .equipment
+                        .equipped_in(crate::EquipmentSlot::OffhandWeapon)
+                        .is_none() =>
+            {
+                Some(i16::from(*bonus))
+            }
             _ => None,
         })
         .fold(ability_modifier, i16::saturating_add)
@@ -57239,6 +57248,7 @@ mod tests {
                 damage_type,
                 reach_feet: 10,
                 normal_range_feet: None,
+                light: false,
                 proficiency: proficiency.clone(),
                 magical: false,
             }),
@@ -58317,7 +58327,7 @@ mod tests {
                 title: "Dueling".to_owned(),
                 description: String::new(),
                 prerequisites: Vec::new(),
-                effects: vec![AtomicEffect::WeaponDamageBonusWhileEquipped {
+                effects: vec![AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped {
                     item_tag: tag,
                     bonus: 2,
                 }],
@@ -58350,6 +58360,89 @@ mod tests {
             assert_eq!(replayed.combat, engine.state().combat);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    #[test]
+    fn dueling_does_not_apply_with_an_offhand_weapon() {
+        let mut engine = weapon_strike_engine(5, weapon_critical_seed(), false);
+        let item = engine.ruleset_catalog.items.last().unwrap().id.clone();
+        let tag = ContentId::new("test.item-tag.one-handed-melee").unwrap();
+        let feature = ContentId::new("test.feature.dueling").unwrap();
+        engine
+            .ruleset_catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .tags
+            .insert(tag.clone());
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Dueling".to_owned(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped {
+                item_tag: tag,
+                bonus: 2,
+            }],
+        });
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        engine
+            .inventory_rules
+            .set_offhand_eligible(item.clone())
+            .unwrap();
+        engine.state.inventory = Inventory::new(2);
+        engine.state.equipment = Equipment::default();
+        let first = engine
+            .state
+            .inventory
+            .add_unique_item(
+                item.clone(),
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        let second = engine
+            .state
+            .inventory
+            .add_unique_item(
+                item,
+                None,
+                ItemQuality::Standard,
+                None,
+                &engine.inventory_rules,
+            )
+            .unwrap();
+        engine
+            .state
+            .equipment
+            .equip(&engine.state.inventory, first, &engine.inventory_rules)
+            .unwrap();
+        assert_eq!(
+            super::weapon_strike_damage_modifier(&engine.state, &engine.ruleset_catalog, 2),
+            4
+        );
+        engine
+            .state
+            .equipment
+            .equip_offhand_with_character(
+                &engine.state.inventory,
+                second,
+                &engine.inventory_rules,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            super::weapon_strike_damage_modifier(&engine.state, &engine.ruleset_catalog, 2),
+            2
+        );
     }
 
     fn great_weapon_fighting_engine(seed: u64, active: bool, tagged: bool) -> GameEngine {

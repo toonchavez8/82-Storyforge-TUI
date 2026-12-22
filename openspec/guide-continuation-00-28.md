@@ -859,3 +859,14 @@ Fighter entry offers Great Weapon Fighting with a tagged Greatsword.
 An optional strike action rerolls each low weapon damage die once and uses
 the replacement. Replay checks both sets of dice. The current menu selects
 the policy before the strike. Individual after-roll choices remain open.
+
+## 2014 offhand equipment - 2026-12-22
+
+Inventory can equip a second light melee weapon with `B`. Both instances must
+qualify and ordinary equipment requirements still apply. Dueling stops adding
+damage while the second weapon is equipped. Ruleset 0.1.28 accepts exact
+0.1.27 saves. The bonus attack and Two-Weapon Fighting style remain open.
+
+The isolated terminal run equipped two Shortswords and showed both slots
+after resume. All 1,680 workspace tests, formatting, locked checks, strict
+Clippy, strict content validations, and doctor passed.

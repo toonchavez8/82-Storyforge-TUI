@@ -3771,6 +3771,9 @@ fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut
         } else if entry.equipment_slot.is_some() {
             lines.push("[Enter] Equip".to_owned());
         }
+        if entry.offhand_action.is_some() && (!entry.requires_attunement || entry.attuned) {
+            lines.push("[B] Equip in off hand".to_owned());
+        }
         if entry.attuned {
             lines.push("[x] End attunement".to_owned());
         }
@@ -3792,6 +3795,7 @@ fn equipment_slot_title(slot: storyforge_core::EquipmentSlot) -> &'static str {
         storyforge_core::EquipmentSlot::Utility => "Utility",
         storyforge_core::EquipmentSlot::FamiliarGear => "Familiar gear",
         storyforge_core::EquipmentSlot::Weapon => "Weapon",
+        storyforge_core::EquipmentSlot::OffhandWeapon => "Off hand",
     }
 }
 
@@ -9265,13 +9269,21 @@ fn character_inventory_lines(
             .custom_name
             .clone()
             .unwrap_or_else(|| content_title(&instance.definition_id, catalog));
-        let equipped_slot = catalog
-            .items
-            .iter()
-            .find(|item| item.id == instance.definition_id)
-            .and_then(|item| item.inventory.as_ref())
-            .and_then(|profile| profile.equipment_slot)
-            .filter(|slot| state.equipment.equipped_in(*slot) == Some(instance.instance_id));
+        let equipped_slot = if state
+            .equipment
+            .equipped_in(storyforge_core::EquipmentSlot::OffhandWeapon)
+            == Some(instance.instance_id)
+        {
+            Some(storyforge_core::EquipmentSlot::OffhandWeapon)
+        } else {
+            catalog
+                .items
+                .iter()
+                .find(|item| item.id == instance.definition_id)
+                .and_then(|item| item.inventory.as_ref())
+                .and_then(|profile| profile.equipment_slot)
+                .filter(|slot| state.equipment.equipped_in(*slot) == Some(instance.instance_id))
+        };
         let mut details = Vec::new();
         if let Some(slot) = equipped_slot {
             details.push(format!("equipped: {}", equipment_slot_title(slot)));
@@ -11469,6 +11481,26 @@ mod tests {
         let lines = super::character_inventory_lines(&character, &state, &ruleset.catalog);
         assert!(lines.contains(&"  - Fitted Armor".to_owned()));
         assert!(!lines.iter().any(|line| line.contains("equipped:")));
+        let sword = ContentId::new("srd2014.item.shortsword").unwrap();
+        let first = state
+            .inventory
+            .add_unique_item(sword.clone(), None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        let second = state
+            .inventory
+            .add_unique_item(sword, None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        state
+            .equipment
+            .equip(&state.inventory, first, &rules)
+            .unwrap();
+        state
+            .equipment
+            .equip_offhand_with_character(&state.inventory, second, &rules, None)
+            .unwrap();
+        let lines = super::character_inventory_lines(&character, &state, &ruleset.catalog);
+        assert!(lines.contains(&"  - Shortsword (equipped: Weapon)".to_owned()));
+        assert!(lines.contains(&"  - Shortsword (equipped: Off hand)".to_owned()));
         state.money = storyforge_core::Money::new(4).unwrap();
         let saved = ron::ser::to_string(&state).unwrap();
         let resumed: GameState = ron::from_str(&saved).unwrap();

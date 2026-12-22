@@ -49,6 +49,11 @@ pub enum ItemCommand {
         /// Unique item instance to equip.
         instance: ItemInstanceId,
     },
+    /// Equip a second light melee weapon in the off hand.
+    EquipOffhandWeapon {
+        /// Unique weapon instance to equip.
+        instance: ItemInstanceId,
+    },
     /// Remove an equipped item from its slot.
     UnequipItem {
         /// Unique item instance to unequip.
@@ -305,9 +310,15 @@ pub fn handle_item_command_with_character(
         ItemCommand::RemoveUniqueItem { instance } => {
             remove_unique_item_event(inventory, equipment, rules, *instance)
         }
-        ItemCommand::EquipItem { instance } => {
+        ItemCommand::EquipItem { instance } | ItemCommand::EquipOffhandWeapon { instance } => {
             let mut current_equipment = equipment.clone();
-            match current_equipment.equip_with_character(inventory, *instance, rules, character) {
+            let result = if matches!(command, ItemCommand::EquipOffhandWeapon { .. }) {
+                current_equipment
+                    .equip_offhand_with_character(inventory, *instance, rules, character)
+            } else {
+                current_equipment.equip_with_character(inventory, *instance, rules, character)
+            };
+            match result {
                 Ok(replaced) => vec![ItemEvent::ItemEquipped {
                     instance: *instance,
                     replaced,
@@ -563,9 +574,14 @@ pub fn apply_item_events_with_character(
         } => {
             if equipment == previous_equipment.as_ref() {
                 let mut replayed = equipment.clone();
-                if replayed
-                    .equip_with_character(inventory, *instance, rules, character)
-                    .is_ok_and(|replaced_now| replaced_now == *replaced)
+                let result = if current_equipment.equipped_in(EquipmentSlot::OffhandWeapon)
+                    == Some(*instance)
+                {
+                    replayed.equip_offhand_with_character(inventory, *instance, rules, character)
+                } else {
+                    replayed.equip_with_character(inventory, *instance, rules, character)
+                };
+                if result.is_ok_and(|replaced_now| replaced_now == *replaced)
                     && &replayed == current_equipment.as_ref()
                 {
                     *equipment = replayed;
@@ -1007,6 +1023,87 @@ mod tests {
         apply_item_events_with_rules(&mut inventory, &mut equipment, &rules, &unequip_events);
 
         assert_eq!(equipment.equipped_in(EquipmentSlot::Wand), None);
+    }
+
+    #[test]
+    fn offhand_equipment_requires_two_eligible_instances_and_replays() {
+        let mut rules = rules();
+        let light = id("academy.item.light-weapon");
+        let heavy = id("academy.item.heavy-weapon");
+        let profile = crate::InventoryItemRules {
+            slot_cost: 1,
+            stack_limit: None,
+            quest_item: false,
+            equipment_slot: Some(EquipmentSlot::Weapon),
+            equipment_requirements: Vec::new(),
+            requires_attunement: false,
+            attunement_requirements: Vec::new(),
+            incompatible_equipment_tags: std::collections::BTreeSet::new(),
+        };
+        rules.insert(light.clone(), profile.clone()).unwrap();
+        rules.insert(heavy.clone(), profile).unwrap();
+        rules.set_offhand_eligible(light.clone()).unwrap();
+        let mut inventory = Inventory::new(4);
+        let mut add = |item| {
+            inventory
+                .add_unique_item(item, None, ItemQuality::Standard, None, &rules)
+                .unwrap()
+        };
+        let first = add(light.clone());
+        let second = add(light);
+        let heavy = add(heavy);
+        let mut equipment = Equipment::default();
+        let rejected = handle_item_command(
+            &inventory,
+            &equipment,
+            &rules,
+            &ItemCommand::EquipOffhandWeapon { instance: second },
+        );
+        assert!(matches!(
+            rejected.as_slice(),
+            [ItemEvent::ItemCommandRejected { .. }]
+        ));
+        equipment.equip(&inventory, first, &rules).unwrap();
+        let rejected = handle_item_command(
+            &inventory,
+            &equipment,
+            &rules,
+            &ItemCommand::EquipOffhandWeapon { instance: heavy },
+        );
+        assert!(matches!(
+            rejected.as_slice(),
+            [ItemEvent::ItemCommandRejected { .. }]
+        ));
+        let before = equipment.clone();
+        let events = handle_item_command(
+            &inventory,
+            &equipment,
+            &rules,
+            &ItemCommand::EquipOffhandWeapon { instance: second },
+        );
+        let encoded = ron::to_string(&events).unwrap();
+        let events: Vec<ItemEvent> = ron::from_str(&encoded).unwrap();
+        apply_item_events_with_rules(&mut inventory, &mut equipment, &rules, &events);
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Weapon), Some(first));
+        assert_eq!(
+            equipment.equipped_in(EquipmentSlot::OffhandWeapon),
+            Some(second)
+        );
+        assert!(equipment.equip(&inventory, heavy, &rules).is_err());
+        assert!(
+            equipment
+                .equip_offhand_with_character(&inventory, first, &rules, None)
+                .is_err()
+        );
+        let saved = ron::to_string(&equipment).unwrap();
+        assert_eq!(ron::from_str::<Equipment>(&saved).unwrap(), equipment);
+        let mut replayed = before;
+        apply_item_events_with_rules(&mut inventory, &mut replayed, &rules, &events);
+        assert_eq!(replayed, equipment);
+        assert_eq!(
+            equipment.unequip(second).unwrap(),
+            EquipmentSlot::OffhandWeapon
+        );
     }
 
     #[test]

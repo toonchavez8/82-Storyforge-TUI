@@ -1095,6 +1095,7 @@ fn apply_effects(
             | AtomicEffect::MinimumHitDieHealing { .. }
             | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
             | AtomicEffect::WeaponDamageBonusWhileEquipped { .. }
+            | AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { .. }
             | AtomicEffect::WeaponAttackBonusWhileEquipped { .. }
             | AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)

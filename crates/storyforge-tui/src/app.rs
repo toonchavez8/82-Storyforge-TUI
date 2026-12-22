@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 27] = [
+const SRD_2014: [(&str, &str); 28] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4577,6 +4577,10 @@ const SRD_2014: [(&str, &str); 27] = [
     (
         "0.1.26",
         "76f87c16b2eb603c248d0a62ae026244baecde65d2d1f558a76330db78432f89",
+    ),
+    (
+        "0.1.27",
+        "9ce56801bb29ee616bc3a328cc7774fef9c980946aee98adda3d0da82e84932e",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4756,8 +4760,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.27",
-            "9ce56801bb29ee616bc3a328cc7774fef9c980946aee98adda3d0da82e84932e",
+            "0.1.28",
+            "23430a2c2d213308d9a6513efe3fbab9278d1d438727a99bd66aa7b2dfc86025",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -5397,6 +5401,7 @@ pub(crate) struct InventoryEntry {
     pub(crate) slot_cost: Option<u16>,
     pub(crate) equipment_slot: Option<EquipmentSlot>,
     pub(crate) equipped_slot: Option<EquipmentSlot>,
+    pub(crate) offhand_action: Option<ItemInstanceId>,
     pub(crate) requires_attunement: bool,
     pub(crate) attuned: bool,
     pub(crate) quest_item: bool,
@@ -6309,6 +6314,8 @@ impl App {
                 EquipmentSlot::AccessoryTwo,
                 EquipmentSlot::Utility,
                 EquipmentSlot::FamiliarGear,
+                EquipmentSlot::Weapon,
+                EquipmentSlot::OffhandWeapon,
             ]
             .into_iter()
             .find(|slot| state.equipment.equipped_in(*slot) == Some(instance.instance_id))
@@ -6361,6 +6368,16 @@ impl App {
             slot_cost: profile.map(|profile| profile.slot_cost),
             equipment_slot: profile.and_then(|profile| profile.equipment_slot),
             equipped_slot,
+            offhand_action: instance
+                .filter(|_| {
+                    equipped_slot.is_none()
+                        && definition
+                            .and_then(|item| item.weapon_profile.as_ref())
+                            .is_some_and(|weapon| {
+                                weapon.light && weapon.normal_range_feet.is_none()
+                            })
+                })
+                .map(|instance| instance.instance_id),
             requires_attunement: profile.is_some_and(|profile| profile.requires_attunement),
             attuned: instance.is_some_and(|instance| {
                 state
@@ -6436,6 +6453,22 @@ impl App {
         self.dispatch_inventory_command(
             ItemCommand::UnattuneItem { instance },
             "Item is no longer attuned.",
+        );
+    }
+
+    fn equip_inventory_offhand(&mut self) {
+        let entry = self
+            .inventory_entries()
+            .get(self.inventory_selected)
+            .cloned();
+        let Some(instance) = entry.and_then(|entry| entry.offhand_action) else {
+            self.creation_message =
+                Some("Select an unequipped light melee weapon first.".to_owned());
+            return;
+        };
+        self.dispatch_inventory_command(
+            ItemCommand::EquipOffhandWeapon { instance },
+            "Weapon equipped in the off hand.",
         );
     }
 
@@ -14368,6 +14401,9 @@ impl App {
             UiAction::ContextAction if self.screen == Screen::Inventory => {
                 self.unattune_inventory_selection();
             }
+            UiAction::EquipOffhandWeapon if self.screen == Screen::Inventory => {
+                self.equip_inventory_offhand();
+            }
             UiAction::IdentifyMagicItem if self.screen == Screen::Inventory => {
                 self.stage_magic_item_identification();
             }
@@ -14447,6 +14483,7 @@ impl App {
             | UiAction::CycleSelectionMode
             | UiAction::RemoveSelection
             | UiAction::ContextAction
+            | UiAction::EquipOffhandWeapon
             | UiAction::UseForesight(_)
             | UiAction::UseOpponentForesight(_)
             | UiAction::None => {}
@@ -38606,7 +38643,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 6] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 7] = [
+        (
+            "2014",
+            "0.1.27",
+            "25eb9546a4ef7ddefaddca216d43dbfd1a83ada71f6ecac5c86774a8cb27f285",
+        ),
         (
             "2014",
             "0.1.26",
@@ -38935,7 +38977,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 29 } else { 27 }
+                if name == "dnd-5e-2024-srd" { 29 } else { 28 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
@@ -39151,6 +39193,61 @@ mod tests {
         app.update(crate::action::UiAction::Confirm);
         assert!(!app.engine.state().equipment.contains_instance(instance));
         fs::remove_dir_all(save_dir).expect("temporary inventory save should be removable");
+    }
+
+    #[test]
+    fn inventory_can_equip_a_second_light_weapon_and_show_both_slots() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pack = manifest_dir.join("../../campaigns/srd-2014-wizard");
+        let mut app = App::load_new_pack(&pack).expect("2014 campaign should load");
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().expect("campaign should be loaded");
+        campaign.root = save_dir.clone();
+        let rules = campaign.ruleset.inventory_rules().unwrap();
+        let sword = ContentId::new("srd2014.item.shortsword").unwrap();
+        let mut state = GameState::new(ContentId::new("observatory.scene.arrival").unwrap());
+        state.character = Some(CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        ));
+        state.inventory = Inventory::new(2);
+        let first = state
+            .inventory
+            .add_unique_item(sword.clone(), None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        let second = state
+            .inventory
+            .add_unique_item(sword, None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.update(crate::action::UiAction::OpenInventory);
+        app.inventory_selected = app
+            .inventory_entries()
+            .iter()
+            .position(|entry| entry.unique_instance == Some(first))
+            .unwrap();
+        app.update(crate::action::UiAction::Confirm);
+        app.inventory_selected = app
+            .inventory_entries()
+            .iter()
+            .position(|entry| entry.unique_instance == Some(second))
+            .unwrap();
+        app.update(crate::action::UiAction::EquipOffhandWeapon);
+        let entries = app.inventory_entries();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.unique_instance == Some(first)
+                    && entry.equipped_slot == Some(EquipmentSlot::Weapon))
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.unique_instance == Some(second)
+                    && entry.equipped_slot == Some(EquipmentSlot::OffhandWeapon))
+        );
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

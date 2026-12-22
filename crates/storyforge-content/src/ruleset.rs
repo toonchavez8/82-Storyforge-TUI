@@ -382,6 +382,13 @@ impl LoadedRuleset {
             if let Some(profile) = &item.inventory {
                 rules.insert(item.id.clone(), profile.clone())?;
                 rules.set_item_tags(item.id.clone(), item.tags.clone())?;
+                if item
+                    .weapon_profile
+                    .as_ref()
+                    .is_some_and(|weapon| weapon.light && weapon.normal_range_feet.is_none())
+                {
+                    rules.set_offhand_eligible(item.id.clone())?;
+                }
             }
         }
         rules.set_item_weights(self.catalog.inventory_weights_half_pounds.clone())?;
@@ -3150,7 +3157,8 @@ fn validate_effects(
                     });
                 }
             }
-            AtomicEffect::WeaponDamageBonusWhileEquipped { bonus, .. } => {
+            AtomicEffect::WeaponDamageBonusWhileEquipped { bonus, .. }
+            | AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { bonus, .. } => {
                 if !allow_feature_passives || *bonus == 0 || *bonus > 10 {
                     diagnostics.push(Diagnostic {
                         severity: Severity::Error,
@@ -6711,6 +6719,28 @@ mod tests {
     }
 
     #[test]
+    fn light_melee_profiles_alone_are_eligible_for_the_offhand() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let light = ContentId::new("srd2014.item.shortsword").unwrap();
+        let ranged = ContentId::new("srd2014.item.shortbow").unwrap();
+        let heavy = ContentId::new("srd2014.item.greatsword").unwrap();
+        ruleset
+            .catalog
+            .items
+            .iter_mut()
+            .find(|item| item.id == ranged)
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap()
+            .light = true;
+        let rules = ruleset.inventory_rules().unwrap();
+        assert!(rules.is_offhand_eligible(&light));
+        assert!(!rules.is_offhand_eligible(&ranged));
+        assert!(!rules.is_offhand_eligible(&heavy));
+    }
+
+    #[test]
     fn dueling_requires_a_valid_feature_bonus_and_qualifying_item() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
         let feature = ruleset
@@ -6719,7 +6749,7 @@ mod tests {
             .iter_mut()
             .find(|feature| feature.id.as_str() == "srd2014.feature.fighter.dueling")
             .unwrap();
-        let AtomicEffect::WeaponDamageBonusWhileEquipped { item_tag, bonus } =
+        let AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { item_tag, bonus } =
             &mut feature.effects[0]
         else {
             panic!("Dueling must use the equipped weapon bonus");
@@ -10401,6 +10431,7 @@ mod tests {
                 damage_type: ContentId::new("core.damage.slashing").unwrap(),
                 reach_feet: 10,
                 normal_range_feet: None,
+                light: false,
                 proficiency: ContentId::new("test.weapon.simple").unwrap(),
                 magical: false,
             }),

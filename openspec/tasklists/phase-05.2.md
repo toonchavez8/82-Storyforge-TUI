@@ -378,3 +378,12 @@ Ammunition handling, other styles, and 2024 mastery choices remain open.
 - [ ] Offer individual die choices after the initial damage roll.
 
 Protection, Two-Weapon Fighting, and 2024 mastery choices remain open.
+
+## 2014 offhand equipment verification
+
+- [x] Add a second slot for distinct light melee weapon instances and enforce
+  normal equipment requirements and compatibility.
+- [x] Validate equipment replay, save defaults, and Dueling's sole-weapon
+  condition. Provide inventory controls and an isolated Shortsword playtest.
+- [x] Preserve exact 0.1.27 save compatibility.
+- [ ] Add the Two-Weapon Fighting bonus attack and style modifier.
