@@ -175,8 +175,11 @@ pub struct CraftingCheckResult {
     pub skill: Option<ContentId>,
     /// Difficulty class for ordinary success.
     pub dc: u8,
-    /// Dice rolled by the authoritative game stream.
+    /// Dice rolled by the game stream or supplied by Foresight.
     pub dice: DiceRoll,
+    /// Position of the stored Foresight result, when used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foresight_index: Option<usize>,
     /// Character and recipe modifiers combined.
     pub modifier: i16,
     /// Final check total.

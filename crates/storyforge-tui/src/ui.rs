@@ -3931,19 +3931,25 @@ fn render_character_sidebar(frame: &mut Frame, area: Rect, app: &App) {
 /// Main narrative panel. Shows placeholder text per screen until the story
 /// content model is wired in.
 fn foresight_story_hint(state: &storyforge_core::GameState, target: &str) -> Option<String> {
-    if state.foresight_rolls.is_empty() {
-        return None;
-    }
-    let rolls = state
-        .foresight_rolls
-        .iter()
-        .enumerate()
-        .map(|(index, value)| format!("{}={value}", index + 1))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let rolls = foresight_roll_labels(state)?;
     Some(format!(
         "\n\nForesight {rolls}. Select {target} and press 1–3 to use a roll."
     ))
+}
+
+fn foresight_roll_labels(state: &storyforge_core::GameState) -> Option<String> {
+    if state.foresight_rolls.is_empty() {
+        return None;
+    }
+    Some(
+        state
+            .foresight_rolls
+            .iter()
+            .enumerate()
+            .map(|(index, value)| format!("{}={value}", index + 1))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
@@ -5194,8 +5200,13 @@ fn render_crafting_preview(app: &App) -> String {
     let mut lines = vec![
         String::new(),
         format!("Recipe: {}", crafting_recipe_title(app, recipe)),
-        crafting_duration_line(preview.duration_minutes),
     ];
+    if app.engine.can_use_crafting_foresight(&recipe.id)
+        && let Some(rolls) = foresight_roll_labels(app.engine.state())
+    {
+        lines.push(format!("Foresight {rolls} · press a number to brew"));
+    }
+    lines.push(crafting_duration_line(preview.duration_minutes));
     if preview.duration_minutes > 0
         && let (Some(start), Some(end)) = (preview.current_minute, preview.completion_minute)
     {

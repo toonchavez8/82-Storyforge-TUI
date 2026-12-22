@@ -931,3 +931,16 @@ Prepare `./scripts/prepare-cipher-foresight-playtest.ps1` and run
 Press `r` for a long rest, then `C` to open Ciphers. Select Sealed note and press
 the number of a stored roll. Quit and reopen the same pack to verify the message
 and remaining rolls.
+
+## Crafting Foresight - 2026-12-21
+
+A recipe with an active crafting check can use a stored Foresight result.
+The completion records the selected pool index and replay verifies the result.
+Ingredient-quality matrices resolve without a roll and retain their existing
+selection flow. The optional event field defaults to absent for older saves.
+
+Prepare `./scripts/prepare-crafting-foresight-playtest.ps1` and run
+`cargo run -p storyforge-tui -- play --pack target/crafting-foresight-playtest`.
+Press `r` for a long rest, then `b` to open Crafting. Select Mending Tonic and
+press a stored roll number to brew. Quit and reopen the same pack to verify the
+remaining roll, ingredients, and elapsed time.

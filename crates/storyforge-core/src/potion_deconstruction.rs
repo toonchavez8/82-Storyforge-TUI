@@ -54,6 +54,7 @@ pub(super) fn handle(
         modifier,
         total: dice.total,
         dice,
+        foresight_index: None,
     };
     *rng = candidate_rng;
     vec![

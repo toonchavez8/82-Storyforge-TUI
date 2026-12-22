@@ -708,6 +708,9 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   terminal selection, and resume.
 - [x] Allow a stored result on a discovered cipher's active check. Verify both
   outcomes, replay integrity, terminal selection, and resume.
+- [x] Allow a stored result on a checked crafting recipe. Verify resource and
+  time spending, replay integrity, terminal visibility, and resume. Recipes
+  using an ingredient-quality matrix have no check to replace.
 - [ ] Extend replacement to other modeled visible creatures and checks.
   Passive checks have no roll to replace.
 

@@ -2198,3 +2198,17 @@ The active decipher check accepts a stored roll. Replay verifies its value,
 index, and result, and ordinary checks are regenerated from the random stream.
 The 80x24 Academy drill spent 18 to decipher the sealed note and resumed with 6.
 Focused tests cover success, failure, invalid selections, and forged results.
+
+## Crafting Foresight - 2026-12-21
+
+Checked recipes accept a stored result, and replay validates the index and
+result before applying ingredients, outputs, and elapsed time. The optional
+event field defaults to absent for older saves. Deterministic quality matrices
+remain outside this check flow.
+
+The 80x24 Academy playtest brewed Mending Tonic with 18. The save recorded the
+selected index, one remaining set of ingredients, and the elapsed 30 minutes.
+Relaunch continued at 08:30. Focused tests cover both outcomes, invalid indices,
+forged replay, and visibility of the roll choices at 80x24.
+All 1,547 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and Wands & Wizards validation, and Academy doctor pass.

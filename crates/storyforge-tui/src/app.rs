@@ -11549,8 +11549,14 @@ impl App {
 
     /// Confirms the selected recipe after its live preview has been shown.
     fn confirm_crafting_recipe(&mut self) {
+        self.confirm_crafting_recipe_with_foresight(None);
+    }
+
+    fn confirm_crafting_recipe_with_foresight(&mut self, foresight: Option<usize>) {
         if self.crafting_deconstruction {
-            self.confirm_potion_deconstruction();
+            if foresight.is_none() {
+                self.confirm_potion_deconstruction();
+            }
             return;
         }
         let Some(recipe) = self
@@ -11560,6 +11566,9 @@ impl App {
         else {
             return;
         };
+        if foresight.is_some() && !self.engine.can_use_crafting_foresight(&recipe) {
+            return;
+        }
         let selected = self
             .known_crafting_recipes()
             .get(self.crafting_selected)
@@ -11573,7 +11582,9 @@ impl App {
             return;
         }
 
-        let command = if let Some(grade) = grade {
+        let command = if let Some(roll_index) = foresight {
+            GameCommand::CraftRecipeWithForesight { recipe, roll_index }
+        } else if let Some(grade) = grade {
             GameCommand::CraftRecipeWithIngredientQuality {
                 recipe,
                 ingredient_quality: grade,
@@ -13648,6 +13659,9 @@ impl App {
             }
             UiAction::UseForesight(index) if self.screen == Screen::Ciphers => {
                 self.decipher_cipher_with_foresight(usize::from(index));
+            }
+            UiAction::UseForesight(index) if self.screen == Screen::Crafting => {
+                self.confirm_crafting_recipe_with_foresight(Some(usize::from(index)));
             }
             UiAction::UseForesight(index)
                 if self.screen == Screen::Spellbook && self.spellbook_cast_pending =>
@@ -30698,6 +30712,83 @@ mod tests {
                 .collect::<String>()
                 .contains("Aura · Rain Wraith · Hostile")
         }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_crafting_foresight_can_be_selected_in_the_terminal() {
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_ref().unwrap();
+        let (inventory_rules, _, _, _) = super::campaign_runtime_rules(campaign).unwrap();
+        let mut state = app.engine.state().clone();
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
+        state.foresight_rolls = vec![20, 1];
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.potions-laboratory").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let recipe = ContentId::new("academy.recipe.mending-tonic").unwrap();
+        state.known_recipes.insert(recipe.clone());
+        for item in ["academy.item.clean-water", "academy.item.common-herb"] {
+            state
+                .inventory
+                .add_stack(ContentId::new(item).unwrap(), 2, &inventory_rules)
+                .unwrap();
+        }
+        state
+            .inventory
+            .add_unique_item(
+                ContentId::new("academy.item.brewing-kit").unwrap(),
+                None,
+                storyforge_core::ItemQuality::Standard,
+                None,
+                &inventory_rules,
+            )
+            .unwrap();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        assert!(
+            app.engine.can_use_crafting_foresight(&recipe),
+            "{:?}",
+            app.engine.crafting_preview(&recipe)
+        );
+        app.screen = super::Screen::Crafting;
+        app.focus = super::Focus::Actions;
+        app.crafting_selected = app
+            .known_crafting_recipes()
+            .iter()
+            .position(|entry| entry.id == recipe)
+            .unwrap();
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, &app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert!((0..buffer.area.height).any(|row| {
+            (0..buffer.area.width)
+                .map(|column| buffer[(column, row)].symbol())
+                .collect::<String>()
+                .contains("Foresight 1=20, 2=1")
+        }));
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, vec![1]);
+        assert_eq!(
+            app.engine
+                .state()
+                .inventory
+                .stacks()
+                .get(&ContentId::new("academy.item.clean-water").unwrap()),
+            Some(&1)
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

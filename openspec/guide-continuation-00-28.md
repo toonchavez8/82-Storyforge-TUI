@@ -578,3 +578,10 @@ Phase 5.3 lets a discovered cipher use a stored Foresight result for its active
 check. Replay validates the selected value and preserves the random stream.
 The Academy terminal deciphered the sealed note with 18 and resumed with 6
 remaining. Other modeled checks remain under review.
+
+## Crafting Foresight - 2026-12-21
+
+Phase 5.3 allows a checked recipe to use a stored Foresight result. The preview
+shows available rolls at terminal size, and replay verifies the chosen result.
+Deterministic ingredient-quality recipes retain their existing flow. The Academy
+terminal brewed Mending Tonic with 18 and resumed with 6 remaining.

@@ -1111,6 +1111,16 @@ impl GameEngine {
         self.crafting_preview_for_ingredient_quality(recipe_id, grade)
     }
 
+    /// Reports whether a ready recipe has an active check eligible for Foresight.
+    #[must_use]
+    pub fn can_use_crafting_foresight(&self, recipe: &ContentId) -> bool {
+        foresight_pool_size(&self.state, &self.ruleset_catalog).is_some()
+            && !self.state.foresight_rolls.is_empty()
+            && self
+                .crafting_preview_for_ingredient_quality(recipe, None)
+                .is_some_and(|preview| preview.check.is_some() && preview.blocked_reason.is_none())
+    }
+
     /// Returns carried items that can teach a recipe through deconstruction.
     #[must_use]
     pub fn potion_deconstruction_items(&self) -> Vec<crate::ItemInstance> {
@@ -2527,9 +2537,20 @@ fn handle_command_inner(
             runtime_rules.ruleset,
             runtime_rules.crafting,
             recipe,
-            None,
+            CraftingInput::Standard,
             rng,
         ),
+        GameCommand::CraftRecipeWithForesight { recipe, roll_index } => {
+            handle_game_crafting_command(
+                state,
+                runtime_rules.inventory,
+                runtime_rules.ruleset,
+                runtime_rules.crafting,
+                recipe,
+                CraftingInput::Foresight(*roll_index),
+                rng,
+            )
+        }
         GameCommand::CraftRecipeWithIngredientQuality {
             recipe,
             ingredient_quality,
@@ -2539,7 +2560,7 @@ fn handle_command_inner(
             runtime_rules.ruleset,
             runtime_rules.crafting,
             recipe,
-            Some(*ingredient_quality),
+            CraftingInput::IngredientQuality(*ingredient_quality),
             rng,
         ),
         GameCommand::DeconstructPotion { item, slot_level } => {
@@ -14396,13 +14417,20 @@ fn validate_character_resource(resource: crate::CharacterResource) -> Result<(),
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy)]
+enum CraftingInput {
+    Standard,
+    IngredientQuality(crate::IngredientQuality),
+    Foresight(usize),
+}
+
 fn handle_game_crafting_command(
     state: &GameState,
     inventory_rules: &InventoryRules,
     ruleset_catalog: &RulesetCatalog,
     crafting_rules: &CraftingRules,
     recipe_id: &crate::ContentId,
-    ingredient_quality: Option<crate::IngredientQuality>,
+    input: CraftingInput,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
     let Some(recipe) = crafting_rules.recipe(recipe_id) else {
@@ -14411,6 +14439,33 @@ fn handle_game_crafting_command(
     if let Err(reason) = validate_crafting_context(state, recipe_id, recipe) {
         return rejected_crafting(reason);
     }
+    let ingredient_quality = match input {
+        CraftingInput::IngredientQuality(grade) => Some(grade),
+        _ => None,
+    };
+    let foresight_index = match input {
+        CraftingInput::Foresight(index) => Some(index),
+        _ => None,
+    };
+    let foresight = if let Some(index) = foresight_index {
+        if recipe.check.is_none()
+            || recipe.ingredient_quality.is_some()
+            || foresight_pool_size(state, ruleset_catalog).is_none()
+        {
+            return rejected_crafting("Foresight is unavailable for this recipe".to_owned());
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(index)
+            .copied()
+            .filter(|v| (1..=20).contains(v))
+        else {
+            return rejected_crafting("that Foresight roll is unavailable".to_owned());
+        };
+        Some((index, value))
+    } else {
+        None
+    };
     if recipe.ingredient_quality.is_some() != ingredient_quality.is_some() {
         return rejected_crafting(if recipe.ingredient_quality.is_some() {
             format!("recipe `{recipe_id}` requires an assessed ingredient quality")
@@ -14425,47 +14480,19 @@ fn handle_game_crafting_command(
         };
         (outcome, None, rng.clone())
     } else if let Some(check) = recipe.check.as_ref() {
-        let modifier = match crafting_check_modifier(state, ruleset_catalog, check) {
-            Ok(modifier) => modifier,
+        let mut candidate_rng = rng.clone();
+        let (outcome, result) = match roll_crafting_check(
+            state,
+            ruleset_catalog,
+            recipe_id,
+            check,
+            foresight,
+            &mut candidate_rng,
+        ) {
+            Ok(result) => result,
             Err(reason) => return rejected_crafting(reason),
         };
-        let request = DiceRollRequest {
-            label: format!("Crafting check for {recipe_id}"),
-            dice: vec![DiceGroup {
-                count: 1,
-                sides: 20,
-            }],
-            modifier,
-            mode: check.mode,
-            drop_lowest: 0,
-            drop_highest: 0,
-            d20_floor: None,
-        };
-        let mut candidate_rng = rng.clone();
-        let Some(dice) = roll_dice(&mut candidate_rng, &request) else {
-            return rejected_crafting("the crafting check could not be rolled".to_owned());
-        };
-        let total = dice.total;
-        let exceptional_total = i16::from(check.dc) + i16::from(check.exceptional_margin);
-        let outcome = if total >= exceptional_total {
-            CraftOutcome::Exceptional
-        } else if total >= i16::from(check.dc) {
-            CraftOutcome::Standard
-        } else {
-            CraftOutcome::Flawed
-        };
-        (
-            outcome,
-            Some(CraftingCheckResult {
-                ability: check.ability,
-                skill: check.skill.clone(),
-                dc: check.dc,
-                dice,
-                modifier,
-                total,
-            }),
-            candidate_rng,
-        )
+        (outcome, Some(result), candidate_rng)
     } else {
         // W&W potion brewing requires its authored tools and ingredients, but
         // Appendix A specifies no check. Preserve the random stream exactly.
@@ -14508,6 +14535,52 @@ fn handle_game_crafting_command(
         game_events.extend(advance_clock_events(state, recipe.duration_minutes));
     }
     game_events
+}
+
+fn roll_crafting_check(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    recipe: &ContentId,
+    check: &crate::CraftingCheckDefinition,
+    foresight: Option<(usize, u8)>,
+    rng: &mut ChaCha8Rng,
+) -> Result<(CraftOutcome, CraftingCheckResult), String> {
+    let modifier = crafting_check_modifier(state, ruleset, check)?;
+    let request = DiceRollRequest {
+        label: format!("Crafting check for {recipe}"),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: 20,
+        }],
+        modifier,
+        mode: check.mode,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    let (dice, _) = foresight_combat::roll_check(rng, &request, foresight)
+        .ok_or_else(|| "the crafting check could not be rolled".to_owned())?;
+    let total = dice.total;
+    let exceptional_total = i16::from(check.dc) + i16::from(check.exceptional_margin);
+    let outcome = if total >= exceptional_total {
+        CraftOutcome::Exceptional
+    } else if total >= i16::from(check.dc) {
+        CraftOutcome::Standard
+    } else {
+        CraftOutcome::Flawed
+    };
+    Ok((
+        outcome,
+        CraftingCheckResult {
+            ability: check.ability,
+            skill: check.skill.clone(),
+            dc: check.dc,
+            dice,
+            foresight_index: foresight.map(|(index, _)| index),
+            modifier,
+            total,
+        },
+    ))
 }
 
 fn validate_crafting_context(
@@ -24918,17 +24991,20 @@ pub fn apply_events_with_campaign_rules(
             && let CraftingEvent::CraftCompleted {
                 recipe,
                 ingredient_quality,
+                check,
                 ..
             } = crafting_event.as_ref()
         {
-            let Some(applied_count) = replay_craft_completion(
-                state,
-                events,
-                index,
-                &runtime_rules,
-                recipe,
-                *ingredient_quality,
-            ) else {
+            let input = if let Some(grade) = ingredient_quality {
+                CraftingInput::IngredientQuality(*grade)
+            } else if let Some(index) = check.as_ref().and_then(|check| check.foresight_index) {
+                CraftingInput::Foresight(index)
+            } else {
+                CraftingInput::Standard
+            };
+            let Some(applied_count) =
+                replay_craft_completion(state, events, index, &runtime_rules, recipe, input)
+            else {
                 return;
             };
             index += applied_count;
@@ -24976,7 +25052,7 @@ fn replay_craft_completion(
     index: usize,
     runtime_rules: &RuntimeRules<'_>,
     recipe: &crate::ContentId,
-    ingredient_quality: Option<crate::IngredientQuality>,
+    input: CraftingInput,
 ) -> Option<usize> {
     let mut replay_rng = rng_from_state(state);
     let expected = handle_game_crafting_command(
@@ -24985,7 +25061,7 @@ fn replay_craft_completion(
         runtime_rules.ruleset,
         runtime_rules.crafting,
         recipe,
-        ingredient_quality,
+        input,
         &mut replay_rng,
     );
     let end = index.checked_add(expected.len())?;
@@ -25005,9 +25081,13 @@ fn replay_craft_completion(
         check: Some(check), ..
     } = validated_event.as_ref()
     {
-        state.rng_counter = state
-            .rng_counter
-            .saturating_add(u64::try_from(check.dice.dice.len()).unwrap_or(u64::MAX));
+        if let Some(index) = check.foresight_index {
+            state.foresight_rolls.remove(index);
+        } else {
+            state.rng_counter = state
+                .rng_counter
+                .saturating_add(u64::try_from(check.dice.dice.len()).unwrap_or(u64::MAX));
+        }
     }
     apply_events_with_magic_rules_and_shop_locations(
         state,
@@ -63352,6 +63432,115 @@ mod tests {
         ));
         assert_eq!(engine.state().known_recipes.len(), 1);
         Ok(())
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test checks both outcomes and replay integrity"
+    )]
+    fn crafting_foresight_preserves_resources_and_rejects_forged_replay() {
+        let (base, inventory_rules, crafting_rules, recipe) = crafting_engine(true, false);
+        let class = ContentId::new("test.class.diviner").unwrap();
+        let feature = ContentId::new("test.feature.foresight").unwrap();
+        let catalog = RulesetCatalog {
+            features: vec![FeatureDefinition {
+                id: feature.clone(),
+                title: "Foresight".into(),
+                description: String::new(),
+                prerequisites: vec![],
+                effects: vec![AtomicEffect::GrantForesight {
+                    classes: vec![class.clone()],
+                    rolls: 2,
+                    improved_at_level: 10,
+                    improved_rolls: 3,
+                }],
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut initial = base.state().clone();
+        let mut character =
+            CharacterAggregate::new(ContentId::new("test.ruleset").unwrap(), "test".into());
+        character.classes.push(crate::ClassLevel {
+            class_id: class,
+            level: 1,
+            hit_die: 6,
+        });
+        character.features.insert(feature);
+        initial.character = Some(character);
+        initial.foresight_rolls = vec![20, 1];
+        for (index, expected) in [
+            (0, crate::CraftOutcome::Exceptional),
+            (1, crate::CraftOutcome::Flawed),
+        ] {
+            let mut engine = GameEngine::new_with_crafting_rules(
+                initial.clone(),
+                42,
+                inventory_rules.clone(),
+                catalog.clone(),
+                LootRules::default(),
+                MagicRules::default(),
+                crafting_rules.clone(),
+            );
+            assert!(engine.can_use_crafting_foresight(&recipe));
+            let invalid = engine.dispatch(GameCommand::CraftRecipeWithForesight {
+                recipe: recipe.clone(),
+                roll_index: 9,
+            });
+            assert!(matches!(invalid.as_slice(), [GameEvent::Crafting(event)]
+                if matches!(event.as_ref(), CraftingEvent::CraftCommandRejected { .. })));
+            assert_eq!(engine.state().inventory, initial.inventory);
+            assert_eq!(engine.state().foresight_rolls, initial.foresight_rolls);
+            let events = engine.dispatch(GameCommand::CraftRecipeWithForesight {
+                recipe: recipe.clone(),
+                roll_index: index,
+            });
+            let [GameEvent::Crafting(event), ..] = events.as_slice() else {
+                panic!("expected a craft")
+            };
+            let CraftingEvent::CraftCompleted {
+                outcome,
+                check: Some(check),
+                ..
+            } = event.as_ref()
+            else {
+                panic!("expected a check")
+            };
+            assert_eq!(*outcome, expected);
+            assert_eq!(check.foresight_index, Some(index));
+            assert_eq!(engine.state().rng_counter, initial.rng_counter);
+            assert_eq!(engine.state().foresight_rolls.len(), 1);
+            let replay = |state: &mut GameState, events: &[GameEvent]| {
+                crate::apply_events_with_crafting_rules(
+                    state,
+                    events,
+                    &inventory_rules,
+                    &LootRules::default(),
+                    &catalog,
+                    &MagicRules::default(),
+                    &crafting_rules,
+                );
+            };
+            let mut restored = initial.clone();
+            replay(&mut restored, &events);
+            assert_eq!(restored.inventory, engine.state().inventory);
+            assert_eq!(restored.world, engine.state().world);
+            assert_eq!(restored.foresight_rolls, engine.state().foresight_rolls);
+            let mut forged = events;
+            let GameEvent::Crafting(event) = &mut forged[0] else {
+                unreachable!()
+            };
+            let CraftingEvent::CraftCompleted {
+                check: Some(check), ..
+            } = event.as_mut()
+            else {
+                unreachable!()
+            };
+            check.foresight_index = Some(9);
+            let mut unchanged = initial.clone();
+            replay(&mut unchanged, &forged);
+            assert_eq!(unchanged, initial);
+        }
     }
 
     #[test]

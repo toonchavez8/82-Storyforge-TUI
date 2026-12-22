@@ -545,6 +545,14 @@ pub enum GameCommand {
         recipe: ContentId,
     },
 
+    /// Attempt a checked recipe using a stored Foresight result.
+    CraftRecipeWithForesight {
+        /// Known recipe to complete.
+        recipe: ContentId,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Attempts a matrix-based recipe using a GM-assessed ingredient grade.
     CraftRecipeWithIngredientQuality {
         /// Known recipe to complete.
@@ -657,6 +665,7 @@ impl GameCommand {
             | Self::CastSpellAtAreaPoint { .. } => "magic",
             Self::LevelUp(_) => "level-up",
             Self::CraftRecipe { .. }
+            | Self::CraftRecipeWithForesight { .. }
             | Self::CraftRecipeWithIngredientQuality { .. }
             | Self::DeconstructPotion { .. } => "craft",
             Self::IdentifyMagicItem { .. } => "identify-item",
