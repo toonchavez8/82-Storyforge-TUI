@@ -7017,6 +7017,40 @@ fn armor_impairs_ability(state: &GameState, ruleset: &RulesetCatalog, ability: A
         && wears_nonproficient_armor(state, ruleset)
 }
 
+fn equipped_skill_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    skill: Option<&ContentId>,
+) -> bool {
+    let Some(skill) = skill else { return false };
+    state.equipment.equipped_instances().any(|instance_id| {
+        state
+            .inventory
+            .unique_items()
+            .get(&instance_id)
+            .is_some_and(|instance| {
+                ruleset
+                    .items
+                    .iter()
+                    .find(|item| item.id == instance.definition_id)
+                    .and_then(|item| item.equipped_skill_disadvantage.as_ref())
+                    == Some(skill)
+            })
+    })
+}
+
+fn player_check_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    check: &crate::AbilityCheckDefinition,
+    exhaustion: crate::ExhaustionEffects,
+) -> bool {
+    exhaustion.attack_and_save_disadvantage
+        || exhaustion.ability_check_disadvantage
+        || armor_impairs_ability(state, ruleset, check.ability)
+        || equipped_skill_disadvantage(state, ruleset, check.skill.as_ref())
+}
+
 fn apply_exhaustion_d20_penalty(
     modifier: i16,
     effects: crate::ExhaustionEffects,
@@ -7568,7 +7602,8 @@ fn roll_player_strength_check(
         mode,
         exhaustion.attack_and_save_disadvantage
             || exhaustion.ability_check_disadvantage
-            || armor_impairs_ability(state, ruleset, strength),
+            || armor_impairs_ability(state, ruleset, strength)
+            || equipped_skill_disadvantage(state, ruleset, athletics.as_ref()),
     );
     if foresight.is_some() {
         return foresight_combat::roll(rng, label, modifier, mode, foresight)
@@ -9425,7 +9460,11 @@ fn stabilization_check_request(
             sides: 20,
         }],
         modifier,
-        mode: check.mode,
+        mode: apply_save_disadvantage(
+            check.mode,
+            armor_impairs_ability(state, ruleset_catalog, check.ability)
+                || equipped_skill_disadvantage(state, ruleset_catalog, Some(&check.skill)),
+        ),
         drop_lowest: 0,
         drop_highest: 0,
         d20_floor: proficient_ability_check_d20_floor(
@@ -16049,9 +16088,7 @@ fn resolve_scene_ability_check(
     );
     let feature_advantage = scene_check_feature_advantage(state, check, ruleset_catalog);
     let mut advantage = feature_advantage;
-    let mut disadvantage = exhaustion.attack_and_save_disadvantage
-        || exhaustion.ability_check_disadvantage
-        || armor_impairs_ability(state, ruleset_catalog, check.ability)
+    let mut disadvantage = player_check_disadvantage(state, ruleset_catalog, check, exhaustion)
         || sight.is_some_and(crate::VisionMode::impairs_sight_perception)
         || (sight.is_some()
             && crate::vision::sight_in_direct_sunlight(check)
@@ -16533,8 +16570,7 @@ fn intimidation_check_request(
         exhaustion,
     )?;
     let advantage = scene_check_feature_advantage(state, &check, ruleset);
-    let disadvantage =
-        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
+    let disadvantage = player_check_disadvantage(state, ruleset, &check, exhaustion);
     let mode = match (advantage, disadvantage) {
         (true, false) => crate::RollMode::Advantage,
         (false, true) => crate::RollMode::Disadvantage,
@@ -19013,8 +19049,7 @@ fn calm_beast_check_request(
         exhaustion,
     )?;
     let mut advantage = scene_check_feature_advantage(state, &check, ruleset);
-    let mut disadvantage =
-        exhaustion.attack_and_save_disadvantage || exhaustion.ability_check_disadvantage;
+    let mut disadvantage = player_check_disadvantage(state, ruleset, &check, exhaustion);
     accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
     let mode = match (advantage, disadvantage) {
         (true, false) => crate::RollMode::Advantage,
@@ -52362,6 +52397,7 @@ mod tests {
                 )]
                 .into(),
                 armor_proficiency: None,
+                equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -57568,6 +57604,7 @@ mod tests {
             use_effects: std::collections::BTreeMap::new(),
             inventory: Some(item_rules),
             armor_proficiency: None,
+            equipped_skill_disadvantage: None,
             weapon_profile: Some(crate::WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
@@ -58739,6 +58776,69 @@ mod tests {
             .equip(&engine.state.inventory, shield, &engine.inventory_rules)
             .unwrap();
         (engine, weapon_id, proficiency)
+    }
+
+    #[test]
+    fn equipped_skill_disadvantage_applies_to_matching_checks_and_cancels_advantage() {
+        let (mut engine, _, _) = nonproficient_shield_engine();
+        let item = engine.ruleset_catalog.items.last_mut().unwrap();
+        item.armor_proficiency = None;
+        let stealth = ContentId::new("test.skill.stealth").unwrap();
+        item.equipped_skill_disadvantage = Some(stealth.clone());
+        let choice = SceneChoiceSelection {
+            choice_id: "check".to_owned(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target: None,
+            effects: vec![],
+            check: None,
+        };
+        let mut check = AbilityCheckDefinition {
+            ability: Ability::Dexterity,
+            skill: Some(stealth),
+            tags: vec![],
+            dc: 12,
+            stealth: None,
+            mode: RollMode::Normal,
+            modifier: 0,
+            success_target: None,
+            failure_target: None,
+        };
+        let mode = |state: &GameState, check: &AbilityCheckDefinition| {
+            let (events, _) = super::resolve_scene_ability_check(
+                state,
+                &choice,
+                check,
+                &engine.ruleset_catalog,
+                &crate::RegionRules::default(),
+                &mut super::rng_from_state(state),
+                None,
+            )
+            .unwrap();
+            events
+                .iter()
+                .find_map(|event| match event {
+                    GameEvent::DiceRolled { roll } => Some(roll.request.mode),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert_eq!(mode(&engine.state, &check), RollMode::Disadvantage);
+        check.mode = RollMode::Advantage;
+        assert_eq!(mode(&engine.state, &check), RollMode::Normal);
+        check.mode = RollMode::Normal;
+        check.skill = Some(ContentId::new("test.skill.other").unwrap());
+        assert_eq!(mode(&engine.state, &check), RollMode::Normal);
+        let mut unequipped = engine.state.clone();
+        let shield = unequipped
+            .equipment
+            .equipped_in(EquipmentSlot::Shield)
+            .unwrap();
+        unequipped.equipment.unequip(shield).unwrap();
+        check.skill = Some(ContentId::new("test.skill.stealth").unwrap());
+        assert_eq!(mode(&unequipped, &check), RollMode::Normal);
     }
 
     #[test]
@@ -70117,6 +70217,7 @@ mod tests {
             inventory: engine.inventory_rules.get(&definition_id).cloned(),
             use_effects: std::collections::BTreeMap::default(),
             armor_proficiency: None,
+            equipped_skill_disadvantage: None,
             weapon_profile: None,
         });
         engine
@@ -71681,6 +71782,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
                 armor_proficiency: None,
+                equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()
@@ -71780,6 +71882,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
                 armor_proficiency: None,
+                equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
             ..RulesetCatalog::default()

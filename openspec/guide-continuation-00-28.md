@@ -915,3 +915,16 @@ casting. After selecting Fighter and Defense, Armor Class reached 12 with armor
 and 14 with a shield. Removing the armor left Armor Class at 12 with the shield.
 Both items and Armor Class 14 survived resume. Ruleset 0.1.32 accepts exact
 0.1.31 saves. All 1,688 workspace tests and strict verification gates passed.
+
+## 2014 light armor options - 2026-12-22
+
+The SRD fixture now includes Padded Armor and Studded Leather alongside Leather
+Armor. Padded Armor grants 11 plus Dexterity Armor Class and imposes disadvantage
+on Stealth checks. Studded Leather grants 12 plus Dexterity. All three use the
+light armor proficiency and activate Defense while worn.
+
+The isolated terminal runs confirmed Padded Armor's Stealth disadvantage with
+Fighter proficiency, a normal roll after removal, and normal Stealth with
+Studded Leather. Studded Leather and Armor Class 13 survived resume. Ruleset
+0.1.33 accepts exact 0.1.32 saves. All 1,690 workspace tests and strict
+verification gates passed.

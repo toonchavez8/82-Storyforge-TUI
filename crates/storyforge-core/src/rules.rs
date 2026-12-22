@@ -457,6 +457,9 @@ pub struct ItemDefinition {
     /// Armor proficiency needed to use this equipped item without penalties.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armor_proficiency: Option<ContentId>,
+    /// Skill checks made with this item equipped have disadvantage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equipped_skill_disadvantage: Option<ContentId>,
     /// Optional combat profile for an equipped weapon item.
     #[serde(default)]
     pub weapon_profile: Option<WeaponProfile>,

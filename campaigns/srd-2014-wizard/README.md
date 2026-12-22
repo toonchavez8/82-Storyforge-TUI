@@ -248,3 +248,15 @@ with u, select Fighter, choose Defense, press Tab for Review, and confirm.
 The character sheet shows 12 Armor Class with Leather Armor. Equip the Shield
 to reach 14, then remove the armor to see 12. Equip it again and resume to
 verify both items and the Armor Class.
+
+## Light armor and Stealth playtest
+
+Run ./scripts/prepare-2014-light-armor-playtest.ps1 with -Armor Padded,
+Leather, or Studded and a new -Destination. Play that directory with
+cargo run -p storyforge-tui -- play --pack <destination>.
+
+Equip the armor with I. Use u to add Fighter and select Defense, then press
+Tab and confirm. Choose Cross the gallery quietly to check Stealth. Padded Armor
+rolls with disadvantage. Remove it and repeat for a normal roll. Studded Leather
+also rolls normally and adds 2 Armor Class before Defense. Quit and resume to
+verify the equipment. The script adds the gallery check to the isolated copy.

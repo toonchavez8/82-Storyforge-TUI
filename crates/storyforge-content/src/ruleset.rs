@@ -745,6 +745,24 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         InventoryRules::with_attunement_limit(ruleset.manifest.capabilities.attunement_limit)
             .unwrap_or_default();
     for item in &ruleset.catalog.items {
+        if let Some(skill) = &item.equipped_skill_disadvantage
+            && (item
+                .inventory
+                .as_ref()
+                .is_none_or(|profile| profile.equipment_slot.is_none())
+                || !ruleset
+                    .catalog
+                    .skills
+                    .iter()
+                    .any(|definition| definition.id == *skill))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-equipped-skill-disadvantage",
+                message: format!("item `{}` needs an equipment slot and a known skill for its check disadvantage", item.id),
+                path: None,
+            });
+        }
         if item.armor_proficiency.is_some()
             && !item.inventory.as_ref().is_some_and(|profile| {
                 profile.stack_limit.is_none()
@@ -6783,6 +6801,50 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_light_armor_profiles_validate_stealth_disadvantage() {
+        for root in [
+            ruleset_path("dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset"),
+        ] {
+            let mut ruleset = load_ruleset(&root).unwrap();
+            let id = |value: &str| ContentId::new(value).unwrap();
+            for (name, bonus) in [("padded-armor", 1), ("studded-leather", 2)] {
+                let item = ruleset
+                    .catalog
+                    .items
+                    .iter()
+                    .find(|item| item.id == id(&format!("srd2014.item.{name}")))
+                    .unwrap();
+                assert_eq!(
+                    item.armor_proficiency,
+                    Some(id("srd2014.proficiency.light-armor"))
+                );
+                assert_eq!(
+                    item.modifiers[&id("core.derived.armor_class")],
+                    [RuleFormula::Constant(bonus)]
+                );
+                assert_eq!(
+                    item.equipped_skill_disadvantage,
+                    (name == "padded-armor").then(|| id("srd2014.skill.stealth"))
+                );
+            }
+            let padded = ruleset
+                .catalog
+                .items
+                .iter_mut()
+                .find(|item| item.id == id("srd2014.item.padded-armor"))
+                .unwrap();
+            padded.equipped_skill_disadvantage = Some(id("test.skill.missing"));
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code
+                        == "ruleset.invalid-equipped-skill-disadvantage")
+            );
+        }
+    }
+
+    #[test]
     fn srd_2014_leather_armor_activates_defense_only_while_worn() {
         for root in [
             ruleset_path("dnd-5e-2014-srd"),
@@ -10557,6 +10619,7 @@ mod tests {
             use_effects: std::collections::BTreeMap::new(),
             inventory: None,
             armor_proficiency: None,
+            equipped_skill_disadvantage: None,
             weapon_profile: None,
         });
 
@@ -10607,6 +10670,7 @@ mod tests {
                 incompatible_equipment_tags: BTreeSet::new(),
             }),
             armor_proficiency: None,
+            equipped_skill_disadvantage: None,
             weapon_profile: Some(WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
