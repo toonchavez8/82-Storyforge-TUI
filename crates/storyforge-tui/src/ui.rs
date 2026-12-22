@@ -4336,6 +4336,7 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| exam_memory_entry(app, &memory)),
     );
+    entries.extend(memories.travel_events.iter().map(travel_memory_entry));
     entries.extend(
         memories
             .magic_items
@@ -4352,6 +4353,18 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn travel_memory_entry(memory: &storyforge_core::TravelEventMemory) -> (u64, String) {
+    (
+        memory.observed_at.total_minutes,
+        format!(
+            "Travel event {} [{}]\n{}",
+            memory.title,
+            memory.observed_at.display(),
+            memory.description
+        ),
+    )
 }
 
 fn magic_item_memory_entry(
@@ -5256,10 +5269,6 @@ fn render_world_map(app: &App) -> String {
             "Progress: {}/{} hours",
             journey.progress, journey.setup.distance
         ));
-        if let Some(event) = &world.last_travel_event {
-            lines.push(format!("Event: {}", event.title));
-            lines.push(event.description.clone());
-        }
     } else {
         lines.push("Journey: none".to_owned());
         if let Some(route) = app.available_routes().get(app.world_route_selected)
@@ -5280,6 +5289,10 @@ fn render_world_map(app: &App) -> String {
                 lines.push(format!("  {} ({:+})", source.description, source.amount));
             }
         }
+    }
+    if let Some(event) = &world.last_travel_event {
+        lines.push(format!("Event: {}", event.title));
+        lines.push(event.description.clone());
     }
     lines.push(String::new());
     lines.push("Select a route or inspect the actions panel.".to_owned());

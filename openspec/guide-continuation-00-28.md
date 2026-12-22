@@ -723,3 +723,10 @@ Play it, open the map with `m`, and select Ash Grove. The route shows 120
 minutes at normal pace. Advance one segment with `n`, quit, and resume.
 Advance again to reach the grove. Without Survivalist, the route takes
 240 minutes at normal pace.
+
+## Keen Mind travel recall - 2026-12-22
+
+Phase 5.3 recalls triggered travel events in the Memories journal, including
+their original descriptions and times. The map retains the last event on
+arrival. The isolated Academy terminal route and save resume pass. The
+existing event log supplies recall without a save migration.

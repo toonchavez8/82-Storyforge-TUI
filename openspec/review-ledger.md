@@ -2382,3 +2382,16 @@ The terminal route showed 120 minutes to Ash Grove with Survivalist.
 The first segment took 60 minutes, and resume completed the journey.
 The automated terminal comparison also verified 240 minutes without the
 feature. All 1,595 workspace tests and the full verification suite passed.
+
+## Keen Mind travel recall - 2026-12-22
+
+The recall timeline includes only travel events that actually triggered.
+Repeated events use their latest occurrence, and the feature window applies
+to the saved world clock. Planned events remain hidden. The map retains the
+last event after arrival.
+
+A fresh Academy terminal run reached Lantern Row and showed the lost letter.
+After relaunch the Memories journal showed its title and description.
+Focused tests cover feature gating, expiry, deduplication, and save round-trip.
+All 1,597 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and Wands & Wizards validation, and Academy doctor passed.

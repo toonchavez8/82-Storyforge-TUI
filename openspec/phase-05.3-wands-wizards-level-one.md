@@ -1093,3 +1093,23 @@ resume. Older routes and saved journeys default to ordinary terrain.
 The Academy grounds-to-Ash-Grove route demonstrates the benefit. Academy
 0.1.200 accepts exact 0.1.199 saves, and standalone W&W advances to
 1.4-storyforge.198. Rest watch remains open pending a shared watch model.
+
+## Keen Mind travel recall - 2026-12-22
+
+The recall timeline now includes travel events the player encountered. It
+preserves the title, description, and world time from the triggered event.
+Planned events remain private until they occur. The map retains the last
+event after arrival, and the Memories journal recalls it after resume.
+
+The timeline derives this information from the existing event log. No save
+field or content version changed. The isolated terminal route below reaches
+Lantern Row and recalls its lost-letter event after relaunch.
+
+```powershell
+./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-mind-travel-playtest
+cargo run -p storyforge-tui -- play --pack target/keen-mind-travel-playtest
+```
+
+Open the map with `m`, select Lantern Row, and advance with `n` until arrival.
+Check the event on the map, quit, and relaunch. Open the journal with `l`
+and move right to Memories to see the event and its description.

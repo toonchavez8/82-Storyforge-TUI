@@ -173,8 +173,8 @@ pub use magic::{
 };
 pub use memory::{
     CipherMemory, ExamMemory, HeardRumorMemory, MagicItemMemory, PuzzleHintMemory, RecentMemories,
-    RecipeMemory, SceneMemory, TestimonyMemory, recent_heard_rumors, recent_memories,
-    recent_scene_memories, scene_recall_days,
+    RecipeMemory, SceneMemory, TestimonyMemory, TravelEventMemory, recent_heard_rumors,
+    recent_memories, recent_scene_memories, scene_recall_days,
 };
 pub use metamorph::MetamorphChange;
 pub use physical::{CarryingLimits, CarryingRules};

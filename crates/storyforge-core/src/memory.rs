@@ -82,6 +82,19 @@ pub struct ExamMemory {
     pub learned_at: WorldClock,
 }
 
+/// A travel event personally encountered within the recall window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TravelEventMemory {
+    /// Stable identity of the event.
+    pub event: ContentId,
+    /// Title shown when the event occurred.
+    pub title: String,
+    /// Description shown when the event occurred.
+    pub description: String,
+    /// Time the character encountered the event.
+    pub observed_at: WorldClock,
+}
+
 /// A magic item definition personally identified by the character.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MagicItemMemory {
@@ -108,6 +121,8 @@ pub struct RecentMemories {
     pub puzzle_hints: Vec<PuzzleHintMemory>,
     /// Final exam results personally received, newest first.
     pub exams: Vec<ExamMemory>,
+    /// Travel events personally encountered, newest first.
+    pub travel_events: Vec<TravelEventMemory>,
     /// Magic items personally identified, newest first.
     pub magic_items: Vec<MagicItemMemory>,
 }
@@ -138,6 +153,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         recipes: trace.recipes,
         puzzle_hints: trace.puzzle_hints,
         exams: trace.exams,
+        travel_events: trace.travel_events,
         magic_items: trace.magic_items,
     })
 }
@@ -182,6 +198,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         puzzle_hint_ids: BTreeSet::new(),
         exams: Vec::new(),
         exam_ids: BTreeSet::new(),
+        travel_events: Vec::new(),
+        travel_event_ids: BTreeSet::new(),
         magic_items: Vec::new(),
         magic_item_ids: BTreeSet::new(),
     };
@@ -208,6 +226,8 @@ struct MemoryTrace {
     puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
     exams: Vec<ExamMemory>,
     exam_ids: BTreeSet<ContentId>,
+    travel_events: Vec<TravelEventMemory>,
+    travel_event_ids: BTreeSet<ContentId>,
     magic_items: Vec<MagicItemMemory>,
     magic_item_ids: BTreeSet<ContentId>,
 }
@@ -277,6 +297,19 @@ impl MemoryTrace {
             self.memories.push(SceneMemory {
                 scene: self.scene.clone(),
                 last_seen: WorldClock {
+                    total_minutes: self.cursor,
+                },
+            });
+        }
+    }
+
+    fn record_travel_event(&mut self, event: &crate::TravelEventSetup) {
+        if self.travel_event_ids.insert(event.id.clone()) {
+            self.travel_events.push(TravelEventMemory {
+                event: event.id.clone(),
+                title: event.title.clone(),
+                description: event.description.clone(),
+                observed_at: WorldClock {
                     total_minutes: self.cursor,
                 },
             });
@@ -378,6 +411,7 @@ impl MemoryTrace {
                 }
                 GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
                 GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
+                GameEvent::TravelEventTriggered { event, .. } => self.record_travel_event(event),
                 GameEvent::MagicItemIdentified {
                     item, definition, ..
                 } => {
@@ -454,6 +488,79 @@ mod tests {
             from: id(from),
             to: id(to),
         }
+    }
+
+    #[test]
+    fn recall_remembers_only_encountered_travel_events_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let event = |name: &str, title: &str| crate::TravelEventSetup {
+            id: id(name),
+            title: title.into(),
+            description: format!("{title} description"),
+            flag_key: None,
+            flag_value: None,
+            target_scene: None,
+        };
+        let unseen = event("test.event.unseen", "Unseen");
+        let journey = crate::JourneyState {
+            setup: crate::JourneySetup {
+                route_id: id("test.route"),
+                from: id("test.start"),
+                to: id("test.end"),
+                distance: 1,
+                event_slots: vec![vec![unseen.clone()]],
+                destination_can_rest: true,
+                difficult_terrain: false,
+            },
+            pace: crate::TravelPace::Normal,
+            minutes_per_segment: None,
+            progress: 0,
+            planned_events: vec![Some(unseen)],
+            triggered_events: BTreeSet::new(),
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 71;
+        state.event_log = vec![
+            GameEvent::JourneyStarted {
+                journey: Box::new(journey),
+            },
+            GameEvent::ClockAdvanced { minutes: 60 },
+            GameEvent::TravelEventTriggered {
+                segment: 0,
+                event: event("test.event.letter", "Earlier"),
+            },
+            GameEvent::ClockAdvanced { minutes: 1 },
+            GameEvent::TravelEventTriggered {
+                segment: 0,
+                event: event("test.event.letter", "Latest"),
+            },
+            GameEvent::ClockAdvanced { minutes: 10 },
+        ];
+        let memories = recent_memories(&state, &catalog).travel_events;
+        assert_eq!(
+            memories,
+            vec![TravelEventMemory {
+                event: id("test.event.letter"),
+                title: "Latest".into(),
+                description: "Latest description".into(),
+                observed_at: WorldClock { total_minutes: 61 },
+            }]
+        );
+        let saved: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&saved, &catalog).travel_events, memories);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_feature, &catalog)
+                .travel_events
+                .is_empty()
+        );
+        state.world.as_mut().unwrap().clock.total_minutes += 30 * 1_440;
+        state.event_log.push(GameEvent::ClockAdvanced {
+            minutes: 30 * 1_440,
+        });
+        assert!(recent_memories(&state, &catalog).travel_events.is_empty());
+        state.character.as_mut().unwrap().features.clear();
+        assert!(recent_memories(&state, &catalog).travel_events.is_empty());
     }
 
     #[test]

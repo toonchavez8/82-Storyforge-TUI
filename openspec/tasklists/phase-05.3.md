@@ -587,6 +587,8 @@ Recall of information delivered outside scene narratives remains open.
   expiry, feature gating, terminal navigation, and save restoration.
 - [x] Recall puzzle hints the player revealed. Preserve the time learned,
   exclude unrevealed hints, and verify expiry, terminal display, and resume.
+- [x] Recall travel events the player encountered, including their original
+  title, description, and time. Exclude planned events that never fired.
 - [ ] Extend authored recall to other information delivered outside scenes and
   conversations where the game records that the player received it.
 

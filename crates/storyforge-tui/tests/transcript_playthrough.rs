@@ -901,6 +901,41 @@ fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_a_travel_event_after_arrival_and_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let save = fixture.replacen(
+        "                features: [",
+        "                features: [\n                    \"ww.feature.feat.keen-mind\",",
+        1,
+    );
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let map = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
+    let route = action_number(&map, "Lantern Row");
+    let arrived = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys m\n{route}\n:keys n n\n:quit\n"),
+    ));
+    assert!(arrived.contains("Event: A lost letter"), "{arrived}");
+    let journal = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(journal.contains("Travel event A lost letter"), "{journal}");
+    assert!(
+        journal.contains("A sealed letter waits beneath a bench"),
+        "{journal}"
+    );
+}
+
+#[test]
 fn academy_survivalist_travels_difficult_terrain_without_delay() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
