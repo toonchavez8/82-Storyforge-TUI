@@ -52397,6 +52397,7 @@ mod tests {
                 )]
                 .into(),
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
@@ -57604,6 +57605,7 @@ mod tests {
             use_effects: std::collections::BTreeMap::new(),
             inventory: Some(item_rules),
             armor_proficiency: None,
+            armor_strength_requirement: None,
             equipped_skill_disadvantage: None,
             weapon_profile: Some(crate::WeaponProfile {
                 attack_ability: Ability::Strength,
@@ -70217,6 +70219,7 @@ mod tests {
             inventory: engine.inventory_rules.get(&definition_id).cloned(),
             use_effects: std::collections::BTreeMap::default(),
             armor_proficiency: None,
+            armor_strength_requirement: None,
             equipped_skill_disadvantage: None,
             weapon_profile: None,
         });
@@ -71782,6 +71785,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
@@ -71882,6 +71886,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile),
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],

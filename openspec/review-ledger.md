@@ -2685,3 +2685,21 @@ gave Armor Class 17. Scale Mail imposed Stealth disadvantage, while Breastplate
 rolled normally. Scale Mail and its Armor Class survived resume. Ruleset
 0.1.34 accepts exact 0.1.33 saves. All 1,691 workspace tests and strict gates
 passed.
+
+## 2014 heavy armor - 2026-12-22
+
+Ring Mail, Chain Mail, Splint, and Plate use their SRD 5.1 Armor Class without
+Dexterity and impose Stealth disadvantage. Chain Mail requires Strength 13 and
+Splint and Plate require Strength 15 to avoid a 10-foot speed reduction. Ring
+Mail has no Strength requirement. Heavy armor proficiency controls the usual
+armor penalties. A typed feature can exempt a wearer from the speed reduction.
+
+The isolated terminal runs equipped Plate at Strength 12 and 15. Both showed
+Armor Class 18 and Stealth disadvantage. Speed was 20 and 30 feet respectively,
+and both values survived resume. The fixture currently offers Fighter as a
+multiclass, which grants light and medium armor and shields. Starting as a
+Fighter with heavy armor proficiency remains open. The exemption is covered by
+an authored test feature.
+
+Ruleset 0.1.35 accepts exact 0.1.34 saves. All 1,693 workspace tests and strict
+verification gates passed.

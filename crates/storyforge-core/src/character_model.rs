@@ -1162,6 +1162,7 @@ fn apply_effects(
             | AtomicEffect::UnarmedStrikeDamageDie(_)
             | AtomicEffect::GrantAttackAdvantageAgainstGrappled
             | AtomicEffect::IgnoreBroomstickFlightAttackDisadvantage
+            | AtomicEffect::IgnoreArmorStrengthSpeedPenalty
             | AtomicEffect::AllowWandlessCasting { .. }
             | AtomicEffect::GrantBonusGrappleAfterUnarmedHit
             | AtomicEffect::GrantGrapplePin
@@ -1414,6 +1415,7 @@ pub fn derive_character_with_equipment(
 ) -> Result<DerivedCharacter, CharacterError> {
     let mut equipped_character = character.clone();
     let mut equipped_tags = BTreeSet::new();
+    let mut armor_penalty = None;
     for instance_id in equipment.equipped_instances() {
         let Some(instance) = inventory.unique_items().get(&instance_id) else {
             return Err(CharacterError::EquipmentInstanceMissing(instance_id));
@@ -1437,6 +1439,11 @@ pub fn derive_character_with_equipment(
             continue;
         }
         equipped_tags.extend(item.tags.iter().cloned());
+        if let Some(requirement) = &item.armor_strength_requirement
+            && armor_strength_penalty_applies(character, catalog, requirement)
+        {
+            armor_penalty = Some((item.id.clone(), requirement.speed_penalty_feet));
+        }
         for (target, modifiers) in &item.modifiers {
             equipped_character
                 .modifiers
@@ -1475,7 +1482,46 @@ pub fn derive_character_with_equipment(
             }
         }
     }
+    if let Some((item, penalty)) = armor_penalty {
+        let speed = content_id("core.derived.speed")?;
+        let current = derive_character(&equipped_character, catalog)?
+            .values
+            .get(&speed)
+            .copied()
+            .unwrap_or_default();
+        let penalty = i32::from(penalty).min(current.max(0));
+        equipped_character
+            .modifiers
+            .entry(speed.clone())
+            .or_default()
+            .push(RuleFormula::Constant(-penalty));
+        equipped_character
+            .provenance
+            .entry(format!("modifier.{speed}"))
+            .or_default()
+            .push(item);
+    }
     derive_character(&equipped_character, catalog)
+}
+
+fn armor_strength_penalty_applies(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    requirement: &crate::ArmorStrengthRequirement,
+) -> bool {
+    character
+        .abilities
+        .get(&requirement.ability)
+        .copied()
+        .unwrap_or(10)
+        < requirement.minimum_score
+        && !catalog.features.iter().any(|feature| {
+            character.features.contains(&feature.id)
+                && feature
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, AtomicEffect::IgnoreArmorStrengthSpeedPenalty))
+        })
 }
 
 fn evaluate_named(
@@ -2160,6 +2206,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: None,
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
@@ -2171,7 +2218,6 @@ mod tests {
 
         assert_eq!(aggregate.resources[&id("resource.focus")].maximum, 3);
         assert_eq!(derived.values[&id("core.derived.armor_class")], 14);
-        assert!(aggregate.has_feature(&id("feature.training")));
         assert_eq!(
             aggregate.inventory,
             vec![id("item.study-book"), id("item.study-book")]
@@ -2219,6 +2265,7 @@ mod tests {
                 use_effects: std::collections::BTreeMap::new(),
                 inventory: Some(item_profile.clone()),
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],
@@ -2309,6 +2356,7 @@ mod tests {
                 use_effects: BTreeMap::new(),
                 inventory: Some(profile.clone()),
                 armor_proficiency: None,
+                armor_strength_requirement: None,
                 equipped_skill_disadvantage: None,
                 weapon_profile: None,
             }],

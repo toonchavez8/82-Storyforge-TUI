@@ -457,12 +457,26 @@ pub struct ItemDefinition {
     /// Armor proficiency needed to use this equipped item without penalties.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armor_proficiency: Option<ContentId>,
+    /// Optional score and movement penalty for wearing this armor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armor_strength_requirement: Option<ArmorStrengthRequirement>,
     /// Skill checks made with this item equipped have disadvantage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equipped_skill_disadvantage: Option<ContentId>,
     /// Optional combat profile for an equipped weapon item.
     #[serde(default)]
     pub weapon_profile: Option<WeaponProfile>,
+}
+
+/// Ability score required to avoid an armor's movement penalty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArmorStrengthRequirement {
+    /// Ability score checked while the armor is worn.
+    pub ability: ContentId,
+    /// Minimum score required to avoid the penalty.
+    pub minimum_score: i16,
+    /// Walking speed reduction in feet when the score is below the minimum.
+    pub speed_penalty_feet: u16,
 }
 
 /// Pack-authored attack and damage rules for one equipped weapon.
@@ -636,6 +650,8 @@ pub enum AtomicEffect {
         /// Positive Armor Class bonus.
         bonus: u8,
     },
+    /// Ignore the movement penalty from an armor's ability requirement.
+    IgnoreArmorStrengthSpeedPenalty,
     /// Add damage to strikes with an equipped weapon bearing the specified tag.
     ///
     /// Packs can tag weapons whose profile satisfies a style's requirements.

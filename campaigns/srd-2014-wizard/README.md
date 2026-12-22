@@ -273,3 +273,15 @@ confirm. With Dexterity 18, Scale Mail and Breastplate each give 17 Armor Class
 with Defense. Cross the gallery quietly to check Stealth. Scale Mail imposes
 disadvantage and Breastplate rolls normally. Quit and resume to check the
 equipped armor.
+
+## Heavy armor playtest
+
+Run ./scripts/prepare-2014-heavy-armor-playtest.ps1 with -Armor Plate,
+-Strength 12, and a new -Destination. Play the destination with
+cargo run -p storyforge-tui -- play --pack <destination>.
+
+Equip Plate in inventory with I and Enter. The character sheet (c) shows Armor
+Class 18 and speed 20 feet. Cross the gallery quietly to see Stealth
+disadvantage. Repeat with a new destination and -Strength 15 to see speed
+30 feet. Quit and resume each pack to verify its saved equipment and speed.
+RingMail, ChainMail, and Splint are also available through -Armor.

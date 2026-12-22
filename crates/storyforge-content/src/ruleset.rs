@@ -745,6 +745,26 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         InventoryRules::with_attunement_limit(ruleset.manifest.capabilities.attunement_limit)
             .unwrap_or_default();
     for item in &ruleset.catalog.items {
+        if let Some(requirement) = &item.armor_strength_requirement
+            && (item.armor_proficiency.is_none()
+                || item.inventory.as_ref().is_none_or(|profile| {
+                    profile.stack_limit.is_some()
+                        || profile.equipment_slot != Some(storyforge_core::EquipmentSlot::Robe)
+                })
+                || requirement.minimum_score <= 0
+                || requirement.speed_penalty_feet == 0
+                || !ruleset.catalog.abilities.iter().any(|ability| {
+                    ability.id == requirement.ability
+                        && (ability.minimum..=ability.maximum).contains(&requirement.minimum_score)
+                }))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-armor-strength-requirement",
+                message: format!("item `{}` needs armor proficiency, a valid ability score, and a positive speed penalty", item.id),
+                path: None,
+            });
+        }
         if let Some(skill) = &item.equipped_skill_disadvantage
             && (item
                 .inventory
@@ -3202,6 +3222,16 @@ fn validate_effects(
                         severity: Severity::Error,
                         code: "ruleset.invalid-equipped-armor-class-bonus",
                         message: "equipped armor class bonuses must be declared by a feature and be between 1 and 10".to_owned(),
+                        path: None,
+                    });
+                }
+            }
+            AtomicEffect::IgnoreArmorStrengthSpeedPenalty => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-armor-speed-exemption",
+                        message: "armor speed exemptions must be granted by a feature".to_owned(),
                         path: None,
                     });
                 }
@@ -6798,6 +6828,120 @@ mod tests {
         assert!(rules.is_offhand_eligible(&light));
         assert!(!rules.is_offhand_eligible(&ranged));
         assert!(!rules.is_offhand_eligible(&heavy));
+    }
+
+    #[test]
+    fn srd_2014_heavy_armor_checks_strength_and_feature_exemptions() {
+        for root in [
+            ruleset_path("dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset"),
+        ] {
+            let mut ruleset = load_ruleset(&root).unwrap();
+            let id = |value: &str| ContentId::new(value).unwrap();
+            let exemption = id("test.feature.armor-speed");
+            ruleset
+                .catalog
+                .features
+                .push(storyforge_core::FeatureDefinition {
+                    id: exemption.clone(),
+                    title: "Armor speed".to_owned(),
+                    description: String::new(),
+                    prerequisites: vec![],
+                    effects: vec![AtomicEffect::IgnoreArmorStrengthSpeedPenalty],
+                });
+            let rules = ruleset.inventory_rules().unwrap();
+            for (name, base, minimum) in [
+                ("ring-mail", 14, None),
+                ("chain-mail", 16, Some(13)),
+                ("splint", 17, Some(15)),
+                ("plate", 18, Some(15)),
+            ] {
+                let item_id = id(&format!("srd2014.item.{name}"));
+                let item = ruleset
+                    .catalog
+                    .items
+                    .iter()
+                    .find(|item| item.id == item_id)
+                    .unwrap();
+                assert_eq!(
+                    item.armor_proficiency,
+                    Some(id("srd2014.proficiency.heavy-armor"))
+                );
+                assert_eq!(
+                    item.equipped_skill_disadvantage,
+                    Some(id("srd2014.skill.stealth"))
+                );
+                assert_eq!(
+                    item.armor_strength_requirement
+                        .as_ref()
+                        .map(|r| r.minimum_score),
+                    minimum
+                );
+                let mut inventory = storyforge_core::Inventory::new(1);
+                let instance = inventory
+                    .add_unique_item(
+                        item_id,
+                        None,
+                        storyforge_core::ItemQuality::Standard,
+                        None,
+                        &rules,
+                    )
+                    .unwrap();
+                let mut equipment = storyforge_core::Equipment::default();
+                equipment.equip(&inventory, instance, &rules).unwrap();
+                for strength in [12, 13, 14, 15] {
+                    let mut character = CharacterAggregate::new(
+                        ruleset.manifest.id.clone(),
+                        ruleset.fingerprint.clone(),
+                    );
+                    character
+                        .abilities
+                        .insert(id("core.ability.strength"), strength);
+                    character.abilities.insert(id("core.ability.dexterity"), 18);
+                    let values = |character: &CharacterAggregate| {
+                        storyforge_core::derive_character_with_equipment(
+                            character,
+                            &ruleset.catalog,
+                            &inventory,
+                            &equipment,
+                        )
+                        .unwrap()
+                        .values
+                    };
+                    let derived = values(&character);
+                    assert_eq!(derived[&id("core.derived.armor_class")], base);
+                    assert_eq!(
+                        derived[&id("core.derived.speed")],
+                        if minimum.is_some_and(|score| strength < score) {
+                            20
+                        } else {
+                            30
+                        }
+                    );
+                    character.features.insert(exemption.clone());
+                    assert_eq!(values(&character)[&id("core.derived.speed")], 30);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn validation_should_reject_invalid_armor_speed_requirements() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let plate = ruleset
+            .catalog
+            .items
+            .iter_mut()
+            .find(|item| item.id.as_str() == "srd2014.item.plate")
+            .unwrap();
+        let requirement = plate.armor_strength_requirement.as_mut().unwrap();
+        requirement.speed_penalty_feet = 0;
+        requirement.ability = ContentId::new("test.ability.missing").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-armor-strength-requirement")
+        );
     }
 
     #[test]
@@ -10684,6 +10828,7 @@ mod tests {
             use_effects: std::collections::BTreeMap::new(),
             inventory: None,
             armor_proficiency: None,
+            armor_strength_requirement: None,
             equipped_skill_disadvantage: None,
             weapon_profile: None,
         });
@@ -10735,6 +10880,7 @@ mod tests {
                 incompatible_equipment_tags: BTreeSet::new(),
             }),
             armor_proficiency: None,
+            armor_strength_requirement: None,
             equipped_skill_disadvantage: None,
             weapon_profile: Some(WeaponProfile {
                 attack_ability: Ability::Strength,
