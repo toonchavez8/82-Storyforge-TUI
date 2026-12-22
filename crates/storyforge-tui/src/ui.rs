@@ -106,6 +106,9 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             |error| format!("Unable to derive character: {error}"),
             |derived| {
                 let mut lines = vec![format!("Exhaustion {}", derived.exhaustion_levels)];
+                if let Some(armor_class) = derived.values.get(&id("core.derived.armor_class")) {
+                    lines.push(format!("Armor Class: {armor_class}"));
+                }
                 if let Some(alignment) = &derived.lunar_alignment {
                     lines.push(format!("Alignment: {alignment}"));
                 }
@@ -3796,6 +3799,7 @@ fn equipment_slot_title(slot: storyforge_core::EquipmentSlot) -> &'static str {
         storyforge_core::EquipmentSlot::FamiliarGear => "Familiar gear",
         storyforge_core::EquipmentSlot::Weapon => "Weapon",
         storyforge_core::EquipmentSlot::OffhandWeapon => "Off hand",
+        storyforge_core::EquipmentSlot::Shield => "Shield",
     }
 }
 

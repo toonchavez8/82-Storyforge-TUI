@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 29] = [
+const SRD_2014: [(&str, &str); 30] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4585,6 +4585,10 @@ const SRD_2014: [(&str, &str); 29] = [
     (
         "0.1.28",
         "23430a2c2d213308d9a6513efe3fbab9278d1d438727a99bd66aa7b2dfc86025",
+    ),
+    (
+        "0.1.29",
+        "08435969f755bb2269d28b3f1e74efc55ddacd7a9ed6fe8dc2b129d81a058938",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4764,8 +4768,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.29",
-            "08435969f755bb2269d28b3f1e74efc55ddacd7a9ed6fe8dc2b129d81a058938",
+            "0.1.30",
+            "f12b2ebdd962cf34b2651e32ee3a3928ecc6ea41cae25743e41afe84b73f7f85",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -6320,6 +6324,7 @@ impl App {
                 EquipmentSlot::FamiliarGear,
                 EquipmentSlot::Weapon,
                 EquipmentSlot::OffhandWeapon,
+                EquipmentSlot::Shield,
             ]
             .into_iter()
             .find(|slot| state.equipment.equipped_in(*slot) == Some(instance.instance_id))
@@ -38655,7 +38660,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 8] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 9] = [
+        (
+            "2014",
+            "0.1.29",
+            "1231d3bb465342496f2003c14cbc5ed410f920e2a69caa961cf3261cb59e6a7e",
+        ),
         (
             "2014",
             "0.1.28",
@@ -38992,7 +39002,10 @@ mod tests {
             let previous_fingerprints =
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
-            assert_eq!(previous_fingerprints.len(), 29);
+            assert_eq!(
+                previous_fingerprints.len(),
+                if name.contains("2014") { 30 } else { 29 }
+            );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
                 let mut state = GameState::new(campaign.manifest.entry_scene.clone());

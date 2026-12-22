@@ -372,6 +372,8 @@ pub enum RulePredicate {
     HasSkillProficiency(ContentId),
     /// Character is proficient with a named tool or kit.
     HasToolProficiency(ContentId),
+    /// Character is proficient with a named armor category.
+    HasArmorProficiency(ContentId),
     /// Character speaks or understands the named language.
     HasLanguageProficiency(ContentId),
     /// Ability score meets a threshold.
@@ -474,6 +476,9 @@ pub struct WeaponProfile {
     /// Whether this weapon has the light property.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub light: bool,
+    /// Whether attacking with this weapon requires both hands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub two_handed: bool,
     /// Weapon proficiency identifier that grants proficiency bonus when known.
     pub proficiency: ContentId,
     /// Whether attacks with this weapon count as magical for damage resistance.

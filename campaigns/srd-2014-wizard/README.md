@@ -208,6 +208,17 @@ stands even if it is 1 or 2. The ordinary Weapon strike remains available.
 Quit and resume to check the equipment and repeat the action. Use
 `-Destination` with a new directory to repeat the playtest.
 
+## Shield equipment playtest
+
+Run `./scripts/prepare-2014-shield-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-shield-playtest`.
+Open level-up with `u`, select Fighter, and confirm a fighting style. Open
+inventory with `I` and equip the Shortsword and Shield with Enter. The character
+sheet (`c`) shows both items and an increase of 2 Armor Class. Try equipping the
+Greatsword while the Shield is held. Unequip the Shield before equipping it.
+Quit and resume to check the equipment. Use `-Destination` with a new directory
+to repeat the playtest.
+
 ## Offhand equipment playtest
 
 Run `./scripts/prepare-2014-offhand-playtest.ps1`, then

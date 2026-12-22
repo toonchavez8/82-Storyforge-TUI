@@ -397,3 +397,14 @@ Protection and 2024 mastery choices remain open.
 - [x] Preserve exact 0.1.28 saves.
 - [x] Verify Fighter selection, offhand damage, and resume in the terminal.
 - [ ] Add thrown weapon choices and an after-attack bonus-action prompt.
+
+## 2014 shield equipment verification
+
+- [x] Add a shield slot and apply its authored Armor Class modifier.
+- [x] Enforce hand conflicts with offhand weapons and two-handed weapons.
+- [x] Preserve exact 0.1.29 saves and replay shield equipment events.
+- [x] Provide an isolated terminal playtest for equipment and resume.
+- [ ] Model nonproficient shield penalties. The current SRD fixture requires
+  shield proficiency to equip.
+- [ ] Add Protection's reaction for a visible attacker targeting an ally
+  within 5 feet of the defender.

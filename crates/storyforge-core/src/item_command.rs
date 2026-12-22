@@ -1107,6 +1107,53 @@ mod tests {
     }
 
     #[test]
+    fn shield_equipment_events_replay_and_round_trip() {
+        let shield = id("test.item.shield");
+        let mut rules = rules();
+        rules
+            .insert(
+                shield.clone(),
+                crate::InventoryItemRules {
+                    slot_cost: 1,
+                    stack_limit: None,
+                    quest_item: false,
+                    equipment_slot: Some(EquipmentSlot::Shield),
+                    equipment_requirements: Vec::new(),
+                    requires_attunement: false,
+                    attunement_requirements: Vec::new(),
+                    incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                },
+            )
+            .unwrap();
+        let mut inventory = Inventory::new(1);
+        let instance = inventory
+            .add_unique_item(shield, None, ItemQuality::Standard, None, &rules)
+            .unwrap();
+        let mut equipment = Equipment::default();
+        let events = handle_item_command(
+            &inventory,
+            &equipment,
+            &rules,
+            &ItemCommand::EquipItem { instance },
+        );
+        let events: Vec<ItemEvent> = ron::from_str(&ron::to_string(&events).unwrap()).unwrap();
+        apply_item_events_with_rules(&mut inventory, &mut equipment, &rules, &events);
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Shield), Some(instance));
+        assert_eq!(
+            ron::from_str::<Equipment>(&ron::to_string(&equipment).unwrap()).unwrap(),
+            equipment
+        );
+        let events = handle_item_command(
+            &inventory,
+            &equipment,
+            &rules,
+            &ItemCommand::UnequipItem { instance },
+        );
+        apply_item_events_with_rules(&mut inventory, &mut equipment, &rules, &events);
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Shield), None);
+    }
+
+    #[test]
     fn attunement_commands_should_check_rules_and_replay_atomically() {
         let item = id("academy.item.attuned-wand");
         let feature = id("academy.feature.attunement");

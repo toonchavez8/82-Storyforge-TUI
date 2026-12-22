@@ -53,6 +53,8 @@ pub enum EquipmentSlot {
     Weapon,
     /// A second light melee weapon, selected through the offhand action.
     OffhandWeapon,
+    /// A shield held in the other hand.
+    Shield,
 }
 
 /// Inventory limits and equipment slot supplied by validated content.
@@ -88,6 +90,8 @@ pub struct InventoryRules {
     item_tags: BTreeMap<ContentId, BTreeSet<ContentId>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     offhand_eligible: BTreeSet<ContentId>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    two_handed: BTreeSet<ContentId>,
     #[serde(default)]
     attunement_limit: Option<u8>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -104,6 +108,7 @@ impl InventoryRules {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
             offhand_eligible: BTreeSet::new(),
+            two_handed: BTreeSet::new(),
             attunement_limit: None,
             weights_half_pounds: BTreeMap::new(),
             carrying_limit_half_pounds: None,
@@ -124,6 +129,7 @@ impl InventoryRules {
             items: BTreeMap::new(),
             item_tags: BTreeMap::new(),
             offhand_eligible: BTreeSet::new(),
+            two_handed: BTreeSet::new(),
             attunement_limit: limit,
             weights_half_pounds: BTreeMap::new(),
             carrying_limit_half_pounds: None,
@@ -204,6 +210,27 @@ impl InventoryRules {
     #[must_use]
     pub fn is_offhand_eligible(&self, item: &ContentId) -> bool {
         self.offhand_eligible.contains(item)
+    }
+
+    /// Marks a unique weapon as requiring both hands.
+    ///
+    /// # Errors
+    /// Returns an error when the item has no unique Weapon-slot profile.
+    pub fn set_two_handed(&mut self, item: ContentId) -> Result<(), InventoryError> {
+        let profile = self
+            .get(&item)
+            .ok_or_else(|| InventoryError::MissingItemRules(item.clone()))?;
+        if profile.stack_limit.is_some() || profile.equipment_slot != Some(EquipmentSlot::Weapon) {
+            return Err(InventoryError::InvalidTwoHandedWeapon);
+        }
+        self.two_handed.insert(item);
+        Ok(())
+    }
+
+    /// Returns whether a weapon requires both hands.
+    #[must_use]
+    pub fn is_two_handed(&self, item: &ContentId) -> bool {
+        self.two_handed.contains(item)
     }
 
     /// Returns the pack-defined maximum number of attuned item instances.
@@ -783,6 +810,8 @@ pub struct Equipment {
     weapon: Option<ItemInstanceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     offhand_weapon: Option<ItemInstanceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shield: Option<ItemInstanceId>,
     #[serde(default)]
     attuned_items: BTreeSet<ItemInstanceId>,
 }
@@ -897,6 +926,19 @@ impl Equipment {
         {
             return Err(InventoryError::InvalidOffhandWeapon);
         }
+        let main_requires_both_hands = self
+            .weapon
+            .and_then(|id| inventory.unique_items.get(&id))
+            .is_some_and(|main| rules.is_two_handed(&main.definition_id));
+        if (slot == EquipmentSlot::Shield
+            && (self.offhand_weapon.is_some() || main_requires_both_hands))
+            || (slot == EquipmentSlot::OffhandWeapon && self.shield.is_some())
+            || (slot == EquipmentSlot::Weapon
+                && rules.is_two_handed(&instance.definition_id)
+                && self.shield.is_some())
+        {
+            return Err(InventoryError::HandsOccupied);
+        }
         let replaced_instance = self.equipped_in(slot);
         let candidate_tags = rules
             .item_tags(&instance.definition_id)
@@ -952,6 +994,7 @@ impl Equipment {
             EquipmentSlot::FamiliarGear,
             EquipmentSlot::Weapon,
             EquipmentSlot::OffhandWeapon,
+            EquipmentSlot::Shield,
         ] {
             let slot_ref = self.slot_mut(slot);
             if *slot_ref == Some(instance_id) {
@@ -974,6 +1017,7 @@ impl Equipment {
             EquipmentSlot::FamiliarGear => self.familiar_gear,
             EquipmentSlot::Weapon => self.weapon,
             EquipmentSlot::OffhandWeapon => self.offhand_weapon,
+            EquipmentSlot::Shield => self.shield,
         }
     }
 
@@ -987,6 +1031,7 @@ impl Equipment {
             self.familiar_gear,
             self.weapon,
             self.offhand_weapon,
+            self.shield,
         ]
         .contains(&Some(instance_id))
     }
@@ -1008,6 +1053,7 @@ impl Equipment {
             self.familiar_gear,
             self.weapon,
             self.offhand_weapon,
+            self.shield,
         ]
         .into_iter()
         .flatten()
@@ -1099,6 +1145,7 @@ impl Equipment {
             EquipmentSlot::FamiliarGear => &mut self.familiar_gear,
             EquipmentSlot::Weapon => &mut self.weapon,
             EquipmentSlot::OffhandWeapon => &mut self.offhand_weapon,
+            EquipmentSlot::Shield => &mut self.shield,
         }
     }
 }
@@ -1193,6 +1240,12 @@ pub enum InventoryError {
     /// A second weapon requires two distinct light melee weapons.
     #[error("offhand equipment requires two light melee weapons")]
     InvalidOffhandWeapon,
+    /// A two-handed profile was assigned to an item without a unique weapon slot.
+    #[error("two-handed equipment requires a unique weapon")]
+    InvalidTwoHandedWeapon,
+    /// The requested item conflicts with another item held in either hand.
+    #[error("the required hand is occupied; unequip the other item first")]
+    HandsOccupied,
     /// Character source data is required to evaluate an item's requirements.
     #[error("character data is required to equip item `{0}`")]
     MissingCharacterForEquipmentRequirements(ContentId),
@@ -1285,7 +1338,7 @@ mod tests {
         Equipment, EquipmentSlot, Inventory, InventoryError, InventoryItemRules, InventoryRules,
         ItemInstanceId, ItemQuality,
     };
-    use crate::ContentId;
+    use crate::{CharacterAggregate, ContentId, RulePredicate};
 
     fn content_id(value: &str) -> ContentId {
         ContentId::new(value).expect("test IDs are valid")
@@ -1468,7 +1521,88 @@ mod tests {
             ron::from_str(legacy).expect("legacy equipment payload should deserialize");
 
         assert_eq!(equipment.equipped_in(EquipmentSlot::Weapon), None);
+        assert_eq!(equipment.equipped_in(EquipmentSlot::Shield), None);
         assert!(equipment.equipped_instances().next().is_none());
+    }
+
+    #[test]
+    fn shield_and_two_handed_weapons_respect_hand_occupancy() {
+        let light = content_id("item.light");
+        let heavy = content_id("item.two-handed");
+        let shield = content_id("item.shield");
+        let proficiency = content_id("test.proficiency.shields");
+        let mut rules = InventoryRules::new();
+        rules
+            .insert(light.clone(), unique_rules(EquipmentSlot::Weapon, 1))
+            .unwrap();
+        rules
+            .insert(heavy.clone(), unique_rules(EquipmentSlot::Weapon, 1))
+            .unwrap();
+        let mut shield_rules = unique_rules(EquipmentSlot::Shield, 1);
+        shield_rules
+            .equipment_requirements
+            .push(RulePredicate::HasArmorProficiency(proficiency.clone()));
+        rules.insert(shield.clone(), shield_rules).unwrap();
+        rules.set_offhand_eligible(light.clone()).unwrap();
+        rules.set_two_handed(heavy.clone()).unwrap();
+        let mut inventory = Inventory::new(4);
+        let mut add = |id| {
+            inventory
+                .add_unique_item(id, None, ItemQuality::Standard, None, &rules)
+                .unwrap()
+        };
+        let first = add(light.clone());
+        let second = add(light);
+        let two_handed = add(heavy);
+        let shield = add(shield);
+        let mut character = CharacterAggregate::new(content_id("test.ruleset"), "test".to_owned());
+        let mut equipment = Equipment::default();
+        assert!(matches!(
+            equipment.equip(&inventory, shield, &rules),
+            Err(InventoryError::MissingCharacterForEquipmentRequirements(_))
+        ));
+        assert!(matches!(
+            equipment.equip_with_character(&inventory, shield, &rules, Some(&character)),
+            Err(InventoryError::EquipmentRequirementsNotMet(_))
+        ));
+        character
+            .proficiencies
+            .entry(crate::ProficiencyDomain::Armor)
+            .or_default()
+            .insert(proficiency);
+        equipment.equip(&inventory, first, &rules).unwrap();
+        equipment
+            .equip_with_character(&inventory, shield, &rules, Some(&character))
+            .unwrap();
+        let before = equipment.clone();
+        assert_eq!(
+            equipment.equip_offhand_with_character(&inventory, second, &rules, Some(&character)),
+            Err(InventoryError::HandsOccupied)
+        );
+        assert_eq!(
+            equipment.equip(&inventory, two_handed, &rules),
+            Err(InventoryError::HandsOccupied)
+        );
+        assert_eq!(equipment, before);
+        equipment.unequip(shield).unwrap();
+        equipment
+            .equip_offhand_with_character(&inventory, second, &rules, Some(&character))
+            .unwrap();
+        assert_eq!(
+            equipment.equip_with_character(&inventory, shield, &rules, Some(&character)),
+            Err(InventoryError::HandsOccupied)
+        );
+        equipment.unequip(second).unwrap();
+        equipment.equip(&inventory, two_handed, &rules).unwrap();
+        assert_eq!(
+            equipment.equip_with_character(&inventory, shield, &rules, Some(&character)),
+            Err(InventoryError::HandsOccupied)
+        );
+        equipment.unequip(two_handed).unwrap();
+        equipment
+            .equip_with_character(&inventory, shield, &rules, Some(&character))
+            .unwrap();
+        assert_eq!(equipment.unequip(shield), Ok(EquipmentSlot::Shield));
     }
 
     #[test]

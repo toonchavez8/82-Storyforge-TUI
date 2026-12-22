@@ -1676,10 +1676,12 @@ fn creation_predicate_matches_excluding(
             }),
         RulePredicate::HasSkillProficiency(id)
         | RulePredicate::HasToolProficiency(id)
+        | RulePredicate::HasArmorProficiency(id)
         | RulePredicate::HasLanguageProficiency(id) => {
             let domain = match predicate {
                 RulePredicate::HasSkillProficiency(_) => crate::ProficiencyDomain::Skill,
                 RulePredicate::HasToolProficiency(_) => crate::ProficiencyDomain::Tool,
+                RulePredicate::HasArmorProficiency(_) => crate::ProficiencyDomain::Armor,
                 _ => crate::ProficiencyDomain::Language,
             };
             creation.draft.selections.values().flatten()

@@ -2616,3 +2616,17 @@ The isolated terminal run recorded a +1 offhand damage modifier and resumed
 with both Shortswords. Ruleset 0.1.29 accepts exact 0.1.28 saves.
 Thrown choices and an after-attack prompt remain open. All 1,682 workspace
 tests and the strict verification gates passed.
+
+## 2014 shield equipment - 2026-12-22
+
+The [SRD 5.1](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf)
+describes a shield as occupying one hand and adding 2 Armor Class. Phase 5.2
+now tracks the shield slot and conflicts with offhand weapons and two-handed
+weapons. Dueling continues to work with a shield. Equipment events replay and
+the optional slot defaults to empty in older saves.
+
+The isolated terminal run showed Armor Class rising from 10 to 12, rejected
+the Greatsword while the shield was equipped, and resumed with both items.
+Ruleset 0.1.30 accepts exact 0.1.29 saves. The fixture requires proficiency to
+equip a shield. Nonproficient penalties and Protection's ally reaction remain
+open. All 1,685 workspace tests and the strict verification gates passed.

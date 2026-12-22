@@ -389,6 +389,13 @@ impl LoadedRuleset {
                 {
                     rules.set_offhand_eligible(item.id.clone())?;
                 }
+                if item
+                    .weapon_profile
+                    .as_ref()
+                    .is_some_and(|weapon| weapon.two_handed)
+                {
+                    rules.set_two_handed(item.id.clone())?;
+                }
             }
         }
         rules.set_item_weights(self.catalog.inventory_weights_half_pounds.clone())?;
@@ -777,6 +784,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         if occupies_weapon_slot != item.weapon_profile.is_some()
             || item.weapon_profile.as_ref().is_some_and(|profile| {
                 profile.reach_feet == 0
+                    || (profile.light && profile.two_handed)
                     || profile
                         .normal_range_feet
                         .is_some_and(|range| range == 0 || range > profile.reach_feet)
@@ -3005,6 +3013,7 @@ fn validate_predicates(
             | RulePredicate::HasFeature(_)
             | RulePredicate::HasSkillProficiency(_)
             | RulePredicate::HasToolProficiency(_)
+            | RulePredicate::HasArmorProficiency(_)
             | RulePredicate::HasLanguageProficiency(_)
             | RulePredicate::MinimumAbility { .. }
             | RulePredicate::MinimumLevel(_) => {}
@@ -6752,6 +6761,56 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_shield_and_two_handed_profiles_are_consistent() {
+        for root in [
+            ruleset_path("dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset"),
+        ] {
+            let mut ruleset = load_ruleset(&root).unwrap();
+            let rules = ruleset.inventory_rules().unwrap();
+            let id = |value| ContentId::new(value).unwrap();
+            assert!(rules.is_two_handed(&id("srd2014.item.greatsword")));
+            assert!(rules.is_two_handed(&id("srd2014.item.shortbow")));
+            assert!(!rules.is_two_handed(&id("srd2014.item.longsword")));
+            let shield = ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| item.id == id("srd2014.item.shield"))
+                .unwrap();
+            assert_eq!(
+                shield.inventory.as_ref().unwrap().equipment_slot,
+                Some(storyforge_core::EquipmentSlot::Shield)
+            );
+            assert_eq!(
+                shield.inventory.as_ref().unwrap().equipment_requirements,
+                [RulePredicate::HasArmorProficiency(id(
+                    "srd2014.proficiency.shields"
+                ))]
+            );
+            assert_eq!(
+                shield.modifiers[&id("core.derived.armor_class")],
+                [RuleFormula::Constant(2)]
+            );
+            ruleset
+                .catalog
+                .items
+                .iter_mut()
+                .find(|item| item.id == id("srd2014.item.greatsword"))
+                .unwrap()
+                .weapon_profile
+                .as_mut()
+                .unwrap()
+                .light = true;
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-weapon-profile")
+            );
+        }
+    }
+
+    #[test]
     fn dueling_requires_a_valid_feature_bonus_and_qualifying_item() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
         let feature = ruleset
@@ -10443,6 +10502,7 @@ mod tests {
                 reach_feet: 10,
                 normal_range_feet: None,
                 light: false,
+                two_handed: false,
                 proficiency: ContentId::new("test.weapon.simple").unwrap(),
                 magical: false,
             }),
@@ -10957,6 +11017,7 @@ mod tests {
                 RulePredicate::HasFeature(_)
                 | RulePredicate::HasSkillProficiency(_)
                 | RulePredicate::HasToolProficiency(_)
+                | RulePredicate::HasArmorProficiency(_)
                 | RulePredicate::HasLanguageProficiency(_)
                 | RulePredicate::MinimumAbility { .. }
                 | RulePredicate::MinimumLevel(_) => false,

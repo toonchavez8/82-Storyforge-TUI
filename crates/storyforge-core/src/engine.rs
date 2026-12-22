@@ -57503,6 +57503,7 @@ mod tests {
                 reach_feet: 10,
                 normal_range_feet: None,
                 light: false,
+                two_handed: false,
                 proficiency: proficiency.clone(),
                 magical: false,
             }),

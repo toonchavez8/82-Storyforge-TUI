@@ -386,6 +386,10 @@ impl CharacterAggregate {
                 .proficiencies
                 .get(&ProficiencyDomain::Tool)
                 .is_some_and(|tools| tools.contains(tool)),
+            RulePredicate::HasArmorProficiency(armor) => self
+                .proficiencies
+                .get(&ProficiencyDomain::Armor)
+                .is_some_and(|proficiencies| proficiencies.contains(armor)),
             RulePredicate::HasLanguageProficiency(language) => self
                 .proficiencies
                 .get(&ProficiencyDomain::Language)

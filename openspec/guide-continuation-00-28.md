@@ -882,3 +882,12 @@ The isolated terminal run recorded a +1 offhand damage modifier and resumed
 with both Shortswords. Ruleset 0.1.29 accepts exact 0.1.28 saves.
 Thrown choices and an after-attack prompt remain open. All 1,682 workspace
 tests and the strict verification gates passed.
+
+## 2014 shield equipment - 2026-12-22
+
+Phase 5.2 supports a shield slot, its Armor Class bonus, and conflicts with
+offhand and two-handed weapons. The terminal run raised Armor Class from 10 to
+12, rejected an incompatible equip, and resumed with both items. Ruleset
+0.1.30 accepts exact 0.1.29 saves. The fixture requires shield proficiency.
+Nonproficient penalties and Protection's ally reaction remain open. All 1,685
+workspace tests and the strict verification gates passed.
