@@ -248,5 +248,11 @@ z to cast it without a slot. Use the left and right arrows to switch to a
 normal slot cast. Finish a long rest and check that both mastered spells
 remain prepared. Quit and relaunch the same copy to check the saved choices.
 
+During a long rest, press y to exchange one mastered spell for a known spell
+of the same level with an action casting time. Press x to stage a cantrip
+exchange during the same rest. Backspace clears staged exchanges. Finish with
+r and check the spellbook after resume. The line-oriented terminal also lists
+these actions when run with `--transcript`.
+
 The fixture exercises the feature directly. The current bundled spell catalog
 does not yet supply enough spells for natural progression to level 18.

@@ -39,6 +39,17 @@ pub struct LongRestCantripExchange {
     pub replacement: ContentId,
 }
 
+/// One mastered spell exchanged for another from the same choice category.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LongRestMasteryExchange {
+    /// The granted spell-choice category.
+    pub category: ContentId,
+    /// The currently mastered spell.
+    pub previous: ContentId,
+    /// The eligible spell of the same level to master instead.
+    pub replacement: ContentId,
+}
+
 /// One prepared spell exchanged for another class spell at the end of a short rest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShortRestSpellExchange {
@@ -360,6 +371,16 @@ pub enum GameCommand {
         spells: Option<Vec<ContentId>>,
         /// Cantrip exchange authorized by the active class profile.
         exchange: LongRestCantripExchange,
+    },
+
+    /// Complete a long rest with one mastery exchange and an optional cantrip exchange.
+    RestWithMasteryExchange {
+        /// Prepared spells after the exchange, when applicable.
+        spells: Option<Vec<ContentId>>,
+        /// The mastered spell to replace.
+        exchange: LongRestMasteryExchange,
+        /// An independently permitted class cantrip exchange.
+        cantrip: Option<LongRestCantripExchange>,
     },
 
     /// Rests for one hour and recovers resources configured for a short rest.
@@ -712,6 +733,7 @@ impl GameCommand {
             Self::Rest
             | Self::RestWithPreparation { .. }
             | Self::RestWithCantripExchange { .. }
+            | Self::RestWithMasteryExchange { .. }
             | Self::ShortRest
             | Self::ShortRestWithSlotRecovery { .. }
             | Self::ShortRestWithHitDice { .. }

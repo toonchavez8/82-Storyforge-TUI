@@ -1458,6 +1458,15 @@ pub enum GameEvent {
         /// The requested class cantrip exchange.
         exchange: crate::LongRestCantripExchange,
     },
+    /// Begins a replay-checked long rest that replaces a mastered spell.
+    LongRestMasteryExchange {
+        /// Prepared spells after the exchange, when applicable.
+        spells: Option<Vec<ContentId>>,
+        /// The mastered spell exchange.
+        exchange: crate::LongRestMasteryExchange,
+        /// An independently permitted class cantrip exchange.
+        cantrip: Option<crate::LongRestCantripExchange>,
+    },
     /// The player completed a rest action.
     Rested {
         /// Recovered player hit points.

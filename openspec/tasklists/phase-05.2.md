@@ -511,12 +511,16 @@ it. All 1,699 workspace tests and strict verification gates passed.
   spells prepared outside the normal preparation capacity.
 - [x] Recover missing choices from older exact-fingerprint saves through
   Pending Choices. Include spells learned during the same level-up.
-- [ ] Exchange one mastered spell for a same-level eligible spell after a
-  long rest. The bundled spell catalog also needs expansion to support natural
-  progression to level 18.
+- [x] Exchange one mastered spell for a same-level eligible spell after a
+  long rest. Stage the exchange alongside a cantrip exchange when permitted.
+- [ ] Expand the bundled spell catalog to support natural progression to level 18.
 
 The terminal fixture uses a synthetic level-18 character with a reduced
 spellbook. The level-up regression supplies test-only spells to exercise the
 complete chooser. Ruleset 0.1.30 accepts exact 0.1.29 saves.
 All 1,710 workspace tests and strict gates passed. An isolated terminal run
 selected Mage Armor and Blur, then confirmed both prepared after resume.
+
+All 1,711 workspace tests and strict gates passed. A numbered transcript
+exchanged Mage Armor for Magic Missile, completed the rest, and confirmed the
+prepared spell after resume.

@@ -342,6 +342,22 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             }
         }
         Screen::LevelUp => transcript_level_up(app),
+        Screen::LongRest => {
+            let draft = &app.long_rest;
+            let heading = match draft.as_ref().map(|draft| draft.mode) {
+                Some(LongRestMode::PreviousCantrip) => "Cantrip to replace",
+                Some(LongRestMode::ReplacementCantrip) => "New cantrip",
+                Some(LongRestMode::PreviousMastery) => "Mastered spell to replace",
+                Some(LongRestMode::ReplacementMastery) => "New mastered spell",
+                _ => "Long rest",
+            };
+            View {
+                key: format!("long-rest:{draft:?}"),
+                heading: heading.into(),
+                body: "Select a numbered action. Use :keys r to finish or :back to cancel.".into(),
+                actions: app.long_rest_transcript_actions(),
+            }
+        }
         Screen::ShortRest => {
             let mut actions = Vec::new();
             if let Some(draft) = &app.short_rest
@@ -2438,7 +2454,7 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     let [list_area, details_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
     if draft.mode != LongRestMode::Preparation {
-        render_long_rest_cantrips(frame, list_area, details_area, app, draft);
+        render_long_rest_exchange(frame, list_area, details_area, app, draft);
         return;
     }
     let options = app.long_rest_spell_options();
@@ -2474,11 +2490,17 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
     let mut details = Vec::new();
     if let Ok(Some(SpellPreparation::Prepared { capacity })) = app.spellbook_preparation_policy() {
-        details.push(format!("Prepared spells {}/{capacity}", draft.spells.len()));
+        details.push(format!(
+            "Prepared spells {}/{capacity}",
+            app.long_rest_preparation_count()
+        ));
     }
     details.push("Rest duration 8 hours".to_owned());
     if app.long_rest_cantrip_available() {
         details.push("x  Exchange one cantrip".to_owned());
+    }
+    if app.long_rest_mastery_available() && draft.mastery_exchange.is_none() {
+        details.push("y  Exchange one mastered spell".to_owned());
     }
     if let Some(exchange) = &draft.exchange {
         details.push(format!(
@@ -2487,6 +2509,14 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
             app.long_rest_spell_title(&exchange.replacement)
         ));
         details.push("Backspace  Clear exchange".to_owned());
+    }
+    if let Some(exchange) = &draft.mastery_exchange {
+        details.push(format!(
+            "Mastery: {} for {}",
+            app.long_rest_spell_title(&exchange.previous),
+            app.long_rest_spell_title(&exchange.replacement)
+        ));
+        details.push("Backspace  Clear exchanges".to_owned());
     }
     details.push("Enter  Toggle spell · r  Finish · Esc  Cancel".to_owned());
     details.extend(quest_deadline_warnings(app, 480));
@@ -2511,14 +2541,22 @@ fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn render_long_rest_cantrips(
+fn render_long_rest_exchange(
     frame: &mut Frame,
     list_area: Rect,
     details_area: Rect,
     app: &App,
     draft: &crate::app::LongRestDraft,
 ) {
-    let options = app.long_rest_cantrip_options();
+    let mastery = matches!(
+        draft.mode,
+        LongRestMode::PreviousMastery | LongRestMode::ReplacementMastery
+    );
+    let options = if mastery {
+        app.long_rest_mastery_options()
+    } else {
+        app.long_rest_cantrip_options()
+    };
     let list = options
         .iter()
         .enumerate()
@@ -2528,10 +2566,12 @@ fn render_long_rest_cantrips(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let title = if draft.mode == LongRestMode::PreviousCantrip {
-        "Cantrip to Replace"
-    } else {
-        "New Cantrip"
+    let title = match draft.mode {
+        LongRestMode::PreviousCantrip => "Cantrip to Replace",
+        LongRestMode::ReplacementCantrip => "New Cantrip",
+        LongRestMode::PreviousMastery => "Mastered Spell to Replace",
+        LongRestMode::ReplacementMastery => "New Mastered Spell",
+        LongRestMode::Preparation => "Prepare Spells",
     };
     render_pane_with_selected_line(
         frame,
@@ -2556,7 +2596,11 @@ fn render_long_rest_cantrips(
     render_pane(
         frame,
         details_area,
-        "Cantrip Exchange",
+        if mastery {
+            "Spell Mastery Exchange"
+        } else {
+            "Cantrip Exchange"
+        },
         details.join("\n"),
         app.theme,
         false,
@@ -4156,7 +4200,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let text = match app.screen {
         Screen::Story => story_panel_text(app, area.width.saturating_sub(2)),
         Screen::Journal => journal_text(app),
-        Screen::LongRest => "Prepare spells, or use x to exchange a cantrip when available.".to_owned(),
+        Screen::LongRest => "Prepare spells. Use x for cantrips or y for mastered spells when available.".to_owned(),
         Screen::ShortRest => "Choose Hit Dice or expended spell slots for this rest.".to_owned(),
         Screen::Map => render_world_map(app),
         Screen::School => render_school_details(app),

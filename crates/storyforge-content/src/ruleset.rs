@@ -1021,6 +1021,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             if let AtomicEffect::GrantAtWillSpellCast {
                 spell,
                 requires_action,
+                exchange_on_long_rest,
                 ..
             } = effect
             {
@@ -1034,6 +1035,10 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 });
                 if !spell_choice
                     || &option.id != spell
+                    || (*exchange_on_long_rest
+                        && (option.effects.len() != 1
+                            || !option.features.is_empty()
+                            || !option.values.is_empty()))
                     || !definition.is_some_and(|entry| {
                         entry.level > 0
                             && (!requires_action
@@ -9346,6 +9351,7 @@ mod tests {
             spell: ContentId::new("srd2024.spell.magic-missile").unwrap(),
             always_prepared: true,
             requires_action: false,
+            exchange_on_long_rest: false,
         }];
         assert!(
             validate_ruleset(&ruleset)

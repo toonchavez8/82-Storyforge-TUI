@@ -30,6 +30,8 @@ mod magic_item_identification;
 
 #[path = "long_rest_cantrip.rs"]
 mod long_rest_cantrip;
+#[path = "long_rest_mastery.rs"]
+mod long_rest_mastery;
 
 #[path = "short_rest_slot_recovery.rs"]
 mod short_rest_slot_recovery;
@@ -1495,6 +1497,34 @@ impl GameEngine {
         long_rest_cantrip::options(&self.state, &self.ruleset_catalog)
     }
 
+    /// Lists legal exchanges for mastered spells after a long rest.
+    #[must_use]
+    pub fn long_rest_mastery_exchanges(&self) -> Vec<crate::LongRestMasteryExchange> {
+        long_rest_mastery::options(&self.state, &self.ruleset_catalog)
+    }
+
+    /// Checks a long rest with a mastery exchange without changing state.
+    ///
+    /// # Errors
+    /// Returns the rejection reason for an unavailable exchange or preparation.
+    pub fn preview_long_rest_mastery_exchange(
+        &self,
+        spells: Option<&[ContentId]>,
+        exchange: &crate::LongRestMasteryExchange,
+        cantrip: Option<&crate::LongRestCantripExchange>,
+    ) -> Result<(), String> {
+        long_rest_mastery::resolve(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.inventory_rules,
+            &self.magic_rules,
+            spells,
+            exchange,
+            cantrip,
+        )
+        .map(|_| ())
+    }
+
     /// Checks a long rest with a cantrip exchange without changing state.
     ///
     /// # Errors
@@ -2861,6 +2891,20 @@ fn handle_command_inner(
             runtime_rules.magic,
             spells.as_deref(),
             exchange,
+        )
+        .unwrap_or_else(rejected_command),
+        GameCommand::RestWithMasteryExchange {
+            spells,
+            exchange,
+            cantrip,
+        } => long_rest_mastery::resolve(
+            state,
+            runtime_rules.ruleset,
+            runtime_rules.inventory,
+            runtime_rules.magic,
+            spells.as_deref(),
+            exchange,
+            cantrip.as_ref(),
         )
         .unwrap_or_else(rejected_command),
         GameCommand::ShortRest => short_rest(state, runtime_rules.ruleset),
@@ -27203,6 +27247,28 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(GameEvent::LongRestMasteryExchange {
+            spells,
+            exchange,
+            cantrip,
+        }) = events.get(index)
+        {
+            let Some(applied_count) = replay_command_batch(
+                state,
+                events,
+                index,
+                &runtime_rules,
+                &GameCommand::RestWithMasteryExchange {
+                    spells: spells.clone(),
+                    exchange: exchange.clone(),
+                    cantrip: cantrip.clone(),
+                },
+            ) else {
+                return;
+            };
+            index += applied_count;
+            continue;
+        }
         if let Some(GameEvent::LongRestCantripExchange { spells, exchange }) = events.get(index) {
             let Some(applied_count) = replay_command_batch(
                 state,
@@ -28747,6 +28813,21 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     crate::feature_choices::plan_choice(state, ruleset_catalog, category, option)
                 {
                     state.character = Some(character);
+                }
+            }
+
+            GameEvent::LongRestMasteryExchange { exchange, .. } => {
+                // The complete rest batch was validated by the replay path.
+                if long_rest_mastery::options(state, ruleset_catalog).contains(exchange)
+                    && let Some(character) = state.character.as_mut()
+                {
+                    long_rest_mastery::apply(character, ruleset_catalog, exchange);
+                    if let Some(legacy) = state.player_character.as_mut() {
+                        legacy
+                            .spellcasting
+                            .prepared_spells
+                            .clone_from(&character.spellcasting.prepared_spells);
+                    }
                 }
             }
             GameEvent::CharacterLeveledUp { .. } => {
@@ -30446,8 +30527,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 if let (Some(character), Ok(mut active_rules)) =
                     (state.character.as_ref(), active_rules)
                 {
-                    if let Some(GameEvent::LongRestCantripExchange { exchange, .. }) =
-                        events.first()
+                    if let Some(GameEvent::LongRestCantripExchange { exchange, .. }) = events
+                        .iter()
+                        .take(2)
+                        .find(|event| matches!(event, GameEvent::LongRestCantripExchange { .. }))
                         && matches!(
                             magic_events.as_slice(),
                             [crate::MagicEvent::SpellReplaced { previous, replacement, .. }]

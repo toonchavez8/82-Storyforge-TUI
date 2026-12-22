@@ -1069,6 +1069,9 @@ pub enum AtomicEffect {
         /// Restrict this choice to spells with an action casting time.
         #[serde(default)]
         requires_action: bool,
+        /// Allow replacing this choice with an eligible spell after a long rest.
+        #[serde(default)]
+        exchange_on_long_rest: bool,
     },
     /// Grant spell slots at one spell level.
     GrantSpellSlots {

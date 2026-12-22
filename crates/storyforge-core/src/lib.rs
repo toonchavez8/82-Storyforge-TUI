@@ -110,7 +110,7 @@ pub use combat::{
 };
 pub use command::{
     FlexibleCastingAction, GameCommand, LevelUpSelection, LevelUpSpellReplacement,
-    LongRestCantripExchange, SceneChoiceSelection, ShortRestSpellExchange,
+    LongRestCantripExchange, LongRestMasteryExchange, SceneChoiceSelection, ShortRestSpellExchange,
 };
 pub use companion::{
     CompanionAction, CompanionAid, CompanionApproval, CompanionCommand, CompanionControl,

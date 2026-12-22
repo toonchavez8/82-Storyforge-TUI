@@ -624,3 +624,14 @@ spending slots. Older characters can select missing choices in Pending Choices.
 The long-rest exchange and the spell catalog needed for natural level-18
 progression remain open. The source is
 [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+
+## Wizard Spell Mastery exchanges
+
+After a long rest, a 2024 Wizard can replace one mastered spell with a known
+spell of the same level and action casting time. The exchange updates the
+selection and its always-prepared spell together. The rest can also include an
+independently authorized cantrip exchange. Both are validated before events
+are applied. Ruleset 0.1.31 accepts exact 0.1.30 saves.
+
+The terminal offers the exchange from the long-rest screen and in transcript
+mode. Natural level-18 progression still needs additional spell content.

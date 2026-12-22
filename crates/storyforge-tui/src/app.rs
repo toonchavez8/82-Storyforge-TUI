@@ -37,14 +37,15 @@ use storyforge_core::{
     GameEvent, GameState, HostileSpellInterruptionOptions, IngredientQuality, InventoryRules,
     ItemCommand, ItemEvent, ItemInstance, ItemInstanceId, ItemQuality, ItemUseEffect,
     LevelUpChoiceGrant, LevelUpSelection, LevelUpSpellReplacement, LongRestCantripExchange,
-    LootRules, MagicCommand, MagicEvent, MagicRules, Money, PlayerCharacter, PriceModifiers,
-    ProficiencyDomain, PuzzleCommand, QuestSchoolCommand, RulesetCatalog, SceneChoiceSelection,
-    SpellCastResolution, SpellDefinition, SpellDeflectionOptions, SpellEffect,
-    SpellEffectApplication, SpellPreparation, ability_adjustment_grants, apply_creation_events,
-    apply_option, complete_character, complete_configured_character,
-    creation_option_prerequisites_match, creation_step_is_available, eligible_bonus_spells,
-    handle_creation_command_with_catalog, hostile_spell_interruption_options,
-    scene_condition_matches_with_relationships, spell_deflection_options,
+    LongRestMasteryExchange, LootRules, MagicCommand, MagicEvent, MagicRules, Money,
+    PlayerCharacter, PriceModifiers, ProficiencyDomain, PuzzleCommand, QuestSchoolCommand,
+    RulesetCatalog, SceneChoiceSelection, SpellCastResolution, SpellDefinition,
+    SpellDeflectionOptions, SpellEffect, SpellEffectApplication, SpellPreparation,
+    ability_adjustment_grants, apply_creation_events, apply_option, complete_character,
+    complete_configured_character, creation_option_prerequisites_match, creation_step_is_available,
+    eligible_bonus_spells, handle_creation_command_with_catalog,
+    hostile_spell_interruption_options, scene_condition_matches_with_relationships,
+    spell_deflection_options,
 };
 
 /// Current on-disk save schema.
@@ -4698,7 +4699,7 @@ const SRD_2014: [(&str, &str); 37] = [
         "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
     ),
 ];
-const SRD_2024: [(&str, &str); 30] = [
+const SRD_2024: [(&str, &str); 31] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4819,14 +4820,18 @@ const SRD_2024: [(&str, &str); 30] = [
         "0.1.29",
         "1399dc1b8d59c9edd089c3f5ef3e04449b8bee24654864188d3b9b1aa00b1300",
     ),
+    (
+        "0.1.30",
+        "9d28dcab9a3bd133f909fa763b44f8f693f922c3be46069fa4e888b60277176a",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "07f3cf4cf039b16f4ed0aa8e6a508fb20de966f2265fb5338f6a0a1d0ae4112d";
+    "2e17db3f2934289493d5bda8e20c717365bac014771bd3380dc84e94c2b44199";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 30] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 31] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4857,6 +4862,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 30] = [
     "699cc55b581c12016c65d82921815e755411c2d18df4f2f54481e98ab8ebddf2",
     "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3",
     "78ed2b0e450338c57a61d2b6bd05c8abb55afef54a45b3d51cc5c3e703e53ff0",
+    "07f3cf4cf039b16f4ed0aa8e6a508fb20de966f2265fb5338f6a0a1d0ae4112d",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4885,8 +4891,8 @@ fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.30",
-            "9d28dcab9a3bd133f909fa763b44f8f693f922c3be46069fa4e888b60277176a",
+            "0.1.31",
+            "08776a784613d50d64cd2e3ae1076a7757c9f50e959590f8d866f9657043381f",
         ),
         _ => return None,
     };
@@ -5289,7 +5295,10 @@ pub(crate) struct LongRestDraft {
     pub(crate) spells: Vec<ContentId>,
     pub(crate) mode: LongRestMode,
     pub(crate) exchange: Option<LongRestCantripExchange>,
+    pub(crate) mastery_exchange: Option<LongRestMasteryExchange>,
+    mastery_replacement_was_prepared: bool,
     previous_cantrip: Option<ContentId>,
+    previous_mastery: Option<(ContentId, ContentId)>,
     prepares_spells: bool,
 }
 
@@ -5322,6 +5331,8 @@ pub(crate) enum LongRestMode {
     Preparation,
     PreviousCantrip,
     ReplacementCantrip,
+    PreviousMastery,
+    ReplacementMastery,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -6965,7 +6976,9 @@ impl App {
                     Some(&exchange.previous) == draft.previous_cantrip.as_ref()
                         && exchange.replacement == spell.id
                 }),
-                LongRestMode::Preparation => false,
+                LongRestMode::Preparation
+                | LongRestMode::PreviousMastery
+                | LongRestMode::ReplacementMastery => false,
             })
             .collect()
     }
@@ -6974,12 +6987,120 @@ impl App {
         !self.engine.long_rest_cantrip_exchanges().is_empty()
     }
 
+    pub(crate) fn long_rest_mastery_options(&self) -> Vec<&SpellDefinition> {
+        let Some(draft) = &self.long_rest else {
+            return Vec::new();
+        };
+        let Some(campaign) = &self.campaign else {
+            return Vec::new();
+        };
+        let exchanges = self.engine.long_rest_mastery_exchanges();
+        campaign
+            .ruleset
+            .catalog
+            .spells
+            .iter()
+            .filter(|spell| {
+                exchanges.iter().any(|exchange| match draft.mode {
+                    LongRestMode::PreviousMastery => exchange.previous == spell.id,
+                    LongRestMode::ReplacementMastery => {
+                        draft
+                            .previous_mastery
+                            .as_ref()
+                            .is_some_and(|(category, previous)| {
+                                category == &exchange.category && previous == &exchange.previous
+                            })
+                            && exchange.replacement == spell.id
+                    }
+                    _ => false,
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn long_rest_mastery_available(&self) -> bool {
+        !self.engine.long_rest_mastery_exchanges().is_empty()
+    }
+
+    pub(crate) fn long_rest_preparation_count(&self) -> usize {
+        let Some(draft) = &self.long_rest else {
+            return 0;
+        };
+        let Some(character) = self.engine.state().character.as_ref() else {
+            return 0;
+        };
+        let Some(campaign) = &self.campaign else {
+            return 0;
+        };
+        draft
+            .spells
+            .iter()
+            .filter(|spell| {
+                if let Some(exchange) = &draft.mastery_exchange {
+                    if **spell == exchange.replacement {
+                        return false;
+                    }
+                    if **spell == exchange.previous {
+                        return true;
+                    }
+                }
+                !campaign
+                    .ruleset
+                    .catalog
+                    .is_always_prepared_spell(character, spell)
+            })
+            .count()
+    }
+
+    pub(crate) fn long_rest_transcript_actions(&self) -> Vec<String> {
+        let Some(draft) = &self.long_rest else {
+            return Vec::new();
+        };
+        if draft.mode != LongRestMode::Preparation {
+            let options = if matches!(
+                draft.mode,
+                LongRestMode::PreviousMastery | LongRestMode::ReplacementMastery
+            ) {
+                self.long_rest_mastery_options()
+            } else {
+                self.long_rest_cantrip_options()
+            };
+            return options.iter().map(|spell| spell.title.clone()).collect();
+        }
+        let mut actions: Vec<_> = self
+            .long_rest_spell_options()
+            .iter()
+            .map(|spell| {
+                let status = if draft.spells.contains(&spell.id) {
+                    "prepared"
+                } else {
+                    "unprepared"
+                };
+                format!("{} ({status})", spell.title)
+            })
+            .collect();
+        if self.long_rest_cantrip_available() {
+            actions.push("Exchange one cantrip".into());
+        }
+        if self.long_rest_mastery_available() && draft.mastery_exchange.is_none() {
+            actions.push("Exchange one mastered spell".into());
+        }
+        if draft.exchange.is_some() || draft.mastery_exchange.is_some() {
+            actions.push("Clear exchanges".into());
+        }
+        actions.push("Finish long rest".into());
+        actions
+    }
+
     fn begin_long_rest(&mut self) {
         let prepares_spells = matches!(
             self.spellbook_preparation_policy(),
             Ok(Some(SpellPreparation::Prepared { .. }))
         );
-        if !prepares_spells && !self.long_rest_cantrip_available() {
+        if !prepares_spells
+            && !self.long_rest_cantrip_available()
+            && !self.long_rest_mastery_available()
+        {
             self.dispatch_world_command(GameCommand::Rest);
             return;
         }
@@ -6998,7 +7119,10 @@ impl App {
             spells,
             mode: LongRestMode::Preparation,
             exchange: None,
+            mastery_exchange: None,
+            mastery_replacement_was_prepared: false,
             previous_cantrip: None,
+            previous_mastery: None,
             prepares_spells,
         });
         self.screen = Screen::LongRest;
@@ -7285,6 +7409,15 @@ impl App {
     }
 
     fn update_long_rest(&mut self, action: UiAction) {
+        if self.long_rest.as_ref().is_some_and(|draft| {
+            matches!(
+                draft.mode,
+                LongRestMode::PreviousMastery | LongRestMode::ReplacementMastery
+            )
+        }) {
+            self.update_long_rest_mastery(action);
+            return;
+        }
         if self
             .long_rest
             .as_ref()
@@ -7295,6 +7428,7 @@ impl App {
         }
         let option_count = self.long_rest_spell_options().len();
         let can_exchange = self.long_rest_cantrip_available();
+        let can_master = self.long_rest_mastery_available();
         let Some(draft) = self.long_rest.as_mut() else {
             return;
         };
@@ -7309,15 +7443,93 @@ impl App {
                 draft.mode = LongRestMode::PreviousCantrip;
                 draft.selected = 0;
             }
+            UiAction::CastRitual if can_master => {
+                if draft.mastery_exchange.is_some() {
+                    self.creation_message =
+                        Some("Clear the staged exchange before choosing another.".to_owned());
+                } else {
+                    draft.mode = LongRestMode::PreviousMastery;
+                    draft.selected = 0;
+                }
+            }
             UiAction::RemoveSelection => {
                 draft.exchange = None;
                 draft.previous_cantrip = None;
+                Self::clear_long_rest_mastery(draft);
                 self.creation_message = None;
             }
             UiAction::Back => {
                 self.screen = draft.return_to;
                 self.long_rest = None;
                 self.creation_message = None;
+            }
+            UiAction::Quit => self.should_quit = true,
+            _ => {}
+        }
+    }
+
+    fn clear_long_rest_mastery(draft: &mut LongRestDraft) {
+        if let Some(exchange) = draft.mastery_exchange.take() {
+            if !draft.mastery_replacement_was_prepared {
+                draft.spells.retain(|spell| spell != &exchange.replacement);
+            }
+            if !draft.spells.contains(&exchange.previous) {
+                draft.spells.push(exchange.previous);
+            }
+            draft.mastery_replacement_was_prepared = false;
+        }
+        draft.previous_mastery = None;
+    }
+
+    fn update_long_rest_mastery(&mut self, action: UiAction) {
+        let options: Vec<_> = self
+            .long_rest_mastery_options()
+            .into_iter()
+            .map(|spell| spell.id.clone())
+            .collect();
+        let exchanges = self.engine.long_rest_mastery_exchanges();
+        let Some(draft) = self.long_rest.as_mut() else {
+            return;
+        };
+        match action {
+            UiAction::MoveUp => draft.selected = draft.selected.saturating_sub(1),
+            UiAction::MoveDown => {
+                draft.selected = (draft.selected + 1).min(options.len().saturating_sub(1));
+            }
+            UiAction::Back => {
+                draft.mode = LongRestMode::Preparation;
+                draft.selected = 0;
+                draft.previous_mastery = None;
+            }
+            UiAction::Confirm => {
+                let Some(selected) = options.get(draft.selected).cloned() else {
+                    return;
+                };
+                if draft.mode == LongRestMode::PreviousMastery {
+                    if let Some(exchange) = exchanges
+                        .iter()
+                        .find(|exchange| exchange.previous == selected)
+                    {
+                        draft.previous_mastery = Some((exchange.category.clone(), selected));
+                        draft.mode = LongRestMode::ReplacementMastery;
+                    }
+                } else if let Some((category, previous)) = draft.previous_mastery.take() {
+                    if let Some(exchange) = exchanges.into_iter().find(|exchange| {
+                        exchange.category == category
+                            && exchange.previous == previous
+                            && exchange.replacement == selected
+                    }) {
+                        draft.mastery_replacement_was_prepared =
+                            draft.spells.contains(&exchange.replacement);
+                        draft.spells.retain(|spell| spell != &exchange.previous);
+                        if !draft.spells.contains(&exchange.replacement) {
+                            draft.spells.push(exchange.replacement.clone());
+                        }
+                        draft.mastery_exchange = Some(exchange);
+                    }
+                    draft.mode = LongRestMode::Preparation;
+                }
+                draft.selected = 0;
             }
             UiAction::Quit => self.should_quit = true,
             _ => {}
@@ -7361,7 +7573,9 @@ impl App {
                         }
                         draft.mode = LongRestMode::Preparation;
                     }
-                    LongRestMode::Preparation => {}
+                    LongRestMode::Preparation
+                    | LongRestMode::PreviousMastery
+                    | LongRestMode::ReplacementMastery => {}
                 }
                 draft.selected = 0;
             }
@@ -7381,19 +7595,22 @@ impl App {
         else {
             return;
         };
-        if self
-            .engine
-            .state()
-            .character
-            .as_ref()
-            .is_some_and(|character| {
-                self.campaign.as_ref().is_some_and(|campaign| {
-                    campaign
-                        .ruleset
-                        .catalog
-                        .is_always_prepared_spell(character, &spell)
+        let mastery = draft.mastery_exchange.as_ref();
+        if mastery.is_some_and(|exchange| exchange.replacement == spell)
+            || (self
+                .engine
+                .state()
+                .character
+                .as_ref()
+                .is_some_and(|character| {
+                    self.campaign.as_ref().is_some_and(|campaign| {
+                        campaign
+                            .ruleset
+                            .catalog
+                            .is_always_prepared_spell(character, &spell)
+                    })
                 })
-            })
+                && mastery.is_none_or(|exchange| exchange.previous != spell))
         {
             self.creation_message = Some("This spell is always prepared.".to_owned());
             return;
@@ -7404,7 +7621,17 @@ impl App {
         } else {
             spells.push(spell);
         }
-        self.creation_message = self.engine.preview_long_rest_preparation(&spells).err();
+        self.creation_message = if let Some(exchange) = mastery {
+            self.engine
+                .preview_long_rest_mastery_exchange(
+                    Some(&spells),
+                    exchange,
+                    draft.exchange.as_ref(),
+                )
+                .err()
+        } else {
+            self.engine.preview_long_rest_preparation(&spells).err()
+        };
         if let Some(draft) = self.long_rest.as_mut() {
             draft.spells = spells;
         }
@@ -7414,15 +7641,23 @@ impl App {
         let Some(draft) = self.long_rest.as_ref() else {
             return;
         };
-        let command = match (&draft.exchange, draft.prepares_spells) {
-            (Some(exchange), prepares) => GameCommand::RestWithCantripExchange {
-                spells: prepares.then(|| draft.spells.clone()),
+        let command = if let Some(exchange) = &draft.mastery_exchange {
+            GameCommand::RestWithMasteryExchange {
+                spells: draft.prepares_spells.then(|| draft.spells.clone()),
                 exchange: exchange.clone(),
-            },
-            (None, true) => GameCommand::RestWithPreparation {
-                spells: draft.spells.clone(),
-            },
-            (None, false) => GameCommand::Rest,
+                cantrip: draft.exchange.clone(),
+            }
+        } else {
+            match (&draft.exchange, draft.prepares_spells) {
+                (Some(exchange), prepares) => GameCommand::RestWithCantripExchange {
+                    spells: prepares.then(|| draft.spells.clone()),
+                    exchange: exchange.clone(),
+                },
+                (None, true) => GameCommand::RestWithPreparation {
+                    spells: draft.spells.clone(),
+                },
+                (None, false) => GameCommand::Rest,
+            }
         };
         let events = self.engine.dispatch_interactive(command);
         if let [GameEvent::CommandRejected { reason }] = events.as_slice() {
@@ -13043,6 +13278,7 @@ impl App {
             Screen::ShortRest => {
                 return self.transcript_select_short_rest(index);
             }
+            Screen::LongRest => return self.transcript_select_long_rest(index),
             _ => return false,
         }
         true
@@ -13109,6 +13345,49 @@ impl App {
         draft.selected = index;
         self.update(UiAction::Confirm);
         true
+    }
+
+    fn transcript_select_long_rest(&mut self, index: usize) -> bool {
+        if index >= self.long_rest_transcript_actions().len() {
+            return false;
+        }
+        let Some(draft) = &self.long_rest else {
+            return false;
+        };
+        if draft.mode == LongRestMode::Preparation {
+            let spells = self.long_rest_spell_options().len();
+            let cantrip = self.long_rest_cantrip_available();
+            let mastery = self.long_rest_mastery_available() && draft.mastery_exchange.is_none();
+            let clear = draft.exchange.is_some() || draft.mastery_exchange.is_some();
+            let mut cursor = spells;
+            let action = if index < spells {
+                self.long_rest.as_mut().unwrap().selected = index;
+                UiAction::Confirm
+            } else if cantrip && index == cursor {
+                UiAction::ContextAction
+            } else {
+                cursor += usize::from(cantrip);
+                if mastery && index == cursor {
+                    UiAction::CastRitual
+                } else {
+                    cursor += usize::from(mastery);
+                    if clear && index == cursor {
+                        UiAction::RemoveSelection
+                    } else {
+                        UiAction::Rest
+                    }
+                }
+            };
+            self.update(action);
+            true
+        } else {
+            let Some(draft) = self.long_rest.as_mut() else {
+                return false;
+            };
+            draft.selected = index;
+            self.update(UiAction::Confirm);
+            true
+        }
     }
 
     /// Sends a terminal key through the same input handler as the TUI.
@@ -21116,6 +21395,185 @@ mod tests {
             60
         );
         assert!(app.engine.short_rest_slot_recovery_options().is_none());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the regression covers both staged exchanges and replay"
+    )]
+    fn wizard_mastery_and_cantrip_exchanges_complete_in_one_long_rest() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let catalog = campaign.ruleset.catalog.clone();
+        let id = |name: &str| ContentId::new(format!("srd2024.spell.{name}")).unwrap();
+        let mut state = app.engine.state().clone();
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        character.classes[0].level = 18;
+        character.spellcasting.known_spells.push(id("blur"));
+        for spell in [id("mage-armor"), id("blur")] {
+            let option = catalog
+                .options
+                .iter()
+                .find(|option| option.id == spell)
+                .unwrap();
+            apply_option(character, option, &catalog).unwrap();
+        }
+        app.engine = campaign_engine(state, campaign).unwrap();
+        let before = app.engine.state().clone();
+
+        app.update(UiAction::Rest);
+        let action = app
+            .long_rest_transcript_actions()
+            .iter()
+            .position(|label| label == "Exchange one mastered spell")
+            .unwrap();
+        assert!(app.transcript_select(action));
+        assert_eq!(
+            app.long_rest.as_ref().unwrap().mode,
+            super::LongRestMode::PreviousMastery
+        );
+        let index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|spell| spell.id == id("mage-armor"))
+            .unwrap();
+        assert!(app.transcript_select(index));
+        let index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|spell| spell.id == id("magic-missile"))
+            .unwrap();
+        assert!(app.transcript_select(index));
+        let mastery = app
+            .long_rest
+            .as_ref()
+            .unwrap()
+            .mastery_exchange
+            .clone()
+            .unwrap();
+        assert_eq!(mastery.previous, id("mage-armor"));
+        let mut invalid = mastery.clone();
+        invalid.replacement = id("blur");
+        assert!(
+            app.engine
+                .preview_long_rest_mastery_exchange(None, &invalid, None)
+                .is_err()
+        );
+        assert!(
+            !app.long_rest
+                .as_ref()
+                .unwrap()
+                .spells
+                .contains(&mastery.previous)
+        );
+        assert!(
+            app.long_rest
+                .as_ref()
+                .unwrap()
+                .spells
+                .contains(&mastery.replacement)
+        );
+        app.update(UiAction::RemoveSelection);
+        assert!(app.long_rest.as_ref().unwrap().mastery_exchange.is_none());
+        assert!(
+            app.long_rest
+                .as_ref()
+                .unwrap()
+                .spells
+                .contains(&mastery.previous)
+        );
+
+        app.update(UiAction::CastRitual);
+        let index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|spell| spell.id == id("mage-armor"))
+            .unwrap();
+        app.long_rest.as_mut().unwrap().selected = index;
+        app.update(UiAction::Confirm);
+        let index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|spell| spell.id == id("magic-missile"))
+            .unwrap();
+        app.long_rest.as_mut().unwrap().selected = index;
+        app.update(UiAction::Confirm);
+        app.update(UiAction::ContextAction);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Confirm);
+        let cantrip = app.long_rest.as_ref().unwrap().exchange.clone().unwrap();
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Rest);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.creation_message);
+        let character = app.engine.state().character.as_ref().unwrap();
+        assert_eq!(
+            character.selections[&mastery.category],
+            vec![mastery.replacement.clone()]
+        );
+        assert!(
+            character
+                .spellcasting
+                .prepared_spells
+                .contains(&mastery.replacement)
+        );
+        assert!(
+            !character
+                .spellcasting
+                .prepared_spells
+                .contains(&mastery.previous)
+        );
+        assert!(
+            character
+                .spellcasting
+                .known_spells
+                .contains(&cantrip.replacement)
+        );
+        assert!(
+            !character
+                .spellcasting
+                .known_spells
+                .contains(&cantrip.previous)
+        );
+
+        let events = &app.engine.state().event_log[before.event_log.len()..];
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::LongRestMasteryExchange { .. })
+        ));
+        let mut replay = before.clone();
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replay,
+            events,
+            &InventoryRules::new(),
+            &storyforge_core::LootRules::default(),
+            &catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replay.character, app.engine.state().character);
+        let mut truncated = before.clone();
+        storyforge_core::apply_events_with_magic_rules(
+            &mut truncated,
+            &events[..events.len() - 1],
+            &InventoryRules::new(),
+            &storyforge_core::LootRules::default(),
+            &catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(truncated, before);
+        let loaded = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(loaded.payload.game.character, app.engine.state().character);
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -39690,7 +40148,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 37 } else { 30 }
+                if name.contains("2014") { 37 } else { 31 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

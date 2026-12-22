@@ -2817,3 +2817,12 @@ replay, repeated casts, preparation, and resume. A separate level-up regression
 uses synthetic spells to cover selection of a newly learned spell. The
 long-rest exchange and a larger spell catalog for natural level-18 progression
 remain open.
+
+## 2024 Wizard Spell Mastery exchanges - 2026-12-22
+
+Phase 5.2 now exchanges one mastered spell for a known same-level action spell
+at the end of a long rest. Cantrip exchanges can be staged in the same rest.
+The terminal and transcript interfaces expose the choices. Replay validates the
+whole batch, and a regression checks cancellation, combined exchanges, and
+save resume. Ruleset 0.1.31 accepts exact 0.1.30 saves. Natural level-18
+progression still needs a larger spell catalog.
