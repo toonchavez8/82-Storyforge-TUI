@@ -22,6 +22,9 @@ use crate::{
 #[path = "potion_deconstruction.rs"]
 mod potion_deconstruction;
 
+#[path = "heroic_inspiration.rs"]
+mod heroic_inspiration;
+
 #[path = "magic_item_identification.rs"]
 mod magic_item_identification;
 
@@ -1119,6 +1122,35 @@ impl GameEngine {
             && self
                 .crafting_preview_for_ingredient_quality(recipe, None)
                 .is_some_and(|preview| preview.check.is_some() && preview.blocked_reason.is_none())
+    }
+
+    /// Previews an active scene roll when Heroic Inspiration is available.
+    /// The preview leaves the game state and random stream unchanged.
+    #[must_use]
+    pub fn heroic_inspiration_scene_preview(
+        &self,
+        choice: &SceneChoiceSelection,
+    ) -> Option<DiceRoll> {
+        if !heroic_inspiration::supports_scene(&self.state, choice)
+            || heroic_inspiration::available_resource(&self.state, &self.ruleset_catalog).is_none()
+        {
+            return None;
+        }
+        let mut rng = self.rng.clone();
+        resolve_scene_choice(
+            &self.state,
+            choice,
+            &self.ruleset_catalog,
+            &self.social_rules.relationships,
+            &self.social_rules.regions,
+            &mut rng,
+            None,
+        )
+        .into_iter()
+        .find_map(|event| match event {
+            GameEvent::DiceRolled { roll } => Some(*roll),
+            _ => None,
+        })
     }
 
     /// Returns carried items that can teach a recipe through deconstruction.
@@ -2333,6 +2365,17 @@ fn handle_command_inner(
             rng,
             Some(*roll_index),
         ),
+        GameCommand::ChooseSceneChoiceWithHeroicInspiration { choice, die_index } => {
+            heroic_inspiration::plan(
+                state,
+                runtime_rules.ruleset,
+                &runtime_rules.social.relationships,
+                &runtime_rules.social.regions,
+                choice,
+                *die_index,
+                rng,
+            )
+        }
         GameCommand::RollDice { request } => roll_request(request, rng),
         GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset, rng),
         GameCommand::CombatAction { action } => {
@@ -24383,6 +24426,17 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
+        if matches!(
+            events.get(index),
+            Some(GameEvent::SceneHeroicInspirationChosen { .. })
+        ) {
+            let Some(count) = heroic_inspiration::replay(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
         if let Some(GameEvent::ForesightAdjustedSpellCastChosen { cast, roll_index }) =
             events.get(index)
         {
@@ -28052,6 +28106,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::HeadmasterActionChosen { .. }
             | GameEvent::CombatAiDecision { .. }
             | GameEvent::StealthOpeningResolved { .. }
+            | GameEvent::SceneHeroicInspirationChosen { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {
@@ -56905,6 +56960,100 @@ mod tests {
         assert_eq!(replay.rng_counter, engine.state().rng_counter);
         assert_eq!(replay.last_check, engine.state().last_check);
         assert_eq!(replay.active_scene, engine.state().active_scene);
+    }
+
+    #[test]
+    fn heroic_inspiration_rerolls_one_scene_die_and_replays() {
+        let feature = ContentId::new("test.feature.inspiration").unwrap();
+        let resource = ContentId::new("test.resource.inspiration").unwrap();
+        let mut engine =
+            ravenclaw_check_engine(42, true, false, false, false, false, false, false).unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Heroic Inspiration".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        let character = engine.state.character.as_mut().unwrap();
+        character.features.insert(feature);
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let GameCommand::ChooseSceneChoice { mut choice } =
+            ability_check_command(Ability::Intelligence, None)
+        else {
+            unreachable!()
+        };
+        let check = choice.check.as_mut().unwrap();
+        check.mode = RollMode::Advantage;
+        check.dc = 12;
+        check.success_target = Some(ContentId::new("test.success").unwrap());
+        check.failure_target = Some(ContentId::new("test.failure").unwrap());
+        let before = engine.state.clone();
+        let preview = engine.heroic_inspiration_scene_preview(&choice).unwrap();
+        assert_eq!(preview.dice.len(), 2);
+        assert_eq!(engine.state, before);
+        let invalid = engine.dispatch(GameCommand::ChooseSceneChoiceWithHeroicInspiration {
+            choice: choice.clone(),
+            die_index: 2,
+        });
+        assert!(matches!(
+            invalid.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state.rng_counter, before.rng_counter);
+        let before = engine.state.clone();
+        let events = engine.dispatch(GameCommand::ChooseSceneChoiceWithHeroicInspiration {
+            choice: choice.clone(),
+            die_index: 1,
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::SceneHeroicInspirationChosen { die_index: 1, .. })
+        ));
+        assert_eq!(scene_roll(&events), &preview);
+        assert_eq!(engine.state.rng_counter, before.rng_counter + 3);
+        assert_eq!(
+            engine.state.character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let replay = |events: &[GameEvent]| {
+            let mut state = before.clone();
+            apply_events_with_magic_rules(
+                &mut state,
+                events,
+                &engine.inventory_rules,
+                &engine.loot_rules,
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            state
+        };
+        let restored = replay(&events);
+        assert_eq!(restored.character, engine.state.character);
+        assert_eq!(restored.last_check, engine.state.last_check);
+        assert_eq!(restored.active_scene, engine.state.active_scene);
+        assert_eq!(restored.rng_counter, engine.state.rng_counter);
+        assert_eq!(replay(&events[..1]), before);
+        let mut forged = events;
+        if let GameEvent::SceneHeroicInspirationChosen { die_index, .. } = &mut forged[0] {
+            *die_index = 0;
+        }
+        assert_eq!(replay(&forged), before);
+        assert!(engine.heroic_inspiration_scene_preview(&choice).is_none());
     }
 
     #[test]

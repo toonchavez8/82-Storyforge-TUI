@@ -1119,6 +1119,7 @@ fn apply_effects(
             | AtomicEffect::SenseIntelligentAttitudes
             | AtomicEffect::SenseHitPointsAfterObservation { .. }
             | AtomicEffect::GrantForesight { .. }
+            | AtomicEffect::HeroicInspiration { .. }
             | AtomicEffect::GrantTrapSavingThrowAdvantage
             | AtomicEffect::ResistTrapDamage
             | AtomicEffect::AddAbilityModifierToProficientSkillCheck { .. }

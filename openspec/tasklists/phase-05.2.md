@@ -102,7 +102,7 @@ Recovery uses half the Wizard level rounded up, with a maximum slot level of 5.
 Ray of Frost supplies a fourth cantrip choice. The fixture
 fixes the Human origin feat to Skilled and offers skills for that feat.
 The 2014 Wizard also recovers slots during a short rest, once per world day.
-Heroic Inspiration use, initiative swaps, and the remaining
+Additional Heroic Inspiration uses, initiative swaps, and the remaining
 class features still need implementation.
 Source credits are in each ruleset's `ATTRIBUTION.md`.
 - [x] Add the Academy level-1 Wands & Wizards creation sequence, typed option
@@ -306,3 +306,16 @@ Quit and relaunch to confirm the hit points and remaining use.
 
 The equipment model supports one weapon slot. Additional styles and 2024
 weapon mastery choices remain open.
+
+## 2024 Heroic Inspiration for active scene checks
+
+- [x] Give Resourceful a typed Heroic Inspiration feature and a single-use
+  resource recovered on a long rest.
+- [x] Preview active scene dice and allow the player to accept or reroll one
+  die. Apply the replacement before resolving the destination.
+- [x] Validate the feature resource and verify deterministic replay,
+  advantage, disadvantage, invalid choices, and save resume.
+- [x] Add the Glass Observatory chart route and an isolated terminal playtest.
+- [x] Preserve exact 0.1.28 ruleset and 0.1.1 campaign save compatibility.
+
+Other Heroic Inspiration roll types remain open.

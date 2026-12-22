@@ -233,7 +233,7 @@
         (id: "srd2024.feature.scholar", title: "Scholar", description: "Gain Expertise in one proficient skill among Arcana, History, Investigation, Medicine, Nature, and Religion."),
         (id: "srd2024.feature.human-medium", title: "Human Size", description: "Medium size.", effects: [SetCreatureSize(Medium)]),
         (id: "srd2024.feature.human-small", title: "Human Size", description: "Small size.", effects: [SetCreatureSize(Small)]),
-        (id: "srd2024.feature.resourceful", title: "Resourceful", description: "Gain Heroic Inspiration after a long rest.", effects: [GrantResource(resource: "srd2024.resource.heroic-inspiration", maximum: Constant(1))]),
+        (id: "srd2024.feature.resourceful", title: "Resourceful", description: "Gain Heroic Inspiration after a long rest.", effects: [GrantResource(resource: "srd2024.resource.heroic-inspiration", maximum: Constant(1)), HeroicInspiration(resource: "srd2024.resource.heroic-inspiration")]),
         (id: "srd2024.feature.skilled", title: "Skilled", description: "Gain three skill or tool proficiencies. This fixture offers skills."),
         (id: "srd2024.feature.alert", title: "Alert", description: "Add proficiency to Initiative. Initiative swaps require an ally.", effects: [AddModifier(target: "core.derived.initiative", value: ProficiencyBonus)]),
         (id: "srd2024.feature.arcane-recovery", title: "Arcane Recovery", description: "After a short rest, recover expended spell slots with a combined level up to half your Wizard level, rounded up. Slots must be level 5 or lower. The feature refreshes on a long rest.", effects: [GrantResource(resource: "srd2024.resource.arcane-recovery", maximum: Constant(1))]),

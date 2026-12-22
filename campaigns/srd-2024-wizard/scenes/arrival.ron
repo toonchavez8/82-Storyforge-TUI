@@ -21,6 +21,17 @@
         defeat_target: Some("glass.scene.return"),
         item_name: "Practice restorative",
         item_heal: 4,
-    )))],
+    ))), (
+        id: "read-chart",
+        label: "Examine the star chart.",
+        check: Some((
+            ability: Intelligence,
+            skill: Some("srd2024.skill.investigation"),
+            dc: 12,
+            mode: Advantage,
+            success_target: Some("glass.scene.chart-clear"),
+            failure_target: Some("glass.scene.chart-unclear"),
+        )),
+    )],
     terminal: false,
 )

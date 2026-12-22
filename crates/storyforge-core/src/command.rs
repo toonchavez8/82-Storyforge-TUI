@@ -221,6 +221,14 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Reroll one die of an active scene check using Heroic Inspiration.
+    ChooseSceneChoiceWithHeroicInspiration {
+        /// Validated content choice to resolve.
+        choice: Box<SceneChoiceSelection>,
+        /// Index of the original die to replace.
+        die_index: usize,
+    },
+
     /// Rolls a generic dice request through the authoritative gameplay stream.
     RollDice {
         /// Dice expression and modifier to resolve.
@@ -636,6 +644,7 @@ impl GameCommand {
             Self::InstallWorld { .. } => "install-world",
             Self::ChooseSceneChoice { .. } => "scene-choice",
             Self::ChooseSceneChoiceWithForesight { .. } => "scene-choice-foresight",
+            Self::ChooseSceneChoiceWithHeroicInspiration { .. } => "scene-choice-inspiration",
             Self::RollDice { .. } => "roll-dice",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",

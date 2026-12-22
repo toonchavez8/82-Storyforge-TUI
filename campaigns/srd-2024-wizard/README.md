@@ -30,7 +30,7 @@ rest, or Esc to cancel. At level 1 the recovery budget is one. A long rest
 refreshes the feature.
 
 The fixture uses Skilled as the Human origin feat and offers skill choices
-for it. Heroic Inspiration use, initiative swaps, additional
+for it. Additional Heroic Inspiration uses, initiative swaps, additional
 species and backgrounds, and higher-level features remain open. The spell
 catalog and duel geometry are limited. Shield's Magic Missile immunity is
 also unmodeled.
@@ -220,3 +220,12 @@ Quit and resume the same copy to check the spent fourth-level slot.
 Ground movement through the area costs an extra foot per foot traveled until
 the end of the caster's next turn. Flight bypasses the terrain. The duel
 projects the cylinder onto its distance line.
+
+## Heroic Inspiration playtest
+
+Run `./scripts/prepare-heroic-inspiration-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/heroic-inspiration-playtest`.
+Press `r` and confirm the long rest. Select **Examine the star chart** and
+press Enter. The preview shows both dice and the DC. Press Enter to keep
+the result or press `1` or `2` to reroll one die. Esc cancels the preview.
+Return to the observatory, quit, and relaunch to check the saved result.

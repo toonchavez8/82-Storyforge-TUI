@@ -478,3 +478,24 @@ choices are still open.
 The isolated terminal route selected Dueling, equipped the Longsword, and
 recorded a damage modifier of 3 with Strength 13. Resume retained the style
 and equipped item.
+
+## 2024 Heroic Inspiration for active scene checks
+
+The 2024 Human's Resourceful feature grants a single Heroic Inspiration use
+after a long rest. An active scene check previews its dice before the player
+accepts the result or rerolls one die. Advantage and Disadvantage retain the
+appropriate die after the replacement. The replacement result is binding.
+Replay verifies the complete event batch before spending the resource.
+
+This slice covers active, noncombat scene checks. Other roll types and
+opportunities to award Inspiration remain open. Passive checks and opposed
+stealth openings retain their existing behavior.
+
+Ruleset 0.1.29 and the Glass Observatory campaign 0.1.2 accept their exact
+predecessor saves. The [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
+describes Heroic Inspiration and the Human's Resourceful feature.
+
+Run `scripts/prepare-heroic-inspiration-playtest.ps1` and play the resulting
+`target/heroic-inspiration-playtest` pack. Long rest, select Examine the star
+chart, and press Enter. Accept the roll or press 1 or 2 to reroll that die.
+Return to the observatory, quit, and resume to verify the recorded result.

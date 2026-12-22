@@ -3922,6 +3922,24 @@ fn validate_effects(
                     );
                 }
             }
+            AtomicEffect::HeroicInspiration { resource } => {
+                if !allow_feature_passives
+                    || !effects.iter().any(|candidate| {
+                        matches!(candidate,
+                        AtomicEffect::GrantResource {
+                            resource: granted,
+                            maximum: storyforge_core::RuleFormula::Constant(1),
+                        } if granted == resource)
+                    })
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-heroic-inspiration",
+                        message: "Heroic Inspiration must be a feature that grants one unit of its resource".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::CharmHumanoid {
                 resource,
                 range_feet,
@@ -5604,6 +5622,30 @@ mod tests {
                 assert!(character.features.contains(&feature.id));
             }
         }
+    }
+
+    #[test]
+    fn heroic_inspiration_requires_a_matching_single_unit_feature_resource() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let resource = ContentId::new("srd2024.resource.heroic-inspiration").unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2024.feature.resourceful")
+            .unwrap();
+        feature.effects = vec![
+            AtomicEffect::GrantResource {
+                resource: resource.clone(),
+                maximum: storyforge_core::RuleFormula::Constant(2),
+            },
+            AtomicEffect::HeroicInspiration { resource },
+        ];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-heroic-inspiration")
+        );
     }
 
     #[test]

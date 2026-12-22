@@ -277,8 +277,9 @@ fn wizard_2024_travel_paces_change_active_and_passive_checks() {
         )
         .unwrap();
         let creation = "1\n1\n1\n5\n1\n2\n1\n1\n2\n3\n1\n2\n:type Mira\n:confirm\n2\n:keys sddddddd sddddddd sddddddd\n7\n:confirm\n1\n2\n3\n1\n2\n3\n4\n5\n6\n:confirm\n";
-        let input =
-            format!("{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n2\n3\n4\n5\n6\n:quit\n");
+        let input = format!(
+            "{creation}:keys m{pace_keys}\n1\n:keys n\n:back\n1\n2\n3\n4\n:confirm\n5\n:confirm\n6\n:confirm\n:quit\n"
+        );
         let output = transcript_stdout(&run_transcript(&pack, &settings, &input));
         assert!(output.contains("Your character is ready"), "{output}");
         assert!(

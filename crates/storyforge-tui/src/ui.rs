@@ -72,6 +72,22 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             actions: vec!["Acknowledge and continue".into()],
         };
     }
+    if let Some((choice, roll)) = &app.pending_scene_inspiration {
+        let mut actions = vec!["Accept the roll".into()];
+        actions.extend(
+            roll.dice
+                .iter()
+                .enumerate()
+                .map(|(index, die)| format!("Reroll die {} ({})", index + 1, die.value)),
+        );
+        actions.push("Cancel".into());
+        return View {
+            key: "heroic-inspiration".into(),
+            heading: "Heroic Inspiration".into(),
+            body: scene_inspiration_summary(choice, roll),
+            actions,
+        };
+    }
     if app.character_open
         && let Some(character) = app.engine.state().character.as_ref()
         && let Some(campaign) = app.campaign.as_ref()
@@ -3952,42 +3968,88 @@ fn foresight_roll_labels(state: &storyforge_core::GameState) -> Option<String> {
     )
 }
 
+fn scene_inspiration_summary(
+    choice: &storyforge_core::SceneChoiceSelection,
+    roll: &storyforge_core::DiceRoll,
+) -> String {
+    let dice = roll
+        .dice
+        .iter()
+        .enumerate()
+        .map(|(index, die)| {
+            format!(
+                "{}={}{}",
+                index + 1,
+                die.value,
+                if die.kept { " (kept)" } else { "" }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let dc = choice.check.as_ref().map_or(0, |check| check.dc);
+    format!(
+        "Heroic Inspiration\n{dice}\nTotal {} vs DC {dc}",
+        roll.total
+    )
+}
+
+fn scene_inspiration_text(
+    choice: &storyforge_core::SceneChoiceSelection,
+    roll: &storyforge_core::DiceRoll,
+) -> String {
+    format!(
+        "{}\n\nEnter to accept, press a die number to reroll, or Esc to cancel.",
+        scene_inspiration_summary(choice, roll)
+    )
+}
+
+fn story_panel_text(app: &App, width: u16) -> String {
+    if let Some((choice, roll)) = &app.pending_scene_inspiration {
+        return scene_inspiration_text(choice, roll);
+    }
+    app.engine.state().combat.as_ref().map_or_else(
+        || {
+            app.active_scene().map_or_else(
+                || "No active scene loaded.".to_owned(),
+                |scene| {
+                    let mut text = app.visible_scene_text(scene);
+                    if let Some(hint) = foresight_story_hint(app.engine.state(), "an active check")
+                    {
+                        text.push_str(&hint);
+                    }
+                    if let Some(check) = &app.engine.state().last_check {
+                        text.push_str("\n\n");
+                        let _ = write!(
+                            text,
+                            "Last check: {} {} vs DC {} ({})",
+                            ability_title(check.ability),
+                            check.total,
+                            check.dc,
+                            if check.success { "success" } else { "failure" }
+                        );
+                    }
+                    text
+                },
+            )
+        },
+        |combat| render_combat_with_foresight(app, combat, width),
+    )
+}
+
 fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme;
     let focused = app.focus == Focus::Story;
-    let area = if app.screen == Screen::Story && app.engine.state().combat.is_none() {
+    let area = if app.screen == Screen::Story
+        && app.engine.state().combat.is_none()
+        && app.pending_scene_inspiration.is_none()
+    {
         render_scene_art(frame, area, app)
     } else {
         area
     };
 
     let text = match app.screen {
-        Screen::Story => app.engine.state().combat.as_ref().map_or_else(
-            || {
-                app.active_scene().map_or_else(
-                    || "No active scene loaded.".to_owned(),
-                    |scene| {
-                        let mut text = app.visible_scene_text(scene);
-                        if let Some(hint) = foresight_story_hint(app.engine.state(), "an active check") {
-                            text.push_str(&hint);
-                        }
-                        if let Some(check) = &app.engine.state().last_check {
-                            text.push_str("\n\n");
-                            let _ = write!(
-                                text,
-                                "Last check: {} {} vs DC {} ({})",
-                                ability_title(check.ability),
-                                check.total,
-                                check.dc,
-                                if check.success { "success" } else { "failure" }
-                            );
-                        }
-                        text
-                    },
-                )
-            },
-            |combat| render_combat_with_foresight(app, combat, area.width.saturating_sub(2)),
-        ),
+        Screen::Story => story_panel_text(app, area.width.saturating_sub(2)),
         Screen::Journal => journal_text(app),
         Screen::LongRest => "Prepare spells, or use x to exchange a cantrip when available.".to_owned(),
         Screen::ShortRest => "Choose Hit Dice or expended spell slots for this rest.".to_owned(),

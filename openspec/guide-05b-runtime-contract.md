@@ -57,3 +57,13 @@ load or validation errors.
 
 `doctor` may gain platform and release diagnostics later, but it must retain
 the same pack-loading and error semantics.
+
+## Heroic Inspiration scene preview
+
+An active scene check can preview its dice when the character has Heroic
+Inspiration. Enter accepts the result, a numbered key rerolls one die, and Esc
+cancels without advancing the random stream. The core records the chosen die
+and replacement, then validates the complete event batch during replay.
+The line-oriented interface lists acceptance, each die, and cancellation.
+
+The Glass Observatory chart route exercises the preview at terminal size.

@@ -884,6 +884,11 @@ pub enum AtomicEffect {
         /// Maximum uses or points.
         maximum: RuleFormula,
     },
+    /// Allow a player to spend the granted resource to reroll one die.
+    HeroicInspiration {
+        /// Single-use resource spent by the reroll.
+        resource: ContentId,
+    },
     /// Allow the player to resist one condition caused by a hostile spell.
     ///
     /// The tracked resource is spent when the player accepts the reaction and

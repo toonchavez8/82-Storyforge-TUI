@@ -357,6 +357,9 @@ pub struct App {
     /// Active journal category.
     pub(crate) journal_tab: JournalTab,
 
+    /// Uncommitted scene roll awaiting an Inspiration decision.
+    pub(crate) pending_scene_inspiration: Option<(Box<SceneChoiceSelection>, DiceRoll)>,
+
     /// Pending prepared spell list for a long rest.
     pub(crate) long_rest: Option<LongRestDraft>,
 
@@ -1860,9 +1863,10 @@ fn migrate_published_save_if_needed(
     if srd_upgrade
         && campaign_id == "srd-2024-wizard"
         && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
-        && (envelope.campaign_version.is_empty() || envelope.campaign_version == "0.1.0")
+        && (envelope.campaign_version.is_empty()
+            || matches!(envelope.campaign_version.as_str(), "0.1.0" | "0.1.1"))
     {
-        "0.1.1".clone_into(&mut envelope.campaign_version);
+        "0.1.2".clone_into(&mut envelope.campaign_version);
     }
     if academy_upgrade {
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
@@ -4331,7 +4335,7 @@ const SRD_2014: [(&str, &str); 25] = [
         "7b7c65947100c06bfa286cc25785e6498bf183d6feee99c8b06f2fb9eb8b4b0d",
     ),
 ];
-const SRD_2024: [(&str, &str); 28] = [
+const SRD_2024: [(&str, &str); 29] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -4444,14 +4448,18 @@ const SRD_2024: [(&str, &str); 28] = [
         "0.1.27",
         "4677a220281e29a3dc5f8d5f544b778af4ea421dc73bcb018f7edc92dce70802",
     ),
+    (
+        "0.1.28",
+        "7443fc0ce079477fc865750c1762f204f66c983eb2e3b1228c44e16de30d13c4",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3";
+    "78ed2b0e450338c57a61d2b6bd05c8abb55afef54a45b3d51cc5c3e703e53ff0";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 28] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 29] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -4480,6 +4488,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 28] = [
     "5a8af94f5bd6a2f7140408ae14ac9cebf26b2321f26822cb216057563b7f64cd",
     "7f491cfbf1638d360b7fe71bc7c414eda38ec637e803b0cb286a60c6fec38f9b",
     "699cc55b581c12016c65d82921815e755411c2d18df4f2f54481e98ab8ebddf2",
+    "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -4508,8 +4517,8 @@ fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.28",
-            "7443fc0ce079477fc865750c1762f204f66c983eb2e3b1228c44e16de30d13c4",
+            "0.1.29",
+            "1399dc1b8d59c9edd089c3f5ef3e04449b8bee24654864188d3b9b1aa00b1300",
         ),
         _ => return None,
     };
@@ -5316,6 +5325,7 @@ impl Default for App {
             metamorph_editing: false,
             metamorph_input: String::new(),
             journal_tab: JournalTab::default(),
+            pending_scene_inspiration: None,
             long_rest: None,
             short_rest: None,
         }
@@ -12331,6 +12341,9 @@ impl App {
             }
             return false;
         }
+        if self.pending_scene_inspiration.is_some() {
+            return self.transcript_select_inspiration(index);
+        }
         match self.screen {
             Screen::Creation => {
                 self.creation_selected = index;
@@ -12418,6 +12431,27 @@ impl App {
             }
             _ => return false,
         }
+        true
+    }
+
+    fn transcript_select_inspiration(&mut self, index: usize) -> bool {
+        let Some((_, roll)) = &self.pending_scene_inspiration else {
+            return false;
+        };
+        let dice_count = roll.dice.len();
+        let action = if index == 0 {
+            UiAction::Confirm
+        } else if index <= dice_count {
+            let Ok(die) = u8::try_from(index - 1) else {
+                return false;
+            };
+            UiAction::UseForesight(die)
+        } else if index == dice_count + 1 {
+            UiAction::Back
+        } else {
+            return false;
+        };
+        self.update(action);
         true
     }
 
@@ -12737,6 +12771,30 @@ impl App {
         reason = "centralized UI action routing keeps the keyboard contract auditable"
     )]
     fn update(&mut self, action: UiAction) {
+        if self.pending_scene_inspiration.is_some() {
+            match action {
+                UiAction::Back => self.pending_scene_inspiration = None,
+                UiAction::Confirm | UiAction::UseForesight(_) => {
+                    let (choice, roll) = self.pending_scene_inspiration.take().unwrap();
+                    let command = match action {
+                        UiAction::UseForesight(index) if usize::from(index) < roll.dice.len() => {
+                            GameCommand::ChooseSceneChoiceWithHeroicInspiration {
+                                choice,
+                                die_index: usize::from(index),
+                            }
+                        }
+                        UiAction::Confirm => GameCommand::ChooseSceneChoice { choice },
+                        _ => {
+                            self.pending_scene_inspiration = Some((choice, roll));
+                            return;
+                        }
+                    };
+                    self.finish_story_choice(command);
+                }
+                _ => {}
+            }
+            return;
+        }
         if self.pending_combat_foresight.is_some()
             && !matches!(
                 action,
@@ -14932,11 +14990,21 @@ impl App {
         if opponent {
             return;
         }
+        if foresight.is_none()
+            && let Some(roll) = self.engine.heroic_inspiration_scene_preview(&choice)
+        {
+            self.pending_scene_inspiration = Some((choice, roll));
+            return;
+        }
         let command = if let Some(roll_index) = foresight {
             GameCommand::ChooseSceneChoiceWithForesight { choice, roll_index }
         } else {
             GameCommand::ChooseSceneChoice { choice }
         };
+        self.finish_story_choice(command);
+    }
+
+    fn finish_story_choice(&mut self, command: GameCommand) {
         let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
@@ -19481,7 +19549,7 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.1");
+        assert_eq!(envelope.campaign_version, "0.1.2");
         assert!(
             envelope
                 .payload
@@ -19692,6 +19760,158 @@ mod tests {
         assert!(!engine.short_rest_spell_exchanges().is_empty());
         assert!(engine.short_rest_hit_dice_options().is_some());
         assert!(engine.short_rest_slot_recovery_options().is_some());
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn previous_2024_human_save_gains_scene_inspiration_after_migration() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.unwrap();
+        campaign.root = save_dir.clone();
+        let (version, fingerprint) = super::SRD_2024.last().unwrap();
+        let previous_campaign = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
+        assert_eq!(
+            previous_campaign,
+            "93cbf1de6cf7bb0532a1046a8e18ab4eb729acd81dc5e7f1d311f0c20d2546a3"
+        );
+        let mut state = app.engine.state().clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            (*fingerprint).to_owned(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        character
+            .features
+            .insert(ContentId::new("srd2024.feature.resourceful").unwrap());
+        state.character = Some(character);
+        let mut envelope = save_envelope(state, &previous_campaign);
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.campaign_version = "0.1.1".to_owned();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = (*version).to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        fs::write(
+            super::save_path(&campaign),
+            ron::to_string(&envelope).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(&campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let migrated = loaded.envelope.unwrap();
+        assert_eq!(migrated.campaign_version, "0.1.2");
+        assert_eq!(migrated.content_fingerprint, campaign.fingerprint);
+        let engine = campaign_engine(migrated.payload.game, &campaign).unwrap();
+        let choice = campaign
+            .scenes
+            .iter()
+            .find(|scene| scene.id.as_str() == "glass.scene.arrival")
+            .unwrap()
+            .choices
+            .iter()
+            .find(|choice| choice.id == "read-chart")
+            .unwrap();
+        let selection = storyforge_core::SceneChoiceSelection {
+            choice_id: choice.id.clone(),
+            hidden: choice.hidden,
+            disabled: choice.disabled,
+            condition: choice.condition.clone(),
+            combat: choice.combat.clone(),
+            target: choice.target.clone(),
+            effects: choice.effects.clone(),
+            check: choice.check.clone(),
+        };
+        assert!(
+            engine
+                .heroic_inspiration_scene_preview(&selection)
+                .is_some()
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn heroic_inspiration_can_reroll_and_resume_an_observatory_check() {
+        use crate::action::UiAction;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let resource = ContentId::new("srd2024.resource.heroic-inspiration").unwrap();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        character
+            .features
+            .insert(ContentId::new("srd2024.feature.resourceful").unwrap());
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.selected_choice = 1;
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.focus = Focus::Actions;
+        let before = app.engine.state().clone();
+
+        app.update(UiAction::Confirm);
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        assert_eq!(app.engine.state(), &before);
+        let view = crate::ui::transcript_view(&app);
+        assert_eq!(view.actions.len(), 4);
+        assert!(view.actions[2].starts_with("Reroll die 2"));
+        assert!(app.transcript_select(3));
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().rng_counter, before.rng_counter + 3);
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(
+            saved.payload.game.character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        assert_eq!(saved.payload.game.last_check, app.engine.state().last_check);
+        app.engine.dispatch(GameCommand::Rest);
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            1
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 
@@ -36769,7 +36989,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 28 } else { 25 }
+                if name == "dnd-5e-2024-srd" { 29 } else { 25 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

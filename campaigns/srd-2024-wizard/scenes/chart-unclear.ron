@@ -1,0 +1,7 @@
+(
+    id: "glass.scene.chart-unclear",
+    title: "An Unclear Pattern",
+    body: ["Several ink lines overlap. The chart yields no clear pattern this time."],
+    choices: [(id: "return", label: "Return to the observatory.", target: Some("glass.scene.arrival"))],
+    terminal: false,
+)

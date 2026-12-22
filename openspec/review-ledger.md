@@ -2224,3 +2224,13 @@ and resumed with 6 and three of four first-level slots. Focused tests cover
 success, failure, invalid selections, forged replay, and terminal visibility.
 All 1,548 workspace tests and the formatting, locked check, strict Clippy,
 strict pack validations, and Academy doctor gates pass.
+
+## Heroic Inspiration scene checks - 2026-12-21
+
+Phase 5.2 and Guide 05B cover one reroll on an active scene check. The terminal
+playtest showed both a failed replacement and a successful chart reading.
+Long rest restored the use. Resume preserved the recorded outcome.
+
+Focused tests cover all roll modes, resource validation, invalid indices,
+forged replay, and terminal rendering at 80x24. Ruleset 0.1.29 and campaign
+0.1.2 retain exact predecessor save compatibility.

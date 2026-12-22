@@ -591,3 +591,10 @@ terminal brewed Mending Tonic with 18 and resumed with 6 remaining.
 Phase 5.3 and Guide 13 now support stored rolls for active potion analysis.
 The isolated Academy terminal learned the tonic recipe with 18, spent one
 spell slot and the potion, and resumed with 6 remaining.
+
+## Heroic Inspiration scene checks
+
+Guide 05B's active check contract now supports the 2024 Human's Resourceful
+feature. The terminal previews the dice and lets the player accept or reroll
+one. The core records the replacement and validates replay. The Observatory
+provides a chart check for the isolated terminal playtest.
