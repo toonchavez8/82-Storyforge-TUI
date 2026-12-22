@@ -701,3 +701,13 @@ Prepare a fresh isolated copy with
 Play that pack, take the service stair, study and mark the mooncalf, then
 follow its tracks. Quit and resume to see the northeast, 20-foot observation.
 Choose another action to clear the observation.
+
+## Survivalist Hit Dice - 2026-12-22
+
+The resting Survivalist automatically rerolls each Hit Die whose face is below
+their proficiency bonus and uses the higher result. The solo flow records both
+rolls and preserves them through replay. Shared group rests remain open.
+
+Run `./scripts/prepare-survivalist-playtest.ps1` with a fresh destination.
+Play the isolated pack, press `R`, and spend Hit Dice until a low face triggers
+a reroll. Finish the short rest with `R`. Quit and resume to inspect the sheet.

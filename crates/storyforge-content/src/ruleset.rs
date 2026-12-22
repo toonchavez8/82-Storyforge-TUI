@@ -3916,6 +3916,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::RerollLowHitDice => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-hit-die-reroll",
+                        message: "Hit Die rerolls must be declared by an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::MinimumHitDieHealing {
                 ability_multiplier,
                 minimum,
@@ -16563,6 +16573,13 @@ mod metamagic_metadata_tests {
 
         for root in roots {
             let ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == survivalist_feature)
+                .expect("Survivalist should be defined");
+            assert!(feature.effects.contains(&AtomicEffect::RerollLowHitDice));
             for class in [
                 "ww.casting.willpower",
                 "ww.casting.technique",

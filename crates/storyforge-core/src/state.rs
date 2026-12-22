@@ -1393,6 +1393,9 @@ pub enum GameEvent {
         slots: BTreeMap<u8, u8>,
         /// Individual Hit Die healing rolls.
         rolls: Vec<crate::DiceRoll>,
+        /// Optional replacement rolls for eligible original dice.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rerolls: Vec<crate::HitDieReroll>,
         /// Hit Dice before the rest.
         previous_hit_dice: crate::CharacterResource,
         /// Hit Dice after the rest.
@@ -1406,6 +1409,9 @@ pub enum GameEvent {
     ShortRestHitDieSpent {
         /// The individual healing roll.
         roll: Box<crate::DiceRoll>,
+        /// Optional replacement for this die.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rerolls: Vec<crate::HitDieReroll>,
         /// Hit Dice before spending this die.
         previous_hit_dice: crate::CharacterResource,
         /// Hit Dice after spending this die.

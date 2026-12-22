@@ -1067,3 +1067,16 @@ mooncalf. The story panel retains the observation on resume. Creature movement
 between scenes remains authored until the world provides live positions.
 Academy 0.1.198 accepts exact 0.1.197 saves, and standalone W&W advances to
 1.4-storyforge.196. Save schema 11 remains current.
+
+## Survivalist Hit Dice - 2026-12-22
+
+Source page 25 allows a group member to reroll a Hit Die below their proficiency
+bonus once and keep the higher result. Both W&W catalogs grant a typed
+capability to Survivalist. The solo short-rest flow automatically takes this
+beneficial reroll and records the original and replacement. The threshold uses
+the die face before the healing modifier. Each die is eligible once.
+
+Individual and batch rests share the same validation and replay logic. Older
+events default to no recorded replacements. The current optional event fields
+retain save schema 11. Academy 0.1.199 accepts exact 0.1.198 saves. Group-wide
+effects await a shared party rest model.

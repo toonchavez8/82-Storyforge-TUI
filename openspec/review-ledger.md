@@ -2356,3 +2356,16 @@ The isolated terminal route marked the mooncalf, reported northeast at 20 feet,
 and retained the observation after resume. All 1,588 workspace tests,
 formatting, locked checks, strict Clippy, both validators, and Academy doctor
 passed.
+
+## Survivalist Hit Dice - 2026-12-22
+
+Source page 25 sets the threshold at the resting creature's proficiency bonus.
+Both catalogs declare the reroll capability. Tests cover the strict threshold,
+one replacement per die, higher-result selection, forged events, individual and
+batch rests, save resume, and exact Academy migration. Group rest and watch
+remain open.
+
+The isolated terminal route showed a face of 1 rerolled to 4, with healing
+totals of 4 and 7 after the modifier. The sheet resumed with Survivalist. All 1,592
+workspace tests, formatting, locked checks, strict Clippy, both validators,
+and Academy doctor passed.

@@ -1087,7 +1087,8 @@ fn apply_effects(
             AtomicEffect::GrantFeature(feature) => {
                 apply_feature(character, feature, catalog, active_features)?;
             }
-            AtomicEffect::MinimumHitDieHealing { .. }
+            AtomicEffect::RerollLowHitDice
+            | AtomicEffect::MinimumHitDieHealing { .. }
             | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
             | AtomicEffect::WeaponDamageBonusWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)

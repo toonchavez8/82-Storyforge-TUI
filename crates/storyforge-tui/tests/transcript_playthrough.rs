@@ -901,6 +901,33 @@ fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
 }
 
 #[test]
+fn academy_survivalist_rerolls_hit_dice_in_terminal_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    assert!(fixture.contains("rng_seed: 42,"));
+    let save = fixture
+        .replacen("rng_seed: 42,", "rng_seed: 1,", 1)
+        .replacen("                features: [", "                features: [\n                    \"ww.feature.school.magizoology.survivalist\",", 1)
+        .replacen("                hp: 49,", "                hp: 1,", 1)
+        .replacen("\"core.resource.hit_points\": (\n                        current: 49,", "\"core.resource.hit_points\": (\n                        current: 1,", 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let rest = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys R\n1\n1\n1\n1\n1\n:keys R\n:quit\n",
+    ));
+    assert!(rest.contains("Hit Die Reroll"), "{rest}");
+    assert!(rest.contains("ShortRested"), "{rest}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Survivalist"), "{resumed}");
+}
+
+#[test]
 fn academy_durable_spends_hit_dice_in_terminal_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

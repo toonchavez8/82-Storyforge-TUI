@@ -18,6 +18,7 @@ struct Context {
     available: u8,
     modifier: i16,
     minimum: i32,
+    reroll_threshold: Option<u8>,
     hp: i32,
     max_hp: i32,
 }
@@ -170,6 +171,10 @@ fn context(
         .and_then(|value| i16::try_from(value).ok())
         .ok_or_else(|| "the Hit Dice healing ability is unavailable".to_owned())?;
     let minimum = minimum_healing(state, catalog, modifier).max(i32::from(profile.minimum_healing));
+    let reroll_threshold = super::character_has_effect(state, catalog, |effect| {
+        matches!(effect, AtomicEffect::RerollLowHitDice)
+    })
+    .then(|| u8::try_from(crate::proficiency_bonus(character.total_level())).unwrap_or(0));
     let (hp, max_hp) = target_hit_points(state, catalog, CombatTarget::Player)?;
     Ok(Context {
         resource: profile.resource.clone(),
@@ -178,6 +183,7 @@ fn context(
         available: available[&sides],
         modifier,
         minimum,
+        reroll_threshold,
         hp,
         max_hp,
     })
@@ -259,6 +265,39 @@ fn request(context: &Context) -> DiceRollRequest {
     }
 }
 
+fn reroll_request(context: &Context) -> DiceRollRequest {
+    let mut request = request(context);
+    "Hit Die Reroll".clone_into(&mut request.label);
+    request
+}
+
+fn needs_reroll(context: &Context, roll: &crate::DiceRoll) -> bool {
+    context
+        .reroll_threshold
+        .is_some_and(|threshold| roll.dice.first().is_some_and(|die| die.value < threshold))
+}
+
+fn roll_hit_die(
+    context: &Context,
+    rng: &mut ChaCha8Rng,
+) -> Result<(crate::DiceRoll, Option<crate::DiceRoll>), String> {
+    let roll = roll_dice(rng, &request(context))
+        .ok_or_else(|| "the Hit Die could not be rolled".to_owned())?;
+    let reroll = if needs_reroll(context, &roll) {
+        Some(
+            roll_dice(rng, &reroll_request(context))
+                .ok_or_else(|| "the Hit Die could not be rerolled".to_owned())?,
+        )
+    } else {
+        None
+    };
+    Ok((roll, reroll))
+}
+
+fn effective_total(roll: &crate::DiceRoll, reroll: Option<&crate::DiceRoll>) -> i16 {
+    reroll.map_or(roll.total, |replacement| roll.total.max(replacement.total))
+}
+
 pub(super) fn spend(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -282,15 +321,20 @@ pub(super) fn spend(
     {
         return Err("the short rest would be interrupted".to_owned());
     }
-    let roll = roll_dice(rng, &request(&context))
-        .ok_or_else(|| "the Hit Die could not be rolled".to_owned())?;
+    let (roll, reroll) = roll_hit_die(&context, rng)?;
     let current_hp = context
         .hp
-        .saturating_add(i32::from(roll.total).max(context.minimum))
+        .saturating_add(i32::from(effective_total(&roll, reroll.as_ref())).max(context.minimum))
         .min(context.max_hp);
-    Ok(vec![
+    let rerolls = reroll
+        .iter()
+        .cloned()
+        .map(|roll| crate::HitDieReroll { die_index: 0, roll })
+        .collect();
+    let mut events = vec![
         GameEvent::ShortRestHitDieSpent {
             roll: Box::new(roll.clone()),
+            rerolls,
             previous_hit_dice: context.dice,
             current_hit_dice: CharacterResource {
                 current: context.dice.current - 1,
@@ -302,7 +346,13 @@ pub(super) fn spend(
         GameEvent::DiceRolled {
             roll: Box::new(roll),
         },
-    ])
+    ];
+    if let Some(roll) = reroll {
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(roll),
+        });
+    }
+    Ok(events)
 }
 
 pub(super) fn resolve(
@@ -331,20 +381,30 @@ pub(super) fn resolve(
         return Ok(rest);
     }
 
-    let request = request(&context);
     let mut rolls = Vec::with_capacity(usize::from(count));
+    let mut rerolls = Vec::new();
+    let mut dice_events = Vec::new();
     let mut hp = context.hp;
-    for _ in 0..count {
-        let roll =
-            roll_dice(rng, &request).ok_or_else(|| "the Hit Die could not be rolled".to_owned())?;
+    for die_index in 0..count {
+        let (roll, reroll) = roll_hit_die(&context, rng)?;
         hp = hp
-            .saturating_add(i32::from(roll.total).max(context.minimum))
+            .saturating_add(i32::from(effective_total(&roll, reroll.as_ref())).max(context.minimum))
             .min(context.max_hp);
+        dice_events.push(GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        });
         rolls.push(roll);
+        if let Some(roll) = reroll {
+            dice_events.push(GameEvent::DiceRolled {
+                roll: Box::new(roll.clone()),
+            });
+            rerolls.push(crate::HitDieReroll { die_index, roll });
+        }
     }
     let mut events = vec![GameEvent::ShortRestHitDice {
         slots: slots.clone(),
-        rolls: rolls.clone(),
+        rolls,
+        rerolls,
         previous_hit_dice: context.dice,
         current_hit_dice: CharacterResource {
             current: context.dice.current - i32::from(count),
@@ -353,16 +413,52 @@ pub(super) fn resolve(
         previous_hp: context.hp,
         current_hp: hp,
     }];
-    events.extend(rolls.into_iter().map(|roll| GameEvent::DiceRolled {
-        roll: Box::new(roll),
-    }));
+    events.extend(dice_events);
     events.extend(rest);
     Ok(events)
+}
+
+fn validated_totals(
+    context: &Context,
+    rolls: &[crate::DiceRoll],
+    rerolls: &[crate::HitDieReroll],
+) -> Option<Vec<i16>> {
+    let expected = request(context);
+    let replacement_request = reroll_request(context);
+    let mut replacements = rerolls.iter();
+    let mut totals = Vec::with_capacity(rolls.len());
+    for (index, roll) in rolls.iter().enumerate() {
+        if roll.request != expected
+            || super::validate_effect_roll(roll, &expected.dice, context.modifier).is_err()
+        {
+            return None;
+        }
+        let replacement = if needs_reroll(context, roll) {
+            let reroll = replacements.next()?;
+            if usize::from(reroll.die_index) != index
+                || reroll.roll.request != replacement_request
+                || super::validate_effect_roll(
+                    &reroll.roll,
+                    &replacement_request.dice,
+                    context.modifier,
+                )
+                .is_err()
+            {
+                return None;
+            }
+            Some(&reroll.roll)
+        } else {
+            None
+        };
+        totals.push(effective_total(roll, replacement));
+    }
+    replacements.next().is_none().then_some(totals)
 }
 
 pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) -> bool {
     let GameEvent::ShortRestHitDice {
         rolls,
+        rerolls,
         previous_hit_dice,
         current_hit_dice,
         previous_hp,
@@ -385,8 +481,11 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
     let Ok(count) = i32::try_from(rolls.len()) else {
         return false;
     };
-    let expected_hp = rolls.iter().fold(context.hp, |hp, roll| {
-        hp.saturating_add(i32::from(roll.total).max(context.minimum))
+    let Some(totals) = validated_totals(&context, rolls, rerolls) else {
+        return false;
+    };
+    let expected_hp = totals.iter().fold(context.hp, |hp, total| {
+        hp.saturating_add(i32::from(*total).max(context.minimum))
             .min(context.max_hp)
     });
     if context.dice != *previous_hit_dice
@@ -399,18 +498,6 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
                 maximum: context.dice.maximum,
             })
         || *current_hp != expected_hp
-        || rolls.iter().any(|roll| {
-            roll.request.label != "Short Rest Hit Die"
-                || super::validate_effect_roll(
-                    roll,
-                    &[DiceGroup {
-                        count: 1,
-                        sides: context.sides,
-                    }],
-                    context.modifier,
-                )
-                .is_err()
-        })
     {
         return false;
     }
@@ -433,6 +520,7 @@ pub(super) fn apply(state: &mut GameState, catalog: &RulesetCatalog, event: &Gam
 pub(super) fn apply_spent(state: &mut GameState, catalog: &RulesetCatalog, event: &GameEvent) {
     let GameEvent::ShortRestHitDieSpent {
         roll,
+        rerolls,
         previous_hit_dice,
         current_hit_dice,
         previous_hp,
@@ -447,6 +535,7 @@ pub(super) fn apply_spent(state: &mut GameState, catalog: &RulesetCatalog, event
     let batch = GameEvent::ShortRestHitDice {
         slots: BTreeMap::new(),
         rolls: vec![*roll.clone()],
+        rerolls: rerolls.clone(),
         previous_hit_dice: *previous_hit_dice,
         current_hit_dice: *current_hit_dice,
         previous_hp: *previous_hp,
@@ -703,6 +792,152 @@ mod tests {
             available_dice(character, character.resources[&resource]).unwrap(),
             [(6, 2), (10, 1)].into()
         );
+    }
+
+    fn survivalist_fixture(seed: u64, active: bool) -> GameEngine {
+        let mut engine = fixture(active, seed);
+        engine.ruleset_catalog.features[0].effects = vec![AtomicEffect::RerollLowHitDice];
+        let character = engine.state.character.as_mut().unwrap();
+        character.classes[0].level = 9;
+        let pool = character.resources.values_mut().next().unwrap();
+        *pool = CharacterResource {
+            current: 8,
+            maximum: 9,
+        };
+        engine
+    }
+
+    #[test]
+    fn survivalist_rerolls_only_low_faces_once_and_replays() {
+        let mut saw_low = false;
+        let mut saw_boundary = false;
+        let mut saw_lower_replacement = false;
+        let mut saw_higher_replacement = false;
+        for seed in 0..64 {
+            for active in [false, true] {
+                let mut engine = survivalist_fixture(seed, active);
+                let before = engine.state().clone();
+                let events = engine.dispatch(GameCommand::ShortRestWithHitDice {
+                    count: 3,
+                    slots: BTreeMap::new(),
+                });
+                let Some(GameEvent::ShortRestHitDice {
+                    rolls,
+                    rerolls,
+                    current_hp,
+                    ..
+                }) = events.first()
+                else {
+                    panic!("expected Hit Dice: {events:?}")
+                };
+                let mut expected_hp = 2;
+                let mut expected_rerolls = 0;
+                for (index, roll) in rolls.iter().enumerate() {
+                    let face = roll.dice[0].value;
+                    saw_boundary |= active && face == 4;
+                    let replacement = rerolls
+                        .iter()
+                        .find(|entry| usize::from(entry.die_index) == index);
+                    assert_eq!(replacement.is_some(), active && face < 4);
+                    if let Some(replacement) = replacement {
+                        saw_low = true;
+                        saw_lower_replacement |= replacement.roll.total < roll.total;
+                        saw_higher_replacement |= replacement.roll.total > roll.total;
+                        expected_rerolls += 1;
+                    }
+                    expected_hp += i32::from(
+                        replacement.map_or(roll.total, |entry| roll.total.max(entry.roll.total)),
+                    )
+                    .max(0);
+                }
+                assert_eq!(rerolls.len(), expected_rerolls);
+                assert_eq!(*current_hp, expected_hp.min(40));
+                assert_eq!(
+                    events
+                        .iter()
+                        .filter(|event| matches!(event, GameEvent::DiceRolled { .. }))
+                        .count(),
+                    3 + expected_rerolls
+                );
+                let mut replayed = before.clone();
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &events,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &MagicRules::default(),
+                );
+                assert_eq!(replayed.character, engine.state().character);
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+                if !rerolls.is_empty() {
+                    let mut forged = events.clone();
+                    if let Some(GameEvent::ShortRestHitDice { rerolls, .. }) = forged.first_mut() {
+                        rerolls[0].die_index = u8::MAX;
+                    }
+                    let mut rejected = before.clone();
+                    apply_events_with_magic_rules(
+                        &mut rejected,
+                        &forged,
+                        &InventoryRules::default(),
+                        &LootRules::default(),
+                        &engine.ruleset_catalog,
+                        &MagicRules::default(),
+                    );
+                    assert_eq!(rejected.player_character.as_ref().unwrap().hp, 2);
+                    assert_eq!(rejected.character, before.character);
+                }
+            }
+        }
+        assert!(saw_low && saw_boundary && saw_lower_replacement && saw_higher_replacement);
+    }
+
+    #[test]
+    fn survivalist_individual_reroll_resumes_and_keeps_the_higher_face() {
+        let mut found = false;
+        for seed in 0..64 {
+            let mut engine = survivalist_fixture(seed, true);
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::SpendShortRestHitDie);
+            let Some(GameEvent::ShortRestHitDieSpent {
+                roll,
+                rerolls,
+                previous_hp,
+                current_hp,
+                ..
+            }) = events.first()
+            else {
+                panic!("expected individual Hit Die")
+            };
+            if let Some(replacement) = rerolls.first() {
+                found = true;
+                assert!(roll.dice[0].value < 4);
+                assert_eq!(
+                    *current_hp,
+                    *previous_hp + i32::from(roll.total.max(replacement.roll.total)).max(0)
+                );
+                let mut replayed = before;
+                apply_events_with_magic_rules(
+                    &mut replayed,
+                    &events,
+                    &InventoryRules::default(),
+                    &LootRules::default(),
+                    &engine.ruleset_catalog,
+                    &MagicRules::default(),
+                );
+                assert_eq!(replayed.character, engine.state().character);
+                assert_eq!(replayed.player_character, engine.state().player_character);
+                assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+                assert_eq!(replayed.short_rest_hit_dice_spent, Some(1));
+                let saved: GameState =
+                    ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+                assert_eq!(saved.short_rest_hit_dice_spent, Some(1));
+                assert_eq!(saved.character, engine.state().character);
+                break;
+            }
+        }
+        assert!(found);
     }
 
     #[test]

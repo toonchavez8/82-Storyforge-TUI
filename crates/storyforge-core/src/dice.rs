@@ -396,3 +396,12 @@ mod tests {
         assert_eq!(roll.total, 5);
     }
 }
+
+/// One replacement roll for a low Hit Die during a short rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HitDieReroll {
+    /// Zero-based index of the original Hit Die in the rest.
+    pub die_index: u8,
+    /// Replacement roll, including its healing modifier.
+    pub roll: DiceRoll,
+}

@@ -119,7 +119,9 @@ pub use creation::{
     creation_option_prerequisites_match, creation_predicate_matches, creation_step_is_available,
     handle_creation_command, handle_creation_command_with_catalog,
 };
-pub use dice::{DiceGroup, DiceRoll, DiceRollRequest, RollMode, RolledDie, roll_dice};
+pub use dice::{
+    DiceGroup, DiceRoll, DiceRollRequest, HitDieReroll, RollMode, RolledDie, roll_dice,
+};
 pub use economy::{
     EconomyError, Money, PriceModifiers, PurchaseQuote, PurchaseReceipt, SaleQuote, SaleReceipt,
     Shop,
