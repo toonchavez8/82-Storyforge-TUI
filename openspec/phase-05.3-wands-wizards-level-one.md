@@ -1244,3 +1244,26 @@ Take the service stair and visit Iren's residence. The vampire cannot enter
 until you ask Iren for an invitation. Enter, step outside, quit, and resume.
 The invitation remains available for the same residence. A character without
 Vampirism can enter immediately.
+
+## Vampirism garlic aversion - 2026-12-22
+
+The source says garlic's smell repels a vampire and touching or eating it
+causes intense pain. A typed ruleset feature identifies the affected item.
+An authored interaction resolves against the character's active features.
+A repelled approach stays in the current scene. Touch and eating report pain
+without assigning a damage amount or condition the source does not specify.
+
+The Academy garlic study offers all three interactions. Ordinary characters
+can enter the alcove. Replay checks the reported reaction and rejects a
+scene transition after repulsion. No additional persistent state is needed.
+Academy 0.1.207 accepts the exact 0.1.206 predecessor. Save schema 11 remains
+current.
+
+~~~powershell
+./scripts/prepare-vampirism-playtest.ps1 -Destination target/vampirism-garlic-playtest
+cargo run -p storyforge-tui -- play --pack target/vampirism-garlic-playtest
+~~~
+
+Take the service stair and visit the garlic study. Follow the smell, touch the
+sample, and eat it. The vampire stays at the table and sees the reaction in
+the log. Quit and resume to review the recorded interaction.

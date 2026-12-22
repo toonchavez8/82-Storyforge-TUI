@@ -16401,7 +16401,9 @@ fn resolve_scene_choice(
         Err(reason) => return rejected_command(reason),
     }
 
-    let target = if let Some(check) = &choice.check {
+    let target = if crate::substance::repels_approach(&events) {
+        None
+    } else if let Some(check) = &choice.check {
         match resolve_scene_choice_check(
             state,
             choice,
@@ -16442,15 +16444,29 @@ fn scene_choice_effect_events(
     choice: &SceneChoiceSelection,
     ruleset: &RulesetCatalog,
 ) -> Result<Vec<GameEvent>, String> {
+    match choice.effects.as_slice() {
+        [
+            SceneEffect::InviteToResidence {
+                residence,
+                occupant,
+            },
+        ] => plan_residence_invitation(choice, ruleset, residence, occupant),
+        [
+            SceneEffect::InteractWithSubstance {
+                substance,
+                interaction,
+            },
+        ] => plan_substance_interaction(state, choice, ruleset, substance, *interaction),
+        _ => scene_choice_other_effect_events(state, choice, ruleset),
+    }
+}
+
+fn scene_choice_other_effect_events(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    ruleset: &RulesetCatalog,
+) -> Result<Vec<GameEvent>, String> {
     if let [
-        SceneEffect::InviteToResidence {
-            residence,
-            occupant,
-        },
-    ] = choice.effects.as_slice()
-    {
-        plan_residence_invitation(choice, ruleset, residence, occupant)
-    } else if let [
         SceneEffect::ObserveInLight {
             light,
             distance_feet,
@@ -16556,6 +16572,25 @@ fn plan_residence_invitation(
     Ok(vec![GameEvent::ResidenceInvitationGranted {
         residence: Box::new(residence.clone()),
         occupant: occupant.clone(),
+    }])
+}
+
+fn plan_substance_interaction(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    ruleset: &RulesetCatalog,
+    substance: &ContentId,
+    interaction: crate::SubstanceInteraction,
+) -> Result<Vec<GameEvent>, String> {
+    if choice.check.is_some() || choice.combat.is_some() {
+        return Err("a substance interaction cannot include a check or duel".into());
+    }
+    let reaction = crate::substance::resolve(state, ruleset, substance, interaction)
+        .ok_or_else(|| format!("unknown substance {substance}"))?;
+    Ok(vec![GameEvent::SubstanceInteractionResolved {
+        substance: substance.clone(),
+        interaction,
+        reaction,
     }])
 }
 
@@ -16728,6 +16763,9 @@ fn scene_effect_events(
     let mut events = Vec::new();
     for effect in effects {
         match effect {
+            SceneEffect::InteractWithSubstance { .. } => {
+                return Err("a substance interaction must be a standalone scene choice".into());
+            }
             SceneEffect::InviteToResidence { .. } => {
                 return Err("an invitation must be a standalone scene choice".into());
             }
@@ -26418,6 +26456,16 @@ pub fn apply_events_with_campaign_rules(
         {
             return;
         }
+        if matches!(
+            events.get(index),
+            Some(GameEvent::SubstanceInteractionResolved { .. })
+        ) {
+            if !crate::substance::valid_event(state, ruleset_catalog, events, index) {
+                return;
+            }
+            index += 1;
+            continue;
+        }
         if let Some(GameEvent::ResidenceInvitationGranted {
             residence,
             occupant,
@@ -27763,6 +27811,11 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     state
                         .residence_invitations
                         .insert(residence.id.clone(), occupant.clone());
+                }
+            }
+            GameEvent::SubstanceInteractionResolved { .. } => {
+                if !crate::substance::valid_event(state, ruleset_catalog, events, event_index) {
+                    return;
                 }
             }
             GameEvent::CreatureTracksStudied {
@@ -31538,6 +31591,152 @@ mod tests {
             assert_eq!(replayed.player_character, engine.state().player_character);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn substance_aversion_engine() -> GameEngine {
+        let mut engine = sunlight_damage_engine();
+        engine.state.combat = None;
+        let substance = ContentId::new("test.item.garlic").unwrap();
+        engine.ruleset_catalog.items.push(
+            ron::from_str(r#"(id: "test.item.garlic", title: "Garlic", kind: Consumable)"#)
+                .unwrap(),
+        );
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: ContentId::new("test.feature.aversion").unwrap(),
+            title: "Aversion".into(),
+            description: "The smell repels and contact causes pain.".into(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::SubstanceAversion { substance }],
+        });
+        engine
+    }
+
+    fn substance_choice(
+        interaction: crate::SubstanceInteraction,
+        target: Option<ContentId>,
+    ) -> SceneChoiceSelection {
+        SceneChoiceSelection {
+            choice_id: "interact".into(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target,
+            effects: vec![SceneEffect::InteractWithSubstance {
+                substance: ContentId::new("test.item.garlic").unwrap(),
+                interaction,
+            }],
+            check: None,
+        }
+    }
+
+    #[test]
+    fn substance_aversion_repels_approaches_and_reports_pain() {
+        use crate::{SubstanceInteraction as Interaction, SubstanceReaction as Reaction};
+        let mut engine = substance_aversion_engine();
+        let substance = ContentId::new("test.item.garlic").unwrap();
+        for interaction in [Interaction::Smell, Interaction::Touch, Interaction::Eat] {
+            assert_eq!(
+                crate::substance::resolve(
+                    &engine.state,
+                    &engine.ruleset_catalog,
+                    &substance,
+                    interaction
+                ),
+                Some(Reaction::Unaffected)
+            );
+        }
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("test.feature.aversion").unwrap());
+        let before = engine.state().clone();
+        for (interaction, expected) in [
+            (Interaction::Smell, Reaction::Repelled),
+            (Interaction::Touch, Reaction::IntensePain),
+            (Interaction::Eat, Reaction::IntensePain),
+        ] {
+            let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+                choice: Box::new(substance_choice(
+                    interaction,
+                    (interaction == Interaction::Smell)
+                        .then(|| ContentId::new("test.scene.inside").unwrap()),
+                )),
+            });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::SubstanceInteractionResolved { reaction, .. } if *reaction == expected
+            )));
+            if interaction == Interaction::Smell {
+                assert_eq!(engine.state.active_scene, before.active_scene);
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_characters_can_approach_a_substance() {
+        let mut engine = substance_aversion_engine();
+        let target = ContentId::new("test.scene.inside").unwrap();
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(substance_choice(
+                crate::SubstanceInteraction::Smell,
+                Some(target.clone()),
+            )),
+        });
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::SubstanceInteractionResolved {
+                reaction: crate::SubstanceReaction::Unaffected,
+                ..
+            }
+        )));
+        assert_eq!(engine.state.active_scene, target);
+    }
+
+    #[test]
+    fn substance_interaction_replay_rejects_forged_reactions() {
+        use crate::{SubstanceInteraction as Interaction, SubstanceReaction as Reaction};
+        let mut engine = substance_aversion_engine();
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("test.feature.aversion").unwrap());
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(substance_choice(
+                Interaction::Smell,
+                Some(ContentId::new("test.scene.inside").unwrap()),
+            )),
+        });
+        let replay = replay_sunlight_events(&engine, &before, &events);
+        assert_eq!(replay.active_scene, engine.state.active_scene);
+        let forged = [
+            GameEvent::SceneChoiceResolved {
+                choice_id: "interact".into(),
+            },
+            GameEvent::SubstanceInteractionResolved {
+                substance: ContentId::new("test.item.garlic").unwrap(),
+                interaction: Interaction::Smell,
+                reaction: Reaction::Unaffected,
+            },
+            GameEvent::SceneEntered {
+                from: before.active_scene.clone(),
+                to: ContentId::new("test.scene.inside").unwrap(),
+            },
+        ];
+        let replay = replay_sunlight_events(&engine, &before, &forged);
+        assert_eq!(replay.active_scene, before.active_scene);
+        let mut repelled_bypass = forged;
+        if let GameEvent::SubstanceInteractionResolved { reaction, .. } = &mut repelled_bypass[1] {
+            *reaction = Reaction::Repelled;
+        }
+        let replay = replay_sunlight_events(&engine, &before, &repelled_bypass);
+        assert_eq!(replay.active_scene, before.active_scene);
     }
 
     #[test]

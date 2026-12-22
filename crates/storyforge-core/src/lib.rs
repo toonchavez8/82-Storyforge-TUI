@@ -47,6 +47,7 @@ mod rules;
 mod school;
 mod secret;
 mod state;
+mod substance;
 mod vision;
 mod world;
 
@@ -61,6 +62,7 @@ pub use magic_sense::{
     MagicBarrier, MagicBarrierMaterial, MagicSenseProfile, MagicSenseState, MagicSource,
 };
 pub use residence::ResidenceDefinition;
+pub use substance::{SubstanceInteraction, SubstanceReaction};
 
 pub use campaign_progress::{
     ArcFactionVariant, ArcTransitionPreview, CampaignArc, CampaignChange, CampaignCommand,

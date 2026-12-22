@@ -573,6 +573,16 @@ pub enum GameEvent {
         occupant: ContentId,
     },
 
+    /// An authored interaction with a substance was resolved.
+    SubstanceInteractionResolved {
+        /// Item representing the substance.
+        substance: ContentId,
+        /// How the character encountered it.
+        interaction: crate::SubstanceInteraction,
+        /// Result of the character's active features.
+        reaction: crate::SubstanceReaction,
+    },
+
     /// Ten minutes of track study revealed a creature's facts.
     CreatureTracksStudied {
         /// Facts revealed by the tracks.
@@ -1634,6 +1644,13 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// Interact with a substance. A repelled approach stays in the current scene.
+    InteractWithSubstance {
+        /// Item representing the substance.
+        substance: ContentId,
+        /// How the character encounters it.
+        interaction: crate::SubstanceInteraction,
+    },
     /// An occupant extends an invitation in a standalone scene choice.
     InviteToResidence {
         /// Residence that may be entered.

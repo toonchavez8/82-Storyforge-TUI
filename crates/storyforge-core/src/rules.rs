@@ -966,6 +966,11 @@ pub enum AtomicEffect {
     DisadvantageInDirectSunlight,
     /// A residence requires an invitation from one of its occupants.
     RequireResidenceInvitation,
+    /// Repel the character by the substance's smell and cause pain on contact or consumption.
+    SubstanceAversion {
+        /// Item representing the substance.
+        substance: ContentId,
+    },
     /// Hit points lost at the start of a turn spent in direct sunlight.
     DamageAtTurnStartInDirectSunlight {
         /// Damage before the current hit point limit is applied.

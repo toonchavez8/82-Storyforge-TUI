@@ -1151,6 +1151,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     for scene in &campaign.scenes {
         validate_magic_sense_scene(campaign, scene, &mut diagnostics);
         validate_visual_observations(campaign, scene, &mut diagnostics);
+        validate_substance_interactions(campaign, scene, &mut diagnostics);
         // Choice IDs only need to be unique within their own scene.
         let mut choice_ids = BTreeSet::new();
 
@@ -1440,6 +1441,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             let scene_action = matches!(
                 choice.effects.as_slice(),
                 [SceneEffect::ObserveInLight { .. }
+                    | SceneEffect::InteractWithSubstance { .. }
                     | SceneEffect::InviteToResidence { .. }
                     | SceneEffect::SenseMagic { .. }
                     | SceneEffect::InspectMagic { .. }
@@ -1632,6 +1634,35 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     });
 
     diagnostics
+}
+
+fn validate_substance_interactions(
+    campaign: &LoadedCampaign,
+    scene: &crate::SceneDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for choice in &scene.choices {
+        if !choice
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, SceneEffect::InteractWithSubstance { .. }))
+        {
+            continue;
+        }
+        let valid = matches!(
+            choice.effects.as_slice(),
+            [SceneEffect::InteractWithSubstance { substance, .. }]
+                if campaign.ruleset.catalog.items.iter().any(|item| &item.id == substance)
+        );
+        if !valid || choice.check.is_some() || choice.combat.is_some() {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-substance-interaction",
+                message: format!("choice `{}` in `{}` must interact with one known substance without a check or duel", choice.id, scene.id),
+                path: None,
+            });
+        }
+    }
 }
 
 fn validate_visual_observations(
@@ -2699,7 +2730,8 @@ fn validate_relationship_milestones(
                     .experience
                     .awards
                     .contains_key(reward),
-                SceneEffect::InviteToResidence { .. }
+                SceneEffect::InteractWithSubstance { .. }
+                | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
@@ -2934,7 +2966,8 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
-                SceneEffect::InviteToResidence { .. }
+                SceneEffect::InteractWithSubstance { .. }
+                | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
@@ -3037,7 +3070,8 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
-                SceneEffect::InviteToResidence { .. }
+                SceneEffect::InteractWithSubstance { .. }
+                | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
@@ -3623,6 +3657,30 @@ mod tests {
                 "{diagnostics:?}"
             );
         }
+    }
+
+    #[test]
+    fn substance_interactions_require_known_items_and_standalone_choices() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "touch-garlic")
+            .unwrap();
+        let [SceneEffect::InteractWithSubstance { substance, .. }] = choice.effects.as_mut_slice()
+        else {
+            panic!("expected a substance interaction");
+        };
+        *substance = ContentId::new("test.item.missing").unwrap();
+        choice.effects.push(SceneEffect::EndMagicSense);
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "scene.invalid-substance-interaction" })
+        );
     }
 
     #[test]

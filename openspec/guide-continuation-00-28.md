@@ -770,3 +770,10 @@ from an authored occupant. The Academy threshold lets the player ask Iren,
 enter, and resume with the invitation intact. Content validation checks
 references and direct routes around the gate. Older saves begin without
 invitations. Aging and garlic remain open.
+
+## Vampirism garlic aversion - 2026-12-22
+
+Phase 5.3 now resolves the source's garlic reactions through a ruleset feature.
+The Academy study exercises repulsion, contact, and eating. Replay checks the
+reaction and prevents a repelled approach from entering the alcove. Pain is
+reported without an invented damage amount. Aging remains open.

@@ -294,6 +294,11 @@
             label: "Visit Iren's residence.",
             target: Some("academy.scene.residence-threshold"),
         ),
+        (
+            id: "visit-garlic-study",
+            label: "Visit the garlic study.",
+            target: Some("academy.scene.garlic-threshold"),
+        ),
     ],
     terminal: false,
 )

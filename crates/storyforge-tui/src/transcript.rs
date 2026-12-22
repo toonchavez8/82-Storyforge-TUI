@@ -120,6 +120,11 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
                 continue;
             }
             let description = match event {
+                storyforge_core::GameEvent::SubstanceInteractionResolved {
+                    interaction,
+                    reaction,
+                    ..
+                } => ui::substance_interaction_text(*interaction, *reaction).into(),
                 storyforge_core::GameEvent::ResidenceInvitationGranted { .. } => {
                     "An occupant invited you into the residence.".into()
                 }

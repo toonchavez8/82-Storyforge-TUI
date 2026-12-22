@@ -2450,3 +2450,13 @@ entrances. Aging and garlic remain open.
 All 1,622 workspace tests, formatting, locked checks, strict Clippy, both
 strict validators, and Academy doctor passed. The isolated transcript and
 interactive terminal route verified invitation, entry, and resume.
+
+## Vampirism garlic aversion - 2026-12-22
+
+The Academy garlic study demonstrates the source's smell, touch, and eating
+reactions. Core checks the active feature and prevents a repelled approach.
+The source supplies no damage amount for pain. Aging remains open.
+
+All 1,627 workspace tests, formatting, locked checks, strict Clippy, both
+strict validators, and Academy doctor passed. The terminal transcript and
+interactive run recorded repulsion and pain, and the save retained the events.

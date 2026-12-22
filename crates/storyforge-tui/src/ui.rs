@@ -9483,6 +9483,11 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::SubstanceInteractionResolved {
+            interaction,
+            reaction,
+            ..
+        } => substance_interaction_text(*interaction, *reaction).into(),
         GameEvent::ResidenceInvitationGranted { .. } => {
             "An occupant invited you into the residence.".into()
         }
@@ -9493,6 +9498,26 @@ pub(crate) fn game_event_line(
         GameEvent::MagicAuraInspected { source } => format!("Magic aura inspected: {source}"),
         GameEvent::MagicSenseEnded => "Magic sense ended.".into(),
         _ => game_event_line_inner(event, condition_definitions),
+    }
+}
+
+pub(crate) fn substance_interaction_text(
+    interaction: storyforge_core::SubstanceInteraction,
+    reaction: storyforge_core::SubstanceReaction,
+) -> &'static str {
+    use storyforge_core::{SubstanceInteraction, SubstanceReaction};
+    match (interaction, reaction) {
+        (_, SubstanceReaction::Repelled) => "The smell repels you.",
+        (SubstanceInteraction::Touch, SubstanceReaction::IntensePain) => {
+            "Touching it causes intense pain."
+        }
+        (SubstanceInteraction::Eat, SubstanceReaction::IntensePain) => {
+            "Eating it causes intense pain."
+        }
+        (SubstanceInteraction::Smell, SubstanceReaction::IntensePain) => "It causes intense pain.",
+        (SubstanceInteraction::Smell, SubstanceReaction::Unaffected) => "You smell it.",
+        (SubstanceInteraction::Touch, SubstanceReaction::Unaffected) => "You touch it.",
+        (SubstanceInteraction::Eat, SubstanceReaction::Unaffected) => "You eat it.",
     }
 }
 

@@ -1113,6 +1113,7 @@ fn apply_effects(
             | AtomicEffect::Darkvision { .. }
             | AtomicEffect::DisadvantageInDirectSunlight
             | AtomicEffect::RequireResidenceInvitation
+            | AtomicEffect::SubstanceAversion { .. }
             | AtomicEffect::DamageAtTurnStartInDirectSunlight { .. }
             | AtomicEffect::ReplaceRestProvisions { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)

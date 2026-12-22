@@ -1,0 +1,13 @@
+(
+    id: "academy.scene.garlic-alcove",
+    title: "Inside the Garlic Alcove",
+    body: ["The tray sits on a low shelf."],
+    choices: [
+        (
+            id: "leave-garlic-alcove",
+            label: "Step back to the table.",
+            target: Some("academy.scene.garlic-threshold"),
+        ),
+    ],
+    terminal: false,
+)

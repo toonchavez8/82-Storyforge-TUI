@@ -3024,6 +3024,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::SubstanceAversion { substance } => {
+                if !allow_feature_passives || !items.contains(substance.as_str()) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-substance-aversion",
+                        message: format!("substance aversion requires an atomic feature and a known item: {substance}"),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::RequireResidenceInvitation => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -16039,6 +16049,9 @@ mod tests {
                     storyforge_core::AtomicEffect::DisadvantageInDirectSunlight,
                     storyforge_core::AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 1 },
                     storyforge_core::AtomicEffect::RequireResidenceInvitation,
+                    storyforge_core::AtomicEffect::SubstanceAversion {
+                        substance: ContentId::new("ww.item.garlic").unwrap(),
+                    },
                 ]
             );
             feature
@@ -16047,6 +16060,11 @@ mod tests {
             feature.effects.push(
                 storyforge_core::AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 0 },
             );
+            feature
+                .effects
+                .push(storyforge_core::AtomicEffect::SubstanceAversion {
+                    substance: ContentId::new("test.item.missing").unwrap(),
+                });
             assert!(
                 validate_ruleset(&ruleset)
                     .iter()
@@ -16056,6 +16074,11 @@ mod tests {
                 validate_ruleset(&ruleset)
                     .iter()
                     .any(|diagnostic| diagnostic.code == "ruleset.invalid-sunlight-damage")
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| { diagnostic.code == "ruleset.invalid-substance-aversion" })
             );
         }
     }
