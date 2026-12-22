@@ -297,6 +297,21 @@
         (id: "ww.item.broomstick", title: "Broomstick", kind: Tool, description: "A broomstick used for magical flight and aerial sport."),
         (id: "ww.item.potioneers-kit", title: "Potioneer's Kit", kind: Tool, description: "Brass scales, a silver knife, cutting board, mortar and pestle, measuring cups, dropper, vials, jars, flasks, and staple ingredients for brewing.", inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None))),
         (id: "ww.item.murtlap-tentacles", title: "Murtlap Tentacles", kind: Consumable, description: "A rare ingredient used in Murtlap Essence.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.star-grass", title: "Star Grass", kind: Consumable, description: "A bundle of star grass used in potion brewing.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.vervain-infusion", title: "Vervain Infusion", kind: Consumable, description: "A flask of vervain infusion used in potion brewing.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.staghorn-mushroom", title: "Staghorn Mushroom", kind: Consumable, description: "A mushroom used in potion brewing.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (
+            id: "ww.item.wound-cleaning-potion",
+            title: "Wound-Cleaning Potion",
+            kind: Consumable,
+            description: "A ten-dose topical potion that stabilizes a downed living creature.",
+            inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None)),
+            use_effects: {
+                Flawed: (stabilizes_downed_creature: true),
+                Standard: (stabilizes_downed_creature: true),
+                Exceptional: (stabilizes_downed_creature: true),
+            },
+        ),
         (id: "ww.item.spirit-of-myrrh", title: "Spirit of Myrrh", kind: Consumable, description: "A bottled potion ingredient.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
         (
             id: "ww.item.murtlap-essence",

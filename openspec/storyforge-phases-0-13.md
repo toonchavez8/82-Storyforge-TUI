@@ -1616,3 +1616,13 @@ Phase 6 now resolves Incendio Glacia and Pereo for a flame held by a
 character. The flame lasts one hour, emits a 10-foot bright radius with
 10 more feet of dim light, and can be dismissed as a bonus action.
 Object placement and environmental fire remain open.
+
+## Wound-Cleaning Potion - 2026-12-22
+
+Phase 6 adds a ten-dose potion, its source-backed Academy recipe, and a typed
+stabilization effect in both Wands & Wizards catalogs. A dose stabilizes a
+downed living opponent within five feet. Replay checks the result and preserves
+the bottle's remaining charges. Exact Academy .228 saves upgrade to .229
+without resetting existing shop stock. The terminal playthrough covers brewing,
+application, and resume. Star Grass Salve remains open until its formula is
+available.

@@ -29,6 +29,25 @@
             required_tool: Some("academy.item.brewing-kit"),
         ),
         (
+            id: "ww.recipe.wound-cleaning-potion",
+            ingredients: [
+                (item: "ww.item.star-grass", quantity: 1),
+                (item: "ww.item.vervain-infusion", quantity: 1),
+                (item: "ww.item.staghorn-mushroom", quantity: 1),
+                (item: "ww.item.spirit-of-myrrh", quantity: 1),
+            ],
+            flawed: [(definition: "ww.item.wound-cleaning-potion", charges: Some(10), quality: Flawed, custom_name: None)],
+            standard: [(definition: "ww.item.wound-cleaning-potion", charges: Some(10), quality: Standard, custom_name: None)],
+            exceptional: [(definition: "ww.item.wound-cleaning-potion", charges: Some(10), quality: Exceptional, custom_name: None)],
+            duration_minutes: 0,
+            required_location: Some("academy.location.potions-laboratory"),
+            required_tool: Some("ww.item.potioneers-kit"),
+            ingredient_quality: Some((
+                skill_proficiency: "ww.skill.potion_making",
+                tool_proficiency: "ww.item.potioneers-kit",
+            )),
+        ),
+        (
             id: "ww.recipe.murtlap-essence",
             ingredients: [
                 (item: "ww.item.murtlap-tentacles", quantity: 2),

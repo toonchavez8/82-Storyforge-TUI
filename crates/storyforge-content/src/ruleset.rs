@@ -834,7 +834,7 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 severity: Severity::Error,
                 code: "ruleset.invalid-item-use",
                 message: format!(
-                    "item `{}` requires a unique consumable profile and a valid healing roll for each use effect",
+                    "item `{}` requires a unique consumable profile and valid use effects",
                     item.id
                 ),
                 path: None,

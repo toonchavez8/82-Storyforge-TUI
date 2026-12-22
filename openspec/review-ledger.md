@@ -2863,3 +2863,22 @@ the result after resume. Object and independent magical-effect targets remain
 open for both editions.
 
 All 1,721 workspace tests and strict verification gates passed.
+
+## Wound-Cleaning Potion - 2026-12-22
+
+Reviewed the Wands & Wizards source's potion description, brewing rules, and
+formula table. The source gives ten doses and stabilization at zero hit points.
+The Academy recipe uses Star Grass, Vervain Infusion, Staghorn Mushroom, and
+Spirit of Myrrh. All three assessed qualities stabilize the target.
+
+The isolated terminal playtest brewed the potion, applied one dose to a
+prepared downed opponent, and resumed with nine doses. Core tests cover range,
+rejection, identity, and replay. The save test checks the exact .228
+fingerprints and preserves sold-out stock. The Star Grass Salve formula remains
+open for source confirmation.
+
+All 1,724 workspace tests, formatting, locked checks, strict Clippy,
+strict pack validation, and doctor commands passed. Current Academy
+ruleset and campaign fingerprints are
+`062500d607b44266ece84e29a2eb4ac65a9762fa71b42a9bf7323fccafb06d02` /
+`acc38020869d177596cccb657dbd5f6263542f78773299ad0d16f55ceb1c3f6c`.

@@ -3907,3 +3907,20 @@ The isolated terminal route cast Riddikulus, displayed Comical form, and
 resumed in round 2 with the form intact. All 1,666 workspace tests, strict
 Clippy, locked checks, formatting, both strict validations, and Academy doctor
 passed.
+
+## Wound-Cleaning Potion - 2026-12-22
+
+- [x] Add the source's ten-dose potion and its four ingredients to both Wands & Wizards catalogs. Add the Academy formula, laboratory and kit requirements, and shop stock.
+- [x] Apply one dose to a downed living opponent within five feet. Preserve the bottle identity and remaining charges, and validate the event on replay.
+- [x] Upgrade exact Academy .228 saves without resetting existing stock. Keep older save fields compatible.
+- [x] Verify brewing, application, and resume through the terminal. Cover invalid targets and altered replay events.
+
+Run `./scripts/prepare-wound-cleaning-playtest.ps1` with a fresh destination.
+Play the copy and open crafting with `b` to brew the potion. The recipe takes no
+world time. For a direct application check, prepare a second fresh destination
+with `-DownedTarget`. Open inventory with `I`, select the potion, and press
+Enter. The action spends one dose and stabilizes the prepared opponent. Resume
+and inspect the bottle to confirm nine doses remain.
+
+The current duel models one opponent. The Star Grass Salve formula remains
+open because the source does not list its ingredients.

@@ -786,6 +786,28 @@ impl Inventory {
             .ok_or(InventoryError::InstanceNotFound(instance_id))
     }
 
+    // Keep the same instance identity while a charged consumable has doses left.
+    pub(crate) fn spend_unique_charge(
+        &mut self,
+        instance_id: ItemInstanceId,
+        rules: &InventoryRules,
+    ) -> Result<(ItemInstance, u16), InventoryError> {
+        let remaining = self
+            .unique_items
+            .get(&instance_id)
+            .ok_or(InventoryError::InstanceNotFound(instance_id))?
+            .charges
+            .and_then(|charges| charges.checked_sub(1))
+            .ok_or(InventoryError::InvalidQuantity)?;
+        let original = self.remove_unique_item(instance_id, rules)?;
+        if remaining > 0 {
+            let mut updated = original.clone();
+            updated.charges = Some(remaining);
+            self.unique_items.insert(instance_id, updated);
+        }
+        Ok((original, remaining))
+    }
+
     fn check_capacity(&self, required: u64) -> Result<(), InventoryError> {
         if required > u64::from(self.capacity_slots) {
             Err(InventoryError::CapacityExceeded {

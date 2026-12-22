@@ -146,6 +146,8 @@ pub enum ItemEvent {
     },
     /// One dose was consumed and its healing and optional condition applied.
     ItemUsed(Box<crate::ItemUseResolution>),
+    /// One charged dose stabilized a downed creature.
+    ItemStabilized(Box<crate::ItemStabilizationResolution>),
     /// An item was equipped, replacing the previous occupant of its slot.
     ItemEquipped {
         /// Unique item instance now equipped.
@@ -600,6 +602,7 @@ pub fn apply_item_events_with_character(
         | ItemEvent::ItemPurchased { .. }
         | ItemEvent::ItemSold { .. }
         | ItemEvent::ItemUsed(_)
+        | ItemEvent::ItemStabilized(_)
         | ItemEvent::LootClaimed { .. } => {}
         ItemEvent::ItemEquipped {
             instance,

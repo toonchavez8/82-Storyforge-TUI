@@ -536,6 +536,7 @@ pub struct SceneStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemUseEffect {
     /// Dice rolled for hit points restored.
+    #[serde(default)]
     pub healing: Vec<DiceGroup>,
     /// Flat modifier added to the healing roll.
     #[serde(default)]
@@ -543,12 +544,18 @@ pub struct ItemUseEffect {
     /// Optional condition visible until Storyforge enters another scene.
     #[serde(default)]
     pub scene_status: Option<SceneStatus>,
+    /// Stabilize a downed living creature in the active duel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stabilizes_downed_creature: bool,
 }
 
 impl ItemUseEffect {
-    /// Checks that the roll can be evaluated safely and always heals at least 1 HP.
+    /// Checks that the effect is either a valid healing roll or stabilization.
     #[must_use]
     pub fn is_valid(&self) -> bool {
+        if self.stabilizes_downed_creature {
+            return self.healing.is_empty() && self.modifier == 0 && self.scene_status.is_none();
+        }
         let mut minimum = 0_i32;
         let mut maximum = 0_i32;
         for group in &self.healing {

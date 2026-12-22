@@ -3795,6 +3795,11 @@ fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>
 fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut Vec<String>) {
     if entry.unique_instance.is_some() {
         if let Some(effect) = &entry.use_effect {
+            if effect.stabilizes_downed_creature {
+                lines.push("Stabilizes a downed living opponent within 5 feet".to_owned());
+                lines.push("[Enter] Use one dose".to_owned());
+                return;
+            }
             let dice = effect
                 .healing
                 .iter()
@@ -9961,6 +9966,8 @@ fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
     if let storyforge_core::ItemEvent::ItemUsed(resolution) = event {
         let gain = resolution.current_hp - resolution.previous_hp.max(0);
         format!("Used {} (+{gain} HP)", resolution.title)
+    } else if let storyforge_core::ItemEvent::ItemStabilized(resolution) = event {
+        format!("Used {} to stabilize a creature", resolution.title)
     } else {
         String::new()
     }

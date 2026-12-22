@@ -1030,3 +1030,13 @@ effect targets remain open.
 Phase 5.2 now includes Dispel Magic in the 2014 Wizard catalog. The terminal
 playtest removes Mage Armor and Blur from the caster and verifies the result
 after resume. Object and independent magical-effect targets remain open.
+
+## Wound-Cleaning Potion - 2026-12-22
+
+Phase 6 adds the source's ten-dose potion and four ingredients to both Wands &
+Wizards catalogs. The Academy provides the formula, laboratory, kit, and
+ingredient stock. The terminal playtest brews the potion and stabilizes a
+prepared downed opponent. The bottle retains nine doses after resume.
+
+The current duel supports one opponent within five feet. The Star Grass Salve
+formula remains open because the source does not list its ingredients.

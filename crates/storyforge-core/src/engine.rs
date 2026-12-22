@@ -9397,7 +9397,7 @@ fn append_combat_response(
     Ok(events)
 }
 
-fn validate_stabilize_target(
+pub(crate) fn validate_stabilize_target(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     target: CombatTarget,
@@ -27535,15 +27535,15 @@ pub fn apply_events_with_campaign_rules(
             continue;
         }
         if let Some(GameEvent::Item(item)) = events.get(index)
-            && let crate::ItemEvent::ItemUsed(resolution) = item.as_ref()
+            && let Some(instance) = match item.as_ref() {
+                crate::ItemEvent::ItemUsed(resolution) => Some(resolution.item.instance_id),
+                crate::ItemEvent::ItemStabilized(resolution) => Some(resolution.item.instance_id),
+                _ => None,
+            }
         {
-            let Some(applied_count) = replay_item_use(
-                state,
-                events,
-                index,
-                &runtime_rules,
-                resolution.item.instance_id,
-            ) else {
+            let Some(applied_count) =
+                replay_item_use(state, events, index, &runtime_rules, instance)
+            else {
                 return;
             };
             index += applied_count;
@@ -27882,16 +27882,26 @@ fn plan_item_use(
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<GameEvent>, GameState), String> {
     let mut projected = state.clone();
-    let resolution = crate::consumable::consume(
-        &mut projected,
-        runtime_rules.ruleset,
-        runtime_rules.inventory,
-        instance,
-        rng,
-    )?;
-    let events = vec![GameEvent::Item(Box::new(crate::ItemEvent::ItemUsed(
-        Box::new(resolution),
-    )))];
+    let item_event =
+        if crate::consumable::is_stabilizing_item(state, runtime_rules.ruleset, instance) {
+            let resolution = crate::consumable::consume_stabilizing(
+                &mut projected,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                instance,
+            )?;
+            crate::ItemEvent::ItemStabilized(Box::new(resolution))
+        } else {
+            let resolution = crate::consumable::consume(
+                &mut projected,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                instance,
+                rng,
+            )?;
+            crate::ItemEvent::ItemUsed(Box::new(resolution))
+        };
+    let events = vec![GameEvent::Item(Box::new(item_event))];
     let events = append_combat_response(events, &projected, runtime_rules.ruleset, rng, true)?;
     Ok((events, projected))
 }
@@ -52698,6 +52708,7 @@ mod tests {
                     crate::ItemUseEffect {
                         healing: vec![DiceGroup { count: 1, sides: 4 }],
                         modifier: 0,
+                        stabilizes_downed_creature: false,
                         scene_status: Some(crate::SceneStatus {
                             id: ContentId::new("test.condition.nauseous")?,
                             title: "Nauseous".to_owned(),
@@ -52713,6 +52724,109 @@ mod tests {
             ..RulesetCatalog::default()
         };
         Ok((state, rules, catalog, instance))
+    }
+
+    #[test]
+    fn charged_stabilizing_dose_preserves_identity_and_replays() -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, original) = healing_dose_fixture(7)?;
+        let item = state
+            .inventory
+            .remove_unique_item(original, &inventory)
+            .unwrap();
+        let instance = state
+            .inventory
+            .add_unique_item(item.definition_id, Some(2), item.quality, None, &inventory)
+            .unwrap();
+        let effect = catalog.items[0].use_effects.get_mut(&item.quality).unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.stabilizes_downed_creature = true;
+        let mut setup = duel_setup();
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            kind: crate::DuelCreatureKind::Living,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        state.combat = Some(CombatState::from_setup(setup));
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let command = || GameCommand::Item(Box::new(ItemCommand::UseItem { instance }));
+        let before_rejection = engine.state().clone();
+        let rejected = engine.dispatch(command());
+        assert!(rejected.iter().any(|event| matches!(
+            event,
+            GameEvent::CommandRejected { .. } | GameEvent::Item(_)
+        )));
+        assert_eq!(engine.state().inventory, before_rejection.inventory);
+        engine.state.combat.as_mut().unwrap().enemy_hp = 0;
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .distance_feet = 10;
+        let too_far = engine.state().clone();
+        engine.dispatch(command());
+        assert_eq!(engine.state().inventory, too_far.inventory);
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .opponent
+            .as_mut()
+            .unwrap()
+            .distance_feet = 5;
+        let before = engine.state().clone();
+        let events = engine.dispatch(command());
+        let Some(GameEvent::Item(event)) = events.first() else {
+            panic!("missing item event: {events:?}")
+        };
+        let ItemEvent::ItemStabilized(resolution) = event.as_ref() else {
+            panic!("missing stabilization: {event:?}")
+        };
+        assert_eq!(resolution.remaining_charges, 1);
+        assert_eq!(
+            engine.state().inventory.unique_items()[&instance].charges,
+            Some(1)
+        );
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, before.rng_counter);
+        let mut altered = events.clone();
+        let GameEvent::Item(item) = &mut altered[0] else {
+            unreachable!()
+        };
+        let ItemEvent::ItemStabilized(result) = item.as_mut() else {
+            unreachable!()
+        };
+        result.remaining_charges = 0;
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(&mut rejected, &altered, &inventory, &loot, &catalog, &magic);
+        assert_eq!(rejected.inventory, before.inventory);
+        assert_eq!(rejected.combat, before.combat);
+        Ok(())
     }
 
     #[test]

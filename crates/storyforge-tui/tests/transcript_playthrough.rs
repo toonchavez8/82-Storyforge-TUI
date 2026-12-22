@@ -1261,6 +1261,104 @@ fn academy_crinus_muto_appearance_is_playable_and_resumes() {
 }
 
 #[test]
+fn academy_wound_cleaning_potion_brews_and_stabilizes_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let inventory = "                inventory: [\n";
+    let recipes = "            known_recipes: [],";
+    let stacks = "                stacks: {},";
+    let location = "            current_location: \"academy.location.grounds\",";
+    for anchor in [inventory, recipes, stacks, location] {
+        assert_eq!(fixture.matches(anchor).count(), 1);
+    }
+    let save = fixture
+        .replacen(inventory, &format!("{inventory}                    \"ww.item.potioneers-kit\",\n"), 1)
+        .replacen(recipes, "            known_recipes: [\"ww.recipe.wound-cleaning-potion\"],", 1)
+        .replacen(stacks, "                stacks: {\"ww.item.star-grass\": 1, \"ww.item.vervain-infusion\": 1, \"ww.item.staghorn-mushroom\": 1, \"ww.item.spirit-of-myrrh\": 1},", 1)
+        .replacen(location, "            current_location: \"academy.location.potions-laboratory\",", 1);
+    let save_path = pack.join(".storyforge-save.ron");
+    fs::write(&save_path, save).unwrap();
+    let brewed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys b\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(brewed.contains("CraftCompleted"), "{brewed}");
+    assert!(
+        fs::read_to_string(&save_path)
+            .unwrap()
+            .contains("charges: Some(10)")
+    );
+    let stair = action_number(&brewed, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let practice = action_number(&route, "Practice Riddikulus against a boggart.");
+    let _ = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{practice}\n:quit\n"),
+    ));
+    // Seed a downed opponent in this disposable save to exercise the item action.
+    let duel = fs::read_to_string(&save_path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let start = duel.rfind("            combat: Some((").unwrap();
+    let (prefix, combat) = duel.split_at(start);
+    let mut combat = combat.to_owned();
+    for (before, after) in [
+        (
+            "\n                enemy_hp: 16,",
+            "\n                enemy_hp: 0,",
+        ),
+        (
+            "\n                enemy_life_state: Some(Conscious),",
+            "\n                enemy_life_state: Some(Downed),",
+        ),
+        (
+            "\n                        distance_feet: 20,",
+            "\n                        distance_feet: 5,",
+        ),
+    ] {
+        assert_eq!(combat.matches(before).count(), 1);
+        combat = combat.replacen(before, after, 1);
+    }
+    fs::write(&save_path, format!("{prefix}{combat}")).unwrap();
+    let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    let index = inventory
+        .lines()
+        .filter(|line| line.contains(" × "))
+        .position(|line| line.contains("Wound-Cleaning Potion (carried)"))
+        .unwrap_or_else(|| panic!("potion missing: {inventory}"));
+    let keys = vec!["Down"; index].join(" ");
+    let used = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys I\n:keys {keys}\n:confirm\n:quit\n"),
+    ));
+    assert!(
+        used.contains("ItemStabilized"),
+        "selected row {index}\n{inventory}\n{used}"
+    );
+    assert!(used.contains("9 doses remain"), "{used}");
+    assert!(used.contains("CombatEnded(outcome:Victory"), "{used}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    assert!(resumed.contains("Wound-Cleaning Potion"), "{resumed}");
+    assert!(
+        fs::read_to_string(save_path)
+            .unwrap()
+            .contains("charges: Some(9)")
+    );
+}
+
+#[test]
 fn academy_riddikulus_transforms_a_boggart_in_terminal_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

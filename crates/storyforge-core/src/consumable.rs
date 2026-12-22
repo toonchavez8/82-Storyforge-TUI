@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     CombatTarget, ContentId, DiceRoll, DiceRollRequest, GameState, InventoryRules, ItemInstance,
     ItemInstanceId, RollMode, RulesetCatalog, SceneStatus,
-    engine::{set_target_hit_points, target_hit_points},
+    engine::{set_target_hit_points, target_hit_points, validate_stabilize_target},
     roll_dice,
 };
 
@@ -27,14 +27,39 @@ pub struct ItemUseResolution {
     pub scene_status: Option<SceneStatus>,
 }
 
-/// Applies a dose to a candidate state using a candidate RNG.
-pub(crate) fn consume(
-    state: &mut GameState,
+/// One dose spent to stabilize a downed creature in a duel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemStabilizationResolution {
+    /// The item before the dose was spent.
+    pub item: ItemInstance,
+    /// Display name of the item.
+    pub title: String,
+    /// The creature stabilized by the dose.
+    pub target: CombatTarget,
+    /// Doses left in the bottle, or zero when it was removed.
+    pub remaining_charges: u16,
+}
+
+pub(crate) fn is_stabilizing_item(
+    state: &GameState,
     catalog: &RulesetCatalog,
-    inventory_rules: &InventoryRules,
     instance: ItemInstanceId,
-    rng: &mut ChaCha8Rng,
-) -> Result<ItemUseResolution, String> {
+) -> bool {
+    state
+        .inventory
+        .unique_items()
+        .get(&instance)
+        .is_some_and(|item| {
+            catalog
+                .items
+                .iter()
+                .find(|definition| definition.id == item.definition_id)
+                .and_then(|definition| definition.use_effects.get(&item.quality))
+                .is_some_and(|effect| effect.stabilizes_downed_creature)
+        })
+}
+
+fn validate_use_context(state: &GameState) -> Result<(), String> {
     if state
         .world
         .as_ref()
@@ -49,6 +74,75 @@ pub(crate) fn consume(
     {
         return Err("Leave the finished duel before using this item.".to_owned());
     }
+    Ok(())
+}
+
+pub(crate) fn consume_stabilizing(
+    state: &mut GameState,
+    catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
+    instance: ItemInstanceId,
+) -> Result<ItemStabilizationResolution, String> {
+    validate_use_context(state)?;
+    let item = state
+        .inventory
+        .unique_items()
+        .get(&instance)
+        .ok_or_else(|| "This item is no longer in your inventory.".to_owned())?;
+    if state.equipment.contains_instance(instance)
+        || state.equipment.attuned_items().contains(&instance)
+    {
+        return Err("Select an unequipped potion bottle.".to_owned());
+    }
+    let definition = catalog
+        .items
+        .iter()
+        .find(|definition| definition.id == item.definition_id)
+        .filter(|definition| definition.is_single_dose())
+        .ok_or_else(|| "This item has no configured use.".to_owned())?;
+    if !definition
+        .use_effects
+        .get(&item.quality)
+        .is_some_and(|effect| effect.stabilizes_downed_creature && effect.is_valid())
+    {
+        return Err("This dose has no valid stabilization effect.".to_owned());
+    }
+    let target = CombatTarget::Enemy;
+    validate_stabilize_target(state, catalog, target)?;
+    if state
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.setup.opponent.as_ref())
+        .is_none_or(|opponent| opponent.distance_feet > 5)
+    {
+        return Err("The downed creature must be within 5 feet.".to_owned());
+    }
+    let (item, remaining_charges) = state
+        .inventory
+        .spend_unique_charge(instance, inventory_rules)
+        .map_err(|error| error.to_string())?;
+    state
+        .combat
+        .as_mut()
+        .ok_or_else(|| "Stabilization requires an active duel.".to_owned())?
+        .set_life_state(target, crate::CombatLifeState::Stable);
+    Ok(ItemStabilizationResolution {
+        item,
+        title: definition.title.clone(),
+        target,
+        remaining_charges,
+    })
+}
+
+/// Applies a dose to a candidate state using a candidate RNG.
+pub(crate) fn consume(
+    state: &mut GameState,
+    catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
+    instance: ItemInstanceId,
+    rng: &mut ChaCha8Rng,
+) -> Result<ItemUseResolution, String> {
+    validate_use_context(state)?;
     let item = state
         .inventory
         .unique_items()
@@ -69,7 +163,7 @@ pub(crate) fn consume(
     let effect = definition
         .use_effects
         .get(&item.quality)
-        .filter(|effect| effect.is_valid())
+        .filter(|effect| effect.is_valid() && !effect.stabilizes_downed_creature)
         .ok_or_else(|| "This dose has no valid use effect for its quality.".to_owned())?;
     let (previous_hp, maximum_hp) = target_hit_points(state, catalog, CombatTarget::Player)?;
     if previous_hp >= maximum_hp {
