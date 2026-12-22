@@ -941,6 +941,8 @@ pub enum AtomicEffect {
         /// Persistent condition that suppresses hostile responses until harm.
         condition: ContentId,
     },
+    /// Study authored creature tracks and optionally mark the creature as Hunted.
+    StudyCreatureTracks,
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
     /// The referenced resource must be defined in the ruleset. The cast level

@@ -1038,3 +1038,17 @@ remain open until the world and party models can identify them. The check uses
 ordinary proficiency, Folio Bruti, and exhaustion rules. The use is spent on
 either outcome. Replay validates the feature, resource, and condition snapshot.
 The new condition uses existing save fields and schema 11.
+
+## Monster Hunting track study - 2026-12-21
+
+Source page 25 gives ten minutes of track study to identify a beast or dark being,
+including its size and speed. The character may mark that individual Hunted
+until the next use. Both catalogs grant a typed study capability. An authored
+scene supplies the individual and its track facts. The Academy route includes
+a mooncalf example with separate study and mark choices.
+
+Study advances the world clock and its schedule hooks. Tracking and recall
+checks identify the currently Hunted creature before their tagged Advantage
+applies. An optional saved Hunted record defaults to empty in older saves.
+Schema 11 remains current. Direction and distance sensing during active tracking
+remain open until current creature positions are represented.

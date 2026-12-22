@@ -3024,6 +3024,17 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::StudyCreatureTracks => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "creature track study must be declared by an atomic feature"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::ArmorClassBonusWhileEquipped { bonus, .. } => {
                 if !allow_feature_passives || *bonus == 0 || *bonus > 10 {
                     diagnostics.push(Diagnostic {
@@ -15925,6 +15936,7 @@ mod tests {
             assert_eq!(
                 ruleset.catalog.features[feature_index].effects,
                 [
+                    storyforge_core::AtomicEffect::StudyCreatureTracks,
                     storyforge_core::AtomicEffect::GrantAbilityCheckAdvantage {
                         ability: storyforge_core::Ability::Wisdom,
                         tags: vec![storyforge_core::AbilityCheckTag::TrackHuntedCreature],

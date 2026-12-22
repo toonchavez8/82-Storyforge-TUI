@@ -24,6 +24,7 @@ mod engine;
 mod exam;
 mod faction;
 mod feature_choices;
+mod hunting;
 mod id;
 mod inventory;
 mod item_command;
@@ -45,6 +46,8 @@ mod school;
 mod secret;
 mod state;
 mod world;
+
+pub use hunting::{CreatureTrackKind, CreatureTracks};
 
 pub use campaign_progress::{
     ArcFactionVariant, ArcTransitionPreview, CampaignArc, CampaignChange, CampaignCommand,

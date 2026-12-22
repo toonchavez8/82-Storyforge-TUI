@@ -9407,6 +9407,11 @@ pub(crate) fn game_event_line(
         GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::Companion(event) => companion_event_line(event),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
+        GameEvent::CreatureTracksStudied { tracks, mark_hunted, .. } => format!(
+            "Tracks identified: {} ({:?}, {:?}, {} ft). {}",
+            tracks.name, tracks.kind, tracks.size, tracks.speed_feet,
+            if *mark_hunted { "Marked Hunted." } else { "Hunted mark cleared." }
+        ),
         GameEvent::CipherDiscovered { .. }
         | GameEvent::CipherAccessGranted { .. }
         | GameEvent::CipherSpellCast { .. }
@@ -9486,15 +9491,17 @@ pub(crate) fn game_event_line(
         GameEvent::CombatHostileSpellDeflected(deflection) => {
             format!("Deflected {}", deflection.action.spell)
         }
-        GameEvent::Item(item) => {
-            if let storyforge_core::ItemEvent::ItemUsed(resolution) = item.as_ref() {
-                let gain = resolution.current_hp - resolution.previous_hp.max(0);
-                format!("Used {} (+{gain} HP)", resolution.title)
-            } else {
-                String::new()
-            }
-        }
+        GameEvent::Item(item) => item_event_line(item),
         _ => combat_event_line(event),
+    }
+}
+
+fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
+    if let storyforge_core::ItemEvent::ItemUsed(resolution) = event {
+        let gain = resolution.current_hp - resolution.previous_hp.max(0);
+        format!("Used {} (+{gain} HP)", resolution.title)
+    } else {
+        String::new()
     }
 }
 

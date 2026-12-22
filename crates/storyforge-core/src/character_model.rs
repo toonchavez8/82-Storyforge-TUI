@@ -1106,6 +1106,7 @@ fn apply_effects(
             | AtomicEffect::ResistOneConditionOncePerLongRest { .. }
             | AtomicEffect::CharmHumanoid { .. }
             | AtomicEffect::CalmBeast { .. }
+            | AtomicEffect::StudyCreatureTracks
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
             | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }

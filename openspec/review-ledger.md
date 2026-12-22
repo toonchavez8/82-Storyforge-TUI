@@ -2328,3 +2328,17 @@ The single-opponent duel supports the player's harm and conditions. Identical
 beasts and allied actions remain open pending encounter identity and party
 targeting.
 The isolated terminal run succeeded, spent the use, and resumed in round two. All 1,582 workspace tests, formatting, locked checks, strict Clippy, both validators, and Academy doctor passed.
+
+## Monster Hunting track study - 2026-12-21
+
+Phase 5.3 models the page-25 study action using authored creature tracks and a
+typed feature capability. The optional Hunted record persists in schema 11.
+The Academy route reveals a mooncalf's name, size, and speed and offers a choice
+to mark it. The action advances ten minutes through the world clock.
+
+Focused tests cover feature gating, replacement, replay, and save round-trip.
+Content validation checks track facts, feature ownership, and Hunted references.
+Direction and distance sensing during active tracking remain open.
+The terminal study advanced to minute 10, then tracking and recall both
+rolled with Advantage. The resumed route retained the Hunted choices. All
+1,585 workspace tests and the full verification suite passed.

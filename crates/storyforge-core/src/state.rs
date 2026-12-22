@@ -183,6 +183,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub scene_conditions: BTreeMap<ContentId, String>,
 
+    /// The creature currently marked as Hunted, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunted_creature: Option<crate::CreatureTracks>,
+
     /// Serializable world, clock, and journey aggregate.
     #[serde(default)]
     pub world: Option<WorldState>,
@@ -258,6 +262,7 @@ impl GameState {
             known_recipes: BTreeSet::new(),
             identified_magic_items: BTreeSet::new(),
             scene_conditions: BTreeMap::new(),
+            hunted_creature: None,
             world: None,
         }
     }
@@ -538,6 +543,16 @@ pub enum GameEvent {
     SceneChoiceResolved {
         /// Stable choice identifier.
         choice_id: String,
+    },
+
+    /// Ten minutes of track study revealed a creature's facts.
+    CreatureTracksStudied {
+        /// Facts revealed by the tracks.
+        tracks: Box<crate::CreatureTracks>,
+        /// Previously Hunted creature, if any.
+        previous_hunted: Option<ContentId>,
+        /// Whether the character chose to mark this creature as Hunted.
+        mark_hunted: bool,
     },
 
     /// A story flag was changed by a scene effect.
@@ -1525,6 +1540,8 @@ pub enum SceneCondition {
     },
     /// Requires the character to have an active ruleset feature.
     HasFeature(ContentId),
+    /// Requires this individual creature to be marked as Hunted.
+    HuntedCreature(ContentId),
     /// Requires the character to speak a ruleset-defined language.
     SpeaksLanguage(ContentId),
     /// Requires a named condition on the player.
@@ -1541,6 +1558,13 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// Study a beast or dark being's tracks for ten minutes.
+    StudyCreatureTracks {
+        /// Authored facts about the individual creature.
+        tracks: Box<crate::CreatureTracks>,
+        /// Whether to mark this creature as Hunted after studying.
+        mark_hunted: bool,
+    },
     /// Sets a story flag.
     SetFlag {
         /// Flag key.

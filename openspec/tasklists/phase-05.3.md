@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.196, embedded W&W 1.4-storyforge.208,
-standalone W&W 1.4-storyforge.194, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.197, embedded W&W 1.4-storyforge.209,
+standalone W&W 1.4-storyforge.195, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -782,3 +782,13 @@ saved pool defaults to empty for older saves.
   the isolated terminal success and resume.
 - [ ] Extend the effect to identical beasts and allied actions when encounter
   identities and party targeting are available.
+
+## Monster Hunting track study - 2026-12-21
+
+- [x] Study authored beast or dark-being tracks for ten minutes. Reveal the
+  creature's name, size, and speed, with an optional Hunted mark. A new study
+  replaces or clears the prior mark.
+- [x] Bind tagged tracking and recall checks to the currently Hunted creature.
+  Verify feature gating, time, save round-trip, replay, and the Academy route.
+- [ ] Sense direction and distance within 30 feet while actively tracking the
+  Hunted creature. Model the creature's current position and tracking context.

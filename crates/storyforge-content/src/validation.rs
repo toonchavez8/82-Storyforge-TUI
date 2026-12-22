@@ -1124,12 +1124,97 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
         }
     }
 
+    let mut track_definitions = BTreeMap::new();
+    for effect in campaign
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.choices)
+        .flat_map(|choice| &choice.effects)
+    {
+        if let SceneEffect::StudyCreatureTracks { tracks, .. } = effect
+            && (!tracks.is_valid()
+                || track_definitions
+                    .insert(tracks.creature.as_str(), tracks.as_ref())
+                    .is_some_and(|previous| previous != tracks.as_ref()))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-creature-tracks",
+                message: format!("invalid or conflicting tracks for `{}`", tracks.creature),
+                path: None,
+            });
+        }
+    }
+
     // Validate every scene independently.
     for scene in &campaign.scenes {
         // Choice IDs only need to be unique within their own scene.
         let mut choice_ids = BTreeSet::new();
 
         for choice in &scene.choices {
+            if choice.check.as_ref().is_some_and(|check| {
+                check.tags.iter().any(|tag| {
+                    matches!(
+                        tag,
+                        storyforge_core::AbilityCheckTag::TrackHuntedCreature
+                            | storyforge_core::AbilityCheckTag::RecallHuntedCreature
+                    )
+                })
+            }) && !matches!(choice.condition, Some(SceneCondition::HuntedCreature(_)))
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.unbound-hunted-check",
+                    message: format!(
+                        "choice `{}` must identify the Hunted creature for its check",
+                        choice.id
+                    ),
+                    path: None,
+                });
+            }
+            if let Some(SceneCondition::HuntedCreature(creature)) = &choice.condition
+                && !track_definitions.contains_key(creature.as_str())
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.missing-creature-tracks",
+                    message: format!(
+                        "choice `{}` references unknown creature tracks `{creature}`",
+                        choice.id
+                    ),
+                    path: None,
+                });
+            }
+            if choice
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SceneEffect::StudyCreatureTracks { .. }))
+            {
+                let has_feature = match &choice.condition {
+                    Some(SceneCondition::HasFeature(id)) => {
+                        campaign.ruleset.catalog.features.iter().any(|feature| {
+                            feature.id == *id
+                                && feature.effects.iter().any(|effect| {
+                                    matches!(effect, AtomicEffect::StudyCreatureTracks)
+                                })
+                        })
+                    }
+                    _ => false,
+                };
+                if choice.effects.len() != 1
+                    || choice.check.is_some()
+                    || choice.combat.is_some()
+                    || !has_feature
+                    || campaign.world.starting_location.is_none()
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.invalid-track-study",
+                        message: format!("choice `{}` must offer standalone track study to a feature holder in a world with a clock", choice.id),
+                        path: None,
+                    });
+                }
+            }
             if let Some(SceneCondition::ConditionActive(condition)) = &choice.condition
                 && !campaign
                     .ruleset
@@ -2435,6 +2520,7 @@ fn validate_relationship_milestones(
                     .experience
                     .awards
                     .contains_key(reward),
+                SceneEffect::StudyCreatureTracks { .. } => false,
             };
             if !valid {
                 diagnostics.push(Diagnostic {
@@ -2601,6 +2687,10 @@ fn validate_school_training(campaign: &LoadedCampaign, diagnostics: &mut Vec<Dia
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "school references and effects are validated together"
+)]
 fn validate_school(
     campaign: &LoadedCampaign,
     scene_ids: &BTreeSet<&str>,
@@ -2659,6 +2749,12 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
+                SceneEffect::StudyCreatureTracks { .. } => {
+                    report(
+                        "school.invalid-effect",
+                        "track study must be a scene choice".into(),
+                    );
+                }
                 _ if !valid_cipher_effect(effect, &campaign.ruleset.catalog) => {
                     report(
                         "school.invalid-cipher",
@@ -2750,6 +2846,12 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
+                SceneEffect::StudyCreatureTracks { .. } => {
+                    report(
+                        "quest.invalid-effect",
+                        "track study must be a scene choice".into(),
+                    );
+                }
                 _ if !valid_cipher_effect(reward, &campaign.ruleset.catalog) => {
                     report(
                         "quest.invalid-cipher",
@@ -3280,6 +3382,47 @@ mod tests {
             "recipe.invalid-deconstruction-spell",
             "recipe.invalid-deconstruction-skill",
             "recipe.duplicate-deconstruction-item",
+        ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn track_study_requires_valid_facts_feature_and_hunted_reference() {
+        use storyforge_core::SceneEffect;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "hunt-mooncalf")
+            .unwrap();
+        choice.condition = None;
+        if let [SceneEffect::StudyCreatureTracks { tracks, .. }] = choice.effects.as_mut_slice() {
+            tracks.name.clear();
+        } else {
+            panic!("the choice must study tracks");
+        }
+        let recall = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "recall-hunted-mooncalf")
+            .unwrap();
+        recall.condition = Some(SceneCondition::HuntedCreature(
+            ContentId::new("test.creature.missing").unwrap(),
+        ));
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "scene.invalid-creature-tracks",
+            "scene.invalid-track-study",
+            "scene.missing-creature-tracks",
         ] {
             assert!(
                 diagnostics.iter().any(|diagnostic| diagnostic.code == code),

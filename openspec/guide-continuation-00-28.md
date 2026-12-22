@@ -679,3 +679,11 @@ catalogs use a Wisdom (Magical Creatures) check at the configured DC 15 and
 recover the use on a short or long rest. Harm or a player-imposed condition
 ends the calm. Effects on identical beasts and allied actions remain open until
 encounters and parties can identify those targets.
+
+## Monster Hunting track study - 2026-12-21
+
+Guide 13 gains a playable Academy track-study route. A Magizoology character
+with Monster Hunting can spend ten minutes identifying the mooncalf and choose
+whether to mark it Hunted. The mark persists until the next study. Tagged
+tracking and recall checks require the matching Hunted creature. Direction and
+distance sensing remain open.

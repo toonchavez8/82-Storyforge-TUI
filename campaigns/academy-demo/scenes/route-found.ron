@@ -7,6 +7,41 @@
         "A second lane offers half and three-quarters cover for ranged spell practice.",
     ],
     choices: [
+
+        (
+            id: "study-mooncalf-tracks",
+            label: "Study the mooncalf tracks for ten minutes.",
+            condition: Some(HasFeature("ww.feature.school.magizoology.monster-hunting")),
+            effects: [StudyCreatureTracks(
+                tracks: (creature: "academy.creature.mooncalf-01", name: "Mooncalf", kind: Beast, size: Medium, speed_feet: 30),
+                mark_hunted: false,
+            )],
+            target: Some("academy.scene.route-found"),
+        ),
+        (
+            id: "hunt-mooncalf",
+            label: "Study the mooncalf tracks and mark the creature Hunted.",
+            condition: Some(HasFeature("ww.feature.school.magizoology.monster-hunting")),
+            effects: [StudyCreatureTracks(
+                tracks: (creature: "academy.creature.mooncalf-01", name: "Mooncalf", kind: Beast, size: Medium, speed_feet: 30),
+                mark_hunted: true,
+            )],
+            target: Some("academy.scene.route-found"),
+        ),
+        (
+            id: "track-hunted-mooncalf",
+            label: "Follow the Hunted mooncalf's tracks.",
+            condition: Some(HuntedCreature("academy.creature.mooncalf-01")),
+            check: Some((ability: Wisdom, skill: Some("ww.skill.survival"), tags: [TrackHuntedCreature], dc: 12,
+                success_target: Some("academy.scene.route-found"), failure_target: Some("academy.scene.route-found"))),
+        ),
+        (
+            id: "recall-hunted-mooncalf",
+            label: "Recall information about the Hunted mooncalf.",
+            condition: Some(HuntedCreature("academy.creature.mooncalf-01")),
+            check: Some((ability: Intelligence, skill: Some("ww.skill.magical_creatures"), tags: [RecallHuntedCreature], dc: 12,
+                success_target: Some("academy.scene.route-found"), failure_target: Some("academy.scene.route-found"))),
+        ),
         (
             id: "practice-ring",
             label: "Step into the practice ring.",
