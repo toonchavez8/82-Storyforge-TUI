@@ -52,6 +52,7 @@ pub(super) fn options(state: &GameState, catalog: &RulesetCatalog) -> Vec<ShortR
         if !class_spells.contains(&previous)
             || !casting.known_spells.contains(previous)
             || casting.bonus_spells.contains(previous)
+            || catalog.is_always_prepared_spell(character, previous)
         {
             continue;
         }
@@ -59,6 +60,7 @@ pub(super) fn options(state: &GameState, catalog: &RulesetCatalog) -> Vec<ShortR
             if casting.known_spells.contains(replacement)
                 && !casting.prepared_spells.contains(replacement)
                 && !casting.bonus_spells.contains(replacement)
+                && !catalog.is_always_prepared_spell(character, replacement)
             {
                 exchanges.push(ShortRestSpellExchange {
                     previous: previous.clone(),

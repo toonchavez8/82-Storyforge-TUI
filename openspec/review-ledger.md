@@ -2805,3 +2805,15 @@ the sheet from age 20 to 21. The fixture activates the feature directly.
 Use ./scripts/prepare-true-alchemist-playtest.ps1 with a fresh destination
 to repeat the check. Open the map, choose a five-minute wait, and inspect the
 character sheet. Quit and resume, then repeat the wait and inspect the sheet.
+
+
+## 2024 Wizard Spell Mastery - 2026-12-22
+
+Phase 5.2 now grants one level-one and one level-two action spell at Wizard
+level 18. Both are always prepared and can be cast at their base levels without
+a slot. Exact 0.1.29 saves migrate to ruleset 0.1.30 and can recover the
+selections through Pending Choices. The terminal regression covers selection,
+replay, repeated casts, preparation, and resume. A separate level-up regression
+uses synthetic spells to cover selection of a newly learned spell. The
+long-rest exchange and a larger spell catalog for natural level-18 progression
+remain open.

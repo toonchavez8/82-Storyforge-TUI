@@ -24955,7 +24955,7 @@ fn apply_delayed_spell_check(
                     &ruleset.spells,
                 )
                 .is_err()
-            || consume_free_spell_cast(character, resolution).is_err()
+            || consume_free_spell_cast(character, ruleset, resolution).is_err()
             || consume_metamagic_resources(character, resolution).is_err()
         {
             return false;
@@ -28175,11 +28175,19 @@ fn validate_free_spell_cast_resource_for_resolution(
 
 fn consume_free_spell_cast(
     character: &mut crate::CharacterAggregate,
+    ruleset: &RulesetCatalog,
     resolution: &SpellCastResolution,
 ) -> Result<(), String> {
     let Some(resource_id) = &resolution.free_cast_resource else {
         return Ok(());
     };
+    if resource_id == &resolution.spell
+        && ruleset
+            .at_will_spell_cast(character, &resolution.spell)
+            .is_some()
+    {
+        return Ok(());
+    }
     let Some(resource) = character.resources.get_mut(resource_id) else {
         return Err("the free-cast resource is missing from the character".to_owned());
     };
@@ -30528,7 +30536,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             resolution,
                         )
                         .is_err()
-                        || consume_free_spell_cast(&mut updated_character, resolution).is_err()
+                        || consume_free_spell_cast(
+                            &mut updated_character,
+                            ruleset_catalog,
+                            resolution,
+                        )
+                        .is_err()
                         || validate_metamagic_resources(character, ruleset_catalog, resolution)
                             .is_err()
                         || consume_metamagic_resources(&mut updated_character, resolution).is_err()
@@ -30643,8 +30656,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     continue;
                 };
                 projected_character.spellcasting = spellcasting;
-                let mut valid = consume_free_spell_cast(projected_character, resolution).is_ok()
-                    && consume_metamagic_resources(projected_character, resolution).is_ok();
+                let mut valid =
+                    consume_free_spell_cast(projected_character, ruleset_catalog, resolution)
+                        .is_ok()
+                        && consume_metamagic_resources(projected_character, resolution).is_ok();
                 for (effect, application) in effects.into_iter().zip(&cast.applications) {
                     let defer_hostile_condition = should_defer_nonverbal_hostile_spell_condition(
                         events,

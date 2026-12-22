@@ -1018,6 +1018,41 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         .collect::<BTreeSet<_>>();
     for option in &ruleset.catalog.options {
         for effect in &option.effects {
+            if let AtomicEffect::GrantAtWillSpellCast {
+                spell,
+                requires_action,
+                ..
+            } = effect
+            {
+                let definition = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|entry| &entry.id == spell);
+                let spell_choice = ruleset.catalog.creation_categories.iter().any(|category| {
+                    category.id == option.category && category.kind == CharacterChoiceKind::Spell
+                });
+                if !spell_choice
+                    || &option.id != spell
+                    || !definition.is_some_and(|entry| {
+                        entry.level > 0
+                            && (!requires_action
+                                || (entry.casting.time
+                                    == storyforge_core::SpellCastingTime::Action
+                                    && entry.casting.reaction_trigger.is_none()))
+                    })
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-at-will-spell",
+                        message: format!(
+                            "option `{}` must identify an eligible leveled spell choice",
+                            option.id
+                        ),
+                        path: None,
+                    });
+                }
+            }
             let AtomicEffect::GrantFreeSpellCast {
                 resource,
                 cast_level,
@@ -2185,7 +2220,10 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         );
         if category.deferred_feature_choice
             && (category.deferred_recipe_choice
-                || category.kind != storyforge_core::CharacterChoiceKind::Custom
+                || !matches!(
+                    category.kind,
+                    CharacterChoiceKind::Custom | CharacterChoiceKind::Spell
+                )
                 || category.minimum != 0
                 || category.maximum != 1
                 || !ruleset.catalog.magic_profiles.iter().any(|profile| {
@@ -2194,7 +2232,11 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                             grant.category == category.id
                                 && grant.minimum == 1
                                 && grant.maximum == 1
-                                && grant.spell_level.is_none()
+                                && match category.kind {
+                                    CharacterChoiceKind::Custom => grant.spell_level.is_none(),
+                                    CharacterChoiceKind::Spell => grant.spell_level.is_some(),
+                                    _ => false,
+                                }
                         })
                     })
                 }))
@@ -4373,6 +4415,18 @@ fn validate_effects(
                 resource,
                 cast_level,
             } => validate_free_spell_cast_effect(resource, *cast_level, resources, diagnostics),
+            AtomicEffect::GrantAtWillSpellCast { spell, .. } => {
+                if allow_feature_passives || !spells.contains(spell.as_str()) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-at-will-spell",
+                        message: format!(
+                            "at-will casting requires a known spell choice: `{spell}`"
+                        ),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantSpellSlots { level, maximum } => {
                 if *level == 0 {
                     diagnostics.push(Diagnostic {
@@ -9258,6 +9312,46 @@ mod tests {
                 }]
             );
         }
+    }
+
+    #[test]
+    fn spell_mastery_choices_require_action_spells_and_matching_ids() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let spell_id = ContentId::new("srd2024.spell.mage-armor").unwrap();
+        assert!(
+            !validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-at-will-spell")
+        );
+        ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.id == spell_id)
+            .unwrap()
+            .casting
+            .reaction_trigger = Some(storyforge_core::SpellReactionTrigger::WhenHitByAttack);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-at-will-spell")
+        );
+        ruleset
+            .catalog
+            .options
+            .iter_mut()
+            .find(|option| option.id == spell_id)
+            .unwrap()
+            .effects = vec![AtomicEffect::GrantAtWillSpellCast {
+            spell: ContentId::new("srd2024.spell.magic-missile").unwrap(),
+            always_prepared: true,
+            requires_action: false,
+        }];
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-at-will-spell")
+        );
     }
 
     #[test]

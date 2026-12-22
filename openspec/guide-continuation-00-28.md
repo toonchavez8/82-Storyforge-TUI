@@ -996,3 +996,10 @@ attended-class memories. The broader recall work remains open.
 
 Phase 5.3 applies the level-18 Transfiguration feature's reduced natural aging
 rate. Unique Stone and Elixir creation and natural-cause mortality remain open.
+
+
+## 2024 Wizard Spell Mastery - 2026-12-22
+
+Phase 5.2 now supports the level-18 selections, always-prepared spells, and
+slot-free casts. A synthetic terminal fixture exercises the feature. The
+long-rest exchange and additional spellbook content remain open.

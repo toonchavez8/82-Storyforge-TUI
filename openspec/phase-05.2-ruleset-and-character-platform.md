@@ -614,3 +614,13 @@ exact 0.1.28 saves. The source is the [2014 SRD](https://media.wizards.com/2023/
 The isolated terminal run selected the Fighter style, equipped two Shortswords,
 and recorded an offhand hit with a +1 damage modifier. Resume retained the
 style and both items. Thrown choices and an after-attack prompt remain open.
+
+
+## 2024 Wizard Spell Mastery
+
+Level 18 grants one level-one and one level-two action spell from the
+spellbook. Both remain prepared and can be cast at their base levels without
+spending slots. Older characters can select missing choices in Pending Choices.
+The long-rest exchange and the spell catalog needed for natural level-18
+progression remain open. The source is
+[SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).

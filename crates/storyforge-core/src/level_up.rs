@@ -318,8 +318,15 @@ fn validate_level_up_choices(
         current_row.metamagic_options,
         &selection.new_metamagic,
     )?;
+    // Feature choices may use spells learned during this same level-up.
+    // The spell-learning step independently validates these selections.
+    let mut choice_character = character.clone();
+    choice_character
+        .spellcasting
+        .known_spells
+        .extend(selection.new_spells.iter().cloned());
     validate_feature_choice_selection(
-        character,
+        &choice_character,
         &profile.class_id,
         current_row.class_level,
         &current_row.feature_choices,

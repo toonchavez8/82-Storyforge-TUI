@@ -15,7 +15,10 @@ fn eligible_option<'a>(
         .find(|category| &category.id == category_id)
         .ok_or_else(|| format!("unknown feature choice category `{category_id}`"))?;
     if !category.deferred_feature_choice
-        || category.kind != CharacterChoiceKind::Custom
+        || !matches!(
+            category.kind,
+            CharacterChoiceKind::Custom | CharacterChoiceKind::Spell
+        )
         || category.minimum != 0
         || category.maximum != 1
         || !category.options.contains(option_id)
@@ -39,7 +42,17 @@ fn eligible_option<'a>(
                             &grant.category == category_id
                                 && grant.minimum == 1
                                 && grant.maximum == 1
-                                && grant.spell_level.is_none()
+                                && match category.kind {
+                                    CharacterChoiceKind::Spell => {
+                                        grant.spell_level.is_some_and(|level| {
+                                            character.spellcasting.known_spells.contains(option_id)
+                                                && catalog.spells.iter().any(|spell| {
+                                                    &spell.id == option_id && spell.level == level
+                                                })
+                                        })
+                                    }
+                                    _ => grant.spell_level.is_none(),
+                                }
                                 && grant
                                     .prerequisites
                                     .iter()

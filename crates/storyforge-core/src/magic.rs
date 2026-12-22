@@ -31,6 +31,8 @@ pub struct MagicRules {
     spell_grants: BTreeMap<ContentId, BTreeSet<ContentId>>,
     #[serde(default)]
     bonus_spell_grants: BTreeMap<ContentId, BTreeSet<ContentId>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    always_prepared_spells: BTreeSet<ContentId>,
     slot_progression: BTreeMap<u8, [u8; 9]>,
     #[serde(default)]
     metamagic_options: BTreeMap<ContentId, MetamagicOptionRules>,
@@ -82,6 +84,7 @@ impl MagicRules {
             preparation_window_open: false,
             spell_grants: BTreeMap::new(),
             bonus_spell_grants: BTreeMap::new(),
+            always_prepared_spells: BTreeSet::new(),
             slot_progression: BTreeMap::new(),
             metamagic_options: BTreeMap::new(),
             known_metamagic: BTreeSet::new(),
@@ -488,10 +491,14 @@ impl MagicRules {
         let SpellPreparation::Prepared { capacity } = self.preparation else {
             return Err(MagicError::PreparationNotSupported);
         };
-        if requested.len() > usize::from(capacity) {
+        let ordinary_count = requested
+            .iter()
+            .filter(|spell| !self.always_prepared_spells.contains(*spell))
+            .count();
+        if ordinary_count > usize::from(capacity) {
             return Err(MagicError::PreparationCapacityExceeded {
                 capacity,
-                requested: requested.len(),
+                requested: ordinary_count,
             });
         }
         let mut unique = BTreeSet::new();
@@ -508,9 +515,15 @@ impl MagicRules {
                 return Err(MagicError::CantripCannotBePrepared(spell_id.clone()));
             }
         }
+        let mut current = requested.to_vec();
+        for spell in &self.always_prepared_spells {
+            if state.known_spells.contains(spell) && !current.contains(spell) {
+                current.push(spell.clone());
+            }
+        }
         Ok(vec![MagicEvent::PreparedSpellsChanged {
             previous: state.prepared_spells.clone(),
-            current: requested.to_vec(),
+            current,
         }])
     }
 
@@ -739,6 +752,7 @@ impl MagicRules {
         if spell.level > 0
             && matches!(self.preparation, SpellPreparation::Prepared { .. })
             && !state.prepared_spells.contains(spell_id)
+            && !self.always_prepared_spells.contains(spell_id)
         {
             return Err(MagicError::SpellNotPrepared(spell_id.clone()));
         }
@@ -1183,6 +1197,7 @@ impl RulesetCatalog {
             return Err(MagicError::MultipleCastingClassesUnsupported);
         }
         let mut rules = MagicRules::from_class_profile_base(profile)?;
+        rules.always_prepared_spells = always_prepared_spells(self, character);
         rules.class_level = class.level;
         rules.preparation = preparation_for_character(profile, character, self, class.level)?;
         let slot_maxima = profile
@@ -1260,6 +1275,19 @@ impl RulesetCatalog {
         }
         Ok(Some(rules))
     }
+}
+
+fn always_prepared_spells(
+    catalog: &RulesetCatalog,
+    character: &CharacterAggregate,
+) -> BTreeSet<ContentId> {
+    character
+        .spellcasting
+        .known_spells
+        .iter()
+        .filter(|spell| catalog.is_always_prepared_spell(character, spell))
+        .cloned()
+        .collect()
 }
 
 fn preparation_for_character(
@@ -1418,6 +1446,7 @@ impl Default for MagicRules {
             preparation_window_open: false,
             spell_grants: BTreeMap::new(),
             bonus_spell_grants: BTreeMap::new(),
+            always_prepared_spells: BTreeSet::new(),
             slot_progression: BTreeMap::new(),
             metamagic_options: BTreeMap::new(),
             known_metamagic: BTreeSet::new(),

@@ -1195,6 +1195,18 @@ fn apply_effects(
                 resource,
                 cast_level,
             } => apply_free_spell_cast_grant(character, resource, *cast_level, catalog)?,
+            AtomicEffect::GrantAtWillSpellCast {
+                spell,
+                always_prepared,
+                ..
+            } => {
+                if !character.spellcasting.known_spells.contains(spell) {
+                    return Err(CharacterError::MissingRuleReference(spell.clone()));
+                }
+                if *always_prepared && !character.spellcasting.prepared_spells.contains(spell) {
+                    character.spellcasting.prepared_spells.push(spell.clone());
+                }
+            }
             AtomicEffect::GrantSpellSlots { level, maximum } => {
                 let value = evaluate_formula(maximum, character, catalog)?;
                 character.spellcasting.slots.insert(

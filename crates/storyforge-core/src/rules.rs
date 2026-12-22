@@ -1057,6 +1057,19 @@ pub enum AtomicEffect {
         /// Slot level used when resolving the spell without spending a slot.
         cast_level: u8,
     },
+    /// Allow a selected spell to be cast at its base level without a slot.
+    ///
+    /// The spell must be known and the option that grants this effect must be
+    /// selected. An always-prepared spell does not use preparation capacity.
+    GrantAtWillSpellCast {
+        /// Spell identified by this choice.
+        spell: ContentId,
+        /// Whether the spell is always prepared while the choice is active.
+        always_prepared: bool,
+        /// Restrict this choice to spells with an action casting time.
+        #[serde(default)]
+        requires_action: bool,
+    },
     /// Grant spell slots at one spell level.
     GrantSpellSlots {
         /// Spell level, starting at one.
@@ -3638,16 +3651,64 @@ impl RulesetCatalog {
         u8::try_from(class.hit_die).ok().filter(|sides| *sides >= 2)
     }
 
+    /// Returns the base level and preparation policy of a selected at-will spell.
+    #[must_use]
+    pub fn at_will_spell_cast(
+        &self,
+        character: &CharacterAggregate,
+        spell_id: &ContentId,
+    ) -> Option<(u8, bool)> {
+        if !character.spellcasting.known_spells.contains(spell_id) {
+            return None;
+        }
+        let option = self.options.iter().find(|option| {
+            &option.id == spell_id
+                && character
+                    .selections
+                    .get(&option.category)
+                    .is_some_and(|selected| selected.contains(spell_id))
+        })?;
+        let always_prepared = option.effects.iter().find_map(|effect| match effect {
+            AtomicEffect::GrantAtWillSpellCast {
+                spell,
+                always_prepared,
+                ..
+            } if spell == spell_id => Some(*always_prepared),
+            _ => None,
+        })?;
+        let level = self
+            .spells
+            .iter()
+            .find(|spell| &spell.id == spell_id)?
+            .level;
+        (level > 0).then_some((level, always_prepared))
+    }
+
+    /// Whether an active spell choice prepares this spell without using capacity.
+    #[must_use]
+    pub fn is_always_prepared_spell(
+        &self,
+        character: &CharacterAggregate,
+        spell: &ContentId,
+    ) -> bool {
+        self.at_will_spell_cast(character, spell)
+            .is_some_and(|(_, always_prepared)| always_prepared)
+    }
+
     /// Returns a selected spell's available slot-free cast resource and level.
     ///
     /// The option must be selected, its spell must be known, and the resource
-    /// granted by its typed effect must have an available use.
+    /// granted by its typed effect must have an available use. At-will casts
+    /// use the spell ID as their resource marker and consume no resource.
     #[must_use]
     pub fn available_free_spell_cast(
         &self,
         character: &CharacterAggregate,
         spell_id: &ContentId,
     ) -> Option<(ContentId, u8)> {
+        if let Some((level, _)) = self.at_will_spell_cast(character, spell_id) {
+            return Some((spell_id.clone(), level));
+        }
         if !character.spellcasting.known_spells.contains(spell_id)
             || !character
                 .selections

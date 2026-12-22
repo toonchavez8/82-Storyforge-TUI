@@ -501,3 +501,22 @@ choices. Older Wizard drafts keep their place in the creation sequence.
 The terminal playtest selected Leather Armor and a Dungeoneer's Pack.
 Defense gave Armor Class 13 with the armor equipped, and resume preserved
 it. All 1,699 workspace tests and strict verification gates passed.
+
+
+## 2024 Wizard Spell Mastery - 2026-12-22
+
+- [x] Grant Spell Mastery at Wizard level 18 and choose one known level-one
+  action spell and one known level-two action spell from the spellbook.
+- [x] Cast each chosen spell at its base level without a slot. Keep both
+  spells prepared outside the normal preparation capacity.
+- [x] Recover missing choices from older exact-fingerprint saves through
+  Pending Choices. Include spells learned during the same level-up.
+- [ ] Exchange one mastered spell for a same-level eligible spell after a
+  long rest. The bundled spell catalog also needs expansion to support natural
+  progression to level 18.
+
+The terminal fixture uses a synthetic level-18 character with a reduced
+spellbook. The level-up regression supplies test-only spells to exercise the
+complete chooser. Ruleset 0.1.30 accepts exact 0.1.29 saves.
+All 1,710 workspace tests and strict gates passed. An isolated terminal run
+selected Mage Armor and Blur, then confirmed both prepared after resume.

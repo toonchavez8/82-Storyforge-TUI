@@ -229,3 +229,24 @@ Press `r` and confirm the long rest. Select **Examine the star chart** and
 press Enter. The preview shows both dice and the DC. Press Enter to keep
 the result or press `1` or `2` to reroll one die. Esc cancels the preview.
 Return to the observatory, quit, and relaunch to check the saved result.
+
+
+## Spell Mastery playtest
+
+Run the commands from the workspace root.
+
+~~~powershell
+./scripts/prepare-spell-mastery-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/spell-mastery-playtest
+~~~
+
+The isolated fixture starts a synthetic level-18 Wizard with a reduced
+spellbook. Press E in the library to open Pending Choices. Select one spell
+from each Spell Mastery group. Mage Armor and Blur are available in the
+fixture. Press p to open the spellbook. In a duel, select Mage Armor and press
+z to cast it without a slot. Use the left and right arrows to switch to a
+normal slot cast. Finish a long rest and check that both mastered spells
+remain prepared. Quit and relaunch the same copy to check the saved choices.
+
+The fixture exercises the feature directly. The current bundled spell catalog
+does not yet supply enough spells for natural progression to level 18.
