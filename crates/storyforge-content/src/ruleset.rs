@@ -2160,6 +2160,20 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
     }
 
     for category in &ruleset.catalog.creation_categories {
+        if category.creation_minimum.is_some_and(|minimum| {
+            minimum < category.minimum
+                || minimum > category.maximum
+                || !ruleset.catalog.creation_steps.iter().any(|step| {
+                    matches!(&step.kind, storyforge_core::CreationStepKind::Category(id) if id == &category.id)
+                })
+        }) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-creation-minimum",
+                message: format!("category `{}` has an invalid creation minimum", category.id),
+                path: None,
+            });
+        }
         validate_predicates(
             &category.prerequisites,
             &ability_ids,
@@ -14433,6 +14447,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture verifies creation, serialization and edition progression together"
+    )]
     fn srd_wizard_creation_uses_edition_rules_and_round_trips() {
         let ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
         let embedded_path =
@@ -14462,6 +14480,17 @@ mod tests {
             charisma: 8,
         });
         for category in &ruleset.catalog.creation_categories {
+            if ruleset.catalog.creation_steps.iter().any(|step| {
+                matches!(&step.kind, CreationStepKind::Category(id) if id == &category.id)
+                    && !creation_step_is_available(
+                        &state,
+                        step,
+                        &ruleset.catalog.options,
+                        &ruleset.catalog.features,
+                    )
+            }) {
+                continue;
+            }
             state.draft.selections.insert(
                 category.id.clone(),
                 category
@@ -14483,6 +14512,9 @@ mod tests {
             ContentId::new("observatory.scene.arrival").unwrap(),
         )
         .unwrap();
+        assert!(
+            super::super::character::validate_character(&outcome.aggregate, &ruleset).is_empty()
+        );
         assert_eq!(
             outcome.character.casting_style,
             storyforge_core::CastingStyle::Configured(Some(Ability::Intelligence))
@@ -14531,6 +14563,170 @@ mod tests {
                 .unwrap();
             assert_eq!(row.slot_maxima[0], first_level_slots);
         }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture verifies Fighter creation, grants and serialization together"
+    )]
+    fn srd_2014_fighter_creation_grants_only_fighter_starting_features() {
+        let ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let catalog = CreationCatalog {
+            steps: &ruleset.catalog.creation_steps,
+            categories: &ruleset.catalog.creation_categories,
+            options: &ruleset.catalog.options,
+            abilities: &ruleset.catalog.abilities,
+            features: &ruleset.catalog.features,
+            ..CreationCatalog::default()
+        };
+        let mut state = CharacterCreationState::new(42);
+        state.stage = CreationStage::Configured;
+        state.draft.name = "Rowan".to_owned();
+        state.draft.pronouns = "they/them".to_owned();
+        state.draft.ability_scores = Some(storyforge_core::AbilityScores {
+            strength: 15,
+            dexterity: 12,
+            constitution: 14,
+            intelligence: 10,
+            wisdom: 13,
+            charisma: 8,
+        });
+        for (category, options) in [
+            ("species", vec!["option.human"]),
+            ("background", vec!["option.acolyte"]),
+            ("class", vec!["class.fighter"]),
+            (
+                "fighter-skills",
+                vec![
+                    "option.fighter-skill-athletics",
+                    "option.fighter-skill-perception",
+                ],
+            ),
+            (
+                "languages",
+                vec![
+                    "option.language-dwarvish",
+                    "option.language-elvish",
+                    "option.language-giant",
+                ],
+            ),
+        ] {
+            state.draft.selections.insert(
+                ContentId::new(format!("srd2014.category.{category}")).unwrap(),
+                options
+                    .into_iter()
+                    .map(|id| ContentId::new(format!("srd2014.{id}")).unwrap())
+                    .collect(),
+            );
+        }
+        assert!(!configured_creation_problems(&state, catalog).is_empty());
+        let style_category = ContentId::new("srd2014.category.fighting-style").unwrap();
+        for style in [
+            "defense",
+            "dueling",
+            "archery",
+            "great-weapon-fighting",
+            "two-weapon-fighting",
+        ] {
+            state.draft.selections.insert(
+                style_category.clone(),
+                vec![ContentId::new(format!("srd2014.option.style-{style}")).unwrap()],
+            );
+            assert!(configured_creation_problems(&state, catalog).is_empty());
+            let mut completed = state.clone();
+            completed.stage = CreationStage::Complete;
+            let outcome = complete_configured_character(
+                &completed,
+                ruleset.manifest.id.clone(),
+                ruleset.fingerprint.clone(),
+                &ruleset.catalog,
+                &ruleset.manifest.capabilities,
+                ContentId::new("observatory.scene.arrival").unwrap(),
+            )
+            .unwrap();
+            let character = &outcome.aggregate;
+            assert!(super::super::character::validate_character(character, &ruleset).is_empty());
+            assert_eq!(
+                character.classes[0].class_id.as_str(),
+                "srd2014.class.fighter"
+            );
+            assert_eq!(character.proficiencies[&ProficiencyDomain::Armor].len(), 4);
+            assert_eq!(character.proficiencies[&ProficiencyDomain::Weapon].len(), 2);
+            assert_eq!(
+                character.proficiencies[&ProficiencyDomain::SavingThrow].len(),
+                2
+            );
+            assert!(
+                character
+                    .features
+                    .contains(&ContentId::new(format!("srd2014.feature.fighter.{style}")).unwrap())
+            );
+            assert!(
+                character
+                    .features
+                    .contains(&ContentId::new("srd2014.feature.fighter.second-wind").unwrap())
+            );
+            assert_eq!(
+                character.resources[&ContentId::new("srd2014.resource.second-wind").unwrap()]
+                    .current,
+                1
+            );
+            assert!(
+                character
+                    .inventory
+                    .contains(&ContentId::new("srd2014.item.chain-mail").unwrap())
+            );
+            assert!(character.spellcasting.known_spells.is_empty());
+            let restored: CharacterAggregate =
+                ron::from_str(&ron::to_string(character).unwrap()).unwrap();
+            assert_eq!(&restored, character);
+        }
+        state.configured_step = ruleset
+            .catalog
+            .creation_steps
+            .iter()
+            .position(|step| step.id.as_str() == "srd2014.step.class")
+            .unwrap();
+        apply_creation_command(
+            &mut state,
+            &CreationCommand::ChooseConfiguredOption {
+                category: ContentId::new("srd2014.category.class").unwrap(),
+                option: ContentId::new("srd2014.class.wizard").unwrap(),
+            },
+            catalog,
+            "switch to Wizard",
+        );
+        assert!(
+            !state.draft.selections.contains_key(&style_category)
+                || state.draft.selections[&style_category].is_empty()
+        );
+        assert!(
+            !state
+                .draft
+                .selections
+                .contains_key(&ContentId::new("srd2014.category.fighter-skills").unwrap())
+                || state.draft.selections
+                    [&ContentId::new("srd2014.category.fighter-skills").unwrap()]
+                    .is_empty()
+        );
+    }
+
+    #[test]
+    fn validation_rejects_invalid_creation_minimum() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let category = ruleset
+            .catalog
+            .creation_categories
+            .iter_mut()
+            .find(|category| category.id.as_str() == "srd2014.category.fighting-style")
+            .unwrap();
+        category.creation_minimum = Some(2);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-creation-minimum" })
+        );
     }
 
     #[test]

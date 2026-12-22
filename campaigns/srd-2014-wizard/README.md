@@ -285,3 +285,15 @@ Class 18 and speed 20 feet. Cross the gallery quietly to see Stealth
 disadvantage. Repeat with a new destination and -Strength 15 to see speed
 30 feet. Quit and resume each pack to verify its saved equipment and speed.
 RingMail, ChainMail, and Splint are also available through -Armor.
+
+## Fighter creation playtest
+
+Run `./scripts/prepare-2014-fighter-creation-playtest.ps1 -Destination target/fighter-creation-playtest`,
+then `cargo run -p storyforge-tui -- play --pack target/fighter-creation-playtest`.
+Choose Fighter, select Defense and two available skills, and finish creation.
+Open inventory with `I`, select Chain Mail, and press Enter to equip it. The
+character sheet (`c`) shows Armor Class 17. Quit and resume the same pack to
+verify the equipment and Armor Class. Use a new destination for another run.
+
+The fixture uses one valid starting loadout. Additional equipment choices and
+the Protection reaction remain open.

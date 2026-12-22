@@ -94,12 +94,21 @@ pub fn validate_character(
     for category in &ruleset.catalog.creation_categories {
         let selected = character.selections.get(&category.id);
         let count = selected.map_or(0, Vec::len);
-        if count < usize::from(category.minimum) || count > usize::from(category.maximum) {
+        let active = category.prerequisites.iter().all(|rule| character.satisfies(rule))
+            && ruleset.catalog.creation_steps.iter()
+                .find(|step| matches!(&step.kind, storyforge_core::CreationStepKind::Category(id) if id == &category.id))
+                .is_none_or(|step| step.prerequisites.iter().all(|rule| character.satisfies(rule)));
+        let minimum = if active {
+            category.creation_minimum.unwrap_or(category.minimum)
+        } else {
+            0
+        };
+        if count < usize::from(minimum) || count > usize::from(category.maximum) {
             diagnostics.push(error(
                 "character.invalid-choice-count",
                 format!(
                     "category `{}` has {count} selections, expected {}..={}",
-                    category.id, category.minimum, category.maximum
+                    category.id, minimum, category.maximum
                 ),
             ));
         }
@@ -247,22 +256,27 @@ mod tests {
             .iter()
             .map(|ability| (ability.id.clone(), 10))
             .collect();
-        let selections = ruleset
-            .catalog
-            .creation_categories
-            .iter()
-            .map(|category| {
-                (
-                    category.id.clone(),
-                    category
-                        .options
-                        .iter()
-                        .take(usize::from(category.minimum))
-                        .cloned()
-                        .collect(),
-                )
-            })
-            .collect();
+        let mut draft = storyforge_core::CharacterCreationState::new(42);
+        for category in &ruleset.catalog.creation_categories {
+            if ruleset.catalog.creation_steps.iter().any(|step| {
+                matches!(&step.kind, storyforge_core::CreationStepKind::Category(id) if id == &category.id)
+                    && !storyforge_core::creation_step_is_available(
+                        &draft, step, &ruleset.catalog.options, &ruleset.catalog.features,
+                    )
+            }) {
+                continue;
+            }
+            draft.draft.selections.insert(
+                category.id.clone(),
+                category
+                    .options
+                    .iter()
+                    .take(usize::from(category.minimum))
+                    .cloned()
+                    .collect(),
+            );
+        }
+        let selections = draft.draft.selections;
         let character = storyforge_core::CharacterAggregate::from_configured_selections(
             ruleset.manifest.id.clone(),
             ruleset.fingerprint.clone(),

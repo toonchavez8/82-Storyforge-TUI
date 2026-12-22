@@ -242,6 +242,9 @@ pub struct CreationCategoryDefinition {
     pub minimum: u8,
     /// Maximum number of selected options.
     pub maximum: u8,
+    /// Minimum required during an active creation step, when different from the usual minimum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creation_minimum: Option<u8>,
     /// Options that belong to this category.
     pub options: Vec<ContentId>,
     /// Requirements for selecting this category. Ordered steps can also gate visibility.

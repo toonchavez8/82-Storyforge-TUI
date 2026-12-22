@@ -1467,12 +1467,7 @@ fn handle_configured_command(
                 category: category.clone(),
                 option: option.clone(),
             });
-            events.extend(invalid_option_removal_events(
-                creation,
-                &events,
-                catalog.options,
-                catalog.features,
-            ));
+            events.extend(invalid_option_removal_events(creation, &events, catalog));
             events
         }
         CreationCommand::ChooseAbilityAdjustment { source, ability } => {
@@ -1547,12 +1542,7 @@ fn handle_configured_command(
                 category: category.clone(),
                 option: option.clone(),
             }];
-            events.extend(invalid_option_removal_events(
-                creation,
-                &events,
-                catalog.options,
-                catalog.features,
-            ));
+            events.extend(invalid_option_removal_events(creation, &events, catalog));
             events
         }
         CreationCommand::AdvanceStage => {
@@ -1762,8 +1752,7 @@ pub fn creation_step_is_available(
 fn invalid_option_removal_events(
     creation: &CharacterCreationState,
     planned_events: &[CreationEvent],
-    options: &[CharacterOptionDefinition],
-    features: &[crate::FeatureDefinition],
+    catalog: CreationCatalog<'_>,
 ) -> Vec<CreationEvent> {
     let mut simulated = creation.clone();
     apply_creation_events(&mut simulated, planned_events);
@@ -1775,9 +1764,15 @@ fn invalid_option_removal_events(
             .selections
             .iter()
             .flat_map(|(category, selected)| {
-                selected.iter().filter_map(|selected_id| {
-                    let option = options.iter().find(|option| &option.id == selected_id)?;
-                    (!creation_option_prerequisites_match(&simulated, option, options, features))
+                let step_available = catalog
+                    .steps
+                    .iter()
+                    .find(|step| matches!(&step.kind, CreationStepKind::Category(id) if id == category))
+                    .is_none_or(|step| creation_step_is_available(&simulated, step, catalog.options, catalog.features));
+                let simulated = &simulated;
+                selected.iter().filter_map(move |selected_id| {
+                    let option = catalog.options.iter().find(|option| &option.id == selected_id)?;
+                    (!step_available || !creation_option_prerequisites_match(simulated, option, catalog.options, catalog.features))
                         .then(|| CreationEvent::ConfiguredOptionRemoved {
                             category: category.clone(),
                             option: selected_id.clone(),
@@ -1847,13 +1842,13 @@ fn configured_step_problem(
                 .selections
                 .get(&category.id)
                 .map_or(0, Vec::len);
-            (!(usize::from(category.minimum)..=usize::from(category.maximum)).contains(&count))
-                .then(|| {
-                    format!(
-                        "Choose between {} and {} options for {} before continuing.",
-                        category.minimum, category.maximum, category.title
-                    )
-                })
+            let minimum = category.creation_minimum.unwrap_or(category.minimum);
+            (!(usize::from(minimum)..=usize::from(category.maximum)).contains(&count)).then(|| {
+                format!(
+                    "Choose between {} and {} options for {} before continuing.",
+                    minimum, category.maximum, category.title
+                )
+            })
         }
         CreationStepKind::Identity if creation.draft.name.trim().is_empty() => {
             Some("Enter a name before continuing.".to_owned())
@@ -2544,6 +2539,7 @@ mod tests {
         let categories = [
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
@@ -2555,6 +2551,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),
@@ -2637,6 +2634,7 @@ mod tests {
         let categories = [
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
@@ -2648,6 +2646,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: prior_category.clone(),
@@ -2659,6 +2658,7 @@ mod tests {
             },
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),

@@ -1961,6 +1961,7 @@ fn migrate_published_save_if_needed(
     }
     if srd_upgrade && let Some(catalog) = ruleset_catalog {
         backfill_srd_slot_recovery(&mut envelope.payload.game, catalog);
+        migrate_srd_fighter_creation_steps(&mut envelope.payload, catalog);
     }
     if srd_upgrade
         && campaign_id == "srd-2024-wizard"
@@ -1984,6 +1985,26 @@ fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+fn migrate_srd_fighter_creation_steps(payload: &mut SavePayload, catalog: &RulesetCatalog) {
+    if payload.game.character.is_some()
+        || payload.game.player_character.is_some()
+        || payload.creation.stage != CreationStage::Configured
+    {
+        return;
+    }
+    let Some(first_new_step) = catalog
+        .creation_steps
+        .iter()
+        .position(|step| step.id.as_str() == "srd2014.step.fighter-style")
+    else {
+        return;
+    };
+    // The previous release had no Fighter creation steps at these positions.
+    if payload.creation.configured_step >= first_new_step {
+        payload.creation.configured_step = payload.creation.configured_step.saturating_add(2);
+    }
 }
 
 fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
@@ -4469,7 +4490,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 35] = [
+const SRD_2014: [(&str, &str); 36] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4609,6 +4630,10 @@ const SRD_2014: [(&str, &str); 35] = [
     (
         "0.1.34",
         "458f882e76f20af64c0d2569acc8d78f160ed36c455a3c9e610d10b8dd32db02",
+    ),
+    (
+        "0.1.35",
+        "9c54a345bf2131614e07c4895adbe567e21394b47d9402290363e437329519bd",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4788,8 +4813,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.35",
-            "9c54a345bf2131614e07c4895adbe567e21394b47d9402290363e437329519bd",
+            "0.1.36",
+            "e17f11b73d92e73a06ed201389ffd400840fd8bb842faf681cc8384457a00565",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -6431,6 +6456,33 @@ impl App {
         else {
             return;
         };
+        if entry.source == InventoryEntrySource::StartingKit && entry.equipment_slot.is_some() {
+            let instance = ItemInstanceId(self.engine.state().inventory.next_instance_id());
+            self.dispatch_inventory_command(
+                ItemCommand::ClaimStartingItem {
+                    item: entry.definition_id,
+                },
+                "Starting item moved into inventory.",
+            );
+            if self
+                .engine
+                .state()
+                .inventory
+                .unique_items()
+                .contains_key(&instance)
+            {
+                self.inventory_selected = self
+                    .inventory_entries()
+                    .iter()
+                    .position(|entry| entry.unique_instance == Some(instance))
+                    .unwrap_or(self.inventory_selected);
+                self.dispatch_inventory_command(
+                    ItemCommand::EquipItem { instance },
+                    "Item equipped.",
+                );
+            }
+            return;
+        }
         let Some(instance) = entry.unique_instance else {
             self.creation_message = Some(match entry.source {
                 InventoryEntrySource::StartingKit => {
@@ -19052,6 +19104,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -38683,7 +38736,62 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 14] = [
+    #[test]
+    fn srd_2014_fighter_steps_preserve_previous_wizard_drafts() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard");
+        let campaign = load_campaign(&pack).unwrap();
+        let previous = super::previous_srd_fingerprints(
+            campaign.ruleset.manifest.id.as_str(),
+            &campaign.ruleset,
+        )
+        .unwrap();
+        let (version, fingerprint) = previous.last().unwrap();
+        let campaign_fingerprint = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
+        let mut envelope = save_envelope(
+            GameState::new(campaign.manifest.entry_scene.clone()),
+            &campaign_fingerprint,
+        );
+        envelope.campaign_id = campaign.manifest.id.clone();
+        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+        envelope.ruleset_version = (*version).to_owned();
+        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+        envelope.payload.creation = CharacterCreationState::new(42);
+        envelope.payload.creation.stage = CreationStage::Configured;
+        envelope.payload.creation.configured_step = 3;
+        envelope.payload.creation.draft.selections.insert(
+            ContentId::new("srd2014.category.class").unwrap(),
+            vec![ContentId::new("srd2014.class.wizard").unwrap()],
+        );
+        let compatibility = SaveCompatibility {
+            campaign_id: &campaign.manifest.id,
+            content_fingerprint: &campaign.fingerprint,
+            ruleset_id: campaign.ruleset.manifest.id.as_str(),
+            ruleset_version: &campaign.ruleset.manifest.version,
+            ruleset_fingerprint: &campaign.ruleset.fingerprint,
+            previous_srd_fingerprints: Some(&[super::PreviousSrdFingerprint {
+                ruleset_version: version,
+                ruleset_fingerprint: fingerprint,
+                campaign_fingerprint,
+            }]),
+            ruleset_catalog: Some(&campaign.ruleset.catalog),
+        };
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.payload.creation.configured_step, 5);
+        assert_eq!(
+            campaign.ruleset.catalog.creation_steps[5].id.as_str(),
+            "srd2014.step.skills"
+        );
+    }
+
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 15] = [
+        (
+            "2014",
+            "0.1.35",
+            "9beb78e6ded1590eff1d64824f1d08ceb3121120c6a597c39760616475201acd",
+        ),
         (
             "2014",
             "0.1.34",
@@ -39052,7 +39160,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 35 } else { 29 }
+                if name.contains("2014") { 36 } else { 29 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
@@ -39209,6 +39317,42 @@ mod tests {
         assert_eq!(entries[1].definition_id, quill);
         assert_eq!(entries[1].title, "Quill");
         assert_eq!(entries[1].quantity, 2);
+    }
+
+    #[test]
+    fn starting_armor_can_be_equipped_and_resumed() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let campaign = app.campaign.as_mut().unwrap();
+        campaign.root = save_dir.clone();
+        let armor = ContentId::new("srd2014.item.chain-mail").unwrap();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.inventory.push(armor.clone());
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        state.character = Some(character);
+        state.inventory = Inventory::new(4);
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Story;
+        app.update(crate::action::UiAction::OpenInventory);
+        app.update(crate::action::UiAction::Confirm);
+        let state = app.engine.state();
+        assert!(state.character.as_ref().unwrap().inventory.is_empty());
+        let instance = state.inventory.unique_items().values().next().unwrap();
+        assert_eq!(instance.definition_id, armor);
+        assert_eq!(
+            state.equipment.equipped_in(EquipmentSlot::Robe),
+            Some(instance.instance_id)
+        );
+        let loaded = super::load_save(app.campaign.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.equipment,
+            state.equipment
+        );
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

@@ -315,11 +315,12 @@ impl CharacterAggregate {
             if !step_is_active {
                 continue;
             }
-            if actual < usize::from(category.minimum) || actual > usize::from(category.maximum) {
+            let minimum = category.creation_minimum.unwrap_or(category.minimum);
+            if actual < usize::from(minimum) || actual > usize::from(category.maximum) {
                 return Err(CharacterError::InvalidChoiceCount {
                     category: category.id.clone(),
                     actual,
-                    minimum: category.minimum,
+                    minimum,
                     maximum: category.maximum,
                 });
             }
@@ -335,10 +336,11 @@ impl CharacterAggregate {
                         option: option_id.clone(),
                     });
                 }
-                apply_option(&mut aggregate, option, catalog)?;
                 if let Some(class) = catalog.classes.iter().find(|class| &class.id == option_id) {
                     aggregate.add_class_level(class, capabilities, catalog)?;
                 }
+                // Class-level formulas in starting grants need the new level.
+                apply_option(&mut aggregate, option, catalog)?;
             }
         }
         apply_ability_adjustments(&mut aggregate, ability_adjustments, catalog)?;
@@ -2469,6 +2471,7 @@ mod tests {
                 .collect(),
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category.clone(),
@@ -2532,6 +2535,7 @@ mod tests {
         let catalog = RulesetCatalog {
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),

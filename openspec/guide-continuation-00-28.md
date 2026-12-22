@@ -960,3 +960,12 @@ an authored test feature.
 
 Ruleset 0.1.35 accepts exact 0.1.34 saves. All 1,693 workspace tests and strict
 verification gates passed.
+
+## 2014 Fighter creation - 2026-12-22
+
+Phase 5.2 now offers initial Fighter creation with class skills, a Fighting
+Style, starting proficiencies, Second Wind, and an SRD starter loadout. Starting
+armor and weapons can be transferred to runtime inventory and equipped.
+The isolated terminal route checks Defense, Chain Mail, Armor Class, and resume.
+The 2014 equipment choice catalog, Protection, and 2024 Fighter entry remain
+open.

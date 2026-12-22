@@ -465,3 +465,23 @@ an authored test feature.
 
 Ruleset 0.1.35 accepts exact 0.1.34 saves. All 1,693 workspace tests and strict
 verification gates passed.
+
+## 2014 Fighter creation and starting equipment - 2026-12-22
+
+The 2014 fixture offers Fighter at creation with its starting armor, weapon and
+saving throw proficiencies, Second Wind, a Fighting Style, and two class skills.
+Wizard steps remain available for Wizards. Changing the class during creation
+clears choices from steps that no longer apply.
+
+Starting equipment can move from the character's grants into a tracked item
+and be equipped through the inventory. The transfer and equipment events are
+validated on replay. The starting Fighter loadout uses one valid SRD combination.
+The complete equipment choice catalog remains open.
+
+The terminal playtest creates a Fighter with Defense, equips Chain Mail, and
+checks Armor Class and resume. Exact 0.1.35 saves and unfinished Wizard drafts
+remain compatible with ruleset 0.1.36. Starting Fighter heavy armor proficiency
+now covers the gap recorded in the preceding verification.
+
+The 2024 Fighter entry, Protection reaction, and remaining equipment choices
+remain open.

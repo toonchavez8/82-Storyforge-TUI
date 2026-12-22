@@ -30374,6 +30374,17 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::Item(item_event) => match item_event.as_ref() {
+                crate::ItemEvent::StartingItemClaimed { .. } => {
+                    if let Some(character) = state.character.as_mut() {
+                        crate::item_command::apply_starting_item_claim(
+                            &mut state.inventory,
+                            &mut state.equipment,
+                            inventory_rules,
+                            character,
+                            item_event,
+                        );
+                    }
+                }
                 crate::ItemEvent::ItemPurchased { quote, .. } => {
                     if shop_location_rejection(state, quote.shop(), shop_locations).is_none()
                         && quote.regional_adjustment()
@@ -47461,6 +47472,7 @@ mod tests {
             .collect::<Vec<_>>();
         let category = CreationCategoryDefinition {
             deferred_recipe_choice: false,
+            creation_minimum: None,
             deferred_feature_choice: false,
             prerequisites: Vec::new(),
             id: category_id.clone(),
@@ -48616,6 +48628,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -48629,6 +48642,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: dependent_category_id.clone(),
@@ -48798,6 +48812,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -48941,6 +48956,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -49147,6 +49163,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -61824,6 +61841,7 @@ mod tests {
             .creation_categories
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
+                creation_minimum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category.clone(),

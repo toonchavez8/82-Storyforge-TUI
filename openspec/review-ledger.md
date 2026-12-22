@@ -2703,3 +2703,18 @@ an authored test feature.
 
 Ruleset 0.1.35 accepts exact 0.1.34 saves. All 1,693 workspace tests and strict
 verification gates passed.
+
+## 2014 Fighter creation - 2026-12-22
+
+The 2014 fixture supports a starting Fighter with class skills, Fighting Style,
+armor and weapon proficiencies, saving throws, and Second Wind. The class level
+is installed before class-level resource grants are evaluated.
+
+Starting equipment can be claimed into runtime inventory and equipped. Tests
+cover invalid and repeated claims, class changes, resource initialization,
+equipment replay, and the prior ruleset's unfinished Wizard drafts.
+
+The isolated terminal route creates a Defense Fighter, equips Chain Mail,
+checks Armor Class 17, and resumes with the armor equipped. The starter loadout
+uses one valid SRD combination. Full equipment choices and Protection remain
+open. Ruleset 0.1.36 accepts exact 0.1.35 saves.

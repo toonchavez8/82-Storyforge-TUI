@@ -9,6 +9,11 @@ use crate::{
 /// A request to change a character's inventory or equipment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ItemCommand {
+    /// Move one creation grant into the runtime inventory as a unique item.
+    ClaimStartingItem {
+        /// Definition granted to the character during creation.
+        item: ContentId,
+    },
     /// Add copies of a stackable content item.
     AddStack {
         /// Item definition to add.
@@ -96,6 +101,13 @@ pub enum ItemCommand {
 /// A serializable result of one item command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ItemEvent {
+    /// A creation grant became a uniquely tracked runtime item.
+    StartingItemClaimed {
+        /// Definition removed from the character's starting grants.
+        item: ContentId,
+        /// Validated unique-item addition recorded for replay.
+        addition: Box<ItemEvent>,
+    },
     /// Copies were added after the full capacity and stack checks passed.
     StackAdded {
         /// Item definition that changed.
@@ -261,6 +273,26 @@ pub fn handle_item_command_with_character(
     command: &ItemCommand,
 ) -> Vec<ItemEvent> {
     match command {
+        ItemCommand::ClaimStartingItem { item } => {
+            if !character.is_some_and(|character| character.inventory.contains(item)) {
+                return vec![ItemEvent::ItemCommandRejected {
+                    reason: "the character has no remaining starting grant for this item"
+                        .to_owned(),
+                }];
+            }
+            let additions =
+                add_unique_item_event(inventory, rules, item, None, ItemQuality::Standard, None);
+            additions
+                .into_iter()
+                .map(|addition| match addition {
+                    ItemEvent::UniqueItemAdded { .. } => ItemEvent::StartingItemClaimed {
+                        item: item.clone(),
+                        addition: Box::new(addition),
+                    },
+                    other => other,
+                })
+                .collect()
+        }
         ItemCommand::AddStack { item, quantity } => {
             let previous_quantity = inventory.stacks().get(item).copied().unwrap_or_default();
             let mut current_inventory = inventory.clone();
@@ -494,6 +526,8 @@ pub fn apply_item_events_with_rules(
 /// Stale, rejected, malformed, or no longer eligible equipment events leave
 /// inventory and equipment unchanged. Use this during root event replay so the
 /// same loaded character and item rules govern command handling and application.
+/// Apply starting grants with [`apply_starting_item_claim`], which also updates
+/// the character's grant list.
 #[expect(
     clippy::too_many_lines,
     reason = "the event reducer keeps item and equipment replay transitions auditable in one table"
@@ -561,7 +595,8 @@ pub fn apply_item_events_with_character(
                 inventory.apply_unique_item_removal_from_event(instance, rules);
             }
         }
-        ItemEvent::ItemCommandRejected { .. }
+        ItemEvent::StartingItemClaimed { .. }
+        | ItemEvent::ItemCommandRejected { .. }
         | ItemEvent::ItemPurchased { .. }
         | ItemEvent::ItemSold { .. }
         | ItemEvent::ItemUsed(_)
@@ -643,6 +678,42 @@ pub fn apply_item_events_with_character(
     }
 }
 
+/// Replays a starting grant transfer when its recorded addition still matches.
+///
+/// Invalid or stale events leave the character and inventory unchanged.
+pub fn apply_starting_item_claim(
+    inventory: &mut Inventory,
+    equipment: &mut Equipment,
+    rules: &InventoryRules,
+    character: &mut CharacterAggregate,
+    event: &ItemEvent,
+) {
+    let ItemEvent::StartingItemClaimed { item, addition } = event else {
+        return;
+    };
+    let expected = handle_item_command_with_character(
+        inventory,
+        equipment,
+        rules,
+        Some(character),
+        &ItemCommand::ClaimStartingItem { item: item.clone() },
+    );
+    if expected.as_slice() != std::slice::from_ref(event) {
+        return;
+    }
+    let Some(index) = character.inventory.iter().position(|grant| grant == item) else {
+        return;
+    };
+    apply_item_events_with_character(
+        inventory,
+        equipment,
+        rules,
+        Some(character),
+        std::slice::from_ref(addition.as_ref()),
+    );
+    character.inventory.remove(index);
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -706,6 +777,69 @@ mod tests {
             )
             .expect("test quest-item rules are valid");
         rules
+    }
+
+    #[test]
+    fn starting_grants_transfer_once_and_replay_only_valid_claims() {
+        let rules = rules();
+        let item = id("academy.item.wand");
+        let mut character = CharacterAggregate::new(id("academy.rules"), "fingerprint".to_owned());
+        character.inventory.push(item.clone());
+        let mut inventory = Inventory::new(1);
+        let mut equipment = Equipment::default();
+        let command = ItemCommand::ClaimStartingItem { item: item.clone() };
+        let events = handle_item_command_with_character(
+            &inventory,
+            &equipment,
+            &rules,
+            Some(&character),
+            &command,
+        );
+        let [event @ ItemEvent::StartingItemClaimed { .. }] = events.as_slice() else {
+            panic!("expected a starting grant transfer");
+        };
+        let mut forged = event.clone();
+        if let ItemEvent::StartingItemClaimed { item, .. } = &mut forged {
+            *item = id("academy.item.quest-relic");
+        }
+        super::apply_starting_item_claim(
+            &mut inventory,
+            &mut equipment,
+            &rules,
+            &mut character,
+            &forged,
+        );
+        assert!(inventory.unique_items().is_empty());
+        assert_eq!(character.inventory.as_slice(), std::slice::from_ref(&item));
+        super::apply_starting_item_claim(
+            &mut inventory,
+            &mut equipment,
+            &rules,
+            &mut character,
+            event,
+        );
+        assert!(character.inventory.is_empty());
+        assert_eq!(inventory.unique_items().len(), 1);
+        assert!(matches!(
+            handle_item_command_with_character(
+                &inventory,
+                &equipment,
+                &rules,
+                Some(&character),
+                &command
+            )
+            .as_slice(),
+            [ItemEvent::ItemCommandRejected { .. }]
+        ));
+        let transferred = inventory.clone();
+        super::apply_starting_item_claim(
+            &mut inventory,
+            &mut equipment,
+            &rules,
+            &mut character,
+            event,
+        );
+        assert_eq!(inventory, transferred);
     }
 
     #[test]

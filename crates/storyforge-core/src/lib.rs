@@ -173,7 +173,8 @@ pub use inventory::{
 };
 pub use item_command::{
     ItemCommand, ItemEvent, apply_item_events, apply_item_events_with_character,
-    apply_item_events_with_rules, handle_item_command, handle_item_command_with_character,
+    apply_item_events_with_rules, apply_starting_item_claim, handle_item_command,
+    handle_item_command_with_character,
 };
 pub use loot::{
     LootContainer, LootEntry, LootError, LootReward, LootRules, LootSelection, LootTable,
