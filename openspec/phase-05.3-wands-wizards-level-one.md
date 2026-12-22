@@ -967,3 +967,9 @@ synthetic Inspiration feature and a checked Mending Tonic recipe.
 The shared Phase 5.2 preview applies to the active check for analyzing a potion.
 The isolated Academy fixture uses Specialis Revelio and a synthetic
 Inspiration feature.
+
+## Keen Mind exam recall - 2026-12-21
+
+Memories includes the final exam result the character received. The journal
+shows the score, check, preparation, and selected assistance. Preparation
+alone does not reveal a result. The saved event timeline supplies the time.

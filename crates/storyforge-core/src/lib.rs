@@ -165,8 +165,8 @@ pub use magic::{
     apply_magic_events, spell_effects_for_cast_level,
 };
 pub use memory::{
-    CipherMemory, HeardRumorMemory, PuzzleHintMemory, RecentMemories, RecipeMemory, SceneMemory,
-    TestimonyMemory, recent_heard_rumors, recent_memories, recent_scene_memories,
+    CipherMemory, ExamMemory, HeardRumorMemory, PuzzleHintMemory, RecentMemories, RecipeMemory,
+    SceneMemory, TestimonyMemory, recent_heard_rumors, recent_memories, recent_scene_memories,
     scene_recall_days,
 };
 pub use metamorph::MetamorphChange;

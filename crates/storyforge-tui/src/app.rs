@@ -39682,7 +39682,7 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
     #[test]
-    fn exam_inspiration_is_selectable_and_survives_resume() {
+    fn exam_inspiration_and_keen_mind_recall_survive_resume() {
         use crate::action::UiAction;
         use storyforge_core::{AtomicEffect, FeatureDefinition, RuleFormula};
 
@@ -39714,6 +39714,9 @@ mod tests {
             campaign.ruleset.fingerprint.clone(),
         );
         character.features.insert(feature);
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
         character.resources.insert(
             resource.clone(),
             CharacterResource {
@@ -39735,6 +39738,15 @@ mod tests {
         app.update(UiAction::OpenExams);
         app.update(UiAction::Confirm);
         let exam = app.selected_exam().unwrap().id.clone();
+        let title = app.selected_exam().unwrap().title.clone();
+        assert!(
+            storyforge_core::recent_memories(
+                app.engine.state(),
+                &app.campaign.as_ref().unwrap().ruleset.catalog
+            )
+            .exams
+            .is_empty()
+        );
         let before = app.engine.state().clone();
         app.update(UiAction::Confirm);
         assert!(app.pending_inspiration.is_some());
@@ -39753,6 +39765,16 @@ mod tests {
         let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
         assert_eq!(resumed.state().exams, app.engine.state().exams);
         assert_eq!(resumed.state().character, app.engine.state().character);
+        app.engine = resumed;
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let journal = rendered_journal(&app);
+        assert!(
+            journal.contains(&format!("Exam result · {title}")),
+            "{journal}"
+        );
+        assert!(journal.contains("Preparation:"));
+        assert!(journal.contains("Score"));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

@@ -69,6 +69,19 @@ pub struct PuzzleHintMemory {
     pub learned_at: WorldClock,
 }
 
+/// A final exam result personally received by the character.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExamMemory {
+    /// Exam that supplied the assessment.
+    pub exam: ContentId,
+    /// Preparation selected for the attempt.
+    pub preparation: ContentId,
+    /// Result and score as recorded when the exam was taken.
+    pub result: crate::ExamResult,
+    /// Time the character received the result.
+    pub learned_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -84,6 +97,8 @@ pub struct RecentMemories {
     pub recipes: Vec<RecipeMemory>,
     /// Puzzle hints personally revealed, newest first.
     pub puzzle_hints: Vec<PuzzleHintMemory>,
+    /// Final exam results personally received, newest first.
+    pub exams: Vec<ExamMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -111,6 +126,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         testimonies: trace.testimonies,
         recipes: trace.recipes,
         puzzle_hints: trace.puzzle_hints,
+        exams: trace.exams,
     })
 }
 
@@ -152,6 +168,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         recipe_ids: BTreeSet::new(),
         puzzle_hints: Vec::new(),
         puzzle_hint_ids: BTreeSet::new(),
+        exams: Vec::new(),
+        exam_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -174,9 +192,37 @@ struct MemoryTrace {
     recipe_ids: BTreeSet<ContentId>,
     puzzle_hints: Vec<PuzzleHintMemory>,
     puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
+    exams: Vec<ExamMemory>,
+    exam_ids: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
+    fn record_exam(&mut self, transition: &crate::ExamTransition, state: &GameState) {
+        let exam = transition.command.exam();
+        let Some(result) = &transition.current.result else {
+            return;
+        };
+        if matches!(
+            transition.command,
+            crate::ExamCommand::Take { .. } | crate::ExamCommand::TakeWithForesight { .. }
+        ) && transition
+            .previous
+            .as_ref()
+            .is_some_and(|previous| previous.result.is_none())
+            && state.exams.get(exam) == Some(&transition.current)
+            && self.exam_ids.insert(exam.clone())
+        {
+            self.exams.push(ExamMemory {
+                exam: exam.clone(),
+                preparation: transition.current.preparation.clone(),
+                result: result.clone(),
+                learned_at: WorldClock {
+                    total_minutes: self.cursor,
+                },
+            });
+        }
+    }
+
     fn record(&mut self) {
         if self.cursor >= self.oldest && self.seen.insert(self.scene.clone()) {
             self.memories.push(SceneMemory {
@@ -282,6 +328,7 @@ impl MemoryTrace {
                     }
                 }
                 GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
+                GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
                 GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
                     if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
                         event.as_ref()
@@ -710,5 +757,90 @@ mod tests {
             .event_log
             .push(GameEvent::ClockAdvanced { minutes: 1 });
         assert!(recent_memories(&state, &catalog).puzzle_hints.is_empty());
+    }
+
+    #[test]
+    fn recall_includes_only_received_final_exam_results_within_the_window() {
+        let (mut state, catalog) = fixture();
+        let exam = id("test.exam");
+        let preparation = id("test.preparation");
+        let prepared = crate::ExamProgress {
+            preparation: preparation.clone(),
+            result: None,
+        };
+        let result = crate::ExamResult {
+            assistance: None,
+            check: crate::CheckResult {
+                ability: crate::Ability::Intelligence,
+                dc: 12,
+                dice: None,
+                roll: 15,
+                modifier: 1,
+                total: 16,
+                success: true,
+            },
+            score: crate::ExamScore {
+                attendance: 1,
+                notes: 2,
+                preparation: 3,
+                check: 4,
+                assistance: 0,
+                total: 10,
+                passed: true,
+            },
+        };
+        let completed = crate::ExamProgress {
+            preparation: preparation.clone(),
+            result: Some(result.clone()),
+        };
+        state.exams.insert(exam.clone(), completed.clone());
+        let prepare = GameEvent::ExamChanged(Box::new(crate::ExamTransition {
+            command: crate::ExamCommand::Prepare {
+                exam: exam.clone(),
+                option: preparation.clone(),
+            },
+            previous: None,
+            current: prepared.clone(),
+            consequence_flag: None,
+        }));
+        let take = GameEvent::ExamChanged(Box::new(crate::ExamTransition {
+            command: crate::ExamCommand::Take {
+                exam: exam.clone(),
+                assistance: None,
+            },
+            previous: Some(prepared),
+            current: completed,
+            consequence_flag: None,
+        }));
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            prepare,
+            GameEvent::ClockAdvanced { minutes: 10 },
+            take.clone(),
+            take,
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![ExamMemory {
+            exam,
+            preparation,
+            result,
+            learned_at: WorldClock { total_minutes: 10 },
+        }];
+        assert_eq!(recent_memories(&state, &catalog).exams, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).exams, expected);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(recent_memories(&without_feature, &catalog).exams.is_empty());
+        let mut replaced = state.clone();
+        replaced.exams.clear();
+        assert!(recent_memories(&replaced, &catalog).exams.is_empty());
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).exams.is_empty());
     }
 }

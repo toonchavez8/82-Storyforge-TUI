@@ -2270,3 +2270,10 @@ Phases 5.2, 5.3, and 6 cover the analysis preview. The isolated Academy terminal
 run rerolled a successful preview into a failed check. Resume retained the
 destroyed potion, spent slot, and spent resource. Focused tests cover both
 outcomes and reject altered or incomplete replay batches.
+
+## Keen Mind exam recall - 2026-12-21
+
+Phases 5.3 and 7 include personally received final exam assessments in Memories.
+The isolated Academy terminal run waited 30 minutes, completed the Charms
+Assessment, and displayed the same failed score after resume. Tests cover the
+recall window, feature gating, duplicate and stale events, and saved results.

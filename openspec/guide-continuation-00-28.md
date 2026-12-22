@@ -628,3 +628,9 @@ the complete transition. Recipes without a check retain their existing flow.
 Guide 05B's preview covers the Phase 06 potion analysis check. The final
 result determines recipe learning. Replay validates the resource, potion, and
 spell slot together.
+
+## Keen Mind exam recall
+
+The Memories journal reconstructs completed exam results from the saved
+timeline. It preserves the assessment and selected preparation and assistance.
+Unfinished exams and results outside the recall window stay hidden.

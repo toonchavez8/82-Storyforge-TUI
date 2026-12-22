@@ -739,3 +739,9 @@ saved pool defaults to empty for older saves.
 
 - [x] Verify the shared preview and save resume with the isolated Academy
   Specialis Revelio playtest.
+
+## Keen Mind exam recall - 2026-12-21
+
+- [x] Recall completed exam assessments within the feature's window, preserving
+  the original score, check, preparation, and assistance. Exclude preparation
+  and stale results. Verify expiry, feature gating, terminal display, and resume.

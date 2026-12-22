@@ -4280,29 +4280,12 @@ fn memory_journal(app: &App) -> String {
             ),
         )
     }));
-    entries.extend(memories.testimonies.into_iter().map(|memory| {
-        let entry = memory.entry;
-        let title = app
-            .engine
-            .social_rules()
-            .secrets
-            .definition(&entry.secret)
-            .map_or(entry.secret.as_str(), |secret| secret.title.as_str());
-        let speaker = app
-            .engine
-            .relationship_rules()
-            .actor(&entry.actor)
-            .map_or(entry.actor.as_str(), |actor| actor.name.as_str());
-        (
-            memory.learned_at.total_minutes,
-            format!(
-                "{title} · {speaker} · {:?} [{}]\n{}",
-                entry.confidence,
-                memory.learned_at.display(),
-                entry.testimony
-            ),
-        )
-    }));
+    entries.extend(
+        memories
+            .testimonies
+            .into_iter()
+            .map(|memory| testimony_memory_entry(app, memory)),
+    );
     entries.extend(
         memories
             .recipes
@@ -4315,6 +4298,12 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| puzzle_hint_memory_entry(app, &memory)),
     );
+    entries.extend(
+        memories
+            .exams
+            .into_iter()
+            .filter_map(|memory| exam_memory_entry(app, &memory)),
+    );
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()
@@ -4325,6 +4314,68 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn testimony_memory_entry(app: &App, memory: storyforge_core::TestimonyMemory) -> (u64, String) {
+    let entry = memory.entry;
+    let title = app
+        .engine
+        .social_rules()
+        .secrets
+        .definition(&entry.secret)
+        .map_or(entry.secret.as_str(), |secret| secret.title.as_str());
+    let speaker = app
+        .engine
+        .relationship_rules()
+        .actor(&entry.actor)
+        .map_or(entry.actor.as_str(), |actor| actor.name.as_str());
+    (
+        memory.learned_at.total_minutes,
+        format!(
+            "{title} · {speaker} · {:?} [{}]\n{}",
+            entry.confidence,
+            memory.learned_at.display(),
+            entry.testimony,
+        ),
+    )
+}
+
+fn exam_memory_entry(app: &App, memory: &storyforge_core::ExamMemory) -> Option<(u64, String)> {
+    let exam = app
+        .engine
+        .exam_definitions()
+        .find(|exam| exam.id == memory.exam)?;
+    let preparation = exam
+        .preparations
+        .iter()
+        .find(|option| option.id == memory.preparation)?;
+    let result = &memory.result;
+    let assistance = result.assistance.as_ref().and_then(|id| {
+        exam.assistance
+            .iter()
+            .find(|option| &option.id == id)
+            .map(|option| option.title.as_str())
+    });
+    let outcome = if result.score.passed {
+        "Passed"
+    } else {
+        "Failed"
+    };
+    let mut text = format!(
+        "Exam result · {} [{}]\n{outcome} · Score {}/{} · Check {} vs DC {}\nPreparation: {}",
+        exam.title,
+        memory.learned_at.display(),
+        result.score.total,
+        exam.passing_score,
+        result.check.total,
+        result.check.dc,
+        preparation.title,
+    );
+    if let Some(assistance) = assistance {
+        text.push_str("\nAssistance: ");
+        text.push_str(assistance);
+    }
+    Some((memory.learned_at.total_minutes, text))
 }
 
 fn puzzle_hint_memory_entry(

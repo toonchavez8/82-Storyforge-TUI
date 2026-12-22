@@ -84,3 +84,14 @@ and Academy doctor. In an isolated 80×24 terminal, Journal Scout discovered
 the main and side quests, entered the ring, and saw both under Completed.
 Quit and relaunch restored both entries. The save contained one report flag
 increment and the Mending Tonic recipe.
+
+## Exam results in Memories - 2026-12-21
+
+- [x] Show the completed assessment in the Keen Mind journal. The isolated
+  Academy playtest retained the failed Charms Assessment after resume.
+
+Run scripts/prepare-keen-mind-hints-playtest.ps1 with a fresh destination such
+as target/keen-mind-exam-playtest. Play the copy, press m then W, select 30
+minutes, and confirm. Press Esc, then X, prepare, and take the exam.
+Open the journal with L and move right to Memories. Quit and resume to verify
+the recorded result.
