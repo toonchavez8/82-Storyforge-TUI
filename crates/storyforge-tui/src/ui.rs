@@ -72,10 +72,12 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
             actions: vec!["Acknowledge and continue".into()],
         };
     }
-    if let Some((choice, roll)) = &app.pending_scene_inspiration {
+    if let Some(pending) = &app.pending_inspiration {
         let mut actions = vec!["Accept the roll".into()];
         actions.extend(
-            roll.dice
+            pending
+                .roll
+                .dice
                 .iter()
                 .enumerate()
                 .map(|(index, die)| format!("Reroll die {} ({})", index + 1, die.value)),
@@ -84,7 +86,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
         return View {
             key: "heroic-inspiration".into(),
             heading: "Heroic Inspiration".into(),
-            body: scene_inspiration_summary(choice, roll),
+            body: inspiration_summary(pending),
             actions,
         };
     }
@@ -1779,6 +1781,18 @@ fn secret_journal_text(app: &App) -> String {
 }
 
 fn render_investigations_screen(frame: &mut Frame, area: Rect, app: &App) {
+    if let Some(pending) = &app.pending_inspiration {
+        render_pane(
+            frame,
+            area,
+            "Heroic Inspiration",
+            inspiration_text(pending),
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    }
     let [actions, details] =
         Layout::vertical([Constraint::Length(10), Constraint::Min(3)]).areas(area);
     let sources = app.investigation_sources();
@@ -3968,10 +3982,8 @@ fn foresight_roll_labels(state: &storyforge_core::GameState) -> Option<String> {
     )
 }
 
-fn scene_inspiration_summary(
-    choice: &storyforge_core::SceneChoiceSelection,
-    roll: &storyforge_core::DiceRoll,
-) -> String {
+fn inspiration_summary(pending: &crate::app::PendingInspiration) -> String {
+    let roll = &pending.roll;
     let dice = roll
         .dice
         .iter()
@@ -3986,26 +3998,23 @@ fn scene_inspiration_summary(
         })
         .collect::<Vec<_>>()
         .join(", ");
-    let dc = choice.check.as_ref().map_or(0, |check| check.dc);
+    let dc = pending.dc;
     format!(
         "Heroic Inspiration\n{dice}\nTotal {} vs DC {dc}",
         roll.total
     )
 }
 
-fn scene_inspiration_text(
-    choice: &storyforge_core::SceneChoiceSelection,
-    roll: &storyforge_core::DiceRoll,
-) -> String {
+fn inspiration_text(pending: &crate::app::PendingInspiration) -> String {
     format!(
         "{}\n\nEnter to accept, press a die number to reroll, or Esc to cancel.",
-        scene_inspiration_summary(choice, roll)
+        inspiration_summary(pending)
     )
 }
 
 fn story_panel_text(app: &App, width: u16) -> String {
-    if let Some((choice, roll)) = &app.pending_scene_inspiration {
-        return scene_inspiration_text(choice, roll);
+    if let Some(pending) = &app.pending_inspiration {
+        return inspiration_text(pending);
     }
     app.engine.state().combat.as_ref().map_or_else(
         || {
@@ -4041,7 +4050,7 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
     let focused = app.focus == Focus::Story;
     let area = if app.screen == Screen::Story
         && app.engine.state().combat.is_none()
-        && app.pending_scene_inspiration.is_none()
+        && app.pending_inspiration.is_none()
     {
         render_scene_art(frame, area, app)
     } else {
@@ -4067,7 +4076,10 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         Screen::CompanionPlanner => companion_planner_details(app),
         Screen::Companions => "Manage companions and their duel actions.".to_owned(),
         Screen::Campaign => "Review arc progress and campaign decisions.".to_owned(),
-        Screen::Investigations => "Investigate available sources and review testimony.".to_owned(),
+        Screen::Investigations => app.pending_inspiration.as_ref().map_or_else(
+            || "Investigate available sources and review testimony.".to_owned(),
+            inspiration_text,
+        ),
         Screen::RecipeChoices => {
             "Select a choice your character has been granted.".to_owned()
         }

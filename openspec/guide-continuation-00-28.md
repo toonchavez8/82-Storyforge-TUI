@@ -598,3 +598,9 @@ Guide 05B's active check contract now supports the 2024 Human's Resourceful
 feature. The terminal previews the dice and lets the player accept or reroll
 one. The core records the replacement and validates replay. The Observatory
 provides a chart check for the isolated terminal playtest.
+
+## Heroic Inspiration investigations
+
+Guide 05B's roll preview also supports active investigations. The terminal
+and line-oriented interface offer acceptance, one die reroll, and cancellation.
+The core records the final testimony and validates the resource spend on replay.

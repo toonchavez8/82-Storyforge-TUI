@@ -499,3 +499,17 @@ Run `scripts/prepare-heroic-inspiration-playtest.ps1` and play the resulting
 `target/heroic-inspiration-playtest` pack. Long rest, select Examine the star
 chart, and press Enter. Accept the roll or press 1 or 2 to reroll that die.
 Return to the observatory, quit, and resume to verify the recorded result.
+
+## Heroic Inspiration for investigations
+
+An active investigation now offers the same after-roll decision as a scene
+check. The player can accept the result or reroll one die. Testimony follows
+the final result, including Advantage and Disadvantage selection. Replay
+checks the complete event batch before recording testimony and spending the
+resource. Passive and automatic investigations remain unchanged.
+
+Run `scripts/prepare-heroic-inspiration-investigation-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/inspiration-investigation-playtest`.
+At the observatory, press `V`, select the keeper's chart inquiry, and press
+Enter. Accept the result or press `1` or `2` to reroll. Quit and resume to
+check the recorded testimony and remaining use.

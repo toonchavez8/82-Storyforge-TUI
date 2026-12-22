@@ -2234,3 +2234,10 @@ Long rest restored the use. Resume preserved the recorded outcome.
 Focused tests cover all roll modes, resource validation, invalid indices,
 forged replay, and terminal rendering at 80x24. Ruleset 0.1.29 and campaign
 0.1.2 retain exact predecessor save compatibility.
+
+## Heroic Inspiration investigations - 2026-12-21
+
+Phase 5.2 and Guide 05B extend the after-roll decision to active
+investigations. The isolated Observatory fixture provides an inquiry with
+Advantage. Focused tests cover invalid choices, forged and incomplete replay,
+resource spending, terminal selection, and resume.

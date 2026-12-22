@@ -1490,6 +1490,19 @@ impl GameEngine {
                 })
     }
 
+    /// Previews an active investigation when Heroic Inspiration is available.
+    /// The returned roll and difficulty do not change the game or random stream.
+    #[must_use]
+    pub fn investigation_inspiration_preview(&self, source: &ContentId) -> Option<(DiceRoll, u8)> {
+        heroic_inspiration::investigation_preview(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.social_rules,
+            source,
+            &mut self.rng.clone(),
+        )
+    }
+
     /// Reports whether a discovered cipher has an active check eligible for Foresight.
     #[must_use]
     pub fn can_use_cipher_foresight(&self, cipher: &ContentId) -> bool {
@@ -2641,6 +2654,9 @@ fn handle_command_inner(
         }
         GameCommand::InvestigateSecretWithForesight { source, roll_index } => {
             investigate_secret(state, runtime_rules, source, Some(*roll_index), rng)
+        }
+        GameCommand::InvestigateSecretWithHeroicInspiration { source, die_index } => {
+            heroic_inspiration::plan_investigation(state, runtime_rules, source, *die_index, rng)
         }
         GameCommand::Companion(command) => {
             if let crate::CompanionCommand::Recruit { actor } = command.as_ref()
@@ -24428,6 +24444,18 @@ pub fn apply_events_with_campaign_rules(
     while index < events.len() {
         if matches!(
             events.get(index),
+            Some(GameEvent::InvestigationHeroicInspirationChosen { .. })
+        ) {
+            let Some(count) =
+                heroic_inspiration::replay_investigation(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
             Some(GameEvent::SceneHeroicInspirationChosen { .. })
         ) {
             let Some(count) = heroic_inspiration::replay(state, events, index, &runtime_rules)
@@ -28107,6 +28135,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatAiDecision { .. }
             | GameEvent::StealthOpeningResolved { .. }
             | GameEvent::SceneHeroicInspirationChosen { .. }
+            | GameEvent::InvestigationHeroicInspirationChosen { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {

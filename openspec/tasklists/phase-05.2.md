@@ -319,3 +319,11 @@ weapon mastery choices remain open.
 - [x] Preserve exact 0.1.28 ruleset and 0.1.1 campaign save compatibility.
 
 Other Heroic Inspiration roll types remain open.
+
+## Heroic Inspiration for investigations
+
+- [x] Preview active investigation checks and allow one die to be rerolled.
+- [x] Validate the reroll, testimony, resource spend, and random stream during
+  replay. Reject passive, automatic, unavailable, and invalid selections.
+- [x] Verify the terminal and line-oriented controls with an isolated
+  Glass Observatory investigation and save resume.

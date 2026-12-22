@@ -67,3 +67,9 @@ and replacement, then validates the complete event batch during replay.
 The line-oriented interface lists acceptance, each die, and cancellation.
 
 The Glass Observatory chart route exercises the preview at terminal size.
+
+## Heroic Inspiration investigation preview
+
+Opening an active investigation can show a pending roll. The player can
+accept, reroll one die, or cancel. The line-oriented view lists the same
+choices. An investigation records testimony only after the decision.

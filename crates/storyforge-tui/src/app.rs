@@ -102,6 +102,36 @@ impl ScrollState {
     }
 }
 
+#[derive(Debug)]
+pub(crate) enum InspirationAction {
+    Scene(Box<SceneChoiceSelection>),
+    Investigation(ContentId),
+}
+
+#[derive(Debug)]
+pub(crate) struct PendingInspiration {
+    pub(crate) action: InspirationAction,
+    pub(crate) roll: DiceRoll,
+    pub(crate) dc: u8,
+}
+
+impl PendingInspiration {
+    fn into_command(self, die_index: Option<usize>) -> GameCommand {
+        match (self.action, die_index) {
+            (InspirationAction::Scene(choice), Some(die_index)) => {
+                GameCommand::ChooseSceneChoiceWithHeroicInspiration { choice, die_index }
+            }
+            (InspirationAction::Scene(choice), None) => GameCommand::ChooseSceneChoice { choice },
+            (InspirationAction::Investigation(source), Some(die_index)) => {
+                GameCommand::InvestigateSecretWithHeroicInspiration { source, die_index }
+            }
+            (InspirationAction::Investigation(source), None) => {
+                GameCommand::InvestigateSecret { source }
+            }
+        }
+    }
+}
+
 /// Holds every piece of visible application state.
 ///
 /// The `App` is responsible for application-level concerns such as navigation,
@@ -357,8 +387,8 @@ pub struct App {
     /// Active journal category.
     pub(crate) journal_tab: JournalTab,
 
-    /// Uncommitted scene roll awaiting an Inspiration decision.
-    pub(crate) pending_scene_inspiration: Option<(Box<SceneChoiceSelection>, DiceRoll)>,
+    /// Uncommitted roll awaiting an Inspiration decision.
+    pub(crate) pending_inspiration: Option<PendingInspiration>,
 
     /// Pending prepared spell list for a long rest.
     pub(crate) long_rest: Option<LongRestDraft>,
@@ -5325,7 +5355,7 @@ impl Default for App {
             metamorph_editing: false,
             metamorph_input: String::new(),
             journal_tab: JournalTab::default(),
-            pending_scene_inspiration: None,
+            pending_inspiration: None,
             long_rest: None,
             short_rest: None,
         }
@@ -11213,10 +11243,24 @@ impl App {
         else {
             return;
         };
+        if foresight.is_none()
+            && let Some((roll, dc)) = self.engine.investigation_inspiration_preview(&source)
+        {
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Investigation(source),
+                roll,
+                dc,
+            });
+            return;
+        }
         let command = match foresight {
             Some(roll_index) => GameCommand::InvestigateSecretWithForesight { source, roll_index },
             None => GameCommand::InvestigateSecret { source },
         };
+        self.finish_investigation(command);
+    }
+
+    fn finish_investigation(&mut self, command: GameCommand) {
         let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         if let Some(reason) = events.iter().find_map(|event| match event {
@@ -12341,7 +12385,7 @@ impl App {
             }
             return false;
         }
-        if self.pending_scene_inspiration.is_some() {
+        if self.pending_inspiration.is_some() {
             return self.transcript_select_inspiration(index);
         }
         match self.screen {
@@ -12435,10 +12479,10 @@ impl App {
     }
 
     fn transcript_select_inspiration(&mut self, index: usize) -> bool {
-        let Some((_, roll)) = &self.pending_scene_inspiration else {
+        let Some(pending) = &self.pending_inspiration else {
             return false;
         };
-        let dice_count = roll.dice.len();
+        let dice_count = pending.roll.dice.len();
         let action = if index == 0 {
             UiAction::Confirm
         } else if index <= dice_count {
@@ -12762,6 +12806,31 @@ impl App {
         }
     }
 
+    fn resolve_inspiration_action(&mut self, action: UiAction) {
+        if action == UiAction::Back {
+            self.pending_inspiration = None;
+            return;
+        }
+        let Some(pending) = self.pending_inspiration.as_ref() else {
+            return;
+        };
+        let die = match action {
+            UiAction::Confirm => None,
+            UiAction::UseForesight(index) if usize::from(index) < pending.roll.dice.len() => {
+                Some(usize::from(index))
+            }
+            _ => return,
+        };
+        let pending = self.pending_inspiration.take().unwrap();
+        let investigation = matches!(pending.action, InspirationAction::Investigation(_));
+        let command = pending.into_command(die);
+        if investigation {
+            self.finish_investigation(command);
+        } else {
+            self.finish_story_choice(command);
+        }
+    }
+
     /// Applies a semantic UI action to the application state.
     ///
     /// All application navigation flows through this method, giving the project
@@ -12771,28 +12840,8 @@ impl App {
         reason = "centralized UI action routing keeps the keyboard contract auditable"
     )]
     fn update(&mut self, action: UiAction) {
-        if self.pending_scene_inspiration.is_some() {
-            match action {
-                UiAction::Back => self.pending_scene_inspiration = None,
-                UiAction::Confirm | UiAction::UseForesight(_) => {
-                    let (choice, roll) = self.pending_scene_inspiration.take().unwrap();
-                    let command = match action {
-                        UiAction::UseForesight(index) if usize::from(index) < roll.dice.len() => {
-                            GameCommand::ChooseSceneChoiceWithHeroicInspiration {
-                                choice,
-                                die_index: usize::from(index),
-                            }
-                        }
-                        UiAction::Confirm => GameCommand::ChooseSceneChoice { choice },
-                        _ => {
-                            self.pending_scene_inspiration = Some((choice, roll));
-                            return;
-                        }
-                    };
-                    self.finish_story_choice(command);
-                }
-                _ => {}
-            }
+        if self.pending_inspiration.is_some() {
+            self.resolve_inspiration_action(action);
             return;
         }
         if self.pending_combat_foresight.is_some()
@@ -14993,7 +15042,12 @@ impl App {
         if foresight.is_none()
             && let Some(roll) = self.engine.heroic_inspiration_scene_preview(&choice)
         {
-            self.pending_scene_inspiration = Some((choice, roll));
+            let dc = choice.check.as_ref().map_or(0, |check| check.dc);
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Scene(choice),
+                roll,
+                dc,
+            });
             return;
         }
         let command = if let Some(roll_index) = foresight {
@@ -39099,6 +39153,72 @@ mod tests {
 
         assert!(App::spell_cast_has_immune_damage(&[event]));
     }
+    #[test]
+    fn investigation_inspiration_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::ClassLevel;
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        campaign.relationships = ron::from_str(include_str!(
+            "../../../scripts/fixtures/heroic-inspiration-investigation-relationships.ron"
+        ))
+        .unwrap();
+        campaign.secrets = ron::from_str(include_str!(
+            "../../../scripts/fixtures/heroic-inspiration-investigation-secrets.ron"
+        ))
+        .unwrap();
+        let resource = ContentId::new("srd2024.resource.heroic-inspiration").unwrap();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.classes.push(ClassLevel {
+            class_id: ContentId::new("srd2024.class.wizard").unwrap(),
+            level: 1,
+            hit_die: 6,
+        });
+        character
+            .features
+            .insert(ContentId::new("srd2024.feature.resourceful").unwrap());
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut state = initial_game_state(&campaign).unwrap();
+        state.character = Some(character);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenInvestigations);
+        let before = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+        assert!(app.pending_inspiration.is_some());
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        assert!(app.transcript_select(2));
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.secrets, app.engine.state().secrets);
+        assert_eq!(saved.payload.game.rng_counter, before.rng_counter + 3);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
     #[test]
     fn investigation_foresight_is_selectable_and_survives_resume() {
         use crate::action::UiAction;

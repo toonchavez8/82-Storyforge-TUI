@@ -105,6 +105,13 @@ pub enum GameCommand {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
+    /// Reroll one die of an active investigation with Heroic Inspiration.
+    InvestigateSecretWithHeroicInspiration {
+        /// Investigation source to consult.
+        source: ContentId,
+        /// Position of the original die.
+        die_index: usize,
+    },
     /// Gather from an authored resource at the current location.
     GatherResource {
         /// Resource node to gather.
@@ -621,6 +628,7 @@ impl GameCommand {
             Self::Campaign(_) => "campaign",
             Self::InvestigateSecret { .. } => "investigate-secret",
             Self::InvestigateSecretWithForesight { .. } => "investigate-secret-foresight",
+            Self::InvestigateSecretWithHeroicInspiration { .. } => "investigate-secret-inspiration",
             Self::Companion(_) => "companion",
             Self::CompanionWorld(_) => "companion-world",
             Self::Region(_) => "region",

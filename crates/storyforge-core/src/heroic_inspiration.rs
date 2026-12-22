@@ -65,6 +65,157 @@ fn reroll_die(
     Some(replacement)
 }
 
+fn investigation_roll(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    regions: &crate::RegionRules,
+    source: &crate::SecretSource,
+    rng: &mut ChaCha8Rng,
+) -> Option<(DiceRoll, u8)> {
+    let check = source.check.as_ref()?;
+    if check.stealth.is_some() || check.tags.contains(&crate::AbilityCheckTag::Passive) {
+        return None;
+    }
+    let choice = SceneChoiceSelection {
+        choice_id: source.id.to_string(),
+        hidden: false,
+        disabled: false,
+        condition: None,
+        combat: None,
+        target: None,
+        effects: Vec::new(),
+        check: None,
+    };
+    let (events, _) =
+        super::resolve_scene_ability_check(state, &choice, check, catalog, regions, rng, None)
+            .ok()?;
+    let [
+        GameEvent::DiceRolled { roll },
+        GameEvent::AbilityCheckRolled { .. },
+    ] = events.as_slice()
+    else {
+        return None;
+    };
+    Some(((**roll).clone(), check.dc))
+}
+
+pub(super) fn investigation_preview(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    social: &crate::SocialRules,
+    source: &ContentId,
+    rng: &mut ChaCha8Rng,
+) -> Option<(DiceRoll, u8)> {
+    available_resource(state, catalog)?;
+    let source = social
+        .secrets
+        .available(state, &social.relationships, source)
+        .ok()?;
+    investigation_roll(state, catalog, &social.regions, source, rng)
+}
+
+pub(super) fn plan_investigation(
+    state: &GameState,
+    rules: &RuntimeRules<'_>,
+    source: &ContentId,
+    die_index: usize,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some((resource, previous_resource)) = available_resource(state, rules.ruleset) else {
+        return rejected_command("Heroic Inspiration is unavailable".into());
+    };
+    let Ok(source) = rules
+        .social
+        .secrets
+        .available(state, &rules.social.relationships, source)
+    else {
+        return rejected_command("this investigation is unavailable".into());
+    };
+    let mut candidate = rng.clone();
+    let Some((mut roll, dc)) = investigation_roll(
+        state,
+        rules.ruleset,
+        &rules.social.regions,
+        source,
+        &mut candidate,
+    ) else {
+        return rejected_command(
+            "Heroic Inspiration requires an active investigation check".into(),
+        );
+    };
+    if die_index >= roll.dice.len() {
+        return rejected_command("that die is unavailable for Heroic Inspiration".into());
+    }
+    let Some(replacement) = reroll_die(&mut roll, die_index, &mut candidate) else {
+        return rejected_command("the inspiration die could not be rolled".into());
+    };
+    let success = roll.total >= i16::from(dc);
+    let event = crate::SecretRules::event(source, Some(roll), None, success);
+    *rng = candidate;
+    vec![
+        GameEvent::InvestigationHeroicInspirationChosen {
+            source: source.id.clone(),
+            die_index,
+            resource,
+            previous_resource,
+            current_resource: CharacterResource {
+                current: 0,
+                maximum: 1,
+            },
+        },
+        GameEvent::DiceRolled {
+            roll: Box::new(replacement),
+        },
+        GameEvent::Secret(Box::new(event)),
+    ]
+}
+
+pub(super) fn replay_investigation(
+    state: &mut GameState,
+    events: &[GameEvent],
+    index: usize,
+    rules: &RuntimeRules<'_>,
+) -> Option<usize> {
+    let GameEvent::InvestigationHeroicInspirationChosen {
+        source,
+        die_index,
+        resource,
+        current_resource,
+        ..
+    } = events.get(index)?
+    else {
+        return None;
+    };
+    let expected = plan_investigation(state, rules, source, *die_index, &mut rng_from_state(state));
+    let end = index.checked_add(expected.len())?;
+    if expected.len() != 3 || events.get(index..end) != Some(expected.as_slice()) {
+        return None;
+    }
+    let [_, replacement, GameEvent::Secret(secret)] = expected.as_slice() else {
+        return None;
+    };
+    let mut projected = state.clone();
+    projected
+        .character
+        .as_mut()?
+        .resources
+        .insert(resource.clone(), *current_resource);
+    apply_events_with_magic_rules_and_shop_locations(
+        &mut projected,
+        std::slice::from_ref(replacement),
+        rules.inventory,
+        rules.loot,
+        rules.ruleset,
+        rules.magic,
+        rules.shop_locations,
+        rules.quests,
+        &rules.social.regions,
+    );
+    crate::SecretRules::apply(&mut projected, secret);
+    *state = projected;
+    Some(expected.len())
+}
+
 pub(super) fn plan(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -223,6 +374,204 @@ mod tests {
 
     use super::{DiceGroup, DiceRollRequest, reroll_die, roll_dice};
     use crate::RollMode;
+
+    fn investigation_sources(source: &crate::SecretSource) -> Vec<crate::SecretSource> {
+        let mut passive = source.clone();
+        passive.id = crate::ContentId::new("test.source.passive").unwrap();
+        passive
+            .check
+            .as_mut()
+            .unwrap()
+            .tags
+            .push(crate::AbilityCheckTag::Passive);
+        let mut automatic = source.clone();
+        automatic.id = crate::ContentId::new("test.source.automatic").unwrap();
+        automatic.check = None;
+        vec![source.clone(), passive, automatic]
+    }
+
+    fn investigation_fixture() -> (
+        crate::GameState,
+        crate::RulesetCatalog,
+        crate::SocialRules,
+        crate::ContentId,
+    ) {
+        use crate::{
+            Ability, AbilityCheckDefinition, ActorDefinition, AtomicEffect, AttitudeBand,
+            AttitudeProfile, AttitudeThreshold, AttitudeWeight, CharacterAggregate,
+            CharacterResource, ContentId, FeatureDefinition, GameState, RelationshipAxis,
+            RelationshipRules, RuleFormula, RulesetCatalog, SecretConfidence, SecretDefinition,
+            SecretKnowledge, SecretRules, SecretSource, SocialRules,
+        };
+        let id = |value: &str| ContentId::new(value).unwrap();
+        let actor = ActorDefinition {
+            id: id("test.actor.keeper"),
+            name: "Keeper".into(),
+            pronouns: "they/them".into(),
+            relationship: std::collections::BTreeMap::new(),
+            attitude: AttitudeProfile {
+                weights: vec![AttitudeWeight {
+                    axis: RelationshipAxis::Trust,
+                    weight: 1,
+                }],
+                thresholds: vec![AttitudeThreshold {
+                    minimum: -5,
+                    band: AttitudeBand::Cold,
+                }],
+            },
+        };
+        let mut social = SocialRules {
+            relationships: RelationshipRules::new(vec![actor], vec![], vec![]).unwrap(),
+            ..SocialRules::default()
+        };
+        let source = SecretSource {
+            id: id("test.source.chart"),
+            secret: id("test.secret.chart"),
+            actor: id("test.actor.keeper"),
+            scene: id("test.scene"),
+            label: "Ask the keeper".into(),
+            knowledge: SecretKnowledge::Knows,
+            confidence: SecretConfidence::Confirmed,
+            testimony: "The chart is current.".into(),
+            when: vec![],
+            check: Some(AbilityCheckDefinition {
+                ability: Ability::Wisdom,
+                skill: None,
+                tags: vec![],
+                dc: 12,
+                stealth: None,
+                mode: RollMode::Advantage,
+                modifier: 0,
+                success_target: None,
+                failure_target: None,
+            }),
+            failure: None,
+        };
+        social.secrets = SecretRules::new(
+            vec![SecretDefinition {
+                id: source.secret.clone(),
+                title: "The chart".into(),
+            }],
+            investigation_sources(&source),
+            &social.relationships,
+        )
+        .unwrap();
+        let feature = id("test.feature.inspiration");
+        let resource = id("test.resource.inspiration");
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Inspiration".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        let mut character = CharacterAggregate::new(id("test.rules"), String::new());
+        character.features.insert(feature);
+        character.resources.insert(
+            resource,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut state = GameState::new(id("test.scene"));
+        state.character = Some(character);
+        (state, catalog, social, source.id)
+    }
+
+    #[test]
+    fn investigation_rerolls_validate_replay_and_reject_ineligible_checks() {
+        use crate::{GameCommand, GameEngine, GameEvent, GameState};
+        let (state, catalog, social, source) = investigation_fixture();
+        let mut engine = GameEngine::new_with_ruleset(
+            state.clone(),
+            42,
+            crate::InventoryRules::default(),
+            catalog.clone(),
+        )
+        .with_social_rules(social.clone());
+        let initial = engine.state().clone();
+        assert_eq!(
+            engine
+                .investigation_inspiration_preview(&source)
+                .unwrap()
+                .0
+                .dice
+                .len(),
+            2
+        );
+        assert_eq!(engine.state(), &initial);
+        for (source, die_index) in [
+            (crate::ContentId::new("test.source.passive").unwrap(), 0),
+            (crate::ContentId::new("test.source.automatic").unwrap(), 0),
+            (source.clone(), 2),
+        ] {
+            let events = engine.dispatch(GameCommand::InvestigateSecretWithHeroicInspiration {
+                source,
+                die_index,
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().rng_counter, state.rng_counter);
+            assert_eq!(engine.state().character, state.character);
+        }
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::InvestigateSecretWithHeroicInspiration {
+            source,
+            die_index: 1,
+        });
+        assert!(matches!(
+            events.as_slice(),
+            [
+                GameEvent::InvestigationHeroicInspirationChosen { die_index: 1, .. },
+                GameEvent::DiceRolled { .. },
+                GameEvent::Secret(_),
+            ]
+        ));
+        assert_eq!(engine.state().rng_counter, before.rng_counter + 3);
+        assert_ne!(engine.state().character, before.character);
+        let replay = |target: &mut GameState, events: &[GameEvent]| {
+            crate::apply_events_with_social_rules(
+                target,
+                events,
+                &crate::InventoryRules::default(),
+                &crate::LootRules::default(),
+                &catalog,
+                &crate::MagicRules::default(),
+                &crate::CraftingRules::default(),
+                None,
+                &crate::QuestRules::default(),
+                &social,
+            );
+        };
+        let mut restored = before.clone();
+        replay(&mut restored, &events);
+        assert_eq!(restored.character, engine.state().character);
+        assert_eq!(restored.secrets, engine.state().secrets);
+        assert_eq!(restored.rng_counter, engine.state().rng_counter);
+        let mut forged = events;
+        let GameEvent::Secret(secret) = &mut forged[2] else {
+            unreachable!()
+        };
+        secret.success = !secret.success;
+        let mut rejected = before.clone();
+        replay(&mut rejected, &forged);
+        assert_eq!(rejected, before);
+        let mut truncated = before.clone();
+        replay(&mut truncated, &forged[..2]);
+        assert_eq!(truncated, before);
+    }
 
     #[test]
     fn replacement_reselects_the_kept_die_for_each_roll_mode() {

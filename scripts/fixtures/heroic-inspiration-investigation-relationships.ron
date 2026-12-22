@@ -1,0 +1,14 @@
+(
+    actors: [(
+        id: "glass.actor.keeper",
+        name: "The keeper",
+        pronouns: "they/them",
+        relationship: {},
+        attitude: (
+            weights: [(axis: Trust, weight: 1)],
+            thresholds: [(minimum: -5, band: Cold)],
+        ),
+    )],
+    memories: [],
+    actions: [],
+)
