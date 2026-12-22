@@ -616,3 +616,9 @@ explicit Foresight selections retain their existing flows.
 Guide 05B's preview covers active final exams. The core recalculates check
 points from the replacement while retaining the other score components.
 Replay validates the resource spend and complete transition.
+
+## Heroic Inspiration checked crafting
+
+Guide 05B's preview covers active crafting checks. Phase 06 applies the final
+outcome with one ingredient consumption and one time advance. Replay verifies
+the complete transition. Recipes without a check retain their existing flow.

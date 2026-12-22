@@ -29,7 +29,7 @@ pub(super) fn available_resource(
         })
 }
 
-fn reroll_die(
+pub(super) fn reroll_die(
     final_roll: &mut DiceRoll,
     die_index: usize,
     rng: &mut ChaCha8Rng,

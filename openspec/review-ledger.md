@@ -2255,3 +2255,11 @@ Phases 5.2 and 5.3 cover the active final exam preview. The isolated
 Observatory run rerolled a successful check into a failed assessment with
 assistance. Resume retained the score. Focused tests cover both outcomes,
 passive checks, invalid selections, altered replay, and save restoration.
+
+## Heroic Inspiration checked crafting - 2026-12-21
+
+Phases 5.2, 5.3, and 6 record the checked crafting preview. The isolated
+Academy terminal route rerolled Mending Tonic into a flawed result. The saved
+game retained the output, ingredient counts, elapsed time, and spent resource.
+Focused tests cover all three outcome tiers and reject altered or incomplete
+replay batches.

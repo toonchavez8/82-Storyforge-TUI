@@ -339,3 +339,10 @@ Other Heroic Inspiration roll types remain open.
 - [x] Preview active final exam checks and allow one die to be rerolled.
 - [x] Recalculate the score and validate the complete replay and resource spend.
 - [x] Verify terminal selection, passive rejection, and save resume.
+
+## Heroic Inspiration for checked crafting
+
+- [x] Preview checked recipes and reroll one die before applying the outcome.
+- [x] Validate the resource, output, ingredients, and clock events during replay.
+- [x] Verify all outcome tiers, rejected and altered events, terminal selection,
+  and save resume in an isolated Academy pack.

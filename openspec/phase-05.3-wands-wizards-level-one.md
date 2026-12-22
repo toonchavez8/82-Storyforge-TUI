@@ -955,3 +955,9 @@ The isolated Observatory fixture exercises the shared Phase 5.2 contract.
 
 An active final exam offers the shared Phase 5.2 roll preview. The final
 result determines the check points while preserving preparation and assistance.
+
+## Heroic Inspiration on checked crafting
+
+The shared Phase 5.2 preview can reroll an active crafting check. The final
+result selects the recipe outcome. The isolated Academy playtest supplies a
+synthetic Inspiration feature and a checked Mending Tonic recipe.

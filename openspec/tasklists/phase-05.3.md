@@ -729,3 +729,8 @@ saved pool defaults to empty for older saves.
 
 - [x] Offer the shared roll preview on active final exams. Verify scoring,
   assistance, replay, terminal selection, and resume.
+
+## Heroic Inspiration on checked crafting
+
+- [x] Verify the shared crafting preview and save resume with the isolated
+  Academy Mending Tonic playtest.

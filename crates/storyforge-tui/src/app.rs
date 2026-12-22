@@ -108,6 +108,7 @@ pub(crate) enum InspirationAction {
     Investigation(ContentId),
     Cipher(ContentId),
     Exam(Box<storyforge_core::ExamCommand>),
+    Craft(ContentId),
 }
 
 #[derive(Debug)]
@@ -138,6 +139,10 @@ impl PendingInspiration {
                 GameCommand::ExamWithHeroicInspiration { command, die_index }
             }
             (InspirationAction::Exam(command), None) => GameCommand::Exam(command),
+            (InspirationAction::Craft(recipe), Some(die_index)) => {
+                GameCommand::CraftRecipeWithHeroicInspiration { recipe, die_index }
+            }
+            (InspirationAction::Craft(recipe), None) => GameCommand::CraftRecipe { recipe },
         }
     }
 }
@@ -11658,6 +11663,17 @@ impl App {
         {
             return;
         }
+        if foresight.is_none()
+            && grade.is_none()
+            && let Some((roll, dc)) = self.engine.crafting_inspiration_preview(&recipe)
+        {
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Craft(recipe),
+                roll,
+                dc: i16::from(dc),
+            });
+            return;
+        }
 
         let command = if let Some(roll_index) = foresight {
             GameCommand::CraftRecipeWithForesight { recipe, roll_index }
@@ -11669,6 +11685,10 @@ impl App {
         } else {
             GameCommand::CraftRecipe { recipe }
         };
+        self.finish_crafting_command(command);
+    }
+
+    fn finish_crafting_command(&mut self, command: GameCommand) {
         let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
@@ -12869,6 +12889,7 @@ impl App {
         let investigation = matches!(pending.action, InspirationAction::Investigation(_));
         let cipher = matches!(pending.action, InspirationAction::Cipher(_));
         let exam = matches!(pending.action, InspirationAction::Exam(_));
+        let craft = matches!(pending.action, InspirationAction::Craft(_));
         let command = pending.into_command(die);
         if investigation {
             self.finish_investigation(command);
@@ -12876,6 +12897,8 @@ impl App {
             self.finish_cipher_check(command);
         } else if exam {
             self.finish_exam_command(command);
+        } else if craft {
+            self.finish_crafting_command(command);
         } else {
             self.finish_story_choice(command);
         }
@@ -31072,6 +31095,94 @@ mod tests {
                 .collect::<String>()
                 .contains("Aura · Rain Wraith · Hostile")
         }));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn crafting_inspiration_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, FeatureDefinition, RuleFormula};
+
+        let (mut app, save_dir) = level_up_fixture(6);
+        let campaign = app.campaign.as_mut().unwrap();
+        let (inventory_rules, _, _, _) = super::campaign_runtime_rules(campaign).unwrap();
+        let feature = ContentId::new("test.feature.inspiration").unwrap();
+        let resource = ContentId::new("test.resource.inspiration").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Inspiration".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        let mut state = app.engine.state().clone();
+        let character = state.character.as_mut().unwrap();
+        character.features.insert(feature);
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        state.world = Some(storyforge_core::WorldState::new(
+            ContentId::new("academy.location.potions-laboratory").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let recipe = ContentId::new("academy.recipe.mending-tonic").unwrap();
+        state.known_recipes.insert(recipe.clone());
+        for item in ["academy.item.clean-water", "academy.item.common-herb"] {
+            state
+                .inventory
+                .add_stack(ContentId::new(item).unwrap(), 2, &inventory_rules)
+                .unwrap();
+        }
+        state
+            .inventory
+            .add_unique_item(
+                ContentId::new("academy.item.brewing-kit").unwrap(),
+                None,
+                storyforge_core::ItemQuality::Standard,
+                None,
+                &inventory_rules,
+            )
+            .unwrap();
+        app.engine = campaign_engine(state, campaign).unwrap();
+        app.screen = Screen::Crafting;
+        app.focus = Focus::Actions;
+        assert!(app.engine.crafting_inspiration_preview(&recipe).is_some());
+        app.crafting_selected = app
+            .known_crafting_recipes()
+            .iter()
+            .position(|entry| entry.id == recipe)
+            .unwrap();
+        let before = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+        assert!(app.pending_inspiration.is_some());
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        assert!(app.transcript_select(1));
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().inventory, app.engine.state().inventory);
+        assert_eq!(resumed.state().world, app.engine.state().world);
+        assert_eq!(resumed.state().character, app.engine.state().character);
         fs::remove_dir_all(save_dir).unwrap();
     }
 

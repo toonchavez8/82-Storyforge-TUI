@@ -85,3 +85,9 @@ line-oriented view offers the same decisions.
 An active final exam opens the full-pane preview. Enter accepts, a die number
 rerolls, and Esc cancels. The line-oriented view offers the same choices.
 Preparation and passive checks retain their normal flow.
+
+## Heroic Inspiration crafting preview
+
+A checked recipe shows the original roll and offers acceptance, a die reroll,
+or cancellation. The final result determines the output. The isolated Academy
+playtest covers the terminal controls and save resume.

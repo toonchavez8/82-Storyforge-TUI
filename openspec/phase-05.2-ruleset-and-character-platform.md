@@ -537,3 +537,17 @@ Run scripts/prepare-heroic-inspiration-exam-playtest.ps1, then play
 target/inspiration-exam-playtest. Press X, select Review the chart, and confirm.
 Choose an exam action and confirm. Accept or press 1 or 2 to reroll. Quit and
 resume to review the saved score.
+
+## Heroic Inspiration for checked crafting
+
+A checked recipe offers an after-roll decision. The final die determines the
+quality and quantity of the crafted output. Ingredients and elapsed time are
+applied once. Replay validates the replacement, resource spend, craft, and clock
+events together. Recipes without checks and ingredient-quality matrices retain
+their existing flows. An explicitly selected Foresight result also retains its
+own flow.
+
+Run scripts/prepare-heroic-inspiration-crafting-playtest.ps1, then play
+target/inspiration-crafting-playtest. Press B, select Mending Tonic, and press
+Enter. Accept or press 1 to reroll. Check the output, ingredients, and time
+after quitting and resuming.

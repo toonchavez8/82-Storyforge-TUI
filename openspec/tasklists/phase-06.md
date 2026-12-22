@@ -3809,3 +3809,10 @@ Press `R` to finish. Relaunch and check the remaining dice on the sheet.
 
 - [x] Show the runtime wallet in the sheet, dashboard, and inventory view.
 - [x] Verify purchase and sale balances in the transcript and after resume.
+
+## Heroic Inspiration on checked crafting - 2026-12-21
+
+- [x] Recalculate the recipe output after a selected die is rerolled. Consume
+  ingredients and time once, and validate the complete replay.
+- [x] Verify the isolated Mending Tonic terminal route and save resume.
+  Unchecked recipes and ingredient-quality matrices keep their existing flows.

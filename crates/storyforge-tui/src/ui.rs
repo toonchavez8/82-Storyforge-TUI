@@ -4099,7 +4099,10 @@ fn render_story_panel(frame: &mut Frame, area: Rect, app: &App) {
         }
         Screen::Ciphers => "Write, review, or decipher messages.".to_owned(),
         Screen::MetamorphMagic => "Change your appearance or adapt to water. Each change takes an action during a duel. Your size, basic shape, and statistics stay the same.".to_owned(),
-        Screen::Crafting => render_crafting_preview(app),
+        Screen::Crafting => app.pending_inspiration.as_ref().map_or_else(
+            || render_crafting_preview(app),
+            inspiration_text,
+        ),
         Screen::Inventory => {
             "Starting kit and carried items are shown in the inventory screen.".to_owned()
         }

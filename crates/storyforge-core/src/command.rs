@@ -581,6 +581,13 @@ pub enum GameCommand {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
+    /// Reroll a checked crafting recipe with Heroic Inspiration.
+    CraftRecipeWithHeroicInspiration {
+        /// Known recipe to complete.
+        recipe: ContentId,
+        /// Original die selected for the reroll.
+        die_index: usize,
+    },
 
     /// Attempts a matrix-based recipe using a GM-assessed ingredient grade.
     CraftRecipeWithIngredientQuality {
@@ -709,6 +716,7 @@ impl GameCommand {
             Self::LevelUp(_) => "level-up",
             Self::CraftRecipe { .. }
             | Self::CraftRecipeWithForesight { .. }
+            | Self::CraftRecipeWithHeroicInspiration { .. }
             | Self::CraftRecipeWithIngredientQuality { .. }
             | Self::DeconstructPotion { .. }
             | Self::DeconstructPotionWithForesight { .. } => "craft",
