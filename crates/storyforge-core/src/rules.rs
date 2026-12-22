@@ -964,6 +964,8 @@ pub enum AtomicEffect {
     },
     /// Disadvantage on attacks and sight-based Perception in direct sunlight.
     DisadvantageInDirectSunlight,
+    /// A residence requires an invitation from one of its occupants.
+    RequireResidenceInvitation,
     /// Hit points lost at the start of a turn spent in direct sunlight.
     DamageAtTurnStartInDirectSunlight {
         /// Damage before the current hit point limit is applied.

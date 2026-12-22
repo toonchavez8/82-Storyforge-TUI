@@ -289,6 +289,11 @@
                 success_target: Some("academy.scene.route-found"),
                 failure_target: Some("academy.scene.route-found"))),
         ),
+        (
+            id: "visit-iren-residence",
+            label: "Visit Iren's residence.",
+            target: Some("academy.scene.residence-threshold"),
+        ),
     ],
     terminal: false,
 )

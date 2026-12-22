@@ -2439,3 +2439,14 @@ records the remaining turn-start damage and other source traits.
 Guide 07 records the damage rule. Guide 13 uses the Academy court to verify
 turn timing and shade. Guide 23 records replay, concentration, defeat, and
 save compatibility. Aging, invitations, and garlic remain open.
+
+## Vampirism residence invitations - 2026-12-22
+
+An occupant can invite a vampire into the residence. The Academy threshold
+demonstrates entry before and after the invitation. Invitations persist by
+residence, and content validation checks the feature, occupants, and direct
+entrances. Aging and garlic remain open.
+
+All 1,622 workspace tests, formatting, locked checks, strict Clippy, both
+strict validators, and Academy doctor passed. The isolated transcript and
+interactive terminal route verified invitation, entry, and resume.

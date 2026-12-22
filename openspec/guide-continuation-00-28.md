@@ -762,3 +762,11 @@ and the other remaining Vampirism traits stay open.
 Phase 5.3 applies one damage at the start of an exposed combat turn. Academy
 play verifies the initial turn, shade, concentration, defeat, and resume.
 Aging, invitations, and garlic remain open.
+
+## Vampirism residence invitations - 2026-12-22
+
+Phase 5.3 now gates residence entry using a ruleset feature and an invitation
+from an authored occupant. The Academy threshold lets the player ask Iren,
+enter, and resume with the invitation intact. Content validation checks
+references and direct routes around the gate. Older saves begin without
+invitations. Aging and garlic remain open.

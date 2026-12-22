@@ -3024,6 +3024,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::RequireResidenceInvitation => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-residence-invitation",
+                        message: "the residence invitation rule requires an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::DisadvantageInDirectSunlight => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -16028,6 +16038,7 @@ mod tests {
                     },
                     storyforge_core::AtomicEffect::DisadvantageInDirectSunlight,
                     storyforge_core::AtomicEffect::DamageAtTurnStartInDirectSunlight { amount: 1 },
+                    storyforge_core::AtomicEffect::RequireResidenceInvitation,
                 ]
             );
             feature

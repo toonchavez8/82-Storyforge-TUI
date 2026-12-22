@@ -263,6 +263,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     diagnostics.extend(validate_ruleset(&campaign.ruleset));
     diagnostics.extend(crate::living_validation::validate(campaign));
     diagnostics.extend(validate_campaign_progression(campaign));
+    crate::residence_validation::validate(campaign, &mut diagnostics);
     if campaign.manifest.rules_profile != campaign.ruleset.manifest.id {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
@@ -1439,6 +1440,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             let scene_action = matches!(
                 choice.effects.as_slice(),
                 [SceneEffect::ObserveInLight { .. }
+                    | SceneEffect::InviteToResidence { .. }
                     | SceneEffect::SenseMagic { .. }
                     | SceneEffect::InspectMagic { .. }
                     | SceneEffect::EndMagicSense]
@@ -2150,10 +2152,10 @@ fn validate_factions(
     }
     for scene in &campaign.scenes {
         for choice in &scene.choices {
-            let valid = choice
-                .condition
-                .as_ref()
-                .is_none_or(|condition| valid_social_condition(campaign, condition));
+            let valid = choice.condition.as_ref().is_none_or(|condition| {
+                matches!(condition, SceneCondition::ResidenceEntryAllowed(_))
+                    || valid_social_condition(campaign, condition)
+            });
             if !valid {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
@@ -2171,6 +2173,7 @@ fn validate_factions(
 
 fn valid_social_condition(campaign: &LoadedCampaign, condition: &SceneCondition) -> bool {
     match condition {
+        SceneCondition::ResidenceEntryAllowed(_) => false,
         SceneCondition::HasFeature(feature) => campaign
             .ruleset
             .catalog
@@ -2696,7 +2699,8 @@ fn validate_relationship_milestones(
                     .experience
                     .awards
                     .contains_key(reward),
-                SceneEffect::StudyCreatureTracks { .. }
+                SceneEffect::InviteToResidence { .. }
+                | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
@@ -2930,7 +2934,8 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
-                SceneEffect::StudyCreatureTracks { .. }
+                SceneEffect::InviteToResidence { .. }
+                | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
@@ -3032,7 +3037,8 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
-                SceneEffect::StudyCreatureTracks { .. }
+                SceneEffect::InviteToResidence { .. }
+                | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
                 | SceneEffect::SenseMagic { .. }
@@ -3612,6 +3618,58 @@ mod tests {
         ));
         let diagnostics = validate_campaign(&campaign);
         for code in ["scene.invalid-magic-source", "scene.invalid-magic-sense"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn residence_gates_require_valid_occupants_features_and_all_entrances() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let threshold = campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "academy.scene.residence-threshold")
+            .unwrap();
+        let invite = threshold
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == "ask-for-invitation")
+            .unwrap();
+        let [SceneEffect::InviteToResidence { occupant, .. }] = invite.effects.as_mut_slice()
+        else {
+            panic!("expected a residence invitation");
+        };
+        *occupant = ContentId::new("test.actor.unknown").unwrap();
+        let gate = threshold
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == "enter-residence")
+            .unwrap();
+        let Some(SceneCondition::ResidenceEntryAllowed(residence)) = &mut gate.condition else {
+            panic!("expected a residence gate");
+        };
+        residence.invitation_feature = ContentId::new("test.feature.unknown").unwrap();
+        let route = campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "academy.scene.route-found")
+            .unwrap();
+        let visit = route
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == "visit-iren-residence")
+            .unwrap();
+        visit.target = Some(ContentId::new("academy.scene.iren-residence").unwrap());
+        let diagnostics = validate_campaign(&campaign);
+        for code in [
+            "residence.invalid-definition",
+            "residence.unguarded-entrance",
+        ] {
             assert!(
                 diagnostics.iter().any(|diagnostic| diagnostic.code == code),
                 "{diagnostics:?}"

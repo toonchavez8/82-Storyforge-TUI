@@ -16341,6 +16341,10 @@ fn resolve_scene_choice(
     rng: &mut ChaCha8Rng,
     foresight_index: Option<usize>,
 ) -> Vec<GameEvent> {
+    if matches!(&choice.condition, Some(SceneCondition::ResidenceEntryAllowed(residence)) if !residence.is_valid_for(ruleset_catalog))
+    {
+        return rejected_command("the residence invitation rule is invalid".into());
+    }
     if choice.combat.as_ref().is_some_and(|setup| {
         !setup.has_valid_movement() || !setup.has_valid_battlefield(ruleset_catalog)
     }) {
@@ -16439,6 +16443,14 @@ fn scene_choice_effect_events(
     ruleset: &RulesetCatalog,
 ) -> Result<Vec<GameEvent>, String> {
     if let [
+        SceneEffect::InviteToResidence {
+            residence,
+            occupant,
+        },
+    ] = choice.effects.as_slice()
+    {
+        plan_residence_invitation(choice, ruleset, residence, occupant)
+    } else if let [
         SceneEffect::ObserveInLight {
             light,
             distance_feet,
@@ -16525,6 +16537,26 @@ fn scene_choice_effect_events(
     } else {
         scene_effect_events(state, &choice.effects, &ruleset.experience)
     }
+}
+
+fn plan_residence_invitation(
+    choice: &SceneChoiceSelection,
+    ruleset: &RulesetCatalog,
+    residence: &crate::ResidenceDefinition,
+    occupant: &ContentId,
+) -> Result<Vec<GameEvent>, String> {
+    if choice.check.is_some()
+        || choice.combat.is_some()
+        || choice.target.is_some()
+        || !residence.is_valid_for(ruleset)
+        || !residence.occupants.contains(occupant)
+    {
+        return Err("an invitation requires a standalone choice by a resident".into());
+    }
+    Ok(vec![GameEvent::ResidenceInvitationGranted {
+        residence: Box::new(residence.clone()),
+        occupant: occupant.clone(),
+    }])
 }
 
 fn hunted_sense_range(state: &GameState, ruleset: &RulesetCatalog) -> Option<u16> {
@@ -16696,6 +16728,9 @@ fn scene_effect_events(
     let mut events = Vec::new();
     for effect in effects {
         match effect {
+            SceneEffect::InviteToResidence { .. } => {
+                return Err("an invitation must be a standalone scene choice".into());
+            }
             SceneEffect::ObserveInLight { .. }
             | SceneEffect::SenseMagic { .. }
             | SceneEffect::InspectMagic { .. }
@@ -25165,6 +25200,7 @@ fn append_combat_end(
 #[must_use]
 pub fn scene_condition_matches(state: &GameState, condition: &crate::SceneCondition) -> bool {
     match condition {
+        crate::SceneCondition::ResidenceEntryAllowed(residence) => residence.permits_entry(state),
         crate::SceneCondition::TravelPaceIs(pace) => state
             .world
             .as_ref()
@@ -26381,6 +26417,27 @@ pub fn apply_events_with_campaign_rules(
                     != previous_hunted.as_ref())
         {
             return;
+        }
+        if let Some(GameEvent::ResidenceInvitationGranted {
+            residence,
+            occupant,
+        }) = events.get(index)
+        {
+            if index == 0
+                || !matches!(
+                    events.get(index - 1),
+                    Some(GameEvent::SceneChoiceResolved { .. })
+                )
+                || !residence.is_valid_for(ruleset_catalog)
+                || !residence.occupants.contains(occupant)
+            {
+                return;
+            }
+            state
+                .residence_invitations
+                .insert(residence.id.clone(), occupant.clone());
+            index += 1;
+            continue;
         }
         if matches!(
             events.get(index),
@@ -27690,6 +27747,23 @@ fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::SceneChoiceResolved { .. } => {
                 state.hunted_tracking = None;
                 state.visual_observation = None;
+            }
+            GameEvent::ResidenceInvitationGranted {
+                residence,
+                occupant,
+            } => {
+                if event_index > 0
+                    && matches!(
+                        events.get(event_index - 1),
+                        Some(GameEvent::SceneChoiceResolved { .. })
+                    )
+                    && residence.is_valid_for(ruleset_catalog)
+                    && residence.occupants.contains(occupant)
+                {
+                    state
+                        .residence_invitations
+                        .insert(residence.id.clone(), occupant.clone());
+                }
             }
             GameEvent::CreatureTracksStudied {
                 tracks,
@@ -31464,6 +31538,137 @@ mod tests {
             assert_eq!(replayed.player_character, engine.state().player_character);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    #[test]
+    fn residence_invitation_is_scoped_persistent_and_replayable() {
+        let mut engine = sunlight_damage_engine();
+        engine.state.combat = None;
+        let id = |value| ContentId::new(value).unwrap();
+        let feature = id("test.feature.residence");
+        let occupant = id("test.actor.iren");
+        let residence = crate::ResidenceDefinition {
+            id: id("test.residence.iren"),
+            occupants: [occupant.clone()].into_iter().collect(),
+            invitation_feature: feature.clone(),
+        };
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Residence invitation".into(),
+            description: "Require an occupant's invitation.".into(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::RequireResidenceInvitation],
+        });
+        let enter = SceneChoiceSelection {
+            choice_id: "enter".into(),
+            hidden: false,
+            disabled: false,
+            condition: Some(SceneCondition::ResidenceEntryAllowed(Box::new(
+                residence.clone(),
+            ))),
+            combat: None,
+            target: Some(id("test.scene.inside")),
+            effects: vec![],
+            check: None,
+        };
+        assert!(super::scene_condition_matches(
+            &engine.state,
+            enter.condition.as_ref().unwrap()
+        ));
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert!(!super::scene_condition_matches(
+            &engine.state,
+            enter.condition.as_ref().unwrap()
+        ));
+        let before = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(enter.clone()),
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(
+            engine.state.residence_invitations,
+            before.residence_invitations
+        );
+        assert_eq!(engine.state.active_scene, before.active_scene);
+
+        let invite = SceneChoiceSelection {
+            choice_id: "invite".into(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target: None,
+            effects: vec![SceneEffect::InviteToResidence {
+                residence: Box::new(residence.clone()),
+                occupant: occupant.clone(),
+            }],
+            check: None,
+        };
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(invite),
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, GameEvent::ResidenceInvitationGranted { .. }))
+        );
+        assert!(residence.permits_entry(&engine.state));
+        assert_eq!(
+            engine.state.residence_invitations.get(&residence.id),
+            Some(&occupant)
+        );
+        assert_residence_invitation_round_trip(&engine, &before, &residence, &events);
+        let entered = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(enter),
+        });
+        assert!(
+            entered
+                .iter()
+                .any(|event| matches!(event, GameEvent::SceneEntered { .. }))
+        );
+    }
+
+    fn assert_residence_invitation_round_trip(
+        engine: &GameEngine,
+        before: &GameState,
+        residence: &crate::ResidenceDefinition,
+        events: &[GameEvent],
+    ) {
+        let id = |value| ContentId::new(value).unwrap();
+        let replay = replay_sunlight_events(engine, before, events);
+        assert_eq!(
+            replay.residence_invitations,
+            engine.state.residence_invitations
+        );
+        let saved = ron::ser::to_string(&engine.state).unwrap();
+        let resumed: GameState = ron::from_str(&saved).unwrap();
+        assert!(residence.permits_entry(&resumed));
+        let mut other = (*residence).clone();
+        other.id = id("test.residence.other");
+        assert!(!other.permits_entry(&resumed));
+        other.id = residence.id.clone();
+        other.occupants = [id("test.actor.other")].into_iter().collect();
+        assert!(!other.permits_entry(&resumed));
+        let forged = [
+            GameEvent::SceneChoiceResolved {
+                choice_id: "invite".into(),
+            },
+            GameEvent::ResidenceInvitationGranted {
+                residence: Box::new(residence.clone()),
+                occupant: id("test.actor.other"),
+            },
+        ];
+        let replay = replay_sunlight_events(engine, before, &forged);
+        assert!(replay.residence_invitations.is_empty());
     }
 
     fn sunlight_damage_engine() -> GameEngine {

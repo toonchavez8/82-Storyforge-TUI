@@ -1220,3 +1220,27 @@ the exact 0.1.204 predecessor. Save schema 11 remains current.
 Use the isolated Vampirism playtest, take the service stair, and enter the
 sunlit practice court. The first turn costs one hit point. Move closer to the
 shaded arch and finish the turn. Resume to verify that no extra damage occurs.
+
+## Vampirism residence invitations - 2026-12-22
+
+The source requires an invitation from an occupant before a vampire enters a
+residence. A ruleset feature declares the restriction. A campaign defines the
+residence and its occupants, and gates entry through the shared condition.
+Characters without the feature can enter normally.
+
+An occupant's invitation is recorded as a serializable event and saved by
+residence. Entry checks that the recorded inviter remains an authorized
+occupant. The content validator checks references, conflicting definitions,
+and direct routes around a gated entrance. Invitations have no expiry because
+the source supplies none. Older saves start with no invitations. Save schema
+11 remains current. Academy 0.1.206 accepts the exact 0.1.205 predecessor.
+
+~~~powershell
+./scripts/prepare-vampirism-playtest.ps1 -Destination target/vampirism-residence-playtest
+cargo run -p storyforge-tui -- play --pack target/vampirism-residence-playtest
+~~~
+
+Take the service stair and visit Iren's residence. The vampire cannot enter
+until you ask Iren for an invitation. Enter, step outside, quit, and resume.
+The invitation remains available for the same residence. A character without
+Vampirism can enter immediately.

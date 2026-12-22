@@ -1,0 +1,29 @@
+(
+    id: "academy.scene.residence-threshold",
+    title: "Iren's Threshold",
+    body: [
+        "A lamp glows beyond the door of Iren's residence.",
+        "Iren stands at the threshold, ready to welcome a visitor. You can ask for an invitation before entering.",
+    ],
+    choices: [
+        (
+            id: "ask-for-invitation",
+            label: "Ask Iren for an invitation.",
+            effects: [InviteToResidence(residence: (id: "academy.residence.iren", occupants: ["academy.actor.iren"],
+                invitation_feature: "ww.feature.feat.vampirism"), occupant: "academy.actor.iren")],
+        ),
+        (
+            id: "enter-residence",
+            label: "Enter Iren's residence.",
+            condition: Some(ResidenceEntryAllowed((id: "academy.residence.iren", occupants: ["academy.actor.iren"],
+                invitation_feature: "ww.feature.feat.vampirism"))),
+            target: Some("academy.scene.iren-residence"),
+        ),
+        (
+            id: "return-to-route",
+            label: "Return to the service stair.",
+            target: Some("academy.scene.route-found"),
+        ),
+    ],
+    terminal: false,
+)

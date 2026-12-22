@@ -42,6 +42,7 @@ mod quest;
 mod recipe_choices;
 mod regions;
 mod relationship;
+mod residence;
 mod rules;
 mod school;
 mod secret;
@@ -59,6 +60,7 @@ pub use hunting::{
 pub use magic_sense::{
     MagicBarrier, MagicBarrierMaterial, MagicSenseProfile, MagicSenseState, MagicSource,
 };
+pub use residence::ResidenceDefinition;
 
 pub use campaign_progress::{
     ArcFactionVariant, ArcTransitionPreview, CampaignArc, CampaignChange, CampaignCommand,

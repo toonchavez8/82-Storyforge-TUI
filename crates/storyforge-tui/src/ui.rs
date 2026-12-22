@@ -9483,6 +9483,9 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::ResidenceInvitationGranted { .. } => {
+            "An occupant invited you into the residence.".into()
+        }
         GameEvent::VisualObservationResolved { observation } => {
             visual_observation_text(observation)
         }

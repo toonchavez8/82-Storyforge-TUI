@@ -9,6 +9,7 @@ mod model;
 mod mods;
 mod pack_path;
 mod region_validation;
+mod residence_validation;
 mod ruleset;
 mod scaffold;
 mod validation;

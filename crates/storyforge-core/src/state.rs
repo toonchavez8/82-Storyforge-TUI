@@ -152,6 +152,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "crate::RelationshipState::is_empty")]
     pub relationships: crate::RelationshipState,
 
+    /// Invitations granted by occupants, keyed by residence. Older saves have none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub residence_invitations: BTreeMap<ContentId, ContentId>,
+
     /// Persistent faction reputation and leadership. Older saves start with no history.
     #[serde(default, skip_serializing_if = "crate::FactionState::is_empty")]
     pub factions: crate::FactionState,
@@ -266,6 +270,7 @@ impl GameState {
             puzzles: BTreeMap::new(),
             exams: BTreeMap::new(),
             relationships: crate::RelationshipState::default(),
+            residence_invitations: BTreeMap::new(),
             factions: crate::FactionState::default(),
             companions: crate::CompanionState::default(),
             secrets: crate::SecretState::default(),
@@ -558,6 +563,14 @@ pub enum GameEvent {
     SceneChoiceResolved {
         /// Stable choice identifier.
         choice_id: String,
+    },
+
+    /// An occupant invited the character into a residence.
+    ResidenceInvitationGranted {
+        /// Residence and its authorized occupants at the time of invitation.
+        residence: Box<crate::ResidenceDefinition>,
+        /// Occupant who extended the invitation.
+        occupant: ContentId,
     },
 
     /// Ten minutes of track study revealed a creature's facts.
@@ -1545,6 +1558,8 @@ pub struct CombatDamageAdjustment {
 /// Condition that controls whether a choice is available.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneCondition {
+    /// Entry is permitted under the residence's invitation rule.
+    ResidenceEntryAllowed(Box<crate::ResidenceDefinition>),
     /// A visible magical source has been sensed in this scene.
     MagicSensed(ContentId),
     /// The player is concentrating on a scene-local magic sense.
@@ -1619,6 +1634,13 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// An occupant extends an invitation in a standalone scene choice.
+    InviteToResidence {
+        /// Residence that may be entered.
+        residence: Box<crate::ResidenceDefinition>,
+        /// Occupant extending the invitation.
+        occupant: ContentId,
+    },
     /// Look at an authored subject under the given ambient light.
     ObserveInLight {
         /// Light at the subject's position.

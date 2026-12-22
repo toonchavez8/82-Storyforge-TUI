@@ -1,0 +1,15 @@
+(
+    id: "academy.scene.iren-residence",
+    title: "Inside Iren's Residence",
+    body: [
+        "A warm lamp lights the small room. Iren gestures toward a chair.",
+    ],
+    choices: [
+        (
+            id: "leave-residence",
+            label: "Step back outside.",
+            target: Some("academy.scene.residence-threshold"),
+        ),
+    ],
+    terminal: false,
+)
