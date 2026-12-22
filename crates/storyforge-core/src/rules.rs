@@ -962,6 +962,13 @@ pub enum AtomicEffect {
         /// Maximum darkvision distance in feet.
         range_feet: u16,
     },
+    /// Replace food and drink with one item carrying the specified tag.
+    ///
+    /// This applies when the exhaustion profile requires long-rest provisions.
+    ReplaceRestProvisions {
+        /// Inventory tag identifying the substitute provision.
+        tag: ContentId,
+    },
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
     /// The referenced resource must be defined in the ruleset. The cast level

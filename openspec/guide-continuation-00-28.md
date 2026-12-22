@@ -742,3 +742,10 @@ Moving sources and concentration across scene transitions or duels remain open.
 Phase 5.3 adds Persuasion proficiency and 120-foot darkvision in both Wands &
 Wizards catalogs. The Academy's dark alcove verifies grayscale observation,
 sight-based Perception, and resume. Other Vampirism traits remain open.
+
+## Vampirism provisions - 2026-12-22
+
+Phase 5.3 now uses a ruleset-defined inventory tag to replace food and drink
+during exhaustion recovery. The Academy rest playtest checks blood consumption,
+ordinary supplies, and resume. A general sustenance schedule remains open
+because the source gives no interval or quantity.

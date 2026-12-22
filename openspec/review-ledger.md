@@ -2420,3 +2420,10 @@ compares ordinary sight with darkvision and preserves the observation on resume.
 Sunlight, age, invitations, garlic, and blood sustenance remain open.
 All 1,608 workspace tests, formatting, locked checks, strict Clippy, both strict
 validators, Academy doctor, and the isolated terminal route passed.
+
+## Vampirism provisions - 2026-12-22
+
+Guide 07 records the blood requirement. Guide 13 exercises the tagged provision
+during long-rest exhaustion recovery, including replay and the Academy
+apothecary. The source gives no general sustenance interval. Other Vampirism
+traits remain open.

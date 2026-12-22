@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.200, embedded W&W 1.4-storyforge.212,
-standalone W&W 1.4-storyforge.198, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.203, embedded W&W 1.4-storyforge.215,
+standalone W&W 1.4-storyforge.201, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -829,3 +829,16 @@ saved pool defaults to empty for older saves.
   grayscale text, Perception, save resume, and exact migration.
 - [ ] Implement the remaining source traits for sunlight, age, invitations,
   garlic, and blood sustenance as the corresponding world rules are modeled.
+
+## Vampirism provisions - 2026-12-22
+
+- [x] Replace food and drink with one blood-tagged provision for exhaustion
+  recovery when the ruleset requires long-rest supplies. Validate the consumed
+  item when replaying the rest event. Ordinary characters retain their existing
+  food and drink requirements.
+- [x] Offer an Animal Blood Flask at the Academy apothecary. Preserve existing
+  stock and balances when upgrading an older save. Verify terminal rest and
+  resume with blood and with ordinary supplies.
+- [ ] Define a shared sustenance schedule for needs outside exhaustion recovery.
+  The source gives no interval or quantity. Sunlight, aging, invitations, and
+  garlic remain open.

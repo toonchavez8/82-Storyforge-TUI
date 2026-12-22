@@ -936,6 +936,47 @@ fn academy_keen_mind_recalls_a_travel_event_after_arrival_and_resume() {
 }
 
 #[test]
+fn academy_vampirism_uses_blood_for_exhaustion_recovery() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for (name, blood) in [("blood", true), ("food", false)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let save = fixture
+            .replacen(
+                "                features: [",
+                "                features: [\n                    \"ww.feature.feat.vampirism\",",
+                1,
+            )
+            .replacen("                exhaustion_levels: 0,", "                exhaustion_levels: 2,", 1)
+            .replacen(
+                "                stacks: {},",
+                if blood {
+                    "                stacks: { \"academy.item.animal-blood-flask\": 2 },"
+                } else {
+                    "                stacks: { \"core.item.rations\": 2, \"core.item.water-flask\": 2 },"
+                },
+                1,
+            );
+        fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+        let output = transcript_stdout(&run_transcript(&pack, &settings, ":keys m r\n:quit\n"));
+        assert!(output.contains("Rested"), "{output}");
+        let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+        assert!(
+            save.contains(if blood {
+                "exhaustion_levels: 1"
+            } else {
+                "exhaustion_levels: 2"
+            }),
+            "{save}"
+        );
+    }
+}
+
+#[test]
 fn academy_vampirism_sees_in_darkness_and_resumes_without_color() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

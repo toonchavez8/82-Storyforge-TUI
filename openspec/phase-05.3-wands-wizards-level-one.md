@@ -1167,3 +1167,25 @@ cargo run -p storyforge-tui -- play --pack target/vampirism-playtest
 Take the service stair toward the practice ring. Look into the dark alcove,
 quit, and relaunch to check the grayscale observation. Examine the markings
 to see the sight-based Perception roll.
+
+## Vampirism provisions - 2026-12-22
+
+Vampirism now replaces the food and drink used for long-rest exhaustion
+recovery with one blood-tagged provision. The shared feature declares the
+inventory tag. Core checks the tag on consumption and replay. The Academy
+apothecary sells an Animal Blood Flask, and older saves retain their stock
+and balances when the product is added.
+
+The source does not specify a sustenance interval or quantity. This slice uses
+the existing exhaustion-recovery occasion. A general sustenance schedule,
+sunlight, aging, invitations, and garlic remain open. Save schema 11 continues
+to apply. Academy 0.1.203 accepts the exact 0.1.202 predecessor.
+
+~~~powershell
+./scripts/prepare-vampirism-sustenance-playtest.ps1 -Destination target/vampirism-sustenance-playtest
+cargo run -p storyforge-tui -- play --pack target/vampirism-sustenance-playtest
+~~~
+
+Open the map with `m` and press `r` for a long rest at the grounds. The
+character recovers one exhaustion level and consumes one flask.
+Quit and resume to inspect the remaining flask.

@@ -1,6 +1,7 @@
 inventory_weights_half_pounds: {
     "academy.item.common-herb": 1,
     "academy.item.clean-water": 2,
+    "academy.item.animal-blood-flask": 2,
     "academy.item.rune-chalk": 1,
     "core.item.rations": 4,
     "core.item.water-flask": 4,

@@ -17513,7 +17513,13 @@ fn rest_exhaustion_recovery(
     }
 
     let consumed_provisions = if profile.long_rest_requires_food_and_drink {
-        let Some(consumed) = rest_provisions(state, inventory_rules) else {
+        let Ok(replacement) = rest_provision_override(state, ruleset_catalog) else {
+            return RestExhaustionRecovery {
+                levels: Some((previous, previous)),
+                ..RestExhaustionRecovery::default()
+            };
+        };
+        let Some(consumed) = rest_provisions(state, inventory_rules, replacement) else {
             return RestExhaustionRecovery {
                 levels: Some((previous, previous)),
                 ..RestExhaustionRecovery::default()
@@ -17563,9 +17569,33 @@ fn rest_exhaustion_recovery(
     }
 }
 
+fn rest_provision_override<'a>(
+    state: &GameState,
+    catalog: &'a RulesetCatalog,
+) -> Result<Option<&'a crate::ContentId>, ()> {
+    let Some(character) = &state.character else {
+        return Ok(None);
+    };
+    let tags = catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::ReplaceRestProvisions { tag } => Some(tag),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    if tags.len() > 1 {
+        return Err(());
+    }
+    Ok(tags.into_iter().next())
+}
+
 fn rest_provisions(
     state: &GameState,
     inventory_rules: &InventoryRules,
+    replacement: Option<&crate::ContentId>,
 ) -> Option<BTreeMap<crate::ContentId, u32>> {
     let available = state
         .inventory
@@ -17584,6 +17614,12 @@ fn rest_provisions(
             .item_tags(item)
             .is_some_and(|tags| tags.iter().any(|candidate| candidate.as_str() == tag))
     };
+    if let Some(tag) = replacement {
+        let (item, _) = available
+            .iter()
+            .find(|(item, _)| has_tag(item, tag.as_str()))?;
+        return Some(BTreeMap::from([((*item).clone(), 1)]));
+    }
     for (food, food_quantity) in &available {
         if !has_tag(food, REST_FOOD_TAG) {
             continue;
@@ -17608,6 +17644,7 @@ fn rest_provisions_match(
     inventory: &crate::Inventory,
     inventory_rules: &InventoryRules,
     provisions: &BTreeMap<crate::ContentId, (u32, u32)>,
+    replacement: Option<&crate::ContentId>,
 ) -> bool {
     let mut consumed_food = false;
     let mut consumed_drink = false;
@@ -17621,12 +17658,27 @@ fn rest_provisions_match(
         let Some(tags) = inventory_rules.item_tags(item) else {
             return false;
         };
+        if inventory_rules
+            .get(item)
+            .is_none_or(|rules| rules.quest_item)
+        {
+            return false;
+        }
         let amount = previous - current;
         total_consumed = total_consumed.saturating_add(amount);
+        if let Some(tag) = replacement
+            && !tags.contains(tag)
+        {
+            return false;
+        }
         consumed_food |= tags.iter().any(|tag| tag.as_str() == REST_FOOD_TAG);
         consumed_drink |= tags.iter().any(|tag| tag.as_str() == REST_DRINK_TAG);
     }
-    consumed_food && consumed_drink && total_consumed == 2
+    if replacement.is_some() {
+        total_consumed == 1
+    } else {
+        consumed_food && consumed_drink && total_consumed == 2
+    }
 }
 
 fn rest_exhaustion_event_matches(
@@ -17660,7 +17712,10 @@ fn rest_exhaustion_event_matches(
         return false;
     }
     if profile.long_rest_requires_food_and_drink {
-        rest_provisions_match(&state.inventory, inventory_rules, provisions)
+        let Ok(replacement) = rest_provision_override(state, ruleset_catalog) else {
+            return false;
+        };
+        rest_provisions_match(&state.inventory, inventory_rules, provisions, replacement)
     } else {
         provisions.is_empty()
     }
@@ -62810,6 +62865,128 @@ mod tests {
             ),
             2
         );
+    }
+
+    fn rest_provision_test_rules(
+        food: &ContentId,
+        water: &ContentId,
+        blood: &ContentId,
+        blood_tag: &ContentId,
+    ) -> InventoryRules {
+        let mut inventory_rules = InventoryRules::new();
+        for (item, tag) in [
+            (food, ContentId::new(super::REST_FOOD_TAG).unwrap()),
+            (water, ContentId::new(super::REST_DRINK_TAG).unwrap()),
+            (blood, blood_tag.clone()),
+        ] {
+            inventory_rules
+                .insert(
+                    item.clone(),
+                    InventoryItemRules {
+                        slot_cost: 1,
+                        stack_limit: Some(10),
+                        quest_item: false,
+                        equipment_slot: None,
+                        equipment_requirements: vec![],
+                        requires_attunement: false,
+                        attunement_requirements: vec![],
+                        incompatible_equipment_tags: std::collections::BTreeSet::new(),
+                    },
+                )
+                .unwrap();
+            inventory_rules
+                .set_item_tags(item.clone(), [tag].into_iter().collect())
+                .unwrap();
+        }
+        inventory_rules
+    }
+
+    #[test]
+    fn rest_uses_feature_provisions_and_validates_replay() {
+        let id = |value| ContentId::new(value).unwrap();
+        let food = id("test.item.food");
+        let water = id("test.item.water");
+        let blood = id("test.item.blood");
+        let blood_tag = id("core.inventory-tag.blood");
+        let feature = id("test.feature.sustenance");
+        let inventory_rules = rest_provision_test_rules(&food, &water, &blood, &blood_tag);
+        let mut ruleset = RulesetCatalog {
+            exhaustion: Some(classic_exhaustion_profile()),
+            ..RulesetCatalog::default()
+        };
+        ruleset.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Sustenance".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::ReplaceRestProvisions { tag: blood_tag }],
+        });
+        let mut state = GameState::new(id("test.scene.rest"));
+        let mut character = CharacterAggregate::new(id("test.ruleset"), "test".into());
+        character.exhaustion_levels = 3;
+        character.features.insert(feature);
+        state.character = Some(character);
+        state.player_character = Some(combat_character(1, 0));
+        state.world = Some(WorldState::new(id("test.location.rest"), true, vec![]));
+        state.inventory = crate::Inventory::new(10);
+        for item in [&food, &water] {
+            state
+                .inventory
+                .add_stack(item.clone(), 1, &inventory_rules)
+                .unwrap();
+        }
+        let unavailable = super::rest_exhaustion_recovery(&state, &ruleset, &inventory_rules);
+        assert_eq!(unavailable.levels, Some((3, 3)));
+        assert!(unavailable.provisions.is_empty());
+        state
+            .inventory
+            .add_stack(blood.clone(), 2, &inventory_rules)
+            .unwrap();
+        let before = state.clone();
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 42, inventory_rules.clone(), ruleset.clone());
+        let events = engine.dispatch(GameCommand::Rest);
+        assert_eq!(
+            engine.state().character.as_ref().unwrap().exhaustion_levels,
+            2
+        );
+        assert_eq!(engine.state().inventory.stacks().get(&blood), Some(&1));
+        assert_eq!(engine.state().inventory.stacks().get(&food), Some(&1));
+        assert_eq!(engine.state().inventory.stacks().get(&water), Some(&1));
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &inventory_rules,
+            &LootRules::default(),
+            &ruleset,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        let fake = std::collections::BTreeMap::from([(food, (2, 1))]);
+        assert!(!super::rest_provisions_match(
+            &replayed.inventory,
+            &inventory_rules,
+            &fake,
+            Some(&id("core.inventory-tag.blood")),
+        ));
+        ruleset.features.push(FeatureDefinition {
+            id: id("test.feature.other"),
+            title: "Other".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::ReplaceRestProvisions {
+                tag: id("test.tag.other"),
+            }],
+        });
+        replayed
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(id("test.feature.other"));
+        assert!(super::rest_provision_override(&replayed, &ruleset).is_err());
     }
 
     #[test]

@@ -3024,6 +3024,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::ReplaceRestProvisions { .. } => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-rest-provision-override",
+                        message: "rest provision replacement requires an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::Darkvision { range_feet } => {
                 if !allow_feature_passives || *range_feet == 0 {
                     diagnostics.push(Diagnostic {
@@ -15992,6 +16002,9 @@ mod tests {
                         id: ContentId::new("ww.skill.persuasion").unwrap(),
                     },
                     storyforge_core::AtomicEffect::Darkvision { range_feet: 120 },
+                    storyforge_core::AtomicEffect::ReplaceRestProvisions {
+                        tag: ContentId::new("core.inventory-tag.blood").unwrap(),
+                    },
                 ]
             );
             feature
