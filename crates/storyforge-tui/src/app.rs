@@ -11554,9 +11554,7 @@ impl App {
 
     fn confirm_crafting_recipe_with_foresight(&mut self, foresight: Option<usize>) {
         if self.crafting_deconstruction {
-            if foresight.is_none() {
-                self.confirm_potion_deconstruction();
-            }
+            self.confirm_potion_deconstruction(foresight);
             return;
         }
         let Some(recipe) = self
@@ -11609,7 +11607,7 @@ impl App {
         }
     }
 
-    fn confirm_potion_deconstruction(&mut self) {
+    fn confirm_potion_deconstruction(&mut self, foresight: Option<usize>) {
         let Some(item) = self
             .engine
             .potion_deconstruction_items()
@@ -11625,12 +11623,26 @@ impl App {
             self.creation_message = Some(reason);
             return;
         }
-        let events = self
-            .engine
-            .dispatch_interactive(GameCommand::DeconstructPotion {
+        if foresight.is_some()
+            && !self
+                .engine
+                .can_use_potion_deconstruction_foresight(item.instance_id, self.deconstruction_slot)
+        {
+            return;
+        }
+        let command = if let Some(roll_index) = foresight {
+            GameCommand::DeconstructPotionWithForesight {
                 item: item.instance_id,
                 slot_level: self.deconstruction_slot,
-            });
+                roll_index,
+            }
+        } else {
+            GameCommand::DeconstructPotion {
+                item: item.instance_id,
+                slot_level: self.deconstruction_slot,
+            }
+        };
+        let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if let Some(GameEvent::PotionDeconstructed(result)) = events.first() {
@@ -21872,8 +21884,23 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    fn assert_terminal_contains(app: &App, expected: &str) {
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, app))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert!((0..buffer.area.height).any(|row| {
+            (0..buffer.area.width)
+                .map(|column| buffer[(column, row)].symbol())
+                .collect::<String>()
+                .contains(expected)
+        }));
+    }
+
     #[test]
-    fn potion_analysis_screen_previews_and_saves_a_learned_recipe() {
+    fn potion_analysis_screen_previews_and_saves_a_foresight_result() {
         use crate::action::UiAction;
 
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
@@ -21901,6 +21928,9 @@ mod tests {
             hit_die: 10,
         });
         character.spellcasting.known_spells.push(spell);
+        character
+            .features
+            .insert(ContentId::new("ww.feature.school.divination.foresight").unwrap());
         character.spellcasting.slots.insert(
             1,
             storyforge_core::CharacterResource {
@@ -21912,6 +21942,7 @@ mod tests {
         let mut state = GameState::new(campaign.manifest.entry_scene.clone());
         state.inventory = storyforge_core::Inventory::new(20);
         state.character = Some(character);
+        state.foresight_rolls = vec![20, 1];
         state.world = Some(storyforge_core::WorldState::new(
             ContentId::new("academy.location.grounds").unwrap(),
             true,
@@ -21942,7 +21973,12 @@ mod tests {
         app.update(UiAction::Confirm);
         assert_eq!(app.engine.state(), &before);
         app.update(UiAction::MoveLeft);
-        app.update(UiAction::Confirm);
+        assert_terminal_contains(&app, "Foresight 1=20, 2=1");
+        app.handle_event(&Event::Key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.engine.state().foresight_rolls, vec![1]);
         assert_eq!(app.engine.state().known_recipes.len(), 1);
         assert_eq!(
             app.engine

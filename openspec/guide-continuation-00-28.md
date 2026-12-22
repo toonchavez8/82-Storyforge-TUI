@@ -585,3 +585,9 @@ Phase 5.3 allows a checked recipe to use a stored Foresight result. The preview
 shows available rolls at terminal size, and replay verifies the chosen result.
 Deterministic ingredient-quality recipes retain their existing flow. The Academy
 terminal brewed Mending Tonic with 18 and resumed with 6 remaining.
+
+## Potion analysis Foresight - 2026-12-21
+
+Phase 5.3 and Guide 13 now support stored rolls for active potion analysis.
+The isolated Academy terminal learned the tonic recipe with 18, spent one
+spell slot and the potion, and resumed with 6 remaining.

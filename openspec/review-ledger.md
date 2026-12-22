@@ -2212,3 +2212,15 @@ Relaunch continued at 08:30. Focused tests cover both outcomes, invalid indices,
 forged replay, and visibility of the roll choices at 80x24.
 All 1,547 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and Wands & Wizards validation, and Academy doctor pass.
+
+## Potion analysis Foresight - 2026-12-21
+
+The analysis check records a selected Foresight index. Replay validates the
+complete analysis and spell event batch before consuming the roll, potion, and
+slot. Ordinary analysis retains the random stream.
+
+The 80x24 Academy playtest used 18 with a -1 modifier, learned Mending Tonic,
+and resumed with 6 and three of four first-level slots. Focused tests cover
+success, failure, invalid selections, forged replay, and terminal visibility.
+All 1,548 workspace tests and the formatting, locked check, strict Clippy,
+strict pack validations, and Academy doctor gates pass.

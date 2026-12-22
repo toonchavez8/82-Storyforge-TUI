@@ -569,6 +569,16 @@ pub enum GameCommand {
         slot_level: u8,
     },
 
+    /// Analyze a potion using a stored Foresight result.
+    DeconstructPotionWithForesight {
+        /// Unique potion instance to analyze.
+        item: crate::ItemInstanceId,
+        /// Spell slot used for the required analysis spell.
+        slot_level: u8,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Identifies a carried magic consumable using its configured spell.
     IdentifyMagicItem {
         /// Unique item to touch with the wand.
@@ -667,7 +677,8 @@ impl GameCommand {
             Self::CraftRecipe { .. }
             | Self::CraftRecipeWithForesight { .. }
             | Self::CraftRecipeWithIngredientQuality { .. }
-            | Self::DeconstructPotion { .. } => "craft",
+            | Self::DeconstructPotion { .. }
+            | Self::DeconstructPotionWithForesight { .. } => "craft",
             Self::IdentifyMagicItem { .. } => "identify-item",
             Self::QuestSchool(_) => "quest-school",
         }

@@ -1176,6 +1176,18 @@ impl GameEngine {
             .map(|context| context.modifier)
     }
 
+    /// Reports whether this potion can be analyzed using a stored Foresight roll.
+    #[must_use]
+    pub fn can_use_potion_deconstruction_foresight(
+        &self,
+        item: crate::ItemInstanceId,
+        slot_level: u8,
+    ) -> bool {
+        foresight_pool_size(&self.state, &self.ruleset_catalog).is_some()
+            && !self.state.foresight_rolls.is_empty()
+            && self.potion_deconstruction_preview(item, slot_level).is_ok()
+    }
+
     /// Returns the identification profile for a carried consumable.
     #[must_use]
     pub fn magic_item_identification_profile(
@@ -2564,8 +2576,20 @@ fn handle_command_inner(
             rng,
         ),
         GameCommand::DeconstructPotion { item, slot_level } => {
-            potion_deconstruction::handle(state, runtime_rules, *item, *slot_level, rng)
+            potion_deconstruction::handle(state, runtime_rules, *item, *slot_level, None, rng)
         }
+        GameCommand::DeconstructPotionWithForesight {
+            item,
+            slot_level,
+            roll_index,
+        } => potion_deconstruction::handle(
+            state,
+            runtime_rules,
+            *item,
+            *slot_level,
+            Some(*roll_index),
+            rng,
+        ),
         GameCommand::IdentifyMagicItem { item, slot_level } => {
             magic_item_identification::handle(state, runtime_rules, *item, *slot_level)
         }
@@ -64187,6 +64211,99 @@ mod tests {
             engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
             0
         );
+    }
+
+    #[test]
+    fn potion_analysis_foresight_replays_without_advancing_randomness() {
+        let class = ContentId::new("test.class.caster").unwrap();
+        let feature = ContentId::new("test.feature.foresight").unwrap();
+        for (index, learned) in [(0, true), (1, false)] {
+            let (mut engine, item) = potion_analysis_engine(12);
+            engine.ruleset_catalog.features.push(FeatureDefinition {
+                id: feature.clone(),
+                title: "Foresight".into(),
+                description: String::new(),
+                prerequisites: vec![],
+                effects: vec![AtomicEffect::GrantForesight {
+                    classes: vec![class.clone()],
+                    rolls: 2,
+                    improved_at_level: 10,
+                    improved_rolls: 3,
+                }],
+            });
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature.clone());
+            engine.state.foresight_rolls = vec![20, 1];
+            engine.state.flags.insert("test.lab-access".to_owned(), 1);
+            assert!(engine.can_use_potion_deconstruction_foresight(item, 1));
+            assert!(!engine.can_use_potion_deconstruction_foresight(item, 2));
+            let before = engine.state.clone();
+            let rejected = engine.dispatch(GameCommand::DeconstructPotionWithForesight {
+                item,
+                slot_level: 1,
+                roll_index: 9,
+            });
+            assert!(matches!(
+                rejected.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state.inventory, before.inventory);
+            assert_eq!(engine.state.character, before.character);
+            assert_eq!(engine.state.foresight_rolls, before.foresight_rolls);
+            assert_eq!(engine.state.rng_counter, before.rng_counter);
+            let before = engine.state.clone();
+            let events = engine.dispatch(GameCommand::DeconstructPotionWithForesight {
+                item,
+                slot_level: 1,
+                roll_index: index,
+            });
+            let [GameEvent::PotionDeconstructed(result), GameEvent::Magic(_)] = events.as_slice()
+            else {
+                panic!("expected analysis and spell events")
+            };
+            assert_eq!(result.learned_recipe.is_some(), learned);
+            assert_eq!(result.check.foresight_index, Some(index));
+            assert_eq!(engine.state.rng_counter, before.rng_counter);
+            assert_eq!(
+                engine.state.foresight_rolls,
+                vec![if learned { 1 } else { 20 }]
+            );
+            assert!(!engine.state.inventory.unique_items().contains_key(&item));
+            assert_eq!(
+                engine.state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+                0
+            );
+            let replay = |events: &[GameEvent]| {
+                let mut state = before.clone();
+                crate::apply_events_with_crafting_rules(
+                    &mut state,
+                    events,
+                    &engine.inventory_rules,
+                    &engine.loot_rules,
+                    &engine.ruleset_catalog,
+                    &engine.magic_rules,
+                    &engine.crafting_rules,
+                );
+                state
+            };
+            let mut expected = engine.state.clone();
+            expected.event_log.clone_from(&before.event_log);
+            assert_eq!(replay(&events), expected);
+            assert_eq!(replay(&events[..1]), before);
+            let mut forged = events.clone();
+            if let GameEvent::PotionDeconstructed(result) = &mut forged[0] {
+                result.check.foresight_index = Some(9);
+            }
+            assert_eq!(replay(&forged), before);
+            let saved: GameState = ron::from_str(&ron::to_string(&engine.state).unwrap()).unwrap();
+            assert_eq!(saved.foresight_rolls, engine.state.foresight_rolls);
+            assert_eq!(saved.known_recipes, engine.state.known_recipes);
+        }
     }
 
     #[test]

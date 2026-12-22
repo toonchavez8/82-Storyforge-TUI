@@ -1,8 +1,9 @@
 use super::{
     ChaCha8Rng, ContentId, CraftingCheckResult, DiceGroup, DiceRollRequest, GameEvent, GameState,
     MagicCommand, RuntimeRules, apply_events_with_magic_rules_and_shop_locations,
-    crafting_check_modifier, handle_game_magic_command, rejected_command, rng_from_state,
-    roll_dice, spell_cast_resolution_from_magic_events, validate_crafting_environment,
+    crafting_check_modifier, foresight_combat, foresight_pool_size, handle_game_magic_command,
+    rejected_command, rng_from_state, spell_cast_resolution_from_magic_events,
+    validate_crafting_environment,
 };
 
 pub(super) struct AnalysisContext {
@@ -18,6 +19,7 @@ pub(super) fn handle(
     rules: &RuntimeRules<'_>,
     item_id: crate::ItemInstanceId,
     slot_level: u8,
+    foresight_index: Option<usize>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
     let AnalysisContext {
@@ -29,6 +31,22 @@ pub(super) fn handle(
     } = match analysis_context(state, rules, item_id, slot_level) {
         Ok(context) => context,
         Err(reason) => return rejected_command(reason),
+    };
+    let foresight = if let Some(index) = foresight_index {
+        if foresight_pool_size(state, rules.ruleset).is_none() {
+            return rejected_command("Foresight is unavailable for this analysis".to_owned());
+        }
+        let Some(value) = state
+            .foresight_rolls
+            .get(index)
+            .copied()
+            .filter(|value| (1..=20).contains(value))
+        else {
+            return rejected_command("that Foresight roll is unavailable".to_owned());
+        };
+        Some((index, value))
+    } else {
+        None
     };
     let request = DiceRollRequest {
         label: format!("Potion analysis for {}", item.definition_id),
@@ -43,7 +61,8 @@ pub(super) fn handle(
         d20_floor: None,
     };
     let mut candidate_rng = rng.clone();
-    let Some(dice) = roll_dice(&mut candidate_rng, &request) else {
+    let Some((dice, _)) = foresight_combat::roll_check(&mut candidate_rng, &request, foresight)
+    else {
         return rejected_command("the potion analysis check could not be rolled".to_owned());
     };
     let learned_recipe = (dice.total >= i16::from(profile.dc)).then_some(recipe);
@@ -54,7 +73,7 @@ pub(super) fn handle(
         modifier,
         total: dice.total,
         dice,
-        foresight_index: None,
+        foresight_index,
     };
     *rng = candidate_rng;
     vec![
@@ -176,6 +195,7 @@ pub(super) fn replay(
         rules,
         resolution.item.instance_id,
         resolution.slot_level,
+        resolution.check.foresight_index,
         &mut rng,
     );
     let end = index.checked_add(expected.len())?;
@@ -190,9 +210,13 @@ pub(super) fn replay(
     if let Some(recipe) = &resolution.learned_recipe {
         projected.known_recipes.insert(recipe.clone());
     }
-    projected.rng_counter = projected
-        .rng_counter
-        .saturating_add(u64::try_from(resolution.check.dice.dice.len()).unwrap_or(u64::MAX));
+    if let Some(index) = resolution.check.foresight_index {
+        projected.foresight_rolls.remove(index);
+    } else {
+        projected.rng_counter = projected
+            .rng_counter
+            .saturating_add(u64::try_from(resolution.check.dice.dice.len()).unwrap_or(u64::MAX));
+    }
     apply_events_with_magic_rules_and_shop_locations(
         &mut projected,
         &expected[1..],

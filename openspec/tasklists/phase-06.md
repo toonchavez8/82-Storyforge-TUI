@@ -3682,6 +3682,20 @@ analysis targets. The README contains the playtest steps.
 All 1,021 workspace tests pass, along with formatting, locked checks, strict
 Clippy, strict Academy and ruleset validations, and Academy doctor.
 
+### Potion analysis with Foresight — 2026-12-21
+
+The active Wisdom (Potion-Making) analysis check accepts a stored Foresight
+result. The potion and spell slot are spent on either outcome. Replay verifies
+the selected result before applying the complete analysis and spell events.
+
+Prepare `./scripts/prepare-potion-foresight-playtest.ps1` with a fresh
+destination and run
+`cargo run -p storyforge-tui -- play --pack target/potion-foresight-playtest`.
+Press `r` for a long rest, `b` for Crafting, and `x` to analyze potions.
+Press a stored roll number. Quit and reopen the pack to verify the learned
+recipe, remaining roll, and spell slots. The isolated pack uses the fictional
+Academy analysis fixture.
+
 ## Magic consumable identification — 2026-12-19
 
 - [x] Add opt-in, validated identification profiles for unique consumables.

@@ -5316,6 +5316,13 @@ fn render_potion_deconstruction_preview(app: &App) -> String {
         .potion_deconstruction_preview(item.instance_id, app.deconstruction_slot)
     {
         Ok(modifier) => {
+            if app
+                .engine
+                .can_use_potion_deconstruction_foresight(item.instance_id, app.deconstruction_slot)
+                && let Some(rolls) = foresight_roll_labels(app.engine.state())
+            {
+                lines.insert(0, format!("Foresight {rolls} · press a number to analyze"));
+            }
             lines.push(format!("Modifier: {modifier:+}"));
             lines.push("Analysis destroys the potion and spends the spell slot.".to_owned());
             lines.push("Press Enter to analyze.".to_owned());
