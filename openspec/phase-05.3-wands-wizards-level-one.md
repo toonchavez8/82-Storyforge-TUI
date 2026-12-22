@@ -1014,3 +1014,13 @@ effects resolve the increase during casting and retain it in the cast event.
 The consumed slot remains the selected slot. Free casts and rituals consume
 no slot and receive no increase. Unmodeled spells retain their classifications
 without becoming castable.
+
+## Dark Duelist - 2026-12-21
+
+Source page 22 grants Advantage on saves against Dark spells and one effective
+level to Dark spells cast, capped at the highest available spell slot. Both
+catalogs grant the typed effects. Immediate saves use the spell classification.
+Repeated and movement-triggered condition saves use the recorded source spell.
+Advantage and Disadvantage cancel through the shared roll-mode rules. The
+isolated terminal playtest recorded an Advantage roll and resumed in round two.
+All 1,577 tests and the full verification suite passed.

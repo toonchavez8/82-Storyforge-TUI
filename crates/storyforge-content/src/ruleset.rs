@@ -3253,6 +3253,18 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::GrantSaveAdvantageAgainstSpellTag(_) => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message:
+                            "Spell-tag saving throw advantage must be granted by an atomic feature"
+                                .to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::GrantMagicSavingThrowAdvantage { abilities } => {
                 validate_magic_save_advantage_effect(
                     abilities,
@@ -8554,6 +8566,43 @@ mod tests {
                 .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.forceful-magic")
                 .expect("Jinxes should define Forceful Magic");
             assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&expected));
+        }
+    }
+
+    #[test]
+    fn dark_duelist_is_typed_in_both_wands_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.dark-duelist")
+                .expect("Dark Duelist is defined");
+            assert_eq!(
+                feature.effects,
+                [
+                    AtomicEffect::GrantSaveAdvantageAgainstSpellTag(
+                        storyforge_core::SpellTag::Dark
+                    ),
+                    AtomicEffect::IncreaseTaggedSpellLevel {
+                        tag: storyforge_core::SpellTag::Dark,
+                        levels: 1
+                    },
+                ]
+            );
+            ruleset.catalog.options[0].effects.push(
+                AtomicEffect::GrantSaveAdvantageAgainstSpellTag(storyforge_core::SpellTag::Dark),
+            );
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
         }
     }
 

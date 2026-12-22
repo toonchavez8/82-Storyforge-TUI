@@ -855,6 +855,8 @@ pub enum AtomicEffect {
     AllowHealingSpellsOnBeasts,
     /// Double the range of Healing spells, with touch spells reaching 60 feet.
     ExtendHealingSpellRange,
+    /// Grant Advantage on saving throws against spells carrying this source tag.
+    GrantSaveAdvantageAgainstSpellTag(SpellTag),
     /// Treat spells with this source tag as cast at a higher level.
     /// The increase is capped by the caster's highest available spell slot.
     IncreaseTaggedSpellLevel {

@@ -764,3 +764,9 @@ saved pool defaults to empty for older saves.
   catalogs. Apply Defensive Arts to the effective cast level, capped at the
   highest available slot. Verify slot spending, upcast effects, replay, and
   exact save compatibility with the isolated terminal fixture.
+
+## Dark Duelist - 2026-12-21
+
+- [x] Apply the Jinxes feature's one-level bonus to Dark spells and grant
+  Advantage on saves against their effects. Verify direct and repeated saves,
+  source and feature gating, replay, both catalogs, and the isolated terminal route.

@@ -2306,3 +2306,12 @@ fixture provides a short terminal playtest. Save schema 11 remains current.
 The terminal fixture spent a first-level slot and saved Protego at effective
 level three. Resume retained the condition and remaining slots. All 1,574 tests,
 formatting, locked checks, strict Clippy, both validators, and doctor passed.
+
+## Dark Duelist - 2026-12-21
+
+Phase 5.3 implements the Jinxes feature from source page 22. The typed effects
+increase Dark spell levels and grant Advantage on saves against those spells.
+Immediate, repeated, and movement-triggered saves use the source classification.
+The isolated Academy fixture supplies an Incendio opponent for terminal testing.
+The terminal recorded Advantage and resumed in round two. All 1,577 tests and
+the full verification suite passed.

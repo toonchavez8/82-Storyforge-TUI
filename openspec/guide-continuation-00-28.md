@@ -658,3 +658,16 @@ Prepare the isolated fixture with
 `target/defensive-arts-playtest`, take the service stair, and enter the
 practice ring. Open the spellbook with `p`, select Protego, and cast it.
 The fixture grants the feature early. Quit and resume to check the saved cast.
+
+## Dark Duelist - 2026-12-21
+
+Dark Duelist grants Advantage against Dark spells and raises the effective
+level of Dark spells by one within the caster's slot limit. Repeated saves
+retain the originating spell classification.
+
+Prepare the isolated fixture with
+`./scripts/prepare-dark-duelist-playtest.ps1`. Play
+`target/dark-duelist-playtest`, take the service stair, and enter the
+Incendio echo route. Use a leveled spell to end the turn and let the echo cast
+Incendio. Inspect the dice tray with `v` for the Advantage roll. Quit and resume
+to check the saved duel.

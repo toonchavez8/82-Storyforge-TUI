@@ -6321,7 +6321,7 @@ fn spell_saving_throw_roll_mode(
     ability: &ContentId,
     failure_effects: &[SpellEffect],
 ) -> crate::RollMode {
-    let factors = saving_throw_roll_factors(
+    let mut factors = saving_throw_roll_factors(
         state,
         context.ruleset_catalog,
         context.target,
@@ -6329,6 +6329,12 @@ fn spell_saving_throw_roll_mode(
         context.heightened_target,
         context.heightened_save_pending,
         failure_effects,
+    );
+    factors.advantage |= spell_tag_save_advantage(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        Some(&context.resolution.spell),
     );
     factors.mode(spell_save_disadvantage_for_target(
         state,
@@ -6358,6 +6364,53 @@ fn saving_throw_roll_mode(
         failure_effects,
     )
     .mode(false)
+}
+
+fn spell_tag_save_advantage(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    target: CombatTarget,
+    source_spell: Option<&ContentId>,
+) -> bool {
+    if target != CombatTarget::Player {
+        return false;
+    }
+    let Some(spell) =
+        source_spell.and_then(|id| catalog.spells.iter().find(|spell| &spell.id == id))
+    else {
+        return false;
+    };
+    state.character.as_ref().is_some_and(|character| {
+        catalog.features.iter().filter(|feature| character.features.contains(&feature.id)).any(|feature| {
+            feature.effects.iter().any(|effect| matches!(
+                effect,
+                crate::AtomicEffect::GrantSaveAdvantageAgainstSpellTag(tag) if spell.tags.contains(tag)
+            ))
+        })
+    })
+}
+
+fn condition_spell_save_mode(
+    state: &GameState,
+    conditions: &[CombatCondition],
+    catalog: &RulesetCatalog,
+    active: &CombatCondition,
+    ability: &ContentId,
+    exclude_active: bool,
+) -> crate::RollMode {
+    let mode = combat_save_roll_mode_excluding(
+        state,
+        conditions,
+        catalog,
+        active.target,
+        ability,
+        exclude_active.then_some(&active.condition),
+    );
+    if spell_tag_save_advantage(state, catalog, active.target, active.source_spell.as_ref()) {
+        combine_roll_modes(mode, crate::RollMode::Advantage)
+    } else {
+        mode
+    }
 }
 
 fn spell_save_disadvantage_for_target(
@@ -22331,13 +22384,13 @@ fn append_movement_condition_save(
     let modifier = base_modifier
         .checked_sub(penalty_total)
         .ok_or_else(|| "saving throw penalty exceeds the supported modifier".to_owned())?;
-    let mode = combat_save_roll_mode_excluding(
+    let mode = condition_spell_save_mode(
         state,
         &combat.conditions,
         ruleset,
-        target,
+        &triggered.active,
         &triggered.trigger.ability,
-        Some(&triggered.active.condition),
+        true,
     );
     let label = format!(
         "{}: movement {} save",
@@ -22784,7 +22837,7 @@ fn append_condition_saves_with_limit(
                 }
             ),
             modifier,
-            combat_save_roll_mode(state, &conditions, ruleset_catalog, target, ability),
+            condition_spell_save_mode(state, &conditions, ruleset_catalog, active, ability, false),
         )
         .ok_or_else(|| "the condition ending save could not be rolled".to_owned())?;
         let success = !auto_failed && roll.total >= i16::from(dc);
@@ -27108,22 +27161,22 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 penalty_roll,
                 success,
             } => {
-                let save = state.combat.as_ref().and_then(|combat| {
-                    combat
-                        .conditions
-                        .iter()
-                        .find(|active| active.target == *target && active.condition == *condition)
-                        .and_then(|active| {
-                            (active.save_dc == Some(*dc) && active.save_timing == *timing)
-                                .then(|| active.ends_on_save.clone())
-                                .flatten()
-                        })
+                let active = state.combat.as_ref().and_then(|combat| {
+                    combat.conditions.iter().find(|active| {
+                        active.target == *target
+                            && active.condition == *condition
+                            && active.save_dc == Some(*dc)
+                            && active.save_timing == *timing
+                    })
                 });
-                let Some(ability) = save else {
+                let Some(active) = active else {
+                    continue;
+                };
+                let Some(ability) = active.ends_on_save.as_ref() else {
                     continue;
                 };
                 let Ok((base_modifier, auto_failed)) =
-                    target_saving_throw_state(state, ruleset_catalog, *target, &ability)
+                    target_saving_throw_state(state, ruleset_catalog, *target, ability)
                 else {
                     continue;
                 };
@@ -27141,12 +27194,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let Some(modifier) = base_modifier.checked_sub(penalty_total) else {
                     continue;
                 };
-                let mode = combat_save_roll_mode(
+                let mode = condition_spell_save_mode(
                     state,
                     combat_conditions(state),
                     ruleset_catalog,
-                    *target,
-                    &ability,
+                    active,
+                    ability,
+                    false,
                 );
                 if validate_attack_roll(roll, modifier, mode).is_err()
                     || ((!auto_failed && roll.total >= i16::from(*dc)) != *success)
@@ -27245,13 +27299,13 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 let Some(modifier) = base_modifier.checked_sub(penalty_total) else {
                     continue;
                 };
-                let mode = combat_save_roll_mode_excluding(
+                let mode = condition_spell_save_mode(
                     state,
                     &conditions,
                     ruleset_catalog,
-                    *target,
+                    &active,
                     &trigger.ability,
-                    Some(condition),
+                    true,
                 );
                 if validate_attack_roll(roll, modifier, mode).is_err()
                     || ((!auto_failed && roll.total >= i16::from(*dc)) != *success)
@@ -59736,6 +59790,180 @@ mod tests {
             super::combat_save_roll_mode(&state, &[], &ruleset, CombatTarget::Player, &ability),
             RollMode::Normal
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture verifies direct and repeated spell saves with replay"
+    )]
+    fn spell_tag_save_advantage_uses_the_source_and_replays_condition_saves()
+    -> Result<(), crate::IdError> {
+        let spell_id = ContentId::new("test.spell.dark")?;
+        let feature_id = ContentId::new("test.feature.dark-duelist")?;
+        let ability = ContentId::new("core.ability.wisdom")?;
+        let condition = ContentId::new("test.condition.dark")?;
+        let mut ruleset = spell_catalog(spell_id.clone());
+        ruleset.abilities.push(AbilityDefinition {
+            id: ability.clone(),
+            title: "Wisdom".to_owned(),
+            abbreviation: "WIS".to_owned(),
+            minimum: 3,
+            maximum: 20,
+        });
+        ruleset.spells[0].tags.push(crate::SpellTag::Dark);
+        ruleset.spells[0].casting.targets = crate::SpellTargets::VisibleCreatureWithin { feet: 30 };
+        ruleset.spells[0].effects = vec![SpellEffect::SavingThrow {
+            ability: ability.clone(),
+            on_success: Vec::new(),
+            on_failure: vec![SpellEffect::Damage {
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                damage_type: ContentId::new("test.damage.fire")?,
+                double_damage_to_magic_resistance: false,
+            }],
+            half_damage_on_success: false,
+            upcast: Vec::new(),
+        }];
+        ruleset.features.push(FeatureDefinition {
+            id: feature_id.clone(),
+            title: "Dark Duelist".to_owned(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantSaveAdvantageAgainstSpellTag(
+                crate::SpellTag::Dark,
+            )],
+        });
+        let mut character =
+            CharacterAggregate::new(ContentId::new("test.ruleset")?, "fixture".to_owned());
+        character.abilities.insert(ability.clone(), 12);
+        character.features.insert(feature_id.clone());
+        let action = crate::DuelHostileSpellAction {
+            spell: spell_id.clone(),
+            cast_level: 1,
+            caster_level: 1,
+            save_dc: 12,
+            spell_attack_bonus: None,
+            spellcasting_ability_modifier: None,
+            directly_targeted: vec![CombatTarget::Player],
+            area_targets: Vec::new(),
+        };
+        let mut setup = duel_setup();
+        setup.enemy_spell_action = Some(Box::new(action.clone()));
+        let mut state = GameState::new(ContentId::new("test.scene.duel")?);
+        state.character = Some(character);
+        state.player_character = Some(combat_character(30, 1));
+        state.combat = Some(CombatState::from_setup(setup));
+        let resolution = super::hostile_spell_cast_resolution(&state, &action, &ruleset).unwrap();
+        let mut rng = ChaCha8Rng::seed_from_u64(71);
+        let (applications, _) = super::resolve_hostile_spell_applications(
+            &state,
+            &action,
+            &resolution,
+            CombatTarget::Player,
+            None,
+            &ruleset,
+            &mut rng,
+        )
+        .unwrap();
+        assert!(matches!(
+            applications.as_slice(),
+            [SpellEffectApplication::SavingThrow {
+                roll_mode: RollMode::Advantage,
+                ..
+            }]
+        ));
+        assert!(!super::spell_tag_save_advantage(
+            &state,
+            &ruleset,
+            CombatTarget::Enemy,
+            Some(&spell_id)
+        ));
+
+        let active = crate::CombatCondition {
+            target: CombatTarget::Player,
+            condition,
+            source_spell: Some(spell_id.clone()),
+            source_spell_level: Some(1),
+            concentration_slot_level: None,
+            rounds_remaining: 2,
+            ends_on_save: Some(ability.clone()),
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: Some(1),
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(active.clone());
+        assert_eq!(
+            super::condition_spell_save_mode(
+                &state,
+                super::combat_conditions(&state),
+                &ruleset,
+                &active,
+                &ability,
+                false,
+            ),
+            RollMode::Advantage
+        );
+        let events = super::append_condition_saves(
+            Vec::new(),
+            &state,
+            super::combat_conditions(&state).to_vec(),
+            CombatTarget::Player,
+            crate::ConditionSaveTiming::EndOfTurn,
+            &ruleset,
+            &mut rng,
+        )
+        .unwrap();
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::CombatConditionSaveResolved { roll, .. } if roll.request.mode == RollMode::Advantage
+        )));
+        let mut replayed = state.clone();
+        super::apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &MagicRules::default(),
+        );
+        assert!(super::combat_conditions(&replayed).is_empty());
+        ruleset.spells[0].tags.clear();
+        assert!(!super::spell_tag_save_advantage(
+            &state,
+            &ruleset,
+            CombatTarget::Player,
+            Some(&spell_id)
+        ));
+        assert_eq!(
+            super::condition_spell_save_mode(
+                &state,
+                super::combat_conditions(&state),
+                &ruleset,
+                &active,
+                &ability,
+                false,
+            ),
+            RollMode::Normal
+        );
+        ruleset.spells[0].tags.push(crate::SpellTag::Dark);
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .remove(&feature_id);
+        assert!(!super::spell_tag_save_advantage(
+            &state,
+            &ruleset,
+            CombatTarget::Player,
+            Some(&spell_id)
+        ));
+        Ok(())
     }
 
     #[test]

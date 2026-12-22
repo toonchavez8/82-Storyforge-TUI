@@ -1108,6 +1108,7 @@ fn apply_effects(
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
             | AtomicEffect::GrantMagicSavingThrowAdvantage { .. }
+            | AtomicEffect::GrantSaveAdvantageAgainstSpellTag(_)
             | AtomicEffect::GrantConcentrationSaveAdvantage
             | AtomicEffect::FloorProficientAbilityCheckD20 { .. }
             | AtomicEffect::GrantAbilityCheckAdvantage { .. }
