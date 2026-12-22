@@ -3170,6 +3170,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { maximum, .. } => {
+                if !allow_feature_passives || !(1..=10).contains(maximum) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-equipped-weapon-damage-reroll",
+                        message: "weapon damage rerolls must be declared by a feature with a positive threshold up to 10".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::LunarTransformation { alignment } => {
                 if !allow_feature_passives || alignment.trim().is_empty() {
                     diagnostics.push(Diagnostic {
@@ -6767,6 +6777,32 @@ mod tests {
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
         );
+    }
+
+    #[test]
+    fn great_weapon_fighting_requires_a_valid_tagged_profile_and_threshold() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2014.feature.fighter.great-weapon-fighting")
+            .unwrap();
+        let AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { item_tag, maximum } =
+            &mut feature.effects[0]
+        else {
+            panic!("Great Weapon Fighting must use a tagged damage reroll");
+        };
+        assert!(ruleset.catalog.items.iter().any(|item| {
+            item.tags.contains(item_tag)
+                && item.weapon_profile.as_ref().is_some_and(|profile| {
+                    profile.damage_dice == [DiceGroup { count: 2, sides: 6 }]
+                })
+        }));
+        *maximum = 0;
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.invalid-equipped-weapon-damage-reroll"
+        }));
     }
 
     #[test]

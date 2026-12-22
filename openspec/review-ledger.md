@@ -2580,3 +2580,16 @@ at five feet. Resume retained Fighter and the equipped Shortbow. Ruleset
 0.1.26 accepts exact 0.1.25 saves. Ammunition handling remains open.
 All 1,671 workspace tests, formatting, locked checks, strict Clippy, strict
 pack validations, and doctor passed.
+
+## 2014 Great Weapon Fighting - 2026-12-22
+
+Fighter entry offers Great Weapon Fighting with a tagged Greatsword.
+The optional strike action rerolls each weapon damage die showing 1 or 2 once.
+Replay checks the original and replacement rolls. Critical hits double the
+weapon dice before rerolls.
+
+The isolated terminal run recorded a 1 and a 6, then a replacement 1 that
+stood. Resume retained Fighter and the equipped Greatsword. Ruleset 0.1.27
+accepts exact 0.1.26 saves. Individual choices after the roll remain open.
+All 1,676 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validations, and doctor passed.

@@ -920,6 +920,13 @@ impl GameEngine {
             && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
     }
 
+    /// Whether a tagged equipped weapon permits a low-damage reroll in this duel.
+    #[must_use]
+    pub fn duel_weapon_strike_reroll_available(&self) -> bool {
+        self.duel_weapon_strike_available()
+            && weapon_damage_reroll_threshold(&self.state, &self.ruleset_catalog).is_some()
+    }
+
     /// Returns the number of attacks in the character's supported Attack action.
     #[must_use]
     pub fn duel_attack_action_attack_count(&self) -> u8 {
@@ -19951,6 +19958,7 @@ fn resolve_combat_action(
         action,
         CombatAction::UnarmedStrike
             | CombatAction::WeaponStrike
+            | CombatAction::WeaponStrikeRerollLowDamage
             | CombatAction::CastCantrip
             | CombatAction::CastLeveledSpell
             | CombatAction::Grapple
@@ -19994,7 +20002,17 @@ fn resolve_combat_action(
             "the opponent is not within the unarmed strike's 5-foot reach".to_owned(),
         );
     }
-    if action == CombatAction::WeaponStrike {
+    if matches!(
+        action,
+        CombatAction::WeaponStrike | CombatAction::WeaponStrikeRerollLowDamage
+    ) {
+        if action == CombatAction::WeaponStrikeRerollLowDamage
+            && weapon_damage_reroll_threshold(state, ruleset_catalog).is_none()
+        {
+            return rejected_command(
+                "this weapon has no available damage reroll feature".to_owned(),
+            );
+        }
         let Some(profile) = equipped_weapon_profile(state, ruleset_catalog) else {
             return rejected_command(
                 "an equipped weapon with a valid profile is required".to_owned(),
@@ -20361,6 +20379,7 @@ fn resolve_combat_action(
                 | CombatAction::MoveThroughOpponent
                 | CombatAction::UnarmedStrike
                 | CombatAction::WeaponStrike
+                | CombatAction::WeaponStrikeRerollLowDamage
                 | CombatAction::Grapple
                 | CombatAction::MartialGrapple
                 | CombatAction::MartialPin
@@ -20646,7 +20665,7 @@ fn resolve_combat_action(
                 return events;
             }
         }
-        CombatAction::WeaponStrike => {
+        CombatAction::WeaponStrike | CombatAction::WeaponStrikeRerollLowDamage => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
             }
@@ -20734,27 +20753,30 @@ fn resolve_combat_action(
                     if critical {
                         damage_dice.extend(profile.damage_dice.iter().copied());
                     }
-                    let Some(damage) = roll_dice(
-                        rng,
-                        &DiceRollRequest {
-                            label: "Weapon strike damage".to_owned(),
-                            dice: damage_dice,
-                            modifier: weapon_strike_damage_modifier(
-                                state,
-                                ruleset_catalog,
-                                ability_modifier,
-                            ),
-                            mode: crate::RollMode::Normal,
-                            drop_lowest: 0,
-                            drop_highest: 0,
-                            d20_floor: None,
-                        },
-                    ) else {
+                    let damage_request = DiceRollRequest {
+                        label: "Weapon strike damage".to_owned(),
+                        dice: damage_dice,
+                        modifier: weapon_strike_damage_modifier(
+                            state,
+                            ruleset_catalog,
+                            ability_modifier,
+                        ),
+                        mode: crate::RollMode::Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                        d20_floor: None,
+                    };
+                    let threshold = (action == CombatAction::WeaponStrikeRerollLowDamage)
+                        .then(|| weapon_damage_reroll_threshold(state, ruleset_catalog))
+                        .flatten();
+                    let Some((damage, rerolls, damage_total)) =
+                        roll_weapon_damage(rng, &damage_request, threshold)
+                    else {
                         return rejected_command(
                             "the weapon damage dice could not be rolled".to_owned(),
                         );
                     };
-                    let rolled_damage = i32::from(damage.total.max(0));
+                    let rolled_damage = i32::from(damage_total.max(0));
                     let damage_before_cap = damage_after_typed_adjustments(
                         rolled_damage,
                         defenses.multiplier,
@@ -20767,6 +20789,9 @@ fn resolve_combat_action(
                     events.push(GameEvent::DiceRolled {
                         roll: Box::new(damage),
                     });
+                    events.extend(rerolls.into_iter().map(|roll| GameEvent::DiceRolled {
+                        roll: Box::new(roll),
+                    }));
                     events.push(GameEvent::CombatDamageApplied {
                         target: CombatTarget::Enemy,
                         amount,
@@ -21351,14 +21376,20 @@ fn weapon_strike_damage_is_valid(
     damage_event_index: usize,
     adjustment: &crate::CombatDamageAdjustment,
 ) -> bool {
-    if !matches!(
-        events.first(),
+    let reroll_threshold = match events.first() {
         Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrike
-        })
-    ) {
-        return false;
-    }
+            action: CombatAction::WeaponStrike,
+        }) => None,
+        Some(GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrikeRerollLowDamage,
+        }) => {
+            let Some(threshold) = weapon_damage_reroll_threshold(state, ruleset_catalog) else {
+                return false;
+            };
+            Some(threshold)
+        }
+        _ => return false,
+    };
     let Some(context) = weapon_strike_replay_context(state, ruleset_catalog) else {
         return false;
     };
@@ -21424,13 +21455,114 @@ fn weapon_strike_damage_is_valid(
         drop_highest: 0,
         d20_floor: None,
     };
-    replayed_dice_roll_matches(
+    if !replayed_dice_roll_matches(
         state,
         events,
         damage_index,
         damage_event_index,
         &damage_request,
-    ) && adjustment.rolled_damage == i32::from(damage_roll.total.max(0))
+    ) {
+        return false;
+    }
+    replayed_weapon_damage_total(
+        state,
+        events,
+        damage_index,
+        damage_event_index,
+        damage_roll,
+        reroll_threshold,
+    )
+    .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
+}
+
+fn replayed_weapon_damage_total(
+    state: &GameState,
+    events: &[GameEvent],
+    damage_index: usize,
+    damage_event_index: usize,
+    damage_roll: &crate::DiceRoll,
+    reroll_threshold: Option<u8>,
+) -> Option<i16> {
+    let mut expected_total = damage_roll.total;
+    let mut event_index = damage_index + 1;
+    for die in damage_roll
+        .dice
+        .iter()
+        .filter(|die| die.kept && reroll_threshold.is_some_and(|threshold| die.value <= threshold))
+    {
+        let request = weapon_damage_reroll_request(die.sides);
+        if event_index >= damage_event_index
+            || !replayed_dice_roll_matches(state, events, event_index, damage_event_index, &request)
+        {
+            return None;
+        }
+        let Some(GameEvent::DiceRolled { roll }) = events.get(event_index) else {
+            return None;
+        };
+        expected_total = expected_total
+            .saturating_sub(i16::from(die.value))
+            .saturating_add(i16::from(roll.dice[0].value));
+        event_index += 1;
+    }
+    (event_index == damage_event_index).then_some(expected_total)
+}
+
+fn weapon_damage_reroll_request(sides: u8) -> DiceRollRequest {
+    DiceRollRequest {
+        label: "Weapon damage reroll".to_owned(),
+        dice: vec![DiceGroup { count: 1, sides }],
+        modifier: 0,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    }
+}
+
+fn roll_weapon_damage(
+    rng: &mut ChaCha8Rng,
+    request: &DiceRollRequest,
+    threshold: Option<u8>,
+) -> Option<(crate::DiceRoll, Vec<crate::DiceRoll>, i16)> {
+    let damage = roll_dice(rng, request)?;
+    let mut total = damage.total;
+    let mut rerolls = Vec::new();
+    for die in damage
+        .dice
+        .iter()
+        .filter(|die| die.kept && threshold.is_some_and(|maximum| die.value <= maximum))
+    {
+        let reroll = roll_dice(rng, &weapon_damage_reroll_request(die.sides))?;
+        total = total
+            .saturating_sub(i16::from(die.value))
+            .saturating_add(reroll.total);
+        rerolls.push(reroll);
+    }
+    Some((damage, rerolls, total))
+}
+
+fn weapon_damage_reroll_threshold(state: &GameState, catalog: &RulesetCatalog) -> Option<u8> {
+    let item = state
+        .equipment
+        .equipped_in(crate::EquipmentSlot::Weapon)
+        .and_then(|id| state.inventory.unique_items().get(&id))
+        .and_then(|instance| {
+            catalog
+                .items
+                .iter()
+                .find(|item| item.id == instance.definition_id)
+        })?;
+    active_character_features(state, catalog)
+        .flat_map(|feature| &feature.effects)
+        .filter_map(|effect| match effect {
+            crate::AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { item_tag, maximum }
+                if item.tags.contains(item_tag) =>
+            {
+                Some(*maximum)
+            }
+            _ => None,
+        })
+        .max()
 }
 
 fn weapon_strike_damage_modifier(
@@ -26801,7 +26933,9 @@ pub fn apply_events_with_campaign_rules(
                         && !active_dedications(combat, ruleset_catalog).is_empty())
             }) || (matches!(
                 action,
-                CombatAction::WeaponStrike | CombatAction::UnarmedStrike
+                CombatAction::WeaponStrike
+                    | CombatAction::WeaponStrikeRerollLowDamage
+                    | CombatAction::UnarmedStrike
             ) && attack_action_attack_count(state, ruleset_catalog) > 1)
                 || state.combat.as_ref().is_some_and(|combat| {
                     combat.conditions.iter().any(|active| {
@@ -28556,6 +28690,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                     events.first(),
                     Some(GameEvent::CombatActionDeclared {
                         action: CombatAction::WeaponStrike
+                            | CombatAction::WeaponStrikeRerollLowDamage
                     })
                 );
                 let movement_damage_type = events[..event_index].iter().rev().find_map(|prior| {
@@ -58215,6 +58350,158 @@ mod tests {
             assert_eq!(replayed.combat, engine.state().combat);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn great_weapon_fighting_engine(seed: u64, active: bool, tagged: bool) -> GameEngine {
+        let mut engine = weapon_strike_engine(5, seed, false);
+        let tag = ContentId::new("test.item-tag.two-handed-melee").unwrap();
+        let feature = ContentId::new("test.feature.great-weapon-fighting").unwrap();
+        let item = engine.ruleset_catalog.items.last_mut().unwrap();
+        if tagged {
+            item.tags.insert(tag.clone());
+        }
+        item.weapon_profile.as_mut().unwrap().damage_dice = vec![DiceGroup { count: 2, sides: 6 }];
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Great Weapon Fighting".to_owned(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped {
+                item_tag: tag,
+                maximum: 2,
+            }],
+        });
+        if active {
+            engine
+                .state
+                .character
+                .as_mut()
+                .unwrap()
+                .features
+                .insert(feature);
+        }
+        engine.state.combat.as_mut().unwrap().enemy_hp = 200;
+        engine
+    }
+
+    #[test]
+    fn great_weapon_fighting_requires_the_feature_and_tagged_weapon() {
+        for (active, tagged) in [(false, false), (false, true), (true, false)] {
+            let mut engine = great_weapon_fighting_engine(weapon_critical_seed(), active, tagged);
+            assert!(!engine.duel_weapon_strike_reroll_available());
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrikeRerollLowDamage,
+            });
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+            );
+            assert_eq!(engine.state().combat, before.combat);
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+        }
+    }
+
+    #[test]
+    fn great_weapon_fighting_is_optional_and_doubles_only_critical_dice() {
+        let mut engine = great_weapon_fighting_engine(weapon_critical_seed(), true, true);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+        assert!(events.iter().any(|event| matches!(event,
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" && roll.dice.len() == 4
+        )));
+        assert!(!events.iter().any(|event| matches!(event,
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon damage reroll"
+        )));
+    }
+
+    #[test]
+    fn great_weapon_fighting_rerolls_each_low_die_once_and_replays() {
+        let mut witnessed_reroll = false;
+        let mut witnessed_low_replacement = false;
+        for seed in 0..100 {
+            let mut engine = great_weapon_fighting_engine(seed, true, true);
+            assert!(engine.duel_weapon_strike_reroll_available());
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrikeRerollLowDamage,
+            });
+            let Some((index, damage)) =
+                events
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, event)| match event {
+                        GameEvent::DiceRolled { roll }
+                            if roll.request.label == "Weapon strike damage" =>
+                        {
+                            Some((index, roll))
+                        }
+                        _ => None,
+                    })
+            else {
+                continue;
+            };
+            let low: Vec<_> = damage.dice.iter().filter(|die| die.value <= 2).collect();
+            if low.is_empty() {
+                continue;
+            }
+            witnessed_reroll = true;
+            let rerolls: Vec<_> = events[index + 1..]
+                .iter()
+                .take(low.len())
+                .map(|event| match event {
+                    GameEvent::DiceRolled { roll }
+                        if roll.request.label == "Weapon damage reroll" =>
+                    {
+                        roll
+                    }
+                    _ => panic!("each low die must have one recorded reroll"),
+                })
+                .collect();
+            witnessed_low_replacement |= rerolls.iter().any(|roll| roll.dice[0].value <= 2);
+            let expected = low
+                .iter()
+                .zip(&rerolls)
+                .fold(damage.total, |total, (old, new)| {
+                    total - i16::from(old.value) + new.total
+                });
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CombatDamageApplied { damage_adjustment: Some(adjustment), .. }
+                    if adjustment.rolled_damage == i32::from(expected.max(0))
+            )));
+            let mut replayed = before.clone();
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replayed.combat, engine.state().combat);
+            assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+            let mut forged = events.clone();
+            let GameEvent::DiceRolled { roll } = &mut forged[index + 1] else {
+                unreachable!()
+            };
+            roll.dice[0].value = if roll.dice[0].value == 6 { 5 } else { 6 };
+            let mut rejected = before;
+            apply_events_with_magic_rules(
+                &mut rejected,
+                &forged,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_ne!(rejected.combat, engine.state().combat);
+            if witnessed_low_replacement {
+                break;
+            }
+        }
+        assert!(witnessed_reroll && witnessed_low_replacement);
     }
 
     #[test]

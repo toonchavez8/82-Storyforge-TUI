@@ -852,3 +852,10 @@ Fighter entry offers Archery. The tagged Shortbow gains 2 on attack rolls and
 uses normal and long ranges. The strike and replay paths check the same bonus
 and Disadvantage rules. Ammunition remains unmodeled. Other styles and 2024
 mastery choices remain open.
+
+## 2014 Great Weapon Fighting - 2026-12-22
+
+Fighter entry offers Great Weapon Fighting with a tagged Greatsword.
+An optional strike action rerolls each low weapon damage die once and uses
+the replacement. Replay checks both sets of dice. The current menu selects
+the policy before the strike. Individual after-roll choices remain open.

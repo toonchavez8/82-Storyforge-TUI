@@ -7120,6 +7120,9 @@ fn render_combat_action_label(
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
         CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
+        CombatAction::WeaponStrikeRerollLowDamage => {
+            attack_action_label(app, "Weapon strike · reroll low damage dice")
+        }
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
         CombatAction::EndTurn => "End turn".to_owned(),
@@ -10085,6 +10088,7 @@ fn combat_action_event_label(action: CombatAction) -> &'static str {
         CombatAction::UseMetamorphMagic => "Used Metamorph Magic",
         CombatAction::SenseHitPoints => "Sensed hit points",
         CombatAction::WeaponStrike => "Attempted weapon strike",
+        CombatAction::WeaponStrikeRerollLowDamage => "Attempted weapon strike with damage rerolls",
         CombatAction::CastCantrip => "Cast cantrip",
         CombatAction::CastLeveledSpell => "Cast leveled spell",
         CombatAction::EndTurn => "Ended turn",

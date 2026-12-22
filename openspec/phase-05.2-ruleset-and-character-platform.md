@@ -571,3 +571,17 @@ conditions. Ranged attacks against a prone opponent have Disadvantage.
 Replay recomputes the attack modifier and roll mode. Ruleset 0.1.26 accepts
 exact 0.1.25 saves. Ammunition consumption and recovery remain open.
 Other styles and 2024 mastery choices remain open.
+
+## 2014 Great Weapon Fighting style
+
+Fighter entry offers Great Weapon Fighting. The tagged Greatsword qualifies
+for an optional strike action that rerolls each weapon damage die showing 1
+or 2 once. A replacement always stands. Critical hits double the weapon dice
+before rerolls. Separate dice events preserve the original and replacement
+rolls for replay validation.
+
+The current menu chooses the reroll policy before the strike. Choosing
+individual dice after seeing their faces remains open. The one-weapon slot
+represents the Greatsword's two-handed use. Ruleset 0.1.27 accepts exact
+0.1.26 saves. Protection, Two-Weapon Fighting, and 2024 mastery choices remain
+open.

@@ -53,9 +53,9 @@ fn observed_action(events: &[GameEvent], state: &GameState) -> AiObservedAction 
                     CombatAction::MoveCloser
                     | CombatAction::MoveAway
                     | CombatAction::MoveThroughOpponent => AiObservedAction::Movement,
-                    CombatAction::UnarmedStrike | CombatAction::WeaponStrike => {
-                        AiObservedAction::Attack
-                    }
+                    CombatAction::UnarmedStrike
+                    | CombatAction::WeaponStrike
+                    | CombatAction::WeaponStrikeRerollLowDamage => AiObservedAction::Attack,
                     _ => AiObservedAction::Other,
                 };
             }

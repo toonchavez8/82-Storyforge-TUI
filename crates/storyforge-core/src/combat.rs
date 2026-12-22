@@ -125,6 +125,8 @@ pub enum CombatAction {
     SenseHitPoints,
     /// Attack with the currently equipped, pack-defined weapon.
     WeaponStrike,
+    /// Strike and reroll eligible low weapon damage dice once.
+    WeaponStrikeRerollLowDamage,
     /// Cast a repeatable low-power spell.
     CastCantrip,
     /// Spend a first-level slot for a stronger spell.
@@ -169,7 +171,11 @@ impl CombatAction {
     pub const fn supports_foresight_attack(self) -> bool {
         matches!(
             self,
-            Self::WeaponStrike | Self::UnarmedStrike | Self::CastCantrip | Self::CastLeveledSpell
+            Self::WeaponStrike
+                | Self::WeaponStrikeRerollLowDamage
+                | Self::UnarmedStrike
+                | Self::CastCantrip
+                | Self::CastLeveledSpell
         )
     }
 

@@ -4469,7 +4469,7 @@ fn synchronize_lunar_cycle(
     true
 }
 
-const SRD_2014: [(&str, &str); 26] = [
+const SRD_2014: [(&str, &str); 27] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -4573,6 +4573,10 @@ const SRD_2014: [(&str, &str); 26] = [
     (
         "0.1.25",
         "a3d74f04ea30861f9e38eee909373418274be464830ee6d944bb8f8210d6aa91",
+    ),
+    (
+        "0.1.26",
+        "76f87c16b2eb603c248d0a62ae026244baecde65d2d1f558a76330db78432f89",
     ),
 ];
 const SRD_2024: [(&str, &str); 29] = [
@@ -4752,8 +4756,8 @@ fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.26",
-            "76f87c16b2eb603c248d0a62ae026244baecde65d2d1f558a76330db78432f89",
+            "0.1.27",
+            "9ce56801bb29ee616bc3a328cc7774fef9c980946aee98adda3d0da82e84932e",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
@@ -16018,9 +16022,7 @@ impl App {
             actions.push(CombatAction::ReleaseGrapple);
         }
         self.add_combat_scene_actions(&mut actions);
-        if self.engine.duel_weapon_strike_available() {
-            actions.push(CombatAction::WeaponStrike);
-        }
+        self.add_weapon_strike_actions(&mut actions);
         if self.engine.sustained_spell_action_title().is_some() {
             actions.push(CombatAction::UseSustainedSpell);
         }
@@ -16059,6 +16061,15 @@ impl App {
             actions.insert(0, CombatAction::EndTurn);
         }
         actions
+    }
+
+    fn add_weapon_strike_actions(&self, actions: &mut Vec<CombatAction>) {
+        if self.engine.duel_weapon_strike_available() {
+            actions.push(CombatAction::WeaponStrike);
+        }
+        if self.engine.duel_weapon_strike_reroll_available() {
+            actions.push(CombatAction::WeaponStrikeRerollLowDamage);
+        }
     }
 
     fn add_combat_scene_actions(&self, actions: &mut Vec<CombatAction>) {
@@ -19783,6 +19794,11 @@ mod tests {
     #[test]
     fn fighter_multiclass_entry_grants_archery_and_resumes() {
         assert_fighter_multiclass_style_and_resume(2, "archery");
+    }
+
+    #[test]
+    fn fighter_multiclass_entry_grants_great_weapon_fighting_and_resumes() {
+        assert_fighter_multiclass_style_and_resume(3, "great-weapon-fighting");
     }
 
     fn assert_fighter_multiclass_style_and_resume(style_index: usize, style: &str) {
@@ -38590,7 +38606,12 @@ mod tests {
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 5] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 6] = [
+        (
+            "2014",
+            "0.1.26",
+            "b3193c175380c0d7e902d226ce26a9301800ef91e436646a8248d515d93f9b19",
+        ),
         (
             "2014",
             "0.1.25",
@@ -38914,7 +38935,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name == "dnd-5e-2024-srd" { 29 } else { 26 }
+                if name == "dnd-5e-2024-srd" { 29 } else { 27 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

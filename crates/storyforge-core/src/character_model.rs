@@ -1096,6 +1096,7 @@ fn apply_effects(
             | AtomicEffect::ArmorClassBonusWhileEquipped { .. }
             | AtomicEffect::WeaponDamageBonusWhileEquipped { .. }
             | AtomicEffect::WeaponAttackBonusWhileEquipped { .. }
+            | AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { .. }
             | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::IgnoreClimbingMovementCost

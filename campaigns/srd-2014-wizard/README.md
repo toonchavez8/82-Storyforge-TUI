@@ -183,3 +183,15 @@ Quit and relaunch the same copy to check the style and equipment. Use
 
 The shortbow uses an 80-foot normal range and a 320-foot maximum range.
 Ammunition consumption and recovery remain unmodeled.
+
+## Great Weapon Fighting playtest
+
+Run `./scripts/prepare-2014-great-weapon-fighting-playtest.ps1`, then
+`cargo run -p storyforge-tui -- play --pack target/2014-great-weapon-fighting-playtest`.
+Open level-up with `u`, select Fighter, and choose Great Weapon Fighting.
+Open inventory with `I` and equip the Greatsword. Enter the practice circle,
+move closer to five feet, and select Weapon strike · reroll low damage dice.
+A damage die showing 1 or 2 receives one replacement roll. The replacement
+stands even if it is 1 or 2. The ordinary Weapon strike remains available.
+Quit and resume to check the equipment and repeat the action. Use
+`-Destination` with a new directory to repeat the playtest.

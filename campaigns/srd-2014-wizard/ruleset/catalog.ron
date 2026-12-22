@@ -19,7 +19,7 @@
                      85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000],
     ),
     creation_categories: [
-        (deferred_feature_choice: true, id: "srd2014.category.fighting-style", title: "Fighting Style", kind: Custom, minimum: 0, maximum: 1, options: ["srd2014.option.style-defense", "srd2014.option.style-dueling", "srd2014.option.style-archery"]),
+        (deferred_feature_choice: true, id: "srd2014.category.fighting-style", title: "Fighting Style", kind: Custom, minimum: 0, maximum: 1, options: ["srd2014.option.style-defense", "srd2014.option.style-dueling", "srd2014.option.style-archery", "srd2014.option.style-great-weapon-fighting"]),
         (id: "srd2014.category.species", title: "Race", kind: Species, minimum: 1, maximum: 1, options: ["srd2014.option.human"]),
         (id: "srd2014.category.background", title: "Background", kind: Background, minimum: 1, maximum: 1, options: ["srd2014.option.acolyte"]),
         (id: "srd2014.category.class", title: "Class", kind: Class, minimum: 1, maximum: 1, options: ["srd2014.class.wizard"]),
@@ -46,6 +46,7 @@
     ],
     options: [
         (id: "srd2014.option.style-archery", category: "srd2014.category.fighting-style", title: "Archery", description: "Gain 2 on attack rolls with ranged weapons.", features: ["srd2014.feature.fighter.archery"]),
+        (id: "srd2014.option.style-great-weapon-fighting", category: "srd2014.category.fighting-style", title: "Great Weapon Fighting", description: "Reroll low damage dice once with a two-handed melee weapon.", features: ["srd2014.feature.fighter.great-weapon-fighting"]),
         (id: "srd2014.option.style-dueling", category: "srd2014.category.fighting-style", title: "Dueling", description: "Gain 2 damage with a one-handed melee weapon when no other weapon is wielded.", features: ["srd2014.feature.fighter.dueling"]),
         (id: "srd2014.option.style-defense", category: "srd2014.category.fighting-style", title: "Defense", description: "Gain 1 Armor Class while wearing armor.", features: ["srd2014.feature.fighter.defense"]),
         (id: "srd2014.option.human", category: "srd2014.category.species", title: "Human", description: "Standard human: increase each ability by 1, learn Common and one other language, and have a walking speed of 30 feet.", effects: [AdjustAbility(ability: "core.ability.strength", amount: 1, maximum: Some(20)), AdjustAbility(ability: "core.ability.dexterity", amount: 1, maximum: Some(20)), AdjustAbility(ability: "core.ability.constitution", amount: 1, maximum: Some(20)), AdjustAbility(ability: "core.ability.intelligence", amount: 1, maximum: Some(20)), AdjustAbility(ability: "core.ability.wisdom", amount: 1, maximum: Some(20)), AdjustAbility(ability: "core.ability.charisma", amount: 1, maximum: Some(20)), GrantProficiency(domain: Language, id: "srd2014.language.common")], features: ["srd2014.feature.human-size"]),
@@ -180,6 +181,7 @@
     ],
     features: [
         (id: "srd2014.feature.fighter.archery", title: "Archery", description: "Gain 2 on attack rolls with ranged weapons.", effects: [WeaponAttackBonusWhileEquipped(item_tag: "srd2014.item-tag.ranged-weapon", bonus: 2)]),
+        (id: "srd2014.feature.fighter.great-weapon-fighting", title: "Great Weapon Fighting", description: "Reroll damage dice showing 1 or 2 once with a two-handed melee weapon.", effects: [RerollLowWeaponDamageDiceWhileEquipped(item_tag: "srd2014.item-tag.two-handed-melee", maximum: 2)]),
         (id: "srd2014.feature.fighter.dueling", title: "Dueling", description: "Gain 2 damage with a one-handed melee weapon when no other weapon is wielded.", effects: [WeaponDamageBonusWhileEquipped(item_tag: "srd2014.item-tag.one-handed-melee", bonus: 2)]),
         (id: "srd2014.feature.fighter.defense", title: "Defense", description: "Gain 1 Armor Class while wearing armor.", effects: [ArmorClassBonusWhileEquipped(item_tag: "srd2014.item-tag.armor", bonus: 1)]),
         (id: "srd2014.feature.arcane-recovery", title: "Arcane Recovery", description: "Once per day, recover expended spell slots after a short rest. Their combined levels can be at most half your Wizard level, rounded up. Each slot must be level 5 or lower.", effects: [GrantResource(resource: "srd2014.resource.arcane-recovery", maximum: Constant(1))]),
@@ -242,6 +244,7 @@
 
     items: [
         (id: "srd2014.item.shortbow", title: "Shortbow", kind: Equipment, description: "Ranged profile, dealing 1d6 piercing damage at 80/320 feet.", tags: ["srd2014.item-tag.ranged-weapon"], inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: Some(Weapon))), weapon_profile: Some((attack_ability: Dexterity, damage_dice: [(count: 1, sides: 6)], damage_type: "srd2014.damage.piercing", reach_feet: 320, normal_range_feet: Some(80), proficiency: "srd2014.proficiency.simple"))),
+        (id: "srd2014.item.greatsword", title: "Greatsword", kind: Equipment, description: "Two-handed melee profile, dealing 2d6 slashing damage.", tags: ["srd2014.item-tag.two-handed-melee"], inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: Some(Weapon))), weapon_profile: Some((attack_ability: Strength, damage_dice: [(count: 2, sides: 6)], damage_type: "srd2014.damage.slashing", reach_feet: 5, proficiency: "srd2014.proficiency.martial"))),
         (id: "srd2014.item.longsword", title: "Longsword", kind: Equipment, description: "One-handed melee profile, dealing 1d8 slashing damage.", tags: ["srd2014.item-tag.one-handed-melee"], inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: Some(Weapon))), weapon_profile: Some((attack_ability: Strength, damage_dice: [(count: 1, sides: 8)], damage_type: "srd2014.damage.slashing", reach_feet: 5, proficiency: "srd2014.proficiency.martial"))),
         (id: "srd2014.item.leather-armor", title: "Leather Armor", kind: Equipment, description: "Light armor with an Armor Class of 11 plus Dexterity.", tags: ["srd2014.item-tag.armor"], modifiers: {"core.derived.armor_class": [Constant(1)]}, inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: Some(Robe)))),
         (id: "srd2014.item.spellbook", title: "Spellbook", kind: Equipment, description: "A book for recording wizard spells.", inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None))),

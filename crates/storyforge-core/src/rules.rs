@@ -639,6 +639,13 @@ pub enum AtomicEffect {
         /// Positive bonus added to each qualifying attack roll.
         bonus: u8,
     },
+    /// Permit one reroll of each low weapon damage die for a tagged equipped weapon.
+    RerollLowWeaponDamageDiceWhileEquipped {
+        /// Tag identifying weapons wielded in the qualifying manner.
+        item_tag: ContentId,
+        /// Highest die face eligible for a reroll.
+        maximum: u8,
+    },
     /// Grant Advantage on saves against effects that apply a condition with this tag.
     ///
     /// This passive effect is resolved from an active feature definition when

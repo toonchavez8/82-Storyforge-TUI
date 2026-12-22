@@ -365,3 +365,16 @@ Other Heroic Inspiration roll types remain open.
   Shortbow playtest.
 
 Ammunition handling, other styles, and 2024 mastery choices remain open.
+
+## 2014 Great Weapon Fighting verification
+
+- [x] Offer the style during Fighter entry and tag the Greatsword's
+  two-handed melee profile.
+- [x] Provide an optional strike action that rerolls low weapon damage dice
+  once and uses each replacement. Validate the feature, critical dice, and
+  replay.
+- [x] Preserve exact 0.1.26 save compatibility and provide an isolated
+  Greatsword playtest.
+- [ ] Offer individual die choices after the initial damage roll.
+
+Protection, Two-Weapon Fighting, and 2024 mastery choices remain open.
