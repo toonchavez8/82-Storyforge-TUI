@@ -1113,3 +1113,30 @@ cargo run -p storyforge-tui -- play --pack target/keen-mind-travel-playtest
 Open the map with `m`, select Lantern Row, and advance with `n` until arrival.
 Check the event on the map, quit, and relaunch. Open the journal with `l`
 and move right to Memories to see the event and its description.
+
+## Detecting Traces - 2026-12-22
+
+Source page 54 grants concentration-based sensing within 30 feet and an action
+to inspect a visible aura. Both Wands & Wizards catalogs offer the feat.
+Authored scene sources define distance, visibility, school, and barriers.
+A foot of stone, an inch of common metal, or three feet of wood and dirt blocks
+the sense. The engine stores only sources that pass those checks.
+
+The Academy's narrow route offers an enchanted stair lantern and a hidden
+source. Sensing reveals presence. Inspecting the visible lantern reveals its
+school. The terminal and transcript withhold hidden source details. Ending
+concentration, changing scenes, traveling, resting, or entering a duel clears
+the sense. Moving sources and concentration across those boundaries remain open.
+
+The optional save field defaults to empty for older saves. Save schema 11
+remains current. Academy 0.1.201 accepts exact 0.1.200 saves, and standalone
+Wands & Wizards advances to 1.4-storyforge.199.
+
+```powershell
+./scripts/prepare-detecting-traces-playtest.ps1 -Destination target/detecting-traces-playtest
+cargo run -p storyforge-tui -- play --pack target/detecting-traces-playtest
+```
+
+Take the service stair toward the practice ring. Concentrate to sense nearby
+magic, then inspect the stair lantern's aura. Quit and relaunch to confirm the
+school remains visible. End the sense to clear the observation.

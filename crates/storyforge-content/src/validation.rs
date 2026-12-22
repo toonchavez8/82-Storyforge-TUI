@@ -1148,6 +1148,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
 
     // Validate every scene independently.
     for scene in &campaign.scenes {
+        validate_magic_sense_scene(campaign, scene, &mut diagnostics);
         // Choice IDs only need to be unique within their own scene.
         let mut choice_ids = BTreeSet::new();
 
@@ -1434,7 +1435,13 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             let has_check_target = choice.check.as_ref().is_some_and(|check| {
                 check.success_target.is_some() || check.failure_target.is_some()
             });
-            if !scene.terminal && choice.target.is_none() && !has_check_target {
+            let scene_action = matches!(
+                choice.effects.as_slice(),
+                [SceneEffect::SenseMagic { .. }
+                    | SceneEffect::InspectMagic { .. }
+                    | SceneEffect::EndMagicSense]
+            );
+            if !scene.terminal && choice.target.is_none() && !has_check_target && !scene_action {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
                     code: "scene.choice-missing-target",
@@ -1621,6 +1628,78 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     });
 
     diagnostics
+}
+
+fn validate_magic_sense_scene(
+    campaign: &LoadedCampaign,
+    scene: &crate::SceneDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut sources = BTreeMap::new();
+    for choice in &scene.choices {
+        for effect in &choice.effects {
+            if let SceneEffect::SenseMagic { sources: entries } = effect {
+                let mut ids = BTreeSet::new();
+                for source in entries {
+                    if !source.is_valid()
+                        || !ids.insert(&source.id)
+                        || sources
+                            .insert(&source.id, source)
+                            .is_some_and(|old| old != source)
+                    {
+                        diagnostics.push(Diagnostic {
+                            severity: Severity::Error,
+                            code: "scene.invalid-magic-source",
+                            message: format!(
+                                "scene `{}` has invalid or conflicting magic sources",
+                                scene.id
+                            ),
+                            path: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    for choice in &scene.choices {
+        let valid = match choice.effects.as_slice() {
+            [SceneEffect::SenseMagic { .. }] => {
+                matches!(&choice.condition, Some(SceneCondition::HasFeature(id)) if
+                    campaign.ruleset.catalog.features.iter().any(|feature| &feature.id == id
+                        && feature.effects.iter().any(|effect| matches!(effect, AtomicEffect::SenseMagic { .. }))))
+            }
+            [SceneEffect::InspectMagic { source }] => {
+                matches!(&choice.condition, Some(SceneCondition::MagicSensed(id)) if id == source)
+                    && sources.get(source).is_some_and(|entry| entry.visible)
+            }
+            [SceneEffect::EndMagicSense] => {
+                matches!(choice.condition, Some(SceneCondition::MagicSenseActive))
+            }
+            _ if choice.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    SceneEffect::SenseMagic { .. }
+                        | SceneEffect::InspectMagic { .. }
+                        | SceneEffect::EndMagicSense
+                )
+            }) =>
+            {
+                false
+            }
+            _ => continue,
+        };
+        if !valid || choice.check.is_some() || choice.combat.is_some() || choice.target.is_some() {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-magic-sense",
+                message: format!(
+                    "choice `{}` must use a standalone, feature-gated magic sense action",
+                    choice.id
+                ),
+                path: None,
+            });
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2549,7 +2628,10 @@ fn validate_relationship_milestones(
                     .awards
                     .contains_key(reward),
                 SceneEffect::StudyCreatureTracks { .. }
-                | SceneEffect::TrackHuntedCreature { .. } => false,
+                | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::SenseMagic { .. }
+                | SceneEffect::InspectMagic { .. }
+                | SceneEffect::EndMagicSense => false,
             };
             if !valid {
                 diagnostics.push(Diagnostic {
@@ -2779,7 +2861,10 @@ fn validate_school(
         {
             match effect {
                 SceneEffect::StudyCreatureTracks { .. }
-                | SceneEffect::TrackHuntedCreature { .. } => {
+                | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::SenseMagic { .. }
+                | SceneEffect::InspectMagic { .. }
+                | SceneEffect::EndMagicSense => {
                     report(
                         "school.invalid-effect",
                         "creature tracking and study must be scene choices".into(),
@@ -2877,7 +2962,10 @@ fn validate_quests(
         for reward in &quest.rewards {
             match reward {
                 SceneEffect::StudyCreatureTracks { .. }
-                | SceneEffect::TrackHuntedCreature { .. } => {
+                | SceneEffect::TrackHuntedCreature { .. }
+                | SceneEffect::SenseMagic { .. }
+                | SceneEffect::InspectMagic { .. }
+                | SceneEffect::EndMagicSense => {
                     report(
                         "quest.invalid-effect",
                         "creature tracking and study must be scene choices".into(),
@@ -2923,7 +3011,7 @@ mod tests {
         Ability, CantripScale, CombatTarget, ContentId, CraftedItemDefinition,
         CraftingCheckDefinition, DuelHostileSpellAction, IngredientRequirement, InventoryItemRules,
         ItemQuality, LootContainer, LootEntry, LootReward, LootTable, Money, PriceModifiers,
-        RecipeDefinition, RollMode, SceneCondition, SpellEffect, SpellUpcastStep,
+        RecipeDefinition, RollMode, SceneCondition, SceneEffect, SpellEffect, SpellUpcastStep,
     };
 
     use crate::{
@@ -3414,6 +3502,44 @@ mod tests {
             "recipe.invalid-deconstruction-skill",
             "recipe.duplicate-deconstruction-item",
         ] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.code == code),
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn magic_sense_requires_valid_sources_and_matching_visible_inspections() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let initial = validate_campaign(&campaign);
+        assert!(initial.is_empty(), "{initial:?}");
+        let scene = campaign
+            .scenes
+            .iter_mut()
+            .find(|scene| scene.id.as_str() == "academy.scene.route-found")
+            .unwrap();
+        let sense = scene
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == "sense-magic-traces")
+            .unwrap();
+        if let [SceneEffect::SenseMagic { sources }] = sense.effects.as_mut_slice() {
+            sources.push(sources[0].clone());
+        } else {
+            panic!("expected a magic sense");
+        }
+        let inspect = scene
+            .choices
+            .iter_mut()
+            .find(|choice| choice.id == "inspect-stair-lantern")
+            .unwrap();
+        inspect.condition = Some(SceneCondition::MagicSensed(
+            storyforge_core::ContentId::new("academy.magic.hidden-note").unwrap(),
+        ));
+        let diagnostics = validate_campaign(&campaign);
+        for code in ["scene.invalid-magic-source", "scene.invalid-magic-sense"] {
             assert!(
                 diagnostics.iter().any(|diagnostic| diagnostic.code == code),
                 "{diagnostics:?}"

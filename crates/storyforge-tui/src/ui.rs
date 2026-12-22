@@ -188,6 +188,10 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 body.push_str("\n\n");
                 body.push_str(&hunted_tracking_text(tracking));
             }
+            if let Some(sense) = &app.engine.state().magic_sense {
+                body.push_str("\n\n");
+                body.push_str(&magic_sense_text(sense));
+            }
             View {
                 key: scene.map_or_else(
                     || "story:empty".into(),
@@ -4042,6 +4046,22 @@ fn inspiration_text(pending: &crate::app::PendingInspiration) -> String {
         "{}\n\nEnter to accept, press a die number to reroll, or Esc to cancel.",
         inspiration_summary(pending)
     )
+}
+
+pub(crate) fn magic_sense_text(sense: &storyforge_core::MagicSenseState) -> String {
+    let mut lines = vec![if sense.sources.is_empty() {
+        "Magic sense · no magic detected".to_owned()
+    } else {
+        "Magic sense · magic detected".to_owned()
+    }];
+    for source in sense.inspected_sources() {
+        let school = source
+            .school
+            .as_deref()
+            .unwrap_or("no associated spell school");
+        lines.push(format!("Aura: {} · {school}", source.name));
+    }
+    lines.join("\n")
 }
 
 fn hunted_tracking_text(tracking: &storyforge_core::HuntedTracking) -> String {
@@ -9437,6 +9457,18 @@ fn render_log_panel(frame: &mut Frame, area: Rect, app: &App) {
 
 /// Converts a core event into a short player-facing log entry.
 pub(crate) fn game_event_line(
+    event: &GameEvent,
+    condition_definitions: &[storyforge_core::ConditionDefinition],
+) -> String {
+    match event {
+        GameEvent::MagicSenseStarted { sense } => magic_sense_text(sense),
+        GameEvent::MagicAuraInspected { source } => format!("Magic aura inspected: {source}"),
+        GameEvent::MagicSenseEnded => "Magic sense ended.".into(),
+        _ => game_event_line_inner(event, condition_definitions),
+    }
+}
+
+fn game_event_line_inner(
     event: &GameEvent,
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {

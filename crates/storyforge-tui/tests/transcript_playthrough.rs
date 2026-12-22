@@ -936,6 +936,66 @@ fn academy_keen_mind_recalls_a_travel_event_after_arrival_and_resume() {
 }
 
 #[test]
+fn academy_detecting_traces_inspects_visible_auras_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let save = fixture.replacen(
+        "                features: [",
+        "                features: [\n                    \"ww.feature.feat.detecting-traces\",",
+        1,
+    );
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let arrival = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let stair = action_number(&arrival, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let sense = action_number(&route, "Concentrate to sense nearby magic.");
+    let sensed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{sense}\n:quit\n"),
+    ));
+    assert!(sensed.contains("Magic sense · magic detected"), "{sensed}");
+    assert!(!sensed.contains("Aura: Stair lantern"), "{sensed}");
+    assert!(!sensed.contains("Hidden note"), "{sensed}");
+    let inspect = action_number(&sensed, "Inspect the stair lantern's aura.");
+    let inspected = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{inspect}\n:quit\n"),
+    ));
+    assert!(
+        inspected.contains("Aura: Stair lantern · Charms"),
+        "{inspected}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        resumed.contains("Aura: Stair lantern · Charms"),
+        "{resumed}"
+    );
+    let end = action_number(&resumed, "End your magic sense.");
+    let ended = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{end}\n:quit\n"),
+    ));
+    assert!(ended.contains("Magic sense ended."), "{ended}");
+    let after_end = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        !after_end.contains("Magic sense · magic detected"),
+        "{after_end}"
+    );
+}
+
+#[test]
 fn academy_survivalist_travels_difficult_terrain_without_delay() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

@@ -32,6 +32,7 @@ mod level_up;
 mod loot;
 mod lunar;
 mod magic;
+mod magic_sense;
 mod memory;
 mod metamorph;
 mod physical;
@@ -49,6 +50,9 @@ mod world;
 
 pub use hunting::{
     CreatureDirection, CreatureLocation, CreatureTrackKind, CreatureTracks, HuntedTracking,
+};
+pub use magic_sense::{
+    MagicBarrier, MagicBarrierMaterial, MagicSenseProfile, MagicSenseState, MagicSource,
 };
 
 pub use campaign_progress::{

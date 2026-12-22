@@ -805,3 +805,14 @@ saved pool defaults to empty for older saves.
   active. Verify regional and pace modifiers, preview, and journey resume.
 - [ ] Apply Survivalist's rest-watch benefit when shared rest and watch
   context are available.
+
+## Detecting Traces - 2026-12-22
+
+- [x] Offer Detecting Traces in both Wands & Wizards catalogs. Sense authored
+  magic within 30 feet while concentrating. Apply the source's stone, common
+  metal, wood, and dirt thresholds.
+- [x] Allow an action to inspect a visible sensed source and reveal its school
+  when present. Keep hidden sources out of the terminal and transcript.
+  Save and resume the sense and inspected auras.
+- [ ] Extend the scene-local model to moving sources and concentration across
+  scene transitions or duels when shared positions and concentration are modeled.

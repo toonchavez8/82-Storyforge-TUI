@@ -3024,6 +3024,17 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::SenseMagic { profile } => {
+                if !allow_feature_passives || !profile.is_valid() {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-magic-sense",
+                        message: "magic sensing requires an atomic feature and positive thresholds"
+                            .into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::SenseHuntedCreature { range_feet } => {
                 if !allow_feature_passives || *range_feet == 0 {
                     diagnostics.push(Diagnostic {

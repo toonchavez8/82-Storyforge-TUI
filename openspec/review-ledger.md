@@ -2395,3 +2395,16 @@ After relaunch the Memories journal showed its title and description.
 Focused tests cover feature gating, expiry, deduplication, and save round-trip.
 All 1,597 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and Wands & Wizards validation, and Academy doctor passed.
+
+## Detecting Traces - 2026-12-22
+
+Source page 54 supplies the 30-foot range and material thresholds. Both
+catalogs offer the feat. The Academy route demonstrates sensing, visible aura
+inspection, and ending concentration. The transcript hides the names and
+properties of uninspected sources. The saved scene-local sense resumes with
+its inspected auras. Moving sources and cross-scene concentration remain open.
+
+Tests cover boundaries, combined wood and dirt, feature gating, invalid
+authorship, replay, exact save migration, and terminal resume. All 1,603
+workspace tests, formatting, locked checks, strict Clippy, both strict
+validators, and Academy doctor passed. The isolated terminal route passed.

@@ -191,6 +191,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hunted_tracking: Option<crate::HuntedTracking>,
 
+    /// Active scene-local magic sense maintained through concentration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magic_sense: Option<crate::MagicSenseState>,
+
     /// Serializable world, clock, and journey aggregate.
     #[serde(default)]
     pub world: Option<WorldState>,
@@ -268,6 +272,7 @@ impl GameState {
             scene_conditions: BTreeMap::new(),
             hunted_creature: None,
             hunted_tracking: None,
+            magic_sense: None,
             world: None,
         }
     }
@@ -565,6 +570,19 @@ pub enum GameEvent {
         /// The tracking activity and its permitted observation.
         tracking: Box<crate::HuntedTracking>,
     },
+
+    /// Concentration established a scene-local sense of magic.
+    MagicSenseStarted {
+        /// Sources that passed the range and barrier checks.
+        sense: Box<crate::MagicSenseState>,
+    },
+    /// An action revealed the aura of a visible sensed source.
+    MagicAuraInspected {
+        /// Source whose aura was inspected.
+        source: ContentId,
+    },
+    /// The player ended concentration on the magic sense.
+    MagicSenseEnded,
 
     /// A story flag was changed by a scene effect.
     FlagChanged {
@@ -1505,6 +1523,10 @@ pub struct CombatDamageAdjustment {
 /// Condition that controls whether a choice is available.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneCondition {
+    /// A visible magical source has been sensed in this scene.
+    MagicSensed(ContentId),
+    /// The player is concentrating on a scene-local magic sense.
+    MagicSenseActive,
     /// Requires an authored time or calendar condition.
     Time(crate::simulation::DialogueTimeCondition),
     /// Requires an active journey at the selected pace.
@@ -1575,6 +1597,18 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// Sense the authored magical sources in this scene.
+    SenseMagic {
+        /// Magical sources and their positions relative to the player.
+        sources: Vec<crate::MagicSource>,
+    },
+    /// Use an action to inspect a visible sensed source.
+    InspectMagic {
+        /// Source whose aura is inspected.
+        source: ContentId,
+    },
+    /// End concentration on the current magic sense.
+    EndMagicSense,
     /// Study a beast or dark being's tracks for ten minutes.
     StudyCreatureTracks {
         /// Authored facts about the individual creature.

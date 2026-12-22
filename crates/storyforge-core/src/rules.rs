@@ -952,6 +952,11 @@ pub enum AtomicEffect {
         /// Maximum sensing distance in feet.
         range_feet: u16,
     },
+    /// Sense magical sources through concentration in the configured area.
+    SenseMagic {
+        /// Range and material thresholds for the sense.
+        profile: crate::MagicSenseProfile,
+    },
     /// Grant a selected spell its own recoverable, slot-free cast use.
     ///
     /// The referenced resource must be defined in the ruleset. The cast level

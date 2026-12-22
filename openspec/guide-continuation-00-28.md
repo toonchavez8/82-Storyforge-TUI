@@ -730,3 +730,9 @@ Phase 5.3 recalls triggered travel events in the Memories journal, including
 their original descriptions and times. The map retains the last event on
 arrival. The isolated Academy terminal route and save resume pass. The
 existing event log supplies recall without a save migration.
+
+## Detecting Traces - 2026-12-22
+
+Phase 5.3 now supports scene-local concentration, range and barrier checks, and
+visible aura inspection. The Academy route verifies terminal play and resume.
+Moving sources and concentration across scene transitions or duels remain open.

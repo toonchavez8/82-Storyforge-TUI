@@ -119,7 +119,20 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
             if !visible_event(app, event) {
                 continue;
             }
-            writeln!(output, "Event: {}", ron::to_string(event)?)?;
+            let description = match event {
+                storyforge_core::GameEvent::MagicSenseStarted { sense } => {
+                    ui::magic_sense_text(sense)
+                }
+                storyforge_core::GameEvent::MagicAuraInspected { .. } => app
+                    .engine
+                    .state()
+                    .magic_sense
+                    .as_ref()
+                    .map_or_else(|| "Magic aura inspected.".into(), ui::magic_sense_text),
+                storyforge_core::GameEvent::MagicSenseEnded => "Magic sense ended.".into(),
+                _ => ron::to_string(event)?,
+            };
+            writeln!(output, "Event: {description}")?;
         }
         for message in &app.creation_log[creation_start..] {
             writeln!(output, "{message}")?;

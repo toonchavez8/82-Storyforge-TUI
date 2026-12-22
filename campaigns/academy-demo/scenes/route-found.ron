@@ -7,6 +7,28 @@
         "A second lane offers half and three-quarters cover for ranged spell practice.",
     ],
     choices: [
+        (
+            id: "sense-magic-traces",
+            label: "Concentrate to sense nearby magic.",
+            condition: Some(HasFeature("ww.feature.feat.detecting-traces")),
+            effects: [SenseMagic(sources: [
+                (id: "academy.magic.stair-lantern", name: "Stair lantern", distance_feet: 15, visible: true, school: Some("Charms")),
+                (id: "academy.magic.hidden-note", name: "Hidden note", distance_feet: 20, visible: false, school: None, barriers: [(material: Wood, thickness_inches: 4)]),
+                (id: "academy.magic.stone-marker", name: "Stone marker", distance_feet: 10, visible: false, school: None, barriers: [(material: Stone, thickness_inches: 12)]),
+            ])],
+        ),
+        (
+            id: "inspect-stair-lantern",
+            label: "Inspect the stair lantern's aura.",
+            condition: Some(MagicSensed("academy.magic.stair-lantern")),
+            effects: [InspectMagic(source: "academy.magic.stair-lantern")],
+        ),
+        (
+            id: "end-magic-traces",
+            label: "End your magic sense.",
+            condition: Some(MagicSenseActive),
+            effects: [EndMagicSense],
+        ),
 
         (
             id: "study-mooncalf-tracks",
