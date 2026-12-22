@@ -1261,6 +1261,53 @@ fn academy_crinus_muto_appearance_is_playable_and_resumes() {
 }
 
 #[test]
+fn academy_disguise_inspection_uses_an_observer_action_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let original =
+        "                    known_spells: [\n                        \"ww.spell.accio\",";
+    assert_eq!(fixture.matches(original).count(), 1);
+    let save = fixture.replacen(original, "                    known_spells: [\n                        \"ww.spell.crinus-muto\",\n                        \"ww.spell.accio\",", 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let story = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:back\n:keys L\n:confirm\n:type An unfamiliar white beard\n:confirm\n:quit\n",
+    ));
+    let stair = action_number(&story, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let study = action_number(&route, "Visit Iren's disguise study.");
+    let scene = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{study}\n:quit\n"),
+    ));
+    let inspect = action_number(&scene, "Ask Iren to inspect your drastic change.");
+    let result = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{inspect}\n:quit\n"),
+    ));
+    assert!(
+        result.contains("Iren inspects your disguise. Investigation"),
+        "{result}"
+    );
+    let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(save.contains("DisguiseInspected"), "{save}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("An unfamiliar white beard"), "{resumed}");
+}
+
+#[test]
 fn academy_survivalist_rerolls_hit_dice_in_terminal_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

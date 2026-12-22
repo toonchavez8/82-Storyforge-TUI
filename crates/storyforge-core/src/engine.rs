@@ -5138,6 +5138,7 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
                 tag,
                 crate::ConditionTag::ActionRemovable
                     | crate::ConditionTag::DescribableAppearance
+                    | crate::ConditionTag::InspectableDisguise
                     | crate::ConditionTag::BonusActionRemovable
                     | crate::ConditionTag::UntilDispelled
                     | crate::ConditionTag::EmitsLight { .. }
@@ -7843,7 +7844,7 @@ fn apply_save_disadvantage(mode: crate::RollMode, disadvantage: bool) -> crate::
     }
 }
 
-fn spell_save_dc(state: &GameState, ruleset: &RulesetCatalog) -> Result<u8, String> {
+pub(crate) fn spell_save_dc(state: &GameState, ruleset: &RulesetCatalog) -> Result<u8, String> {
     let derived = derive_current_character(state, ruleset)?;
     if let Some(value) = configured_derived_value(derived.as_ref(), "core.derived.spell_save_dc") {
         return u8::try_from(value)
@@ -10903,6 +10904,18 @@ fn resolve_condition_spell_effect(
                 concentration_slot_level: None,
                 sustained_cast: None,
             });
+            let save_dc = if rounds.is_some() {
+                condition_spell_save_dc(
+                    state,
+                    context.ruleset_catalog,
+                    context.target,
+                    condition,
+                    None,
+                    context.save_dc_override,
+                )?
+            } else {
+                None
+            };
             let current = project_condition_change_with_duration_policy(
                 &previous,
                 context.target,
@@ -10910,7 +10923,7 @@ fn resolve_condition_spell_effect(
                 rounds,
                 None,
                 save_timing,
-                None,
+                save_dc,
                 source,
                 replace_existing_duration,
             );
@@ -13940,7 +13953,26 @@ fn apply_condition_spell_effect(
     {
         clear_harm_bound_conditions(&mut expected, ruleset_catalog, target, Some(condition));
     }
-    if combat.conditions != previous || expected != current {
+    let legacy_matches = if save_dc.is_some()
+        && ends_on_save.is_none()
+        && condition_has_tag(
+            ruleset_catalog,
+            condition,
+            crate::ConditionTag::InspectableDisguise,
+        ) {
+        // Earlier casts did not capture a DC for this appearance condition.
+        let mut legacy = expected.clone();
+        if let Some(active) = legacy
+            .iter_mut()
+            .find(|active| active.target == target && active.condition == *condition)
+        {
+            active.save_dc = None;
+        }
+        legacy == current
+    } else {
+        false
+    };
+    if combat.conditions != previous || (expected != current && !legacy_matches) {
         return Err("condition snapshot does not match combat state".to_owned());
     }
     match (temporary_exhaustion, requested_exhaustion_levels) {
@@ -14040,6 +14072,18 @@ fn apply_world_condition_spell_effect(
         concentration_slot_level: None,
         sustained_cast: None,
     });
+    let save_dc = if rounds.is_some() {
+        condition_spell_save_dc(
+            state,
+            ruleset_catalog,
+            target,
+            condition,
+            None,
+            cast_source.save_dc_override,
+        )?
+    } else {
+        None
+    };
     let expected = project_condition_change_with_duration_policy(
         previous,
         target,
@@ -14047,14 +14091,36 @@ fn apply_world_condition_spell_effect(
         rounds,
         None,
         save_timing,
-        None,
+        save_dc,
         source,
         replace_existing_duration,
     );
     let Some(world) = state.world.as_mut() else {
         return Err("timed world conditions require an initialized world clock".to_owned());
     };
-    if world.timed_conditions != previous || expected != current {
+    let legacy_expected = if save_dc.is_some()
+        && condition_has_tag(
+            ruleset_catalog,
+            condition,
+            crate::ConditionTag::InspectableDisguise,
+        ) {
+        Some(project_condition_change_with_duration_policy(
+            previous,
+            target,
+            condition,
+            rounds,
+            None,
+            save_timing,
+            None,
+            source,
+            replace_existing_duration,
+        ))
+    } else {
+        None
+    };
+    if world.timed_conditions != previous
+        || (expected != current && legacy_expected.as_deref() != Some(current))
+    {
         return Err("world condition snapshot does not match the current world state".to_owned());
     }
     world.timed_conditions = current.to_vec();
@@ -14079,10 +14145,13 @@ fn condition_spell_save_dc(
         .find(|definition| definition.id == *condition)
         .is_some_and(|definition| {
             definition.movement_trigger.is_some()
-                || definition
-                    .tags
-                    .iter()
-                    .any(|tag| matches!(tag, crate::ConditionTag::VerbalSpellSave { .. }))
+                || definition.tags.iter().any(|tag| {
+                    matches!(
+                        tag,
+                        crate::ConditionTag::VerbalSpellSave { .. }
+                            | crate::ConditionTag::InspectableDisguise
+                    )
+                })
         });
     needs_captured_spell_save_dc
         .then(|| spell_save_dc_for_resolution(state, ruleset_catalog, override_dc))
@@ -16527,6 +16596,28 @@ fn scene_choice_effect_events(
                 interaction,
             },
         ] => plan_substance_interaction(state, choice, ruleset, substance, *interaction),
+        [
+            SceneEffect::InspectDrasticDisguise {
+                condition,
+                observer,
+                name,
+                investigation_modifier,
+            },
+        ] => {
+            if choice.check.is_some() || choice.combat.is_some() || choice.target.is_some() {
+                return Err("disguise inspection must be a standalone scene choice".into());
+            }
+            crate::appearance::inspect_disguise(
+                state,
+                ruleset,
+                condition,
+                observer,
+                name,
+                *investigation_modifier,
+                rng,
+            )
+            .map(|event| vec![event])
+        }
         _ => scene_choice_other_effect_events(state, choice, ruleset),
     }
 }
@@ -16870,6 +16961,7 @@ fn scene_effect_events(
                 return Err("this effect must be a standalone scene choice".into());
             }
             SceneEffect::ObserveInLight { .. }
+            | SceneEffect::InspectDrasticDisguise { .. }
             | SceneEffect::SenseMagic { .. }
             | SceneEffect::InspectMagic { .. }
             | SceneEffect::EndMagicSense => {
@@ -26662,6 +26754,16 @@ pub fn apply_events_with_campaign_rules(
             index += applied_count;
             continue;
         }
+        if let Some(event @ GameEvent::DisguiseInspected { .. }) = events.get(index)
+            && (index == 0
+                || !matches!(
+                    events.get(index - 1),
+                    Some(GameEvent::SceneChoiceResolved { .. })
+                )
+                || !crate::appearance::valid_disguise_inspection(state, ruleset_catalog, event))
+        {
+            return;
+        }
         if let Some(GameEvent::VisualObservationResolved { observation }) = events.get(index)
             && (index == 0
                 || !matches!(
@@ -27208,7 +27310,11 @@ fn replay_command_batch(
     let end = index.checked_add(expected.len())?;
     let actual = events.get(index..end)?;
     let exact = actual == expected;
-    if expected.is_empty() || (!exact && !matches_legacy_movement_batch(&expected, actual)) {
+    if expected.is_empty()
+        || (!exact
+            && !matches_legacy_movement_batch(&expected, actual)
+            && !matches_legacy_disguise_batch(&expected, actual, runtime_rules.ruleset))
+    {
         return None;
     }
     apply_events_with_magic_rules_and_shop_locations(
@@ -27223,6 +27329,60 @@ fn replay_command_batch(
         &runtime_rules.social.regions,
     );
     Some(expected.len())
+}
+
+/// Older appearance casts did not store their spell DC in condition snapshots.
+fn matches_legacy_disguise_batch(
+    expected: &[GameEvent],
+    actual: &[GameEvent],
+    ruleset: &RulesetCatalog,
+) -> bool {
+    if expected.len() != actual.len() {
+        return false;
+    }
+    let mut normalized = expected.to_vec();
+    for (expected, actual) in normalized.iter_mut().zip(actual) {
+        let (GameEvent::TargetedSpellCast(expected), GameEvent::TargetedSpellCast(actual)) =
+            (expected, actual)
+        else {
+            continue;
+        };
+        for (expected, actual) in expected.applications.iter_mut().zip(&actual.applications) {
+            let ((
+                SpellEffectApplication::ConditionsChanged {
+                    current: expected, ..
+                },
+                SpellEffectApplication::ConditionsChanged {
+                    current: actual, ..
+                },
+            )
+            | (
+                SpellEffectApplication::WorldConditionsChanged {
+                    current: expected, ..
+                },
+                SpellEffectApplication::WorldConditionsChanged {
+                    current: actual, ..
+                },
+            )) = (expected, actual)
+            else {
+                continue;
+            };
+            for (expected, actual) in expected.iter_mut().zip(actual) {
+                if expected.save_dc.is_some()
+                    && actual.save_dc.is_none()
+                    && expected.ends_on_save.is_none()
+                    && condition_has_tag(
+                        ruleset,
+                        &expected.condition,
+                        crate::ConditionTag::InspectableDisguise,
+                    )
+                {
+                    expected.save_dc = None;
+                }
+            }
+        }
+    }
+    normalized == actual
 }
 
 /// Matches old movement batches that predate explicit movement costs.
@@ -28173,7 +28333,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 });
             }
 
-            GameEvent::DiceRolled { roll } => {
+            GameEvent::DiceRolled { roll } | GameEvent::DisguiseInspected { roll, .. } => {
                 state.rng_counter = state
                     .rng_counter
                     .saturating_add(u64::try_from(roll.dice.len()).unwrap_or(u64::MAX));
@@ -53114,6 +53274,214 @@ mod tests {
         assert_eq!(engine.appearance_conditions().len(), 1);
         engine.dispatch(GameCommand::Wait { minutes: 1 });
         assert!(engine.appearance_conditions().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test verifies casting, inspection, replay, and expiry together"
+    )]
+    fn drastic_disguise_inspection_uses_captured_dc_and_replays_the_observer_roll()
+    -> Result<(), crate::IdError> {
+        let (mut before, mut ruleset) = ritual_casting_fixture()?;
+        before.player_character = Some(combat_character(20, 0));
+        let spell = ContentId::new("test.spell.ritual-resource")?;
+        let condition = ContentId::new("test.condition.disguise")?;
+        ruleset.spells[0].level = 0;
+        ruleset.spells[0].ritual = false;
+        ruleset.spells[0].effects = vec![SpellEffect::ApplyCondition {
+            condition: condition.clone(),
+            rounds: 600,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        }];
+        ruleset.conditions.push(ron::from_str(
+            r#"(id: "test.condition.disguise", title: "Disguise", description: "Changed hair.", tags: [describable_appearance, inspectable_disguise])"#,
+        ).unwrap());
+        let magic = MagicRules::new(3, SpellPreparation::KnownSpells).unwrap();
+        let mut engine = GameEngine::new_with_magic_rules(
+            before,
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        let inspect = |modifier| GameCommand::ChooseSceneChoice {
+            choice: Box::new(SceneChoiceSelection {
+                choice_id: "inspect".into(),
+                hidden: false,
+                disabled: false,
+                condition: None,
+                combat: None,
+                target: None,
+                check: None,
+                effects: vec![SceneEffect::InspectDrasticDisguise {
+                    condition: condition.clone(),
+                    observer: ContentId::new("test.actor.observer").unwrap(),
+                    name: "Observer".into(),
+                    investigation_modifier: modifier,
+                }],
+            }),
+        };
+        assert!(matches!(
+            engine.dispatch(inspect(3)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        let before_cast = engine.state().clone();
+        let cast = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: spell.clone(),
+            slot_level: None,
+            character_level: 3,
+            target: CombatTarget::Player,
+        });
+        assert!(
+            !matches!(cast.first(), Some(GameEvent::CommandRejected { .. })),
+            "{cast:?}"
+        );
+        let mut legacy_cast = cast;
+        let legacy_conditions = legacy_cast
+            .iter_mut()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => {
+                    cast.applications
+                        .iter_mut()
+                        .find_map(|application| match application {
+                            SpellEffectApplication::WorldConditionsChanged { current, .. } => {
+                                Some(current)
+                            }
+                            _ => None,
+                        })
+                }
+                _ => None,
+            })
+            .expect("the cast records a world condition");
+        legacy_conditions[0].save_dc = None;
+        let mut legacy_state = before_cast.clone();
+        apply_events_with_magic_rules(
+            &mut legacy_state,
+            &legacy_cast,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(
+            legacy_state.world.as_ref().unwrap().timed_conditions[0].save_dc,
+            None
+        );
+        let mut duel_before = before_cast;
+        duel_before.combat = Some(CombatState::from_setup(duel_setup()));
+        let mut duel = GameEngine::new_with_magic_rules(
+            duel_before.clone(),
+            42,
+            InventoryRules::default(),
+            ruleset.clone(),
+            LootRules::default(),
+            magic.clone(),
+        );
+        let mut legacy_duel_cast = duel.dispatch(GameCommand::CastSpellAtTarget {
+            spell,
+            slot_level: None,
+            character_level: 3,
+            target: CombatTarget::Player,
+        });
+        let duel_conditions = legacy_duel_cast
+            .iter_mut()
+            .find_map(|event| match event {
+                GameEvent::TargetedSpellCast(cast) => {
+                    cast.applications
+                        .iter_mut()
+                        .find_map(|application| match application {
+                            SpellEffectApplication::ConditionsChanged { current, .. } => {
+                                Some(current)
+                            }
+                            _ => None,
+                        })
+                }
+                _ => None,
+            })
+            .expect("the duel cast records a condition");
+        duel_conditions[0].save_dc = None;
+        apply_events_with_magic_rules(
+            &mut duel_before,
+            &legacy_duel_cast,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(
+            duel_before.combat.as_ref().unwrap().conditions[0].save_dc,
+            None
+        );
+        assert!(matches!(
+            engine.dispatch(inspect(3)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        engine.dispatch(GameCommand::DescribeConditionAppearance {
+            condition: condition.clone(),
+            description: "An unfamiliar long white beard".into(),
+        });
+        let prior = engine.state().clone();
+        let events = engine.dispatch(inspect(30));
+        let [
+            GameEvent::SceneChoiceResolved { .. },
+            GameEvent::DisguiseInspected {
+                dc,
+                roll,
+                recognized,
+                ..
+            },
+        ] = events.as_slice()
+        else {
+            panic!("expected a disguise inspection: {events:?}");
+        };
+        assert!(*recognized && roll.total >= i16::from(*dc));
+        assert_eq!(
+            prior.world.as_ref().unwrap().timed_conditions[0].save_dc,
+            Some(*dc)
+        );
+        let mut replay = prior.clone();
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        let mut forged = events.clone();
+        if let GameEvent::DisguiseInspected { recognized, .. } = &mut forged[1] {
+            *recognized = false;
+        }
+        let mut rejected = prior.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &ruleset,
+            &magic,
+        );
+        assert_eq!(rejected.rng_counter, prior.rng_counter);
+        let failed = engine.dispatch(inspect(-30));
+        assert!(matches!(
+            failed.last(),
+            Some(GameEvent::DisguiseInspected {
+                recognized: false,
+                ..
+            })
+        ));
+        engine.dispatch(GameCommand::Wait { minutes: 60 });
+        assert!(matches!(
+            engine.dispatch(inspect(3)).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
         Ok(())
     }
 

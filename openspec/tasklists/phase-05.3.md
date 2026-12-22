@@ -916,8 +916,9 @@ tests and the strict verification gates passed.
   command. Show it on the configured character sheet and expire it with the spell.
 - [x] Cover rejected descriptions, event replay, expiry, save/resume, and
   compatibility with the preceding Academy release.
-- [ ] Model recognition of a drastic change through a creature's Investigation
-  action and the caster's spell save DC.
+- [x] Resolve an authored scene observer's Investigation action against the
+  caster's saved spell DC when the player identifies a drastic change.
+- [ ] Extend recognition to autonomous combatants and persistent observer memory.
 
 Run `./scripts/prepare-crinus-muto-playtest.ps1` with a fresh destination.
 In the copied pack, open the spellbook with `p`, select Crinus Muto, and cast

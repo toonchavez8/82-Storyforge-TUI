@@ -11926,6 +11926,9 @@ mod tests {
                     && entry
                         .tags
                         .contains(&storyforge_core::ConditionTag::DescribableAppearance)
+                    && entry
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::InspectableDisguise)
             }));
         }
     }

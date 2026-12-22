@@ -828,3 +828,10 @@ spells. The spellbook checks that a ritual has supported effects and a valid
 player target outside a duel. The Intellect feature can cast the supported
 initial Incendio effect without a slot, advancing the clock by one minute.
 Other source effects, targets, and concentration work remain tracked in Phase 6.
+
+## Crinus Muto recognition - 2026-12-22
+
+An authored Academy observer can use an Investigation action against the
+caster's spell DC after the player identifies a drastic change. New casts
+capture the DC. Older active changes use the player's current spell DC.
+Autonomous combatant actions and persistent observer memory remain open.

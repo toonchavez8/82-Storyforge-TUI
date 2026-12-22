@@ -2543,3 +2543,16 @@ the initial save and damage. Other targets and persistent fire remain open.
 
 All 1,657 workspace tests, formatting, locked checks, strict Clippy, strict
 Academy and Wands & Wizards validation, and Academy doctor passed.
+
+## Crinus Muto recognition - 2026-12-22
+
+Phase 5.3 and Phase 6 now support an authored observer's Investigation action
+for a described, drastic magical change. The Academy's Iren study uses the
+caster's captured spell DC. Older active changes use the current spell DC.
+The roll and outcome are checked during replay. Autonomous combatant actions
+and persistent observer memory remain open.
+
+The isolated terminal route recorded Iren's Investigation 21 against DC 10.
+Resume retained the described appearance. All 1,661 workspace tests,
+formatting, locked checks, strict Clippy, strict Academy and Wands & Wizards
+validation, and Academy doctor passed.

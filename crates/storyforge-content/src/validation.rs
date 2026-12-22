@@ -1151,6 +1151,56 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     for scene in &campaign.scenes {
         validate_magic_sense_scene(campaign, scene, &mut diagnostics);
         validate_visual_observations(campaign, scene, &mut diagnostics);
+        for choice in &scene.choices {
+            if let [
+                SceneEffect::InspectDrasticDisguise {
+                    condition, name, ..
+                },
+            ] = choice.effects.as_slice()
+            {
+                let valid = !name.is_empty()
+                    && name.trim() == name
+                    && name.chars().count() <= 80
+                    && !name.chars().any(char::is_control)
+                    && campaign
+                        .ruleset
+                        .catalog
+                        .conditions
+                        .iter()
+                        .any(|definition| {
+                            definition.id == *condition
+                                && definition
+                                    .tags
+                                    .contains(&storyforge_core::ConditionTag::InspectableDisguise)
+                        });
+                if !valid
+                    || choice.check.is_some()
+                    || choice.combat.is_some()
+                    || choice.target.is_some()
+                {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "scene.invalid-disguise-inspection",
+                        message: format!(
+                            "choice `{}` must inspect a valid disguise with a named observer",
+                            choice.id
+                        ),
+                        path: None,
+                    });
+                }
+            } else if choice
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, SceneEffect::InspectDrasticDisguise { .. }))
+            {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "scene.invalid-disguise-inspection",
+                    message: format!("choice `{}` must inspect a disguise on its own", choice.id),
+                    path: None,
+                });
+            }
+        }
         validate_magical_aging(campaign, scene, &mut diagnostics);
         validate_substance_interactions(campaign, scene, &mut diagnostics);
         // Choice IDs only need to be unique within their own scene.
@@ -1462,6 +1512,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
                 || matches!(
                     choice.effects.as_slice(),
                     [SceneEffect::ObserveInLight { .. }
+                        | SceneEffect::InspectDrasticDisguise { .. }
                         | SceneEffect::MagicalAging { .. }
                         | SceneEffect::InteractWithSubstance { .. }
                         | SceneEffect::InviteToResidence { .. }
@@ -2786,6 +2837,7 @@ fn validate_relationship_milestones(
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
+                | SceneEffect::InspectDrasticDisguise { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => false,
@@ -3023,6 +3075,7 @@ fn validate_school(
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
+                | SceneEffect::InspectDrasticDisguise { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => {
@@ -3128,6 +3181,7 @@ fn validate_quests(
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
                 | SceneEffect::ObserveInLight { .. }
+                | SceneEffect::InspectDrasticDisguise { .. }
                 | SceneEffect::SenseMagic { .. }
                 | SceneEffect::InspectMagic { .. }
                 | SceneEffect::EndMagicSense => {
@@ -4806,6 +4860,38 @@ mod tests {
         assert!(codes.contains(&"loot.missing-item"));
         assert!(codes.contains(&"loot.missing-scene"));
         assert!(codes.contains(&"loot.missing-table"));
+    }
+
+    #[test]
+    fn campaign_validation_rejects_invalid_disguise_inspections() {
+        use storyforge_core::SceneEffect;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| {
+                choice
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, SceneEffect::InspectDrasticDisguise { .. }))
+            })
+            .unwrap();
+        if let SceneEffect::InspectDrasticDisguise {
+            condition, name, ..
+        } = &mut choice.effects[0]
+        {
+            *condition = ContentId::new("test.condition.missing").unwrap();
+            *name = " ".into();
+        }
+        choice.target = Some(ContentId::new("academy.scene.arrival").unwrap());
+        assert!(
+            validate_campaign(&campaign)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-disguise-inspection")
+        );
     }
 
     #[test]

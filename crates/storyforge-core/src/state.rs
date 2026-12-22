@@ -411,6 +411,21 @@ pub enum GameEvent {
         /// Player-authored appearance text.
         description: String,
     },
+    /// An authored observer spent an action inspecting a drastic magical disguise.
+    DisguiseInspected {
+        /// Condition producing the disguise.
+        condition: ContentId,
+        /// Identity of the observer.
+        observer: ContentId,
+        /// Display name of the observer.
+        name: String,
+        /// Caster's spell save DC.
+        dc: u8,
+        /// Observer's Investigation roll.
+        roll: Box<crate::DiceRoll>,
+        /// Whether the observer recognized the disguise.
+        recognized: bool,
+    },
     /// The player moved the cursor to a different choice.
     ///
     /// Stores the previously selected choice index.
@@ -1664,6 +1679,17 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// An observer uses an action to inspect a drastic, described magical change.
+    InspectDrasticDisguise {
+        /// Active appearance-changing condition to inspect.
+        condition: ContentId,
+        /// Observer performing the action.
+        observer: ContentId,
+        /// Display name of the observer.
+        name: String,
+        /// Observer's Intelligence (Investigation) modifier.
+        investigation_modifier: i16,
+    },
     /// Apply a temporary increase to the character’s age.
     MagicalAging {
         /// Authored source, dice, and duration.

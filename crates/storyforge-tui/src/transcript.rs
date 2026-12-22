@@ -138,6 +138,9 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
                 storyforge_core::GameEvent::VisualObservationResolved { observation } => {
                     ui::visual_observation_text(observation)
                 }
+                event @ storyforge_core::GameEvent::DisguiseInspected { .. } => {
+                    ui::game_event_line(event, &[])
+                }
                 storyforge_core::GameEvent::MagicSenseStarted { sense } => {
                     ui::magic_sense_text(sense)
                 }

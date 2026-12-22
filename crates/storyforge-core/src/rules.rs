@@ -2813,6 +2813,8 @@ pub struct SustainedAction {
 pub enum ConditionTag {
     /// Allow the player to describe the appearance changed by this condition.
     DescribableAppearance,
+    /// A drastic change can be recognized through an observer's Investigation action.
+    InspectableDisguise,
     /// Remove the condition after the affected creature makes an attack roll.
     DisadvantageOnNextAttack,
     /// The affected creature cannot use a wand to cast spells.

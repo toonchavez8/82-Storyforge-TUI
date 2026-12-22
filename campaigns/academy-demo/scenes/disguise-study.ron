@@ -1,0 +1,23 @@
+(
+    id: "academy.scene.disguise-study",
+    title: "The Disguise Study",
+    body: [
+        "Iren offers to inspect a magical change to your hair.",
+        "If your change is drastic, describe it after casting Crinus Muto with L, then ask Iren to inspect it.",
+    ],
+    choices: [
+        (
+            id: "inspect-drastic-change",
+            label: "Ask Iren to inspect your drastic change.",
+            condition: Some(ConditionActive("ww.condition.crinus-muto")),
+            effects: [InspectDrasticDisguise(condition: "ww.condition.crinus-muto",
+                observer: "academy.actor.iren", name: "Iren", investigation_modifier: 3)],
+        ),
+        (
+            id: "leave-disguise-study",
+            label: "Return to the service stair.",
+            target: Some("academy.scene.route-found"),
+        ),
+    ],
+    terminal: false,
+)

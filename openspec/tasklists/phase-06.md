@@ -3849,8 +3849,14 @@ third remains unseen. Dismiss the light and repeat the first observation.
   condition expires or is refreshed.
 - [x] Expose descriptions through the configured character sheet and terminal
   controls. Preserve old saves with an optional field.
-- [ ] Resolve social recognition of a drastic magical appearance change when
-  an observer and its Investigation action are modeled.
+- [x] Resolve an authored observer's Investigation action against the caster's
+  spell DC for a described, drastic change. Replay the observer's roll.
+- [ ] Extend recognition to autonomous combatants and persistent observer memory.
+
+In the Academy, use the Crinus Muto playtest, describe a drastic change with
+`L`, and visit Iren's disguise study from the service stair. Ask Iren to inspect
+the change. The result shows the Investigation total and spell DC. The player
+decides whether the description represents a drastic change.
 
 ## Densaugeo and the next attack - 2026-12-22
 

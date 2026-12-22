@@ -9613,6 +9613,23 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::DisguiseInspected {
+            name,
+            dc,
+            roll,
+            recognized,
+            ..
+        } => {
+            format!(
+                "{name} inspects your disguise. Investigation {} against DC {dc}. {}",
+                roll.total,
+                if *recognized {
+                    "Disguise recognized."
+                } else {
+                    "Disguise goes unrecognized."
+                }
+            )
+        }
         GameEvent::MagicalAgingResolved { effect, roll } => {
             magical_aging_text(effect, roll.as_deref())
         }

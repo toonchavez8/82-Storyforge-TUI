@@ -1332,3 +1332,14 @@ The watch choice and elapsed time are recorded with the encounter. A
 conscious Survivalist keeping watch prevents the surprised opening. Other
 characters and unwatched rests retain the normal opening rules. General
 automatic rest encounter generation remains outside this authored model.
+
+## Crinus Muto recognition - 2026-12-22
+
+The Academy disguise study lets an authored observer use an Investigation
+action against the caster's spell save DC. After casting Crinus Muto, describe
+the change with `L`. If it is drastic, visit Iren from the service stair and
+ask for an inspection. The result shows the roll and DC.
+
+New casts capture the DC. An older active change uses the player's current DC.
+The inspection is replayable. Autonomous duel actions and persistent observer
+memory remain open.

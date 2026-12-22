@@ -370,6 +370,11 @@
             label: "Visit the aging study.",
             target: Some("academy.scene.aging-study"),
         ),
+        (
+            id: "visit-disguise-study",
+            label: "Visit Iren's disguise study.",
+            target: Some("academy.scene.disguise-study"),
+        ),
     ],
     terminal: false,
 )
