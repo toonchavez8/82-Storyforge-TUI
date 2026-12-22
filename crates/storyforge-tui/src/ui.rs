@@ -6046,7 +6046,21 @@ fn render_creation_story(app: &App) -> String {
                         "{pronouns_marker} Pronouns: {}",
                         ["he/him", "she/her", "they/them"][app.pronoun_selected]
                     ));
-                    lines.push("Type directly. Tab switches fields. Enter continues.".to_owned());
+                    let age_marker = if app.identity_field == crate::app::IdentityField::Age {
+                        ">"
+                    } else {
+                        " "
+                    };
+                    lines.push(format!(
+                        "{age_marker} Age: {}",
+                        draft
+                            .age_years
+                            .map_or_else(|| "optional".into(), |age| age.to_string())
+                    ));
+                    lines.push(
+                        "Type directly. Tab switches fields. F2 edits age. Enter continues."
+                            .to_owned(),
+                    );
                 }
                 CreationStepKind::AbilityScores => lines.extend([
                     "Choose how your abilities are made.".to_owned(),
@@ -6137,7 +6151,20 @@ fn render_creation_story(app: &App) -> String {
             }
             lines.push("[Up/Down] choose pronouns".to_owned());
             lines.push(String::new());
-            lines.push("Type directly. Tab switches fields. Enter continues.".to_owned());
+            let age_marker = if app.identity_field == crate::app::IdentityField::Age {
+                ">"
+            } else {
+                " "
+            };
+            lines.push(format!(
+                "{age_marker} Age: {}",
+                draft
+                    .age_years
+                    .map_or_else(|| "optional".into(), |age| age.to_string())
+            ));
+            lines.push(
+                "Type directly. Tab switches fields. F2 edits age. Enter continues.".to_owned(),
+            );
         }
         CreationStage::Review => {
             lines.extend([
@@ -9201,6 +9228,24 @@ fn resolve_source(
     if source == "identity.pronouns" {
         return character.identity.pronouns.clone();
     }
+    if source == "identity.age" {
+        return character
+            .age
+            .current_years(catalog.aging_year_days)
+            .map_or_else(
+                || {
+                    if character.age.temporary_years() == 0 {
+                        "Unknown".into()
+                    } else {
+                        format!(
+                            "Unknown + {} magical years",
+                            character.age.temporary_years()
+                        )
+                    }
+                },
+                |years| years.to_string(),
+            );
+    }
     if source == "identity.appearance" {
         return character
             .transformed_appearance
@@ -9483,6 +9528,9 @@ pub(crate) fn game_event_line(
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
     match event {
+        GameEvent::MagicalAgingResolved { effect, roll } => {
+            magical_aging_text(effect, roll.as_deref())
+        }
         GameEvent::SubstanceInteractionResolved {
             interaction,
             reaction,
@@ -9499,6 +9547,23 @@ pub(crate) fn game_event_line(
         GameEvent::MagicSenseEnded => "Magic sense ended.".into(),
         _ => game_event_line_inner(event, condition_definitions),
     }
+}
+
+pub(crate) fn magical_aging_text(
+    effect: &storyforge_core::MagicalAging,
+    roll: Option<&storyforge_core::DiceRoll>,
+) -> String {
+    roll.map_or_else(
+        || "Your age remains unchanged.".into(),
+        |roll| {
+            format!(
+                "Magical aging adds {} years for {} minutes. {}",
+                roll.total,
+                effect.minutes,
+                roll.summary()
+            )
+        },
+    )
 }
 
 pub(crate) fn substance_interaction_text(

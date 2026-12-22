@@ -1267,3 +1267,38 @@ cargo run -p storyforge-tui -- play --pack target/vampirism-garlic-playtest
 Take the service stair and visit the garlic study. Follow the smell, touch the
 sample, and eat it. The vampire stays at the table and sees the reaction in
 the log. Quit and resume to review the recorded interaction.
+
+## Vampirism aging - 2026-12-22
+
+Wands & Wizards defines a natural year of 365 days. Character creation accepts
+an optional starting age with F2. Existing characters keep an unknown age until
+a starting age is supplied at creation. The configured character sheet displays
+age. The Vampirism feature stops natural aging and prevents magical aging.
+
+The Academy aging study demonstrates quarter, half, three-quarter, and full
+Aging Potion doses. Each rolls the source's corresponding number of d10s and
+adds those years for one hour. Reapplying the same source replaces its effect.
+The game records the roll, checks it during replay, and saves the remaining
+duration. Natural aging and temporary effects follow the campaign clock.
+There is no general old-age mortality or age-penalty model yet. The feature
+prevents age changes, and the source gives no universal mortality threshold.
+
+Academy 0.1.208 accepts the exact 0.1.207 predecessor. Save schema 11 remains
+current. Older saves default to unknown age and no temporary effects.
+
+~~~powershell
+Copy-Item -LiteralPath campaigns/academy-demo -Destination target/aging-creation-playtest -Recurse
+cargo run -p storyforge-tui -- play --pack target/aging-creation-playtest
+~~~
+
+Set an age with F2 during creation. Take the service stair and visit the aging
+study. Try a dose and open the character sheet with C. Wait 60 minutes and
+check the sheet again. Quit and resume while an effect is active to verify
+its duration. For a prepared vampire, run the following in a fresh destination.
+
+~~~powershell
+./scripts/prepare-vampirism-playtest.ps1 -Destination target/vampirism-aging-playtest
+cargo run -p storyforge-tui -- play --pack target/vampirism-aging-playtest
+~~~
+
+Visit the study and try each dose. The sheet keeps the vampire's age fixed.

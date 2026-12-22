@@ -16396,7 +16396,7 @@ fn resolve_scene_choice(
     let mut events = vec![GameEvent::SceneChoiceResolved {
         choice_id: choice.choice_id.clone(),
     }];
-    match scene_choice_effect_events(state, choice, ruleset_catalog) {
+    match scene_choice_effect_events(state, choice, ruleset_catalog, rng) {
         Ok(effects) => events.extend(effects),
         Err(reason) => return rejected_command(reason),
     }
@@ -16443,8 +16443,12 @@ fn scene_choice_effect_events(
     state: &GameState,
     choice: &SceneChoiceSelection,
     ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
 ) -> Result<Vec<GameEvent>, String> {
     match choice.effects.as_slice() {
+        [SceneEffect::MagicalAging { effect }] => {
+            plan_magical_aging(state, choice, ruleset, effect, rng)
+        }
         [
             SceneEffect::InviteToResidence {
                 residence,
@@ -16572,6 +16576,37 @@ fn plan_residence_invitation(
     Ok(vec![GameEvent::ResidenceInvitationGranted {
         residence: Box::new(residence.clone()),
         occupant: occupant.clone(),
+    }])
+}
+
+fn plan_magical_aging(
+    state: &GameState,
+    choice: &SceneChoiceSelection,
+    ruleset: &RulesetCatalog,
+    effect: &crate::MagicalAging,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    let Some(character) = state.character.as_ref() else {
+        return Err("magical aging requires a character".into());
+    };
+    if choice.check.is_some()
+        || choice.combat.is_some()
+        || choice.target.is_some()
+        || state.world.is_none()
+        || !effect.is_valid_for(ruleset)
+    {
+        return Err("magical aging requires a valid standalone choice and a campaign clock".into());
+    }
+    let roll = if crate::aging::is_frozen(character, ruleset) {
+        None
+    } else {
+        Some(Box::new(
+            roll_dice(rng, &effect.request()).ok_or("invalid magical aging dice")?,
+        ))
+    };
+    Ok(vec![GameEvent::MagicalAgingResolved {
+        effect: Box::new(effect.clone()),
+        roll,
     }])
 }
 
@@ -16763,11 +16798,10 @@ fn scene_effect_events(
     let mut events = Vec::new();
     for effect in effects {
         match effect {
-            SceneEffect::InteractWithSubstance { .. } => {
-                return Err("a substance interaction must be a standalone scene choice".into());
-            }
-            SceneEffect::InviteToResidence { .. } => {
-                return Err("an invitation must be a standalone scene choice".into());
+            SceneEffect::MagicalAging { .. }
+            | SceneEffect::InteractWithSubstance { .. }
+            | SceneEffect::InviteToResidence { .. } => {
+                return Err("this effect must be a standalone scene choice".into());
             }
             SceneEffect::ObserveInLight { .. }
             | SceneEffect::SenseMagic { .. }
@@ -26456,6 +26490,14 @@ pub fn apply_events_with_campaign_rules(
         {
             return;
         }
+        if let Some(GameEvent::MagicalAgingResolved { effect, roll }) = events.get(index) {
+            if !crate::aging::valid_event(state, ruleset_catalog, events, index) {
+                return;
+            }
+            crate::aging::apply(state, effect, roll.as_deref());
+            index += 1;
+            continue;
+        }
         if matches!(
             events.get(index),
             Some(GameEvent::SubstanceInteractionResolved { .. })
@@ -27813,6 +27855,12 @@ fn apply_events_with_magic_rules_and_shop_locations(
                         .insert(residence.id.clone(), occupant.clone());
                 }
             }
+            GameEvent::MagicalAgingResolved { effect, roll } => {
+                if !crate::aging::valid_event(state, ruleset_catalog, events, event_index) {
+                    return;
+                }
+                crate::aging::apply(state, effect, roll.as_deref());
+            }
             GameEvent::SubstanceInteractionResolved { .. } => {
                 if !crate::substance::valid_event(state, ruleset_catalog, events, event_index) {
                     return;
@@ -29154,6 +29202,14 @@ fn apply_events_with_magic_rules_and_shop_locations(
                 }
             }
             GameEvent::ClockAdvanced { minutes } => {
+                if state.world.is_some()
+                    && let Some(character) = state.character.as_mut()
+                {
+                    let frozen = crate::aging::is_frozen(character, ruleset_catalog);
+                    character
+                        .age
+                        .advance(*minutes, ruleset_catalog.aging_year_days, frozen);
+                }
                 let previous_lunar = state.character.as_ref().map(|character| {
                     crate::lunar_recovery_effects(character, ruleset_catalog, state.world.as_ref())
                 });
@@ -31591,6 +31647,161 @@ mod tests {
             assert_eq!(replayed.player_character, engine.state().player_character);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn aging_engine() -> GameEngine {
+        let mut engine = substance_aversion_engine();
+        engine.state.world = Some(crate::WorldState::new(
+            ContentId::new("test.location.study").unwrap(),
+            true,
+            vec![],
+        ));
+        engine.state.character.as_mut().unwrap().age.initial_years = Some(20);
+        engine.ruleset_catalog.aging_year_days = Some(1);
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: ContentId::new("test.feature.freeze-age").unwrap(),
+            title: "Unchanging age".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::FreezeAge],
+        });
+        engine
+    }
+
+    fn aging_choice(count: u8) -> SceneChoiceSelection {
+        SceneChoiceSelection {
+            choice_id: "aging-dose".into(),
+            hidden: false,
+            disabled: false,
+            condition: None,
+            combat: None,
+            target: None,
+            effects: vec![SceneEffect::MagicalAging {
+                effect: Box::new(crate::MagicalAging {
+                    source: ContentId::new("test.item.garlic").unwrap(),
+                    dice: vec![crate::DiceGroup { count, sides: 10 }],
+                    minutes: 60,
+                }),
+            }],
+            check: None,
+        }
+    }
+
+    #[test]
+    fn magical_aging_rolls_expires_replays_and_resumes() {
+        let mut engine = aging_engine();
+        for count in 1..=4 {
+            let before = engine.state().clone();
+            let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+                choice: Box::new(aging_choice(count)),
+            });
+            let Some(GameEvent::MagicalAgingResolved {
+                roll: Some(roll), ..
+            }) = events.get(1)
+            else {
+                panic!("expected magical aging: {events:?}");
+            };
+            assert!((i16::from(count)..=i16::from(count) * 10).contains(&roll.total));
+            assert_eq!(
+                engine.state.rng_counter,
+                before.rng_counter + u64::from(count)
+            );
+            let replay = replay_sunlight_events(&engine, &before, &events);
+            assert_eq!(replay.character, engine.state.character);
+            assert_eq!(replay.rng_counter, engine.state.rng_counter);
+        }
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed = GameEngine::new_with_ruleset(
+            saved,
+            0,
+            InventoryRules::default(),
+            engine.ruleset_catalog.clone(),
+        );
+        let wait = GameCommand::Wait { minutes: 60 };
+        assert_eq!(engine.dispatch(wait.clone()), resumed.dispatch(wait));
+        assert_eq!(engine.state.character, resumed.state.character);
+        assert_eq!(
+            engine
+                .state
+                .character
+                .as_ref()
+                .unwrap()
+                .age
+                .current_years(Some(1)),
+            Some(20)
+        );
+        let wait = GameCommand::Wait { minutes: 1380 };
+        assert_eq!(engine.dispatch(wait.clone()), resumed.dispatch(wait));
+        assert_eq!(
+            engine
+                .state
+                .character
+                .as_ref()
+                .unwrap()
+                .age
+                .current_years(Some(1)),
+            Some(21)
+        );
+    }
+
+    #[test]
+    fn frozen_age_prevents_magic_and_natural_aging_without_a_roll() {
+        let mut engine = aging_engine();
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(ContentId::new("test.feature.freeze-age").unwrap());
+        let counter = engine.state.rng_counter;
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(aging_choice(4)),
+        });
+        assert!(matches!(
+            events.get(1),
+            Some(GameEvent::MagicalAgingResolved { roll: None, .. })
+        ));
+        assert_eq!(engine.state.rng_counter, counter);
+        engine.dispatch(GameCommand::Wait { minutes: 1440 });
+        assert_eq!(
+            engine
+                .state
+                .character
+                .as_ref()
+                .unwrap()
+                .age
+                .current_years(Some(1)),
+            Some(20)
+        );
+    }
+
+    #[test]
+    fn magical_aging_rejects_invalid_choices_and_forged_rolls() {
+        let mut engine = aging_engine();
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(aging_choice(0)),
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state.rng_counter, before.rng_counter);
+        let mut events = engine.dispatch(GameCommand::ChooseSceneChoice {
+            choice: Box::new(aging_choice(2)),
+        });
+        if let Some(GameEvent::MagicalAgingResolved {
+            roll: Some(roll), ..
+        }) = events.get_mut(1)
+        {
+            roll.total += 1;
+        } else {
+            panic!("expected magical aging");
+        }
+        let replay = replay_sunlight_events(&engine, &before, &events);
+        assert_eq!(replay.character, before.character);
+        assert_eq!(replay.rng_counter, before.rng_counter);
     }
 
     fn substance_aversion_engine() -> GameEngine {

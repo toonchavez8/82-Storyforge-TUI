@@ -299,6 +299,11 @@
             label: "Visit the garlic study.",
             target: Some("academy.scene.garlic-threshold"),
         ),
+        (
+            id: "visit-aging-study",
+            label: "Visit the aging study.",
+            target: Some("academy.scene.aging-study"),
+        ),
     ],
     terminal: false,
 )

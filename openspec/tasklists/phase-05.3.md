@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.207, embedded W&W 1.4-storyforge.219,
-standalone W&W 1.4-storyforge.205, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.208, embedded W&W 1.4-storyforge.220,
+standalone W&W 1.4-storyforge.206, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -868,8 +868,8 @@ saved pool defaults to empty for older saves.
   references, conflicting definitions, and direct entry routes.
 - [x] Verify the Academy threshold, invitation, entry, and resume. Upgrade
   exact 0.1.205 saves to 0.1.206 with no initial invitations.
-- [ ] Implement the source's aging and garlic traits when their world
-  interactions are modeled.
+- [x] Implement the source's aging and garlic traits through the Academy
+  studies and typed feature effects.
 
 ## Vampirism garlic aversion - 2026-12-22
 
@@ -879,5 +879,15 @@ saved pool defaults to empty for older saves.
   consumption. Validate item references and replayed reactions.
 - [x] Verify the Academy study and exact 0.1.206 save upgrade. Keep pain
   qualitative because the source gives no damage amount.
-- [ ] Implement the source's aging traits when age and magical aging are
-  modeled.
+- [x] Implement the source's aging traits through the age and magical aging model.
+
+## Vampirism aging - 2026-12-22
+
+- [x] Record optional starting age and advance it using the ruleset's year
+  length and the shared clock. Preserve unknown ages in older saves.
+- [x] Add the typed Vampirism age immunity and temporary magical aging.
+  Validate source references, dice, duration, and replayed rolls.
+- [x] Add the Academy Aging Potion study and configured sheet field. Verify
+  dose sizes, expiry, immunity, replay, resume, and the exact 0.1.207 upgrade.
+- [ ] Define general old-age mortality and penalties if a rules profile
+  supplies thresholds. The source gives no universal threshold.

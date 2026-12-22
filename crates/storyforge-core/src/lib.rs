@@ -5,6 +5,7 @@
 //! engine by dispatching `GameCommand`s and rendering the resulting
 //! `GameState`.
 
+mod aging;
 mod campaign_progress;
 mod character;
 mod character_model;
@@ -50,6 +51,8 @@ mod state;
 mod substance;
 mod vision;
 mod world;
+
+pub use aging::{AgingState, MagicalAging, TemporaryAge};
 
 pub use vision::{
     AmbientLight, SeenSubject, VisionMode, VisualObservation, VisualSubject, darkvision_range,

@@ -964,6 +964,8 @@ pub enum AtomicEffect {
     },
     /// Disadvantage on attacks and sight-based Perception in direct sunlight.
     DisadvantageInDirectSunlight,
+    /// Prevent natural and magical aging.
+    FreezeAge,
     /// A residence requires an invitation from one of its occupants.
     RequireResidenceInvitation,
     /// Repel the character by the substance's smell and cause pain on contact or consumption.
@@ -3383,6 +3385,9 @@ pub struct RulesetCatalog {
     /// enabling multiclass advancement.
     #[serde(skip)]
     pub runtime_capabilities: Option<RulesetCapabilities>,
+    /// Number of days in a natural year. Absence leaves natural aging unconfigured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aging_year_days: Option<u16>,
     /// Optional travel pace and passive observation rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub travel_pace: Option<crate::TravelPaceRules>,

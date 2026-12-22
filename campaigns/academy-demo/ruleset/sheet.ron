@@ -3,6 +3,7 @@
     sections: [
         (id: "ww.sheet.identity", title: "Identity", fields: [
             (id: "ww.field.name", label: "Name", kind: Text, source: "identity.name"),
+            (id: "ww.field.age", label: "Age", kind: Text, source: "identity.age"),
             (id: "ww.field.appearance", label: "Appearance", kind: Text, source: "identity.appearance"),
             (id: "ww.field.size", label: "Size", kind: Text, source: "identity.size"),
             (id: "ww.field.pronouns", label: "Pronouns", kind: Text, source: "identity.pronouns"),

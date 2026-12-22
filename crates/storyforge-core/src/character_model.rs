@@ -86,6 +86,9 @@ pub struct CharacterAggregate {
     pub origin: CharacterOrigin,
     /// Name and pronouns.
     pub identity: CharacterIdentity,
+    /// Age and temporary magical aging. Older saves have an unknown age.
+    #[serde(default, skip_serializing_if = "crate::AgingState::is_empty")]
+    pub age: crate::AgingState,
     /// Total experience points.
     pub experience: u32,
     /// Persistent exhaustion levels defined by the active ruleset.
@@ -186,6 +189,7 @@ impl CharacterAggregate {
                 name: String::new(),
                 pronouns: String::new(),
             },
+            age: crate::AgingState::default(),
             experience: 0,
             exhaustion_levels: 0,
             transformed_appearance: None,
@@ -1113,6 +1117,7 @@ fn apply_effects(
             | AtomicEffect::Darkvision { .. }
             | AtomicEffect::DisadvantageInDirectSunlight
             | AtomicEffect::RequireResidenceInvitation
+            | AtomicEffect::FreezeAge
             | AtomicEffect::SubstanceAversion { .. }
             | AtomicEffect::DamageAtTurnStartInDirectSunlight { .. }
             | AtomicEffect::ReplaceRestProvisions { .. }

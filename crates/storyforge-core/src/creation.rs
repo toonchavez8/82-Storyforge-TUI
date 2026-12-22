@@ -114,6 +114,9 @@ pub struct CharacterDraft {
 
     /// Character pronouns.
     pub pronouns: String,
+    /// Optional age at creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_years: Option<u16>,
 
     /// Selected background content ID.
     pub background: Option<ContentId>,
@@ -463,6 +466,11 @@ pub enum CreationCommand {
     /// Remove the last character from the name field.
     ClearName,
 
+    /// Set or clear the optional starting age.
+    SetAge {
+        /// Starting age in years.
+        years: Option<u16>,
+    },
     /// Set the character pronouns.
     SetPronouns {
         /// Raw pronouns entered by the player.
@@ -635,6 +643,11 @@ pub enum CreationEvent {
     /// The name field became empty while the player edited it.
     NameCleared,
 
+    /// The optional starting age changed.
+    AgeSet {
+        /// Starting age in years.
+        years: Option<u16>,
+    },
     /// Pronouns were accepted.
     PronounsSet {
         /// Normalized pronouns.
@@ -835,6 +848,12 @@ pub fn handle_creation_command(
             vec![CreationEvent::NameCleared]
         }
 
+        CreationCommand::SetAge { years } => {
+            if creation.stage != CreationStage::Identity || *years == Some(0) {
+                return rejected("Age must be positive and can only be edited during identity.");
+            }
+            vec![CreationEvent::AgeSet { years: *years }]
+        }
         CreationCommand::SetPronouns { pronouns } => {
             if creation.stage != CreationStage::Identity {
                 return rejected("Pronouns can only be edited during identity.");
@@ -1962,6 +1981,7 @@ pub fn apply_creation_events(state: &mut CharacterCreationState, events: &[Creat
             CreationEvent::ConfiguredStepChanged { index } => state.configured_step = *index,
             CreationEvent::NameSet { name } => state.draft.name.clone_from(name),
             CreationEvent::NameCleared => state.draft.name.clear(),
+            CreationEvent::AgeSet { years } => state.draft.age_years = *years,
             CreationEvent::PronounsSet { pronouns } => {
                 state.draft.pronouns.clone_from(pronouns);
             }
@@ -2217,6 +2237,7 @@ pub fn complete_configured_character(
         catalog,
         capabilities,
     )?;
+    aggregate.age.initial_years = state.draft.age_years;
     let derived = derive_character(&aggregate, catalog)?;
     aggregate.spellcasting.slots = derived.spell_slots.clone();
     aggregate.resources.extend(derived.resources.clone());
@@ -2455,6 +2476,27 @@ mod tests {
 
     fn id(value: &str) -> ContentId {
         ContentId::new(value).expect("test IDs should be valid")
+    }
+
+    #[test]
+    fn optional_age_is_recorded_only_during_identity() {
+        let mut state = CharacterCreationState::new(1);
+        let events = handle_creation_command(&state, &CreationCommand::SetAge { years: Some(20) });
+        apply_creation_events(&mut state, &events);
+        assert_eq!(state.draft.age_years, Some(20));
+        assert!(matches!(
+            handle_creation_command(&state, &CreationCommand::SetAge { years: Some(0) }).as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
+        let events = handle_creation_command(&state, &CreationCommand::SetAge { years: None });
+        apply_creation_events(&mut state, &events);
+        assert_eq!(state.draft.age_years, None);
+        state.stage = CreationStage::Review;
+        assert!(matches!(
+            handle_creation_command(&state, &CreationCommand::SetAge { years: Some(20) })
+                .as_slice(),
+            [CreationEvent::CreationRejected { .. }]
+        ));
     }
 
     fn configured_option(

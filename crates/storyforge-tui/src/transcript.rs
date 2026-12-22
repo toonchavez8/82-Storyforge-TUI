@@ -50,6 +50,7 @@ fn send_keys(app: &mut App, keys: &str) -> Result<()> {
             "Enter" => Some(KeyCode::Enter),
             "Esc" => Some(KeyCode::Esc),
             "Tab" => Some(KeyCode::Tab),
+            "F2" => Some(KeyCode::F(2)),
             "Up" => Some(KeyCode::Up),
             "Down" => Some(KeyCode::Down),
             "Left" => Some(KeyCode::Left),
@@ -120,6 +121,9 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
                 continue;
             }
             let description = match event {
+                storyforge_core::GameEvent::MagicalAgingResolved { effect, roll } => {
+                    ui::magical_aging_text(effect, roll.as_deref())
+                }
                 storyforge_core::GameEvent::SubstanceInteractionResolved {
                     interaction,
                     reaction,

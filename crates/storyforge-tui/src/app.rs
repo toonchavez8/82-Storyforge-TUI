@@ -877,6 +877,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.217"
                 | "1.4-storyforge.218"
                 | "1.4-storyforge.219"
+                | "1.4-storyforge.220"
         )
     {
         return Ok(());
@@ -1014,6 +1015,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.217"
                 | "1.4-storyforge.218"
                 | "1.4-storyforge.219"
+                | "1.4-storyforge.220"
         )
     {
         return Ok(());
@@ -1073,7 +1075,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=219).contains(&number))
+                    .is_ok_and(|number| (27..=220).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1319,6 +1321,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.202", "1.4-storyforge.203")
                 | ("1.4-storyforge.203", "1.4-storyforge.204")
                 | ("1.4-storyforge.204", "1.4-storyforge.205")
+                | ("1.4-storyforge.205", "1.4-storyforge.206")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1416,6 +1419,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.203"
                         | "1.4-storyforge.204"
                         | "1.4-storyforge.205"
+                        | "1.4-storyforge.206"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1849,7 +1853,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=219).contains(&number))
+                    .is_ok_and(|number| (154..=220).contains(&number))
         })
 }
 
@@ -2020,6 +2024,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.217"
             | "1.4-storyforge.218"
             | "1.4-storyforge.219"
+            | "1.4-storyforge.220"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2443,6 +2448,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.220" {
+        if previous_version == "1.4-storyforge.219" {
+            return envelope.ruleset_fingerprint
+                == "359875191f579a1dece5612d8a19c935133f9465e7122e758765952b7ea0b515"
+                && envelope.content_fingerprint
+                    == "8e1d0a96bc96b75d3aebef7384adf5454e30f761823215d92c296996e057f9af";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.219");
+    }
     if current_version == "1.4-storyforge.219" {
         if previous_version == "1.4-storyforge.218" {
             return envelope.ruleset_fingerprint
@@ -5223,6 +5237,8 @@ pub enum IdentityField {
     Name,
     /// Character pronouns field.
     Pronouns,
+    /// Optional starting age field.
+    Age,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -12845,55 +12861,11 @@ impl App {
             return;
         }
 
-        // The name is free-form; pronouns are a finite selector so they cannot
-        // drift away from the three supported identity values.
-        if self.screen == Screen::Creation && self.creation_step_is(CreationStepKind::Identity) {
-            match self.identity_field {
-                IdentityField::Name => match key.code {
-                    KeyCode::Char(character) => {
-                        if self.creation.draft.name.chars().count() < 32 {
-                            let mut name = self.creation.draft.name.clone();
-                            name.push(character);
-                            self.dispatch_creation(CreationCommand::EditName { name });
-                        }
-                        return;
-                    }
-                    KeyCode::Backspace => {
-                        if self.creation.draft.name.is_empty() {
-                            self.dispatch_creation(CreationCommand::ClearName);
-                        } else {
-                            let mut name = self.creation.draft.name.clone();
-                            name.pop();
-                            if name.is_empty() {
-                                self.dispatch_creation(CreationCommand::ClearName);
-                            } else {
-                                self.dispatch_creation(CreationCommand::EditName { name });
-                            }
-                        }
-                        return;
-                    }
-                    KeyCode::Tab => {
-                        self.identity_field = IdentityField::Pronouns;
-                        return;
-                    }
-                    _ => {}
-                },
-                IdentityField::Pronouns => match key.code {
-                    KeyCode::Up => {
-                        self.pronoun_selected = self.pronoun_selected.saturating_sub(1);
-                        return;
-                    }
-                    KeyCode::Down => {
-                        self.pronoun_selected = (self.pronoun_selected + 1).min(2);
-                        return;
-                    }
-                    KeyCode::Tab => {
-                        self.identity_field = IdentityField::Name;
-                        return;
-                    }
-                    _ => {}
-                },
-            }
+        if self.screen == Screen::Creation
+            && self.creation_step_is(CreationStepKind::Identity)
+            && self.handle_identity_key(key.code)
+        {
+            return;
         }
 
         if self.screen == Screen::Creation
@@ -12905,6 +12877,98 @@ impl App {
         }
 
         self.update(UiAction::from(*key));
+    }
+
+    fn handle_identity_key(&mut self, code: KeyCode) -> bool {
+        if code == KeyCode::F(2) {
+            self.identity_field = if self.identity_field == IdentityField::Age {
+                IdentityField::Name
+            } else {
+                IdentityField::Age
+            };
+            return true;
+        }
+        match self.identity_field {
+            IdentityField::Name => match code {
+                KeyCode::Char(character) => {
+                    if self.creation.draft.name.chars().count() < 32 {
+                        let mut name = self.creation.draft.name.clone();
+                        name.push(character);
+                        self.dispatch_creation(CreationCommand::EditName { name });
+                    }
+                    return true;
+                }
+                KeyCode::Backspace => {
+                    if self.creation.draft.name.is_empty() {
+                        self.dispatch_creation(CreationCommand::ClearName);
+                    } else {
+                        let mut name = self.creation.draft.name.clone();
+                        name.pop();
+                        if name.is_empty() {
+                            self.dispatch_creation(CreationCommand::ClearName);
+                        } else {
+                            self.dispatch_creation(CreationCommand::EditName { name });
+                        }
+                    }
+                    return true;
+                }
+                KeyCode::Tab => {
+                    self.identity_field = IdentityField::Pronouns;
+                    return true;
+                }
+                _ => {}
+            },
+            IdentityField::Age => match code {
+                KeyCode::Char(digit) if digit.is_ascii_digit() => {
+                    let Some(digit) = digit
+                        .to_digit(10)
+                        .and_then(|value| u16::try_from(value).ok())
+                    else {
+                        return true;
+                    };
+                    let value = self.creation.draft.age_years.unwrap_or(0);
+                    if let Some(years) = value
+                        .checked_mul(10)
+                        .and_then(|value| value.checked_add(digit))
+                        .filter(|years| *years > 0)
+                    {
+                        self.dispatch_creation(CreationCommand::SetAge { years: Some(years) });
+                    }
+                    return true;
+                }
+                KeyCode::Backspace => {
+                    let years = self
+                        .creation
+                        .draft
+                        .age_years
+                        .map(|years| years / 10)
+                        .filter(|years| *years > 0);
+                    self.dispatch_creation(CreationCommand::SetAge { years });
+                    return true;
+                }
+                KeyCode::Tab | KeyCode::Esc => {
+                    self.identity_field = IdentityField::Name;
+                    return true;
+                }
+                _ => {}
+            },
+            IdentityField::Pronouns => match code {
+                KeyCode::Up => {
+                    self.pronoun_selected = self.pronoun_selected.saturating_sub(1);
+                    return true;
+                }
+                KeyCode::Down => {
+                    self.pronoun_selected = (self.pronoun_selected + 1).min(2);
+                    return true;
+                }
+                KeyCode::Tab => {
+                    self.identity_field = IdentityField::Name;
+                    return true;
+                }
+                _ => {}
+            },
+        }
+        false
     }
 
     fn handle_notice_key(&mut self, code: KeyCode) -> bool {
@@ -14677,6 +14741,7 @@ impl App {
             | CreationEvent::StageReverted { .. }
             | CreationEvent::CreationConfirmed
             | CreationEvent::CreationRejected { .. }
+            | CreationEvent::AgeSet { .. }
             | CreationEvent::NameSet { .. }
             | CreationEvent::NameCleared => None,
             CreationEvent::StageAdvanced { stage } => match stage {
@@ -21887,6 +21952,50 @@ mod tests {
             "1.4-storyforge.153",
             "1.4-storyforge.206"
         ));
+    }
+
+    #[test]
+    fn academy_220_aging_preserve_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "8e1d0a96bc96b75d3aebef7384adf5454e30f761823215d92c296996e057f9af",
+        );
+        previous.ruleset_version = "1.4-storyforge.219".to_owned();
+        previous.ruleset_fingerprint =
+            "359875191f579a1dece5612d8a19c935133f9465e7122e758765952b7ea0b515".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.219",
+            "1.4-storyforge.220",
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.219",
+            "1.4-storyforge.220",
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(
+            loaded.envelope.unwrap().payload.game.character,
+            state.character
+        );
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.205",
+            "1.4-storyforge.206",
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

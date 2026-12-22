@@ -482,6 +482,14 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             path: path.clone(),
         });
     }
+    if ruleset.catalog.aging_year_days == Some(0) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.invalid-aging-year",
+            message: "a natural year must contain at least one day".into(),
+            path: Some(ruleset.root.join("catalog.ron")),
+        });
+    }
     if ruleset.manifest.capabilities.maximum_level == 0 {
         diagnostics.push(Diagnostic {
             severity: Severity::Error,
@@ -3024,6 +3032,16 @@ fn validate_effects(
 ) {
     for effect in effects {
         match effect {
+            AtomicEffect::FreezeAge => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-freeze-age",
+                        message: "age immunity requires an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::SubstanceAversion { substance } => {
                 if !allow_feature_passives || !items.contains(substance.as_str()) {
                     diagnostics.push(Diagnostic {
@@ -4634,6 +4652,17 @@ mod tests {
             let ruleset = load_ruleset(&ruleset_path(name)).expect("bundled ruleset should load");
             assert_eq!(validate_ruleset(&ruleset), Vec::new(), "ruleset {name}");
         }
+    }
+
+    #[test]
+    fn aging_year_must_have_at_least_one_day() {
+        let mut ruleset = load_ruleset(&ruleset_path("wands-wizards")).unwrap();
+        ruleset.catalog.aging_year_days = Some(0);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-aging-year" })
+        );
     }
 
     #[test]
@@ -16052,6 +16081,7 @@ mod tests {
                     storyforge_core::AtomicEffect::SubstanceAversion {
                         substance: ContentId::new("ww.item.garlic").unwrap(),
                     },
+                    storyforge_core::AtomicEffect::FreezeAge,
                 ]
             );
             feature

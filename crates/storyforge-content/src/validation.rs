@@ -1151,6 +1151,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     for scene in &campaign.scenes {
         validate_magic_sense_scene(campaign, scene, &mut diagnostics);
         validate_visual_observations(campaign, scene, &mut diagnostics);
+        validate_magical_aging(campaign, scene, &mut diagnostics);
         validate_substance_interactions(campaign, scene, &mut diagnostics);
         // Choice IDs only need to be unique within their own scene.
         let mut choice_ids = BTreeSet::new();
@@ -1441,6 +1442,7 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
             let scene_action = matches!(
                 choice.effects.as_slice(),
                 [SceneEffect::ObserveInLight { .. }
+                    | SceneEffect::MagicalAging { .. }
                     | SceneEffect::InteractWithSubstance { .. }
                     | SceneEffect::InviteToResidence { .. }
                     | SceneEffect::SenseMagic { .. }
@@ -1634,6 +1636,34 @@ pub fn validate_campaign(campaign: &LoadedCampaign) -> Vec<Diagnostic> {
     });
 
     diagnostics
+}
+
+fn validate_magical_aging(
+    campaign: &LoadedCampaign,
+    scene: &crate::SceneDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for choice in &scene.choices {
+        if !choice
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, SceneEffect::MagicalAging { .. }))
+        {
+            continue;
+        }
+        let valid = matches!(
+            choice.effects.as_slice(),
+            [SceneEffect::MagicalAging { effect }] if effect.is_valid_for(&campaign.ruleset.catalog)
+        );
+        if !valid || choice.check.is_some() || choice.combat.is_some() || choice.target.is_some() {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "scene.invalid-magical-aging",
+                message: format!("choice `{}` in `{}` requires one valid magical aging effect without a check, duel, or target", choice.id, scene.id),
+                path: None,
+            });
+        }
+    }
 }
 
 fn validate_substance_interactions(
@@ -2730,7 +2760,8 @@ fn validate_relationship_milestones(
                     .experience
                     .awards
                     .contains_key(reward),
-                SceneEffect::InteractWithSubstance { .. }
+                SceneEffect::MagicalAging { .. }
+                | SceneEffect::InteractWithSubstance { .. }
                 | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
@@ -2966,7 +2997,8 @@ fn validate_school(
             .chain(&session.absence_effects)
         {
             match effect {
-                SceneEffect::InteractWithSubstance { .. }
+                SceneEffect::MagicalAging { .. }
+                | SceneEffect::InteractWithSubstance { .. }
                 | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
@@ -3070,7 +3102,8 @@ fn validate_quests(
         }
         for reward in &quest.rewards {
             match reward {
-                SceneEffect::InteractWithSubstance { .. }
+                SceneEffect::MagicalAging { .. }
+                | SceneEffect::InteractWithSubstance { .. }
                 | SceneEffect::InviteToResidence { .. }
                 | SceneEffect::StudyCreatureTracks { .. }
                 | SceneEffect::TrackHuntedCreature { .. }
@@ -3657,6 +3690,32 @@ mod tests {
                 "{diagnostics:?}"
             );
         }
+    }
+
+    #[test]
+    fn magical_aging_requires_valid_dice_source_and_standalone_choice() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        assert!(validate_campaign(&campaign).is_empty());
+        let choice = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find(|choice| choice.id == "aging-dose-1")
+            .unwrap();
+        let [SceneEffect::MagicalAging { effect }] = choice.effects.as_mut_slice() else {
+            panic!("expected magical aging");
+        };
+        effect.source = ContentId::new("test.item.missing").unwrap();
+        effect.dice[0].count = 0;
+        effect.minutes = 0;
+        choice.target = Some(ContentId::new("academy.scene.route-found").unwrap());
+        let diagnostics = validate_campaign(&campaign);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "scene.invalid-magical-aging")
+        );
     }
 
     #[test]

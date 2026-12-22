@@ -1,0 +1,33 @@
+(
+    id: "academy.scene.aging-study",
+    title: "The Aging Study",
+    body: ["Four marked measures of Aging Potion stand on the study table."],
+    choices: [
+        (
+            id: "aging-dose-1",
+            label: "Try a quarter of the Aging Potion." ,
+            effects: [MagicalAging(effect: (source: "ww.item.aging-potion", dice: [(count: 1, sides: 10)], minutes: 60))],
+        ),
+        (
+            id: "aging-dose-2",
+            label: "Try half of the Aging Potion." ,
+            effects: [MagicalAging(effect: (source: "ww.item.aging-potion", dice: [(count: 2, sides: 10)], minutes: 60))],
+        ),
+        (
+            id: "aging-dose-3",
+            label: "Try three quarters of the Aging Potion." ,
+            effects: [MagicalAging(effect: (source: "ww.item.aging-potion", dice: [(count: 3, sides: 10)], minutes: 60))],
+        ),
+        (
+            id: "aging-dose-4",
+            label: "Try a full dose of the Aging Potion." ,
+            effects: [MagicalAging(effect: (source: "ww.item.aging-potion", dice: [(count: 4, sides: 10)], minutes: 60))],
+        ),
+        (
+            id: "leave-aging-study",
+            label: "Return to the service stair.",
+            target: Some("academy.scene.route-found"),
+        ),
+    ],
+    terminal: false,
+)

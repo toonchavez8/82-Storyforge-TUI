@@ -777,3 +777,11 @@ Phase 5.3 now resolves the source's garlic reactions through a ruleset feature.
 The Academy study exercises repulsion, contact, and eating. Replay checks the
 reaction and prevents a repelled approach from entering the alcove. Pain is
 reported without an invented damage amount. Aging remains open.
+
+## Vampirism aging - 2026-12-22
+
+Phase 5.3 now records optional age, advances natural age on the campaign clock,
+and prevents natural and magical aging for Vampirism. The Academy study
+demonstrates the Aging Potion's four doses and one-hour duration. The sheet,
+replay, and save path preserve the effect. General old-age mortality and
+penalties remain open pending a rules profile with thresholds.

@@ -573,6 +573,14 @@ pub enum GameEvent {
         occupant: ContentId,
     },
 
+    /// A magical aging effect was applied or resisted.
+    MagicalAgingResolved {
+        /// Authored effect and duration.
+        effect: Box<crate::MagicalAging>,
+        /// The years rolled, absent when the character cannot age.
+        roll: Option<Box<crate::DiceRoll>>,
+    },
+
     /// An authored interaction with a substance was resolved.
     SubstanceInteractionResolved {
         /// Item representing the substance.
@@ -1644,6 +1652,11 @@ pub enum SceneCondition {
 /// State change caused by a resolved scene choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SceneEffect {
+    /// Apply a temporary increase to the character’s age.
+    MagicalAging {
+        /// Authored source, dice, and duration.
+        effect: Box<crate::MagicalAging>,
+    },
     /// Interact with a substance. A repelled approach stays in the current scene.
     InteractWithSubstance {
         /// Item representing the substance.
