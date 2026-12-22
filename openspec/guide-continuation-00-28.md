@@ -646,3 +646,15 @@ The current ruleset supplies its description and properties.
 Healing spells use the active feature's doubled range. Explicit touch ranges
 become 60 feet. The isolated Academy fixture demonstrates a ranged Reparifors
 cast and save resume. Existing character choices and save schema 11 are retained.
+
+## Defensive Arts - 2026-12-21
+
+The Jinxes feature raises the effective level of Defensive spells by two,
+up to the highest available slot. Source tags are recorded in both catalogs.
+The cast event retains the increase for replay and level-dependent effects.
+
+Prepare the isolated fixture with
+`./scripts/prepare-defensive-arts-playtest.ps1`. Play
+`target/defensive-arts-playtest`, take the service stair, and enter the
+practice ring. Open the spellbook with `p`, select Protego, and cast it.
+The fixture grants the feature early. Quit and resume to check the saved cast.

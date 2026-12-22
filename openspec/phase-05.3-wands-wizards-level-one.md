@@ -1004,3 +1004,13 @@ the feature early and places a visible practice opponent 55 feet away. Play
 `target/extended-assistance-playtest`, take the service stair, and enter the
 practice ring. Open `p`, select Reparifors, press `z`, and confirm the default opponent
 target with Enter. Tab cycles targets. Quit and resume to check the saved cast.
+
+## Defensive Arts - 2026-12-21
+
+Source page 22 grants the Jinxes feature two effective levels to Defensive
+spells, capped at the caster's highest available spell slot. Both catalogs
+record the source classifications from the spell descriptions. Typed feature
+effects resolve the increase during casting and retain it in the cast event.
+The consumed slot remains the selected slot. Free casts and rituals consume
+no slot and receive no increase. Unmodeled spells retain their classifications
+without becoming castable.

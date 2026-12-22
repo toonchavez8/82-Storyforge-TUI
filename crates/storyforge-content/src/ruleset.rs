@@ -3774,6 +3774,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::IncreaseTaggedSpellLevel { levels, .. } => {
+                if !allow_feature_passives || !(1..=9).contains(levels) {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-passive-feature-effect",
+                        message: "Tagged spell level increases must be granted by an atomic feature and range from one through nine".to_owned(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::ExtendHealingSpellRange => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -8544,6 +8554,58 @@ mod tests {
                 .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.forceful-magic")
                 .expect("Jinxes should define Forceful Magic");
             assert_eq!(feature.effects.as_slice(), std::slice::from_ref(&expected));
+        }
+    }
+
+    #[test]
+    fn defensive_arts_and_spell_tags_are_typed_in_both_wands_packs() {
+        let roots = [
+            ruleset_path("wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        for root in roots {
+            let mut ruleset = load_ruleset(&root).expect("W&W ruleset should load");
+            let feature = ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id.as_str() == "ww.feature.school.jinxes.defensive-arts")
+                .expect("Defensive Arts is defined");
+            assert_eq!(
+                feature.effects,
+                [AtomicEffect::IncreaseTaggedSpellLevel {
+                    tag: storyforge_core::SpellTag::Defensive,
+                    levels: 2,
+                }]
+            );
+            for (id, tag) in [
+                ("ww.spell.protego", storyforge_core::SpellTag::Defensive),
+                (
+                    "ww.spell.finite-incantatem",
+                    storyforge_core::SpellTag::Defensive,
+                ),
+                ("ww.spell.incendio", storyforge_core::SpellTag::Dark),
+                ("ww.spell.confringo", storyforge_core::SpellTag::Dark),
+            ] {
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .unwrap();
+                assert_eq!(spell.tags, [tag]);
+            }
+            ruleset.catalog.options[0]
+                .effects
+                .push(AtomicEffect::IncreaseTaggedSpellLevel {
+                    tag: storyforge_core::SpellTag::Defensive,
+                    levels: 0,
+                });
+            assert!(
+                validate_ruleset(&ruleset)
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "ruleset.invalid-passive-feature-effect")
+            );
         }
     }
 

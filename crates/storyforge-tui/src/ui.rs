@@ -3231,6 +3231,18 @@ fn spellbook_entry_details(app: &App) -> String {
     lines.join("\n")
 }
 
+fn append_effective_spell_level_preview(app: &App, lines: &mut Vec<String>) {
+    if let Ok(resolution) = app.spellbook_cast_preview()
+        && resolution.automatic_spell_level_increase > 0
+    {
+        lines.push(format!(
+            "Effective spell level: {} (feature bonus +{})",
+            resolution.effective_spell_level(),
+            resolution.automatic_spell_level_increase,
+        ));
+    }
+}
+
 fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut Vec<String>) {
     if !app.spellbook_casting() {
         return;
@@ -3260,6 +3272,7 @@ fn append_spellbook_cast_preview(app: &App, spell: &SpellDefinition, lines: &mut
         "Cast preview: {} {targeting} using {slot}",
         spell.title
     ));
+    append_effective_spell_level_preview(app, lines);
     if app.spellbook_casting_ritual() {
         lines.push(
             "Ritual casting adds one minute; the spell uses its base level with no slot or upcast."

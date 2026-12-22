@@ -2295,3 +2295,14 @@ The isolated Academy fixture grants the feature early for a 55-foot practice
 cast. Tests cover range boundaries, non-Healing spells, invalid touch metadata,
 replay, and the exact Academy predecessor fingerprints. Standalone W&W accepts
 the adjacent patch. Save schema 11 remains current.
+
+## Defensive Arts - 2026-12-21
+
+Phase 5.3 implements the Jinxes feature from source page 22. Source spell
+tags are typed in both Wands & Wizards catalogs. Tests cover the effective
+level cap, slot expenditure, upcast effects, free casts, rituals, duplicate
+tags, replay, and exact predecessor fingerprints. The isolated Academy
+fixture provides a short terminal playtest. Save schema 11 remains current.
+The terminal fixture spent a first-level slot and saved Protego at effective
+level three. Resume retained the condition and remaining slots. All 1,574 tests,
+formatting, locked checks, strict Clippy, both validators, and doctor passed.

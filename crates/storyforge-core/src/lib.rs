@@ -209,8 +209,8 @@ pub use rules::{
     ShortRestSlotRecoveryOptions, ShortRestSlotRecoveryProfile, SkillDefinition,
     SlotRecoveryBudget, SpellAttackUpcastStep, SpellCasting, SpellCastingTime,
     SpellConditionDurationOverride, SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant,
-    SpellReactionTrigger, SpellSlotProgression, SpellTargets, SpellUpcastStep, StabilizationCheck,
-    SustainedAction, TemporaryExhaustionUpcast, WeaponProfile,
+    SpellReactionTrigger, SpellSlotProgression, SpellTag, SpellTargets, SpellUpcastStep,
+    StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, WeaponProfile,
 };
 pub use school::{
     ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,

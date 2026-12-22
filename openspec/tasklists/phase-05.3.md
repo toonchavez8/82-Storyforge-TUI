@@ -757,3 +757,10 @@ saved pool defaults to empty for older saves.
 - [x] Apply the Healing school's range increase to measured and touch spells.
   Preserve target restrictions, validate touch metadata, and verify replay,
   both catalogs, exact Academy save migration, and the isolated terminal route.
+
+## Defensive Arts - 2026-12-21
+
+- [x] Classify source-tagged Defensive and Dark spells in both Wands & Wizards
+  catalogs. Apply Defensive Arts to the effective cast level, capped at the
+  highest available slot. Verify slot spending, upcast effects, replay, and
+  exact save compatibility with the isolated terminal fixture.

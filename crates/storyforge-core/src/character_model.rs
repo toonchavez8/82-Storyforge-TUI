@@ -1143,6 +1143,7 @@ fn apply_effects(
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::ClassHealing { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
+            | AtomicEffect::IncreaseTaggedSpellLevel { .. }
             | AtomicEffect::ExtendHealingSpellRange
             | AtomicEffect::RitualCasting
             // Combat reads this passive directly from the active feature.

@@ -6,7 +6,7 @@ use crate::{
     AtomicEffect, CharacterAggregate, CharacterResource, CharacterSpellcasting, ClassMagicProfile,
     CombatCondition, CombatTarget, ContentId, DiceRoll, FierceSpellProfile, FlexibleCastingAction,
     MetamagicOptionRules, MetamagicTransformation, PreparedSpellCapacity, ResistantSpellProfile,
-    RulesetCatalog, SpellDefinition, SpellEffect,
+    RulesetCatalog, SpellDefinition, SpellEffect, SpellTag,
 };
 
 /// Whether a character casts from spells known or prepares a subset of known spells.
@@ -48,6 +48,8 @@ pub struct MagicRules {
     highest_available_spell_slot_level: u8,
     #[serde(default)]
     quickened_spell_allows_leveled_action: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tagged_spell_level_increases: BTreeMap<SpellTag, u8>,
 }
 
 #[derive(Clone, Copy)]
@@ -89,6 +91,7 @@ impl MagicRules {
             class_level: 0,
             highest_available_spell_slot_level: maximum_spell_level,
             quickened_spell_allows_leveled_action: false,
+            tagged_spell_level_increases: BTreeMap::new(),
         })
     }
 
@@ -570,6 +573,23 @@ impl MagicRules {
                 fierce_spell_level_increase,
                 resistant_spell_level_increase,
             )?;
+        let automatic_spell_level_increase =
+            if slot_level.is_some() && !ritual && free_cast_resource.is_none() {
+                let selected_level = fierce_effective_level.or(slot_level).unwrap_or_default();
+                let configured = spell
+                    .tags
+                    .iter()
+                    .filter_map(|tag| self.tagged_spell_level_increases.get(tag))
+                    .copied()
+                    .max()
+                    .unwrap_or_default();
+                configured.min(
+                    self.highest_available_spell_slot_level
+                        .saturating_sub(selected_level),
+                )
+            } else {
+                0
+            };
         let mut effects = spell.effects.clone();
         let mut events = Vec::with_capacity(2);
         if spell.level == 0 {
@@ -590,7 +610,9 @@ impl MagicRules {
                 {
                     events.push(slot_event);
                 }
-                let effective_level = fierce_effective_level.unwrap_or(selected_slot);
+                let effective_level = fierce_effective_level
+                    .unwrap_or(selected_slot)
+                    .saturating_add(automatic_spell_level_increase);
                 apply_slot_upcast(spell, effective_level, &mut effects);
             }
         } else {
@@ -612,7 +634,9 @@ impl MagicRules {
                 {
                     events.push(slot_event);
                 }
-                let effective_level = fierce_effective_level.unwrap_or(selected_slot);
+                let effective_level = fierce_effective_level
+                    .unwrap_or(selected_slot)
+                    .saturating_add(automatic_spell_level_increase);
                 apply_slot_upcast(spell, effective_level, &mut effects);
             }
         }
@@ -636,6 +660,7 @@ impl MagicRules {
                 sorcery_points_spent,
                 fierce_spell_level_increase,
                 resistant_spell_level_increase,
+                automatic_spell_level_increase,
                 heightened_first_save,
                 quickened_spell,
                 quickened_spell_action_cantrip_only: !quickened_spell
@@ -1184,6 +1209,7 @@ impl RulesetCatalog {
                 })
                 .unwrap_or_default()
         });
+        apply_tagged_spell_level_features(self, &character.features, &mut rules);
         if let Some(category_id) = &profile.metamagic_category {
             rules.known_metamagic = character
                 .selections
@@ -1271,6 +1297,25 @@ fn preparation_for_character(
         .filter(|value| *value > 0)
         .ok_or(MagicError::InvalidPreparationCapacity)?;
     Ok(SpellPreparation::Prepared { capacity })
+}
+
+fn apply_tagged_spell_level_features(
+    catalog: &RulesetCatalog,
+    feature_ids: &BTreeSet<ContentId>,
+    rules: &mut MagicRules,
+) {
+    for feature in catalog
+        .features
+        .iter()
+        .filter(|feature| feature_ids.contains(&feature.id))
+    {
+        for effect in &feature.effects {
+            if let AtomicEffect::IncreaseTaggedSpellLevel { tag, levels } = effect {
+                let increase = rules.tagged_spell_level_increases.entry(*tag).or_default();
+                *increase = (*increase).max(*levels);
+            }
+        }
+    }
 }
 
 fn apply_metamagic_feature_effects(
@@ -1382,6 +1427,7 @@ impl Default for MagicRules {
             class_level: 0,
             highest_available_spell_slot_level: 9,
             quickened_spell_allows_leveled_action: false,
+            tagged_spell_level_increases: BTreeMap::new(),
         }
     }
 }
@@ -1808,6 +1854,9 @@ pub struct SpellCastResolution {
     /// Levels added only when another spell checks this spell's resistance.
     #[serde(default)]
     pub resistant_spell_level_increase: u8,
+    /// Levels added automatically by an active feature for the spell's source tags.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub automatic_spell_level_increase: u8,
     /// Whether the selected target's first save is made with disadvantage.
     #[serde(default)]
     pub heightened_first_save: bool,
@@ -1826,12 +1875,22 @@ pub struct SpellCastResolution {
     pub effects: Vec<SpellEffect>,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde passes fields by reference"
+)]
+const fn is_zero_u8(value: &u8) -> bool {
+    *value == 0
+}
+
 impl SpellCastResolution {
     /// Returns the effective spell level after slot selection and Fierce Spell.
     #[must_use]
     pub const fn effective_spell_level(&self) -> u8 {
         match self.slot_level {
-            Some(level) => level.saturating_add(self.fierce_spell_level_increase),
+            Some(level) => level
+                .saturating_add(self.fierce_spell_level_increase)
+                .saturating_add(self.automatic_spell_level_increase),
             None => 0,
         }
     }
@@ -2774,6 +2833,7 @@ mod tests {
             sorcery_points_spent: 0,
             fierce_spell_level_increase: 0,
             resistant_spell_level_increase: 0,
+            automatic_spell_level_increase: 0,
             heightened_first_save: false,
             quickened_spell: false,
             quickened_spell_action_cantrip_only: true,
@@ -2852,6 +2912,7 @@ mod tests {
             title: id_value.to_owned(),
             level,
             school: "test".to_owned(),
+            tags: Vec::new(),
             description: String::new(),
             ritual: false,
             effects: Vec::new(),
@@ -3453,6 +3514,189 @@ mod tests {
                 },
             ],
             slot_progression: Vec::new(),
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture checks casting, caps, and replay together"
+    )]
+    fn tagged_spell_features_scale_effects_with_a_slot_cap_and_replay() {
+        let class = id("class.caster");
+        let feature = id("feature.defensive-arts");
+        let spell_id = id("spell.defensive");
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fixture".to_owned());
+        character.classes.push(ClassLevel {
+            class_id: class.clone(),
+            level: 2,
+            hit_die: 6,
+        });
+        let mut profile = class_profile_with_progression(class, spell_id.clone());
+        profile.class_progression[1].slot_maxima = [3, 2, 1, 0, 0, 0, 0, 0, 0];
+        let catalog = RulesetCatalog {
+            magic_profiles: vec![profile],
+            features: vec![crate::FeatureDefinition {
+                id: feature.clone(),
+                title: "Defensive Arts".to_owned(),
+                description: String::new(),
+                prerequisites: Vec::new(),
+                effects: vec![AtomicEffect::IncreaseTaggedSpellLevel {
+                    tag: crate::SpellTag::Defensive,
+                    levels: 2,
+                }],
+            }],
+            ..RulesetCatalog::default()
+        };
+        let untrained = catalog
+            .magic_rules_for_character(&character)
+            .unwrap()
+            .unwrap();
+        assert!(untrained.tagged_spell_level_increases.is_empty());
+        character.features.insert(feature);
+        let rules = catalog
+            .magic_rules_for_character(&character)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rules.highest_available_spell_slot_level, 3);
+
+        let mut spell = spell("spell.defensive", 1);
+        spell.tags.push(crate::SpellTag::Defensive);
+        spell.ritual = true;
+        spell.upcast.push(SpellUpcastStep {
+            slot_level: 3,
+            additional_effects: vec![SpellEffect::SceneFlag {
+                key: "defensive.upcast".to_owned(),
+                value: 1,
+                add: false,
+            }],
+        });
+        let state = CharacterSpellcasting {
+            known_spells: vec![spell_id.clone()],
+            slots: (1..=3)
+                .map(|level| {
+                    (
+                        level,
+                        CharacterResource {
+                            current: 1,
+                            maximum: 1,
+                        },
+                    )
+                })
+                .collect(),
+            ..CharacterSpellcasting::default()
+        };
+        for (slot, increase, effective) in [(1, 2, 3), (2, 1, 3), (3, 0, 3)] {
+            let command = MagicCommand::CastSpell {
+                spell: spell_id.clone(),
+                slot_level: Some(slot),
+                character_level: 2,
+            };
+            let events = rules.handle(&state, &command, std::slice::from_ref(&spell));
+            let [
+                MagicEvent::SpellSlotSpent { level, .. },
+                MagicEvent::SpellCastResolved { resolution },
+            ] = events.as_slice()
+            else {
+                panic!("expected a successful cast: {events:?}");
+            };
+            assert_eq!(*level, slot);
+            assert_eq!(resolution.automatic_spell_level_increase, increase);
+            assert_eq!(resolution.effective_spell_level(), effective);
+            assert_eq!(resolution.effects.len(), 1);
+            let mut replay = state.clone();
+            rules
+                .apply_events(&mut replay, &events, std::slice::from_ref(&spell))
+                .unwrap();
+            assert_eq!(replay.slots[&slot].current, 0);
+            let mut forged = events.clone();
+            let Some(MagicEvent::SpellCastResolved { resolution }) = forged.last_mut() else {
+                unreachable!()
+            };
+            resolution.automatic_spell_level_increase = 9;
+            assert!(
+                rules
+                    .apply_events(&mut state.clone(), &forged, std::slice::from_ref(&spell))
+                    .is_err()
+            );
+        }
+        for command in [
+            MagicCommand::CastRitual {
+                spell: spell_id.clone(),
+                character_level: 2,
+            },
+            MagicCommand::CastFreeSpell {
+                spell: spell_id.clone(),
+                resource: id("resource.free"),
+                cast_level: 1,
+                character_level: 2,
+            },
+        ] {
+            let events = rules.handle(&state, &command, std::slice::from_ref(&spell));
+            let Some(MagicEvent::SpellCastResolved { resolution }) = events.last() else {
+                panic!("expected a cast without a consumed slot: {events:?}");
+            };
+            assert_eq!(resolution.automatic_spell_level_increase, 0);
+            assert_eq!(resolution.effective_spell_level(), 1);
+        }
+        spell.tags = vec![crate::SpellTag::Dark];
+        let events = rules.handle(
+            &state,
+            &MagicCommand::CastSpell {
+                spell: spell_id,
+                slot_level: Some(1),
+                character_level: 2,
+            },
+            std::slice::from_ref(&spell),
+        );
+        let Some(MagicEvent::SpellCastResolved { resolution }) = events.last() else {
+            panic!("{events:?}")
+        };
+        assert_eq!(resolution.effective_spell_level(), 1);
+        spell.tags = vec![crate::SpellTag::Defensive, crate::SpellTag::Defensive];
+        assert!(!spell.has_valid_effects());
+    }
+
+    #[test]
+    fn tagged_cantrips_only_increase_when_a_slot_is_consumed() {
+        let mut rules = rules(SpellPreparation::KnownSpells);
+        rules.highest_available_spell_slot_level = 3;
+        rules
+            .tagged_spell_level_increases
+            .insert(crate::SpellTag::Dark, 1);
+        let mut cantrip = spell("spell.dark-cantrip", 0);
+        cantrip.tags.push(crate::SpellTag::Dark);
+        cantrip.casting.cantrip_slot_upcast = true;
+        cantrip.casting.targets = crate::SpellTargets::SelfOnly;
+        let state = CharacterSpellcasting {
+            known_spells: vec![cantrip.id.clone()],
+            slots: (1..=3)
+                .map(|level| {
+                    (
+                        level,
+                        CharacterResource {
+                            current: 1,
+                            maximum: 1,
+                        },
+                    )
+                })
+                .collect(),
+            ..CharacterSpellcasting::default()
+        };
+        for (slot, expected) in [(None, 0), (Some(1), 2), (Some(3), 3)] {
+            let events = rules.handle(
+                &state,
+                &MagicCommand::CastSpell {
+                    spell: cantrip.id.clone(),
+                    slot_level: slot,
+                    character_level: 2,
+                },
+                std::slice::from_ref(&cantrip),
+            );
+            let Some(MagicEvent::SpellCastResolved { resolution }) = events.last() else {
+                panic!("expected a cantrip cast: {events:?}");
+            };
+            assert_eq!(resolution.effective_spell_level(), expected);
         }
     }
 

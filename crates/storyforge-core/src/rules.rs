@@ -855,6 +855,14 @@ pub enum AtomicEffect {
     AllowHealingSpellsOnBeasts,
     /// Double the range of Healing spells, with touch spells reaching 60 feet.
     ExtendHealingSpellRange,
+    /// Treat spells with this source tag as cast at a higher level.
+    /// The increase is capped by the caster's highest available spell slot.
+    IncreaseTaggedSpellLevel {
+        /// Source classification of affected spells.
+        tag: SpellTag,
+        /// Number of additional effective levels, from one through nine.
+        levels: u8,
+    },
     /// Allows this character to cast known spells with the ritual tag.
     ///
     /// This passive capability is checked by the spell-casting command; it
@@ -1031,6 +1039,15 @@ pub struct FeatureDefinition {
     pub effects: Vec<AtomicEffect>,
 }
 
+/// A source-defined classification used by typed spell features.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum SpellTag {
+    /// A spell classified as Dark magic by its source.
+    Dark,
+    /// A spell classified as defensive by its source.
+    Defensive,
+}
+
 /// One spell or magical technique supplied by a ruleset pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpellDefinition {
@@ -1042,6 +1059,9 @@ pub struct SpellDefinition {
     pub level: u8,
     /// School or tradition used by the ruleset.
     pub school: String,
+    /// Source classifications used by feature effects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<SpellTag>,
     /// Player-facing rules summary.
     pub description: String,
     /// Whether the ruleset permits this spell to be cast as a ritual.
@@ -1069,6 +1089,14 @@ impl SpellDefinition {
     /// Whether the spell's base, scaled, and upcast effects are well formed.
     #[must_use]
     pub fn has_valid_effects(&self) -> bool {
+        if self
+            .tags
+            .iter()
+            .enumerate()
+            .any(|(index, tag)| self.tags[..index].contains(tag))
+        {
+            return false;
+        }
         if self.ritual && self.level == 0 {
             return false;
         }
@@ -3915,6 +3943,7 @@ mod tests {
             title: "Margin test".to_owned(),
             level: 1,
             school: "Jinxes".to_owned(),
+            tags: Vec::new(),
             description: "test".to_owned(),
             ritual: false,
             casting: SpellCasting::default(),
@@ -4090,6 +4119,7 @@ mod tests {
             title: "Sunburst".to_owned(),
             level: 8,
             school: "Evocation".to_owned(),
+            tags: Vec::new(),
             description: "A creature makes a save.".to_owned(),
             ritual: false,
             casting: SpellCasting::default(),

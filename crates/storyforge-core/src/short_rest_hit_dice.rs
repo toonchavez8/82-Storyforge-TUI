@@ -992,6 +992,7 @@ mod tests {
                 title: "Test spell".to_owned(),
                 level,
                 school: "Test".to_owned(),
+                tags: Vec::new(),
                 description: "Test spell.".to_owned(),
                 ritual: false,
                 effects: Vec::new(),
