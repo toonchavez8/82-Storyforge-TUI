@@ -981,3 +981,8 @@ The terminal route and save migration cover the new choices.
 Phase 5.3 now recalls visible quest and objective updates in Memories.
 Locked objectives and reward effects remain private. The broader recall
 work continues with other recorded information.
+
+## Keen Mind class training recall - 2026-12-22
+
+Phase 5.3 now includes the original training progress and learned feature
+in attended-class memories. The broader recall work remains open.

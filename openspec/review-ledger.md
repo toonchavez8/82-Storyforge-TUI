@@ -2751,3 +2751,21 @@ Play that pack, take the service stair, then open the journal with `l` and
 press Left to reach Memories. The new side-passage quest and the updated
 practice-ring objectives appear. Quit and resume to verify the entries.
 All 1,701 workspace tests and strict verification gates passed.
+
+## Keen Mind class training recall - 2026-12-22
+
+Attended-class memories now show the training points earned at that class
+and the feature learned when the threshold was reached. The trace checks
+recorded progress and the character's learned feature. The journal resolves
+the subject and feature through the campaign definitions.
+
+The Academy training test covers the first class's 3/5 points and the second
+class's Metamorph Magic unlock after resume. Existing saves need no new fields.
+
+Run `./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-training-playtest`
+and play that pack. From the map, press W and confirm a one-hour wait.
+Open School with K, select Metamorphosis I, and attend. Open the journal
+with l and press Left for Memories. It shows 3/5 training points.
+Wait another 30 minutes, attend Metamorphosis II, and return to Memories.
+It shows the learned feature after resume. All 1,701 workspace tests and
+strict verification gates passed.

@@ -40484,7 +40484,10 @@ mod tests {
         ))
         .unwrap();
         let mut initial = app.engine.state().clone();
-        let character = initial.character.take().unwrap();
+        let mut character = initial.character.take().unwrap();
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
         initial.player_character = Some(crate::headless_character(10));
         app.engine = campaign_engine(initial, &campaign).unwrap();
         app.campaign = Some(campaign);
@@ -40495,6 +40498,14 @@ mod tests {
         app.update(UiAction::OpenSchool);
         assert!(rendered_journal(&app).contains("Metamorphosis practice: 0/5"));
         app.update(UiAction::Confirm);
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let memories = rendered_journal(&app);
+        assert!(
+            memories.contains("Metamorphosis practice · 3/5 points"),
+            "{memories}"
+        );
+        app.update(UiAction::Back);
         app.engine.dispatch(GameCommand::Wait { minutes: 30 });
         app.update(UiAction::OpenSchool);
         app.update(UiAction::MoveDown);
@@ -40513,6 +40524,13 @@ mod tests {
                 .unwrap()
                 .features
                 .contains(&ContentId::new("ww.feature.feat.metamorph-magic").unwrap())
+        );
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let memories = rendered_journal(&app);
+        assert!(
+            memories.contains("Metamorphosis practice · Learned Metamorph Magic"),
+            "{memories}"
         );
         fs::remove_dir_all(save_dir).unwrap();
     }

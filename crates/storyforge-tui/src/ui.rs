@@ -4477,14 +4477,38 @@ fn class_memory_entry(app: &App, memory: &storyforge_core::ClassMemory) -> Optio
     } else {
         "Attended"
     };
-    Some((
-        memory.completed_at.total_minutes,
-        format!(
-            "{attendance} {} [{}]",
-            session.title,
-            memory.completed_at.display()
-        ),
-    ))
+    let mut lines = vec![format!(
+        "{attendance} {} [{}]",
+        session.title,
+        memory.completed_at.display()
+    )];
+    let campaign = app.campaign.as_ref()?;
+    for change in &memory.training {
+        let Some(subject) = app.engine.training_subject(&change.subject) else {
+            continue;
+        };
+        if change.current.learned {
+            if change.learned_feature.as_ref() != Some(&subject.feature) {
+                continue;
+            }
+            let Some(feature) = campaign
+                .ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == subject.feature)
+            else {
+                continue;
+            };
+            lines.push(format!("{} · Learned {}", subject.title, feature.title));
+        } else {
+            lines.push(format!(
+                "{} · {}/{} points",
+                subject.title, change.current.points, subject.threshold
+            ));
+        }
+    }
+    Some((memory.completed_at.total_minutes, lines.join("\n")))
 }
 
 fn travel_memory_entry(memory: &storyforge_core::TravelEventMemory) -> (u64, String) {

@@ -91,6 +91,8 @@ pub struct ClassMemory {
     pub status: crate::ClassStatus,
     /// Time the class ended.
     pub completed_at: WorldClock,
+    /// Training progress recorded when the player attended this class.
+    pub training: Vec<crate::TrainingChange>,
 }
 
 /// A quest or objective update made visible in the player's journal.
@@ -284,6 +286,30 @@ struct MemoryTrace {
     magic_item_ids: BTreeSet<ContentId>,
 }
 
+fn recorded_class_training(change: &crate::TrainingChange, state: &GameState) -> bool {
+    if change.previous.is_some_and(|previous| previous.learned)
+        || change.current.learned != change.learned_feature.is_some()
+        || change.previous == Some(change.current)
+    {
+        return false;
+    }
+    let Some(progress) = state.training.get(&change.subject) else {
+        return false;
+    };
+    let progress_matches = if change.current.learned {
+        *progress == change.current
+    } else {
+        progress.learned || progress.points >= change.current.points
+    };
+    progress_matches
+        && change.learned_feature.as_ref().is_none_or(|feature| {
+            state
+                .character
+                .as_ref()
+                .is_some_and(|character| character.features.contains(feature))
+        })
+}
+
 fn quest_memory_transitions_match(
     quest: &ContentId,
     previous: Option<&crate::QuestProgress>,
@@ -398,6 +424,7 @@ impl MemoryTrace {
             previous,
             current,
             scene_and_clock_events,
+            training,
             ..
         } = event
         else {
@@ -426,6 +453,11 @@ impl MemoryTrace {
                 completed_at: WorldClock {
                     total_minutes: completed_at,
                 },
+                training: training
+                    .iter()
+                    .filter(|change| recorded_class_training(change, state))
+                    .cloned()
+                    .collect(),
             });
         }
         complete && self.cursor == current.at_minute
@@ -694,6 +726,31 @@ mod tests {
         }
     }
 
+    fn install_training_memory_fixture(state: &mut GameState) -> Vec<crate::TrainingChange> {
+        let subject = id("test.training.metamorphosis");
+        let feature = id("test.feature.metamorphosis");
+        let progress = crate::TrainingProgress {
+            points: 2,
+            learned: true,
+        };
+        state.training.insert(subject.clone(), progress);
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature.clone());
+        vec![crate::TrainingChange {
+            subject,
+            previous: Some(crate::TrainingProgress {
+                points: 3,
+                learned: false,
+            }),
+            current: progress,
+            learned_feature: Some(feature),
+        }]
+    }
+
     #[test]
     fn recall_tracks_visible_quest_updates_within_the_window() {
         let (mut state, catalog) = fixture();
@@ -787,6 +844,7 @@ mod tests {
             status: crate::ClassStatus::Attended,
             at_minute: 10,
         };
+        let training = install_training_memory_fixture(&mut state);
         let event = |status, previous, nested| {
             GameEvent::QuestSchool(Box::new(crate::QuestSchoolEvent::ClassChanged {
                 session: session.clone(),
@@ -798,7 +856,7 @@ mod tests {
                 scene_and_clock_events: nested,
                 source_event: 0,
                 points: vec![],
-                training: vec![],
+                training: training.clone(),
             }))
         };
         state.active_scene = id("test.scene.b");
@@ -827,6 +885,7 @@ mod tests {
             session: session.clone(),
             status: crate::ClassStatus::Attended,
             completed_at: WorldClock { total_minutes: 40 },
+            training: training.clone(),
         }];
         assert!(recent_memories(&state, &catalog).classes.is_empty());
         state.world.as_mut().unwrap().clock.total_minutes -= 1;
@@ -844,6 +903,17 @@ mod tests {
         let mut inconsistent = state.clone();
         inconsistent.class_sessions.clear();
         assert!(recent_memories(&inconsistent, &catalog).classes.is_empty());
+        let mut forged = state.clone();
+        if let GameEvent::QuestSchool(event) = &mut forged.event_log[1]
+            && let crate::QuestSchoolEvent::ClassChanged { training, .. } = event.as_mut()
+        {
+            training[0].learned_feature = Some(id("test.feature.unlearned"));
+        }
+        assert!(
+            recent_memories(&forged, &catalog).classes[0]
+                .training
+                .is_empty()
+        );
         let mut skipped = state.clone();
         skipped.event_log[1] = event(
             crate::ClassStatus::Skipped,
