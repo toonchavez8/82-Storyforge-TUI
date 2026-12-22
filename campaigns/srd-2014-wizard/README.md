@@ -260,3 +260,16 @@ Tab and confirm. Choose Cross the gallery quietly to check Stealth. Padded Armor
 rolls with disadvantage. Remove it and repeat for a normal roll. Studded Leather
 also rolls normally and adds 2 Armor Class before Defense. Quit and resume to
 verify the equipment. The script adds the gallery check to the isolated copy.
+
+## Medium armor playtest
+
+Run ./scripts/prepare-2014-medium-armor-playtest.ps1 with -Armor ScaleMail,
+Breastplate, Hide, ChainShirt, or HalfPlate and a new -Destination. Set
+-Dexterity 18 to see the cap. Play the destination with
+cargo run -p storyforge-tui -- play --pack <destination>.
+
+Equip the armor with I. Add Fighter with u, select Defense, press Tab and
+confirm. With Dexterity 18, Scale Mail and Breastplate each give 17 Armor Class
+with Defense. Cross the gallery quietly to check Stealth. Scale Mail imposes
+disadvantage and Breastplate rolls normally. Quit and resume to check the
+equipped armor.

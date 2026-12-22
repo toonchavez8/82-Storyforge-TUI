@@ -6801,6 +6801,71 @@ mod tests {
     }
 
     #[test]
+    fn srd_2014_medium_armor_caps_dexterity_and_marks_stealth_penalties() {
+        for root in [
+            ruleset_path("dnd-5e-2014-srd"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2014-wizard/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&root).unwrap();
+            let id = |value: &str| ContentId::new(value).unwrap();
+            let rules = ruleset.inventory_rules().unwrap();
+            for (name, base, stealth) in [
+                ("hide-armor", 12, false),
+                ("chain-shirt", 13, false),
+                ("scale-mail", 14, true),
+                ("breastplate", 14, false),
+                ("half-plate", 15, true),
+            ] {
+                let item_id = id(&format!("srd2014.item.{name}"));
+                let item = ruleset
+                    .catalog
+                    .items
+                    .iter()
+                    .find(|item| item.id == item_id)
+                    .unwrap();
+                assert_eq!(
+                    item.armor_proficiency,
+                    Some(id("srd2014.proficiency.medium-armor"))
+                );
+                assert_eq!(
+                    item.equipped_skill_disadvantage,
+                    stealth.then(|| id("srd2014.skill.stealth"))
+                );
+                let mut inventory = storyforge_core::Inventory::new(1);
+                let instance = inventory
+                    .add_unique_item(
+                        item_id,
+                        None,
+                        storyforge_core::ItemQuality::Standard,
+                        None,
+                        &rules,
+                    )
+                    .unwrap();
+                let mut equipment = storyforge_core::Equipment::default();
+                equipment.equip(&inventory, instance, &rules).unwrap();
+                for (score, modifier) in [(8, -1), (10, 0), (14, 2), (18, 2)] {
+                    let mut character = CharacterAggregate::new(
+                        ruleset.manifest.id.clone(),
+                        ruleset.fingerprint.clone(),
+                    );
+                    character
+                        .abilities
+                        .insert(id("core.ability.dexterity"), score);
+                    let ac = storyforge_core::derive_character_with_equipment(
+                        &character,
+                        &ruleset.catalog,
+                        &inventory,
+                        &equipment,
+                    )
+                    .unwrap()
+                    .values[&id("core.derived.armor_class")];
+                    assert_eq!(ac, base + modifier, "{name} with Dexterity {score}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn srd_2014_light_armor_profiles_validate_stealth_disadvantage() {
         for root in [
             ruleset_path("dnd-5e-2014-srd"),

@@ -433,3 +433,17 @@ Fighter proficiency, a normal roll after removal, and normal Stealth with
 Studded Leather. Studded Leather and Armor Class 13 survived resume. Ruleset
 0.1.33 accepts exact 0.1.32 saves. All 1,690 workspace tests and strict
 verification gates passed.
+
+## 2014 medium armor - 2026-12-22
+
+Hide Armor, Chain Shirt, Scale Mail, Breastplate, and Half Plate use the
+SRD 5.1 base Armor Class and a Dexterity modifier capped at 2. Scale Mail and
+Half Plate impose Stealth disadvantage. Each requires medium armor proficiency
+for unpenalized use.
+
+Tests cover negative, zero, capped, and above-cap Dexterity in both 2014 packs.
+The terminal run used Dexterity 18 and Defense. Scale Mail and Breastplate each
+gave Armor Class 17. Scale Mail imposed Stealth disadvantage, while Breastplate
+rolled normally. Scale Mail and its Armor Class survived resume. Ruleset
+0.1.34 accepts exact 0.1.33 saves. All 1,691 workspace tests and strict gates
+passed.
