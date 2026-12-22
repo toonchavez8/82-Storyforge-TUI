@@ -428,6 +428,180 @@ mod tests {
         ContentId::new(value).unwrap()
     }
 
+    fn inspiration_catalog() -> (crate::RulesetCatalog, ContentId, ContentId) {
+        use crate::{AtomicEffect, FeatureDefinition, RuleFormula, RulesetCatalog};
+
+        let feature = id("test.feature.inspiration");
+        let resource = id("test.resource.inspiration");
+        let mut catalog = RulesetCatalog::default();
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Inspiration".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        (catalog, feature, resource)
+    }
+
+    #[test]
+    fn exam_inspiration_recalculates_scores_and_validates_replay() {
+        use crate::CharacterResource;
+
+        let (catalog, feature, resource) = inspiration_catalog();
+        let mut outcomes = [false; 2];
+        for seed in 0..32 {
+            let (initial, rules, exam) = fixture(seed);
+            let mut state = initial.state().clone();
+            state.world.as_mut().unwrap().clock.total_minutes = 30;
+            state.flags.insert("notes".into(), 1);
+            let character = state.character.as_mut().unwrap();
+            character.features.insert(feature.clone());
+            character.resources.insert(
+                resource.clone(),
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+            let mut engine = GameEngine::new_with_ruleset(
+                state,
+                seed,
+                crate::InventoryRules::default(),
+                catalog.clone(),
+            )
+            .with_quest_rules(rules.clone());
+            let prepare = ExamCommand::Prepare {
+                exam: exam.clone(),
+                option: id("test.exam-option.review"),
+            };
+            assert!(engine.exam_inspiration_preview(&prepare).is_none());
+            engine.dispatch(GameCommand::Exam(Box::new(prepare)));
+            let take = ExamCommand::Take {
+                exam: exam.clone(),
+                assistance: Some(id("test.exam-option.forbidden")),
+            };
+            let before = engine.state().clone();
+            assert_eq!(
+                engine.exam_inspiration_preview(&take).unwrap().0.dice.len(),
+                1
+            );
+            let invalid = engine.dispatch(GameCommand::ExamWithHeroicInspiration {
+                command: Box::new(take.clone()),
+                die_index: 1,
+            });
+            assert!(matches!(
+                invalid.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+            assert_eq!(engine.state().character, before.character);
+            let events = engine.dispatch(GameCommand::ExamWithHeroicInspiration {
+                command: Box::new(take),
+                die_index: 0,
+            });
+            let [
+                GameEvent::ExamHeroicInspirationChosen { .. },
+                GameEvent::DiceRolled { .. },
+                GameEvent::ExamChanged(transition),
+            ] = events.as_slice()
+            else {
+                panic!("unexpected exam events")
+            };
+            let result = transition.current.result.as_ref().unwrap();
+            outcomes[usize::from(result.check.success)] = true;
+            assert_eq!(result.score.assistance, 3);
+            assert_eq!(result.score.check, if result.check.success { 4 } else { 1 });
+            assert_eq!(engine.state().rng_counter, before.rng_counter + 2);
+            assert_eq!(engine.state().flags.get("misconduct"), Some(&1));
+            let replay = |target: &mut GameState, events: &[GameEvent]| {
+                crate::apply_events_with_social_rules(
+                    target,
+                    events,
+                    &crate::InventoryRules::default(),
+                    &crate::LootRules::default(),
+                    &catalog,
+                    &crate::MagicRules::default(),
+                    &crate::CraftingRules::default(),
+                    None,
+                    &rules,
+                    &crate::SocialRules::default(),
+                );
+            };
+            let mut restored = before.clone();
+            replay(&mut restored, &events);
+            assert_eq!(restored.exams, engine.state().exams);
+            assert_eq!(restored.character, engine.state().character);
+            assert_eq!(restored.last_check, engine.state().last_check);
+            assert_eq!(restored.rng_counter, engine.state().rng_counter);
+            let mut forged = events.clone();
+            let GameEvent::ExamChanged(transition) = &mut forged[2] else {
+                unreachable!()
+            };
+            transition.current.result.as_mut().unwrap().score.total += 1;
+            let mut rejected = before.clone();
+            replay(&mut rejected, &forged);
+            assert_eq!(rejected, before);
+            replay(&mut rejected, &events[..2]);
+            assert_eq!(rejected, before);
+        }
+        assert_eq!(outcomes, [true, true]);
+    }
+
+    #[test]
+    fn passive_exams_and_preparation_cannot_spend_inspiration() {
+        let (catalog, feature, resource) = inspiration_catalog();
+        let (initial, rules, exam) = fixture_with_passive(42, true);
+        let mut state = initial.state().clone();
+        state.world.as_mut().unwrap().clock.total_minutes = 30;
+        state.flags.insert("notes".into(), 1);
+        let character = state.character.as_mut().unwrap();
+        character.features.insert(feature);
+        character.resources.insert(
+            resource,
+            crate::CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 42, crate::InventoryRules::default(), catalog)
+                .with_quest_rules(rules);
+        let prepare = ExamCommand::Prepare {
+            exam: exam.clone(),
+            option: id("test.exam-option.review"),
+        };
+        let take = ExamCommand::Take {
+            exam,
+            assistance: None,
+        };
+        for command in [prepare.clone(), take] {
+            let before = engine.state().clone();
+            assert!(engine.exam_inspiration_preview(&command).is_none());
+            let events = engine.dispatch(GameCommand::ExamWithHeroicInspiration {
+                command: Box::new(command.clone()),
+                die_index: 0,
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            assert_eq!(engine.state().character, before.character);
+            assert_eq!(engine.state().rng_counter, before.rng_counter);
+            if command == prepare {
+                engine.dispatch(GameCommand::Exam(Box::new(prepare.clone())));
+            }
+        }
+    }
+
     fn fixture(seed: u64) -> (GameEngine, QuestRules, ContentId) {
         fixture_with_passive(seed, false)
     }

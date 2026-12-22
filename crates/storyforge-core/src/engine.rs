@@ -1514,6 +1514,19 @@ impl GameEngine {
         )
     }
 
+    /// Previews an active final exam check without changing progress or randomness.
+    #[must_use]
+    pub fn exam_inspiration_preview(&self, command: &crate::ExamCommand) -> Option<(DiceRoll, u8)> {
+        heroic_inspiration::exam_preview(
+            &self.state,
+            &self.ruleset_catalog,
+            &self.quest_rules,
+            &self.social_rules.regions,
+            command,
+            &mut self.rng.clone(),
+        )
+    }
+
     /// Reports whether a discovered cipher has an active check eligible for Foresight.
     #[must_use]
     pub fn can_use_cipher_foresight(&self, cipher: &ContentId) -> bool {
@@ -2886,6 +2899,9 @@ fn handle_command_inner(
             command,
             rng,
         ),
+        GameCommand::ExamWithHeroicInspiration { command, die_index } => {
+            heroic_inspiration::plan_exam(state, runtime_rules, command, *die_index, rng)
+        }
         GameCommand::QuestSchool(command) => handle_game_quest_command(
             state,
             runtime_rules.ruleset,
@@ -24458,6 +24474,17 @@ pub fn apply_events_with_campaign_rules(
     while index < events.len() {
         if matches!(
             events.get(index),
+            Some(GameEvent::ExamHeroicInspirationChosen { .. })
+        ) {
+            let Some(count) = heroic_inspiration::replay_exam(state, events, index, &runtime_rules)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
+        if matches!(
+            events.get(index),
             Some(GameEvent::CipherHeroicInspirationChosen { .. })
         ) {
             let Some(count) =
@@ -28163,6 +28190,7 @@ fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::SceneHeroicInspirationChosen { .. }
             | GameEvent::InvestigationHeroicInspirationChosen { .. }
             | GameEvent::CipherHeroicInspirationChosen { .. }
+            | GameEvent::ExamHeroicInspirationChosen { .. }
             | GameEvent::SceneChoiceResolved { .. }
             | GameEvent::CommandRejected { .. } => {}
             GameEvent::CombatMartialGrappleOffered => {

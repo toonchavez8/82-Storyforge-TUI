@@ -525,3 +525,15 @@ Run scripts/prepare-heroic-inspiration-cipher-playtest.ps1, then play
 target/inspiration-cipher-playtest. Focus Actions with j, select Inspect the
 coded chart, and press Enter. Open C, select the chart, and press Enter.
 Accept or press 1 to reroll. Quit and resume to check the result.
+
+## Heroic Inspiration for final exams
+
+An active final exam check can be accepted or rerolled. The selected
+assistance, preparation, and attendance remain in the score. Replay validates
+the replacement and recalculated score before spending the resource.
+Passive checks and preparation do not offer Inspiration.
+
+Run scripts/prepare-heroic-inspiration-exam-playtest.ps1, then play
+target/inspiration-exam-playtest. Press X, select Review the chart, and confirm.
+Choose an exam action and confirm. Accept or press 1 or 2 to reroll. Quit and
+resume to review the saved score.

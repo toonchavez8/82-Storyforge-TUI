@@ -107,6 +107,7 @@ pub(crate) enum InspirationAction {
     Scene(Box<SceneChoiceSelection>),
     Investigation(ContentId),
     Cipher(ContentId),
+    Exam(Box<storyforge_core::ExamCommand>),
 }
 
 #[derive(Debug)]
@@ -133,6 +134,10 @@ impl PendingInspiration {
                 GameCommand::DecipherCipherWithHeroicInspiration { cipher, die_index }
             }
             (InspirationAction::Cipher(cipher), None) => GameCommand::DecipherCipher { cipher },
+            (InspirationAction::Exam(command), Some(die_index)) => {
+                GameCommand::ExamWithHeroicInspiration { command, die_index }
+            }
+            (InspirationAction::Exam(command), None) => GameCommand::Exam(command),
         }
     }
 }
@@ -11490,6 +11495,16 @@ impl App {
         let Some((_, command)) = self.exam_actions().get(self.exam_action_selected).cloned() else {
             return;
         };
+        if foresight.is_none()
+            && let Some((roll, dc)) = self.engine.exam_inspiration_preview(&command)
+        {
+            self.pending_inspiration = Some(PendingInspiration {
+                action: InspirationAction::Exam(Box::new(command)),
+                roll,
+                dc: i16::from(dc),
+            });
+            return;
+        }
         let command = match (command, foresight) {
             (storyforge_core::ExamCommand::Take { exam, assistance }, Some(roll_index)) => {
                 storyforge_core::ExamCommand::TakeWithForesight {
@@ -11501,9 +11516,11 @@ impl App {
             (_, Some(_)) => return,
             (command, None) => command,
         };
-        let events = self
-            .engine
-            .dispatch_interactive(GameCommand::Exam(Box::new(command)));
+        self.finish_exam_command(GameCommand::Exam(Box::new(command)));
+    }
+
+    fn finish_exam_command(&mut self, command: GameCommand) {
+        let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);
         if let Some(reason) = events.iter().find_map(|event| match event {
             GameEvent::CommandRejected { reason } => Some(reason.clone()),
@@ -11512,7 +11529,10 @@ impl App {
             self.creation_message = Some(reason);
             return;
         }
-        if let Some(GameEvent::ExamChanged(transition)) = events.first() {
+        if let Some(GameEvent::ExamChanged(transition)) = events
+            .iter()
+            .find(|event| matches!(event, GameEvent::ExamChanged(_)))
+        {
             self.creation_message = Some(if transition.current.result.is_some() {
                 "Exam recorded.".to_owned()
             } else {
@@ -12848,11 +12868,14 @@ impl App {
         let pending = self.pending_inspiration.take().unwrap();
         let investigation = matches!(pending.action, InspirationAction::Investigation(_));
         let cipher = matches!(pending.action, InspirationAction::Cipher(_));
+        let exam = matches!(pending.action, InspirationAction::Exam(_));
         let command = pending.into_command(die);
         if investigation {
             self.finish_investigation(command);
         } else if cipher {
             self.finish_cipher_check(command);
+        } else if exam {
+            self.finish_exam_command(command);
         } else {
             self.finish_story_choice(command);
         }
@@ -39430,6 +39453,81 @@ mod tests {
         assert_eq!(memories.puzzle_hints.len(), 1);
         fs::remove_dir_all(save_dir).unwrap();
     }
+    #[test]
+    fn exam_inspiration_is_selectable_and_survives_resume() {
+        use crate::action::UiAction;
+        use storyforge_core::{AtomicEffect, FeatureDefinition, RuleFormula};
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let save_dir = temporary_save_dir();
+        let mut campaign = app.campaign.take().unwrap();
+        campaign.root = save_dir.clone();
+        let feature = ContentId::new("test.feature.inspiration").unwrap();
+        let resource = ContentId::new("test.resource.inspiration").unwrap();
+        campaign.ruleset.catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Inspiration".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![
+                AtomicEffect::GrantResource {
+                    resource: resource.clone(),
+                    maximum: RuleFormula::Constant(1),
+                },
+                AtomicEffect::HeroicInspiration {
+                    resource: resource.clone(),
+                },
+            ],
+        });
+        let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character.features.insert(feature);
+        character.resources.insert(
+            resource.clone(),
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        state.character = Some(character);
+        let mut world = storyforge_core::WorldState::new(
+            ContentId::new("academy.location.grounds").unwrap(),
+            true,
+            Vec::new(),
+        );
+        world.clock.total_minutes = 30;
+        state.world = Some(world);
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenExams);
+        app.update(UiAction::Confirm);
+        let exam = app.selected_exam().unwrap().id.clone();
+        let before = app.engine.state().clone();
+        app.update(UiAction::Confirm);
+        assert!(app.pending_inspiration.is_some());
+        assert_terminal_contains(&app, "Heroic Inspiration");
+        app.update(UiAction::Back);
+        assert_eq!(app.engine.state(), &before);
+        app.update(UiAction::Confirm);
+        assert!(app.transcript_select(1));
+        assert_eq!(
+            app.engine.state().character.as_ref().unwrap().resources[&resource].current,
+            0
+        );
+        assert!(app.engine.state().exams[&exam].result.is_some());
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert_eq!(resumed.state().exams, app.engine.state().exams);
+        assert_eq!(resumed.state().character, app.engine.state().character);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
     #[test]
     fn exam_foresight_is_selectable_and_survives_resume() {
         use crate::action::UiAction;

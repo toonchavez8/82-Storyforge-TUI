@@ -333,3 +333,9 @@ Other Heroic Inspiration roll types remain open.
 - [x] Preview an active deciphering check and allow one die to be rerolled.
 - [x] Validate the complete replay batch, resource spend, and random stream.
 - [x] Verify terminal selection, both outcomes, invalid choices, and resume.
+
+## Heroic Inspiration for final exams
+
+- [x] Preview active final exam checks and allow one die to be rerolled.
+- [x] Recalculate the score and validate the complete replay and resource spend.
+- [x] Verify terminal selection, passive rejection, and save resume.

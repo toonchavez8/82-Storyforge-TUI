@@ -950,3 +950,8 @@ remaining roll, ingredients, and elapsed time.
 The cipher screen offers an after-roll choice when a character has Heroic
 Inspiration. The final Intelligence result determines access to the message.
 The isolated Observatory fixture exercises the shared Phase 5.2 contract.
+
+## Heroic Inspiration on final exams
+
+An active final exam offers the shared Phase 5.2 roll preview. The final
+result determines the check points while preserving preparation and assistance.

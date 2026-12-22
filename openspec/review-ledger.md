@@ -2248,3 +2248,10 @@ Phases 5.2 and 5.3 record the after-roll cipher decision. The isolated
 Observatory terminal playtest displayed the preview and rerolled the die.
 Focused tests cover both outcomes, invalid selections, altered replay, and
 save resume.
+
+## Heroic Inspiration final exams - 2026-12-21
+
+Phases 5.2 and 5.3 cover the active final exam preview. The isolated
+Observatory run rerolled a successful check into a failed assessment with
+assistance. Resume retained the score. Focused tests cover both outcomes,
+passive checks, invalid selections, altered replay, and save restoration.

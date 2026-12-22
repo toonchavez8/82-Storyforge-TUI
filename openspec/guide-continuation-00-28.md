@@ -610,3 +610,9 @@ The core records the final testimony and validates the resource spend on replay.
 Guide 05B's preview now covers active cipher checks. The core validates the
 replacement and final access result during replay. Spell-based access and
 explicit Foresight selections retain their existing flows.
+
+## Heroic Inspiration final exams
+
+Guide 05B's preview covers active final exams. The core recalculates check
+points from the replacement while retaining the other score components.
+Replay validates the resource spend and complete transition.

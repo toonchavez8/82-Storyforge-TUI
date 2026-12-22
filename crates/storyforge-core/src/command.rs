@@ -127,6 +127,13 @@ pub enum GameCommand {
     Puzzle(Box<crate::PuzzleCommand>),
     /// Prepare for or take a scheduled exam.
     Exam(Box<crate::ExamCommand>),
+    /// Take an active final exam check with Heroic Inspiration.
+    ExamWithHeroicInspiration {
+        /// Final exam action and selected assistance.
+        command: Box<crate::ExamCommand>,
+        /// Original die selected for the reroll.
+        die_index: usize,
+    },
     /// Change appearance or aquatic adaptation using an active feature.
     UseMetamorphMagic {
         /// Requested transformation.
@@ -644,6 +651,7 @@ impl GameCommand {
             Self::GatherResource { .. } => "gather-resource",
             Self::Puzzle(_) => "puzzle",
             Self::Exam(_) => "exam",
+            Self::ExamWithHeroicInspiration { .. } => "exam-inspiration",
             Self::UseMetamorphMagic { .. } => "metamorph-magic",
             Self::WriteCipher { .. } => "write-cipher",
             Self::DecipherCipher { .. }

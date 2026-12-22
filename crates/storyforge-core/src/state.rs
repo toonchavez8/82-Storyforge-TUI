@@ -493,6 +493,19 @@ pub enum GameEvent {
         /// Resource after spending the use.
         current_resource: crate::CharacterResource,
     },
+    /// Begins a replay-checked final exam using Heroic Inspiration.
+    ExamHeroicInspirationChosen {
+        /// Final exam action and selected assistance.
+        command: Box<crate::ExamCommand>,
+        /// Original die selected for the reroll.
+        die_index: usize,
+        /// Resource used for the reroll.
+        resource: ContentId,
+        /// Resource before spending the use.
+        previous_resource: crate::CharacterResource,
+        /// Resource after spending the use.
+        current_resource: crate::CharacterResource,
+    },
     /// A visible scene choice was resolved.
     SceneChoiceResolved {
         /// Stable choice identifier.

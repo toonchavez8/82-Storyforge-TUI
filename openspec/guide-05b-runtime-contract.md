@@ -79,3 +79,9 @@ choices. An investigation records testimony only after the decision.
 An eligible cipher check opens the same full-pane preview as an investigation.
 Enter accepts the roll, the die number rerolls it, and Esc cancels. The
 line-oriented view offers the same decisions.
+
+## Heroic Inspiration exam preview
+
+An active final exam opens the full-pane preview. Enter accepts, a die number
+rerolls, and Esc cancels. The line-oriented view offers the same choices.
+Preparation and passive checks retain their normal flow.

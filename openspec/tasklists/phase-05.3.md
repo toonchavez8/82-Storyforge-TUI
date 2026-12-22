@@ -724,3 +724,8 @@ saved pool defaults to empty for older saves.
 
 - [x] Offer the shared Phase 5.2 preview for an active cipher check. Verify
   both outcomes, replay, terminal selection, and resume with an isolated pack.
+
+## Heroic Inspiration on final exams
+
+- [x] Offer the shared roll preview on active final exams. Verify scoring,
+  assistance, replay, terminal selection, and resume.

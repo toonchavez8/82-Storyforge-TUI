@@ -1284,6 +1284,20 @@ fn render_focused_screen(frame: &mut Frame, area: Rect, app: &App) -> bool {
 }
 
 fn render_time_action_screen(frame: &mut Frame, area: Rect, app: &App) {
+    if app.screen == Screen::Exams
+        && let Some(pending) = &app.pending_inspiration
+    {
+        render_pane(
+            frame,
+            area,
+            "Heroic Inspiration",
+            inspiration_text(pending),
+            app.theme,
+            true,
+            0,
+        );
+        return;
+    }
     let action_height = match app.screen {
         Screen::Wait => 10,
         _ => 8,

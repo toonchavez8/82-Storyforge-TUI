@@ -1,0 +1,19 @@
+(
+    exams: [(
+        id: "glass.exam.chart-reading",
+        title: "Chart Reading Assessment",
+        location: "glass.location.library",
+        available_at: 0,
+        preparations: [(id: "glass.exam-option.review", title: "Review the chart", points: 2)],
+        assistance: [(id: "glass.exam-option.keeper", title: "Ask the keeper", points: 1)],
+        check: (
+            ability: Intelligence,
+            skill: Some("srd2024.skill.investigation"),
+            dc: 12,
+            mode: Advantage,
+        ),
+        check_success_points: 4,
+        check_failure_points: 1,
+        passing_score: 6,
+    )],
+)
