@@ -2769,3 +2769,20 @@ with l and press Left for Memories. It shows 3/5 training points.
 Wait another 30 minutes, attend Metamorphosis II, and return to Memories.
 It shows the learned feature after resume. All 1,701 workspace tests and
 strict verification gates passed.
+
+## Keen Mind class cohort points - 2026-12-22
+
+Attended-class memories now include the cohort name, signed point change, and
+original reason from the attributed ledger entry. The trace checks the
+session, event sequence, and day. Focused tests cover missing and forged
+entries and the terminal journal after save restoration. No save fields change.
+
+For the isolated playtest, prepare a Keen Mind character using
+`./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-points-playtest`.
+Play the copy, open School with K, and attend Charms practice. Open Journal
+with l and move to Memories to see Ember's +5 points and the reason. Quit and
+resume to verify the entry.
+
+The isolated terminal run attended Charms practice and resumed with Ember's
++5 points and original reason visible in Memories. All 1,701 workspace tests
+and strict verification gates passed.

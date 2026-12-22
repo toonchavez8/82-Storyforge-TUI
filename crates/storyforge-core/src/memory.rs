@@ -91,6 +91,8 @@ pub struct ClassMemory {
     pub status: crate::ClassStatus,
     /// Time the class ended.
     pub completed_at: WorldClock,
+    /// Cohort point entries attributed to this class attendance.
+    pub points: Vec<crate::PointEntry>,
     /// Training progress recorded when the player attended this class.
     pub training: Vec<crate::TrainingChange>,
 }
@@ -424,8 +426,9 @@ impl MemoryTrace {
             previous,
             current,
             scene_and_clock_events,
+            source_event,
+            points,
             training,
-            ..
         } = event
         else {
             return true;
@@ -452,6 +455,25 @@ impl MemoryTrace {
                 status: current.status,
                 completed_at: WorldClock {
                     total_minutes: completed_at,
+                },
+                points: {
+                    let mut recorded = state
+                        .cohort_points
+                        .iter()
+                        .filter(|entry| {
+                            *source_event != 0
+                                && entry.source_event == *source_event
+                                && entry.source_session == *session
+                                && entry.day == current.at_minute / 1_440 + 1
+                        })
+                        .collect::<Vec<_>>();
+                    points
+                        .iter()
+                        .filter_map(|point| {
+                            let index = recorded.iter().position(|entry| **entry == *point)?;
+                            Some(recorded.remove(index).clone())
+                        })
+                        .collect()
                 },
                 training: training
                     .iter()
@@ -836,6 +858,45 @@ mod tests {
         assert!(recent_memories(&state, &catalog).quests.is_empty());
     }
 
+    fn assert_class_memory_point_provenance(state: &GameState, catalog: &RulesetCatalog) {
+        let mut missing_points = state.clone();
+        missing_points.cohort_points.clear();
+        assert!(
+            recent_memories(&missing_points, catalog).classes[0]
+                .points
+                .is_empty()
+        );
+        let mut forged_points = state.clone();
+        if let GameEvent::QuestSchool(event) = &mut forged_points.event_log[1]
+            && let crate::QuestSchoolEvent::ClassChanged { points, .. } = event.as_mut()
+        {
+            points.push(points[0].clone());
+            points[0].reason = "Unrecorded reason".into();
+        }
+        assert_eq!(
+            recent_memories(&forged_points, catalog).classes[0].points,
+            state.cohort_points
+        );
+    }
+
+    fn assert_class_memory_recorded_state(state: &GameState, catalog: &RulesetCatalog) {
+        let mut inconsistent = state.clone();
+        inconsistent.class_sessions.clear();
+        assert!(recent_memories(&inconsistent, catalog).classes.is_empty());
+        assert_class_memory_point_provenance(state, catalog);
+        let mut forged = state.clone();
+        if let GameEvent::QuestSchool(event) = &mut forged.event_log[1]
+            && let crate::QuestSchoolEvent::ClassChanged { training, .. } = event.as_mut()
+        {
+            training[0].learned_feature = Some(id("test.feature.unlearned"));
+        }
+        assert!(
+            recent_memories(&forged, catalog).classes[0]
+                .training
+                .is_empty()
+        );
+    }
+
     #[test]
     fn recall_remembers_attended_classes_and_rewinds_nested_clock() {
         let (mut state, catalog) = fixture();
@@ -862,7 +923,15 @@ mod tests {
         state.active_scene = id("test.scene.b");
         state.class_sessions.insert(session.clone(), current);
         state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 41;
-        let attended = event(
+        let point = crate::PointEntry {
+            cohort: id("test.cohort.river"),
+            amount: 3,
+            reason: "Attended lesson".into(),
+            source_event: 2,
+            source_session: session.clone(),
+            day: 1,
+        };
+        let mut attended = event(
             crate::ClassStatus::Attended,
             Some(crate::ClassProgress {
                 status: crate::ClassStatus::Invited,
@@ -873,6 +942,17 @@ mod tests {
                 GameEvent::ClockAdvanced { minutes: 30 },
             ],
         );
+        if let GameEvent::QuestSchool(event) = &mut attended
+            && let crate::QuestSchoolEvent::ClassChanged {
+                source_event,
+                points,
+                ..
+            } = event.as_mut()
+        {
+            *source_event = point.source_event;
+            points.push(point.clone());
+        }
+        state.cohort_points.push(point.clone());
         state.event_log = vec![
             GameEvent::ClockAdvanced { minutes: 10 },
             attended,
@@ -885,6 +965,7 @@ mod tests {
             session: session.clone(),
             status: crate::ClassStatus::Attended,
             completed_at: WorldClock { total_minutes: 40 },
+            points: vec![point],
             training: training.clone(),
         }];
         assert!(recent_memories(&state, &catalog).classes.is_empty());
@@ -900,20 +981,7 @@ mod tests {
                 .classes
                 .is_empty()
         );
-        let mut inconsistent = state.clone();
-        inconsistent.class_sessions.clear();
-        assert!(recent_memories(&inconsistent, &catalog).classes.is_empty());
-        let mut forged = state.clone();
-        if let GameEvent::QuestSchool(event) = &mut forged.event_log[1]
-            && let crate::QuestSchoolEvent::ClassChanged { training, .. } = event.as_mut()
-        {
-            training[0].learned_feature = Some(id("test.feature.unlearned"));
-        }
-        assert!(
-            recent_memories(&forged, &catalog).classes[0]
-                .training
-                .is_empty()
-        );
+        assert_class_memory_recorded_state(&state, &catalog);
         let mut skipped = state.clone();
         skipped.event_log[1] = event(
             crate::ClassStatus::Skipped,

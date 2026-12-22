@@ -986,3 +986,8 @@ work continues with other recorded information.
 
 Phase 5.3 now includes the original training progress and learned feature
 in attended-class memories. The broader recall work remains open.
+
+## Keen Mind class cohort points - 2026-12-22
+
+Phase 5.3 now shows the original cohort point changes and their reasons in
+attended-class memories. The broader recall work remains open.

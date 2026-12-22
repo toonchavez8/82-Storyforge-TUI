@@ -40547,7 +40547,10 @@ mod tests {
         ))
         .unwrap();
         let mut initial = app.engine.state().clone();
-        let character = initial.character.take().unwrap();
+        let mut character = initial.character.take().unwrap();
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.keen-mind").unwrap());
         initial.player_character = Some(crate::headless_character(10));
         app.engine = campaign_engine(initial, &campaign).unwrap();
         app.campaign = Some(campaign);
@@ -40568,6 +40571,14 @@ mod tests {
         let save = super::load_save(campaign).unwrap().envelope.unwrap();
         app.engine = campaign_engine(save.payload.game, campaign).unwrap();
         assert!(rendered_journal(&app).contains("Ember  5 points"));
+        app.update(UiAction::Back);
+        app.update(UiAction::OpenJournal);
+        app.journal_tab = super::JournalTab::Memories;
+        let memories = rendered_journal(&app);
+        assert!(
+            memories.contains("Ember +5 points · Attended Charms"),
+            "{memories}"
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

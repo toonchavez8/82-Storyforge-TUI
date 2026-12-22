@@ -954,3 +954,9 @@ with l and press Left for Memories. It shows 3/5 training points.
 Wait another 30 minutes, attend Metamorphosis II, and return to Memories.
 It shows the learned feature after resume. All 1,701 workspace tests and
 strict verification gates passed.
+
+## Keen Mind class cohort points - 2026-12-22
+
+- [x] Include cohort point changes attributed to each attended class in its
+  memory. Match the event, session, day, and saved ledger entry. Omit
+  unsupported or duplicate entries and preserve the original reason.

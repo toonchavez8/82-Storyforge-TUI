@@ -4483,6 +4483,19 @@ fn class_memory_entry(app: &App, memory: &storyforge_core::ClassMemory) -> Optio
         memory.completed_at.display()
     )];
     let campaign = app.campaign.as_ref()?;
+    let standings = app.engine.cohort_standings();
+    for point in &memory.points {
+        let Some(cohort) = standings
+            .iter()
+            .find(|standing| standing.cohort == point.cohort)
+        else {
+            continue;
+        };
+        lines.push(format!(
+            "{} {:+} points · {}",
+            cohort.title, point.amount, point.reason
+        ));
+    }
     for change in &memory.training {
         let Some(subject) = app.engine.training_subject(&change.subject) else {
             continue;
