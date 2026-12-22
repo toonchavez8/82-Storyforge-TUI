@@ -1831,6 +1831,13 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a visible opponent of the specified kind in range.
+    VisibleCreatureKindWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+        /// Required creature kind.
+        kind: crate::DuelCreatureKind,
+    },
     /// Require a visible creature in range that is not undead.
     VisibleCreatureExceptUndeadWithin {
         /// Maximum distance from the caster in feet.
@@ -1906,6 +1913,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { feet: 5 }
                 | Self::VisibleBeingWithin { feet: 5 }
                 | Self::VisibleCreatureWithin { feet: 5 }
+                | Self::VisibleCreatureKindWithin { feet: 5, .. }
                 | Self::VisibleCreatureExceptUndeadWithin { feet: 5 }
                 | Self::VisibleHumanoidWithin { feet: 5 }
                 | Self::OpponentWithin { feet: 5 }
@@ -1936,6 +1944,10 @@ impl SpellTargets {
             Self::VisibleCreatureWithin { feet } => {
                 Self::VisibleCreatureWithin { feet: range(feet)? }
             }
+            Self::VisibleCreatureKindWithin { feet, kind } => Self::VisibleCreatureKindWithin {
+                feet: range(feet)?,
+                kind,
+            },
             Self::VisibleCreatureExceptUndeadWithin { feet } => {
                 Self::VisibleCreatureExceptUndeadWithin { feet: range(feet)? }
             }
@@ -1991,6 +2003,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { .. }
                 | Self::VisibleBeingWithin { .. }
                 | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleCreatureKindWithin { .. }
                 | Self::VisibleCreatureExceptUndeadWithin { .. }
                 | Self::VisibleHumanoidWithin { .. }
                 | Self::VisibleCreatureWithinRangeBySlot { .. }
@@ -2026,6 +2039,7 @@ impl SpellTargets {
                             | crate::DuelCreatureKind::Humanoid
                             | crate::DuelCreatureKind::Beast
                             | crate::DuelCreatureKind::Ooze
+                            | crate::DuelCreatureKind::Boggart
                     )
             }),
             Self::VisibleBeingWithin { feet } => opponent.is_some_and(|opponent| {
@@ -2036,6 +2050,9 @@ impl SpellTargets {
             Self::VisibleCreatureWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
             }
+            Self::VisibleCreatureKindWithin { feet, kind } => opponent.is_some_and(|opponent| {
+                opponent.visible && opponent.distance_feet <= feet && opponent.kind == kind
+            }),
             Self::VisibleCreatureExceptUndeadWithin { feet } => opponent.is_some_and(|opponent| {
                 opponent.visible
                     && opponent.distance_feet <= feet
@@ -2093,7 +2110,8 @@ impl SpellTargets {
                         crate::DuelCreatureKind::Beast => effective_spell_level >= beasts_from_slot,
                         crate::DuelCreatureKind::Undead
                         | crate::DuelCreatureKind::Construct
-                        | crate::DuelCreatureKind::Ooze => false,
+                        | crate::DuelCreatureKind::Ooze
+                        | crate::DuelCreatureKind::Boggart => false,
                     }
             }),
         }
@@ -2105,6 +2123,7 @@ impl SpellTargets {
         !matches!(
             self,
             Self::OpponentWithin { .. }
+                | Self::VisibleCreatureKindWithin { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
                 | Self::VisibleCreatureWithinSizeBySlot { .. }
                 | Self::VisibleCreatureWithinRangeBySlot { .. }
@@ -2138,6 +2157,7 @@ impl SpellTargets {
             | Self::VisibleLivingWithin { .. }
             | Self::VisibleBeingWithin { .. }
             | Self::VisibleCreatureWithin { .. }
+            | Self::VisibleCreatureKindWithin { .. }
             | Self::VisibleCreatureExceptUndeadWithin { .. }
             | Self::VisibleHumanoidWithin { .. }
             | Self::VisibleCreatureWithinRangeBySlot { .. }
@@ -2843,6 +2863,8 @@ pub enum ConditionTag {
     GrapplePin,
     /// The condition persists until removed and is not shortened by round advancement.
     UntilDispelled,
+    /// A form changed by instantaneous magic persists until explicitly restored.
+    PersistentForm,
     /// A condition that persists until the affected creature is harmed or receives a condition.
     UntilHarmed,
     /// The creature spends its movement dancing in place without changing position.

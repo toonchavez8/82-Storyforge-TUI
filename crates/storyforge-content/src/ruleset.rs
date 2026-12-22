@@ -11898,6 +11898,38 @@ mod tests {
     }
 
     #[test]
+    fn riddikulus_changes_only_visible_boggarts_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ] {
+            let catalog = load_ruleset(&root).unwrap().catalog;
+            let spell = catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "ww.spell.riddikulus")
+                .unwrap();
+            assert_eq!(spell.level, 1);
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::VisibleCreatureKindWithin {
+                    feet: 30,
+                    kind: storyforge_core::DuelCreatureKind::Boggart,
+                }
+            );
+            let [SpellEffect::ApplyCondition { condition, .. }] = spell.effects.as_slice() else {
+                panic!("Riddikulus should transform its target without a saving throw");
+            };
+            assert!(catalog.conditions.iter().any(|entry| {
+                entry.id == *condition
+                    && entry
+                        .tags
+                        .contains(&storyforge_core::ConditionTag::PersistentForm)
+            }));
+        }
+    }
+
+    #[test]
     fn crinus_muto_has_a_timed_describable_self_effect_in_both_packs() {
         for root in [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),

@@ -141,6 +141,16 @@ pub(crate) fn run(app: &mut App, input: impl BufRead, mut output: impl Write) ->
                 event @ storyforge_core::GameEvent::DisguiseInspected { .. } => {
                     ui::game_event_line(event, &[])
                 }
+                event @ storyforge_core::GameEvent::TargetedSpellCast(_) => {
+                    let definitions = app.campaign.as_ref().map_or(&[][..], |campaign| {
+                        campaign.ruleset.catalog.conditions.as_slice()
+                    });
+                    let description = ui::game_event_line(event, definitions);
+                    if !description.is_empty() {
+                        writeln!(output, "Spell effect: {description}")?;
+                    }
+                    ron::to_string(event)?
+                }
                 storyforge_core::GameEvent::MagicSenseStarted { sense } => {
                     ui::magic_sense_text(sense)
                 }

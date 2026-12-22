@@ -5166,6 +5166,10 @@ fn decrement_timed_conditions(
             ruleset,
             &condition.condition,
             crate::ConditionTag::UntilHarmed,
+        ) && !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::PersistentForm,
         ) {
             condition.rounds_remaining = condition.rounds_remaining.saturating_sub(elapsed_rounds);
         }
@@ -9271,7 +9275,9 @@ fn validate_stabilize_target(
         CombatTarget::Enemy => combat.setup.opponent.is_some_and(|opponent| {
             matches!(
                 opponent.kind,
-                crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Beast
+                crate::DuelCreatureKind::Living
+                    | crate::DuelCreatureKind::Beast
+                    | crate::DuelCreatureKind::Boggart
             )
         }),
     };
@@ -9316,7 +9322,9 @@ fn duel_stabilization_available(state: &GameState, ruleset_catalog: &RulesetCata
         && combat.setup.opponent.is_some_and(|opponent| {
             matches!(
                 opponent.kind,
-                crate::DuelCreatureKind::Living | crate::DuelCreatureKind::Beast
+                crate::DuelCreatureKind::Living
+                    | crate::DuelCreatureKind::Beast
+                    | crate::DuelCreatureKind::Boggart
             )
         })
         && state
@@ -9862,6 +9870,27 @@ struct DispelCandidate {
     condition: crate::ContentId,
 }
 
+fn conditions_after_spell_dispel(
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    spell: &ContentId,
+) -> Vec<CombatCondition> {
+    conditions
+        .iter()
+        .filter(|active| {
+            active.target != target
+                || active.source_spell.as_ref() != Some(spell)
+                || condition_has_tag(
+                    ruleset,
+                    &active.condition,
+                    crate::ConditionTag::PersistentForm,
+                )
+        })
+        .cloned()
+        .collect()
+}
+
 fn active_dispel_candidates(
     conditions: &[CombatCondition],
     ruleset_catalog: &RulesetCatalog,
@@ -9871,6 +9900,13 @@ fn active_dispel_candidates(
 ) -> Vec<DispelCandidate> {
     let mut candidates = Vec::<DispelCandidate>::new();
     for active in conditions.iter().filter(|active| active.target == target) {
+        if condition_has_tag(
+            ruleset_catalog,
+            &active.condition,
+            crate::ConditionTag::PersistentForm,
+        ) {
+            continue;
+        }
         let (Some(source_spell), Some(source_spell_level)) =
             (&active.source_spell, active.source_spell_level)
         else {
@@ -9971,14 +10007,12 @@ fn resolve_dispel_spell_effect(
             .is_some_and(|roll| roll.total >= i16::from(dc))
     });
     let current = if dispelled {
-        previous
-            .iter()
-            .filter(|active| {
-                active.target != context.target
-                    || active.source_spell.as_ref() != Some(&candidate.source_spell)
-            })
-            .cloned()
-            .collect()
+        conditions_after_spell_dispel(
+            &previous,
+            context.ruleset_catalog,
+            context.target,
+            &candidate.source_spell,
+        )
     } else {
         previous.clone()
     };
@@ -10073,6 +10107,11 @@ fn tagged_spell_dispel_snapshot(
     let mut removed_spells = BTreeSet::new();
     for active in conditions.iter().filter(|active| active.target == target) {
         if condition_has_tag(ruleset_catalog, &active.condition, tag)
+            && !condition_has_tag(
+                ruleset_catalog,
+                &active.condition,
+                crate::ConditionTag::PersistentForm,
+            )
             && let Some(source_spell) = &active.source_spell
         {
             removed_spells.insert(source_spell.clone());
@@ -10081,7 +10120,11 @@ fn tagged_spell_dispel_snapshot(
     let current = conditions
         .iter()
         .filter(|active| {
-            active.target != target
+            condition_has_tag(
+                ruleset_catalog,
+                &active.condition,
+                crate::ConditionTag::PersistentForm,
+            ) || active.target != target
                 || (!condition_has_tag(ruleset_catalog, &active.condition, tag)
                     && !active
                         .source_spell
@@ -14300,14 +14343,12 @@ fn apply_dispel_spell_effect(
             }
         }
         if dispelled {
-            previous
-                .iter()
-                .filter(|active| {
-                    active.target != target
-                        || active.source_spell.as_ref() != Some(&candidate.source_spell)
-                })
-                .cloned()
-                .collect::<Vec<_>>()
+            conditions_after_spell_dispel(
+                previous,
+                ruleset_catalog,
+                target,
+                &candidate.source_spell,
+            )
         } else {
             previous.to_vec()
         }
@@ -29497,6 +29538,10 @@ fn apply_events_with_magic_rules_and_shop_locations(
                             ruleset_catalog,
                             &condition.condition,
                             crate::ConditionTag::UntilHarmed,
+                        ) && !condition_has_tag(
+                            ruleset_catalog,
+                            &condition.condition,
+                            crate::ConditionTag::PersistentForm,
                         ) {
                             condition.rounds_remaining =
                                 condition.rounds_remaining.saturating_sub(elapsed);
@@ -64745,6 +64790,104 @@ mod tests {
         assert_eq!(replayed.combat, after.combat);
         assert_eq!(replayed.rng_counter, after.rng_counter);
         Ok(())
+    }
+
+    #[test]
+    fn instantaneous_boggart_form_requires_a_visible_in_range_boggart_and_survives_rounds() {
+        let spell = ContentId::new("test.spell.petrificus-totalus").unwrap();
+        let form = ContentId::new("test.condition.comical-form").unwrap();
+        let fixture = |kind, visible, distance| {
+            let mut engine = petrificus_engine(42, kind);
+            let definition = &mut engine.ruleset_catalog.conditions[0];
+            definition.id = form.clone();
+            definition.title = "Comical form".to_owned();
+            definition.prevents_actions = false;
+            definition.attack_rolls_against = None;
+            definition.auto_fail_saves.clear();
+            definition.tags = vec![crate::ConditionTag::PersistentForm];
+            let definition = &mut engine.ruleset_catalog.spells[0];
+            definition.casting.targets = crate::SpellTargets::VisibleCreatureKindWithin {
+                feet: 30,
+                kind: crate::DuelCreatureKind::Boggart,
+            };
+            definition.effects = vec![SpellEffect::ApplyCondition {
+                condition: form.clone(),
+                rounds: 1,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            }];
+            let opponent = engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .setup
+                .opponent
+                .as_mut()
+                .unwrap();
+            opponent.visible = visible;
+            opponent.distance_feet = distance;
+            engine
+        };
+        let command = || GameCommand::CastSpellAtTarget {
+            spell: spell.clone(),
+            slot_level: Some(1),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+        };
+        for (kind, visible, distance) in [
+            (crate::DuelCreatureKind::Living, true, 20),
+            (crate::DuelCreatureKind::Boggart, false, 20),
+            (crate::DuelCreatureKind::Boggart, true, 31),
+        ] {
+            let mut engine = fixture(kind, visible, distance);
+            let before = engine.state.clone();
+            let events = engine.dispatch(command());
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+            );
+            assert_eq!(engine.state.character, before.character);
+            assert_eq!(engine.state.combat, before.combat);
+            assert_eq!(engine.state.rng_counter, before.rng_counter);
+        }
+        let mut engine = fixture(crate::DuelCreatureKind::Boggart, true, 30);
+        let before = engine.state.clone();
+        let events = engine.dispatch(command());
+        let conditions = &engine.state.combat.as_ref().unwrap().conditions;
+        assert!(
+            conditions
+                .iter()
+                .any(|active| active.condition == form && active.target == CombatTarget::Enemy)
+        );
+        let mut conditions = conditions.clone();
+        super::decrement_timed_conditions(&mut conditions, 600, &engine.ruleset_catalog);
+        assert_eq!(conditions.len(), 1);
+        assert!(
+            super::active_dispel_candidates(
+                &conditions,
+                &engine.ruleset_catalog,
+                CombatTarget::Enemy,
+                false,
+                None
+            )
+            .is_empty()
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::new(9, SpellPreparation::KnownSpells).unwrap(),
+        );
+        assert_eq!(replayed.combat, engine.state.combat);
+        assert_eq!(replayed.character, engine.state.character);
+        assert_eq!(replayed.rng_counter, engine.state.rng_counter);
     }
 
     #[test]

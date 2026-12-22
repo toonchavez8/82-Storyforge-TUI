@@ -281,6 +281,8 @@ pub enum DuelCreatureKind {
     Construct,
     /// An ooze, distinguished from other living creatures for spell effects.
     Ooze,
+    /// A boggart, identified explicitly for boggart-specific magic.
+    Boggart,
 }
 
 /// Encounter facts used by spells that require a visible target in range.

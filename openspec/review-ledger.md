@@ -2556,3 +2556,13 @@ The isolated terminal route recorded Iren's Investigation 21 against DC 10.
 Resume retained the described appearance. All 1,661 workspace tests,
 formatting, locked checks, strict Clippy, strict Academy and Wands & Wizards
 validation, and Academy doctor passed.
+
+## Riddikulus and boggart form - 2026-12-22
+
+The Wands & Wizards source specifies a 30-foot range and only a boggart target.
+It describes a comic transformation without a saving throw. Both catalogs now
+use typed creature targeting and a persistent form condition in duels.
+
+The terminal playtest and transcript test both show Comical form after the
+cast and after resume. All 1,666 workspace tests and the required verification
+commands passed. The source provides no separate banishment rule.

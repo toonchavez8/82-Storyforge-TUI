@@ -171,6 +171,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 };
                 let mut status = Vec::new();
                 append_combat_separation_status(&mut status, combat);
+                append_combat_condition_status(&mut status, app, combat);
                 let status = status.join("\n");
                 return View {
                     key: format!("combat:{}:{status}", combat.round),
@@ -7688,6 +7689,14 @@ fn render_pending_combat_reaction(
     lines.join("\n")
 }
 
+fn is_persistent_form(definition: Option<&storyforge_core::ConditionDefinition>) -> bool {
+    definition.is_some_and(|definition| {
+        definition
+            .tags
+            .contains(&storyforge_core::ConditionTag::PersistentForm)
+    })
+}
+
 fn append_combat_condition_status(
     lines: &mut Vec<String>,
     app: &App,
@@ -7700,25 +7709,24 @@ fn append_combat_condition_status(
                 CombatTarget::Player => "You",
                 CombatTarget::Enemy => &combat.setup.enemy_name,
             };
-            let duration = if app.engine.condition_is_prone(&condition.condition) {
+            let definition = app.campaign.as_ref().and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .conditions
+                    .iter()
+                    .find(|definition| definition.id == condition.condition)
+            });
+            let duration = if is_persistent_form(definition) {
+                "until restored".to_owned()
+            } else if app.engine.condition_is_prone(&condition.condition) {
                 "until standing".to_owned()
             } else {
                 format!("{} rounds", condition.rounds_remaining)
             };
-            let condition_title = app
-                .campaign
-                .as_ref()
-                .and_then(|campaign| {
-                    campaign
-                        .ruleset
-                        .catalog
-                        .conditions
-                        .iter()
-                        .find(|definition| definition.id == condition.condition)
-                })
-                .map_or(condition.condition.as_str(), |definition| {
-                    definition.title.as_str()
-                });
+            let condition_title = definition.map_or(condition.condition.as_str(), |definition| {
+                definition.title.as_str()
+            });
             lines.push(format!("  {target}: {condition_title} ({duration})"));
         }
         lines.push(String::new());
@@ -8462,7 +8470,9 @@ fn render_sheet_canvas(
             }) {
                 return format!("{title} ({bright} ft bright cone, {dim} ft dim beyond)");
             }
-            if definition.is_some_and(|definition| {
+            if is_persistent_form(definition) {
+                format!("{title} (until restored)")
+            } else if definition.is_some_and(|definition| {
                 definition
                     .tags
                     .contains(&storyforge_core::ConditionTag::UntilDispelled)
@@ -9913,14 +9923,18 @@ fn spell_condition_event_line(
                 {
                     continue;
                 }
-                let title = condition_definitions
+                let definition = condition_definitions
                     .iter()
-                    .find(|definition| definition.id == *condition)
-                    .map_or(condition.as_str(), |definition| definition.title.as_str());
+                    .find(|definition| definition.id == *condition);
+                let title =
+                    definition.map_or(condition.as_str(), |definition| definition.title.as_str());
                 let target = match target {
                     CombatTarget::Player => "You",
                     CombatTarget::Enemy => "Opponent",
                 };
+                if is_persistent_form(definition) {
+                    return Some(format!("{target} gained {title} (until restored)"));
+                }
                 let unit = if active.rounds_remaining == 1 {
                     "round"
                 } else {

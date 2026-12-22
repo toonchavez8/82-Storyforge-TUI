@@ -3888,3 +3888,22 @@ Outside a duel, open `p`, select Incendio, and press `y` and Enter.
 The current runtime targets the player and models the initial save and damage.
 This can reduce the character's hit points. Check that the slot remains and
 the clock advances one minute.
+
+## Riddikulus and boggart form - 2026-12-22
+
+- [x] Restrict Riddikulus to visible boggarts within 30 feet in both Wands & Wizards catalogs.
+- [x] Apply the comic form without a save. The instantaneous change persists
+  through duel rounds and is excluded from spell dispelling.
+- [x] Verify invalid targets leave resources unchanged and the Academy encounter
+  can be cast, replayed, saved, and resumed.
+
+Run `./scripts/prepare-riddikulus-playtest.ps1` with a fresh destination.
+Play the copy, take the service stair, and choose the boggart practice.
+Open `p`, select Riddikulus, and cast with `z` and Enter. The duel shows
+Comical form until restored. The source describes the transformation and
+provides no separate combat outcome or saving throw.
+
+The isolated terminal route cast Riddikulus, displayed Comical form, and
+resumed in round 2 with the form intact. All 1,666 workspace tests, strict
+Clippy, locked checks, formatting, both strict validations, and Academy doctor
+passed.

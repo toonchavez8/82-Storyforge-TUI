@@ -835,3 +835,13 @@ An authored Academy observer can use an Investigation action against the
 caster's spell DC after the player identifies a drastic change. New casts
 capture the DC. Older active changes use the player's current spell DC.
 Autonomous combatant actions and persistent observer memory remain open.
+
+## Riddikulus and boggart form - 2026-12-22
+
+Phase 6 now restricts Riddikulus to visible boggarts within 30 feet and
+records the instantaneous comic transformation in the duel. The Academy
+practice encounter exposes the result in the terminal. The source supplies no
+separate saving throw or combat outcome. World transformations remain open.
+
+The isolated terminal route and save resume show Comical form in round 2.
+All 1,666 workspace tests and the required verification commands passed.

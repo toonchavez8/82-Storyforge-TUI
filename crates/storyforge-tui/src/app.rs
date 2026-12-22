@@ -885,6 +885,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.224"
                 | "1.4-storyforge.225"
                 | "1.4-storyforge.226"
+                | "1.4-storyforge.227"
         )
     {
         return Ok(());
@@ -1029,6 +1030,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.224"
                 | "1.4-storyforge.225"
                 | "1.4-storyforge.226"
+                | "1.4-storyforge.227"
         )
     {
         return Ok(());
@@ -1088,7 +1090,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=226).contains(&number))
+                    .is_ok_and(|number| (27..=227).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1340,6 +1342,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.208", "1.4-storyforge.209")
                 | ("1.4-storyforge.209", "1.4-storyforge.210")
                 | ("1.4-storyforge.210", "1.4-storyforge.211")
+                | ("1.4-storyforge.211", "1.4-storyforge.212")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1443,6 +1446,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.209"
                         | "1.4-storyforge.210"
                         | "1.4-storyforge.211"
+                        | "1.4-storyforge.212"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1876,7 +1880,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=226).contains(&number))
+                    .is_ok_and(|number| (154..=227).contains(&number))
         })
 }
 
@@ -2054,6 +2058,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.224"
             | "1.4-storyforge.225"
             | "1.4-storyforge.226"
+            | "1.4-storyforge.227"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2477,6 +2482,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.227" {
+        if previous_version == "1.4-storyforge.226" {
+            return envelope.ruleset_fingerprint
+                == "3cb2bed5bb079680a66cbb1c41c2f200f5627c16771fad28806a8baacddc616f"
+                && envelope.content_fingerprint
+                    == "b427fccf6f7d5ada501cc817ff466a56c9eda64c3f5c8297ce1bf2f454cb7aaa";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.226");
+    }
     if current_version == "1.4-storyforge.226" {
         if previous_version == "1.4-storyforge.225" {
             return envelope.ruleset_fingerprint
@@ -8117,6 +8131,7 @@ impl App {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
+                | storyforge_core::SpellTargets::VisibleCreatureKindWithin { feet, .. }
                 | storyforge_core::SpellTargets::VisibleCreatureExceptUndeadWithin { feet }
                 | storyforge_core::SpellTargets::VisibleHumanoidWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWearingShoesWithin { feet }
@@ -16916,6 +16931,7 @@ fn condition_spell_effect_preview(
             storyforge_core::DuelCreatureKind::Undead => "undead targets",
             storyforge_core::DuelCreatureKind::Construct => "constructs",
             storyforge_core::DuelCreatureKind::Ooze => "oozes",
+            storyforge_core::DuelCreatureKind::Boggart => "boggarts",
         };
         write!(
             target_durations,
@@ -22242,6 +22258,47 @@ mod tests {
             "storyforge.wands-wizards",
             "1.4-storyforge.209",
             "1.4-storyforge.210",
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_226_riddikulus_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "b427fccf6f7d5ada501cc817ff466a56c9eda64c3f5c8297ce1bf2f454cb7aaa",
+        );
+        previous.ruleset_version = "1.4-storyforge.226".to_owned();
+        previous.ruleset_fingerprint =
+            "3cb2bed5bb079680a66cbb1c41c2f200f5627c16771fad28806a8baacddc616f".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.226",
+            "1.4-storyforge.227"
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.226",
+            "1.4-storyforge.227"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.211",
+            "1.4-storyforge.212",
         ));
         fs::remove_dir_all(save_dir).unwrap();
     }
@@ -27936,6 +27993,69 @@ mod tests {
                 ..
             }
         )));
+        let saved = super::load_save(app.campaign.as_ref().unwrap())
+            .unwrap()
+            .envelope
+            .unwrap();
+        assert_eq!(saved.payload.game.combat, state.combat);
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_spellbook_transforms_the_authored_boggart_and_resumes() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let setup = campaign
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.choices)
+            .filter_map(|choice| choice.combat.clone())
+            .find(|setup| setup.encounter_id.as_str() == "academy.encounter.boggart-study")
+            .expect("the Academy should provide a boggart encounter");
+        state.combat = Some(CombatState::from_setup(setup));
+        state.player_character = Some(crate::headless_character(100));
+        let spell = ContentId::new("ww.spell.riddikulus").unwrap();
+        let casting = &mut state.character.as_mut().unwrap().spellcasting;
+        casting.known_spells.push(spell.clone());
+        casting.prepared_spells.push(spell.clone());
+        casting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        app.engine = campaign_engine(state, campaign).expect("campaign rules should build");
+        app.update(UiAction::OpenSpellbook);
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|entry| entry.id == spell)
+            .expect("Riddikulus should appear in the spellbook");
+        app.update(UiAction::CastSpell);
+        assert!(app.spellbook_casting());
+        assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+        app.update(UiAction::Confirm);
+        let state = app.engine.state();
+        assert!(
+            state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|condition| {
+                    condition.target == CombatTarget::Enemy
+                        && condition.condition.as_str() == "ww.condition.riddikulus-form"
+                })
+        );
+        assert_eq!(
+            state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            0
+        );
         let saved = super::load_save(app.campaign.as_ref().unwrap())
             .unwrap()
             .envelope

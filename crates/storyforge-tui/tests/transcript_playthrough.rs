@@ -1261,6 +1261,57 @@ fn academy_crinus_muto_appearance_is_playable_and_resumes() {
 }
 
 #[test]
+fn academy_riddikulus_transforms_a_boggart_in_terminal_and_resumes() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let mut save =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for field in ["known_spells", "prepared_spells"] {
+        let anchor = format!("                    {field}: [\n");
+        assert_eq!(save.matches(&anchor).count(), 2);
+        save = save.replace(
+            &anchor,
+            &format!("{anchor}                        \"ww.spell.riddikulus\",\n"),
+        );
+    }
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let opening = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let stair = action_number(&opening, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let practice = action_number(&route, "Practice Riddikulus against a boggart.");
+    let _ = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{practice}\n:quit\n"),
+    ));
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(
+        cast.contains("Opponent gained Comical form (until restored)"),
+        "{cast}"
+    );
+    assert!(
+        cast.contains("Boggart: Comical form (until restored)"),
+        "{cast}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    assert!(
+        resumed.contains("Boggart: Comical form (until restored)"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_disguise_inspection_uses_an_observer_action_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
