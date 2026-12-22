@@ -230,6 +230,48 @@
             )),
         ),
         (
+            id: "sunlit-practice",
+            label: "Enter the sunlit practice court.",
+            target: Some("academy.scene.duel"),
+            combat: Some((
+                encounter_id: "academy.encounter.sunlit-court", enemy_name: "Practice Echo",
+                enemy_hp: 16, enemy_ac: 12, enemy_attack_bonus: 2,
+                opponent: Some((kind: Construct, distance_feet: 20, visible: true)),
+                movement: Some((retreat_limit_feet: 60, enemy_speed_feet: 0,
+                    enemy_attack_range_feet: 30, player_basic_range_feet: 30)),
+                battlefield: Some((cover_areas: [], tactics: Some((
+                    zones: [
+                        (id: "academy.zone.sunlit-court", title: "Sunlit court", start: 0, end: 9),
+                        (id: "academy.zone.shaded-arch", title: "Shaded arch", start: 10, end: 30),
+                    ],
+                    sunlit_zones: ["academy.zone.sunlit-court"],
+                    visibility: [(from: "academy.zone.sunlit-court", to: "academy.zone.shaded-arch",
+                        cover: None, blocks_sight: false, bidirectional: true)],
+                    hazards: [], interactables: [], objectives: [],
+                )))),
+                enemy_damage: (label: "Echo damage", dice: [(count: 1, sides: 4)], modifier: 1, mode: Normal, drop_lowest: 0, drop_highest: 0),
+                escape_dc: 13, victory_target: Some("academy.scene.duel-victory"),
+                escape_target: Some("academy.scene.duel-escape"), defeat_target: Some("academy.scene.duel-defeat"),
+                item_name: "Ember tonic", item_heal: 4,
+            )),
+        ),
+        (
+            id: "sunlit-markings",
+            label: "Study the markings in direct sunlight.",
+            check: Some((ability: Wisdom, skill: Some("ww.skill.perception"),
+                tags: [SightInLight(light: DirectSunlight, distance_feet: 20)], dc: 12,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.route-found"))),
+        ),
+        (
+            id: "sunlit-observer",
+            label: "Watch the shaded arch from the sunlit steps.",
+            check: Some((ability: Wisdom, skill: Some("ww.skill.perception"),
+                tags: [SightInLight(light: Bright, distance_feet: 20), ObserverInDirectSunlight], dc: 12,
+                success_target: Some("academy.scene.route-found"),
+                failure_target: Some("academy.scene.route-found"))),
+        ),
+        (
             id: "look-into-alcove",
             label: "Look into the dark alcove.",
             effects: [ObserveInLight(

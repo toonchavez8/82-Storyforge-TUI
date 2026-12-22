@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.203, embedded W&W 1.4-storyforge.215,
-standalone W&W 1.4-storyforge.201, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.204, embedded W&W 1.4-storyforge.216,
+standalone W&W 1.4-storyforge.202, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -842,3 +842,13 @@ saved pool defaults to empty for older saves.
 - [ ] Define a shared sustenance schedule for needs outside exhaustion recovery.
   The source gives no interval or quantity. Sunlight, aging, invitations, and
   garlic remain open.
+
+## Vampirism sunlight checks - 2026-12-22
+
+- [x] Apply Disadvantage to attacks and sight-based Perception when the
+  vampire or the target is in direct sunlight. Distinguish sunlight from
+  ordinary bright light.
+- [x] Author Academy checks and a tactical court with sunlit and shaded zones.
+  Verify feature and ordinary characters, zone movement, validation, and resume.
+- [ ] Apply one damage at the start of the vampire's turn in direct sunlight.
+  Aging, invitations, and garlic remain open.

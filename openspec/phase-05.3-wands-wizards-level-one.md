@@ -1189,3 +1189,19 @@ cargo run -p storyforge-tui -- play --pack target/vampirism-sustenance-playtest
 Open the map with `m` and press `r` for a long rest at the grounds. The
 character recovers one exhaustion level and consumes one flask.
 Quit and resume to inspect the remaining flask.
+
+## Vampirism sunlight checks - 2026-12-22
+
+Direct sunlight is distinct from other bright light. A ruleset feature applies
+Disadvantage to attacks and sight-based Perception when the observer or target
+is exposed. Tactical zones carry authored sunlight, and the combat panel shows
+the current exposure. Scene checks can also mark observer exposure.
+
+The Academy route offers two sight checks and a sunlit practice court.
+Use the isolated `prepare-vampirism-playtest.ps1` script, take the service
+stair, and choose either sight check. Enter the court and inspect the zone
+labels. Quit and resume to verify the encounter remains in the same zone.
+
+The source's one point of damage at turn start remains open, along with aging,
+invitations, and garlic. Older saves default to no sunlit zones. Academy
+0.1.204 accepts exact 0.1.203 saves and save schema 11 remains current.

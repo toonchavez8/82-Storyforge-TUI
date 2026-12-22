@@ -171,14 +171,11 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 };
                 let mut status = Vec::new();
                 append_combat_separation_status(&mut status, combat);
+                let status = status.join("\n");
                 return View {
-                    key: format!("combat:{}", combat.round),
+                    key: format!("combat:{}:{status}", combat.round),
                     heading: format!("Duel, round {}", combat.round),
-                    body: format!(
-                        "{}\n{}",
-                        render_combat_battle(app, combat, 100),
-                        status.join("\n")
-                    ),
+                    body: format!("{}\n{}", render_combat_battle(app, combat, 100), status),
                     actions,
                 };
             }
@@ -7265,7 +7262,12 @@ fn append_combat_separation_status(lines: &mut Vec<String>, combat: &storyforge_
                 ("Opponent", storyforge_core::BattlefieldActor::Opponent),
             ] {
                 if let Some(zone) = combat.zone_for(&actor) {
-                    lines.push(format!("{label} zone: {}", zone.title));
+                    let sunlight = if combat.in_direct_sunlight(&actor) {
+                        " (direct sunlight)"
+                    } else {
+                        ""
+                    };
+                    lines.push(format!("{label} zone: {}{sunlight}", zone.title));
                 }
             }
             if let Some(threat) = &tactics.threat {

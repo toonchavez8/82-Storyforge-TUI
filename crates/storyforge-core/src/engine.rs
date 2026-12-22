@@ -15641,7 +15641,10 @@ fn resolve_scene_ability_check(
     let mut advantage = feature_advantage;
     let mut disadvantage = exhaustion.attack_and_save_disadvantage
         || exhaustion.ability_check_disadvantage
-        || sight.is_some_and(crate::VisionMode::impairs_sight_perception);
+        || sight.is_some_and(crate::VisionMode::impairs_sight_perception)
+        || (sight.is_some()
+            && crate::vision::sight_in_direct_sunlight(check)
+            && crate::vision::sunlight_disadvantage(state, ruleset_catalog));
     accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
     for mode in travel_check_modes(state, check, ruleset_catalog) {
         accumulate_attack_roll_mode(Some(mode), &mut advantage, &mut disadvantage);
@@ -24918,7 +24921,13 @@ fn combat_attack_roll_mode(
                     crate::AtomicEffect::GrantAttackAdvantageAgainstGrappled
                 )
             });
-    let disadvantage = broomstick_flight_disadvantage(state, combat, attacker, ruleset_catalog)
+    let sunlight_disadvantage = attacker == CombatTarget::Player
+        && crate::vision::sunlight_disadvantage(state, ruleset_catalog)
+        && combat.is_some_and(|combat| {
+            combat.in_direct_sunlight(&attacker.into()) || combat.in_direct_sunlight(&target.into())
+        });
+    let disadvantage = sunlight_disadvantage
+        || broomstick_flight_disadvantage(state, combat, attacker, ruleset_catalog)
         || exhaustion_effects_for_target(state, ruleset_catalog, attacker)
             .attack_and_save_disadvantage;
     condition_attack_roll_mode(
@@ -31267,6 +31276,134 @@ mod tests {
             assert_eq!(replayed.player_character, engine.state().player_character);
             assert_eq!(replayed.rng_counter, engine.state().rng_counter);
         }
+    }
+
+    fn sunlight_test_definition() -> crate::BattlefieldDefinition {
+        let sun = ContentId::new("test.zone.sun").unwrap();
+        let shade = ContentId::new("test.zone.shade").unwrap();
+        crate::BattlefieldDefinition {
+            cover_areas: vec![],
+            tactics: Some(crate::TacticalDefinition {
+                zones: vec![
+                    crate::TacticalZone {
+                        id: sun.clone(),
+                        title: "Sun".into(),
+                        start: 0,
+                        end: 9,
+                    },
+                    crate::TacticalZone {
+                        id: shade,
+                        title: "Shade".into(),
+                        start: 10,
+                        end: 30,
+                    },
+                ],
+                sunlit_zones: [sun].into_iter().collect(),
+                ..crate::TacticalDefinition::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn direct_sunlight_disadvantages_only_the_feature_holder() {
+        let mut engine = duel_movement_engine(20, 0);
+        engine.state.character.as_mut().unwrap().features.clear();
+        engine.state.combat.as_mut().unwrap().conditions.clear();
+        let feature = ContentId::new("test.feature.sunlight").unwrap();
+        engine.ruleset_catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Sunlight".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::DisadvantageInDirectSunlight],
+        });
+        let definition = sunlight_test_definition();
+        assert!(definition.is_valid());
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.battlefield = Some(crate::BattlefieldState::new(&definition, 20));
+        combat.setup.battlefield = Some(definition);
+        let mode = |engine: &GameEngine, attacker, target| {
+            super::combat_attack_roll_mode(
+                engine.state(),
+                engine.state().combat.as_ref(),
+                attacker,
+                target,
+                &engine.ruleset_catalog,
+            )
+        };
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Disadvantage
+        );
+        let positions = &mut engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions;
+        positions.insert(crate::BattlefieldActor::Player, 10);
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Normal
+        );
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .positions
+            .insert(crate::BattlefieldActor::Opponent, 5);
+        assert_eq!(
+            mode(&engine, CombatTarget::Player, CombatTarget::Enemy),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            mode(&engine, CombatTarget::Enemy, CombatTarget::Player),
+            RollMode::Normal
+        );
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .setup
+            .battlefield
+            .as_mut()
+            .unwrap()
+            .tactics
+            .as_mut()
+            .unwrap()
+            .sunlit_zones
+            .insert(ContentId::new("test.zone.missing").unwrap());
+        assert!(
+            !engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .battlefield
+                .as_ref()
+                .unwrap()
+                .is_valid()
+        );
     }
 
     #[test]

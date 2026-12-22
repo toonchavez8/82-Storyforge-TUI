@@ -749,3 +749,10 @@ Phase 5.3 now uses a ruleset-defined inventory tag to replace food and drink
 during exhaustion recovery. The Academy rest playtest checks blood consumption,
 ordinary supplies, and resume. A general sustenance schedule remains open
 because the source gives no interval or quantity.
+
+## Vampirism sunlight checks - 2026-12-22
+
+Phase 5.3 now applies source-defined sunlight Disadvantage to sight checks and
+attacks. Authored tactical zones distinguish direct sunlight from shade.
+The Academy route verifies the checks and zone save/resume. Turn-start damage
+and the other remaining Vampirism traits stay open.

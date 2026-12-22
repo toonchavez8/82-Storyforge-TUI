@@ -2427,3 +2427,9 @@ Guide 07 records the blood requirement. Guide 13 exercises the tagged provision
 during long-rest exhaustion recovery, including replay and the Academy
 apothecary. The source gives no general sustenance interval. Other Vampirism
 traits remain open.
+
+## Vampirism sunlight checks - 2026-12-22
+
+Guide 07 records the direct-sunlight rule. Guide 13 demonstrates observer and
+subject exposure and a tactical court with sunlit and shaded zones. Guide 23
+records the remaining turn-start damage and other source traits.

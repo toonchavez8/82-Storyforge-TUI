@@ -962,6 +962,8 @@ pub enum AtomicEffect {
         /// Maximum darkvision distance in feet.
         range_feet: u16,
     },
+    /// Disadvantage on attacks and sight-based Perception in direct sunlight.
+    DisadvantageInDirectSunlight,
     /// Replace food and drink with one item carrying the specified tag.
     ///
     /// This applies when the exhaustion profile requires long-rest provisions.

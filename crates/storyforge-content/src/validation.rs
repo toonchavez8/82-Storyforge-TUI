@@ -1644,10 +1644,21 @@ fn validate_visual_observations(
                 .iter()
                 .filter(|tag| matches!(tag, storyforge_core::AbilityCheckTag::SightInLight { .. }))
                 .count();
-            if sight_count > 0
-                && (sight_count != 1
-                    || check.ability != storyforge_core::Ability::Wisdom
-                    || check.skill.is_none())
+            let observer_sunlight_count = check
+                .tags
+                .iter()
+                .filter(|tag| {
+                    matches!(
+                        tag,
+                        storyforge_core::AbilityCheckTag::ObserverInDirectSunlight
+                    )
+                })
+                .count();
+            if (observer_sunlight_count > 0 && (sight_count != 1 || observer_sunlight_count != 1))
+                || (sight_count > 0
+                    && (sight_count != 1
+                        || check.ability != storyforge_core::Ability::Wisdom
+                        || check.skill.is_none()))
             {
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,

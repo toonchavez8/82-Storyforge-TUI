@@ -7,6 +7,8 @@ use crate::{ContentId, GameState, RulesetCatalog};
 pub enum AmbientLight {
     /// Bright light.
     Bright,
+    /// Direct sunlight, which also provides bright light.
+    DirectSunlight,
     /// Dim light.
     Dim,
     /// Darkness.
@@ -32,7 +34,8 @@ impl VisionMode {
     pub const fn at(light: AmbientLight, distance_feet: u16, darkvision_feet: u16) -> Self {
         let within_darkvision = darkvision_feet > 0 && distance_feet <= darkvision_feet;
         match (light, within_darkvision) {
-            (AmbientLight::Bright, _) | (AmbientLight::Dim, true) => Self::Bright,
+            (AmbientLight::Bright | AmbientLight::DirectSunlight, _)
+            | (AmbientLight::Dim, true) => Self::Bright,
             (AmbientLight::Dim, false) => Self::Dim,
             (AmbientLight::Darkness, true) => Self::Darkvision,
             (AmbientLight::Darkness, false) => Self::Unseen,
@@ -114,6 +117,30 @@ pub fn darkvision_range(state: &GameState, catalog: &RulesetCatalog) -> u16 {
         .unwrap_or_default()
 }
 
+pub(crate) fn sunlight_disadvantage(state: &GameState, catalog: &RulesetCatalog) -> bool {
+    let Some(character) = &state.character else {
+        return false;
+    };
+    catalog
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+        .flat_map(|feature| &feature.effects)
+        .any(|effect| matches!(effect, crate::AtomicEffect::DisadvantageInDirectSunlight))
+}
+
+pub(crate) fn sight_in_direct_sunlight(check: &crate::AbilityCheckDefinition) -> bool {
+    check.tags.iter().any(|tag| {
+        matches!(
+            tag,
+            crate::AbilityCheckTag::SightInLight {
+                light: AmbientLight::DirectSunlight,
+                ..
+            } | crate::AbilityCheckTag::ObserverInDirectSunlight
+        )
+    })
+}
+
 pub(crate) fn check_vision(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -131,10 +158,16 @@ pub(crate) fn check_vision(
         _ => None,
     });
     let vision = sight.next();
-    if vision.is_some()
-        && (check.ability != crate::Ability::Wisdom
-            || check.skill.is_none()
-            || sight.next().is_some())
+    let observer_sunlight = check
+        .tags
+        .iter()
+        .filter(|tag| matches!(tag, crate::AbilityCheckTag::ObserverInDirectSunlight))
+        .count();
+    if (observer_sunlight > 0 && (vision.is_none() || observer_sunlight != 1))
+        || vision.is_some()
+            && (check.ability != crate::Ability::Wisdom
+                || check.skill.is_none()
+                || sight.next().is_some())
     {
         return Err("a sight check requires one light condition and a Wisdom skill".into());
     }
@@ -299,6 +332,51 @@ mod tests {
         );
         assert!(VisionMode::Darkvision.impairs_sight_perception());
         assert!(!VisionMode::Bright.impairs_sight_perception());
+    }
+
+    #[test]
+    fn direct_sunlight_is_distinct_from_other_bright_light() {
+        let (mut state, mut catalog, _) = fixture();
+        let feature = id("test.feature.sunlight");
+        catalog.features.push(FeatureDefinition {
+            id: feature.clone(),
+            title: "Sunlight".into(),
+            description: String::new(),
+            prerequisites: vec![],
+            effects: vec![AtomicEffect::DisadvantageInDirectSunlight],
+        });
+        let mut check = crate::AbilityCheckDefinition {
+            ability: Ability::Wisdom,
+            skill: Some(id("test.skill.perception")),
+            tags: vec![crate::AbilityCheckTag::SightInLight {
+                light: AmbientLight::Bright,
+                distance_feet: 20,
+            }],
+            dc: 12,
+            stealth: None,
+            mode: crate::RollMode::Normal,
+            modifier: 0,
+            success_target: None,
+            failure_target: None,
+        };
+        assert_eq!(
+            VisionMode::at(AmbientLight::DirectSunlight, 20, 0),
+            VisionMode::Bright
+        );
+        assert!(!sight_in_direct_sunlight(&check));
+        assert!(!sunlight_disadvantage(&state, &catalog));
+        state.character.as_mut().unwrap().features.insert(feature);
+        assert!(sunlight_disadvantage(&state, &catalog));
+        check
+            .tags
+            .push(crate::AbilityCheckTag::ObserverInDirectSunlight);
+        assert!(sight_in_direct_sunlight(&check));
+        assert_eq!(
+            check_vision(&state, &catalog, &check),
+            Ok(Some(VisionMode::Bright))
+        );
+        check.tags.remove(0);
+        assert!(check_vision(&state, &catalog, &check).is_err());
     }
 
     #[test]

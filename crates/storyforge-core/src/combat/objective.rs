@@ -139,6 +139,9 @@ pub struct TacticalDefinition {
     /// Optional named areas along the movement axis.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<crate::TacticalZone>,
+    /// Named areas exposed to direct sunlight.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub sunlit_zones: BTreeSet<ContentId>,
     /// Explicit sight and cover links between named areas.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub visibility: Vec<crate::ZoneVisibility>,
@@ -242,6 +245,10 @@ impl TacticalDefinition {
         let valid_coordinate = |value: i32| (-65_535..=65_535).contains(&value);
         let interactions: BTreeSet<_> = self.interactables.iter().map(|item| &item.id).collect();
         super::zones::valid_zones(&self.zones, &self.visibility)
+            && self
+                .sunlit_zones
+                .iter()
+                .all(|id| self.zones.iter().any(|zone| zone.id == *id))
             && self.threat.as_ref().is_none_or(|threat| {
                 !threat.title.trim().is_empty()
                     && (1..=1000).contains(&threat.rounds)

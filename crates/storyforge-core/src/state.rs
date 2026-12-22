@@ -1715,6 +1715,8 @@ pub enum AbilityCheckTag {
         /// Distance to the subject in feet.
         distance_feet: u16,
     },
+    /// The observer is standing in direct sunlight during a sight-based check.
+    ObserverInDirectSunlight,
     /// The character is trying to pass as another person.
     Impersonation,
     /// The character is trying to intimidate an opponent.

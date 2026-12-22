@@ -286,6 +286,19 @@ impl CombatState {
         Some((threat, field.threat_progress + 1))
     }
 
+    /// Whether the participant occupies an area authored as direct sunlight.
+    #[must_use]
+    pub fn in_direct_sunlight(&self, actor: &BattlefieldActor) -> bool {
+        let Some(zone) = self.zone_for(actor) else {
+            return false;
+        };
+        self.setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.tactics.as_ref())
+            .is_some_and(|tactics| tactics.sunlit_zones.contains(&zone.id))
+    }
+
     /// Returns the named zone occupied by a participant, when the map defines one.
     #[must_use]
     pub fn zone_for(&self, actor: &BattlefieldActor) -> Option<&TacticalZone> {

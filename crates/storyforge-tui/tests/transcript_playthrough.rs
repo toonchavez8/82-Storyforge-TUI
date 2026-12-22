@@ -936,6 +936,73 @@ fn academy_keen_mind_recalls_a_travel_event_after_arrival_and_resume() {
 }
 
 #[test]
+fn academy_vampirism_sunlight_checks_and_zones_are_playable() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for (name, vampire) in [("ordinary", false), ("vampire", true)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let save = if vampire {
+            fixture.replacen(
+                "                features: [",
+                "                features: [\n                    \"ww.feature.feat.vampirism\",",
+                1,
+            )
+        } else {
+            fixture.clone()
+        };
+        fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+        let arrival = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        let stair = action_number(&arrival, "Take the service stair toward the practice ring.");
+        let route = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{stair}\n:quit\n"),
+        ));
+        for label in [
+            "Study the markings in direct sunlight.",
+            "Watch the shaded arch from the sunlit steps.",
+        ] {
+            let check = action_number(&route, label);
+            let output = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{check}\n:quit\n"),
+            ));
+            assert_eq!(output.contains("mode:Disadvantage"), vampire, "{output}");
+        }
+        let enter = action_number(&route, "Enter the sunlit practice court.");
+        let duel = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{enter}\n:quit\n"),
+        ));
+        assert!(
+            duel.contains("You zone: Sunlit court (direct sunlight)"),
+            "{duel}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(
+            resumed.contains("You zone: Sunlit court (direct sunlight)"),
+            "{resumed}"
+        );
+        let closer = action_number(&resumed, "Move closer");
+        let moved = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{closer}\n:quit\n"),
+        ));
+        assert!(moved.contains("CombatMoved"), "{moved}");
+        assert!(moved.contains("You zone: Shaded arch"), "{moved}");
+        let after_move = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        assert!(after_move.contains("You zone: Shaded arch"), "{after_move}");
+    }
+}
+
+#[test]
 fn academy_vampirism_uses_blood_for_exhaustion_recovery() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

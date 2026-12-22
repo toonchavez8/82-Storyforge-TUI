@@ -1111,6 +1111,7 @@ fn apply_effects(
             | AtomicEffect::SenseHuntedCreature { .. }
             | AtomicEffect::SenseMagic { .. }
             | AtomicEffect::Darkvision { .. }
+            | AtomicEffect::DisadvantageInDirectSunlight
             | AtomicEffect::ReplaceRestProvisions { .. }
             | AtomicEffect::GrantSaveAdvantageAgainst(_)
             | AtomicEffect::GrantSaveAdvantageAgainstExcept { .. }
