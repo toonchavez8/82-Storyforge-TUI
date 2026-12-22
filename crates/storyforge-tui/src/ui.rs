@@ -4298,24 +4298,7 @@ fn memory_journal(app: &App) -> String {
     let mut entries = memories
         .scenes
         .into_iter()
-        .filter_map(|memory| {
-            let scene = campaign.scene(&memory.scene)?;
-            if app.settings.preference(&scene.content_tags)
-                == crate::accessibility::ContentPreference::Skip
-                && scene.skip_choice.is_some()
-            {
-                return None;
-            }
-            Some((
-                memory.last_seen.total_minutes,
-                format!(
-                    "{} [{}]\n{}",
-                    scene.title,
-                    memory.last_seen.display(),
-                    app.scene_body(scene)
-                ),
-            ))
-        })
+        .filter_map(|memory| scene_memory_entry(app, &memory))
         .collect::<Vec<_>>();
     entries.extend(memories.reports.into_iter().filter_map(|memory| {
         let text = campaign
@@ -4370,6 +4353,12 @@ fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| exam_memory_entry(app, &memory)),
     );
+    entries.extend(
+        memories
+            .classes
+            .into_iter()
+            .filter_map(|memory| class_memory_entry(app, &memory)),
+    );
     entries.extend(memories.travel_events.iter().map(travel_memory_entry));
     entries.extend(
         memories
@@ -4387,6 +4376,44 @@ fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn scene_memory_entry(app: &App, memory: &storyforge_core::SceneMemory) -> Option<(u64, String)> {
+    let scene = app.campaign.as_ref()?.scene(&memory.scene)?;
+    if app.settings.preference(&scene.content_tags) == crate::accessibility::ContentPreference::Skip
+        && scene.skip_choice.is_some()
+    {
+        return None;
+    }
+    Some((
+        memory.last_seen.total_minutes,
+        format!(
+            "{} [{}]\n{}",
+            scene.title,
+            memory.last_seen.display(),
+            app.scene_body(scene)
+        ),
+    ))
+}
+
+fn class_memory_entry(app: &App, memory: &storyforge_core::ClassMemory) -> Option<(u64, String)> {
+    let session = app
+        .engine
+        .class_schedule()
+        .find(|session| session.id == memory.session)?;
+    let attendance = if memory.status == storyforge_core::ClassStatus::Late {
+        "Attended late"
+    } else {
+        "Attended"
+    };
+    Some((
+        memory.completed_at.total_minutes,
+        format!(
+            "{attendance} {} [{}]",
+            session.title,
+            memory.completed_at.display()
+        ),
+    ))
 }
 
 fn travel_memory_entry(memory: &storyforge_core::TravelEventMemory) -> (u64, String) {

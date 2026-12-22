@@ -589,6 +589,8 @@ Recall of information delivered outside scene narratives remains open.
   exclude unrevealed hints, and verify expiry, terminal display, and resume.
 - [x] Recall travel events the player encountered, including their original
   title, description, and time. Exclude planned events that never fired.
+- [x] Recall attended classes at their completion time. Traverse nested scene
+  and clock events, and exclude skipped, missed, and excused sessions.
 - [ ] Extend authored recall to other information delivered outside scenes and
   conversations where the game records that the player received it.
 

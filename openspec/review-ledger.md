@@ -2471,3 +2471,14 @@ mortality and penalties remain open.
 All 1,636 workspace tests, formatting, locked checks, strict Clippy, both
 strict validators, and Academy doctor passed. The terminal verified F2 age
 entry, the four doses, immunity, the sheet, expiry after an hour, and resume.
+
+## Keen Mind class recall - 2026-12-22
+
+Guide 07 records the class attendance memory. Guide 14 exercises the Academy
+school schedule and Guide 23 records the nested clock, recall boundary, and
+save behavior. Further authored information remains open.
+
+All 1,637 workspace tests, formatting, locked checks, strict Clippy, both
+strict validators, and Academy doctor passed. The terminal transcript and
+interactive journal showed Charms practice at 00:30 after attendance and
+resume.

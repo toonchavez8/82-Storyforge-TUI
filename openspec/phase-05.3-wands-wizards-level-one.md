@@ -1302,3 +1302,24 @@ cargo run -p storyforge-tui -- play --pack target/vampirism-aging-playtest
 ~~~
 
 Visit the study and try each dose. The sheet keeps the vampire's age fixed.
+
+## Keen Mind class recall - 2026-12-22
+
+The Memories journal now records classes the player attended, including late
+attendance. It displays the session title and completion time. Skipped, missed,
+and excused classes do not appear. The recall window includes the exact
+boundary and excludes older sessions.
+
+Class attendance carries its own scene and clock events. The journal walks
+those events when reconstructing the timeline, preserving earlier visits and
+their times. It checks the recorded attendance against saved class progress.
+No new save fields or content versions are required.
+
+Prepare an isolated Keen Mind character and open the school schedule. Attend
+Charms practice, then open Memories. The class appears at its completion time.
+Quit and resume to verify the same entry. Skipped classes remain absent.
+
+~~~powershell
+./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination target/keen-mind-class-playtest
+cargo run -p storyforge-tui -- play --pack target/keen-mind-class-playtest
+~~~

@@ -82,6 +82,17 @@ pub struct ExamMemory {
     pub learned_at: WorldClock,
 }
 
+/// A class the player attended within the recall window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassMemory {
+    /// Scheduled class session.
+    pub session: ContentId,
+    /// Whether the player attended on time or late.
+    pub status: crate::ClassStatus,
+    /// Time the class ended.
+    pub completed_at: WorldClock,
+}
+
 /// A travel event personally encountered within the recall window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TravelEventMemory {
@@ -121,6 +132,8 @@ pub struct RecentMemories {
     pub puzzle_hints: Vec<PuzzleHintMemory>,
     /// Final exam results personally received, newest first.
     pub exams: Vec<ExamMemory>,
+    /// Classes personally attended, newest first.
+    pub classes: Vec<ClassMemory>,
     /// Travel events personally encountered, newest first.
     pub travel_events: Vec<TravelEventMemory>,
     /// Magic items personally identified, newest first.
@@ -153,6 +166,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         recipes: trace.recipes,
         puzzle_hints: trace.puzzle_hints,
         exams: trace.exams,
+        classes: trace.classes,
         travel_events: trace.travel_events,
         magic_items: trace.magic_items,
     })
@@ -197,6 +211,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         puzzle_hints: Vec::new(),
         puzzle_hint_ids: BTreeSet::new(),
         exams: Vec::new(),
+        classes: Vec::new(),
+        class_ids: BTreeSet::new(),
         exam_ids: BTreeSet::new(),
         travel_events: Vec::new(),
         travel_event_ids: BTreeSet::new(),
@@ -225,6 +241,8 @@ struct MemoryTrace {
     puzzle_hints: Vec<PuzzleHintMemory>,
     puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
     exams: Vec<ExamMemory>,
+    classes: Vec<ClassMemory>,
+    class_ids: BTreeSet<ContentId>,
     exam_ids: BTreeSet<ContentId>,
     travel_events: Vec<TravelEventMemory>,
     travel_event_ids: BTreeSet<ContentId>,
@@ -233,6 +251,45 @@ struct MemoryTrace {
 }
 
 impl MemoryTrace {
+    fn record_class(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) -> bool {
+        let crate::QuestSchoolEvent::ClassChanged {
+            session,
+            previous,
+            current,
+            scene_and_clock_events,
+            ..
+        } = event
+        else {
+            return true;
+        };
+        if !matches!(
+            current.status,
+            crate::ClassStatus::Attended | crate::ClassStatus::Late
+        ) {
+            return scene_and_clock_events.is_empty();
+        }
+        let completed_at = self.cursor;
+        let valid = previous.is_some_and(|progress| progress.status == crate::ClassStatus::Invited)
+            && state.class_sessions.get(session) == Some(current)
+            && matches!(scene_and_clock_events.as_slice(), [GameEvent::SceneEntered { .. }, GameEvent::ClockAdvanced { minutes }, ..] if current.at_minute.checked_add(u64::from(*minutes)) == Some(completed_at));
+        if !valid {
+            return false;
+        }
+        let complete = self.walk_back(scene_and_clock_events, state);
+        if (complete && self.cursor == current.at_minute || !complete && self.cursor < self.oldest)
+            && self.class_ids.insert(session.clone())
+        {
+            self.classes.push(ClassMemory {
+                session: session.clone(),
+                status: current.status,
+                completed_at: WorldClock {
+                    total_minutes: completed_at,
+                },
+            });
+        }
+        complete && self.cursor == current.at_minute
+    }
+
     fn record_magic_item(
         &mut self,
         item: crate::ItemInstanceId,
@@ -409,6 +466,11 @@ impl MemoryTrace {
                         });
                     }
                 }
+                GameEvent::QuestSchool(event) => {
+                    if !self.record_class(event, state) {
+                        return false;
+                    }
+                }
                 GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
                 GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
                 GameEvent::TravelEventTriggered { event, .. } => self.record_travel_event(event),
@@ -488,6 +550,83 @@ mod tests {
             from: id(from),
             to: id(to),
         }
+    }
+
+    #[test]
+    fn recall_remembers_attended_classes_and_rewinds_nested_clock() {
+        let (mut state, catalog) = fixture();
+        let session = id("test.class.lesson");
+        let current = crate::ClassProgress {
+            status: crate::ClassStatus::Attended,
+            at_minute: 10,
+        };
+        let event = |status, previous, nested| {
+            GameEvent::QuestSchool(Box::new(crate::QuestSchoolEvent::ClassChanged {
+                session: session.clone(),
+                previous,
+                current: crate::ClassProgress {
+                    status,
+                    at_minute: 10,
+                },
+                scene_and_clock_events: nested,
+                source_event: 0,
+                points: vec![],
+                training: vec![],
+            }))
+        };
+        state.active_scene = id("test.scene.b");
+        state.class_sessions.insert(session.clone(), current);
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 41;
+        let attended = event(
+            crate::ClassStatus::Attended,
+            Some(crate::ClassProgress {
+                status: crate::ClassStatus::Invited,
+                at_minute: 10,
+            }),
+            vec![
+                enter("test.scene.c", "test.scene.b"),
+                GameEvent::ClockAdvanced { minutes: 30 },
+            ],
+        );
+        state.event_log = vec![
+            GameEvent::ClockAdvanced { minutes: 10 },
+            attended,
+            GameEvent::ClockAdvanced { minutes: 1 },
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![ClassMemory {
+            session: session.clone(),
+            status: crate::ClassStatus::Attended,
+            completed_at: WorldClock { total_minutes: 40 },
+        }];
+        assert!(recent_memories(&state, &catalog).classes.is_empty());
+        state.world.as_mut().unwrap().clock.total_minutes -= 1;
+        state.event_log.remove(2);
+        assert_eq!(recent_memories(&state, &catalog).classes, expected);
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).classes, expected);
+        let mut without_feature = state.clone();
+        without_feature.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_feature, &catalog)
+                .classes
+                .is_empty()
+        );
+        let mut inconsistent = state.clone();
+        inconsistent.class_sessions.clear();
+        assert!(recent_memories(&inconsistent, &catalog).classes.is_empty());
+        let mut skipped = state.clone();
+        skipped.event_log[1] = event(
+            crate::ClassStatus::Skipped,
+            Some(crate::ClassProgress {
+                status: crate::ClassStatus::Invited,
+                at_minute: 10,
+            }),
+            vec![],
+        );
+        assert!(recent_memories(&skipped, &catalog).classes.is_empty());
     }
 
     #[test]
