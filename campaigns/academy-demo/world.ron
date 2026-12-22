@@ -89,6 +89,14 @@
             distance: 2,
             event_slots: [[], []],
         ),
+        (
+            id: "academy.route.grounds-to-ash-grove",
+            from: "academy.location.grounds",
+            to: "academy.location.ash-grove",
+            distance: 2,
+            difficult_terrain: true,
+            event_slots: [[], []],
+        ),
     ],
     schedules: [
         (

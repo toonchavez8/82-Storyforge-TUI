@@ -709,6 +709,8 @@ pub enum AtomicEffect {
     },
     /// Ignore the configured fast-travel penalty to passive observation.
     IgnoreFastTravelPassivePenalty,
+    /// Ignore the difficult-terrain travel time penalty for the group.
+    IgnoreDifficultTerrainWhileTraveling,
     /// Prevent surprise at the beginning of combat while the character is conscious.
     PreventSurpriseWhileConscious,
     /// Reveal the broad attitude of present social actors.

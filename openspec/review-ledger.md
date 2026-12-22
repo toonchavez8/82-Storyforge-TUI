@@ -2369,3 +2369,16 @@ The isolated terminal route showed a face of 1 rerolled to 4, with healing
 totals of 4 and 7 after the modifier. The sheet resumed with Survivalist. All 1,592
 workspace tests, formatting, locked checks, strict Clippy, both validators,
 and Academy doctor passed.
+
+## Survivalist difficult terrain - 2026-12-22
+
+Source page 25 removes difficult-terrain delay for the group. The core
+applies the route penalty before pace and regional modifiers, and removes
+only that penalty when the active feature grants it. The map and journey
+share the calculation. Tests cover feature gating, normal and fast travel,
+regional modifiers, saved duration, and exact Academy migration.
+
+The terminal route showed 120 minutes to Ash Grove with Survivalist.
+The first segment took 60 minutes, and resume completed the journey.
+The automated terminal comparison also verified 240 minutes without the
+feature. All 1,595 workspace tests and the full verification suite passed.

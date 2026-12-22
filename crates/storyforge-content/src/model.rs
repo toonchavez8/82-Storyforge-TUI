@@ -486,6 +486,9 @@ pub struct RouteDefinition {
     /// Candidate events grouped by segment.
     #[serde(default)]
     pub event_slots: Vec<Vec<TravelEventSetup>>,
+    /// Difficult terrain doubles ordinary travel time unless a feature ignores it.
+    #[serde(default)]
+    pub difficult_terrain: bool,
 }
 
 /// Campaign-owned definitions for every data-driven creation choice.

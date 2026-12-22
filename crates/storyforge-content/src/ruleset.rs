@@ -3916,6 +3916,16 @@ fn validate_effects(
                     });
                 }
             }
+            AtomicEffect::IgnoreDifficultTerrainWhileTraveling => {
+                if !allow_feature_passives {
+                    diagnostics.push(Diagnostic {
+                        severity: Severity::Error,
+                        code: "ruleset.invalid-terrain-travel-feature",
+                        message: "Ignoring difficult terrain while traveling must be declared by an atomic feature".into(),
+                        path: None,
+                    });
+                }
+            }
             AtomicEffect::RerollLowHitDice => {
                 if !allow_feature_passives {
                     diagnostics.push(Diagnostic {
@@ -16580,6 +16590,11 @@ mod metamagic_metadata_tests {
                 .find(|feature| feature.id == survivalist_feature)
                 .expect("Survivalist should be defined");
             assert!(feature.effects.contains(&AtomicEffect::RerollLowHitDice));
+            assert!(
+                feature
+                    .effects
+                    .contains(&AtomicEffect::IgnoreDifficultTerrainWhileTraveling)
+            );
             for class in [
                 "ww.casting.willpower",
                 "ww.casting.technique",

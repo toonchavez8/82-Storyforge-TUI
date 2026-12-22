@@ -124,6 +124,9 @@ pub struct JourneySetup {
     pub event_slots: Vec<Vec<TravelEventSetup>>,
     /// Destination rest permission.
     pub destination_can_rest: bool,
+    /// Whether difficult terrain doubles ordinary travel time on this route.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub difficult_terrain: bool,
 }
 
 /// Runtime journey state persisted while travel is in progress.
@@ -387,6 +390,7 @@ mod tests {
                 distance: 1,
                 event_slots: Vec::new(),
                 destination_can_rest: true,
+                difficult_terrain: false,
             },
             pace: super::TravelPace::Normal,
             minutes_per_segment: None,

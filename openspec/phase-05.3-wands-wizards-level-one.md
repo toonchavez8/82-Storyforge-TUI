@@ -1080,3 +1080,16 @@ Individual and batch rests share the same validation and replay logic. Older
 events default to no recorded replacements. The current optional event fields
 retain save schema 11. Academy 0.1.199 accepts exact 0.1.198 saves. Group-wide
 effects await a shared party rest model.
+
+## Survivalist difficult terrain - 2026-12-22
+
+Source page 25 lets the group travel through difficult terrain without a
+slowdown. A route can declare difficult terrain, which doubles ordinary
+travel time. The typed Survivalist feature removes that factor while
+retaining regional and pace modifiers. The map preview and departure use the
+same core calculation. The duration is captured at departure and survives
+resume. Older routes and saved journeys default to ordinary terrain.
+
+The Academy grounds-to-Ash-Grove route demonstrates the benefit. Academy
+0.1.200 accepts exact 0.1.199 saves, and standalone W&W advances to
+1.4-storyforge.198. Rest watch remains open pending a shared watch model.

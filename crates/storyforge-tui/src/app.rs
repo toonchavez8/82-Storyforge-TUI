@@ -869,6 +869,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.209"
                 | "1.4-storyforge.210"
                 | "1.4-storyforge.211"
+                | "1.4-storyforge.212"
         )
     {
         return Ok(());
@@ -955,6 +956,7 @@ fn upgrade_academy_special_stock(state: &mut GameState, campaign: &LoadedCampaig
                 | "1.4-storyforge.209"
                 | "1.4-storyforge.210"
                 | "1.4-storyforge.211"
+                | "1.4-storyforge.212"
         )
     {
         return Ok(());
@@ -1050,6 +1052,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.209"
                 | "1.4-storyforge.210"
                 | "1.4-storyforge.211"
+                | "1.4-storyforge.212"
         )
     {
         return Ok(());
@@ -1109,7 +1112,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=211).contains(&number))
+                    .is_ok_and(|number| (27..=212).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1347,6 +1350,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.194", "1.4-storyforge.195")
                 | ("1.4-storyforge.195", "1.4-storyforge.196")
                 | ("1.4-storyforge.196", "1.4-storyforge.197")
+                | ("1.4-storyforge.197", "1.4-storyforge.198")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1436,6 +1440,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.195"
                         | "1.4-storyforge.196"
                         | "1.4-storyforge.197"
+                        | "1.4-storyforge.198"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1869,7 +1874,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=211).contains(&number))
+                    .is_ok_and(|number| (154..=212).contains(&number))
         })
 }
 
@@ -2032,6 +2037,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.209"
             | "1.4-storyforge.210"
             | "1.4-storyforge.211"
+            | "1.4-storyforge.212"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2455,6 +2461,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.212" {
+        if previous_version == "1.4-storyforge.211" {
+            return envelope.ruleset_fingerprint
+                == "9f487ad76502b2212c8f239a9ed4bf2f334ca9462a5db8690aecebec5b6574f7"
+                && envelope.content_fingerprint
+                    == "6a2251ff0a657a4cf9a2f1b4f76bdf043368044b25b26a5806309cfe3116a293";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.211");
+    }
     if current_version == "1.4-storyforge.211" {
         if previous_version == "1.4-storyforge.210" {
             return envelope.ruleset_fingerprint
@@ -11841,6 +11856,7 @@ impl App {
             distance: route.distance,
             event_slots: route.event_slots.clone(),
             destination_can_rest: destination.can_rest,
+            difficult_terrain: route.difficult_terrain,
         };
         let events = self
             .engine
@@ -11861,12 +11877,14 @@ impl App {
         self.campaign.as_ref()?.ruleset.catalog.travel_pace.as_ref()
     }
 
-    /// Returns the selected pace's segment duration, including regional travel time.
-    pub(crate) fn travel_segment_minutes(&self, regional_percent: u16) -> u16 {
-        self.travel_pace_rules()
-            .map_or(60 * regional_percent / 100, |rules| {
-                rules.minutes_per_segment(self.travel_pace, regional_percent)
-            })
+    /// Returns the selected pace's segment duration for the route's terrain.
+    pub(crate) fn travel_segment_minutes(
+        &self,
+        regional_percent: u16,
+        difficult_terrain: bool,
+    ) -> u16 {
+        self.engine
+            .travel_segment_minutes(self.travel_pace, regional_percent, difficult_terrain)
     }
 
     /// Lists recipe options that a completed character still needs to select.
@@ -21824,6 +21842,47 @@ mod tests {
             "1.4-storyforge.153",
             "1.4-storyforge.206"
         ));
+    }
+
+    #[test]
+    fn academy_212_terrain_travel_preserves_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "6a2251ff0a657a4cf9a2f1b4f76bdf043368044b25b26a5806309cfe3116a293",
+        );
+        previous.ruleset_version = "1.4-storyforge.211".to_owned();
+        previous.ruleset_fingerprint =
+            "9f487ad76502b2212c8f239a9ed4bf2f334ca9462a5db8690aecebec5b6574f7".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.211",
+            "1.4-storyforge.212"
+        ));
+        let mut altered = previous.clone();
+        altered.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.211",
+            "1.4-storyforge.212"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.197",
+            "1.4-storyforge.198"
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
     }
 
     #[test]

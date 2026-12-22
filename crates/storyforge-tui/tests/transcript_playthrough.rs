@@ -901,6 +901,43 @@ fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
 }
 
 #[test]
+fn academy_survivalist_travels_difficult_terrain_without_delay() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for (name, feature, minutes) in [("ordinary", false, 120), ("survivalist", true, 60)] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let save = if feature {
+            fixture.replacen("                features: [", "                features: [\n                    \"ww.feature.school.magizoology.survivalist\",", 1)
+        } else {
+            fixture.clone()
+        };
+        fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+        let map = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
+        let route = map
+            .lines()
+            .find(|line| line.contains("Ash Grove") && line.contains("difficult terrain"))
+            .unwrap_or_else(|| panic!("difficult route missing: {map}"));
+        assert!(route.contains(&format!("{}m", minutes * 2)), "{route}");
+        let choice = action_number(&map, "Ash Grove");
+        let travel = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!(":keys m\n{choice}\n:keys n\n:quit\n"),
+        ));
+        assert!(
+            travel.contains(&format!("ClockAdvanced(minutes:{minutes})")),
+            "{travel}"
+        );
+        let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys m\n:quit\n"));
+        assert!(resumed.contains("Journey active"), "{resumed}");
+    }
+}
+
+#[test]
 fn academy_survivalist_rerolls_hit_dice_in_terminal_and_resumes() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

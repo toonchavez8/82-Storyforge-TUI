@@ -711,3 +711,15 @@ rolls and preserves them through replay. Shared group rests remain open.
 Run `./scripts/prepare-survivalist-playtest.ps1` with a fresh destination.
 Play the isolated pack, press `R`, and spend Hit Dice until a low face triggers
 a reroll. Finish the short rest with `R`. Quit and resume to inspect the sheet.
+
+## Survivalist difficult terrain - 2026-12-22
+
+The Academy map includes a difficult route from the grounds to Ash Grove.
+Survivalist removes its travel-time penalty. Regional and pace modifiers
+still apply. The chosen duration is saved at departure.
+
+Prepare a fresh pack with `./scripts/prepare-survivalist-playtest.ps1`.
+Play it, open the map with `m`, and select Ash Grove. The route shows 120
+minutes at normal pace. Advance one segment with `n`, quit, and resume.
+Advance again to reach the grove. Without Survivalist, the route takes
+240 minutes at normal pace.

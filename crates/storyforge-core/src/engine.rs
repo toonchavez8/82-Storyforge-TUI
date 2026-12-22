@@ -1497,6 +1497,23 @@ impl GameEngine {
         short_rest_slot_recovery::options(&self.state, &self.ruleset_catalog)
     }
 
+    /// Returns the duration of one route segment with pace and terrain applied.
+    #[must_use]
+    pub fn travel_segment_minutes(
+        &self,
+        pace: crate::TravelPace,
+        regional_percent: u16,
+        difficult_terrain: bool,
+    ) -> u16 {
+        travel_segment_minutes(
+            &self.state,
+            &self.ruleset_catalog,
+            pace,
+            regional_percent,
+            difficult_terrain,
+        )
+    }
+
     /// Lists Hit Dice available to heal during a short rest.
     #[must_use]
     pub fn short_rest_hit_dice_options(&self) -> Option<crate::ShortRestHitDiceOptions> {
@@ -17096,6 +17113,27 @@ fn opening_surprise_skipped(
         && !events.iter().any(|event| matches!(event, GameEvent::CombatRoundAdvanced { .. }))
 }
 
+fn travel_segment_minutes(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    pace: crate::TravelPace,
+    regional_percent: u16,
+    difficult_terrain: bool,
+) -> u16 {
+    let ignores_terrain = character_has_effect(state, ruleset, |effect| {
+        matches!(effect, AtomicEffect::IgnoreDifficultTerrainWhileTraveling)
+    });
+    let percent = if difficult_terrain && !ignores_terrain {
+        regional_percent.saturating_mul(2)
+    } else {
+        regional_percent
+    };
+    ruleset.travel_pace.as_ref().map_or_else(
+        || u16::try_from((u32::from(percent) * 60 / 100).max(1)).unwrap_or(u16::MAX),
+        |rules| rules.minutes_per_segment(pace, percent),
+    )
+}
+
 /// Installs a journey and rolls each populated event slot exactly once.
 fn start_travel(
     state: &GameState,
@@ -17159,12 +17197,8 @@ fn start_travel(
         pace,
         minutes_per_segment: {
             let percent = regional.as_ref().map_or(100, |view| view.time_percent);
-            let minutes = ruleset
-                .travel_pace
-                .as_ref()
-                .map_or(60 * percent / 100, |rules| {
-                    rules.minutes_per_segment(pace, percent)
-                });
+            let minutes =
+                travel_segment_minutes(state, ruleset, pace, percent, setup.difficult_terrain);
             (minutes != 60).then_some(minutes)
         },
         progress: 0,
@@ -67914,6 +67948,98 @@ mod tests {
     }
 
     #[test]
+    fn survivalist_ignores_only_difficult_terrain_time_and_preserves_journeys() {
+        let id = |name| ContentId::new(name).unwrap();
+        let feature = id("test.feature.survivalist");
+        let mut catalog = RulesetCatalog {
+            travel_pace: Some(crate::TravelPaceRules {
+                fast_time_percent: 75,
+                slow_time_percent: 150,
+                perception_skill: id("test.skill.perception"),
+                fast_passive_penalty: 5,
+                check_modifiers: Vec::new(),
+            }),
+            ..RulesetCatalog::default()
+        };
+        catalog.features.push(crate::FeatureDefinition {
+            id: feature.clone(),
+            title: "Survivalist".into(),
+            description: String::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::IgnoreDifficultTerrainWhileTraveling],
+        });
+        let mut state = GameState::new(id("test.scene"));
+        state.world = Some(WorldState::new(id("test.start"), true, Vec::new()));
+        state.character = Some(CharacterAggregate::new(id("test.rules"), "test".into()));
+        let setup = crate::JourneySetup {
+            route_id: id("test.route"),
+            from: id("test.start"),
+            to: id("test.end"),
+            distance: 2,
+            event_slots: Vec::new(),
+            destination_can_rest: true,
+            difficult_terrain: true,
+        };
+        let mut engine =
+            GameEngine::new_with_ruleset(state, 42, InventoryRules::default(), catalog.clone());
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Normal, 100, false),
+            60
+        );
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Normal, 100, true),
+            120
+        );
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Fast, 150, true),
+            135
+        );
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(feature);
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Normal, 100, true),
+            60
+        );
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Fast, 150, true),
+            67
+        );
+        assert_eq!(
+            engine.travel_segment_minutes(crate::TravelPace::Slow, 150, true),
+            135
+        );
+        engine.dispatch(GameCommand::StartTravelAtPace {
+            journey: Box::new(setup),
+            pace: crate::TravelPace::Fast,
+        });
+        let journey = engine
+            .state()
+            .world
+            .as_ref()
+            .unwrap()
+            .journey
+            .as_ref()
+            .unwrap();
+        assert_eq!(journey.minutes_per_segment, Some(45));
+        let saved: GameState = ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        let mut resumed =
+            GameEngine::new_with_ruleset(saved, 99, InventoryRules::default(), catalog);
+        assert_eq!(
+            engine.dispatch(GameCommand::AdvanceJourney),
+            resumed.dispatch(GameCommand::AdvanceJourney)
+        );
+        assert_eq!(
+            resumed.state().world.as_ref().unwrap().clock.total_minutes,
+            45
+        );
+    }
+
+    #[test]
     fn travel_pace_requires_ruleset_support() {
         let id = |name| ContentId::new(name).unwrap();
         let mut state = GameState::new(id("test.scene"));
@@ -67928,6 +68054,7 @@ mod tests {
                 distance: 1,
                 event_slots: Vec::new(),
                 destination_can_rest: true,
+                difficult_terrain: false,
             }),
             pace: crate::TravelPace::Fast,
         });
@@ -67956,6 +68083,7 @@ mod tests {
                 distance: 2,
                 event_slots: Vec::new(),
                 destination_can_rest: true,
+                difficult_terrain: false,
             },
             pace: TravelPace::Normal,
             minutes_per_segment: None,
@@ -68103,6 +68231,7 @@ mod tests {
                     distance: 2,
                     event_slots: Vec::new(),
                     destination_can_rest: true,
+                    difficult_terrain: false,
                 }),
                 pace,
             });
@@ -68160,6 +68289,7 @@ mod tests {
             distance: 2,
             event_slots: Vec::new(),
             destination_can_rest: true,
+            difficult_terrain: false,
         };
         let check = AbilityCheckDefinition {
             ability: Ability::Wisdom,
@@ -68232,6 +68362,7 @@ mod tests {
                 distance: 2,
                 event_slots: vec![vec![event], Vec::new()],
                 destination_can_rest: false,
+                difficult_terrain: false,
             }),
         });
         original.dispatch(GameCommand::AdvanceJourney);

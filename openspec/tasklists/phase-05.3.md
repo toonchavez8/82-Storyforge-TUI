@@ -1,7 +1,7 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.199, embedded W&W 1.4-storyforge.211,
-standalone W&W 1.4-storyforge.197, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
+Current content versions: Academy 0.1.200, embedded W&W 1.4-storyforge.212,
+standalone W&W 1.4-storyforge.198, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19. Save schema
 11 remains current. The later
 version numbers in completed checklist entries are historical milestone values;
 the unchecked feat, class/school, and spell-data work below remains open.
@@ -799,5 +799,7 @@ saved pool defaults to empty for older saves.
 - [x] Reroll a short-rest Hit Die whose face is below the resting character's
   proficiency bonus once, then use the higher result. Verify individual and
   batch spending, replay, save resume, and the Academy terminal route.
-- [ ] Apply Survivalist's travel and rest-watch benefits to the group when
-  terrain and watch context are available.
+- [x] Ignore difficult-terrain travel time for the group when Survivalist is
+  active. Verify regional and pace modifiers, preview, and journey resume.
+- [ ] Apply Survivalist's rest-watch benefit when shared rest and watch
+  context are available.

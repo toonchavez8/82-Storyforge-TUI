@@ -5148,7 +5148,8 @@ fn map_deadline_warnings(app: &App, world: &storyforge_core::WorldState) -> Vec<
                 .map_or(100, |view| view.time_percent);
             actions.push((
                 "travel",
-                u64::from(route.distance) * u64::from(app.travel_segment_minutes(percent)),
+                u64::from(route.distance)
+                    * u64::from(app.travel_segment_minutes(percent, route.difficult_terrain)),
             ));
         }
         if world.can_rest {
@@ -6290,7 +6291,10 @@ fn render_map_actions(app: &App) -> String {
                     || {
                         format!(
                             "{}m",
-                            u64::from(route.distance) * u64::from(app.travel_segment_minutes(100))
+                            u64::from(route.distance)
+                                * u64::from(
+                                    app.travel_segment_minutes(100, route.difficult_terrain)
+                                )
                         )
                     },
                     |view| {
@@ -6300,14 +6304,22 @@ fn render_map_actions(app: &App) -> String {
                             format!(
                                 "{}m · danger {}/10",
                                 u64::from(route.distance)
-                                    * u64::from(app.travel_segment_minutes(view.time_percent)),
+                                    * u64::from(app.travel_segment_minutes(
+                                        view.time_percent,
+                                        route.difficult_terrain
+                                    )),
                                 view.danger
                             )
                         }
                     },
                 );
+                let terrain = if route.difficult_terrain {
+                    " · difficult terrain"
+                } else {
+                    ""
+                };
                 lines.push(format!(
-                    "{marker} {}  ({label})",
+                    "{marker} {}  ({label}{terrain})",
                     app.location_title(&route.to)
                 ));
             }

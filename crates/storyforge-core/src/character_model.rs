@@ -1120,6 +1120,7 @@ fn apply_effects(
             | AtomicEffect::GrantSkillCheckAdvantage { .. }
             | AtomicEffect::AddPassiveSkillBonus { .. }
             | AtomicEffect::IgnoreFastTravelPassivePenalty
+            | AtomicEffect::IgnoreDifficultTerrainWhileTraveling
             | AtomicEffect::PreventSurpriseWhileConscious
             | AtomicEffect::SenseIntelligentAttitudes
             | AtomicEffect::SenseHitPointsAfterObservation { .. }
