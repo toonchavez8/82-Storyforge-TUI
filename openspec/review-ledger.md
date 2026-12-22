@@ -2528,3 +2528,18 @@ Rain Wraith rolled with Disadvantage and missed. Resume showed round 2 with
 9 enemy HP, the spent slot, and no active condition. All 1,653 workspace tests,
 formatting, locked checks, strict Clippy, strict Academy and W&W validation,
 and Academy doctor passed.
+
+## Wands & Wizards ritual tags - 2026-12-22
+
+The source identifies 18 spells already present in the catalogs as rituals.
+Both packs now mark the 16 missing tags. Ritual eligibility checks the
+implemented effects and supported player target before presenting the action.
+Unsupported rituals leave time and resources unchanged.
+
+An isolated terminal creation produced an Intellect character who cast Incendio
+as a ritual. The clock advanced one minute, the spell slots remained at 2,
+and resume preserved the resulting 5 hit points. The current runtime models
+the initial save and damage. Other targets and persistent fire remain open.
+
+All 1,657 workspace tests, formatting, locked checks, strict Clippy, strict
+Academy and Wands & Wizards validation, and Academy doctor passed.

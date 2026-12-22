@@ -883,6 +883,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.222"
                 | "1.4-storyforge.223"
                 | "1.4-storyforge.224"
+                | "1.4-storyforge.225"
         )
     {
         return Ok(());
@@ -1025,6 +1026,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.222"
                 | "1.4-storyforge.223"
                 | "1.4-storyforge.224"
+                | "1.4-storyforge.225"
         )
     {
         return Ok(());
@@ -1084,7 +1086,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=224).contains(&number))
+                    .is_ok_and(|number| (27..=225).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1334,6 +1336,7 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.206", "1.4-storyforge.207")
                 | ("1.4-storyforge.207", "1.4-storyforge.208")
                 | ("1.4-storyforge.208", "1.4-storyforge.209")
+                | ("1.4-storyforge.209", "1.4-storyforge.210")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1435,6 +1438,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.207"
                         | "1.4-storyforge.208"
                         | "1.4-storyforge.209"
+                        | "1.4-storyforge.210"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1868,7 +1872,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=224).contains(&number))
+                    .is_ok_and(|number| (154..=225).contains(&number))
         })
 }
 
@@ -2044,6 +2048,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.222"
             | "1.4-storyforge.223"
             | "1.4-storyforge.224"
+            | "1.4-storyforge.225"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2467,6 +2472,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.225" {
+        if previous_version == "1.4-storyforge.224" {
+            return envelope.ruleset_fingerprint
+                == "69c48710b5d005be1e7d892e706332655266f0c161dc0591235c66e3915509f"
+                && envelope.content_fingerprint
+                    == "a8cf183a58747cb2770480b9ba391aac2323dde4bf42d40e4ff5b6ddcb55cdc9";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.224");
+    }
     if current_version == "1.4-storyforge.224" {
         if previous_version == "1.4-storyforge.223" {
             return envelope.ruleset_fingerprint
@@ -22120,6 +22134,105 @@ mod tests {
     }
 
     #[test]
+    fn academy_intellect_can_cast_incendio_as_a_ritual_outside_a_duel() {
+        use crate::action::UiAction;
+
+        let (mut app, save_dir) = level_up_fixture_for_class(5, "ww.casting.intellect", None);
+        let campaign = app.campaign.take().unwrap();
+        let spell = ContentId::new("ww.spell.incendio").unwrap();
+        let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(5));
+        state.world = Some(WorldState::new(
+            ContentId::new("academy.location.lantern-row").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        let character = state.character.as_mut().unwrap();
+        if !character.spellcasting.known_spells.contains(&spell) {
+            character.spellcasting.known_spells.push(spell.clone());
+        }
+        character
+            .features
+            .insert(ContentId::new("ww.feature.ritual-casting").unwrap());
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 2,
+                maximum: 2,
+            },
+        );
+        app.engine = campaign_engine(state, &campaign).unwrap();
+        app.campaign = Some(campaign);
+        app.screen = Screen::Spellbook;
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|entry| entry.id == spell)
+            .unwrap();
+        assert!(app.spellbook_can_cast_selected_as_ritual());
+        app.update(UiAction::CastRitual);
+        assert!(app.spellbook_casting_ritual());
+        app.update(UiAction::Confirm);
+        let state = app.engine.state();
+        assert!(
+            state
+                .event_log
+                .iter()
+                .any(|event| matches!(event, GameEvent::RitualCastingTimeElapsed { .. })),
+            "events: {:?}, message: {:?}",
+            state.event_log,
+            app.creation_message
+        );
+        assert_eq!(state.world.as_ref().unwrap().clock.total_minutes, 1);
+        assert_eq!(
+            state.character.as_ref().unwrap().spellcasting.slots[&1].current,
+            2
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_225_ritual_tags_preserve_exact_saves() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let state = app.engine.state().clone();
+        let mut previous = save_envelope(
+            state.clone(),
+            "a8cf183a58747cb2770480b9ba391aac2323dde4bf42d40e4ff5b6ddcb55cdc9",
+        );
+        previous.ruleset_version = "1.4-storyforge.224".to_owned();
+        previous.ruleset_fingerprint =
+            "69c48710b5d005be1e7d892e706332655266f0c161dc0591235c66e3915509f".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.224",
+            "1.4-storyforge.225",
+        ));
+        let mut altered = previous.clone();
+        altered.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &altered,
+            "1.4-storyforge.224",
+            "1.4-storyforge.225",
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        assert_eq!(loaded.envelope.unwrap().payload.game, state);
+        assert!(super::is_compatible_wands_wizards_patch(
+            "standalone",
+            "storyforge.wands-wizards",
+            "1.4-storyforge.209",
+            "1.4-storyforge.210",
+        ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_224_densaugeo_preserves_exact_saves() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();
@@ -26725,10 +26838,11 @@ mod tests {
             .into_iter()
             .find(|spell| spell.id == deprimo)
             .expect("Deprimo should appear in the spellbook");
+        assert!(spell_entry.ritual);
         assert!(
             spell_entry
                 .description
-                .contains("Ritual casting and flat-surface collapse are not modeled")
+                .contains("Flat-surface collapse is not modeled")
         );
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());

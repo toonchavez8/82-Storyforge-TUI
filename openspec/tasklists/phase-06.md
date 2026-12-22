@@ -3865,3 +3865,20 @@ Run `./scripts/prepare-densaugeo-playtest.ps1` with a fresh destination.
 Play the copy, take the service stair to the practice ring, and open `p`.
 Select Densaugeo and cast with `z` and Enter. On a hit, inspect the opponent's
 attack roll for Disadvantage. The condition clears after that attack.
+
+## Wands & Wizards ritual tags - 2026-12-22
+
+- [x] Mark the 16 existing spells that the source identifies as rituals in
+  both catalogs. Retain the existing Exhilaro and Novum Spirare tags.
+- [x] Prevent ritual casting when effects are unimplemented or require a duel.
+  Supported rituals use the player's target outside a duel, advance the world
+  clock by one minute, and spend no slot.
+- [x] Verify both catalogs, rejection without resource changes, the exact
+  preceding save upgrade, and an Intellect spellbook cast.
+
+For an isolated terminal check, copy `campaigns/academy-demo` to a fresh
+directory and play the copy. Create an Intellect character who knows Incendio.
+Outside a duel, open `p`, select Incendio, and press `y` and Enter.
+The current runtime targets the player and models the initial save and damage.
+This can reduce the character's hit points. Check that the slot remains and
+the clock advances one minute.

@@ -7186,7 +7186,7 @@ mod tests {
                         }] if condition.as_str() == "ww.condition.obscuro"
                     )
             ));
-            assert!(spell.description.contains("Ritual casting is not modeled"));
+            assert!(spell.ritual);
             assert!(ruleset.catalog.magic_profiles.iter().all(|profile| {
                 profile.spell_grants.iter().any(|grant| {
                     grant
@@ -14821,7 +14821,12 @@ mod tests {
                 SpellTargets::VisibleCreatureWithin { feet: 30 }
             );
             assert!(spell.description.contains("24 hours"));
-            assert!(spell.description.contains("Ritual casting"));
+            assert!(spell.ritual);
+            assert!(
+                spell
+                    .description
+                    .contains("Anchoring against external movement")
+            );
             assert!(matches!(
                 spell.effects.as_slice(),
                 [SpellEffect::SavingThrow {
@@ -15108,6 +15113,57 @@ mod tests {
                         .any(|id| id.as_str() == "ww.spell.digitus-wibbly")
                 })
             }));
+        }
+    }
+
+    #[test]
+    fn wands_wizards_ritual_tags_match_the_source_in_both_packs() {
+        let roots = [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ];
+        let rituals = [
+            "deprimo",
+            "diffindo",
+            "engorgio",
+            "exhilaro",
+            "expecto-patronum",
+            "glacius",
+            "inanimatus-conjurus",
+            "incarcerous",
+            "incendio",
+            "intus-sunt",
+            "locomotor",
+            "lumos-maxima",
+            "mobilicorpus",
+            "novum-spirare",
+            "obscuro",
+            "perfusorius",
+            "reducio",
+            "vigilatus",
+        ];
+        for root in roots {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            for name in rituals {
+                let id = format!("ww.spell.{name}");
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .expect("source ritual should be in the catalog");
+                assert!(spell.ritual, "{id} in {}", root.display());
+            }
+            for name in ["densaugeo", "crinus-muto", "accio"] {
+                let id = format!("ww.spell.{name}");
+                let spell = ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id.as_str() == id)
+                    .expect("control spell should be in the catalog");
+                assert!(!spell.ritual, "{id} in {}", root.display());
+            }
         }
     }
 
@@ -16284,10 +16340,11 @@ mod tests {
                 spell.casting.targets,
                 SpellTargets::VisibleCreatureWithin { feet: 120 }
             );
+            assert!(spell.ritual);
             assert!(
                 spell
                     .description
-                    .contains("Ritual casting and flat-surface collapse are not modeled")
+                    .contains("Flat-surface collapse is not modeled")
             );
             assert!(
                 spell

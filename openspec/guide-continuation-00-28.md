@@ -820,3 +820,11 @@ Phase 6 now removes Densaugeo's disadvantage after the affected creature makes
 one attack. Subsequent attacks in a multiattack action use their own roll mode.
 The player retains the condition through their next turn when an enemy
 applies it. Both Wands & Wizards catalogs use the shared condition tag.
+
+## Wands & Wizards ritual tags - 2026-12-22
+
+Phase 6 now records the source's ritual tags for all 18 matching catalog
+spells. The spellbook checks that a ritual has supported effects and a valid
+player target outside a duel. The Intellect feature can cast the supported
+initial Incendio effect without a slot, advancing the clock by one minute.
+Other source effects, targets, and concentration work remain tracked in Phase 6.

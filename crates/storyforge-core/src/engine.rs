@@ -4952,9 +4952,13 @@ fn validate_ritual_spell_cast(
     if spell.level == 0 || !spell.ritual {
         return Err("the selected spell is not a leveled ritual spell".to_owned());
     }
+    if spell.effects.is_empty() {
+        return Err("this ritual has no implemented effects".to_owned());
+    }
     if !spell.casting.targets.allows_player() {
         return Err("this ritual spell cannot target the player".to_owned());
     }
+    validate_targeted_spell_effects(state, ruleset_catalog, CombatTarget::Player, &spell.effects)?;
 
     let character_level = character
         .classes
@@ -39404,6 +39408,38 @@ mod tests {
         ));
         state.world.as_mut().unwrap().clock.total_minutes = 10;
         Ok((state, ruleset))
+    }
+
+    #[test]
+    fn unsupported_rituals_do_not_spend_time_or_resources() -> Result<(), crate::IdError> {
+        let (initial, ruleset) = ritual_casting_fixture()?;
+        let spell = ContentId::new("test.spell.ritual-resource")?;
+        for effects in [Vec::new(), vec![SpellEffect::Stabilize]] {
+            let mut ruleset = ruleset.clone();
+            ruleset.spells[0].effects = effects;
+            let mut engine = GameEngine::new_with_magic_rules(
+                initial.clone(),
+                42,
+                InventoryRules::default(),
+                ruleset,
+                LootRules::default(),
+                MagicRules::new(3, SpellPreparation::KnownSpells).unwrap(),
+            );
+            let before = engine.state().clone();
+            assert!(!engine.can_cast_ritual_spell(&spell));
+            let events = engine.dispatch(GameCommand::CastRitualSpellAtTarget {
+                spell: spell.clone(),
+                character_level: 3,
+            });
+            assert!(matches!(
+                events.as_slice(),
+                [GameEvent::CommandRejected { .. }]
+            ));
+            let mut after = engine.state().clone();
+            after.event_log = before.event_log.clone();
+            assert_eq!(after, before);
+        }
+        Ok(())
     }
 
     #[test]
