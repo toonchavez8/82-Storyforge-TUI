@@ -1,4 +1,5 @@
 inventory_weights_half_pounds: {
+    "ww.item.baruffios-brain-elixir": 2,
     "ww.item.runespoor-eggs": 2,
     "ww.item.newt-spleen": 1,
     "ww.item.powdered-dragon-claw": 1,

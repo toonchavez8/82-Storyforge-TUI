@@ -154,6 +154,15 @@ pub struct ConditionSkillCheckDisadvantage {
     pub skill: ContentId,
 }
 
+/// Advantage on checks using an ability while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionAbilityCheckAdvantage {
+    /// Condition granting the advantage.
+    pub condition: ContentId,
+    /// Ability used for the check.
+    pub ability: Ability,
+}
+
 /// Disadvantage on checks using an ability while a condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionAbilityCheckDisadvantage {

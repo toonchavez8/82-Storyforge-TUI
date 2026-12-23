@@ -28,6 +28,7 @@
         (id: "ww.condition.veela-charmed", title: "Charmed (Veela Charm)", description: "The humanoid regards the character as a friendly acquaintance and skips hostile duel responses. It knows it was charmed after the effect ends. Damage from the player ends this condition.", prevents_hostile_actions: true, ends_when_harmed_by_player: true, tags: [charmed]),
         (id: "ww.condition.elixir-to-induce-euphoria", title: "Elixir to Induce Euphoria", description: "Resists psychic damage and disadvantages Stealth, Intimidation, and Deception checks for one hour."),
         (id: "ww.condition.befuddlement-draught", title: "Befuddlement Draught", description: "Disadvantage on Intelligence and Wisdom checks, and advantage on saves against fear except Dementor fear, for one hour."),
+        (id: "ww.condition.baruffios-brain-elixir", title: "Baruffio’s Brain Elixir", description: "Intelligence checks have advantage for one hour."),
         (id: "ww.condition.wit-sharpening-potion", title: "Wit-Sharpening Potion", description: "Intelligence and Wisdom are at least 20 for one hour."),
         (id: "ww.condition.strengthening-solution", title: "Strengthening Solution", description: "Strength is at least 21 for one hour."),
         (id: "ww.condition.draught-of-peace", title: "Draught of Peace", description: "Advantage on saves against being charmed or frightened for one hour.", saving_throw_advantage_against: [charmed, frightened]),
@@ -75,8 +76,12 @@
         (id: "ww.condition.orbis", title: "Restrained (Orbis)", description: "The target's attacks have disadvantage and attacks against it have advantage. It has disadvantage on Dexterity saves. The target cannot move voluntarily.", attack_rolls_against: Some(Advantage), attack_rolls_by: Some(Disadvantage), disadvantage_on_saves: ["core.ability.dexterity"], sustained_action: Some((title: "Crush with Orbis", save_ability: "core.ability.strength", dice: (count: 3, sides: 6), extra_die_per_level: Some(6), damage_type: "ww.damage.bludgeoning", escape_ability: "core.ability.strength")), movement_restriction: Some(Stopped)),
     ],
     item_condition_antidotes: [
+        (antidote: "ww.condition.baruffios-brain-elixir", countered: "ww.condition.befuddlement-draught"),
         (antidote: "ww.condition.wit-sharpening-potion", countered: "ww.condition.befuddlement-draught"),
         (antidote: "ww.condition.draught-of-peace", countered: "ww.condition.elixir-to-induce-euphoria"),
+    ],
+    condition_ability_check_advantages: [
+        (condition: "ww.condition.baruffios-brain-elixir", ability: Intelligence),
     ],
     condition_ability_check_disadvantages: [
         (condition: "ww.condition.befuddlement-draught", ability: Intelligence),
@@ -341,6 +346,18 @@
         (id: "ww.item.powdered-dragon-claw", title: "Powdered Dragon Claw", kind: Consumable, description: "A powdered dragon claw used in Wit-Sharpening Potion.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
         (id: "ww.item.powdered-scarab-beetle", title: "Powdered Scarab Beetle", kind: Consumable, description: "A powdered scarab beetle used in Wit-Sharpening Potion.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
         (id: "ww.item.sloth-brain", title: "Sloth Brain", kind: Consumable, description: "A sloth brain used in Wit-Sharpening Potion.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (
+            id: "ww.item.baruffios-brain-elixir",
+            title: "Baruffio’s Brain Elixir",
+            kind: Consumable,
+            description: "For one hour, Intelligence checks have advantage. Counters Befuddlement Draught.",
+            inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None)),
+            use_effects: {
+                Flawed: (timed_condition: Some((condition: "ww.condition.baruffios-brain-elixir", rounds: 600))),
+                Standard: (timed_condition: Some((condition: "ww.condition.baruffios-brain-elixir", rounds: 600))),
+                Exceptional: (timed_condition: Some((condition: "ww.condition.baruffios-brain-elixir", rounds: 600))),
+            },
+        ),
         (
             id: "ww.item.wit-sharpening-potion",
             title: "Wit-Sharpening Potion",

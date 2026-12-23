@@ -1725,3 +1725,15 @@ effects are modeled.
 
 The Academy route brews and uses the potion and resumes its character sheet.
 The [Phase 6 tasklist](tasklists/phase-06.md) records the playtest.
+
+## Baruffio's Brain Elixir - 2026-12-23
+
+Wands & Wizards PDF page 43 grants advantage on Intelligence checks for one
+hour and identifies the elixir as an antidote to Befuddlement Draught and
+other effects. The supported antidote removes and prevents Befuddlement.
+Condition-based ability advantage applies to the shared check paths and
+cancels disadvantage. Other antidote targets remain open.
+
+The source's recipe appendix does not give an elixir formula. The Academy
+offers a finished dose with campaign-authored price and stock. The
+[Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.

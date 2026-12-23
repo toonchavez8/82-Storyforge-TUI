@@ -1135,3 +1135,10 @@ Phase 6 now supports the source's two ability minimums and its antidote to
 Befuddlement Draught. The Academy provides the formula and ingredients. Exact
 Academy .237 saves upgrade to .238 with existing stock preserved. The
 [Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.
+
+## Baruffio's Brain Elixir - 2026-12-23
+
+Phase 6 supports one hour of Intelligence check advantage and the elixir's
+antidote to Befuddlement Draught. The Academy sells a finished dose because
+the source does not supply a formula. Other listed antidote targets remain
+open. The [Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.

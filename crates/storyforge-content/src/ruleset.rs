@@ -4560,6 +4560,35 @@ mod tests {
     }
 
     #[test]
+    fn condition_check_advantages_require_unique_known_conditions() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let rule = ruleset.catalog.condition_ability_check_advantages[0].clone();
+        ruleset
+            .catalog
+            .condition_ability_check_advantages
+            .push(rule);
+        ruleset.catalog.condition_ability_check_advantages[0].condition =
+            ContentId::new("test.condition.missing").unwrap();
+        ruleset
+            .catalog
+            .condition_ability_check_advantages
+            .push(ruleset.catalog.condition_ability_check_advantages[0].clone());
+        ruleset
+            .catalog
+            .condition_ability_check_advantages
+            .push(ruleset.catalog.condition_ability_check_advantages[1].clone());
+        assert_eq!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "ruleset.invalid-condition-check-advantage")
+                .count(),
+            3
+        );
+    }
+
+    #[test]
     fn condition_check_and_save_rules_require_valid_unique_references() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../campaigns/academy-demo/ruleset");

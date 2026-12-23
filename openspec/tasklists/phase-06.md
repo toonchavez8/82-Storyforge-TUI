@@ -4089,3 +4089,20 @@ higher-level effect. Resume to check the saved condition and duel state.
 Run `./scripts/prepare-wit-sharpening-playtest.ps1` with a fresh destination.
 Play the copy, brew with `b`, then use the potion from `I`. Open `c` to see
 the effective scores and confirm Befuddlement is absent.
+
+## Baruffio's Brain Elixir - 2026-12-23
+
+- [x] Add the elixir and a one-hour Intelligence check advantage to both
+  Wands & Wizards catalogs. Apply it to scene, crafting, cipher, stabilization,
+  and casting checks, with normal cancellation of disadvantage.
+- [x] Remove and prevent Befuddlement Draught while the elixir lasts. Preserve
+  unrelated effects. Other listed antidote targets await their modeled effects.
+- [x] Offer a finished dose at the Academy apothecary and preserve existing
+  stock during the exact .238 save upgrade. The source does not list a recipe.
+- [x] Cover condition scope, expiry, cancellation, invalid references, and the
+  terminal purchase, use, investigation, and resume route.
+
+Run `./scripts/prepare-baruffios-brain-elixir-playtest.ps1` with a fresh
+destination. Play the copy, open `S` and buy the elixir. Use it from `I`,
+then investigate the gate's concealed hinges. The check has advantage.
+Open `c` after resuming to inspect the elixir's remaining duration.

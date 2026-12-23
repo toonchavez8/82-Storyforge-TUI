@@ -223,7 +223,7 @@ pub use rules::{
     AbilityAdjustmentGrant, AbilityDefinition, ArmorStrengthRequirement, AtomicEffect,
     BonusSpellGrant, BonusSpellSourceKind, CantripScale, CharacterChoiceKind,
     CharacterOptionDefinition, CharacterSheetDefinition, ClassDefinition, ClassMagicProfile,
-    ClassMagicProgression, ClassMagicValue, ClassMulticlassEntry,
+    ClassMagicProgression, ClassMagicValue, ClassMulticlassEntry, ConditionAbilityCheckAdvantage,
     ConditionAbilityCheckDisadvantage, ConditionAbilityScoreFloor, ConditionDamageImmunity,
     ConditionDamageResistance, ConditionDamageVulnerability, ConditionDefinition,
     ConditionMovementTrigger, ConditionSaveTiming, ConditionSavingThrowAdvantageExcept,

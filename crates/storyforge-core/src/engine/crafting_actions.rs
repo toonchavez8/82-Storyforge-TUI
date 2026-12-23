@@ -3,10 +3,9 @@
 use super::{
     ChaCha8Rng, ContentId, CraftOutcome, CraftingCheckResult, CraftingCommand, CraftingError,
     CraftingEvent, CraftingInput, CraftingRules, DiceGroup, DiceRollRequest, GameEvent, GameState,
-    InventoryRules, RulesetCatalog, ability_modifier, advance_clock_events, combine_roll_modes,
-    condition_check_disadvantage, condition_skill_check_disadvantage, configured_ability_modifier,
-    derive_current_character, foresight_combat, foresight_pool_size, heroic_inspiration,
-    rejected_command,
+    InventoryRules, RulesetCatalog, ability_modifier, advance_clock_events, condition_check_mode,
+    condition_skill_check_disadvantage, configured_ability_modifier, derive_current_character,
+    foresight_combat, foresight_pool_size, heroic_inspiration, rejected_command,
 };
 
 pub(super) fn handle_game_crafting_command(
@@ -240,20 +239,12 @@ pub(super) fn roll_crafting_check(
             sides: 20,
         }],
         modifier,
-        mode: combine_roll_modes(
+        mode: condition_check_mode(
+            state,
+            ruleset,
+            check.ability,
             check.mode,
-            if condition_check_disadvantage(state, ruleset, check.ability)
-                || condition_skill_check_disadvantage(
-                    state,
-                    ruleset,
-                    check.ability,
-                    check.skill.as_ref(),
-                )
-            {
-                crate::RollMode::Disadvantage
-            } else {
-                crate::RollMode::Normal
-            },
+            condition_skill_check_disadvantage(state, ruleset, check.ability, check.skill.as_ref()),
         ),
         drop_lowest: 0,
         drop_highest: 0,

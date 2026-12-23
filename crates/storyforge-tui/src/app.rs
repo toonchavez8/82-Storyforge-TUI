@@ -9116,6 +9116,55 @@ mod tests {
     }
 
     #[test]
+    fn academy_239_elixir_upgrade_preserves_sold_out_stock() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let old_item = ContentId::new("ww.item.runespoor-eggs").unwrap();
+        let elixir = ContentId::new("ww.item.baruffios-brain-elixir").unwrap();
+        let mut shop = Shop::new(shop_id.clone());
+        shop.define_product(
+            old_item.clone(),
+            0,
+            Money::new(2).unwrap(),
+            PriceModifiers::default(),
+        )
+        .unwrap();
+        state.shops.insert(shop_id.clone(), shop);
+        let mut previous = save_envelope(
+            state,
+            "c863a1e7ddafc1fa27546e02a1c5254ac2808d3dc856e08de75a644250640c70",
+        );
+        previous.ruleset_version = "1.4-storyforge.238".to_owned();
+        previous.ruleset_fingerprint =
+            "26e04ecf287c16e5653594d7e0b588ccef1aefed8cc775f17892bc5985f50c81".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.238",
+            "1.4-storyforge.239"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.238",
+            "1.4-storyforge.239"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let upgraded = loaded.envelope.unwrap().payload.game;
+        assert_eq!(upgraded.shops[&shop_id].stock(&old_item), Some(0));
+        assert_eq!(upgraded.shops[&shop_id].stock(&elixir), Some(2));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_238_wit_sharpening_upgrade_preserves_existing_stock() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();

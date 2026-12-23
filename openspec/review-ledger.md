@@ -3153,3 +3153,21 @@ and scene checks. No content, save format, or public interface changed.
 Formatting, locked checks, strict Clippy, all 1,774 workspace tests, strict
 validation, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel successfully.
+
+## Baruffio's Brain Elixir review - 2026-12-23
+
+Wands & Wizards PDF page 43 supplies the Intelligence check advantage and
+Befuddlement antidote. The recipe appendix supplies no formula for the elixir,
+so the Academy offers a finished dose. Other antidote targets remain open.
+
+The isolated terminal route purchased and used the elixir, removed Befuddlement,
+rolled an Intelligence investigation with advantage, and resumed the character
+sheet. Tests cover cancellation, expiry, invalid references, and the exact
+Academy .238 save upgrade with sold-out stock preserved.
+
+Academy .239 ruleset and campaign fingerprints are
+`88f7c87111319bf21c33966e1ca948b2fa66a135c711a22e7f961e956701c9ec` /
+`db5aaf2d8b6268d5eea40e243c5c072421601c23274420dcd04e40b7c113dd1a`.
+
+Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
+pack validation, and campaign doctors passed.

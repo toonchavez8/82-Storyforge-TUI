@@ -7,7 +7,7 @@ mod releases_118_140;
 mod releases_141_164;
 mod releases_165_188;
 mod releases_189_212;
-mod releases_213_238;
+mod releases_213_239;
 mod releases_44_45;
 mod releases_46_69;
 mod releases_70_93;
@@ -19,16 +19,16 @@ pub(super) fn is_compatible_academy_release(
     current_version: &str,
 ) -> bool {
     match current_version {
-        "1.4-storyforge.238" | "1.4-storyforge.237" | "1.4-storyforge.236"
-        | "1.4-storyforge.235" | "1.4-storyforge.234" | "1.4-storyforge.233"
-        | "1.4-storyforge.232" | "1.4-storyforge.231" | "1.4-storyforge.230"
-        | "1.4-storyforge.229" | "1.4-storyforge.228" | "1.4-storyforge.227"
-        | "1.4-storyforge.226" | "1.4-storyforge.225" | "1.4-storyforge.224"
-        | "1.4-storyforge.223" | "1.4-storyforge.222" | "1.4-storyforge.221"
-        | "1.4-storyforge.220" | "1.4-storyforge.219" | "1.4-storyforge.218"
-        | "1.4-storyforge.217" | "1.4-storyforge.216" | "1.4-storyforge.215"
-        | "1.4-storyforge.214" | "1.4-storyforge.213" => {
-            releases_213_238::matches(envelope, previous_version, current_version)
+        "1.4-storyforge.239" | "1.4-storyforge.238" | "1.4-storyforge.237"
+        | "1.4-storyforge.236" | "1.4-storyforge.235" | "1.4-storyforge.234"
+        | "1.4-storyforge.233" | "1.4-storyforge.232" | "1.4-storyforge.231"
+        | "1.4-storyforge.230" | "1.4-storyforge.229" | "1.4-storyforge.228"
+        | "1.4-storyforge.227" | "1.4-storyforge.226" | "1.4-storyforge.225"
+        | "1.4-storyforge.224" | "1.4-storyforge.223" | "1.4-storyforge.222"
+        | "1.4-storyforge.221" | "1.4-storyforge.220" | "1.4-storyforge.219"
+        | "1.4-storyforge.218" | "1.4-storyforge.217" | "1.4-storyforge.216"
+        | "1.4-storyforge.215" | "1.4-storyforge.214" | "1.4-storyforge.213" => {
+            releases_213_239::matches(envelope, previous_version, current_version)
         }
         "1.4-storyforge.212" | "1.4-storyforge.211" | "1.4-storyforge.210"
         | "1.4-storyforge.209" | "1.4-storyforge.208" | "1.4-storyforge.207"

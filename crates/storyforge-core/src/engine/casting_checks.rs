@@ -3,9 +3,8 @@
 use super::{
     CastingCheckContext, Cell, ChaCha8Rng, CombatTarget, DiceRoll, GameState, RulesetCatalog,
     SpellEffectResolutionContext, apply_exhaustion_d20_penalty, apply_exhaustion_roll_mode,
-    armor_impairs_ability, condition_check_disadvantage, exhaustion_effects_for_target,
-    foresight_combat, roll_spell_effect, saving_throw_ability, spellcasting_ability_modifier,
-    validate_attack_roll,
+    armor_impairs_ability, condition_check_mode, exhaustion_effects_for_target, foresight_combat,
+    roll_spell_effect, saving_throw_ability, spellcasting_ability_modifier, validate_attack_roll,
 };
 
 pub(super) fn roll_casting_check(
@@ -90,18 +89,20 @@ pub(super) fn casting_check_parameters(
             .as_ref()
             .map(|player| player.spellcasting.casting_ability),
     };
-    let disadvantaged = ability.is_some_and(|ability| {
-        condition_check_disadvantage(state, ruleset, ability)
-            || armor_impairs_ability(state, ruleset, ability)
-    });
     let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Player);
-    let mode = if disadvantaged {
-        crate::RollMode::Disadvantage
-    } else {
-        crate::RollMode::Normal
-    };
-    Ok((
-        apply_exhaustion_d20_penalty(modifier, exhaustion)?,
-        apply_exhaustion_roll_mode(mode, exhaustion, true),
-    ))
+    let mode = ability.map_or(
+        apply_exhaustion_roll_mode(crate::RollMode::Normal, exhaustion, true),
+        |ability| {
+            condition_check_mode(
+                state,
+                ruleset,
+                ability,
+                crate::RollMode::Normal,
+                armor_impairs_ability(state, ruleset, ability)
+                    || exhaustion.attack_and_save_disadvantage
+                    || exhaustion.ability_check_disadvantage,
+            )
+        },
+    );
+    Ok((apply_exhaustion_d20_penalty(modifier, exhaustion)?, mode))
 }

@@ -3,9 +3,9 @@
 use super::{
     AbilityDefinition, AtomicEffect, BTreeMap, BonusSpellGrant, CharacterAggregate,
     CharacterOptionDefinition, ClassDefinition, ClassMagicProfile, ClassMulticlassEntry,
-    ConditionAbilityCheckDisadvantage, ConditionAbilityScoreFloor, ConditionDamageImmunity,
-    ConditionDamageResistance, ConditionDamageVulnerability, ConditionDefinition,
-    ConditionSavingThrowAdvantageExcept, ConditionSkillCheckAdvantage,
+    ConditionAbilityCheckAdvantage, ConditionAbilityCheckDisadvantage, ConditionAbilityScoreFloor,
+    ConditionDamageImmunity, ConditionDamageResistance, ConditionDamageVulnerability,
+    ConditionDefinition, ConditionSavingThrowAdvantageExcept, ConditionSkillCheckAdvantage,
     ConditionSkillCheckDisadvantage, ContentId, CreationCategoryDefinition, CreationStepDefinition,
     DerivedDefinition, Deserialize, ExhaustionRules, FeatureDefinition, HitDiceProfile,
     ItemConditionAntidote, ItemDefinition, MagicItemIdentification, ResourceDefinition,
@@ -88,6 +88,9 @@ pub struct RulesetCatalog {
     /// Skill checks disadvantaged by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_disadvantages: Vec<ConditionSkillCheckDisadvantage>,
+    /// Ability checks advantaged by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_ability_check_advantages: Vec<ConditionAbilityCheckAdvantage>,
     /// Ability checks disadvantaged by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_ability_check_disadvantages: Vec<ConditionAbilityCheckDisadvantage>,

@@ -1711,6 +1711,63 @@ fn academy_elixir_to_induce_euphoria_projects_and_resumes_in_terminal() {
 }
 
 #[test]
+fn academy_baruffios_elixir_counters_and_advantages_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let location = "            current_location: \"academy.location.grounds\",";
+    let journey = "                journey: None,";
+    assert_eq!(fixture.matches(location).count(), 1);
+    assert_eq!(fixture.matches(journey).count(), 1);
+    let save = fixture
+        .replacen(location, "            current_location: \"academy.location.lantern-row\",", 1)
+        .replacen(journey, &format!("                timed_conditions: [(target: Player, condition: \"ww.condition.befuddlement-draught\", rounds_remaining: 600)],\n{journey}"), 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+
+    let shop = transcript_stdout(&run_transcript(&pack, &settings, ":keys S\n:quit\n"));
+    let product = shop
+        .lines()
+        .filter(|line| line.contains("(stock:"))
+        .position(|line| line.contains("Baruffio’s Brain Elixir"))
+        .unwrap_or_else(|| panic!("elixir missing from shop: {shop}"));
+    let keys = vec!["Down"; product].join(" ");
+    let bought = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys S\n:keys {keys}\n:confirm\n:confirm\n:back\n:quit\n"),
+    ));
+    assert!(bought.contains("ItemPurchased"), "{bought}");
+    let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    let item = inventory
+        .lines()
+        .filter(|line| line.contains(" × "))
+        .position(|line| line.contains("Baruffio’s Brain Elixir (carried)"))
+        .unwrap_or_else(|| panic!("elixir missing from inventory: {inventory}"));
+    let keys = vec!["Down"; item].join(" ");
+    let used = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys I\n:keys {keys}\n:confirm\n:back\n10\n:quit\n"),
+    ));
+    assert!(
+        used.contains("ItemTimedConditionApplied")
+            && used.contains("ww.condition.befuddlement-draught"),
+        "{used}"
+    );
+    assert!(
+        used.contains("AbilityCheckRolled(ability:Intelligence") && used.contains("mode:Advantage"),
+        "{used}"
+    );
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Baruffio’s Brain Elixir ("), "{resumed}");
+    assert!(!resumed.contains("Befuddlement Draught ("), "{resumed}");
+}
+
+#[test]
 fn academy_wit_sharpening_brews_counters_and_resumes_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

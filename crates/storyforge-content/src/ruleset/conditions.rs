@@ -260,6 +260,22 @@ pub(super) fn validate(
             });
         }
     }
+    let mut condition_check_advantages = BTreeSet::new();
+    for rule in &ruleset.catalog.condition_ability_check_advantages {
+        if !condition_ids.contains(rule.condition.as_str())
+            || !condition_check_advantages.insert((rule.condition.as_str(), rule.ability))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-condition-check-advantage",
+                message: format!(
+                    "condition check advantage for `{}` and `{:?}` is unknown or repeated",
+                    rule.condition, rule.ability
+                ),
+                path: None,
+            });
+        }
+    }
     let mut condition_check_disadvantages = BTreeSet::new();
     for rule in &ruleset.catalog.condition_ability_check_disadvantages {
         if !condition_ids.contains(rule.condition.as_str())

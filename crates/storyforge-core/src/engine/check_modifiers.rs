@@ -258,6 +258,38 @@ pub(super) fn condition_skill_check_disadvantage(
         })
 }
 
+pub(super) fn condition_check_advantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    ability: Ability,
+) -> bool {
+    ruleset
+        .condition_ability_check_advantages
+        .iter()
+        .any(|rule| rule.ability == ability && player_condition_active(state, &rule.condition))
+}
+
+/// Combine a check's configured mode with active conditions and other penalties.
+/// Multiple sources of either mode count once, and opposite modes cancel.
+pub(crate) fn condition_check_mode(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    ability: Ability,
+    mode: crate::RollMode,
+    disadvantage: bool,
+) -> crate::RollMode {
+    let advantage =
+        mode == crate::RollMode::Advantage || condition_check_advantage(state, ruleset, ability);
+    let disadvantage = disadvantage
+        || mode == crate::RollMode::Disadvantage
+        || condition_check_disadvantage(state, ruleset, ability);
+    match (advantage, disadvantage) {
+        (true, false) => crate::RollMode::Advantage,
+        (false, true) => crate::RollMode::Disadvantage,
+        _ => crate::RollMode::Normal,
+    }
+}
+
 pub(crate) fn condition_check_disadvantage(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -370,5 +402,84 @@ pub(super) fn target_saving_throw_state_with_conditions(
     } else {
         target_saving_throw_modifier(state, ruleset, target, ability, conditions)
             .map(|modifier| (modifier, false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        ConditionAbilityCheckAdvantage, ConditionAbilityCheckDisadvantage, RollMode, WorldState,
+    };
+
+    fn id(value: &str) -> ContentId {
+        ContentId::new(value).unwrap()
+    }
+
+    #[test]
+    fn ability_advantage_follows_the_active_player_and_cancels_disadvantage() {
+        let condition = id("test.condition.elixir");
+        let penalty = id("test.condition.fatigue");
+        let catalog = RulesetCatalog {
+            condition_ability_check_advantages: vec![ConditionAbilityCheckAdvantage {
+                condition: condition.clone(),
+                ability: Ability::Intelligence,
+            }],
+            condition_ability_check_disadvantages: vec![ConditionAbilityCheckDisadvantage {
+                condition: penalty.clone(),
+                ability: Ability::Intelligence,
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut world = WorldState::new(id("test.location.start"), true, Vec::new());
+        world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 10,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(id("test.scene.start"));
+        state.world = Some(world);
+        let mode = |state: &GameState, ability, base, disadvantage| {
+            condition_check_mode(state, &catalog, ability, base, disadvantage)
+        };
+        assert_eq!(
+            mode(&state, Ability::Intelligence, RollMode::Normal, false),
+            RollMode::Advantage
+        );
+        assert_eq!(
+            mode(&state, Ability::Wisdom, RollMode::Normal, false),
+            RollMode::Normal
+        );
+        assert_eq!(
+            mode(&state, Ability::Intelligence, RollMode::Disadvantage, false),
+            RollMode::Normal
+        );
+        let conditions = &mut state.world.as_mut().unwrap().timed_conditions;
+        let mut active_penalty = conditions[0].clone();
+        active_penalty.condition = penalty;
+        conditions.push(active_penalty);
+        assert_eq!(
+            mode(&state, Ability::Intelligence, RollMode::Advantage, true),
+            RollMode::Normal
+        );
+        state.world.as_mut().unwrap().timed_conditions[0].target = CombatTarget::Enemy;
+        assert_eq!(
+            mode(&state, Ability::Intelligence, RollMode::Normal, false),
+            RollMode::Disadvantage
+        );
+        state.world.as_mut().unwrap().timed_conditions[1].rounds_remaining = 0;
+        assert_eq!(
+            mode(&state, Ability::Intelligence, RollMode::Normal, false),
+            RollMode::Normal
+        );
     }
 }

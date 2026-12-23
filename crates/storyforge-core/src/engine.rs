@@ -84,16 +84,17 @@ use world_conditions::{
 
 mod check_modifiers;
 mod spell_saves;
-pub(crate) use check_modifiers::condition_check_disadvantage;
 #[cfg(test)]
 use check_modifiers::target_saving_throw_modifier;
 use check_modifiers::{
     ability_name, apply_exhaustion_d20_penalty, apply_exhaustion_roll_mode, apply_exhaustion_speed,
-    armor_impairs_ability, condition_skill_check_disadvantage, cover_bonus,
-    effects_apply_condition_tag_filter, equipped_skill_disadvantage, exhaustion_effects_for_target,
-    player_check_disadvantage, spell_saving_throw_state, target_saving_throw_state,
-    target_saving_throw_state_with_conditions, wears_nonproficient_armor,
+    armor_impairs_ability, condition_check_advantage, condition_skill_check_disadvantage,
+    cover_bonus, effects_apply_condition_tag_filter, equipped_skill_disadvantage,
+    exhaustion_effects_for_target, player_check_disadvantage, spell_saving_throw_state,
+    target_saving_throw_state, target_saving_throw_state_with_conditions,
+    wears_nonproficient_armor,
 };
+pub(crate) use check_modifiers::{condition_check_disadvantage, condition_check_mode};
 pub(crate) use spell_saves::saving_throw_ability;
 #[cfg(test)]
 use spell_saves::{
@@ -7149,16 +7150,17 @@ fn stabilization_check_request(
             sides: 20,
         }],
         modifier,
-        mode: apply_save_disadvantage(
+        mode: condition_check_mode(
+            state,
+            ruleset_catalog,
+            check.ability,
             check.mode,
-            condition_check_disadvantage(state, ruleset_catalog, check.ability)
-                || condition_skill_check_disadvantage(
-                    state,
-                    ruleset_catalog,
-                    check.ability,
-                    Some(&check.skill),
-                )
-                || armor_impairs_ability(state, ruleset_catalog, check.ability)
+            condition_skill_check_disadvantage(
+                state,
+                ruleset_catalog,
+                check.ability,
+                Some(&check.skill),
+            ) || armor_impairs_ability(state, ruleset_catalog, check.ability)
                 || equipped_skill_disadvantage(state, ruleset_catalog, Some(&check.skill)),
         ),
         drop_lowest: 0,

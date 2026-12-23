@@ -4,8 +4,8 @@ use super::{
     Ability, ChaCha8Rng, CombatTarget, ContentId, DiceGroup, DiceRoll, DiceRollRequest, GameEvent,
     GameState, QuestRules, RulesetCatalog, RuntimeRules, SceneChoiceSelection, ability_modifier,
     accumulate_attack_roll_mode, active_timeline_conditions, apply_exhaustion_d20_penalty,
-    derive_current_character, exhaustion_effects_for_target, foresight_pool_size,
-    player_check_disadvantage, proficiency_bonus, rejected_command, roll_dice,
+    condition_check_advantage, derive_current_character, exhaustion_effects_for_target,
+    foresight_pool_size, player_check_disadvantage, proficiency_bonus, rejected_command, roll_dice,
 };
 
 pub(super) fn configured_ability_modifier(
@@ -670,6 +670,9 @@ pub(super) fn scene_check_advantage(
     check: &crate::AbilityCheckDefinition,
     ruleset_catalog: &RulesetCatalog,
 ) -> bool {
+    if condition_check_advantage(state, ruleset_catalog, check.ability) {
+        return true;
+    }
     let condition_advantage = ruleset_catalog
         .condition_skill_check_advantages
         .iter()
