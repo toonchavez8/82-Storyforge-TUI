@@ -18,7 +18,7 @@ documentation.
 
 - [x] Record the rule in the project instructions and continuation goal.
 - [ ] Review production files across all crates and record their responsibilities.
-- [ ] Split `storyforge-tui/src/app.rs` into focused modules for application
+- [x] Split `storyforge-tui/src/app.rs` into focused modules for application
   state, saves, spellbook, level-up, world interactions, and input as appropriate.
 - [ ] Split `storyforge-core/src/engine.rs` around coherent command and rule
   responsibilities while preserving event replay boundaries.
@@ -37,3 +37,16 @@ The corresponding counts for content `ruleset.rs` and `validation.rs` were
 4,900 and 3,200. Core `rules.rs`, `magic.rs`, and `creation.rs` also merit a
 responsibility review. These counts guide prioritization. Module boundaries
 follow the code's responsibilities.
+
+## Application split verification
+
+The application workflows now live in focused modules under
+`storyforge-tui/src/app/`. Save decoding, migrations, and published Academy
+fingerprints are separated from input, routing, world interactions, creation,
+level-up, spellbook, inventory, and terminal workflows. The application root
+retains shared state and the existing test scenarios.
+
+Formatting, locked workspace checks, strict Clippy, and all 1,757 workspace
+tests passed. Strict Academy, Wands & Wizards, and 2014 and 2024 SRD validation
+and the campaign doctors passed. An isolated Befuddlement and Finite Incantatem
+terminal playtest and subsequent resume passed.
