@@ -142,3 +142,10 @@ features, spell definitions and validation, casting and targeting, effects,
 conditions, classes, the catalog, and sheet definitions. The root reexports
 the existing public names. Tests remain grouped with their shared fixtures.
 Serialized names and runtime behavior remain unchanged.
+
+## Character creation split
+
+Creation command handling, ruleset-configured choices, event application, and
+character completion now have separate modules. The root retains the shared
+draft and command types and reexports the existing entry points. Event order
+and the saved draft format remain unchanged.

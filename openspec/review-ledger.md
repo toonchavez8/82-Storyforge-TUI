@@ -1,5 +1,10 @@
 # Review ledger
 
+## Character creation modules — 2026-12-22
+
+Legacy commands, configured choices, replay, and completion are separated.
+The public creation entry points and serialized draft remain unchanged.
+
 ## Core rules definitions split — 2026-12-22
 
 The core rules definitions now live in modules named for their responsibilities.
