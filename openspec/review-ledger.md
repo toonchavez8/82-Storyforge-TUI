@@ -3198,3 +3198,13 @@ Academy .239 save upgrade preserves existing stock.
 Academy .240 ruleset and campaign fingerprints are
 `671cf9c5e5e1889e61cbd762301d93b47cb6422d51244dec667eb67f282d16c8` /
 `cd3176659ff7fa12d533959714a6e0328e12b616b57609d460ce0fd10c7e7670`.
+
+## Engine workflow modularization - 2026-12-23
+
+Separate the engine's casting, condition, inventory, journey, and tactical
+workflows. Preserve event order, public interfaces, and saved representations.
+The production-file review remains active.
+
+Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel.

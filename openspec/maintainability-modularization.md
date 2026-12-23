@@ -254,3 +254,15 @@ Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
 validation of the Academy, Wands & Wizards, both SRD profiles and wizard
 campaigns, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel.
+
+## Engine workflow split - 2026-12-23
+
+The engine separates inventory, magic, targeted casting, condition turns,
+sustained actions, dispels, journeys, world time, and tactical turns.
+Weapon attacks, damage, hostile casting, reactions, and movement have focused
+modules. Shared state and command routing retain their existing interfaces.
+
+Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Finite Incantatem
+route recorded disadvantage and resumed the duel. The production-file
+review remains active for the engine and other large modules.

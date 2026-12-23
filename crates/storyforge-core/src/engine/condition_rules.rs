@@ -1,0 +1,198 @@
+//! Apply condition durations, armor, and saving-throw modifiers.
+
+use super::{
+    CombatCondition, CombatState, CombatTarget, ContentId, GameState, RulesetCatalog,
+    active_condition_definitions, armor_impairs_ability, condition_has_tag, cover_bonus,
+    exhaustion_effects_for_target, saving_throw_ability,
+};
+
+pub(super) fn decrement_timed_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    elapsed_rounds: u16,
+    ruleset: &RulesetCatalog,
+) {
+    for condition in conditions.iter_mut() {
+        if !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::UntilDispelled,
+        ) && !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::UntilHarmed,
+        ) && !condition_has_tag(
+            ruleset,
+            &condition.condition,
+            crate::ConditionTag::PersistentForm,
+        ) {
+            condition.rounds_remaining = condition.rounds_remaining.saturating_sub(elapsed_rounds);
+        }
+    }
+    conditions.retain(|condition| condition.rounds_remaining > 0);
+}
+
+pub(super) fn clear_harm_bound_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    except: Option<&ContentId>,
+) {
+    conditions.retain(|active| {
+        active.target != target
+            || except == Some(&active.condition)
+            || !condition_has_tag(ruleset, &active.condition, crate::ConditionTag::UntilHarmed)
+    });
+}
+
+pub(super) fn condition_armor_class_modifier(
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> Result<i16, String> {
+    active_condition_definitions(conditions, ruleset, target)
+        .filter_map(|condition| condition.armor_class_modifier)
+        .try_fold(0_i16, |total, modifier| {
+            total.checked_add(i16::from(modifier)).ok_or_else(|| {
+                "condition armor class modifiers exceed the supported range".to_owned()
+            })
+        })
+}
+
+pub(super) fn armor_class_with_conditions(
+    base: u8,
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> Result<u8, String> {
+    let adjusted = i16::from(base)
+        .checked_add(condition_armor_class_modifier(conditions, ruleset, target)?)
+        .ok_or_else(|| "condition-adjusted armor class exceeds the supported range".to_owned())?;
+    adjusted
+        .try_into()
+        .map_err(|_| "condition-adjusted armor class exceeds the supported range".to_owned())
+}
+
+pub(super) fn duel_cover(combat: &CombatState, target: CombatTarget) -> crate::Cover {
+    combat.cover_against(target)
+}
+
+pub(super) fn duel_armor_class(
+    base: u8,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> Result<u8, String> {
+    duel_armor_class_with_cover(base, combat, ruleset, target, duel_cover(combat, target))
+}
+
+pub(super) fn duel_armor_class_with_cover(
+    base: u8,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    cover: crate::Cover,
+) -> Result<u8, String> {
+    let base = armor_class_with_conditions(base, &combat.conditions, ruleset, target)?;
+    let bonus = cover_bonus(cover, ruleset)?;
+    base.checked_add(bonus)
+        .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())
+}
+
+pub(super) fn condition_save_roll_mode(
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+) -> crate::RollMode {
+    condition_save_roll_mode_excluding(conditions, ruleset, target, ability, None)
+}
+
+pub(super) fn condition_save_roll_mode_excluding(
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+    excluded_condition: Option<&crate::ContentId>,
+) -> crate::RollMode {
+    if conditions.iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && excluded_condition.is_none_or(|excluded| &active.condition != excluded)
+            && ruleset.conditions.iter().any(|condition| {
+                condition.id == active.condition
+                    && condition.disadvantage_on_saves.contains(ability)
+            })
+    }) {
+        crate::RollMode::Disadvantage
+    } else {
+        crate::RollMode::Normal
+    }
+}
+
+pub(super) fn combat_save_roll_mode_excluding(
+    state: &GameState,
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+    excluded_condition: Option<&crate::ContentId>,
+) -> crate::RollMode {
+    apply_save_disadvantage(
+        condition_save_roll_mode_excluding(
+            conditions,
+            ruleset,
+            target,
+            ability,
+            excluded_condition,
+        ),
+        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+            || lunar_save_disadvantage(state, ruleset, target, ability)
+            || (target == CombatTarget::Player
+                && saving_throw_ability(ability)
+                    .is_some_and(|ability| armor_impairs_ability(state, ruleset, ability))),
+    )
+}
+
+pub(super) fn combat_save_roll_mode(
+    state: &GameState,
+    conditions: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &crate::ContentId,
+) -> crate::RollMode {
+    apply_save_disadvantage(
+        condition_save_roll_mode(conditions, ruleset, target, ability),
+        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+            || lunar_save_disadvantage(state, ruleset, target, ability)
+            || (target == CombatTarget::Player
+                && saving_throw_ability(ability)
+                    .is_some_and(|ability| armor_impairs_ability(state, ruleset, ability))),
+    )
+}
+
+pub(super) fn lunar_save_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+    ability: &ContentId,
+) -> bool {
+    target == CombatTarget::Player
+        && state.character.as_ref().is_some_and(|character| {
+            crate::lunar_recovery_effects(character, ruleset, state.world.as_ref())
+                .ability_penalties
+                .contains_key(ability)
+        })
+}
+
+pub(super) fn apply_save_disadvantage(
+    mode: crate::RollMode,
+    disadvantage: bool,
+) -> crate::RollMode {
+    match (mode, disadvantage) {
+        (crate::RollMode::Advantage, true) => crate::RollMode::Normal,
+        (crate::RollMode::Normal | crate::RollMode::Disadvantage, true) => {
+            crate::RollMode::Disadvantage
+        }
+        (mode, false) => mode,
+    }
+}
