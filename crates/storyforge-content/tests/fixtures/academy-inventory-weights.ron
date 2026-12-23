@@ -1,4 +1,10 @@
 inventory_weights_half_pounds: {
+    "ww.item.runespoor-eggs": 2,
+    "ww.item.newt-spleen": 1,
+    "ww.item.powdered-dragon-claw": 1,
+    "ww.item.powdered-scarab-beetle": 1,
+    "ww.item.sloth-brain": 1,
+    "ww.item.wit-sharpening-potion": 2,
     "academy.item.common-herb": 1,
     "academy.item.clean-water": 2,
     "academy.item.animal-blood-flask": 2,

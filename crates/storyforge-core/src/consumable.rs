@@ -347,15 +347,16 @@ fn timed_condition_has_no_effect(
     catalog: &RulesetCatalog,
     condition: &ContentId,
 ) -> Result<bool, String> {
-    let protected = state.combat.as_ref().map_or_else(
+    let conditions = state.combat.as_ref().map_or_else(
         || {
             state
                 .world
                 .as_ref()
-                .is_some_and(|world| antidotes::blocks(&world.timed_conditions, catalog, condition))
+                .map_or(&[][..], |world| world.timed_conditions.as_slice())
         },
-        |combat| antidotes::blocks(&combat.conditions, catalog, condition),
+        |combat| combat.conditions.as_slice(),
     );
+    let protected = antidotes::blocks(conditions, catalog, condition);
     let floors = catalog
         .condition_ability_score_floors
         .iter()
@@ -378,7 +379,15 @@ fn timed_condition_has_no_effect(
             .ok_or_else(|| format!("The ability `{}` is unavailable.", floor.ability))?;
         already_met &= *score >= i16::from(floor.minimum);
     }
-    Ok(already_met)
+    // An antidote still removes its matching effect when the ability floors
+    // are already met. The dose then protects against that effect.
+    let has_countered_condition = conditions.iter().any(|active| {
+        active.target == CombatTarget::Player
+            && active.rounds_remaining > 0
+            && active.source_spell.is_none()
+            && antidotes::counters(catalog, condition, &active.condition)
+    });
+    Ok(already_met && !has_countered_condition)
 }
 
 pub(crate) fn consume_timed_condition(

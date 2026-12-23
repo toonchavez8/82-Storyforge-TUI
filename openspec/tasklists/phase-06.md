@@ -4072,3 +4072,20 @@ Run `./scripts/prepare-befuddlement-dispel-playtest.ps1` with a fresh
 destination. Play the copy, press `p`, select Finite Incantatem, press `z`,
 and confirm. The seeded Intellect caster rolls with disadvantage against the
 higher-level effect. Resume to check the saved condition and duel state.
+
+## Wit-Sharpening Potion - 2026-12-23
+
+- [x] Add the source ingredients and potion to both Wands & Wizards catalogs.
+  Add the Academy formula and apothecary stock.
+- [x] Apply one-hour Intelligence and Wisdom minimums of 20 independently.
+  Preserve higher source scores and consume a dose without effect when both
+  scores already meet the minimum and no matching antidote target is active.
+- [x] Remove and prevent Befuddlement Draught while the potion lasts, including
+  when both scores already meet the minimum. Other antidote targets await
+  their own modeled effects.
+- [x] Cover replay, expiry, exact Academy .237 save migration, and brewing and
+  resume in the terminal.
+
+Run `./scripts/prepare-wit-sharpening-playtest.ps1` with a fresh destination.
+Play the copy, brew with `b`, then use the potion from `I`. Open `c` to see
+the effective scores and confirm Befuddlement is absent.

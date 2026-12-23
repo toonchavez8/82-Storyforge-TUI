@@ -3125,3 +3125,23 @@ Formatting, locked checks, strict Clippy, all 1,770 workspace tests, strict
 pack validation, and campaign doctors passed. An isolated interactive session
 opened and closed the character sheet, crafting, inventory, and spellbook,
 then exited cleanly. The production-file audit remains active.
+
+## Wit-Sharpening Potion review - 2026-12-23
+
+Reviewed the Wands & Wizards source on PDF pages 48 and 92. The potion
+raises Intelligence and Wisdom to at least 20 for one hour and counters
+Befuddlement Draught. The rules retain higher scores and remove active
+Befuddlement even when both scores already meet the minimum.
+
+Other source-listed antidote targets remain open until their effects are
+modeled. The Academy route covers brewing, use, and resume. Exact .237 save
+migration preserves existing stock and adds missing ingredients.
+
+Formatting, locked checks, strict Clippy, all 1,774 workspace tests, strict
+pack validation, and campaign doctors passed. The interactive terminal
+brewed and used the potion, removed one condition, displayed the active
+potion on the character sheet, and exited cleanly.
+
+Academy .238 ruleset and campaign fingerprints are
+`26e04ecf287c16e5653594d7e0b588ccef1aefed8cc775f17892bc5985f50c81` /
+`c863a1e7ddafc1fa27546e02a1c5254ac2808d3dc856e08de75a644250640c70`.

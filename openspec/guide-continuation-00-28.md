@@ -1128,3 +1128,10 @@ applying its condition while the Draught lasts. A blocked dose is consumed.
 The isolated terminal route brews both potions, uses the Draught, and confirms
 the Elixir has no effect. Temporary indifference and other suppressed
 conditions remain open.
+
+## Wit-Sharpening Potion - 2026-12-23
+
+Phase 6 now supports the source's two ability minimums and its antidote to
+Befuddlement Draught. The Academy provides the formula and ingredients. Exact
+Academy .237 saves upgrade to .238 with existing stock preserved. The
+[Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.

@@ -42829,6 +42829,97 @@ mod tests {
     }
 
     #[test]
+    fn two_score_floors_preserve_higher_scores_and_allow_antidotes() -> Result<(), crate::IdError> {
+        for (intelligence, wisdom) in [(14, 22), (20, 21)] {
+            let (mut state, inventory, mut catalog, [effect, antidote, repeat]) =
+                antidote_fixture()?;
+            let condition = ContentId::new("test.condition.peace")?;
+            let intelligence_id = ContentId::new("core.ability.intelligence")?;
+            let wisdom_id = ContentId::new("core.ability.wisdom")?;
+            for (id, title, abbreviation) in [
+                (&intelligence_id, "Intelligence", "INT"),
+                (&wisdom_id, "Wisdom", "WIS"),
+            ] {
+                catalog.abilities.push(
+                    ron::from_str(&format!(
+                        r#"(id: "{id}", title: "{title}", abbreviation: "{abbreviation}", minimum: 3, maximum: 20)"#
+                    ))
+                    .unwrap(),
+                );
+                catalog
+                    .condition_ability_score_floors
+                    .push(crate::ConditionAbilityScoreFloor {
+                        condition: condition.clone(),
+                        ability: id.clone(),
+                        minimum: 20,
+                    });
+            }
+            let mut character =
+                crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
+            character
+                .abilities
+                .insert(intelligence_id.clone(), intelligence);
+            character.abilities.insert(wisdom_id.clone(), wisdom);
+            state.character = Some(character);
+            let before = state.clone();
+            let loot = LootRules::default();
+            let magic = MagicRules::default();
+            let mut engine = GameEngine::new_with_magic_rules(
+                state,
+                42,
+                inventory.clone(),
+                catalog.clone(),
+                loot.clone(),
+                magic.clone(),
+            );
+            let mut events = Vec::new();
+            for (instance, removed, no_effect) in
+                [(effect, 0, false), (antidote, 1, false), (repeat, 0, true)]
+            {
+                let next = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+                    instance,
+                })));
+                assert!(matches!(next.first(), Some(GameEvent::Item(item))
+                    if matches!(item.as_ref(), ItemEvent::ItemTimedConditionApplied(result)
+                        if result.removed.len() == removed && result.no_effect == no_effect)));
+                events.extend(next);
+            }
+            let state = engine.state();
+            let character = state.character.as_ref().unwrap();
+            let derived = crate::derive_character_in_state(character, &catalog, state).unwrap();
+            assert_eq!(character.abilities[&intelligence_id], intelligence);
+            assert_eq!(character.abilities[&wisdom_id], wisdom);
+            assert_eq!(
+                derived.ability_scores[&intelligence_id],
+                intelligence.max(20)
+            );
+            assert_eq!(derived.ability_scores[&wisdom_id], wisdom.max(20));
+            let mut replayed = before;
+            apply_events_with_magic_rules(
+                &mut replayed,
+                &events,
+                &inventory,
+                &loot,
+                &catalog,
+                &magic,
+            );
+            assert_eq!(replayed.world, state.world);
+            assert_eq!(replayed.inventory, state.inventory);
+            engine.dispatch(GameCommand::Wait { minutes: 60 });
+            let expired = engine.state();
+            let derived = crate::derive_character_in_state(
+                expired.character.as_ref().unwrap(),
+                &catalog,
+                expired,
+            )
+            .unwrap();
+            assert_eq!(derived.ability_scores[&intelligence_id], intelligence);
+            assert_eq!(derived.ability_scores[&wisdom_id], wisdom);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn timed_skill_penalties_and_resistance_match_only_the_active_target() {
         let id = |value| ContentId::new(value).unwrap();
         let condition = id("test.condition.euphoria");

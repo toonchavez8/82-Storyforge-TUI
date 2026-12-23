@@ -882,7 +882,7 @@ mod tests {
         assert_eq!(campaign.loot.tables.len(), 0);
         assert_eq!(campaign.loot.containers.len(), 0);
         assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
-        assert_eq!(campaign.recipes.recipes.len(), 10);
+        assert_eq!(campaign.recipes.recipes.len(), 11);
         let wound = &campaign.recipes.recipes[1];
         assert_eq!(wound.id.as_str(), "ww.recipe.wound-cleaning-potion");
         assert_eq!(wound.ingredients.len(), 4);
@@ -961,6 +961,16 @@ mod tests {
                 .is_some()
         );
         assert_eq!(campaign.fingerprint.len(), 64);
+    }
+
+    #[test]
+    fn academy_wit_sharpening_recipe_uses_five_ingredients() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let campaign = load_campaign(&root).unwrap();
+        let wit = &campaign.recipes.recipes[10];
+        assert_eq!(wit.id.as_str(), "ww.recipe.wit-sharpening-potion");
+        assert_eq!(wit.ingredients.len(), 5);
+        assert!(wit.ingredient_quality.is_some());
     }
 
     #[test]

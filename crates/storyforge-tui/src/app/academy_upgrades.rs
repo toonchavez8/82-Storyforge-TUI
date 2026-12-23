@@ -232,6 +232,7 @@ pub(super) fn apply_academy_market_upgrade(
                 | "1.4-storyforge.235"
                 | "1.4-storyforge.236"
                 | "1.4-storyforge.237"
+                | "1.4-storyforge.238"
         )
     {
         return Ok(());
@@ -393,6 +394,7 @@ pub(super) fn add_academy_inscription_shop(
                 | "1.4-storyforge.235"
                 | "1.4-storyforge.236"
                 | "1.4-storyforge.237"
+                | "1.4-storyforge.238"
         )
     {
         return Ok(());
@@ -451,6 +453,11 @@ pub(super) fn add_academy_potion_supplies(
                 | "ww.item.peppermint"
                 | "ww.item.shrivelfigs"
                 | "ww.item.wormwood-infusion"
+                | "ww.item.runespoor-eggs"
+                | "ww.item.newt-spleen"
+                | "ww.item.powdered-dragon-claw"
+                | "ww.item.powdered-scarab-beetle"
+                | "ww.item.sloth-brain"
         ) && shop.stock(&product.item).is_none()
         {
             shop.define_product(
@@ -478,7 +485,7 @@ pub(super) fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=237).contains(&number))
+                    .is_ok_and(|number| (27..=238).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version

@@ -1713,3 +1713,15 @@ check penalties. The shared resolver covers Finite Incantatem, Reparifarge,
 and Dispel Magic. Replay verifies the roll and uses a stored Foresight roll
 once across multiple checks. The [Phase 6 tasklist](tasklists/phase-06.md)
 includes the isolated terminal route.
+
+## Wit-Sharpening Potion - 2026-12-23
+
+Wands & Wizards PDF pages 48 and 92 supply the potion's effect and formula.
+Phase 6 applies independent Intelligence and Wisdom minimums of 20 for one
+hour and counters Befuddlement Draught. Source scores remain unchanged.
+An active matching antidote target is removed even when both scores already
+meet the minimum. Other source-listed antidote targets remain open until their
+effects are modeled.
+
+The Academy route brews and uses the potion and resumes its character sheet.
+The [Phase 6 tasklist](tasklists/phase-06.md) records the playtest.
