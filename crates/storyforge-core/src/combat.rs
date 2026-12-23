@@ -4,14 +4,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ContentId, DiceRollRequest, SpellDelayedDamage};
 
+mod action;
 mod ai;
 mod battlefield;
 mod boss;
 mod counter;
+mod hostile_spells;
 mod morale;
 mod objective;
 mod reaction;
 mod zones;
+pub use action::CombatAction;
 pub use ai::{
     AiAction, AiActionScore, AiCandidate, AiDecision, AiGoalCondition, AiGoalDefinition,
     AiGoalKind, AiGoalScore, AiObservedAction, AiPersonality, AiProfile, AiView, AiWeights,
@@ -27,6 +30,11 @@ pub use boss::{
 };
 pub(crate) use boss::{advance_boss, append_boss_entry_effects};
 pub use counter::CounterDefinition;
+pub use hostile_spells::{
+    hostile_spell_effects_need_attack_bonus, hostile_spell_effects_need_casting_ability_modifier,
+    hostile_spell_effects_supported, hostile_spell_effects_supported_with_attack_bonus,
+    hostile_spell_effects_supported_with_caster_stats,
+};
 pub(crate) use morale::advance_morale;
 pub use morale::{
     MoraleDefinition, MoraleIntimidation, MoraleState, SurrenderDemandStatus, SurrenderResponse,
@@ -39,180 +47,6 @@ pub use objective::{
 pub(crate) use reaction::reaction_accepts;
 pub use reaction::{CombatReactionPrompt, CombatReactionTrigger};
 pub use zones::{SummonDefinition, SummonedAlly, TacticalZone, TimedThreat, ZoneVisibility};
-
-/// A player action available during the minimal duel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CombatAction {
-    /// End the player's turn after using a bonus action.
-    EndTurn,
-    /// Complete a spell delayed on the previous turn.
-    CompleteDelayedSpell,
-    /// Call a temporary helper using the player's action.
-    CallSummon {
-        /// Index into the authored summons.
-        index: u16,
-    },
-    /// Dismiss an active helper without spending the turn.
-    DismissSummon {
-        /// Index into the authored summons.
-        index: u16,
-    },
-    /// Attempt the encounter's authored intimidation check.
-    Intimidate,
-    /// Direct a called helper to operate an interaction.
-    UseSummon {
-        /// Index into the authored summons.
-        summon_index: u16,
-        /// Index into the authored interactions.
-        interaction_index: u16,
-    },
-    /// Spend an action to prepare the selected counter.
-    PrepareCounter {
-        /// Index in the encounter's counter list.
-        index: u16,
-    },
-    /// Respond to the opponent's pending surrender offer.
-    RespondToSurrender {
-        /// The player's response.
-        response: SurrenderResponse,
-    },
-    /// Respond to an opponent's demand that the player surrender.
-    RespondToSurrenderDemand {
-        /// Accepting ends the encounter through its defeat route.
-        accept: bool,
-    },
-    /// Spend an action to use a nearby battlefield interaction.
-    UseInteractable {
-        /// Index in the encounter's authored interaction list.
-        index: u16,
-    },
-    /// The action used when a character changes shape through Metamorph Magic.
-    UseMetamorphMagic,
-    /// Attempt a Strength (Athletics) grapple against the duel opponent.
-    Grapple,
-    /// Spend the bonus action to grapple after a Martial Artist unarmed hit.
-    MartialGrapple,
-    /// Spend an action on a Martial Artist's Pin contest while holding the target.
-    MartialPin,
-    /// Contest a held target, then strike and knock it prone on success.
-    MartialTakedown,
-    /// Release a grapple without spending an action.
-    ReleaseGrapple,
-    /// Attempt to disarm one encounter-authored object held by the opponent.
-    Disarm {
-        /// Index into the opponent's current held-object list.
-        object_index: u16,
-    },
-    /// Contest a held object while grappling, optionally taking it on success.
-    MartialDisarm {
-        /// Index in the opponent's held-object list.
-        object_index: u16,
-        /// Take the item into inventory and release the grapple on success.
-        take: bool,
-    },
-    /// Make a melee strike without a weapon against an opponent within reach.
-    UnarmedStrike,
-    /// Use an active ruleset feature that charms an eligible humanoid.
-    UseCharmAction,
-    /// Use a ruleset feature to calm a hostile beast.
-    CalmBeast,
-    /// Use a ruleset-defined class healing feature as a bonus action.
-    UseClassHealing {
-        /// Index of the feature in the ruleset catalog.
-        feature_index: u16,
-    },
-    /// Sense the visible opponent's hit points after sufficient observation.
-    SenseHitPoints,
-    /// Attack with the currently equipped, pack-defined weapon.
-    WeaponStrike,
-    /// Strike and reroll eligible low weapon damage dice once.
-    WeaponStrikeRerollLowDamage,
-    /// Take the Attack action and spend a bonus action to strike with the offhand.
-    WeaponStrikeWithOffhand,
-    /// Cast a repeatable low-power spell.
-    CastCantrip,
-    /// Spend a first-level slot for a stronger spell.
-    CastLeveledSpell,
-    /// Consume the duel's one healing item.
-    UseItem,
-    /// Spend the action to remove an active condition selected from the
-    /// player's action-removable conditions.
-    ///
-    RemoveActionRemovableCondition {
-        /// Index into [`crate::GameEngine::player_action_removable_conditions`].
-        condition_index: u16,
-    },
-    /// End a condition that can be dismissed with a bonus action.
-    DismissBonusCondition {
-        /// Index in the available bonus-action conditions.
-        condition_index: u16,
-    },
-    /// Make a Dexterity escape check.
-    AttemptEscape,
-    /// Use the action granted by an active concentration effect.
-    UseSustainedSpell,
-    /// Make a pack-configured skill check to stabilize a downed, bandaged opponent.
-    AttemptStabilization,
-    /// Spend this turn's action maintaining an active dedication.
-    MaintainDedication,
-    /// End the player's concentration without spending the turn.
-    ReleaseConcentration,
-    /// Spend movement to close the distance to the opponent.
-    MoveCloser,
-    /// Spend movement to increase the distance to the opponent.
-    MoveAway,
-    /// Cross a larger opponent's occupied space using movement.
-    MoveThroughOpponent,
-    /// Spend half the creature's speed to end Prone.
-    StandUp,
-}
-
-impl CombatAction {
-    /// Returns whether this action makes an attack that can use Foresight.
-    #[must_use]
-    pub const fn supports_foresight_attack(self) -> bool {
-        matches!(
-            self,
-            Self::WeaponStrike
-                | Self::WeaponStrikeRerollLowDamage
-                | Self::UnarmedStrike
-                | Self::CastCantrip
-                | Self::CastLeveledSpell
-        )
-    }
-
-    /// Returns whether this action makes a player ability check eligible for Foresight.
-    #[must_use]
-    pub const fn supports_foresight_check(self) -> bool {
-        matches!(
-            self,
-            Self::Grapple
-                | Self::MartialGrapple
-                | Self::MartialPin
-                | Self::MartialTakedown
-                | Self::Disarm { .. }
-                | Self::MartialDisarm { .. }
-                | Self::AttemptEscape
-                | Self::AttemptStabilization
-                | Self::Intimidate
-        )
-    }
-
-    /// Returns whether the action can replace a visible opponent's check or save.
-    #[must_use]
-    pub const fn supports_opponent_foresight(self) -> bool {
-        matches!(
-            self,
-            Self::Grapple
-                | Self::MartialGrapple
-                | Self::MartialPin
-                | Self::MartialTakedown
-                | Self::Disarm { .. }
-                | Self::MartialDisarm { .. }
-                | Self::UseSustainedSpell
-        )
-    }
-}
 
 /// Terminal outcomes of the duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1025,226 +859,6 @@ pub struct HostileSpellDeflection {
     pub redirect_target: Option<CombatTarget>,
     /// Ordered effect applications produced by the deflection.
     pub applications: Vec<crate::SpellEffectApplication>,
-}
-
-/// Reports whether the current duel model can resolve an enemy spell plan.
-///
-/// This compatibility check excludes ranged spell attacks because it has no
-/// encounter action from which to read the required spell attack bonus.
-#[must_use]
-pub fn hostile_spell_effects_supported(effects: &[crate::SpellEffect]) -> bool {
-    hostile_spell_effects_supported_with_attack_bonus(effects, None)
-}
-
-/// Reports whether a hostile spell plan can resolve with its authored attack bonus.
-///
-/// Ranged spell attacks need the enemy's explicit bonus. Other effects must
-/// fit the duel's existing typed resolver and caster-stat model.
-#[must_use]
-pub fn hostile_spell_effects_supported_with_attack_bonus(
-    effects: &[crate::SpellEffect],
-    spell_attack_bonus: Option<i8>,
-) -> bool {
-    hostile_spell_effects_supported_with_caster_stats(effects, spell_attack_bonus, None)
-}
-
-/// Reports whether a hostile spell plan fits the duel and supplied caster stats.
-#[must_use]
-pub fn hostile_spell_effects_supported_with_caster_stats(
-    effects: &[crate::SpellEffect],
-    spell_attack_bonus: Option<i8>,
-    spellcasting_ability_modifier: Option<i8>,
-) -> bool {
-    let area_effects = effects
-        .iter()
-        .filter(|effect| matches!(effect, crate::SpellEffect::Area { .. }))
-        .count();
-    area_effects <= 1
-        && effects.iter().all(|effect| {
-            hostile_spell_effect_supported(
-                effect,
-                spell_attack_bonus.is_some(),
-                spellcasting_ability_modifier.is_some(),
-            )
-        })
-}
-
-/// Reports whether the typed hostile-spell plan needs a ranged attack bonus.
-#[must_use]
-pub fn hostile_spell_effects_need_attack_bonus(effects: &[crate::SpellEffect]) -> bool {
-    effects.iter().any(|effect| match effect {
-        crate::SpellEffect::RangedSpellAttack { .. } => true,
-        crate::SpellEffect::SavingThrow {
-            on_success,
-            on_failure,
-            ..
-        } => {
-            hostile_spell_effects_need_attack_bonus(on_success)
-                || hostile_spell_effects_need_attack_bonus(on_failure)
-        }
-        crate::SpellEffect::Area { effects, .. } => {
-            hostile_spell_effects_need_attack_bonus(effects)
-        }
-        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
-            hostile_spell_effects_need_attack_bonus(std::slice::from_ref(effect.as_ref()))
-        }
-        _ => false,
-    })
-}
-
-/// Reports whether the active hostile spell plan needs an authored casting modifier.
-#[must_use]
-pub fn hostile_spell_effects_need_casting_ability_modifier(effects: &[crate::SpellEffect]) -> bool {
-    effects.iter().any(|effect| match effect {
-        crate::SpellEffect::CastingAbilityDamage { .. }
-        | crate::SpellEffect::CastingAbilityHealing { .. }
-        | crate::SpellEffect::Knockback { .. } => true,
-        crate::SpellEffect::SavingThrow {
-            on_success,
-            on_failure,
-            ..
-        } => {
-            hostile_spell_effects_need_casting_ability_modifier(on_success)
-                || hostile_spell_effects_need_casting_ability_modifier(on_failure)
-        }
-        crate::SpellEffect::Area { effects, .. } => {
-            hostile_spell_effects_need_casting_ability_modifier(effects)
-        }
-        crate::SpellEffect::RangedSpellAttack { on_hit, .. } => {
-            hostile_spell_effects_need_casting_ability_modifier(on_hit)
-        }
-        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
-            hostile_spell_effects_need_casting_ability_modifier(std::slice::from_ref(
-                effect.as_ref(),
-            ))
-        }
-        _ => false,
-    })
-}
-
-fn hostile_spell_effect_supported(
-    effect: &crate::SpellEffect,
-    has_attack_bonus: bool,
-    has_casting_modifier: bool,
-) -> bool {
-    match effect {
-        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
-        crate::SpellEffect::SavingThrow {
-            on_success,
-            on_failure,
-            ..
-        } => on_success
-            .iter()
-            .chain(on_failure)
-            .all(|effect| hostile_spell_save_branch_effect_supported(effect, has_casting_modifier)),
-        crate::SpellEffect::Area {
-            radius_feet,
-            effects,
-            ..
-        } => {
-            if *radius_feet == 0 {
-                return false;
-            }
-            let [
-                crate::SpellEffect::SavingThrow {
-                    on_success,
-                    on_failure,
-                    half_damage_on_success: true,
-                    ..
-                },
-            ] = effects.as_slice()
-            else {
-                return false;
-            };
-            let [
-                crate::SpellEffect::Damage {
-                    dice: success_dice, ..
-                },
-            ] = on_success.as_slice()
-            else {
-                return false;
-            };
-            matches!(
-                on_failure.as_slice(),
-                [crate::SpellEffect::Damage { dice: failure_dice, .. }]
-                    if failure_dice == success_dice
-            )
-        }
-        crate::SpellEffect::RangedSpellAttack { on_hit, .. } => {
-            has_attack_bonus
-                && on_hit.iter().all(|effect| {
-                    hostile_spell_attack_hit_effect_supported(effect, has_casting_modifier)
-                })
-        }
-        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. }
-            if has_casting_modifier =>
-        {
-            true
-        }
-        crate::SpellEffect::CastingAbilityDamage { .. }
-        | crate::SpellEffect::Healing { .. }
-        | crate::SpellEffect::Stabilize
-        | crate::SpellEffect::CastingAbilityHealing { .. }
-        | crate::SpellEffect::HitPointBudgetAreaCondition { .. }
-        | crate::SpellEffect::ApplyConditionOnSaveFailureBy { .. }
-        | crate::SpellEffect::ApplyTemporaryExhaustionCondition { .. }
-        | crate::SpellEffect::AddExhaustion { .. }
-        | crate::SpellEffect::RemoveCondition { .. }
-        | crate::SpellEffect::RemoveOneCondition { .. }
-        | crate::SpellEffect::DispelSpell { .. }
-        | crate::SpellEffect::DispelAllSpells
-        | crate::SpellEffect::DispelSpellsByConditionTag { .. }
-        | crate::SpellEffect::Knockback { .. }
-        | crate::SpellEffect::PullTogether { .. }
-        | crate::SpellEffect::DropHeldObject { .. }
-        | crate::SpellEffect::ProtectHeldObjectAgainstDisarm { .. }
-        | crate::SpellEffect::RestoreResource { .. }
-        | crate::SpellEffect::SceneFlag { .. }
-        | crate::SpellEffect::CreateCombatArea { .. }
-        | crate::SpellEffect::PointWandNorth
-        | crate::SpellEffect::InterruptHostileSpell { .. }
-        | crate::SpellEffect::PriorIncantato => false,
-    }
-}
-
-fn hostile_spell_attack_hit_effect_supported(
-    effect: &crate::SpellEffect,
-    has_casting_modifier: bool,
-) -> bool {
-    match effect {
-        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
-        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. } => {
-            has_casting_modifier
-        }
-        crate::SpellEffect::SavingThrow {
-            on_success,
-            on_failure,
-            ..
-        } => on_success
-            .iter()
-            .chain(on_failure)
-            .all(|effect| hostile_spell_save_branch_effect_supported(effect, has_casting_modifier)),
-        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
-            matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
-        }
-        _ => false,
-    }
-}
-
-fn hostile_spell_save_branch_effect_supported(
-    effect: &crate::SpellEffect,
-    has_casting_modifier: bool,
-) -> bool {
-    match effect {
-        crate::SpellEffect::Damage { .. } | crate::SpellEffect::ApplyCondition { .. } => true,
-        crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. } => {
-            has_casting_modifier
-        }
-        crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
-            matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
-        }
-        _ => false,
-    }
 }
 
 const fn legacy_dedication_upkeep_due() -> bool {

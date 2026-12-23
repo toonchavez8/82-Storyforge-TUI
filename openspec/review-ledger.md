@@ -3114,3 +3114,14 @@ content validation, and campaign doctors passed. The Academy ruleset and
 campaign fingerprints are
 `856b0fd379cff6d7f7826f218e8829b7cc1cc934fad0fed7e58cbc321d06fb31` /
 `3e9318e150bda5c595d961115958acca5dc1b3bd37cf28b71f520ed8a13a421b`.
+
+## Inventory and runtime modularization review - 2026-12-23
+
+Reviewed the inventory, companion planning, combat, level-up, regional, rest,
+spell-targeting, and terminal-routing boundaries. Public names, save schemas,
+and the precedence of overlapping UI actions remain unchanged.
+
+Formatting, locked checks, strict Clippy, all 1,770 workspace tests, strict
+pack validation, and campaign doctors passed. An isolated interactive session
+opened and closed the character sheet, crafting, inventory, and spellbook,
+then exited cleanly. The production-file audit remains active.

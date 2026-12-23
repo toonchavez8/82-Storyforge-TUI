@@ -203,3 +203,24 @@ exhaustion modifiers. Tests retain access to the same rule boundaries.
 Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
 validation, and campaign doctors passed. The isolated Finite Incantatem
 playtest rolled with disadvantage and resumed the duel.
+
+## Inventory, world, and terminal routing split - 2026-12-23
+
+Inventory now separates storage, equipment, content rules, and errors. Companion
+planning separates validation, schedules, goals, assignments, planning, and
+application. Combat actions and hostile spell validation live alongside the
+combat models. Level-up and regional operations have focused modules.
+
+The engine separates rest actions, recovery, magical adrenaline, spell targeting,
+and world condition eligibility. Terminal action routing is grouped by workflow.
+The dispatcher retains the original priority for overlapping actions and active
+panels. Event display is grouped by spell, combat, and other events.
+
+Public names and serialized models remain unchanged. Tests stay with shared
+fixtures where that improves readability. Continue the production-file audit
+for the remaining large modules.
+
+Formatting, locked checks, strict Clippy, all 1,770 workspace tests, strict
+content validation, and campaign doctors passed. The isolated interactive
+terminal opened the character sheet, crafting, inventory, and spellbook,
+returned to the story, and exited cleanly.
