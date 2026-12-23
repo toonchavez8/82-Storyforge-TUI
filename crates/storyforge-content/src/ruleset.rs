@@ -1347,6 +1347,27 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
     }
+    let mut condition_skill_advantages = BTreeSet::new();
+    for advantage in &ruleset.catalog.condition_skill_check_advantages {
+        if !condition_ids.contains(advantage.condition.as_str())
+            || !skill_ids.contains(advantage.skill.as_str())
+            || !condition_skill_advantages.insert((
+                advantage.condition.as_str(),
+                advantage.ability,
+                advantage.skill.as_str(),
+            ))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-condition-skill-advantage",
+                message: format!(
+                    "condition skill advantage for `{}` and `{}` is unknown or repeated",
+                    advantage.condition, advantage.skill
+                ),
+                path: None,
+            });
+        }
+    }
     let mut condition_damage_resistances = BTreeSet::new();
     for resistance in &ruleset.catalog.condition_damage_resistances {
         if !condition_ids.contains(resistance.condition.as_str()) {
@@ -8356,6 +8377,39 @@ mod tests {
             validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+    }
+
+    #[test]
+    fn condition_skill_advantages_require_unique_known_references() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let advantage = ruleset.catalog.condition_skill_check_advantages[0].clone();
+        ruleset
+            .catalog
+            .condition_skill_check_advantages
+            .push(advantage);
+        ruleset.catalog.condition_skill_check_advantages[0].skill =
+            ContentId::new("test.skill.missing").unwrap();
+        ruleset.catalog.condition_skill_check_advantages[1].condition =
+            ContentId::new("test.condition.missing").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-condition-skill-advantage")
+        );
+        let duplicate = ruleset.catalog.condition_skill_check_advantages[2].clone();
+        ruleset
+            .catalog
+            .condition_skill_check_advantages
+            .push(duplicate);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "ruleset.invalid-condition-skill-advantage")
+                .count()
+                >= 3
         );
     }
 

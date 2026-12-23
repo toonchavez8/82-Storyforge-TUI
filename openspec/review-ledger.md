@@ -2917,3 +2917,20 @@ All 1,733 workspace tests and strict verification gates passed. Current
 Academy ruleset and campaign fingerprints are
 `e728c7cdbbbc5dc57c03a756975491f868c6ebb00f0bedc5d40cbd2fe053d238` /
 `607472e3e5ce11f00c21cf6a84ebbb69359bba9fba88b225a7fc56b0b09c12d9`.
+
+
+## Memory Potion - 2026-12-22
+
+The Wands & Wizards description grants ten minutes of advantage on
+Intelligence (Herbology), Intelligence (History of Magic), and Intelligence
+(Muggle Studies) checks. Appendix A lists Galanthus Nivalis, Sneezewort,
+and a Jobberknoll Feather.
+
+The Academy uses its existing instant brewing and quality rules. The terminal
+route brews, travels, drinks, and takes the Charms Assessment. The source also
+restores lost memories. Reversible memory loss remains open.
+
+All 1,737 workspace tests and strict verification gates passed. Current
+Academy ruleset and campaign fingerprints are
+`962ce3fd3e44543a257ecbf1ba45d30996987b5f369522c73003e7b9cc8cfed6` /
+`e120360a2ed83266a4a0ea6482a911a829510106b20b7889f9d720ace3944513`.

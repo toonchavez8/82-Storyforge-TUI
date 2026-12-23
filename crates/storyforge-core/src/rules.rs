@@ -2890,6 +2890,17 @@ pub struct ConditionDamageVulnerability {
     pub damage_type: ContentId,
 }
 
+/// Advantage on a particular skill check while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionSkillCheckAdvantage {
+    /// Condition granting the advantage.
+    pub condition: ContentId,
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Skill used for the check.
+    pub skill: ContentId,
+}
+
 /// Typed save and failure effects for movement under an active condition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionMovementTrigger {
@@ -3599,6 +3610,9 @@ pub struct RulesetCatalog {
     /// Conditions with mechanics supported by the current combat engine.
     #[serde(default)]
     pub conditions: Vec<ConditionDefinition>,
+    /// Skill checks granted advantage by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,
     /// Damage type resistances granted by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_damage_resistances: Vec<ConditionDamageResistance>,

@@ -5176,6 +5176,10 @@ pub(crate) fn condition_can_live_in_world(
     let has_world_behavior = definition.stabilization_check.is_some()
         || !definition.saving_throw_advantage_against.is_empty()
         || ruleset_catalog
+            .condition_skill_check_advantages
+            .iter()
+            .any(|advantage| advantage.condition == *condition)
+        || ruleset_catalog
             .condition_damage_resistances
             .iter()
             .any(|resistance| resistance.condition == *condition)
@@ -7657,7 +7661,7 @@ fn roll_player_strength_check(
         .saturating_add(skill_modifier)
         .saturating_add(feature_modifier);
     let modifier = apply_exhaustion_d20_penalty(modifier, exhaustion)?;
-    let mode = if scene_check_feature_advantage(state, &check, ruleset) {
+    let mode = if scene_check_advantage(state, &check, ruleset) {
         crate::RollMode::Advantage
     } else {
         crate::RollMode::Normal
@@ -10795,7 +10799,7 @@ fn condition_grants_damage_immunity(
     target: CombatTarget,
     damage_type: &crate::ContentId,
 ) -> bool {
-    damage_conditions(state).iter().any(|active| {
+    active_timeline_conditions(state).iter().any(|active| {
         active.target == target
             && active.rounds_remaining > 0
             && ruleset_catalog
@@ -10808,7 +10812,7 @@ fn condition_grants_damage_immunity(
     })
 }
 
-fn damage_conditions(state: &GameState) -> &[CombatCondition] {
+fn active_timeline_conditions(state: &GameState) -> &[CombatCondition] {
     state.combat.as_ref().map_or_else(
         || {
             state
@@ -10887,7 +10891,7 @@ fn condition_resists_damage_type(
     damage_type: &crate::ContentId,
     magical: bool,
 ) -> bool {
-    damage_conditions(state).iter().any(|active| {
+    active_timeline_conditions(state).iter().any(|active| {
         active.target == target
             && active.rounds_remaining > 0
             && ruleset_catalog
@@ -10907,7 +10911,7 @@ fn condition_vulnerable_to_damage_type(
     target: CombatTarget,
     damage_type: &crate::ContentId,
 ) -> bool {
-    damage_conditions(state).iter().any(|active| {
+    active_timeline_conditions(state).iter().any(|active| {
         active.target == target
             && active.rounds_remaining > 0
             && ruleset_catalog
@@ -16306,7 +16310,7 @@ fn resolve_scene_ability_check(
         check.ability,
         check.skill.as_ref(),
     );
-    let feature_advantage = scene_check_feature_advantage(state, check, ruleset_catalog);
+    let feature_advantage = scene_check_advantage(state, check, ruleset_catalog);
     let mut advantage = feature_advantage;
     let mut disadvantage = player_check_disadvantage(state, ruleset_catalog, check, exhaustion)
         || sight.is_some_and(crate::VisionMode::impairs_sight_perception)
@@ -16661,11 +16665,26 @@ fn investigate_secret(
     )))]
 }
 
-fn scene_check_feature_advantage(
+fn scene_check_advantage(
     state: &GameState,
     check: &crate::AbilityCheckDefinition,
     ruleset_catalog: &RulesetCatalog,
 ) -> bool {
+    let condition_advantage = ruleset_catalog
+        .condition_skill_check_advantages
+        .iter()
+        .any(|rule| {
+            rule.ability == check.ability
+                && check.skill.as_ref() == Some(&rule.skill)
+                && active_timeline_conditions(state).iter().any(|active| {
+                    active.target == CombatTarget::Player
+                        && active.rounds_remaining > 0
+                        && active.condition == rule.condition
+                })
+        });
+    if condition_advantage {
+        return true;
+    }
     if check.tags.is_empty() {
         return false;
     }
@@ -16789,7 +16808,7 @@ fn intimidation_check_request(
         base.saturating_add(skill).saturating_add(feature),
         exhaustion,
     )?;
-    let advantage = scene_check_feature_advantage(state, &check, ruleset);
+    let advantage = scene_check_advantage(state, &check, ruleset);
     let disadvantage = player_check_disadvantage(state, ruleset, &check, exhaustion);
     let mode = match (advantage, disadvantage) {
         (true, false) => crate::RollMode::Advantage,
@@ -19268,7 +19287,7 @@ fn calm_beast_check_request(
         base.saturating_add(skill_modifier).saturating_add(feature),
         exhaustion,
     )?;
-    let mut advantage = scene_check_feature_advantage(state, &check, ruleset);
+    let mut advantage = scene_check_advantage(state, &check, ruleset);
     let mut disadvantage = player_check_disadvantage(state, ruleset, &check, exhaustion);
     accumulate_attack_roll_mode(Some(check.mode), &mut advantage, &mut disadvantage);
     let mode = match (advantage, disadvantage) {
@@ -52770,6 +52789,63 @@ mod tests {
             ..RulesetCatalog::default()
         };
         Ok((state, rules, catalog, instance))
+    }
+
+    #[test]
+    fn timed_skill_advantage_matches_ability_skill_and_target() -> Result<(), crate::IdError> {
+        let condition = ContentId::new("test.condition.memory")?;
+        let skill = ContentId::new("test.skill.history")?;
+        let catalog = RulesetCatalog {
+            condition_skill_check_advantages: vec![crate::ConditionSkillCheckAdvantage {
+                condition: condition.clone(),
+                ability: Ability::Intelligence,
+                skill: skill.clone(),
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut world = WorldState::new(ContentId::new("test.location.start")?, true, Vec::new());
+        world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(ContentId::new("test.scene.start")?);
+        state.world = Some(world);
+        let mut check = crate::AbilityCheckDefinition {
+            ability: Ability::Intelligence,
+            skill: Some(skill),
+            tags: Vec::new(),
+            dc: 12,
+            stealth: None,
+            mode: crate::RollMode::Normal,
+            modifier: 0,
+            success_target: None,
+            failure_target: None,
+        };
+        assert!(super::scene_check_advantage(&state, &check, &catalog));
+        check.ability = Ability::Wisdom;
+        assert!(!super::scene_check_advantage(&state, &check, &catalog));
+        check.ability = Ability::Intelligence;
+        check.skill = Some(ContentId::new("test.skill.other")?);
+        assert!(!super::scene_check_advantage(&state, &check, &catalog));
+        check.skill = Some(ContentId::new("test.skill.history")?);
+        let active = &mut state.world.as_mut().unwrap().timed_conditions[0];
+        active.target = CombatTarget::Enemy;
+        assert!(!super::scene_check_advantage(&state, &check, &catalog));
+        let active = &mut state.world.as_mut().unwrap().timed_conditions[0];
+        active.target = CombatTarget::Player;
+        active.rounds_remaining = 0;
+        assert!(!super::scene_check_advantage(&state, &check, &catalog));
+        Ok(())
     }
 
     #[test]

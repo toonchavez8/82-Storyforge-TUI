@@ -100,5 +100,23 @@
                 tool_proficiency: "ww.item.potioneers-kit",
             )),
         ),
+        (
+            id: "ww.recipe.memory-potion",
+            ingredients: [
+                (item: "ww.item.galanthus-nivalis", quantity: 1),
+                (item: "ww.item.sneezewort", quantity: 1),
+                (item: "ww.item.jobberknoll-feather", quantity: 1),
+            ],
+            flawed: [(definition: "ww.item.memory-potion", charges: None, quality: Flawed, custom_name: None)],
+            standard: [(definition: "ww.item.memory-potion", charges: None, quality: Standard, custom_name: None)],
+            exceptional: [(definition: "ww.item.memory-potion", charges: None, quality: Exceptional, custom_name: None)],
+            duration_minutes: 0,
+            required_location: Some("academy.location.potions-laboratory"),
+            required_tool: Some("ww.item.potioneers-kit"),
+            ingredient_quality: Some((
+                skill_proficiency: "ww.skill.potion_making",
+                tool_proficiency: "ww.item.potioneers-kit",
+            )),
+        ),
     ],
 )

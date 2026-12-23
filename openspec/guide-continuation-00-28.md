@@ -1062,3 +1062,14 @@ remaining duration.
 
 The terminal playtest covers brewing, use, and resume. Other damage types
 remain unaffected.
+
+
+## Memory Potion - 2026-12-22
+
+Phase 6 adds Memory Potion brewing and ten minutes of advantage on the
+source's three Intelligence skills. Brew with Galanthus Nivalis, Sneezewort,
+and a Jobberknoll Feather at the Potions Laboratory.
+
+The terminal route travels to Academy Grounds before drinking and taking
+the Charms Assessment. Restoring lost memories remains open until the game
+models reversible memory loss.

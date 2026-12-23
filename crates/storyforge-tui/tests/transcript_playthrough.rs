@@ -1261,6 +1261,68 @@ fn academy_crinus_muto_appearance_is_playable_and_resumes() {
 }
 
 #[test]
+fn academy_memory_potion_advantage_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let inventory = "                inventory: [\n";
+    let recipes = "            known_recipes: [],";
+    let stacks = "                stacks: {},";
+    let location = "            current_location: \"academy.location.grounds\",";
+    for anchor in [inventory, recipes, stacks, location] {
+        assert_eq!(fixture.matches(anchor).count(), 1);
+    }
+    let save = fixture
+        .replacen(inventory, &format!("{inventory}                    \"ww.item.potioneers-kit\",\n"), 1)
+        .replacen(recipes, "            known_recipes: [\"ww.recipe.memory-potion\"],", 1)
+        .replacen(stacks, "                stacks: {\"ww.item.galanthus-nivalis\": 1, \"ww.item.sneezewort\": 1, \"ww.item.jobberknoll-feather\": 1},", 1)
+        .replacen(location, "            current_location: \"academy.location.potions-laboratory\",", 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let brewed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys b\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(brewed.contains("CraftCompleted"), "{brewed}");
+    let travel = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys m\n:confirm\n:keys n\n:keys m\n3\n:keys n\n:keys n\n:quit\n",
+    ));
+    assert!(
+        travel.contains("TravelCompleted(location:\"academy.location.grounds\""),
+        "{travel}"
+    );
+    let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    let index = inventory
+        .lines()
+        .filter(|line| line.contains(" × "))
+        .position(|line| line.contains("Memory Potion (carried)"))
+        .unwrap_or_else(|| panic!("potion missing: {inventory}"));
+    let keys = vec!["Down"; index].join(" ");
+    let used = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys I\n:keys {keys}\n:confirm\n:back\n:quit\n"),
+    ));
+    assert!(used.contains("ItemTimedConditionApplied"), "{used}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Memory Potion"), "{resumed}");
+    let exam = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys X\n:confirm\n:confirm\n:quit\n",
+    ));
+    assert!(exam.contains("Advantage"), "{exam}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.condition.memory-potion"));
+}
+
+#[test]
 fn academy_fire_protection_brews_and_persists_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

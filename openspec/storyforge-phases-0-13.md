@@ -1649,3 +1649,16 @@ refresh its duration without shortening an existing effect.
 The terminal playthrough brews, uses, and resumes the potion. Exact Academy
 .230 saves upgrade to .231 while preserving existing shop stock. Dragonfire
 and other separately typed damage remain outside this potion's protection.
+
+
+## Memory Potion - 2026-12-22
+
+Phase 6 adds the source-backed Academy formula and a ten-minute skill
+advantage condition. Intelligence checks for Herbology, History of Magic,
+and Muggle Studies receive advantage. Other abilities and skills are
+unaffected. Existing disadvantage cancels advantage as usual.
+
+The terminal route brews the potion, travels to Academy Grounds, drinks it,
+and takes the Charms Assessment. Exact Academy .231 saves upgrade to .232
+with stock preserved. The source also restores lost memories. Reversible
+memory loss remains open.

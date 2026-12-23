@@ -3961,3 +3961,21 @@ Run `./scripts/prepare-fire-protection-playtest.ps1` with a fresh destination.
 Play the copy, press `b` to brew, then open inventory with `I` and use Fire
 Protection Potion. Open the character sheet with `c` to inspect the remaining
 duration. Wait an hour to confirm that the effect expires.
+
+
+## Memory Potion - 2026-12-22
+
+- [x] Add the three source ingredients and potion to both catalogs. Add the
+  instant Academy formula and shop stock.
+- [x] Model ten minutes of advantage on Intelligence checks for Herbology,
+  History of Magic, and Muggle Studies. Validate condition and skill references.
+- [x] Verify timed expiry, replay, exact Academy .231 save upgrades, and a
+  terminal route from brewing to a History of Magic exam.
+- [ ] Restore lost memories when the game supports a reversible memory-loss
+  state. The current rules do not model that state.
+
+Run `./scripts/prepare-memory-potion-playtest.ps1` with a fresh destination.
+Play the copy and brew with `b`. Travel via Lantern Row to Academy Grounds
+before using the potion from `I`. Open exams with `X`, choose a preparation,
+and take the Charms Assessment. The Intelligence (History of Magic) check
+has advantage while the potion lasts. Wait ten minutes to expire the effect.
