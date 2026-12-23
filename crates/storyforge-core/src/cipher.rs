@@ -339,6 +339,10 @@ pub(crate) fn decipher_request(
         .definition
         .difficulty()
         .ok_or("the cipher difficulty is out of range")?;
+    let disadvantaged =
+        crate::engine::saving_throw_ability(&found.definition.ability).is_some_and(|ability| {
+            crate::engine::condition_check_disadvantage(state, catalog, ability)
+        });
     Ok((
         crate::DiceRollRequest {
             label: format!("Decipher {}", found.title()),
@@ -347,7 +351,11 @@ pub(crate) fn decipher_request(
                 sides: 20,
             }],
             modifier,
-            mode: crate::RollMode::Normal,
+            mode: if disadvantaged {
+                crate::RollMode::Disadvantage
+            } else {
+                crate::RollMode::Normal
+            },
             drop_lowest: 0,
             drop_highest: 0,
             d20_floor: None,

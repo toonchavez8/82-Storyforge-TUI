@@ -882,7 +882,7 @@ mod tests {
         assert_eq!(campaign.loot.tables.len(), 0);
         assert_eq!(campaign.loot.containers.len(), 0);
         assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
-        assert_eq!(campaign.recipes.recipes.len(), 8);
+        assert_eq!(campaign.recipes.recipes.len(), 9);
         let wound = &campaign.recipes.recipes[1];
         assert_eq!(wound.id.as_str(), "ww.recipe.wound-cleaning-potion");
         assert_eq!(wound.ingredients.len(), 4);

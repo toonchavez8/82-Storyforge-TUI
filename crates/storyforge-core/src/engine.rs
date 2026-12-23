@@ -5184,6 +5184,14 @@ pub(crate) fn condition_can_live_in_world(
             .iter()
             .any(|advantage| advantage.condition == *condition)
         || ruleset_catalog
+            .condition_ability_check_disadvantages
+            .iter()
+            .any(|rule| rule.condition == *condition)
+        || ruleset_catalog
+            .condition_saving_throw_advantage_excepts
+            .iter()
+            .any(|rule| rule.condition == *condition)
+        || ruleset_catalog
             .condition_damage_resistances
             .iter()
             .any(|resistance| resistance.condition == *condition)
@@ -6855,6 +6863,18 @@ fn saving_throw_roll_factors(
                 .saving_throw_advantage_against
                 .iter()
                 .any(|tag| effects_apply_condition_tag(failure_effects, *tag, ruleset_catalog))
+                || ruleset_catalog
+                    .condition_saving_throw_advantage_excepts
+                    .iter()
+                    .any(|rule| {
+                        rule.condition == condition.id
+                            && effects_apply_condition_tag_except(
+                                failure_effects,
+                                rule.condition_tag,
+                                rule.excluded_tag,
+                                ruleset_catalog,
+                            )
+                    })
         });
     let advantage = feature_advantage || condition_advantage;
     let heightened = target == heightened_target && heightened_save_pending.replace(false);
@@ -6873,7 +6893,7 @@ fn saving_throw_roll_factors(
     }
 }
 
-fn saving_throw_ability(id: &crate::ContentId) -> Option<Ability> {
+pub(crate) fn saving_throw_ability(id: &crate::ContentId) -> Option<Ability> {
     match id.as_str() {
         "core.ability.strength" => Some(Ability::Strength),
         "core.ability.dexterity" => Some(Ability::Dexterity),
@@ -7119,8 +7139,27 @@ fn player_check_disadvantage(
 ) -> bool {
     exhaustion.attack_and_save_disadvantage
         || exhaustion.ability_check_disadvantage
+        || condition_check_disadvantage(state, ruleset, check.ability)
         || armor_impairs_ability(state, ruleset, check.ability)
         || equipped_skill_disadvantage(state, ruleset, check.skill.as_ref())
+}
+
+pub(crate) fn condition_check_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    ability: Ability,
+) -> bool {
+    ruleset
+        .condition_ability_check_disadvantages
+        .iter()
+        .any(|rule| {
+            rule.ability == ability
+                && active_timeline_conditions(state).iter().any(|active| {
+                    active.target == CombatTarget::Player
+                        && active.rounds_remaining > 0
+                        && active.condition == rule.condition
+                })
+        })
 }
 
 fn apply_exhaustion_d20_penalty(
@@ -7674,6 +7713,7 @@ fn roll_player_strength_check(
         mode,
         exhaustion.attack_and_save_disadvantage
             || exhaustion.ability_check_disadvantage
+            || condition_check_disadvantage(state, ruleset, strength)
             || armor_impairs_ability(state, ruleset, strength)
             || equipped_skill_disadvantage(state, ruleset, athletics.as_ref()),
     );
@@ -9534,7 +9574,8 @@ fn stabilization_check_request(
         modifier,
         mode: apply_save_disadvantage(
             check.mode,
-            armor_impairs_ability(state, ruleset_catalog, check.ability)
+            condition_check_disadvantage(state, ruleset_catalog, check.ability)
+                || armor_impairs_ability(state, ruleset_catalog, check.ability)
                 || equipped_skill_disadvantage(state, ruleset_catalog, Some(&check.skill)),
         ),
         drop_lowest: 0,
@@ -15698,7 +15739,14 @@ fn roll_crafting_check(
             sides: 20,
         }],
         modifier,
-        mode: check.mode,
+        mode: combine_roll_modes(
+            check.mode,
+            if condition_check_disadvantage(state, ruleset, check.ability) {
+                crate::RollMode::Disadvantage
+            } else {
+                crate::RollMode::Normal
+            },
+        ),
         drop_lowest: 0,
         drop_highest: 0,
         d20_floor: None,
@@ -52924,6 +52972,108 @@ mod tests {
         assert_eq!(replayed.combat, engine.state().combat);
         assert_eq!(replayed.inventory, engine.state().inventory);
         Ok(())
+    }
+
+    #[test]
+    fn timed_check_disadvantage_and_fear_save_exception_follow_the_active_target() {
+        let id = |value| ContentId::new(value).unwrap();
+        let ward = id("test.condition.ward");
+        let mut catalog = RulesetCatalog::default();
+        for definition in [
+            r#"(id: "test.condition.ward", title: "Ward", description: "Timed draught.")"#,
+            r#"(id: "test.condition.fear", title: "Fear", description: "Fear.", tags: [frightened])"#,
+            r#"(id: "test.condition.dementor", title: "Dementor fear", description: "Dementor fear.", tags: [frightened, dementor_fear])"#,
+            r#"(id: "test.condition.other", title: "Other", description: "Other.")"#,
+        ] {
+            catalog.conditions.push(ron::from_str(definition).unwrap());
+        }
+        for ability in [Ability::Intelligence, Ability::Wisdom] {
+            catalog.condition_ability_check_disadvantages.push(
+                crate::ConditionAbilityCheckDisadvantage {
+                    condition: ward.clone(),
+                    ability,
+                },
+            );
+        }
+        catalog.condition_saving_throw_advantage_excepts.push(
+            crate::ConditionSavingThrowAdvantageExcept {
+                condition: ward.clone(),
+                condition_tag: crate::ConditionTag::Frightened,
+                excluded_tag: crate::ConditionTag::DementorFear,
+            },
+        );
+        let mut world = WorldState::new(id("test.location.start"), true, Vec::new());
+        world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition: ward,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(id("test.scene.start"));
+        state.world = Some(world);
+        let check = |state: &GameState, ability| {
+            super::condition_check_disadvantage(state, &catalog, ability)
+        };
+        assert!(check(&state, Ability::Intelligence));
+        assert!(check(&state, Ability::Wisdom));
+        assert!(!check(&state, Ability::Strength));
+        let effect = |condition| SpellEffect::ApplyCondition {
+            condition,
+            rounds: 10,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            damage_at_target_turn_end: None,
+            target_duration_overrides: Vec::new(),
+        };
+        let save_mode = |state: &GameState, condition| {
+            super::saving_throw_roll_mode(
+                state,
+                &catalog,
+                CombatTarget::Player,
+                &id("core.ability.wisdom"),
+                CombatTarget::Enemy,
+                &std::cell::Cell::new(false),
+                &[effect(condition)],
+            )
+        };
+        assert_eq!(
+            save_mode(&state, id("test.condition.fear")),
+            RollMode::Advantage
+        );
+        assert_eq!(
+            save_mode(&state, id("test.condition.dementor")),
+            RollMode::Normal
+        );
+        assert_eq!(
+            save_mode(&state, id("test.condition.other")),
+            RollMode::Normal
+        );
+        let conditions = &mut state.world.as_mut().unwrap().timed_conditions;
+        conditions[0].target = CombatTarget::Enemy;
+        assert!(!check(&state, Ability::Intelligence));
+        assert_eq!(
+            save_mode(&state, id("test.condition.fear")),
+            RollMode::Normal
+        );
+        let mut active = state.world.as_ref().unwrap().timed_conditions[0].clone();
+        active.target = CombatTarget::Player;
+        state.combat = Some(CombatState::from_setup(duel_setup()));
+        state.combat.as_mut().unwrap().conditions.push(active);
+        assert!(check(&state, Ability::Wisdom));
+        assert_eq!(
+            save_mode(&state, id("test.condition.fear")),
+            RollMode::Advantage
+        );
+        state.combat.as_mut().unwrap().conditions[0].rounds_remaining = 0;
+        assert!(!check(&state, Ability::Wisdom));
     }
 
     #[test]

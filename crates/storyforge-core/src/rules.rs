@@ -2908,6 +2908,26 @@ pub struct ConditionSkillCheckAdvantage {
     pub skill: ContentId,
 }
 
+/// Disadvantage on checks using an ability while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionAbilityCheckDisadvantage {
+    /// Condition imposing the disadvantage.
+    pub condition: ContentId,
+    /// Ability used for the check.
+    pub ability: Ability,
+}
+
+/// Advantage against a condition tag, except when the applied condition has another tag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionSavingThrowAdvantageExcept {
+    /// Condition granting the advantage.
+    pub condition: ContentId,
+    /// Tag on the condition the saving throw would prevent.
+    pub condition_tag: ConditionTag,
+    /// Tag that excludes the saving throw from this advantage.
+    pub excluded_tag: ConditionTag,
+}
+
 /// A minimum effective ability score granted while a condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionAbilityScoreFloor {
@@ -3633,6 +3653,12 @@ pub struct RulesetCatalog {
     /// Skill checks granted advantage by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,
+    /// Ability checks disadvantaged by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_ability_check_disadvantages: Vec<ConditionAbilityCheckDisadvantage>,
+    /// Saving throw advantages with an excluded condition tag.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_saving_throw_advantage_excepts: Vec<ConditionSavingThrowAdvantageExcept>,
     /// Effective ability score minimums granted by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_ability_score_floors: Vec<ConditionAbilityScoreFloor>,

@@ -1684,3 +1684,14 @@ source score stays unchanged as the condition begins and expires.
 The Academy supplies the source ingredients and a Potions Laboratory
 formula. The terminal route verifies brewing, use, the configured sheet,
 and resume. See the [Phase 6 tasklist](tasklists/phase-06.md) for the playtest.
+
+## Befuddlement Draught - 2026-12-22
+
+Phase 6 adds the source's one-hour Intelligence and Wisdom check disadvantage
+and advantage on saves against fear, with the Dementor exception. Both
+Wands & Wizards catalogs contain the potion and its ingredients.
+
+The Academy recipe and shop support brewing in the laboratory. The terminal
+route checks the character sheet and the Charms Assessment. Specialized
+casting checks outside the shared check paths remain open. See the
+[Phase 6 tasklist](tasklists/phase-06.md) for the playtest.

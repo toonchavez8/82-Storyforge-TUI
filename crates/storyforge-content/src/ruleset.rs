@@ -1386,6 +1386,43 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
     }
+    let mut condition_check_disadvantages = BTreeSet::new();
+    for rule in &ruleset.catalog.condition_ability_check_disadvantages {
+        if !condition_ids.contains(rule.condition.as_str())
+            || !condition_check_disadvantages.insert((rule.condition.as_str(), rule.ability))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-condition-check-disadvantage",
+                message: format!(
+                    "condition check disadvantage for `{}` and `{:?}` is unknown or repeated",
+                    rule.condition, rule.ability
+                ),
+                path: None,
+            });
+        }
+    }
+    let mut condition_save_advantages = BTreeSet::new();
+    for rule in &ruleset.catalog.condition_saving_throw_advantage_excepts {
+        if !condition_ids.contains(rule.condition.as_str())
+            || rule.condition_tag == rule.excluded_tag
+            || !condition_save_advantages.insert((
+                rule.condition.as_str(),
+                rule.condition_tag,
+                rule.excluded_tag,
+            ))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-condition-save-advantage",
+                message: format!(
+                    "condition saving throw advantage for `{}` has an unknown condition, identical tags, or a repeated rule",
+                    rule.condition
+                ),
+                path: None,
+            });
+        }
+    }
     let mut condition_damage_resistances = BTreeSet::new();
     for resistance in &ruleset.catalog.condition_damage_resistances {
         if !condition_ids.contains(resistance.condition.as_str()) {
@@ -8395,6 +8432,40 @@ mod tests {
             validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+    }
+
+    #[test]
+    fn condition_check_and_save_rules_require_valid_unique_references() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let check = ruleset.catalog.condition_ability_check_disadvantages[0].clone();
+        ruleset
+            .catalog
+            .condition_ability_check_disadvantages
+            .push(check);
+        ruleset.catalog.condition_ability_check_disadvantages[1].condition =
+            ContentId::new("test.condition.missing").unwrap();
+        let save = ruleset.catalog.condition_saving_throw_advantage_excepts[0].clone();
+        ruleset
+            .catalog
+            .condition_saving_throw_advantage_excepts
+            .push(save);
+        ruleset.catalog.condition_saving_throw_advantage_excepts[0].excluded_tag =
+            storyforge_core::ConditionTag::Frightened;
+        let diagnostics = validate_ruleset(&ruleset);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.code == "ruleset.invalid-condition-check-disadvantage")
+                .count(),
+            2
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.code == "ruleset.invalid-condition-save-advantage")
         );
     }
 

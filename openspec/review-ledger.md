@@ -2967,3 +2967,19 @@ All 1,746 workspace tests and strict verification gates passed. Current
 Academy ruleset and campaign fingerprints are
 `41bacc54ff76870914d912bd3761c983dc2b0a962695ca19792c7987d5649cfa` /
 `339a22ca2309e8e9d4360cf7ac76b14b86c2535e0ef03efd7ebd3cc2bf65f775`.
+
+## Befuddlement Draught review - 2026-12-22
+
+Wands & Wizards PDF page 44 gives one hour of disadvantage on Intelligence
+and Wisdom checks and advantage on saves against fear except Dementor fear.
+Appendix A, page 92, lists lovage, scurvy grass, and sneezewort.
+
+The isolated terminal route brews, uses, resumes, and opens the Charms
+Assessment. Tests cover condition targeting, expiry, fear-save exceptions,
+and exact Academy .234 save migration. Specialized casting checks outside
+the shared check paths remain open.
+
+All 1,750 workspace tests and strict verification gates passed. Academy
+ruleset and campaign fingerprints are
+`a44d8b2c5490c4500168345cb089d64192f98043532bc352aac1ce3a83b81690` /
+`9aa401bf19c52b4e233ede81365aa7b5b302880c570a519dc64c4f698a320d64`.

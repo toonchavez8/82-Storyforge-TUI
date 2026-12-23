@@ -1094,3 +1094,10 @@ score consumes the dose without extending the effect.
 
 The isolated terminal route brews, drinks, and resumes. Use
 `./scripts/prepare-strengthening-solution-playtest.ps1` to repeat it.
+
+## Befuddlement Draught - 2026-12-22
+
+The Phase 6 potion route now brews, uses, and resumes the draught. The
+Charms Assessment shows disadvantage while the condition lasts. Core tests
+cover the fear-save exception and the world and duel clocks. Specialized
+casting checks outside the shared check paths remain open.

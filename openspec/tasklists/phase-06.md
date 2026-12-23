@@ -4011,3 +4011,20 @@ one-hour ward remains.
 Run `./scripts/prepare-strengthening-solution-playtest.ps1` with a fresh
 destination. Play the copy, brew with `b`, and use the dose from `I`.
 Open `c` to see Strength 21. Wait an hour to see the original score.
+
+## Befuddlement Draught - 2026-12-22
+
+- [x] Add the source ingredients, potion, Academy formula, and shop stock.
+- [x] Apply one hour of disadvantage to Intelligence and Wisdom scene,
+  crafting, cipher, and stabilization checks. Preserve normal cancellation
+  when advantage also applies.
+- [x] Grant advantage on saves against frightened conditions except those
+  tagged as Dementor fear. Validate the ruleset references and test both clocks.
+- [x] Verify the exact Academy .234 save upgrade and terminal brewing, use,
+  resume, and the Charms Assessment disadvantage.
+- [ ] Extend the condition check modifier to specialized casting checks that
+  bypass the shared ability-check paths.
+
+Run `./scripts/prepare-befuddlement-draught-playtest.ps1` with a fresh
+destination. Brew with `b`, travel to Academy Grounds, and use the dose from
+`I`. Open `c` to see the condition, then open `X` for the assessment.
