@@ -150,6 +150,8 @@ pub enum ItemEvent {
     ItemStabilized(Box<crate::ItemStabilizationResolution>),
     /// One dose removed a spell-induced condition.
     ItemConditionRemoved(Box<crate::ItemConditionRemovalResolution>),
+    /// A dose applied or refreshed a finite condition on the user.
+    ItemTimedConditionApplied(Box<crate::ItemTimedConditionResolution>),
     /// An item was equipped, replacing the previous occupant of its slot.
     ItemEquipped {
         /// Unique item instance now equipped.
@@ -606,6 +608,7 @@ pub fn apply_item_events_with_character(
         | ItemEvent::ItemUsed(_)
         | ItemEvent::ItemStabilized(_)
         | ItemEvent::ItemConditionRemoved(_)
+        | ItemEvent::ItemTimedConditionApplied(_)
         | ItemEvent::LootClaimed { .. } => {}
         ItemEvent::ItemEquipped {
             instance,

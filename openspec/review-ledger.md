@@ -2900,3 +2900,20 @@ All 1,728 workspace tests and strict verification gates passed. Current
 Academy ruleset and campaign fingerprints are
 `a2286bd647b94ae9d6dbbe21bad051d85c7ca82c9b57da7f515389f4194ef717` /
 `6ed14853c4ee0a77afe377e4df3896794d7561ef5b6f75f9f1b4eb2a53d81088`.
+
+
+## Fire Protection Potion - 2026-12-22
+
+The Wands & Wizards description gives one hour of fire resistance. Appendix A
+lists Bursting Mushroom, Powdered Wartcap, and Vial of Salamander Blood.
+The Academy uses its existing instant brewing and quality rules.
+
+The terminal playthrough brewed and used a dose and resumed with the effect
+active. Core tests cover typed resistance, expiry, and altered replay events.
+Content tests cover missing conditions and zero duration. The save test
+checks the exact .230 fingerprints and preserves existing stock.
+
+All 1,733 workspace tests and strict verification gates passed. Current
+Academy ruleset and campaign fingerprints are
+`e728c7cdbbbc5dc57c03a756975491f868c6ebb00f0bedc5d40cbd2fe053d238` /
+`607472e3e5ce11f00c21cf6a84ebbb69359bba9fba88b225a7fc56b0b09c12d9`.

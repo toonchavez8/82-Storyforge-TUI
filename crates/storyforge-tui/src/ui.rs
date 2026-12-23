@@ -112,6 +112,7 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
                 if let Some(alignment) = &derived.lunar_alignment {
                     lines.push(format!("Alignment: {alignment}"));
                 }
+                lines.extend(active_condition_labels(state, &campaign.ruleset.catalog));
                 for section in &campaign.ruleset.sheet.sections {
                     for field in &section.fields {
                         lines.extend(dynamic_field_lines(
@@ -3795,6 +3796,11 @@ fn inventory_entry_details(app: &App, entry: Option<&crate::app::InventoryEntry>
 fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut Vec<String>) {
     if entry.unique_instance.is_some() {
         if let Some(effect) = &entry.use_effect {
+            if let Some(timed) = &effect.timed_condition {
+                lines.push(format!("Applies a condition for {} rounds", timed.rounds));
+                lines.push("[Enter] Use one dose".to_owned());
+                return;
+            }
             if effect.stabilizes_downed_creature {
                 lines.push("Stabilizes a downed living opponent within 5 feet".to_owned());
                 lines.push("[Enter] Use one dose".to_owned());
@@ -8561,26 +8567,10 @@ fn render_scrollable_character_sheet(
     );
 }
 
-fn render_sheet_canvas(
-    canvas: &mut Buffer,
-    width: u16,
-    character: &CharacterAggregate,
-    sheet: &CharacterSheetDefinition,
-    catalog: &storyforge_core::RulesetCatalog,
+fn active_condition_labels(
     state: &GameState,
-    theme: Theme,
-) -> u16 {
-    let Ok(derived) = derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    ) else {
-        Paragraph::new("Unable to derive this character from the active ruleset.")
-            .render(Rect::new(0, 0, width, 3), canvas);
-        return 3;
-    };
+    catalog: &storyforge_core::RulesetCatalog,
+) -> Vec<String> {
     let combat_conditions = state
         .combat
         .as_ref()
@@ -8589,7 +8579,7 @@ fn render_sheet_canvas(
         .world
         .as_ref()
         .map_or(&[][..], |world| world.timed_conditions.as_slice());
-    let active_conditions = combat_conditions
+    combat_conditions
         .iter()
         .chain(world_conditions)
         .filter(|condition| {
@@ -8638,7 +8628,30 @@ fn render_sheet_canvas(
                 format!("{title} ({} rounds)", condition.rounds_remaining)
             }
         })
-        .collect();
+        .collect()
+}
+
+fn render_sheet_canvas(
+    canvas: &mut Buffer,
+    width: u16,
+    character: &CharacterAggregate,
+    sheet: &CharacterSheetDefinition,
+    catalog: &storyforge_core::RulesetCatalog,
+    state: &GameState,
+    theme: Theme,
+) -> u16 {
+    let Ok(derived) = derive_character_in_world(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+    ) else {
+        Paragraph::new("Unable to derive this character from the active ruleset.")
+            .render(Rect::new(0, 0, width, 3), canvas);
+        return 3;
+    };
+    let active_conditions = active_condition_labels(state, catalog);
     let context = SheetRenderContext {
         width,
         character,
@@ -9973,6 +9986,8 @@ fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
         format!("Used {} (+{gain} HP)", resolution.title)
     } else if let storyforge_core::ItemEvent::ItemStabilized(resolution) = event {
         format!("Used {} to stabilize a creature", resolution.title)
+    } else if let storyforge_core::ItemEvent::ItemTimedConditionApplied(resolution) = event {
+        format!("Used {} ({})", resolution.title, resolution.condition_title)
     } else if let storyforge_core::ItemEvent::ItemConditionRemoved(resolution) = event {
         format!("Used {} to remove a magical condition", resolution.title)
     } else {

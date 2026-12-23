@@ -1637,3 +1637,15 @@ replay. Exact Academy .229 saves upgrade to .230 with existing stock intact.
 A humanoid practice partner provides a terminal route for casting Stupefy and
 using the potion. The source gives no numeric HP restoration, so the modeled
 effect wakes the target. Other allies and spell-free sleep remain open.
+
+
+## Fire Protection Potion - 2026-12-22
+
+Phase 6 adds the source-backed Academy formula and a timed item condition.
+A dose grants resistance to typed fire damage for one hour. The condition
+travels with the player and expires on the existing clock. Repeated doses
+refresh its duration without shortening an existing effect.
+
+The terminal playthrough brews, uses, and resumes the potion. Exact Academy
+.230 saves upgrade to .231 while preserving existing shop stock. Dragonfire
+and other separately typed damage remain outside this potion's protection.

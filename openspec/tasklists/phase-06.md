@@ -3945,3 +3945,19 @@ For the regular route, learn the recipe and Stupefy, carry the kit and
 ingredients, and brew at the Potions Laboratory. Take the service stair to the
 practice ring and choose the recovery partner. The current duel supports
 one nearby opponent. Other allies and spell-free causes of sleep remain open.
+
+
+## Fire Protection Potion - 2026-12-22
+
+- [x] Add the three source ingredients, a timed potion effect, and the Academy
+  formula and shop stock. Keep the source's one-hour duration for every quality.
+- [x] Track the dose's fire resistance on the world or duel clock. Refresh an
+  existing item effect without shortening it and preserve spell provenance.
+- [x] Validate condition references and duration. Check replay, expiry, and
+  exact Academy .230 save upgrades with stock preserved.
+- [x] Exercise brewing, drinking, and resume in the terminal.
+
+Run `./scripts/prepare-fire-protection-playtest.ps1` with a fresh destination.
+Play the copy, press `b` to brew, then open inventory with `I` and use Fire
+Protection Potion. Open the character sheet with `c` to inspect the remaining
+duration. Wait an hour to confirm that the effect expires.

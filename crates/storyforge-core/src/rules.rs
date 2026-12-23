@@ -550,16 +550,36 @@ pub struct ItemUseEffect {
     /// Remove this condition from a nearby opponent when a spell caused it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removes_magical_condition: Option<ContentId>,
+    /// Apply a finite condition to the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timed_condition: Option<TimedItemCondition>,
+}
+
+/// A condition applied by an item for a fixed number of six-second rounds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimedItemCondition {
+    /// Condition supplied by the active ruleset.
+    pub condition: ContentId,
+    /// Duration in combat rounds, also tracked by the world clock.
+    pub rounds: u16,
 }
 
 impl ItemUseEffect {
     /// Checks that the dose has one supported effect.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        if self.stabilizes_downed_creature && self.removes_magical_condition.is_some() {
+        let non_healing_effects = u8::from(self.stabilizes_downed_creature)
+            + u8::from(self.removes_magical_condition.is_some())
+            + u8::from(self.timed_condition.is_some());
+        if non_healing_effects > 1
+            || self
+                .timed_condition
+                .as_ref()
+                .is_some_and(|effect| effect.rounds == 0)
+        {
             return false;
         }
-        if self.stabilizes_downed_creature || self.removes_magical_condition.is_some() {
+        if non_healing_effects == 1 {
             return self.healing.is_empty() && self.modifier == 0 && self.scene_status.is_none();
         }
         let mut minimum = 0_i32;

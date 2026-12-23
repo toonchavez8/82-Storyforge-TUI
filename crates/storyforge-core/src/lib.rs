@@ -121,7 +121,8 @@ pub use companion::{
 };
 pub use companion_world::*;
 pub use consumable::{
-    ItemConditionRemovalResolution, ItemStabilizationResolution, ItemUseResolution,
+    ItemConditionRemovalResolution, ItemStabilizationResolution, ItemTimedConditionResolution,
+    ItemUseResolution,
 };
 pub use crafting::{
     CraftOutcome, CraftedItemDefinition, CraftingCheckDefinition, CraftingCheckResult,
@@ -238,7 +239,8 @@ pub use rules::{
     SlotRecoveryBudget, SpellAttackUpcastStep, SpellCasting, SpellCastingTime,
     SpellConditionDurationOverride, SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant,
     SpellReactionTrigger, SpellSlotProgression, SpellTag, SpellTargets, SpellUpcastStep,
-    StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, WeaponProfile,
+    StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, TimedItemCondition,
+    WeaponProfile,
 };
 pub use school::{
     ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,

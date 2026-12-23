@@ -5162,7 +5162,10 @@ fn condition_can_be_persisted_outside_duel(
         && condition_can_live_in_world(ruleset_catalog, condition)
 }
 
-fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &ContentId) -> bool {
+pub(crate) fn condition_can_live_in_world(
+    ruleset_catalog: &RulesetCatalog,
+    condition: &ContentId,
+) -> bool {
     let Some(definition) = ruleset_catalog
         .conditions
         .iter()
@@ -5172,6 +5175,18 @@ fn condition_can_live_in_world(ruleset_catalog: &RulesetCatalog, condition: &Con
     };
     let has_world_behavior = definition.stabilization_check.is_some()
         || !definition.saving_throw_advantage_against.is_empty()
+        || ruleset_catalog
+            .condition_damage_resistances
+            .iter()
+            .any(|resistance| resistance.condition == *condition)
+        || ruleset_catalog
+            .condition_damage_immunities
+            .iter()
+            .any(|immunity| immunity.condition == *condition)
+        || ruleset_catalog
+            .condition_damage_vulnerabilities
+            .iter()
+            .any(|vulnerability| vulnerability.condition == *condition)
         || definition.tags.iter().any(|tag| {
             matches!(
                 tag,
@@ -10780,19 +10795,29 @@ fn condition_grants_damage_immunity(
     target: CombatTarget,
     damage_type: &crate::ContentId,
 ) -> bool {
-    state.combat.as_ref().is_some_and(|combat| {
-        combat.conditions.iter().any(|active| {
-            active.target == target
-                && active.rounds_remaining > 0
-                && ruleset_catalog
-                    .condition_damage_immunities
-                    .iter()
-                    .any(|immunity| {
-                        immunity.condition == active.condition
-                            && damage_types_match(&immunity.damage_type, damage_type)
-                    })
-        })
+    damage_conditions(state).iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && ruleset_catalog
+                .condition_damage_immunities
+                .iter()
+                .any(|immunity| {
+                    immunity.condition == active.condition
+                        && damage_types_match(&immunity.damage_type, damage_type)
+                })
     })
+}
+
+fn damage_conditions(state: &GameState) -> &[CombatCondition] {
+    state.combat.as_ref().map_or_else(
+        || {
+            state
+                .world
+                .as_ref()
+                .map_or(&[][..], |world| world.timed_conditions.as_slice())
+        },
+        |combat| combat.conditions.as_slice(),
+    )
 }
 
 fn player_resists_damage_type(
@@ -10862,19 +10887,17 @@ fn condition_resists_damage_type(
     damage_type: &crate::ContentId,
     magical: bool,
 ) -> bool {
-    state.combat.as_ref().is_some_and(|combat| {
-        combat.conditions.iter().any(|active| {
-            active.target == target
-                && active.rounds_remaining > 0
-                && ruleset_catalog
-                    .condition_damage_resistances
-                    .iter()
-                    .any(|resistance| {
-                        resistance.condition == active.condition
-                            && damage_types_match(&resistance.damage_type, damage_type)
-                            && !(resistance.nonmagical_only && magical)
-                    })
-        })
+    damage_conditions(state).iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && ruleset_catalog
+                .condition_damage_resistances
+                .iter()
+                .any(|resistance| {
+                    resistance.condition == active.condition
+                        && damage_types_match(&resistance.damage_type, damage_type)
+                        && !(resistance.nonmagical_only && magical)
+                })
     })
 }
 
@@ -10884,18 +10907,16 @@ fn condition_vulnerable_to_damage_type(
     target: CombatTarget,
     damage_type: &crate::ContentId,
 ) -> bool {
-    state.combat.as_ref().is_some_and(|combat| {
-        combat.conditions.iter().any(|active| {
-            active.target == target
-                && active.rounds_remaining > 0
-                && ruleset_catalog
-                    .condition_damage_vulnerabilities
-                    .iter()
-                    .any(|vulnerability| {
-                        vulnerability.condition == active.condition
-                            && damage_types_match(&vulnerability.damage_type, damage_type)
-                    })
-        })
+    damage_conditions(state).iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && ruleset_catalog
+                .condition_damage_vulnerabilities
+                .iter()
+                .any(|vulnerability| {
+                    vulnerability.condition == active.condition
+                        && damage_types_match(&vulnerability.damage_type, damage_type)
+                })
     })
 }
 
@@ -27541,6 +27562,9 @@ pub fn apply_events_with_campaign_rules(
                 crate::ItemEvent::ItemConditionRemoved(resolution) => {
                     Some(resolution.item.instance_id)
                 }
+                crate::ItemEvent::ItemTimedConditionApplied(resolution) => {
+                    Some(resolution.item.instance_id)
+                }
                 _ => None,
             }
         {
@@ -27902,6 +27926,15 @@ fn plan_item_use(
                 instance,
             )?;
             crate::ItemEvent::ItemConditionRemoved(Box::new(resolution))
+        } else if crate::consumable::is_timed_condition_item(state, runtime_rules.ruleset, instance)
+        {
+            let resolution = crate::consumable::consume_timed_condition(
+                &mut projected,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                instance,
+            )?;
+            crate::ItemEvent::ItemTimedConditionApplied(Box::new(resolution))
         } else {
             let resolution = crate::consumable::consume(
                 &mut projected,
@@ -52721,6 +52754,7 @@ mod tests {
                         modifier: 0,
                         stabilizes_downed_creature: false,
                         removes_magical_condition: None,
+                        timed_condition: None,
                         scene_status: Some(crate::SceneStatus {
                             id: ContentId::new("test.condition.nauseous")?,
                             title: "Nauseous".to_owned(),
@@ -52736,6 +52770,126 @@ mod tests {
             ..RulesetCatalog::default()
         };
         Ok((state, rules, catalog, instance))
+    }
+
+    #[test]
+    fn timed_dose_resists_only_its_damage_type_and_replays() -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let condition = ContentId::new("test.condition.fire-protection")?;
+        let fire = ContentId::new("test.damage.fire")?;
+        let cold = ContentId::new("test.damage.cold")?;
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition: condition.clone(),
+            rounds: 600,
+        });
+        catalog.conditions.push(
+            ron::from_str(r#"(id: "test.condition.fire-protection", title: "Fire Protection", description: "Resists fire.")"#)
+                .unwrap(),
+        );
+        catalog
+            .condition_damage_resistances
+            .push(crate::ConditionDamageResistance {
+                condition,
+                damage_type: fire.clone(),
+                nonmagical_only: false,
+            });
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.start")?,
+            true,
+            Vec::new(),
+        ));
+        let before = state.clone();
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance,
+        })));
+        assert!(matches!(events.first(), Some(GameEvent::Item(item))
+            if matches!(item.as_ref(), ItemEvent::ItemTimedConditionApplied(_))));
+        assert!(engine.state().inventory.unique_items().is_empty());
+        assert!(super::player_resists_damage_type(
+            engine.state(),
+            &catalog,
+            &fire,
+            true
+        ));
+        assert!(!super::player_resists_damage_type(
+            engine.state(),
+            &catalog,
+            &cold,
+            true
+        ));
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        assert_eq!(replayed.world, engine.state().world);
+        let mut altered = events;
+        let GameEvent::Item(item) = &mut altered[0] else {
+            unreachable!()
+        };
+        let ItemEvent::ItemTimedConditionApplied(resolution) = item.as_mut() else {
+            unreachable!()
+        };
+        resolution.applied.rounds_remaining = 601;
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(&mut rejected, &altered, &inventory, &loot, &catalog, &magic);
+        assert_eq!(rejected.inventory, before.inventory);
+        assert_eq!(rejected.world, before.world);
+        engine.dispatch(GameCommand::Wait { minutes: 59 });
+        assert!(super::player_resists_damage_type(
+            engine.state(),
+            &catalog,
+            &fire,
+            false
+        ));
+        engine.dispatch(GameCommand::Wait { minutes: 1 });
+        assert!(!super::player_resists_damage_type(
+            engine.state(),
+            &catalog,
+            &fire,
+            false
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn timed_dose_rejects_permanent_conditions_without_spending() -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let condition = ContentId::new("test.condition.permanent-light")?;
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition,
+            rounds: 600,
+        });
+        catalog.conditions.push(ron::from_str(
+            r#"(id: "test.condition.permanent-light", title: "Light", description: "Persistent light.", tags: [until_dispelled, emits_light(bright_cone_feet: 15, dim_extension_feet: 15)])"#,
+        ).unwrap());
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.start")?,
+            true,
+            Vec::new(),
+        ));
+        let before = state.clone();
+        let mut engine = GameEngine::new_with_ruleset(state, 42, inventory, catalog);
+        engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance,
+        })));
+        assert_eq!(engine.state().inventory, before.inventory);
+        assert_eq!(engine.state().world, before.world);
+        Ok(())
     }
 
     #[test]

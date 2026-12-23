@@ -883,6 +883,26 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 path: None,
             });
         }
+        if item.use_effects.values().any(|effect| {
+            effect.timed_condition.as_ref().is_some_and(|timed| {
+                ruleset.catalog.conditions.iter().any(|condition| {
+                    condition.id == timed.condition
+                        && condition
+                            .tags
+                            .contains(&storyforge_core::ConditionTag::UntilDispelled)
+                })
+            })
+        }) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.nonfinite-item-condition",
+                message: format!(
+                    "item `{}` requires a condition with a finite duration",
+                    item.id
+                ),
+                path: None,
+            });
+        }
     }
     unique_ids(
         ruleset.catalog.creation_steps.iter().map(|step| &step.id),
@@ -1122,11 +1142,15 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 .removes_magical_condition
                 .as_ref()
                 .is_some_and(|condition| !condition_ids.contains(condition.as_str()))
+                || effect
+                    .timed_condition
+                    .as_ref()
+                    .is_some_and(|timed| !condition_ids.contains(timed.condition.as_str()))
         }) {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: "ruleset.unknown-item-condition",
-                message: format!("item `{}` removes an unknown condition", item.id),
+                message: format!("item `{}` refers to an unknown condition", item.id),
                 path: None,
             });
         }
@@ -8332,6 +8356,61 @@ mod tests {
             validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+    }
+
+    #[test]
+    fn timed_doses_require_a_known_condition_and_positive_duration() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let index = ruleset
+            .catalog
+            .items
+            .iter()
+            .position(|item| item.id.as_str() == "ww.item.fire-protection-potion")
+            .unwrap();
+        let original = ruleset.catalog.items[index].clone();
+        ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap()
+            .timed_condition
+            .as_mut()
+            .unwrap()
+            .condition = ContentId::new("test.condition.missing").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.unknown-item-condition")
+        );
+        ruleset.catalog.items[index] = original;
+        ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap()
+            .timed_condition
+            .as_mut()
+            .unwrap()
+            .rounds = 0;
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+        let timed = ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap()
+            .timed_condition
+            .as_mut()
+            .unwrap();
+        timed.rounds = 600;
+        timed.condition = ContentId::new("ww.condition.lumos").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.nonfinite-item-condition")
         );
     }
 

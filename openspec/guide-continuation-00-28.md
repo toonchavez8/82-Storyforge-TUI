@@ -1050,3 +1050,15 @@ dose spent. Exact Academy .229 saves upgrade without resetting shop stock.
 
 The current duel supports one visible opponent within five feet. Other
 allies and spell-free sleep remain open.
+
+
+## Fire Protection Potion - 2026-12-22
+
+Phase 6 adds Fire Protection Potion brewing and a one-hour typed fire
+resistance. The Academy supplies Bursting Mushroom, Powdered Wartcap, and a
+Vial of Salamander Blood. Brew at the Potions Laboratory with a Potioneer's
+Kit. Use the dose from inventory and inspect the character sheet for its
+remaining duration.
+
+The terminal playtest covers brewing, use, and resume. Other damage types
+remain unaffected.

@@ -51,6 +51,21 @@ pub struct ItemConditionRemovalResolution {
     pub removed: CombatCondition,
 }
 
+/// A finite condition applied to the user by a dose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemTimedConditionResolution {
+    /// The dose consumed by the action.
+    pub item: ItemInstance,
+    /// Display name of the item.
+    pub title: String,
+    /// Display name of the condition.
+    pub condition_title: String,
+    /// Previous duration of this item condition, when already active.
+    pub previous_rounds: Option<u16>,
+    /// The condition after application.
+    pub applied: CombatCondition,
+}
+
 fn item_use_effect<'a>(
     state: &GameState,
     catalog: &'a RulesetCatalog,
@@ -81,6 +96,14 @@ pub(crate) fn is_magical_remedy(
 ) -> bool {
     item_use_effect(state, catalog, instance)
         .is_some_and(|effect| effect.removes_magical_condition.is_some())
+}
+
+pub(crate) fn is_timed_condition_item(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    instance: ItemInstanceId,
+) -> bool {
+    item_use_effect(state, catalog, instance).is_some_and(|effect| effect.timed_condition.is_some())
 }
 
 fn validate_use_context(state: &GameState) -> Result<(), String> {
@@ -231,6 +254,108 @@ pub(crate) fn consume_magical_remedy(
         item,
         title: definition.title.clone(),
         removed,
+    })
+}
+
+pub(crate) fn consume_timed_condition(
+    state: &mut GameState,
+    catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
+    instance: ItemInstanceId,
+) -> Result<ItemTimedConditionResolution, String> {
+    validate_use_context(state)?;
+    let item = state
+        .inventory
+        .unique_items()
+        .get(&instance)
+        .ok_or_else(|| "This item is no longer in your inventory.".to_owned())?;
+    if item.charges.is_some()
+        || state.equipment.contains_instance(instance)
+        || state.equipment.attuned_items().contains(&instance)
+    {
+        return Err("Select an unequipped, single-use dose.".to_owned());
+    }
+    let definition = catalog
+        .items
+        .iter()
+        .find(|definition| definition.id == item.definition_id)
+        .filter(|definition| definition.is_single_dose())
+        .ok_or_else(|| "This item has no configured use.".to_owned())?;
+    let effect = definition
+        .use_effects
+        .get(&item.quality)
+        .filter(|effect| effect.is_valid())
+        .and_then(|effect| effect.timed_condition.as_ref())
+        .ok_or_else(|| "This dose has no valid timed effect.".to_owned())?;
+    if !crate::engine::condition_can_live_in_world(catalog, &effect.condition) {
+        return Err("This condition cannot be tracked on the world clock.".to_owned());
+    }
+    if state.player_character.is_none() || (state.combat.is_none() && state.world.is_none()) {
+        return Err("This dose requires a character and a tracked timeline.".to_owned());
+    }
+    if state.combat.as_ref().is_some_and(|combat| {
+        crate::engine::condition_prevents_actions(combat, CombatTarget::Player, catalog)
+    }) {
+        return Err("You cannot use an item while incapacitated.".to_owned());
+    }
+    let condition_definition = catalog
+        .conditions
+        .iter()
+        .find(|condition| condition.id == effect.condition)
+        .ok_or_else(|| "This dose has an unknown condition.".to_owned())?;
+    if condition_definition
+        .tags
+        .contains(&crate::ConditionTag::UntilDispelled)
+    {
+        return Err("This dose requires a condition with a finite duration.".to_owned());
+    }
+    let condition_title = condition_definition.title.clone();
+    let item = state
+        .inventory
+        .remove_unique_item(instance, inventory_rules)
+        .map_err(|error| error.to_string())?;
+    let conditions = if let Some(combat) = state.combat.as_mut() {
+        &mut combat.conditions
+    } else {
+        &mut state
+            .world
+            .as_mut()
+            .ok_or_else(|| "This dose requires a tracked timeline.".to_owned())?
+            .timed_conditions
+    };
+    let existing = conditions.iter_mut().find(|active| {
+        active.target == CombatTarget::Player
+            && active.condition == effect.condition
+            && active.source_spell.is_none()
+    });
+    let (previous_rounds, applied) = if let Some(active) = existing {
+        let previous = active.rounds_remaining;
+        active.rounds_remaining = previous.max(effect.rounds);
+        (Some(previous), active.clone())
+    } else {
+        let active = CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition: effect.condition.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: effect.rounds,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        conditions.push(active.clone());
+        (None, active)
+    };
+    Ok(ItemTimedConditionResolution {
+        item,
+        title: definition.title.clone(),
+        condition_title,
+        previous_rounds,
+        applied,
     })
 }
 
