@@ -15,6 +15,13 @@ with the specs they serve. Check history for work already committed and include
 completed OpenSpec deletions that remain uncommitted. Preserve unrelated work
 and private content.
 
+Keep production files focused on cohesive responsibilities across the workspace.
+Split large files into meaningful modules and document ownership, invariants,
+compatibility decisions, and subtle control flow for future developers. Tests
+may remain large when their shared fixtures and scenarios are easier to read
+together. Track the audit and migrations in
+[Maintainability and modularization](maintainability-modularization.md).
+
 The earlier target remains Guide 23 / Phase 23 / planning version `1.23.1`.
 The updated vault also contains Guides 24–28. Their release labels describe the
 living-world and deeper-tactics sequence. Guide 21's npm/npx packaging remains

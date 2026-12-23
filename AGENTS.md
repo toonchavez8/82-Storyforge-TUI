@@ -41,6 +41,13 @@
   mutate gameplay state or consume resources.
 - New public Rust APIs require useful documentation. Comments should explain
   non-obvious design reasons, not restate code.
+- Keep production files focused on a cohesive responsibility. Split large files
+  into named modules when their responsibilities can be separated clearly.
+  Apply this rule throughout the codebase as files change. Test files may remain
+  large when grouping them improves readability.
+- Add useful module documentation and comments for ownership, invariants,
+  compatibility decisions, and subtle control flow. Keep comments accurate as
+  code changes and avoid narrating obvious statements.
 
 ## Ruleset and Character Work
 
