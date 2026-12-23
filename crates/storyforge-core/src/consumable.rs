@@ -62,6 +62,11 @@ pub struct ItemTimedConditionResolution {
     pub condition_title: String,
     /// Previous duration of this item condition, when already active.
     pub previous_rounds: Option<u16>,
+    /// The dose was consumed without applying its condition because its
+    /// configured ability minimums were already met. The snapshot below
+    /// describes the proposed condition in that case.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_effect: bool,
     /// Conditions removed from the user by the dose.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<CombatCondition>,
@@ -281,6 +286,50 @@ fn remove_matching_player_conditions(
     removed
 }
 
+fn apply_timed_item_condition(
+    conditions: &mut Vec<CombatCondition>,
+    catalog: &RulesetCatalog,
+    effect: &crate::TimedItemCondition,
+    no_effect: bool,
+) -> (Option<u16>, Vec<CombatCondition>, CombatCondition) {
+    let removed = if no_effect {
+        Vec::new()
+    } else {
+        remove_matching_player_conditions(conditions, catalog, &effect.removes_condition_tags)
+    };
+    let existing = conditions.iter_mut().find(|active| {
+        !no_effect
+            && active.target == CombatTarget::Player
+            && active.condition == effect.condition
+            && active.source_spell.is_none()
+    });
+    let (previous_rounds, applied) = if let Some(active) = existing {
+        let previous = active.rounds_remaining;
+        active.rounds_remaining = previous.max(effect.rounds);
+        (Some(previous), active.clone())
+    } else {
+        let active = CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition: effect.condition.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: effect.rounds,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        if !no_effect {
+            conditions.push(active.clone());
+        }
+        (None, active)
+    };
+    (previous_rounds, removed, applied)
+}
+
 pub(crate) fn consume_timed_condition(
     state: &mut GameState,
     catalog: &RulesetCatalog,
@@ -334,6 +383,29 @@ pub(crate) fn consume_timed_condition(
         return Err("This dose requires a condition with a finite duration.".to_owned());
     }
     let condition_title = condition_definition.title.clone();
+    let floors = catalog
+        .condition_ability_score_floors
+        .iter()
+        .filter(|floor| floor.condition == effect.condition)
+        .collect::<Vec<_>>();
+    let no_effect = if floors.is_empty() {
+        false
+    } else {
+        let character = state.character.as_ref().ok_or_else(|| {
+            "This dose requires a ruleset character with ability scores.".to_owned()
+        })?;
+        let derived = crate::derive_character_in_state(character, catalog, state)
+            .map_err(|error| error.to_string())?;
+        let mut already_met = true;
+        for floor in floors {
+            let score = derived
+                .ability_scores
+                .get(&floor.ability)
+                .ok_or_else(|| format!("The ability `{}` is unavailable.", floor.ability))?;
+            already_met &= *score >= i16::from(floor.minimum);
+        }
+        already_met
+    };
     let item = state
         .inventory
         .remove_unique_item(instance, inventory_rules)
@@ -347,40 +419,14 @@ pub(crate) fn consume_timed_condition(
             .ok_or_else(|| "This dose requires a tracked timeline.".to_owned())?
             .timed_conditions
     };
-    let removed =
-        remove_matching_player_conditions(conditions, catalog, &effect.removes_condition_tags);
-    let existing = conditions.iter_mut().find(|active| {
-        active.target == CombatTarget::Player
-            && active.condition == effect.condition
-            && active.source_spell.is_none()
-    });
-    let (previous_rounds, applied) = if let Some(active) = existing {
-        let previous = active.rounds_remaining;
-        active.rounds_remaining = previous.max(effect.rounds);
-        (Some(previous), active.clone())
-    } else {
-        let active = CombatCondition {
-            appearance_description: None,
-            target: CombatTarget::Player,
-            condition: effect.condition.clone(),
-            source_spell: None,
-            source_spell_level: None,
-            concentration_slot_level: None,
-            rounds_remaining: effect.rounds,
-            ends_on_save: None,
-            save_timing: crate::ConditionSaveTiming::EndOfTurn,
-            save_dc: None,
-            pending_damage: None,
-            sustained_cast: None,
-        };
-        conditions.push(active.clone());
-        (None, active)
-    };
+    let (previous_rounds, removed, applied) =
+        apply_timed_item_condition(conditions, catalog, effect, no_effect);
     Ok(ItemTimedConditionResolution {
         item,
         title: definition.title.clone(),
         condition_title,
         previous_rounds,
+        no_effect,
         removed,
         applied,
     })

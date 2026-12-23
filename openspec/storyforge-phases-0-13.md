@@ -1674,3 +1674,13 @@ The terminal playtest starts from an isolated fear condition and verifies
 brewing, use, and resume. Exact Academy .232 saves upgrade to .233 with stock
 preserved. Temporary indifference toward hostile targets and the possible
 return of suppressed conditions remain open.
+
+## Strengthening Solution - 2026-12-22
+
+Phase 6 now supports the source's one-hour Strength 21 minimum. A dose has no
+effect when the user's effective Strength already meets the minimum. The
+source score stays unchanged as the condition begins and expires.
+
+The Academy supplies the source ingredients and a Potions Laboratory
+formula. The terminal route verifies brewing, use, the configured sheet,
+and resume. See the [Phase 6 tasklist](tasklists/phase-06.md) for the playtest.

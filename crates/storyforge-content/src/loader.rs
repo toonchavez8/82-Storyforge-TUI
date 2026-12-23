@@ -882,7 +882,7 @@ mod tests {
         assert_eq!(campaign.loot.tables.len(), 0);
         assert_eq!(campaign.loot.containers.len(), 0);
         assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
-        assert_eq!(campaign.recipes.recipes.len(), 7);
+        assert_eq!(campaign.recipes.recipes.len(), 8);
         let wound = &campaign.recipes.recipes[1];
         assert_eq!(wound.id.as_str(), "ww.recipe.wound-cleaning-potion");
         assert_eq!(wound.ingredients.len(), 4);
@@ -900,6 +900,12 @@ mod tests {
         assert_eq!(murtlap.ingredients[0].quantity, 2);
         assert_eq!(murtlap.duration_minutes, 0);
         assert!(murtlap.ingredient_quality.is_some());
+        let strengthening = &campaign.recipes.recipes[7];
+        assert_eq!(
+            strengthening.id.as_str(),
+            "ww.recipe.strengthening-solution"
+        );
+        assert_eq!(strengthening.ingredients.len(), 3);
         let peace = &campaign.recipes.recipes[6];
         assert_eq!(peace.id.as_str(), "ww.recipe.draught-of-peace");
         assert_eq!(peace.ingredients.len(), 3);

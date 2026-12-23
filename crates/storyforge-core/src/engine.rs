@@ -15,7 +15,7 @@ use crate::{
     LootRules, MagicCommand, MagicRules, ProficiencyDomain, QuestFacts, QuestRules,
     QuestSchoolCommand, QuestSchoolEvent, RulesetCatalog, SceneChoiceSelection, SceneCondition,
     SceneEffect, SpellCastResolution, SpellEffect, SpellEffectApplication, TargetedSpellCast,
-    ability_modifier, derive_character_in_world, effective_exhaustion_levels,
+    ability_modifier, derive_character_in_state, effective_exhaustion_levels,
     handle_item_command_with_character, proficiency_bonus, roll_dice,
 };
 
@@ -5175,6 +5175,10 @@ pub(crate) fn condition_can_live_in_world(
     };
     let has_world_behavior = definition.stabilization_check.is_some()
         || !definition.saving_throw_advantage_against.is_empty()
+        || ruleset_catalog
+            .condition_ability_score_floors
+            .iter()
+            .any(|floor| floor.condition == *condition)
         || ruleset_catalog
             .condition_skill_check_advantages
             .iter()
@@ -15332,25 +15336,19 @@ pub(crate) fn target_hit_points(
                 .character
                 .as_ref()
                 .map(|character| {
-                    derive_character_in_world(
-                        character,
-                        ruleset_catalog,
-                        &state.inventory,
-                        &state.equipment,
-                        state.world.as_ref(),
-                    )
-                    .map(|derived| {
-                        derived
-                            .values
-                            .iter()
-                            .find_map(|(id, value)| {
-                                (id.as_str() == "core.derived.max_hit_points").then_some(*value)
-                            })
-                            .filter(|value| *value > 0)
-                            .unwrap_or(fallback_maximum)
-                            .max(0)
-                    })
-                    .map_err(|error| error.to_string())
+                    derive_character_in_state(character, ruleset_catalog, state)
+                        .map(|derived| {
+                            derived
+                                .values
+                                .iter()
+                                .find_map(|(id, value)| {
+                                    (id.as_str() == "core.derived.max_hit_points").then_some(*value)
+                                })
+                                .filter(|value| *value > 0)
+                                .unwrap_or(fallback_maximum)
+                                .max(0)
+                        })
+                        .map_err(|error| error.to_string())
                 })
                 .transpose()?
                 .unwrap_or(fallback_maximum);
@@ -15999,14 +15997,8 @@ fn derive_current_character(
         .character
         .as_ref()
         .map(|character| {
-            derive_character_in_world(
-                character,
-                ruleset_catalog,
-                &state.inventory,
-                &state.equipment,
-                state.world.as_ref(),
-            )
-            .map_err(|error| error.to_string())
+            derive_character_in_state(character, ruleset_catalog, state)
+                .map_err(|error| error.to_string())
         })
         .transpose()
 }
@@ -52988,6 +52980,201 @@ mod tests {
         active.target = CombatTarget::Player;
         active.rounds_remaining = 0;
         assert!(!super::scene_check_advantage(&state, &check, &catalog));
+        Ok(())
+    }
+
+    fn assert_repeated_score_floor_is_ignored(
+        state: &GameState,
+        inventory: &InventoryRules,
+        catalog: &RulesetCatalog,
+        loot: &LootRules,
+        magic: &MagicRules,
+    ) {
+        let mut repeat = state.clone();
+        let second = repeat
+            .inventory
+            .add_unique_item(
+                catalog.items[0].id.clone(),
+                None,
+                crate::ItemQuality::Flawed,
+                None,
+                inventory,
+            )
+            .unwrap();
+        let before_repeat = repeat.clone();
+        let mut repeated = GameEngine::new_with_magic_rules(
+            repeat,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let repeated_events =
+            repeated.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+                instance: second,
+            })));
+        assert!(
+            matches!(repeated_events.first(), Some(GameEvent::Item(item))
+            if matches!(item.as_ref(), ItemEvent::ItemTimedConditionApplied(result) if result.no_effect))
+        );
+        assert_eq!(repeated.state().world, before_repeat.world);
+        let mut replayed_repeat = before_repeat;
+        apply_events_with_magic_rules(
+            &mut replayed_repeat,
+            &repeated_events,
+            inventory,
+            loot,
+            catalog,
+            magic,
+        );
+        assert_eq!(replayed_repeat.world, repeated.state().world);
+        assert_eq!(replayed_repeat.inventory, repeated.state().inventory);
+    }
+
+    #[test]
+    fn timed_score_floor_projects_both_clocks_without_changing_source() -> Result<(), crate::IdError>
+    {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let strength = ContentId::new("core.ability.strength")?;
+        let condition = ContentId::new("test.condition.strength")?;
+        catalog.abilities.push(ron::from_str(
+            r#"(id: "core.ability.strength", title: "Strength", abbreviation: "STR", minimum: 3, maximum: 20)"#,
+        ).unwrap());
+        catalog.conditions.push(ron::from_str(
+            r#"(id: "test.condition.strength", title: "Strength", description: "Strength floor.")"#,
+        ).unwrap());
+        catalog
+            .condition_ability_score_floors
+            .push(crate::ConditionAbilityScoreFloor {
+                condition: condition.clone(),
+                ability: strength.clone(),
+                minimum: 21,
+            });
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition,
+            rounds: 600,
+            removes_condition_tags: Vec::new(),
+        });
+        let mut character =
+            crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
+        character.abilities.insert(strength.clone(), 14);
+        state.character = Some(character);
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.start")?,
+            true,
+            Vec::new(),
+        ));
+        let before = state.clone();
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance,
+        })));
+        let state = engine.state();
+        let character = state.character.as_ref().unwrap();
+        let derived = crate::derive_character_in_state(character, &catalog, state).unwrap();
+        assert_eq!(character.abilities[&strength], 14);
+        assert_eq!(derived.ability_scores[&strength], 21);
+        assert_eq!(derived.ability_modifiers[&strength], 5);
+        let mut replayed = before;
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.world, state.world);
+        assert_eq!(replayed.inventory, state.inventory);
+        assert_repeated_score_floor_is_ignored(state, &inventory, &catalog, &loot, &magic);
+        let mut duel = state.clone();
+        let conditions = std::mem::take(&mut duel.world.as_mut().unwrap().timed_conditions);
+        let mut combat = CombatState::from_setup(duel_setup());
+        combat.conditions = conditions;
+        duel.combat = Some(combat);
+        assert_eq!(
+            crate::derive_character_in_state(character, &catalog, &duel)
+                .unwrap()
+                .ability_scores[&strength],
+            21
+        );
+        duel.combat.as_mut().unwrap().conditions[0].rounds_remaining = 0;
+        assert_eq!(
+            crate::derive_character_in_state(character, &catalog, &duel)
+                .unwrap()
+                .ability_scores[&strength],
+            14
+        );
+        engine.dispatch(GameCommand::Wait { minutes: 60 });
+        assert_eq!(
+            crate::derive_character_in_state(
+                engine.state().character.as_ref().unwrap(),
+                &catalog,
+                engine.state()
+            )
+            .unwrap()
+            .ability_scores[&strength],
+            14
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn timed_score_floor_consumes_without_refreshing_when_already_met() -> Result<(), crate::IdError>
+    {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let strength = ContentId::new("core.ability.strength")?;
+        let condition = ContentId::new("test.condition.strength")?;
+        catalog.abilities.push(ron::from_str(
+            r#"(id: "core.ability.strength", title: "Strength", abbreviation: "STR", minimum: 3, maximum: 20)"#,
+        ).unwrap());
+        catalog.conditions.push(ron::from_str(
+            r#"(id: "test.condition.strength", title: "Strength", description: "Strength floor.")"#,
+        ).unwrap());
+        catalog
+            .condition_ability_score_floors
+            .push(crate::ConditionAbilityScoreFloor {
+                condition: condition.clone(),
+                ability: strength.clone(),
+                minimum: 21,
+            });
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition,
+            rounds: 600,
+            removes_condition_tags: Vec::new(),
+        });
+        let mut character =
+            crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
+        character.abilities.insert(strength, 21);
+        state.character = Some(character);
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.start")?,
+            true,
+            Vec::new(),
+        ));
+        let before = state.clone();
+        let mut engine = GameEngine::new_with_ruleset(state, 42, inventory, catalog);
+        let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance,
+        })));
+        let Some(GameEvent::Item(item)) = events.first() else {
+            panic!("missing dose event")
+        };
+        let ItemEvent::ItemTimedConditionApplied(resolution) = item.as_ref() else {
+            panic!("missing timed dose")
+        };
+        assert!(resolution.no_effect);
+        assert!(engine.state().inventory.unique_items().is_empty());
+        assert_eq!(engine.state().world, before.world);
         Ok(())
     }
 

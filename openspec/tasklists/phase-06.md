@@ -3996,3 +3996,18 @@ Run `./scripts/prepare-draught-of-peace-playtest.ps1` with a fresh destination.
 The isolated save starts with a fear condition. Play the copy, brew with `b`,
 then open `I` and use the potion. Open `c` to confirm fear is gone and the
 one-hour ward remains.
+
+## Strengthening Solution - 2026-12-22
+
+- [x] Add the source ingredients and potion to both Wands & Wizards catalogs.
+  Add the Academy formula and ingredient stock.
+- [x] Project a ruleset-defined ability minimum while its condition is active
+  on the world or duel clock. Keep source scores unchanged.
+- [x] Consume a dose without applying or refreshing the condition when the
+  effective score already meets the minimum. Check replay and expiry.
+- [x] Verify the exact Academy .233 save upgrade and terminal brewing, use,
+  character sheet, and resume.
+
+Run `./scripts/prepare-strengthening-solution-playtest.ps1` with a fresh
+destination. Play the copy, brew with `b`, and use the dose from `I`.
+Open `c` to see Strength 21. Wait an hour to see the original score.

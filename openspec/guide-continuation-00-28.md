@@ -1084,3 +1084,13 @@ conditions and grants advantage on saves against them for one hour.
 The isolated terminal playtest starts with fear and checks its removal.
 Temporary indifference and the possible return of suppressed conditions
 remain open.
+
+## Strengthening Solution playtest - 2026-12-22
+
+Phase 6 adds Strengthening Solution with its source ingredients and a
+one-hour Strength minimum of 21. The configured character sheet shows the
+effective score. Source scores remain unchanged, and an already sufficient
+score consumes the dose without extending the effect.
+
+The isolated terminal route brews, drinks, and resumes. Use
+`./scripts/prepare-strengthening-solution-playtest.ps1` to repeat it.

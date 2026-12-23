@@ -26,6 +26,7 @@
         (id: "ww.condition.wand-unavailable", title: "Wand unavailable", description: "The character cannot use a wand while this condition lasts.", tags: [wand_unavailable]),
         (id: "ww.condition.somatic-unavailable", title: "Somatic components unavailable", description: "The character cannot perform somatic spell components while this condition lasts.", tags: [somatic_unavailable]),
         (id: "ww.condition.veela-charmed", title: "Charmed (Veela Charm)", description: "The humanoid regards the character as a friendly acquaintance and skips hostile duel responses. It knows it was charmed after the effect ends. Damage from the player ends this condition.", prevents_hostile_actions: true, ends_when_harmed_by_player: true, tags: [charmed]),
+        (id: "ww.condition.strengthening-solution", title: "Strengthening Solution", description: "Strength is at least 21 for one hour."),
         (id: "ww.condition.draught-of-peace", title: "Draught of Peace", description: "Advantage on saves against being charmed or frightened for one hour.", saving_throw_advantage_against: [charmed, frightened]),
         (id: "ww.condition.memory-potion", title: "Memory Potion", description: "Advantage on Intelligence checks for Herbology, History of Magic, and Muggle Studies for ten minutes."),
         (id: "ww.condition.fire-protection-potion", title: "Fire Protection Potion", description: "Resists typed fire damage for one hour."),
@@ -69,6 +70,9 @@
         (id: "ww.condition.immobulus", title: "Paralyzed (Immobulus)", description: "The target cannot move or act and automatically fails Strength and Dexterity saves; attacks against it have advantage. Immobulus fixes the target in its current space.", prevents_actions: true, attack_rolls_against: Some(Advantage), auto_fail_saves: ["core.ability.strength", "core.ability.dexterity"], movement_restriction: Some(Stopped)),
         (id: "ww.condition.petrificus-prone", title: "Prone", description: "Prone combatants have Disadvantage on attacks. Attacks against a Prone target have Advantage within 5 feet and Disadvantage farther away. The target remains Prone until it stands, which costs half speed rounded up; crawling costs double movement. This duel does not model attack types, close-range attack penalties, terrain, or additional combatants.", tags: [prone], attack_rolls_against: Some(Disadvantage), attack_rolls_by: Some(Disadvantage)),
         (id: "ww.condition.orbis", title: "Restrained (Orbis)", description: "The target's attacks have disadvantage and attacks against it have advantage. It has disadvantage on Dexterity saves. The target cannot move voluntarily.", attack_rolls_against: Some(Advantage), attack_rolls_by: Some(Disadvantage), disadvantage_on_saves: ["core.ability.dexterity"], sustained_action: Some((title: "Crush with Orbis", save_ability: "core.ability.strength", dice: (count: 3, sides: 6), extra_die_per_level: Some(6), damage_type: "ww.damage.bludgeoning", escape_ability: "core.ability.strength")), movement_restriction: Some(Stopped)),
+    ],
+    condition_ability_score_floors: [
+        (condition: "ww.condition.strengthening-solution", ability: "core.ability.strength", minimum: 21),
     ],
     condition_skill_check_advantages: [
         (condition: "ww.condition.memory-potion", ability: Intelligence, skill: "ww.skill.herbology"),
@@ -308,6 +312,20 @@
                 Flawed: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
                 Standard: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
                 Exceptional: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
+            },
+        ),
+        (id: "ww.item.reem-blood", title: "Flask of Re’em Blood", kind: Consumable, description: "A magical ingredient used in Strengthening Solution.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.fanged-geranium-fangs", title: "Vial of Fanged Geranium Fangs", kind: Consumable, description: "A magical ingredient used in Strengthening Solution.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (
+            id: "ww.item.strengthening-solution",
+            title: "Strengthening Solution",
+            kind: Consumable,
+            description: "Raises Strength to 21 for one hour unless it is already that high.",
+            inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None)),
+            use_effects: {
+                Flawed: (timed_condition: Some((condition: "ww.condition.strengthening-solution", rounds: 600))),
+                Standard: (timed_condition: Some((condition: "ww.condition.strengthening-solution", rounds: 600))),
+                Exceptional: (timed_condition: Some((condition: "ww.condition.strengthening-solution", rounds: 600))),
             },
         ),
         (id: "ww.item.star-grass", title: "Star Grass", kind: Consumable, description: "A bundle of star grass used in potion brewing.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),

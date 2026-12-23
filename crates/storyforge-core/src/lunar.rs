@@ -109,11 +109,61 @@ pub fn derive_character_in_world(
     equipment: &Equipment,
     world: Option<&WorldState>,
 ) -> Result<DerivedCharacter, CharacterError> {
+    let conditions = world.map_or(&[][..], |world| world.timed_conditions.as_slice());
+    derive_character_with_conditions(character, catalog, inventory, equipment, world, conditions)
+}
+
+/// Derives a character using the active world or duel conditions in the game state.
+///
+/// # Errors
+/// Returns an error when equipment or a derived formula is invalid.
+pub fn derive_character_in_state(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    state: &crate::GameState,
+) -> Result<DerivedCharacter, CharacterError> {
+    let conditions = state.combat.as_ref().map_or_else(
+        || {
+            state
+                .world
+                .as_ref()
+                .map_or(&[][..], |world| world.timed_conditions.as_slice())
+        },
+        |combat| combat.conditions.as_slice(),
+    );
+    derive_character_with_conditions(
+        character,
+        catalog,
+        &state.inventory,
+        &state.equipment,
+        state.world.as_ref(),
+        conditions,
+    )
+}
+
+fn derive_character_with_conditions(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    inventory: &Inventory,
+    equipment: &Equipment,
+    world: Option<&WorldState>,
+    conditions: &[crate::CombatCondition],
+) -> Result<DerivedCharacter, CharacterError> {
     let effects = lunar_recovery_effects(character, catalog, world);
     let mut projected = character.clone();
     for (ability, penalty) in effects.ability_penalties {
         if let Some(score) = projected.abilities.get_mut(&ability) {
             *score = score.saturating_sub(i16::from(penalty));
+        }
+    }
+    for floor in &catalog.condition_ability_score_floors {
+        if conditions.iter().any(|active| {
+            active.target == crate::CombatTarget::Player
+                && active.rounds_remaining > 0
+                && active.condition == floor.condition
+        }) && let Some(score) = projected.abilities.get_mut(&floor.ability)
+        {
+            *score = (*score).max(i16::from(floor.minimum));
         }
     }
     let mut derived = derive_character_with_equipment(&projected, catalog, inventory, equipment)?;

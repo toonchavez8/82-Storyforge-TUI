@@ -2951,3 +2951,19 @@ All 1,741 workspace tests and strict verification gates passed. Current
 Academy ruleset and campaign fingerprints are
 `009ebed16abe850cfcc1f7f5776dfa0684f2c68e07fb64cff832088a4a127f51` /
 `b84ba7996ef1550adcfb8e66f3afadb04f70b4755291fb1716160ff39e3dfb08`.
+
+## Strengthening Solution - 2026-12-22
+
+Wands & Wizards PDF page 48 sets Strength to 21 for one hour when the
+current score is lower. Appendix A lists Re'em Blood, Fanged Geranium Fangs,
+and Salamander Blood. The Academy formula follows the existing instant
+brewing and quality rules.
+
+Core tests cover the effective score, source preservation, world and duel
+conditions, expiry, replay, and a dose with no effect. The terminal route
+brews the potion, uses it, and resumes with Strength 21.
+
+All 1,746 workspace tests and strict verification gates passed. Current
+Academy ruleset and campaign fingerprints are
+`41bacc54ff76870914d912bd3761c983dc2b0a962695ca19792c7987d5649cfa` /
+`339a22ca2309e8e9d4360cf7ac76b14b86c2535e0ef03efd7ebd3cc2bf65f775`.

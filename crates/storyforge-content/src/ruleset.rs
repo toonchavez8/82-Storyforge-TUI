@@ -1347,6 +1347,24 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
             });
         }
     }
+    let mut condition_ability_floors = BTreeSet::new();
+    for floor in &ruleset.catalog.condition_ability_score_floors {
+        if !condition_ids.contains(floor.condition.as_str())
+            || !ability_ids.contains(floor.ability.as_str())
+            || !(3..=30).contains(&floor.minimum)
+            || !condition_ability_floors.insert((floor.condition.as_str(), floor.ability.as_str()))
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-condition-ability-floor",
+                message: format!(
+                    "condition ability floor for `{}` and `{}` is unknown, repeated, or outside 3–30",
+                    floor.condition, floor.ability
+                ),
+                path: None,
+            });
+        }
+    }
     let mut condition_skill_advantages = BTreeSet::new();
     for advantage in &ruleset.catalog.condition_skill_check_advantages {
         if !condition_ids.contains(advantage.condition.as_str())
@@ -8377,6 +8395,37 @@ mod tests {
             validate_ruleset(&ruleset)
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+    }
+
+    #[test]
+    fn condition_ability_floors_require_unique_known_references_and_valid_scores() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let floor = ruleset.catalog.condition_ability_score_floors[0].clone();
+        ruleset.catalog.condition_ability_score_floors.push(floor);
+        ruleset.catalog.condition_ability_score_floors[0].minimum = 31;
+        ruleset.catalog.condition_ability_score_floors[1].ability =
+            ContentId::new("test.ability.missing").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "ruleset.invalid-condition-ability-floor")
+                .count()
+                >= 2
+        );
+        let duplicate = ruleset.catalog.condition_ability_score_floors[1].clone();
+        ruleset
+            .catalog
+            .condition_ability_score_floors
+            .push(duplicate);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "ruleset.invalid-condition-ability-floor")
+                .count()
+                >= 3
         );
     }
 

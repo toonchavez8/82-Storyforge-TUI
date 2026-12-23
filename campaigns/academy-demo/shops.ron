@@ -19,6 +19,8 @@
                 (item: "academy.item.mending-tonic", stock: 0, base_unit_price: 5, buyback: Some((base_unit_price: 1))),
                 (item: "ww.item.murtlap-tentacles", stock: 6, base_unit_price: 3),
                 (item: "ww.item.spirit-of-myrrh", stock: 3, base_unit_price: 2),
+                (item: "ww.item.reem-blood", stock: 6, base_unit_price: 2),
+                (item: "ww.item.fanged-geranium-fangs", stock: 6, base_unit_price: 2),
                 (item: "ww.item.porcupine-quill", stock: 6, base_unit_price: 2),
                 (item: "ww.item.powdered-moonstone", stock: 6, base_unit_price: 2),
                 (item: "ww.item.syrup-of-hellebore", stock: 6, base_unit_price: 2),

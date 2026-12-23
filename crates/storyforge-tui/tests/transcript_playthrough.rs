@@ -1376,6 +1376,54 @@ fn academy_draught_of_peace_removes_fear_in_terminal() {
 }
 
 #[test]
+fn academy_strengthening_solution_projects_and_resumes_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let inventory = "                inventory: [\n";
+    let recipes = "            known_recipes: [],";
+    let stacks = "                stacks: {},";
+    let location = "            current_location: \"academy.location.grounds\",";
+    for anchor in [inventory, recipes, stacks, location] {
+        assert_eq!(fixture.matches(anchor).count(), 1);
+    }
+    let save = fixture
+        .replacen(inventory, &format!("{inventory}                    \"ww.item.potioneers-kit\",\n"), 1)
+        .replacen(recipes, "            known_recipes: [\"ww.recipe.strengthening-solution\"],", 1)
+        .replacen(stacks, "                stacks: {\"ww.item.reem-blood\": 1, \"ww.item.fanged-geranium-fangs\": 1, \"ww.item.salamander-blood\": 1},", 1)
+        .replacen(location, "            current_location: \"academy.location.potions-laboratory\",", 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let brewed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys b\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(brewed.contains("CraftCompleted"), "{brewed}");
+    let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    let index = inventory
+        .lines()
+        .filter(|line| line.contains(" × "))
+        .position(|line| line.contains("Strengthening Solution (carried)"))
+        .unwrap_or_else(|| panic!("potion missing: {inventory}"));
+    let keys = vec!["Down"; index].join(" ");
+    let used = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys I\n:keys {keys}\n:confirm\n:back\n:quit\n"),
+    ));
+    assert!(used.contains("ItemTimedConditionApplied"), "{used}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Strengthening Solution"), "{resumed}");
+    assert!(resumed.contains("STR 21 (+5)"), "{resumed}");
+    let saved = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
+    assert!(saved.contains("ww.condition.strengthening-solution"));
+}
+
+#[test]
 fn academy_fire_protection_brews_and_persists_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

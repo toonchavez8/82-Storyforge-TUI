@@ -136,5 +136,23 @@
                 tool_proficiency: "ww.item.potioneers-kit",
             )),
         ),
+        (
+            id: "ww.recipe.strengthening-solution",
+            ingredients: [
+                (item: "ww.item.reem-blood", quantity: 1),
+                (item: "ww.item.fanged-geranium-fangs", quantity: 1),
+                (item: "ww.item.salamander-blood", quantity: 1),
+            ],
+            flawed: [(definition: "ww.item.strengthening-solution", charges: None, quality: Flawed, custom_name: None)],
+            standard: [(definition: "ww.item.strengthening-solution", charges: None, quality: Standard, custom_name: None)],
+            exceptional: [(definition: "ww.item.strengthening-solution", charges: None, quality: Exceptional, custom_name: None)],
+            duration_minutes: 0,
+            required_location: Some("academy.location.potions-laboratory"),
+            required_tool: Some("ww.item.potioneers-kit"),
+            ingredient_quality: Some((
+                skill_proficiency: "ww.skill.potion_making",
+                tool_proficiency: "ww.item.potioneers-kit",
+            )),
+        ),
     ],
 )

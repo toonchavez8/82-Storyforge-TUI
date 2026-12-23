@@ -21,7 +21,7 @@ use storyforge_core::{
     DerivedCharacter, GameEvent, GameState, ObjectiveState, OptionDetailBlock, PlayerCharacter,
     ProficiencyDomain, QuestState, RecipeDefinition, SheetFieldDefinition, SheetFieldKind,
     SpellDefinition, SpellEffectApplication, SpellPreparation, WorldClock,
-    derive_character_in_world,
+    derive_character_in_state,
 };
 
 // file imports using crate
@@ -95,38 +95,32 @@ fn transcript_view_inner(app: &App) -> crate::transcript::View {
         && let Some(campaign) = app.campaign.as_ref()
     {
         let state = app.engine.state();
-        let body = derive_character_in_world(
-            character,
-            &campaign.ruleset.catalog,
-            &state.inventory,
-            &state.equipment,
-            state.world.as_ref(),
-        )
-        .map_or_else(
-            |error| format!("Unable to derive character: {error}"),
-            |derived| {
-                let mut lines = vec![format!("Exhaustion {}", derived.exhaustion_levels)];
-                if let Some(armor_class) = derived.values.get(&id("core.derived.armor_class")) {
-                    lines.push(format!("Armor Class: {armor_class}"));
-                }
-                if let Some(alignment) = &derived.lunar_alignment {
-                    lines.push(format!("Alignment: {alignment}"));
-                }
-                lines.extend(active_condition_labels(state, &campaign.ruleset.catalog));
-                for section in &campaign.ruleset.sheet.sections {
-                    for field in &section.fields {
-                        lines.extend(dynamic_field_lines(
-                            field,
-                            character,
-                            &derived,
-                            &campaign.ruleset.catalog,
-                            state,
-                        ));
+        let body = derive_character_in_state(character, &campaign.ruleset.catalog, state)
+            .map_or_else(
+                |error| format!("Unable to derive character: {error}"),
+                |derived| {
+                    let mut lines = vec![format!("Exhaustion {}", derived.exhaustion_levels)];
+                    if let Some(armor_class) = derived.values.get(&id("core.derived.armor_class")) {
+                        lines.push(format!("Armor Class: {armor_class}"));
                     }
-                }
-                lines.join("\n")
-            },
-        );
+                    if let Some(alignment) = &derived.lunar_alignment {
+                        lines.push(format!("Alignment: {alignment}"));
+                    }
+                    lines.extend(active_condition_labels(state, &campaign.ruleset.catalog));
+                    for section in &campaign.ruleset.sheet.sections {
+                        for field in &section.fields {
+                            lines.extend(dynamic_field_lines(
+                                field,
+                                character,
+                                &derived,
+                                &campaign.ruleset.catalog,
+                                state,
+                            ));
+                        }
+                    }
+                    lines.join("\n")
+                },
+            );
         return View {
             key: format!("character:{body}"),
             heading: format!("Character · {}", character.identity.name),
@@ -1069,14 +1063,7 @@ fn derived_player(app: &App) -> Option<DerivedCharacter> {
     let state = app.engine.state();
     let character = state.character.as_ref()?;
     let campaign = app.campaign.as_ref()?;
-    derive_character_in_world(
-        character,
-        &campaign.ruleset.catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    )
-    .ok()
+    derive_character_in_state(character, &campaign.ruleset.catalog, state).ok()
 }
 
 /// Prefers ruleset-derived slots, falling back to the legacy character shape.
@@ -8244,13 +8231,7 @@ fn render_character_dashboard(
     let focused = app.focus == Focus::Character;
     let theme = if focused { app.theme } else { app.theme.dim() };
     let state = app.engine.state();
-    let Ok(derived) = derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    ) else {
+    let Ok(derived) = derive_character_in_state(character, catalog, state) else {
         render_pane(
             frame,
             area,
@@ -8342,15 +8323,7 @@ fn render_character_sheet(
 ) {
     let focused = app.focus == Focus::Character;
     let theme = if focused { app.theme } else { app.theme.dim() };
-    if derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    )
-    .is_err()
-    {
+    if derive_character_in_state(character, catalog, state).is_err() {
         render_pane(
             frame,
             area,
@@ -8643,13 +8616,7 @@ fn render_sheet_canvas(
     state: &GameState,
     theme: Theme,
 ) -> u16 {
-    let Ok(derived) = derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    ) else {
+    let Ok(derived) = derive_character_in_state(character, catalog, state) else {
         Paragraph::new("Unable to derive this character from the active ruleset.")
             .render(Rect::new(0, 0, width, 3), canvas);
         return 3;

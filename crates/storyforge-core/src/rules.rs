@@ -2908,6 +2908,17 @@ pub struct ConditionSkillCheckAdvantage {
     pub skill: ContentId,
 }
 
+/// A minimum effective ability score granted while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionAbilityScoreFloor {
+    /// Condition granting the minimum.
+    pub condition: ContentId,
+    /// Ability whose effective score is raised.
+    pub ability: ContentId,
+    /// Minimum score while the condition remains active.
+    pub minimum: u8,
+}
+
 /// Typed save and failure effects for movement under an active condition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionMovementTrigger {
@@ -3622,6 +3633,9 @@ pub struct RulesetCatalog {
     /// Skill checks granted advantage by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,
+    /// Effective ability score minimums granted by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_ability_score_floors: Vec<ConditionAbilityScoreFloor>,
     /// Damage type resistances granted by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_damage_resistances: Vec<ConditionDamageResistance>,

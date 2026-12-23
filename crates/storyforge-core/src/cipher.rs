@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AtomicEffect, ContentId, GameState, RulesetCatalog, derive_character_in_world};
+use crate::{AtomicEffect, ContentId, GameState, RulesetCatalog, derive_character_in_state};
 
 /// An authored cipher that can be discovered during play.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -253,14 +253,8 @@ pub(crate) fn plan_write_cipher(
         return Err("a cipher message must contain 1 to 1,000 printable characters".into());
     }
     let character = state.character.as_ref().ok_or("a character is required")?;
-    let derived = derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    )
-    .map_err(|error| error.to_string())?;
+    let derived =
+        derive_character_in_state(character, catalog, state).map_err(|error| error.to_string())?;
     let score = derived
         .ability_scores
         .get(ability)
@@ -334,14 +328,8 @@ pub(crate) fn decipher_request(
         return Err("the cipher definition is invalid".into());
     }
     let character = state.character.as_ref().ok_or("a character is required")?;
-    let derived = derive_character_in_world(
-        character,
-        catalog,
-        &state.inventory,
-        &state.equipment,
-        state.world.as_ref(),
-    )
-    .map_err(|error| error.to_string())?;
+    let derived =
+        derive_character_in_state(character, catalog, state).map_err(|error| error.to_string())?;
     let modifier = derived
         .ability_modifiers
         .get(&found.definition.ability)
