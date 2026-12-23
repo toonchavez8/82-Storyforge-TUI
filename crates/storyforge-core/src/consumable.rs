@@ -62,6 +62,9 @@ pub struct ItemTimedConditionResolution {
     pub condition_title: String,
     /// Previous duration of this item condition, when already active.
     pub previous_rounds: Option<u16>,
+    /// Conditions removed from the user by the dose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<CombatCondition>,
     /// The condition after application.
     pub applied: CombatCondition,
 }
@@ -257,6 +260,27 @@ pub(crate) fn consume_magical_remedy(
     })
 }
 
+fn remove_matching_player_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    catalog: &RulesetCatalog,
+    tags: &[crate::ConditionTag],
+) -> Vec<CombatCondition> {
+    let mut removed = Vec::new();
+    conditions.retain(|active| {
+        let matches = active.target == CombatTarget::Player
+            && catalog
+                .conditions
+                .iter()
+                .find(|definition| definition.id == active.condition)
+                .is_some_and(|definition| tags.iter().any(|tag| definition.tags.contains(tag)));
+        if matches {
+            removed.push(active.clone());
+        }
+        !matches
+    });
+    removed
+}
+
 pub(crate) fn consume_timed_condition(
     state: &mut GameState,
     catalog: &RulesetCatalog,
@@ -323,6 +347,8 @@ pub(crate) fn consume_timed_condition(
             .ok_or_else(|| "This dose requires a tracked timeline.".to_owned())?
             .timed_conditions
     };
+    let removed =
+        remove_matching_player_conditions(conditions, catalog, &effect.removes_condition_tags);
     let existing = conditions.iter_mut().find(|active| {
         active.target == CombatTarget::Player
             && active.condition == effect.condition
@@ -355,6 +381,7 @@ pub(crate) fn consume_timed_condition(
         title: definition.title.clone(),
         condition_title,
         previous_rounds,
+        removed,
         applied,
     })
 }

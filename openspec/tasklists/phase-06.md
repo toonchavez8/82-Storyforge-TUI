@@ -3979,3 +3979,20 @@ Play the copy and brew with `b`. Travel via Lantern Row to Academy Grounds
 before using the potion from `I`. Open exams with `X`, choose a preparation,
 and take the Charms Assessment. The Intelligence (History of Magic) check
 has advantage while the potion lasts. Wait ten minutes to expire the effect.
+
+
+## Draught of Peace - 2026-12-22
+
+- [x] Add the three source ingredients, potion, Academy formula, and shop stock.
+- [x] Remove the user's tagged charm and fear conditions when drinking. Preserve
+  other conditions and validate the recorded removal during replay.
+- [x] Grant one hour of advantage on saves against charm and fear. Cover
+  matching and unrelated saves, expiry, and exact Academy .232 save upgrades.
+- [x] Verify brewing, removal, and resume with an isolated terminal playtest.
+- [ ] Model the source's temporary indifference toward hostile targets and
+  any suppressed conditions that resume when the potion wears off.
+
+Run `./scripts/prepare-draught-of-peace-playtest.ps1` with a fresh destination.
+The isolated save starts with a fear condition. Play the copy, brew with `b`,
+then open `I` and use the potion. Open `c` to confirm fear is gone and the
+one-hour ward remains.

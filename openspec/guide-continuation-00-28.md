@@ -1073,3 +1073,14 @@ and a Jobberknoll Feather at the Potions Laboratory.
 The terminal route travels to Academy Grounds before drinking and taking
 the Charms Assessment. Restoring lost memories remains open until the game
 models reversible memory loss.
+
+
+## Draught of Peace - 2026-12-22
+
+Phase 6 adds Draught of Peace brewing with a Porcupine Quill, Powdered
+Moonstone, and Syrup of Hellebore. A dose removes the user's charm and fear
+conditions and grants advantage on saves against them for one hour.
+
+The isolated terminal playtest starts with fear and checks its removal.
+Temporary indifference and the possible return of suppressed conditions
+remain open.

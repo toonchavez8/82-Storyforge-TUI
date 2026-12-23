@@ -1662,3 +1662,15 @@ The terminal route brews the potion, travels to Academy Grounds, drinks it,
 and takes the Charms Assessment. Exact Academy .231 saves upgrade to .232
 with stock preserved. The source also restores lost memories. Reversible
 memory loss remains open.
+
+
+## Draught of Peace - 2026-12-22
+
+Phase 6 adds source-backed brewing and a timed ward that removes the user's
+charm and fear conditions. The ward grants advantage on saves against either
+condition for one hour. Other conditions remain active.
+
+The terminal playtest starts from an isolated fear condition and verifies
+brewing, use, and resume. Exact Academy .232 saves upgrade to .233 with stock
+preserved. Temporary indifference toward hostile targets and the possible
+return of suppressed conditions remain open.

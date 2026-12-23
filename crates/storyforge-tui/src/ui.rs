@@ -3798,6 +3798,9 @@ fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut
         if let Some(effect) = &entry.use_effect {
             if let Some(timed) = &effect.timed_condition {
                 lines.push(format!("Applies a condition for {} rounds", timed.rounds));
+                if !timed.removes_condition_tags.is_empty() {
+                    lines.push("Removes matching conditions from you".to_owned());
+                }
                 lines.push("[Enter] Use one dose".to_owned());
                 return;
             }
@@ -9987,7 +9990,15 @@ fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
     } else if let storyforge_core::ItemEvent::ItemStabilized(resolution) = event {
         format!("Used {} to stabilize a creature", resolution.title)
     } else if let storyforge_core::ItemEvent::ItemTimedConditionApplied(resolution) = event {
-        format!("Used {} ({})", resolution.title, resolution.condition_title)
+        if resolution.removed.is_empty() {
+            format!("Used {} ({})", resolution.title, resolution.condition_title)
+        } else {
+            format!(
+                "Used {} and removed {} conditions",
+                resolution.title,
+                resolution.removed.len()
+            )
+        }
     } else if let storyforge_core::ItemEvent::ItemConditionRemoved(resolution) = event {
         format!("Used {} to remove a magical condition", resolution.title)
     } else {

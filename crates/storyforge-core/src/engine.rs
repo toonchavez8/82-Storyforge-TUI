@@ -6844,7 +6844,7 @@ fn saving_throw_roll_factors(
                     })
             })
         });
-    let conditions = combat_conditions(state);
+    let conditions = active_timeline_conditions(state);
     let condition_advantage = active_condition_definitions(conditions, ruleset_catalog, target)
         .any(|condition| {
             condition
@@ -52792,6 +52792,149 @@ mod tests {
     }
 
     #[test]
+    fn timed_ward_advantages_only_matching_saves_on_the_world_clock() -> Result<(), crate::IdError>
+    {
+        let ward = ContentId::new("test.condition.ward")?;
+        let mut catalog = RulesetCatalog::default();
+        for definition in [
+            r#"(id: "test.condition.ward", title: "Ward", description: "Protects.", saving_throw_advantage_against: [charmed, frightened])"#,
+            r#"(id: "test.condition.charm", title: "Charm", description: "Charmed.", tags: [charmed])"#,
+            r#"(id: "test.condition.fear", title: "Fear", description: "Frightened.", tags: [frightened])"#,
+            r#"(id: "test.condition.other", title: "Other", description: "Other.")"#,
+        ] {
+            catalog.conditions.push(ron::from_str(definition).unwrap());
+        }
+        let mut world = WorldState::new(ContentId::new("test.location.start")?, true, Vec::new());
+        world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition: ward,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 600,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(ContentId::new("test.scene.start")?);
+        state.world = Some(world);
+        let ability = ContentId::new("core.ability.wisdom")?;
+        for (condition, expected) in [
+            ("test.condition.charm", RollMode::Advantage),
+            ("test.condition.fear", RollMode::Advantage),
+            ("test.condition.other", RollMode::Normal),
+        ] {
+            let effects = [SpellEffect::ApplyCondition {
+                condition: ContentId::new(condition)?,
+                rounds: 10,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            }];
+            assert_eq!(
+                super::saving_throw_roll_mode(
+                    &state,
+                    &catalog,
+                    CombatTarget::Player,
+                    &ability,
+                    CombatTarget::Enemy,
+                    &std::cell::Cell::new(false),
+                    &effects,
+                ),
+                expected,
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn timed_dose_removes_only_matching_player_conditions() -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let ward = ContentId::new("test.condition.ward")?;
+        let charm = ContentId::new("test.condition.charm")?;
+        let fear = ContentId::new("test.condition.fear")?;
+        let other = ContentId::new("test.condition.other")?;
+        for definition in [
+            r#"(id: "test.condition.ward", title: "Ward", description: "Protects.", saving_throw_advantage_against: [charmed, frightened])"#,
+            r#"(id: "test.condition.charm", title: "Charm", description: "Charmed.", tags: [charmed])"#,
+            r#"(id: "test.condition.fear", title: "Fear", description: "Frightened.", tags: [frightened])"#,
+            r#"(id: "test.condition.other", title: "Other", description: "Other.")"#,
+        ] {
+            catalog.conditions.push(ron::from_str(definition).unwrap());
+        }
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition: ward,
+            rounds: 600,
+            removes_condition_tags: vec![
+                crate::ConditionTag::Charmed,
+                crate::ConditionTag::Frightened,
+            ],
+        });
+        let mut combat = CombatState::from_setup(duel_setup());
+        for (target, condition) in [
+            (CombatTarget::Player, charm),
+            (CombatTarget::Player, fear.clone()),
+            (CombatTarget::Enemy, fear),
+            (CombatTarget::Player, other),
+        ] {
+            combat.conditions.push(CombatCondition {
+                appearance_description: None,
+                target,
+                condition,
+                source_spell: None,
+                source_spell_level: None,
+                concentration_slot_level: None,
+                rounds_remaining: 100,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                save_dc: None,
+                pending_damage: None,
+                sustained_cast: None,
+            });
+        }
+        state.combat = Some(combat);
+        let before = state.clone();
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance,
+        })));
+        let Some(GameEvent::Item(item)) = events.first() else {
+            panic!("missing item event")
+        };
+        let ItemEvent::ItemTimedConditionApplied(resolution) = item.as_ref() else {
+            panic!("missing timed condition")
+        };
+        assert_eq!(resolution.removed.len(), 2);
+        assert!(
+            resolution
+                .removed
+                .iter()
+                .all(|active| active.target == CombatTarget::Player)
+        );
+        let mut replayed = before;
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        Ok(())
+    }
+
+    #[test]
     fn timed_skill_advantage_matches_ability_skill_and_target() -> Result<(), crate::IdError> {
         let condition = ContentId::new("test.condition.memory")?;
         let skill = ContentId::new("test.skill.history")?;
@@ -52860,6 +53003,7 @@ mod tests {
         effect.timed_condition = Some(crate::TimedItemCondition {
             condition: condition.clone(),
             rounds: 600,
+            removes_condition_tags: Vec::new(),
         });
         catalog.conditions.push(
             ron::from_str(r#"(id: "test.condition.fire-protection", title: "Fire Protection", description: "Resists fire.")"#)
@@ -52949,6 +53093,7 @@ mod tests {
         effect.timed_condition = Some(crate::TimedItemCondition {
             condition,
             rounds: 600,
+            removes_condition_tags: Vec::new(),
         });
         catalog.conditions.push(ron::from_str(
             r#"(id: "test.condition.permanent-light", title: "Light", description: "Persistent light.", tags: [until_dispelled, emits_light(bright_cone_feet: 15, dim_extension_feet: 15)])"#,

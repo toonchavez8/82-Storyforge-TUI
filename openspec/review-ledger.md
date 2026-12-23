@@ -2934,3 +2934,20 @@ All 1,737 workspace tests and strict verification gates passed. Current
 Academy ruleset and campaign fingerprints are
 `962ce3fd3e44543a257ecbf1ba45d30996987b5f369522c73003e7b9cc8cfed6` /
 `e120360a2ed83266a4a0ea6482a911a829510106b20b7889f9d720ace3944513`.
+
+
+## Draught of Peace - 2026-12-22
+
+The Wands & Wizards description removes charm and fear and grants advantage on
+saves against them for one hour. Appendix A lists a Porcupine Quill, Powdered
+Moonstone, and Syrup of Hellebore.
+
+The isolated terminal route brews and uses the potion with a prepared fear
+condition. Core tests cover matching condition removal, save advantage, and
+replay. Temporary indifference and the possible return of suppressed
+conditions remain open.
+
+All 1,741 workspace tests and strict verification gates passed. Current
+Academy ruleset and campaign fingerprints are
+`009ebed16abe850cfcc1f7f5776dfa0684f2c68e07fb64cff832088a4a127f51` /
+`b84ba7996ef1550adcfb8e66f3afadb04f70b4755291fb1716160ff39e3dfb08`.

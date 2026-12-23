@@ -562,6 +562,9 @@ pub struct TimedItemCondition {
     pub condition: ContentId,
     /// Duration in combat rounds, also tracked by the world clock.
     pub rounds: u16,
+    /// Remove matching conditions from the user when the dose is applied.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removes_condition_tags: Vec<ConditionTag>,
 }
 
 impl ItemUseEffect {
@@ -572,10 +575,14 @@ impl ItemUseEffect {
             + u8::from(self.removes_magical_condition.is_some())
             + u8::from(self.timed_condition.is_some());
         if non_healing_effects > 1
-            || self
-                .timed_condition
-                .as_ref()
-                .is_some_and(|effect| effect.rounds == 0)
+            || self.timed_condition.as_ref().is_some_and(|effect| {
+                effect.rounds == 0
+                    || effect
+                        .removes_condition_tags
+                        .iter()
+                        .enumerate()
+                        .any(|(index, tag)| effect.removes_condition_tags[..index].contains(tag))
+            })
         {
             return false;
         }
@@ -2985,6 +2992,8 @@ pub enum ConditionTag {
     Deafened,
     /// The condition represents becoming frightened.
     Frightened,
+    /// The condition represents being charmed.
+    Charmed,
     /// The frightened condition was caused by a Dementor.
     DementorFear,
     /// An active spell condition that represents defensive magic.
