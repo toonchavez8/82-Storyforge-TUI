@@ -3145,3 +3145,11 @@ potion on the character sheet, and exited cleanly.
 Academy .238 ruleset and campaign fingerprints are
 `26e04ecf287c16e5653594d7e0b588ccef1aefed8cc775f17892bc5985f50c81` /
 `c863a1e7ddafc1fa27546e02a1c5254ac2808d3dc856e08de75a644250640c70`.
+
+## Spell resolution modularization review - 2026-12-23
+
+Separated spell requirements, targeted and area resolution, crafting commands,
+and scene checks. No content, save format, or public interface changed.
+Formatting, locked checks, strict Clippy, all 1,774 workspace tests, strict
+validation, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel successfully.

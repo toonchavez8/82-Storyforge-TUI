@@ -224,3 +224,16 @@ Formatting, locked checks, strict Clippy, all 1,770 workspace tests, strict
 content validation, and campaign doctors passed. The isolated interactive
 terminal opened the character sheet, crafting, inventory, and spellbook,
 returned to the story, and exited cleanly.
+
+## Spell resolution and command split - 2026-12-23
+
+The engine now separates spell target requirements, ordered targeted effects,
+area resolution, crafting commands, and scene checks. Shared state and command
+dispatch remain in the engine. The module boundaries preserve the public
+interfaces, event order, and saved representation.
+
+Formatting, locked checks, strict Clippy, all 1,774 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated terminal transcript
+cast Finite Incantatem with Befuddlement active, recorded disadvantage, and
+resumed the duel with the remaining conditions intact. The production-file
+review remains active.
