@@ -1,0 +1,100 @@
+//! Record character recipes and harm-ended conditions.
+
+use super::{AtomicEffect, BTreeSet, CombatTarget, GameEvent, GameState, RulesetCatalog};
+
+/// Appends replayable recipe-learning events for source effects made active by
+/// character installation or level-up.
+pub(super) fn append_character_recipe_events(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    events: &mut Vec<GameEvent>,
+) {
+    let character = match events.as_slice() {
+        [GameEvent::CharacterAggregateInstalled { character }] => Some((**character).clone()),
+        [event @ GameEvent::CharacterLeveledUp { .. }] => {
+            let mut projected = state.clone();
+            if crate::level_up::apply_level_up_event(&mut projected, event, ruleset) {
+                projected.character
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    let Some(character) = character else {
+        return;
+    };
+
+    let mut learned_recipes = BTreeSet::new();
+    for option in ruleset.options.iter().filter(|option| {
+        character
+            .selections
+            .values()
+            .flatten()
+            .any(|selected| selected == &option.id)
+    }) {
+        learned_recipes.extend(option.effects.iter().filter_map(|effect| match effect {
+            AtomicEffect::LearnRecipe(recipe) => Some(recipe.clone()),
+            _ => None,
+        }));
+    }
+    for feature in ruleset
+        .features
+        .iter()
+        .filter(|feature| character.features.contains(&feature.id))
+    {
+        learned_recipes.extend(feature.effects.iter().filter_map(|effect| match effect {
+            AtomicEffect::LearnRecipe(recipe) => Some(recipe.clone()),
+            _ => None,
+        }));
+    }
+
+    events.extend(
+        learned_recipes
+            .into_iter()
+            .filter(|recipe| !state.known_recipes.contains(recipe))
+            .map(|recipe| GameEvent::RecipeLearned { recipe }),
+    );
+}
+
+pub(super) fn append_harm_ended_condition_events(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    events: &mut Vec<GameEvent>,
+) {
+    let Some(combat) = state.combat.as_ref() else {
+        return;
+    };
+    let Some(damage_index) = events.iter().position(|event| {
+        matches!(
+            event,
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::Enemy,
+                amount,
+                ..
+            } if *amount > 0
+        )
+    }) else {
+        return;
+    };
+    let previous_conditions = combat.conditions.clone();
+    let current_conditions = previous_conditions
+        .iter()
+        .filter(|active| {
+            active.target != CombatTarget::Enemy
+                || !ruleset.conditions.iter().any(|definition| {
+                    definition.id == active.condition && definition.ends_when_harmed_by_player
+                })
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if current_conditions != previous_conditions {
+        events.insert(
+            damage_index + 1,
+            GameEvent::CombatConditionsEndedByDamage {
+                previous_conditions,
+                current_conditions,
+            },
+        );
+    }
+}

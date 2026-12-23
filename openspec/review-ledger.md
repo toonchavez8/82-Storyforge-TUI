@@ -3208,3 +3208,13 @@ The production-file review remains active.
 Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel.
+
+## Engine methods and command routing - 2026-12-23
+
+Separate engine previews and shared rule workflows. Route commands through
+focused handlers while preserving the original early-return behavior and
+event postprocessing. Public interfaces and saves remain unchanged.
+
+Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel.

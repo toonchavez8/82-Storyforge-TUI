@@ -266,3 +266,15 @@ Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Finite Incantatem
 route recorded disadvantage and resumed the duel. The production-file
 review remains active for the engine and other large modules.
+
+## Engine methods and command routing - 2026-12-23
+
+Duel, world, crafting, and rest previews have focused modules. Dispatch,
+sunlight, spell effects, hit points, movement, and encounter setup are also
+separated. Command routing delegates to the relevant workflow and preserves
+early exits before postprocessing. The engine retains shared state and schemas.
+
+Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel. Continue reviewing
+other large production files.
