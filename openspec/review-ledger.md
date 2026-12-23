@@ -3089,3 +3089,9 @@ workspace tests and the strict verification gates.
 Session state, scene definitions, and the event schema have separate modules.
 The event variants retain their existing serialization. All 1,765 workspace
 tests and strict gates passed, including the isolated duel and save resume.
+
+## Terminal rendering modularization - 2026-12-22
+
+Character sheet and combat rendering now use focused modules. The interactive
+terminal displayed the sheet and returned to the saved duel. All 1,765 workspace
+tests and strict verification gates passed.

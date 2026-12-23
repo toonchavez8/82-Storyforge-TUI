@@ -7,7 +7,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{
         Block, BorderType, Borders, Cell, LineGauge, List, ListItem, ListState, Paragraph, Row,
-        Scrollbar, ScrollbarOrientation, ScrollbarState, Table, Widget, Wrap,
+        Scrollbar, ScrollbarOrientation, ScrollbarState, Table, Wrap,
     },
 };
 

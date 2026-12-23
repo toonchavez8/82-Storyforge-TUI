@@ -183,3 +183,14 @@ save representation. The large event enum is a schema boundary.
 Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
 validation, and campaign doctors passed. The isolated Langlock route and its
 saved duel resumed successfully.
+
+## Character and combat rendering split
+
+Character sheets now separate panel rendering, field selection, formatting, and
+canvas composition. Combat rendering separates the board, actions, updates,
+status, and reaction prompts. Existing UI entry points and layout behavior remain
+unchanged.
+
+Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
+validation, and campaign doctors passed. An interactive terminal displayed the
+character sheet and restored the combat board on exit.
