@@ -1,5 +1,11 @@
 # Review ledger
 
+## Core rules definitions split — 2026-12-22
+
+The core rules definitions now live in modules named for their responsibilities.
+The root preserves the public exports and the existing test fixtures. The
+split leaves content formats, spell validation, and sheet behavior unchanged.
+
 ## Langlock casting checks — 2026-12-22
 
 Langlock uses the shared casting ability, condition, armor, and exhaustion

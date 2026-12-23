@@ -134,3 +134,11 @@ references. The public validation entry point retains deterministic ordering.
 Formatting, locked checks, strict Clippy, all 1,763 workspace tests, strict
 content validation, and campaign doctors passed. An isolated Academy save
 resumed with its inspected aura visible in Memories.
+
+## Core rules definitions split
+
+The rules module now separates editions and abilities, creation, items,
+features, spell definitions and validation, casting and targeting, effects,
+conditions, classes, the catalog, and sheet definitions. The root reexports
+the existing public names. Tests remain grouped with their shared fixtures.
+Serialized names and runtime behavior remain unchanged.
