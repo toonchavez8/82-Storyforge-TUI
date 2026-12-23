@@ -9116,6 +9116,53 @@ mod tests {
     }
 
     #[test]
+    fn academy_240_antidote_upgrade_preserves_sold_out_stock() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let old_item = ContentId::new("ww.item.runespoor-eggs").unwrap();
+        let mut shop = Shop::new(shop_id.clone());
+        shop.define_product(
+            old_item.clone(),
+            0,
+            Money::new(2).unwrap(),
+            PriceModifiers::default(),
+        )
+        .unwrap();
+        state.shops.insert(shop_id.clone(), shop);
+        let mut previous = save_envelope(
+            state,
+            "db5aaf2d8b6268d5eea40e243c5c072421601c23274420dcd04e40b7c113dd1a",
+        );
+        previous.ruleset_version = "1.4-storyforge.239".to_owned();
+        previous.ruleset_fingerprint =
+            "88f7c87111319bf21c33966e1ca948b2fa66a135c711a22e7f961e956701c9ec".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.239",
+            "1.4-storyforge.240"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.239",
+            "1.4-storyforge.240"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let upgraded = loaded.envelope.unwrap().payload.game;
+        assert_eq!(upgraded.shops[&shop_id].stock(&old_item), Some(0));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_239_elixir_upgrade_preserves_sold_out_stock() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();

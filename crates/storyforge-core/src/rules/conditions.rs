@@ -114,12 +114,13 @@ pub struct ConditionDamageImmunity {
     pub damage_type: ContentId,
 }
 
-/// An active item condition counters another item condition for its duration.
+/// An item condition removes a matching condition from the drinker.
+/// Active antidotes also block matching future item doses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemConditionAntidote {
     /// Condition granted by the antidote.
     pub antidote: ContentId,
-    /// Condition removed and prevented by the antidote.
+    /// Condition removed from the drinker by the antidote.
     pub countered: ContentId,
 }
 

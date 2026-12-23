@@ -3182,3 +3182,19 @@ interfaces. The production-file review remains active.
 Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel.
+
+## Infirma Cerebra antidote review - 2026-12-23
+
+Wands & Wizards PDF pages 43 and 48 list Infirma Cerebra as an antidote
+target for Baruffio's Brain Elixir and Wit-Sharpening Potion. The drinker
+removes the matching active condition while the original spell event
+retains its provenance. The source gives no lasting immunity to the spell.
+
+Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
+pack validation, and campaign doctors passed. Both isolated terminal routes
+removed Infirma Cerebra and resumed with the potion active. The exact
+Academy .239 save upgrade preserves existing stock.
+
+Academy .240 ruleset and campaign fingerprints are
+`671cf9c5e5e1889e61cbd762301d93b47cb6422d51244dec667eb67f282d16c8` /
+`cd3176659ff7fa12d533959714a6e0328e12b616b57609d460ce0fd10c7e7670`.

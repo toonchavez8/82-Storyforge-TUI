@@ -275,9 +275,10 @@ fn remove_matching_player_conditions(
 ) -> Vec<CombatCondition> {
     let mut removed = Vec::new();
     conditions.retain(|active| {
+        // Named antidotes remove the active condition even when a spell
+        // applied it. The original spell event remains in the history.
         let matches = active.target == CombatTarget::Player
-            && ((active.source_spell.is_none()
-                && antidotes::counters(catalog, antidote, &active.condition))
+            && (antidotes::counters(catalog, antidote, &active.condition)
                 || catalog
                     .conditions
                     .iter()
@@ -384,7 +385,6 @@ fn timed_condition_has_no_effect(
     let has_countered_condition = conditions.iter().any(|active| {
         active.target == CombatTarget::Player
             && active.rounds_remaining > 0
-            && active.source_spell.is_none()
             && antidotes::counters(catalog, condition, &active.condition)
     });
     Ok(already_met && !has_countered_condition)

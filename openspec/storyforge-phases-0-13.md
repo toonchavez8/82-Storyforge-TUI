@@ -1737,3 +1737,10 @@ cancels disadvantage. Other antidote targets remain open.
 The source's recipe appendix does not give an elixir formula. The Academy
 offers a finished dose with campaign-authored price and stock. The
 [Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.
+
+## Infirma Cerebra antidotes - 2026-12-23
+
+Phase 6 now removes the active Infirma Cerebra condition when the drinker
+uses Baruffio's Brain Elixir or Wit-Sharpening Potion. The original spell
+event remains in the history. The source gives no lasting spell immunity.
+The [Phase 6 tasklist](tasklists/phase-06.md) records both terminal routes.

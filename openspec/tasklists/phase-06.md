@@ -4106,3 +4106,20 @@ Run `./scripts/prepare-baruffios-brain-elixir-playtest.ps1` with a fresh
 destination. Play the copy, open `S` and buy the elixir. Use it from `I`,
 then investigate the gate's concealed hinges. The check has advantage.
 Open `c` after resuming to inspect the elixir's remaining duration.
+
+## Infirma Cerebra antidotes - 2026-12-23
+
+- [x] Link Baruffio's Brain Elixir and Wit-Sharpening Potion to the
+  Infirma Cerebra condition listed on Wands & Wizards PDF pages 43 and 48.
+- [x] Remove the drinker's matching active spell condition and preserve its
+  recorded provenance. Apply Wit-Sharpening even when both ability scores
+  already meet its minimums.
+- [x] Verify replay, both catalogs, the exact Academy .239 save upgrade, and
+  both isolated terminal routes. Preserve unrelated conditions and stock.
+
+Run `./scripts/prepare-infirma-antidote-playtest.ps1 -Destination target/infirma-baruffio -Potion Baruffio`
+or use `-Potion Wit` with a fresh destination. Play the copy, open inventory
+with `I`, select the potion, and confirm. Infirma Cerebra disappears while
+the opponent's Impedimenta remains. Quit and resume to inspect the potion.
+The source names an antidote and gives no lasting immunity to the spell.
+Other listed antidote targets remain open until their effects are modeled.

@@ -4010,6 +4010,29 @@ mod tests {
     }
 
     #[test]
+    fn wands_brain_antidotes_counter_infirma_cerebra_in_both_packs() {
+        for root in [
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset"),
+        ] {
+            let ruleset = load_ruleset(&root).expect("W&W pack should load");
+            for antidote in [
+                "ww.condition.baruffios-brain-elixir",
+                "ww.condition.wit-sharpening-potion",
+            ] {
+                assert!(
+                    ruleset
+                        .catalog
+                        .item_condition_antidotes
+                        .iter()
+                        .any(|rule| rule.antidote.as_str() == antidote
+                            && rule.countered.as_str() == "ww.condition.infirma-cerebra")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn obscuro_models_its_blindfold_and_action_removal_in_both_wands_packs() {
         let roots = [
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards"),

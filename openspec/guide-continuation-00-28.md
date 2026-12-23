@@ -1142,3 +1142,10 @@ Phase 6 supports one hour of Intelligence check advantage and the elixir's
 antidote to Befuddlement Draught. The Academy sells a finished dose because
 the source does not supply a formula. Other listed antidote targets remain
 open. The [Phase 6 tasklist](tasklists/phase-06.md) records the terminal route.
+
+## Infirma Cerebra antidotes - 2026-12-23
+
+Phase 6 now covers the source-listed Infirma Cerebra antidote for Baruffio's
+Brain Elixir and Wit-Sharpening Potion. Both terminal routes remove the
+matching active spell condition and resume successfully. Other listed
+antidote targets remain open.

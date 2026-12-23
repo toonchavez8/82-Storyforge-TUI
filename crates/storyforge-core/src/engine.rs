@@ -35015,6 +35015,75 @@ mod tests {
     }
 
     #[test]
+    fn item_antidote_removes_only_the_named_spell_even_at_ability_floors()
+    -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, [effect, antidote, _]) = antidote_fixture()?;
+        let intelligence = ContentId::new("core.ability.intelligence")?;
+        let wisdom = ContentId::new("core.ability.wisdom")?;
+        let peace = ContentId::new("test.condition.peace")?;
+        for (id, title, abbreviation) in [
+            (&intelligence, "Intelligence", "INT"),
+            (&wisdom, "Wisdom", "WIS"),
+        ] {
+            catalog.abilities.push(ron::from_str(&format!(
+                r#"(id: "{id}", title: "{title}", abbreviation: "{abbreviation}", minimum: 3, maximum: 20)"#
+            )).unwrap());
+            catalog
+                .condition_ability_score_floors
+                .push(crate::ConditionAbilityScoreFloor {
+                    condition: peace.clone(),
+                    ability: id.clone(),
+                    minimum: 20,
+                });
+        }
+        let mut character =
+            crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
+        character.abilities.insert(intelligence, 20);
+        character.abilities.insert(wisdom, 20);
+        state.character = Some(character);
+        crate::consumable::consume_timed_condition(&mut state, &catalog, &inventory, effect)
+            .unwrap();
+        let conditions = &mut state.world.as_mut().unwrap().timed_conditions;
+        conditions[0].source_spell = Some(ContentId::new("test.spell.euphoria")?);
+        conditions[0].source_spell_level = Some(0);
+        let removed_spell = conditions[0].clone();
+        let mut unrelated = removed_spell.clone();
+        unrelated.condition = ContentId::new("test.condition.other")?;
+        unrelated.source_spell = Some(ContentId::new("test.spell.other")?);
+        conditions.push(unrelated.clone());
+        let before = state.clone();
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+            instance: antidote,
+        })));
+        let Some(GameEvent::Item(item)) = events.first() else {
+            panic!("missing item event")
+        };
+        let ItemEvent::ItemTimedConditionApplied(result) = item.as_ref() else {
+            panic!("missing timed condition")
+        };
+        assert!(!result.no_effect);
+        assert_eq!(result.removed, [removed_spell]);
+        let conditions = &engine.state().world.as_ref().unwrap().timed_conditions;
+        assert!(conditions.contains(&unrelated));
+        assert!(conditions.iter().any(|active| active.condition == peace));
+        let mut replayed = before;
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.world, engine.state().world);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        Ok(())
+    }
+
+    #[test]
     fn item_antidote_removes_and_prevents_euphoria_and_replays() -> Result<(), crate::IdError> {
         let (state, inventory, catalog, [euphoria_dose, peace_dose, second_euphoria]) =
             antidote_fixture()?;
