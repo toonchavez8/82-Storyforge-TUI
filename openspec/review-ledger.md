@@ -3095,3 +3095,9 @@ tests and strict gates passed, including the isolated duel and save resume.
 Character sheet and combat rendering now use focused modules. The interactive
 terminal displayed the sheet and returned to the saved duel. All 1,765 workspace
 tests and strict verification gates passed.
+
+## Saving-throw modularization - 2026-12-22
+
+Spell saves and shared check modifiers now have separate engine modules. The
+isolated dispel route and resume passed alongside all 1,765 workspace tests and
+the strict verification gates.

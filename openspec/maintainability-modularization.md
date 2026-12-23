@@ -194,3 +194,12 @@ unchanged.
 Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
 validation, and campaign doctors passed. An interactive terminal displayed the
 character sheet and restored the combat board on exit.
+
+## Saving throws and check modifiers split
+
+The engine separates spell saving throws from shared ability, armor, and
+exhaustion modifiers. Tests retain access to the same rule boundaries.
+
+Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
+validation, and campaign doctors passed. The isolated Finite Incantatem
+playtest rolled with disadvantage and resumed the duel.
