@@ -25,7 +25,7 @@ documentation.
 - [x] Split `storyforge-tui/src/ui.rs` by rendering responsibility.
 - [x] Split ruleset loading, catalog inspection, and validation helpers into
   focused modules.
-- [ ] Split `storyforge-content/src/validation.rs`.
+- [x] Split `storyforge-content/src/validation.rs`.
 - [ ] Review `magic.rs`, `rules.rs`, `creation.rs`, and other production files
   identified by the audit. Split where responsibilities warrant it.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
@@ -121,3 +121,16 @@ The large typed effect validator remains a focused follow-up.
 Formatting, locked checks, strict Clippy, all 1,761 workspace tests, strict
 content validation, and campaign doctors passed. The isolated Academy save
 loaded and displayed its remembered observation in the terminal.
+
+## Campaign validation split
+
+Campaign validation now coordinates separate modules for scene indexing,
+progression, inventory, creation markets, world routes, and scene choices.
+Social checks are grouped by factions, companions, secrets, and relationships.
+Scene checks separate perception, hostile spell actions, encounter setup,
+effects, and navigation. Recipe checks separate requirements from item
+references. The public validation entry point retains deterministic ordering.
+
+Formatting, locked checks, strict Clippy, all 1,763 workspace tests, strict
+content validation, and campaign doctors passed. An isolated Academy save
+resumed with its inspected aura visible in Memories.
