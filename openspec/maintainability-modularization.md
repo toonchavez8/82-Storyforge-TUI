@@ -149,3 +149,10 @@ Creation command handling, ruleset-configured choices, event application, and
 character completion now have separate modules. The root retains the shared
 draft and command types and reexports the existing entry points. Event order
 and the saved draft format remain unchanged.
+
+## Magic rules split
+
+Magic casting, scaling, class profiles, costs, validation, replay, and
+serializable models now live in separate modules. The root retains the rules
+interface and reexports the existing types and functions. Saved event names
+and spell resolution order remain unchanged.

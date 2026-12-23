@@ -1,5 +1,11 @@
 # Review ledger
 
+## Magic rules modules — 2026-12-22
+
+Casting, scaling, profiles, costs, validation, replay, and serialized models
+now have separate modules. The public magic interface and saved formats remain
+unchanged.
+
 ## Character creation modules — 2026-12-22
 
 Legacy commands, configured choices, replay, and completion are separated.
