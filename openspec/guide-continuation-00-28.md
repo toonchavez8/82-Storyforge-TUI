@@ -1040,3 +1040,13 @@ prepared downed opponent. The bottle retains nine doses after resume.
 
 The current duel supports one opponent within five feet. The Star Grass Salve
 formula remains open because the source does not list its ingredients.
+
+## Wiggenweld Potion - 2026-12-22
+
+Phase 6 adds Wiggenweld brewing and a typed spell-condition remedy. The
+Academy supplies the source's ingredients and a recovery practice partner.
+The terminal playtest casts Stupefy, uses the potion, and resumes with the
+dose spent. Exact Academy .229 saves upgrade without resetting shop stock.
+
+The current duel supports one visible opponent within five feet. Other
+allies and spell-free sleep remain open.

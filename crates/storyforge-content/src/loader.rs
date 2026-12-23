@@ -882,7 +882,7 @@ mod tests {
         assert_eq!(campaign.loot.tables.len(), 0);
         assert_eq!(campaign.loot.containers.len(), 0);
         assert_eq!(campaign.loot_rules().unwrap().tables().count(), 0);
-        assert_eq!(campaign.recipes.recipes.len(), 3);
+        assert_eq!(campaign.recipes.recipes.len(), 4);
         let wound = &campaign.recipes.recipes[1];
         assert_eq!(wound.id.as_str(), "ww.recipe.wound-cleaning-potion");
         assert_eq!(wound.ingredients.len(), 4);
@@ -900,6 +900,17 @@ mod tests {
         assert_eq!(murtlap.ingredients[0].quantity, 2);
         assert_eq!(murtlap.duration_minutes, 0);
         assert!(murtlap.ingredient_quality.is_some());
+        let wiggenweld = &campaign.recipes.recipes[3];
+        assert_eq!(wiggenweld.id.as_str(), "ww.recipe.wiggenweld-potion");
+        assert_eq!(wiggenweld.ingredients.len(), 3);
+        assert!(
+            wiggenweld
+                .ingredients
+                .iter()
+                .all(|ingredient| ingredient.quantity == 1)
+        );
+        assert_eq!(wiggenweld.duration_minutes, 0);
+        assert!(wiggenweld.ingredient_quality.is_some());
         assert_eq!(
             murtlap.required_location.as_ref().unwrap().as_str(),
             "academy.location.potions-laboratory"

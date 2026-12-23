@@ -2882,3 +2882,21 @@ strict pack validation, and doctor commands passed. Current Academy
 ruleset and campaign fingerprints are
 `062500d607b44266ece84e29a2eb4ac65a9762fa71b42a9bf7323fccafb06d02` /
 `acc38020869d177596cccb657dbd5f6263542f78773299ad0d16f55ceb1c3f6c`.
+
+## Wiggenweld Potion - 2026-12-22
+
+Reviewed the Wands & Wizards potion description and Appendix A formula.
+Wiggentree Bark, Honeywater, and Powdered Asphodel Root produce the potion.
+The source identifies it as a remedy for magical sleep and gives no HP
+restoration amount. The Academy uses the existing quality matrix.
+
+A terminal playtest brewed the potion, cast Stupefy on the humanoid recovery
+partner, and removed the condition with one dose. The core replay test covers
+spell provenance, range, and altered events. The save test checks exact .229
+fingerprints and preserves sold-out stock. The current target model covers
+one nearby opponent. Other allies and spell-free sleep remain open.
+
+All 1,728 workspace tests and strict verification gates passed. Current
+Academy ruleset and campaign fingerprints are
+`a2286bd647b94ae9d6dbbe21bad051d85c7ca82c9b57da7f515389f4194ef717` /
+`6ed14853c4ee0a77afe377e4df3896794d7561ef5b6f75f9f1b4eb2a53d81088`.

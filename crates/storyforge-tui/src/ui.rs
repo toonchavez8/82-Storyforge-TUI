@@ -3800,6 +3800,11 @@ fn append_inventory_item_actions(entry: &crate::app::InventoryEntry, lines: &mut
                 lines.push("[Enter] Use one dose".to_owned());
                 return;
             }
+            if effect.removes_magical_condition.is_some() {
+                lines.push("Removes the configured spell condition within 5 feet".to_owned());
+                lines.push("[Enter] Use one dose".to_owned());
+                return;
+            }
             let dice = effect
                 .healing
                 .iter()
@@ -9968,6 +9973,8 @@ fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
         format!("Used {} (+{gain} HP)", resolution.title)
     } else if let storyforge_core::ItemEvent::ItemStabilized(resolution) = event {
         format!("Used {} to stabilize a creature", resolution.title)
+    } else if let storyforge_core::ItemEvent::ItemConditionRemoved(resolution) = event {
+        format!("Used {} to remove a magical condition", resolution.title)
     } else {
         String::new()
     }

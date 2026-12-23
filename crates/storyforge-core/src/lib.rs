@@ -120,7 +120,9 @@ pub use companion::{
     DeparturePolicy,
 };
 pub use companion_world::*;
-pub use consumable::{ItemStabilizationResolution, ItemUseResolution};
+pub use consumable::{
+    ItemConditionRemovalResolution, ItemStabilizationResolution, ItemUseResolution,
+};
 pub use crafting::{
     CraftOutcome, CraftedItemDefinition, CraftingCheckDefinition, CraftingCheckResult,
     CraftingCommand, CraftingError, CraftingEvent, CraftingIngredientPreview, CraftingPermission,

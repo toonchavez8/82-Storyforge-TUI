@@ -148,6 +148,8 @@ pub enum ItemEvent {
     ItemUsed(Box<crate::ItemUseResolution>),
     /// One charged dose stabilized a downed creature.
     ItemStabilized(Box<crate::ItemStabilizationResolution>),
+    /// One dose removed a spell-induced condition.
+    ItemConditionRemoved(Box<crate::ItemConditionRemovalResolution>),
     /// An item was equipped, replacing the previous occupant of its slot.
     ItemEquipped {
         /// Unique item instance now equipped.
@@ -603,6 +605,7 @@ pub fn apply_item_events_with_character(
         | ItemEvent::ItemSold { .. }
         | ItemEvent::ItemUsed(_)
         | ItemEvent::ItemStabilized(_)
+        | ItemEvent::ItemConditionRemoved(_)
         | ItemEvent::LootClaimed { .. } => {}
         ItemEvent::ItemEquipped {
             instance,

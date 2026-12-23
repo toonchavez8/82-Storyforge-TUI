@@ -3924,3 +3924,24 @@ and inspect the bottle to confirm nine doses remain.
 
 The current duel models one opponent. The Star Grass Salve formula remains
 open because the source does not list its ingredients.
+
+## Wiggenweld Potion - 2026-12-22
+
+- [x] Add the source's three ingredients, potion, and instant Academy recipe.
+  Use the existing quality matrix and add ingredient stock to Lantern Row.
+- [x] Remove spell-induced unconsciousness from the nearby duel opponent.
+  Preserve conditions without a spell source and reject invalid targets
+  without spending the dose. Validate the result on replay.
+- [x] Add a humanoid recovery practice route and verify a Stupefy cast,
+  potion use, and resume in the terminal.
+- [x] Upgrade exact Academy .229 saves and preserve sold-out stock.
+
+Run `./scripts/prepare-wiggenweld-playtest.ps1 -SleepingTarget` with a fresh
+destination. The script brews the potion and casts Stupefy on the recovery
+partner. Play the copy, open inventory with `I`, select Wiggenweld, and press
+Enter. Resume to confirm the potion was spent.
+
+For the regular route, learn the recipe and Stupefy, carry the kit and
+ingredients, and brew at the Potions Laboratory. Take the service stair to the
+practice ring and choose the recovery partner. The current duel supports
+one nearby opponent. Other allies and spell-free causes of sleep remain open.

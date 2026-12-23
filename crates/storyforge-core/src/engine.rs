@@ -24984,7 +24984,7 @@ fn project_saving_throw_penalty_consumption(
     }
 }
 
-fn condition_prevents_actions(
+pub(crate) fn condition_prevents_actions(
     combat: &CombatState,
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
@@ -27538,6 +27538,9 @@ pub fn apply_events_with_campaign_rules(
             && let Some(instance) = match item.as_ref() {
                 crate::ItemEvent::ItemUsed(resolution) => Some(resolution.item.instance_id),
                 crate::ItemEvent::ItemStabilized(resolution) => Some(resolution.item.instance_id),
+                crate::ItemEvent::ItemConditionRemoved(resolution) => {
+                    Some(resolution.item.instance_id)
+                }
                 _ => None,
             }
         {
@@ -27891,6 +27894,14 @@ fn plan_item_use(
                 instance,
             )?;
             crate::ItemEvent::ItemStabilized(Box::new(resolution))
+        } else if crate::consumable::is_magical_remedy(state, runtime_rules.ruleset, instance) {
+            let resolution = crate::consumable::consume_magical_remedy(
+                &mut projected,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                instance,
+            )?;
+            crate::ItemEvent::ItemConditionRemoved(Box::new(resolution))
         } else {
             let resolution = crate::consumable::consume(
                 &mut projected,
@@ -52709,6 +52720,7 @@ mod tests {
                         healing: vec![DiceGroup { count: 1, sides: 4 }],
                         modifier: 0,
                         stabilizes_downed_creature: false,
+                        removes_magical_condition: None,
                         scene_status: Some(crate::SceneStatus {
                             id: ContentId::new("test.condition.nauseous")?,
                             title: "Nauseous".to_owned(),
@@ -52724,6 +52736,98 @@ mod tests {
             ..RulesetCatalog::default()
         };
         Ok((state, rules, catalog, instance))
+    }
+
+    #[test]
+    fn magical_remedy_removes_only_spell_conditions_and_replays() -> Result<(), crate::IdError> {
+        let (mut state, inventory, mut catalog, instance) = healing_dose_fixture(7)?;
+        let condition = ContentId::new("test.condition.unconscious")?;
+        let spell = ContentId::new("test.spell.sleep")?;
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.removes_magical_condition = Some(condition.clone());
+        let mut setup = duel_setup();
+        setup.opponent = Some(crate::DuelOpponent {
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            kind: crate::DuelCreatureKind::Humanoid,
+            distance_feet: 5,
+            magical_resistance: false,
+            size: None,
+            on_ground: None,
+            wearing_shoes: None,
+        });
+        let mut combat = CombatState::from_setup(setup);
+        combat.conditions.push(crate::CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Enemy,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        state.combat = Some(combat);
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let command = || GameCommand::Item(Box::new(ItemCommand::UseItem { instance }));
+        let before_rejection = engine.state().clone();
+        engine.dispatch(command());
+        assert_eq!(engine.state().inventory, before_rejection.inventory);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.conditions[0].source_spell = Some(spell.clone());
+        combat.conditions[0].source_spell_level = Some(2);
+        combat.setup.opponent.as_mut().unwrap().distance_feet = 10;
+        let far = engine.state().clone();
+        engine.dispatch(command());
+        assert_eq!(engine.state().inventory, far.inventory);
+        let combat = engine.state.combat.as_mut().unwrap();
+        combat.setup.opponent.as_mut().unwrap().distance_feet = 5;
+        let before = engine.state().clone();
+        let events = engine.dispatch(command());
+        let Some(GameEvent::Item(item)) = events.first() else {
+            panic!("missing item event: {events:?}")
+        };
+        let ItemEvent::ItemConditionRemoved(resolution) = item.as_ref() else {
+            panic!("missing condition removal: {events:?}")
+        };
+        assert_eq!(resolution.removed.source_spell.as_ref(), Some(&spell));
+        assert!(engine.state().inventory.unique_items().is_empty());
+        let combat = engine.state().combat.as_ref().unwrap();
+        assert!(combat.conditions.is_empty());
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let mut altered = events.clone();
+        let GameEvent::Item(item) = &mut altered[0] else {
+            unreachable!()
+        };
+        let ItemEvent::ItemConditionRemoved(resolution) = item.as_mut() else {
+            unreachable!()
+        };
+        resolution.removed.source_spell = None;
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(&mut rejected, &altered, &inventory, &loot, &catalog, &magic);
+        assert_eq!(rejected.inventory, before.inventory);
+        assert_eq!(rejected.combat, before.combat);
+        Ok(())
     }
 
     #[test]

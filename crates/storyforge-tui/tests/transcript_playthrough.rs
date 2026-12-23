@@ -1261,6 +1261,86 @@ fn academy_crinus_muto_appearance_is_playable_and_resumes() {
 }
 
 #[test]
+fn academy_wiggenweld_brews_and_removes_spell_sleep_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let mut fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let known = "                    known_spells: [\n";
+    let prepared = "                    prepared_spells: [\n                        \"ww.spell.arresto-momentum\",";
+    assert_eq!(fixture.matches(known).count(), 2);
+    assert_eq!(fixture.matches(prepared).count(), 2);
+    fixture = fixture.replace(
+        known,
+        &format!("{known}                        \"ww.spell.stupefy\",\n"),
+    );
+    fixture = fixture.replace(
+        prepared,
+        "                    prepared_spells: [\n                        \"ww.spell.stupefy\",",
+    );
+    let inventory = "                inventory: [\n";
+    let recipes = "            known_recipes: [],";
+    let stacks = "                stacks: {},";
+    let location = "            current_location: \"academy.location.grounds\",";
+    for anchor in [inventory, recipes, stacks, location] {
+        assert_eq!(fixture.matches(anchor).count(), 1);
+    }
+    let save = fixture
+        .replacen(inventory, &format!("{inventory}                    \"ww.item.potioneers-kit\",\n"), 1)
+        .replacen(recipes, "            known_recipes: [\"ww.recipe.wiggenweld-potion\"],", 1)
+        .replacen(stacks, "                stacks: {\"ww.item.wiggentree-bark\": 1, \"ww.item.honeywater\": 1, \"ww.item.asphodel-root-powder\": 1},", 1)
+        .replacen(location, "            current_location: \"academy.location.potions-laboratory\",", 1);
+    let save_path = pack.join(".storyforge-save.ron");
+    fs::write(&save_path, save).unwrap();
+    let brewed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys b\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(brewed.contains("CraftCompleted"), "{brewed}");
+    let stair = action_number(&brewed, "Take the service stair toward the practice ring.");
+    let route = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{stair}\n:quit\n"),
+    ));
+    let practice = action_number(&route, "Practice with the recovery partner.");
+    let _ = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{practice}\n:quit\n"),
+    ));
+    let cast = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys p\n:keys z\n:confirm\n:back\n:quit\n",
+    ));
+    assert!(cast.contains("Opponent gained Unconscious"), "{cast}");
+    let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    let index = inventory
+        .lines()
+        .filter(|line| line.contains(" × "))
+        .position(|line| line.contains("Wiggenweld Potion (carried)"))
+        .unwrap_or_else(|| panic!("potion missing: {inventory}"));
+    let keys = vec!["Down"; index].join(" ");
+    let used = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys I\n:keys {keys}\n:confirm\n:quit\n"),
+    ));
+    assert!(used.contains("ItemConditionRemoved"), "{used}");
+    assert!(used.contains("Used Wiggenweld Potion to remove"), "{used}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+    assert!(
+        !resumed.contains("Wiggenweld Potion (carried)"),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_wound_cleaning_potion_brews_and_stabilizes_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

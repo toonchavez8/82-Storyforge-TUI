@@ -2,8 +2,8 @@ use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CombatTarget, ContentId, DiceRoll, DiceRollRequest, GameState, InventoryRules, ItemInstance,
-    ItemInstanceId, RollMode, RulesetCatalog, SceneStatus,
+    CombatCondition, CombatTarget, ContentId, DiceRoll, DiceRollRequest, GameState, InventoryRules,
+    ItemInstance, ItemInstanceId, ItemUseEffect, RollMode, RulesetCatalog, SceneStatus,
     engine::{set_target_hit_points, target_hit_points, validate_stabilize_target},
     roll_dice,
 };
@@ -40,23 +40,47 @@ pub struct ItemStabilizationResolution {
     pub remaining_charges: u16,
 }
 
+/// One dose removed a condition caused by a spell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemConditionRemovalResolution {
+    /// The dose consumed by the action.
+    pub item: ItemInstance,
+    /// Display name of the item.
+    pub title: String,
+    /// The exact condition removed from the target.
+    pub removed: CombatCondition,
+}
+
+fn item_use_effect<'a>(
+    state: &GameState,
+    catalog: &'a RulesetCatalog,
+    instance: ItemInstanceId,
+) -> Option<&'a ItemUseEffect> {
+    let item = state.inventory.unique_items().get(&instance)?;
+    catalog
+        .items
+        .iter()
+        .find(|definition| definition.id == item.definition_id)?
+        .use_effects
+        .get(&item.quality)
+}
+
 pub(crate) fn is_stabilizing_item(
     state: &GameState,
     catalog: &RulesetCatalog,
     instance: ItemInstanceId,
 ) -> bool {
-    state
-        .inventory
-        .unique_items()
-        .get(&instance)
-        .is_some_and(|item| {
-            catalog
-                .items
-                .iter()
-                .find(|definition| definition.id == item.definition_id)
-                .and_then(|definition| definition.use_effects.get(&item.quality))
-                .is_some_and(|effect| effect.stabilizes_downed_creature)
-        })
+    item_use_effect(state, catalog, instance)
+        .is_some_and(|effect| effect.stabilizes_downed_creature)
+}
+
+pub(crate) fn is_magical_remedy(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    instance: ItemInstanceId,
+) -> bool {
+    item_use_effect(state, catalog, instance)
+        .is_some_and(|effect| effect.removes_magical_condition.is_some())
 }
 
 fn validate_use_context(state: &GameState) -> Result<(), String> {
@@ -131,6 +155,82 @@ pub(crate) fn consume_stabilizing(
         title: definition.title.clone(),
         target,
         remaining_charges,
+    })
+}
+
+pub(crate) fn consume_magical_remedy(
+    state: &mut GameState,
+    catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
+    instance: ItemInstanceId,
+) -> Result<ItemConditionRemovalResolution, String> {
+    validate_use_context(state)?;
+    let item = state
+        .inventory
+        .unique_items()
+        .get(&instance)
+        .ok_or_else(|| "This item is no longer in your inventory.".to_owned())?;
+    if item.charges.is_some()
+        || state.equipment.contains_instance(instance)
+        || state.equipment.attuned_items().contains(&instance)
+    {
+        return Err("Select an unequipped, single-use dose.".to_owned());
+    }
+    let definition = catalog
+        .items
+        .iter()
+        .find(|definition| definition.id == item.definition_id)
+        .filter(|definition| definition.is_single_dose())
+        .ok_or_else(|| "This item has no configured use.".to_owned())?;
+    let effect = definition
+        .use_effects
+        .get(&item.quality)
+        .filter(|effect| effect.is_valid())
+        .ok_or_else(|| "This dose has no valid use effect.".to_owned())?;
+    let condition = effect
+        .removes_magical_condition
+        .as_ref()
+        .ok_or_else(|| "This dose cannot remove a magical condition.".to_owned())?;
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "Select a creature in an active duel.".to_owned())?;
+    if crate::engine::condition_prevents_actions(combat, CombatTarget::Player, catalog) {
+        return Err("You cannot use an item while incapacitated.".to_owned());
+    }
+    if combat
+        .setup
+        .opponent
+        .as_ref()
+        .is_none_or(|opponent| !opponent.visible || opponent.distance_feet > 5)
+    {
+        return Err("The creature must be visible and within 5 feet.".to_owned());
+    }
+    let index = combat
+        .conditions
+        .iter()
+        .position(|active| {
+            active.target == CombatTarget::Enemy
+                && active.condition == *condition
+                && active.rounds_remaining > 0
+                && active.source_spell.is_some()
+        })
+        .ok_or_else(|| "The nearby creature has no matching spell condition.".to_owned())?;
+    let removed = combat.conditions[index].clone();
+    let item = state
+        .inventory
+        .remove_unique_item(instance, inventory_rules)
+        .map_err(|error| error.to_string())?;
+    state
+        .combat
+        .as_mut()
+        .ok_or_else(|| "Select a creature in an active duel.".to_owned())?
+        .conditions
+        .remove(index);
+    Ok(ItemConditionRemovalResolution {
+        item,
+        title: definition.title.clone(),
+        removed,
     })
 }
 

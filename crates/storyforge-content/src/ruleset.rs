@@ -1116,6 +1116,21 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         "condition",
         &mut diagnostics,
     );
+    for item in &ruleset.catalog.items {
+        if item.use_effects.values().any(|effect| {
+            effect
+                .removes_magical_condition
+                .as_ref()
+                .is_some_and(|condition| !condition_ids.contains(condition.as_str()))
+        }) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.unknown-item-condition",
+                message: format!("item `{}` removes an unknown condition", item.id),
+                path: None,
+            });
+        }
+    }
     let rest_recovery_resource_ids = ruleset
         .catalog
         .resources
@@ -8313,6 +8328,41 @@ mod tests {
             .as_mut()
             .unwrap()
             .stack_limit = Some(10);
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+    }
+
+    #[test]
+    fn magical_remedies_require_a_known_condition_and_exclusive_effect() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../campaigns/academy-demo/ruleset");
+        let mut ruleset = load_ruleset(&path).unwrap();
+        let index = ruleset
+            .catalog
+            .items
+            .iter()
+            .position(|item| item.id.as_str() == "ww.item.wiggenweld-potion")
+            .unwrap();
+        let original = ruleset.catalog.items[index].clone();
+        let effect = ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap();
+        effect.removes_magical_condition = Some(ContentId::new("test.condition.missing").unwrap());
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.unknown-item-condition")
+        );
+        ruleset.catalog.items[index] = original;
+        ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap()
+            .stabilizes_downed_creature = true;
         assert!(
             validate_ruleset(&ruleset)
                 .iter()

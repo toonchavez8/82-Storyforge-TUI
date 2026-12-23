@@ -454,7 +454,7 @@ pub struct ItemDefinition {
     /// enabled for their campaign.
     #[serde(default)]
     pub inventory: Option<crate::InventoryItemRules>,
-    /// Effects of drinking a single unique dose, keyed by its actual quality.
+    /// Effects of using a unique dose, keyed by its actual quality.
     #[serde(default)]
     pub use_effects: BTreeMap<crate::ItemQuality, ItemUseEffect>,
     /// Armor proficiency needed to use this equipped item without penalties.
@@ -547,13 +547,19 @@ pub struct ItemUseEffect {
     /// Stabilize a downed living creature in the active duel.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stabilizes_downed_creature: bool,
+    /// Remove this condition from a nearby opponent when a spell caused it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removes_magical_condition: Option<ContentId>,
 }
 
 impl ItemUseEffect {
-    /// Checks that the effect is either a valid healing roll or stabilization.
+    /// Checks that the dose has one supported effect.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        if self.stabilizes_downed_creature {
+        if self.stabilizes_downed_creature && self.removes_magical_condition.is_some() {
+            return false;
+        }
+        if self.stabilizes_downed_creature || self.removes_magical_condition.is_some() {
             return self.healing.is_empty() && self.modifier == 0 && self.scene_status.is_none();
         }
         let mut minimum = 0_i32;

@@ -1626,3 +1626,14 @@ the bottle's remaining charges. Exact Academy .228 saves upgrade to .229
 without resetting existing shop stock. The terminal playthrough covers brewing,
 application, and resume. Star Grass Salve remains open until its formula is
 available.
+
+## Wiggenweld Potion - 2026-12-22
+
+Phase 6 adds the source-backed Academy formula and a typed remedy for
+spell-induced unconsciousness. The action removes the matching condition from
+a visible opponent within five feet and validates the recorded result on
+replay. Exact Academy .229 saves upgrade to .230 with existing stock intact.
+
+A humanoid practice partner provides a terminal route for casting Stupefy and
+using the potion. The source gives no numeric HP restoration, so the modeled
+effect wakes the target. Other allies and spell-free sleep remain open.
