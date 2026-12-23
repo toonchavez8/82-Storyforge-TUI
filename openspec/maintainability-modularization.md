@@ -23,8 +23,9 @@ documentation.
 - [ ] Split `storyforge-core/src/engine.rs` around coherent command and rule
   responsibilities while preserving event replay boundaries.
 - [x] Split `storyforge-tui/src/ui.rs` by rendering responsibility.
-- [ ] Review and split `storyforge-content/src/ruleset.rs` and
-  `storyforge-content/src/validation.rs`.
+- [x] Split ruleset loading, catalog inspection, and validation helpers into
+  focused modules.
+- [ ] Split `storyforge-content/src/validation.rs`.
 - [ ] Review `magic.rs`, `rules.rs`, `creation.rs`, and other production files
   identified by the audit. Split where responsibilities warrant it.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
@@ -108,3 +109,15 @@ where ownership is clear.
 
 Continue reviewing the smaller production modules as each related change is
 made. A line count alone does not determine a module boundary.
+
+## Ruleset validation split
+
+Ruleset validation now separates spell inspection, condition and spell checks,
+magic profiles, character catalog checks, references, formulas, and typed effect
+validation. The root retains loading and the ordering of diagnostics. Shared
+reference sets are passed to the validators without changing pack formats.
+The large typed effect validator remains a focused follow-up.
+
+Formatting, locked checks, strict Clippy, all 1,761 workspace tests, strict
+content validation, and campaign doctors passed. The isolated Academy save
+loaded and displayed its remembered observation in the terminal.
