@@ -3234,3 +3234,13 @@ The exact Academy .240 upgrade preserves existing stock.
 Academy .241 ruleset and campaign fingerprints are
 `8db5fe6988f45d368a262ebf20da1e9e3878781bbe9687a8b9eacbbc18741868` /
 `44f0acb4e6490a90238d9fad2ae10557ee5879a7d556a681bd734c0dc602536c`.
+
+## Content effect validation split - 2026-12-23
+
+The content validator now separates passive, check, spell, combat, travel,
+and grant effects. The exhaustive router preserves the original diagnostic
+checks and sibling-effect references.
+
+Formatting, locked checks, strict Clippy, all 1,786 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Beautification
+Potion Deception and resume route passed after the split.

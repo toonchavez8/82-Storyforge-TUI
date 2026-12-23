@@ -278,3 +278,14 @@ Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel. Continue reviewing
 other large production files.
+
+## Content effect validation split - 2026-12-23
+
+The content validator routes atomic effects to focused modules for passive
+traits, checks, spells, combat, travel, and grants. The shared reference set
+retains sibling effects for validations that check resource grants. The root
+match remains exhaustive so new effects require an explicit routing decision.
+
+Formatting, locked checks, strict Clippy, all 1,786 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Deception bonus
+and potion resume route also passed.
