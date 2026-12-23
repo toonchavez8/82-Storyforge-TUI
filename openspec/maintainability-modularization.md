@@ -237,3 +237,20 @@ pack validation, and campaign doctors passed. The isolated terminal transcript
 cast Finite Incantatem with Befuddlement active, recorded disadvantage, and
 resumed the duel with the remaining conditions intact. The production-file
 review remains active.
+
+## Combat and spell resolution split - 2026-12-23
+
+The engine separates combat maneuvers, saving-throw penalties, social actions,
+and action resolution. The duel dispatcher shares prepared state with focused
+weapon, unarmed, spell, maneuver, and miscellaneous action resolvers. Immediate
+actions retain their original checks and event ordering.
+
+Spell dice, damage, condition, movement, and resource planning have separate
+modules. Scene choices, quests, school commands, class events, and magical
+transformations also have focused modules. The remaining engine production
+code and other large modules stay on the review list.
+
+Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
+validation of the Academy, Wands & Wizards, both SRD profiles and wizard
+campaigns, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel.

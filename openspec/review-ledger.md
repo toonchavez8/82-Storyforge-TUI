@@ -3171,3 +3171,14 @@ Academy .239 ruleset and campaign fingerprints are
 
 Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
 pack validation, and campaign doctors passed.
+
+## Combat and spell resolution modularization - 2026-12-23
+
+Split combat actions and their immediate checks, spell damage and effect
+planning, and scene, quest, school, class, and transformation workflows.
+The action resolvers retain event order and the existing public and save
+interfaces. The production-file review remains active.
+
+Formatting, locked checks, strict Clippy, all 1,778 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated Finite Incantatem
+terminal route recorded disadvantage and resumed the duel.

@@ -1,0 +1,223 @@
+//! Resolve weapon attacks and offhand strikes.
+
+use super::{
+    AttackContext, CombatAction, CombatActor, CombatTarget, DiceRollRequest, GameEvent,
+    ProficiencyDomain, ability_modifier, append_enemy_turn, append_offhand_weapon_attack,
+    apply_exhaustion_d20_penalty, attack_action_attack_count, attack_hits,
+    condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
+    duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_profile,
+    exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
+    rejected_command, roll_weapon_damage, typed_damage_adjustments, weapon_damage_reroll_threshold,
+    weapon_strike_attack_mode, weapon_strike_damage_modifier,
+};
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "the action and its event order are reviewed together"
+)]
+pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
+    let AttackContext {
+        state,
+        combat,
+        action,
+        ruleset_catalog,
+        rng,
+        mut foresight,
+        character,
+        derived,
+        mut events,
+        player_hp,
+        player_ac,
+        ..
+    } = context;
+    match action {
+        CombatAction::WeaponStrike
+        | CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeWithOffhand => {
+            if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
+                return rejected_command("the caster cannot act while incapacitated".to_owned());
+            }
+            let Some(profile) = equipped_weapon_profile(state, ruleset_catalog) else {
+                return rejected_command(
+                    "an equipped weapon with a valid profile is required".to_owned(),
+                );
+            };
+            let ability_modifier =
+                match configured_ability_modifier(derived.as_ref(), profile.attack_ability) {
+                    Ok(Some(modifier)) => modifier,
+                    Ok(None) => i16::from(ability_modifier(
+                        character.abilities.get(profile.attack_ability),
+                    )),
+                    Err(reason) => return rejected_command(reason),
+                };
+            let level = state
+                .character
+                .as_ref()
+                .map_or(character.level, crate::CharacterAggregate::total_level);
+            let proficient = state.character.as_ref().is_some_and(|character| {
+                character
+                    .proficiencies
+                    .get(&ProficiencyDomain::Weapon)
+                    .is_some_and(|weapons| weapons.contains(&profile.proficiency))
+            });
+            let attack_modifier = if proficient {
+                ability_modifier.saturating_add(i16::from(proficiency_bonus(level)))
+            } else {
+                ability_modifier
+            }
+            .saturating_add(equipped_weapon_attack_bonus(state, ruleset_catalog));
+            let attack_modifier = match apply_exhaustion_d20_penalty(
+                attack_modifier,
+                exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player),
+            ) {
+                Ok(modifier) => modifier,
+                Err(reason) => return rejected_command(reason),
+            };
+            let mut attack_projection = None;
+            let defenses = typed_damage_adjustments(
+                state,
+                ruleset_catalog,
+                CombatTarget::Enemy,
+                &profile.damage_type,
+                profile.magical,
+                false,
+            );
+            let mut remaining_enemy_hp = combat.enemy_hp.max(0);
+            for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
+                let attack_state = attack_projection.as_ref().unwrap_or(state);
+                let attack_mode = weapon_strike_attack_mode(attack_state, profile, ruleset_catalog);
+                let Some((attack, attack_event)) = foresight_combat::roll(
+                    rng,
+                    "Weapon strike attack",
+                    attack_modifier,
+                    attack_mode,
+                    foresight.take(),
+                ) else {
+                    return rejected_command("the weapon attack could not be rolled".to_owned());
+                };
+                let enemy_ac = match duel_armor_class(
+                    combat.setup.enemy_ac,
+                    combat,
+                    ruleset_catalog,
+                    CombatTarget::Enemy,
+                ) {
+                    Ok(armor_class) => armor_class,
+                    Err(reason) => return rejected_command(reason),
+                };
+                let hit = attack_hits(&attack, enemy_ac);
+                let critical = attack
+                    .dice
+                    .iter()
+                    .any(|die| die.kept && die.sides == 20 && die.value == 20);
+                events.push(attack_event);
+                events.push(GameEvent::CombatAttackResolved {
+                    attacker: CombatActor::Player,
+                    total: attack.total,
+                    target_ac: enemy_ac,
+                    hit,
+                });
+                if hit {
+                    let mut damage_dice = profile.damage_dice.clone();
+                    if critical {
+                        damage_dice.extend(profile.damage_dice.iter().copied());
+                    }
+                    let damage_request = DiceRollRequest {
+                        label: "Weapon strike damage".to_owned(),
+                        dice: damage_dice,
+                        modifier: weapon_strike_damage_modifier(
+                            state,
+                            ruleset_catalog,
+                            ability_modifier,
+                        ),
+                        mode: crate::RollMode::Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                        d20_floor: None,
+                    };
+                    let threshold = (action == CombatAction::WeaponStrikeRerollLowDamage)
+                        .then(|| weapon_damage_reroll_threshold(state, ruleset_catalog))
+                        .flatten();
+                    let Some((damage, rerolls, damage_total)) =
+                        roll_weapon_damage(rng, &damage_request, threshold)
+                    else {
+                        return rejected_command(
+                            "the weapon damage dice could not be rolled".to_owned(),
+                        );
+                    };
+                    let rolled_damage = i32::from(damage_total.max(0));
+                    let damage_before_cap = damage_after_typed_adjustments(
+                        rolled_damage,
+                        defenses.multiplier,
+                        false,
+                        defenses.resisted,
+                        defenses.immune,
+                    );
+                    let amount = damage_before_cap.min(remaining_enemy_hp);
+                    remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
+                    events.push(GameEvent::DiceRolled {
+                        roll: Box::new(damage),
+                    });
+                    events.extend(rerolls.into_iter().map(|roll| GameEvent::DiceRolled {
+                        roll: Box::new(roll),
+                    }));
+                    events.push(GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        amount,
+                        remaining_hp: remaining_enemy_hp,
+                        concentration_save: None,
+                        damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
+                            damage_type: profile.damage_type.clone(),
+                            rolled_damage,
+                            resisted: defenses.resisted,
+                            vulnerable: defenses.vulnerable,
+                            immune: defenses.immune,
+                        })),
+                    });
+                    if remaining_enemy_hp == 0 {
+                        return events;
+                    }
+                }
+                if attack_projection.is_none() {
+                    attack_projection =
+                        next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
+                }
+            }
+            if action == CombatAction::WeaponStrikeWithOffhand
+                && let Err(reason) = append_offhand_weapon_attack(
+                    state,
+                    ruleset_catalog,
+                    attack_projection.as_ref().unwrap_or(state),
+                    remaining_enemy_hp,
+                    &mut events,
+                    rng,
+                    foresight.take(),
+                )
+            {
+                return rejected_command(reason);
+            }
+            if events.iter().any(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        remaining_hp: 0,
+                        ..
+                    }
+                )
+            }) {
+                return events;
+            }
+        }
+        _ => unreachable!("action dispatched to the wrong resolver"),
+    }
+
+    append_enemy_turn(
+        events,
+        state,
+        combat,
+        player_hp,
+        i16::from(player_ac),
+        ruleset_catalog,
+        rng,
+    )
+}
