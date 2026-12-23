@@ -61,3 +61,50 @@ keeps the public rendering entry points and existing snapshot tests.
 Formatting, locked checks, strict Clippy, all 1,757 workspace tests, strict
 content validation, and campaign doctors passed. The isolated dispel terminal
 route and its subsequent resume passed.
+
+## Event replay split
+
+Event replay now has separate modules for campaign batches, crafting, spell
+casts, magic, and state transitions. Transition handlers cover world state,
+combat, time, inventory, quests, and encounters. An exhaustive dispatcher
+preserves event order and distinguishes a skipped event from a stopped batch.
+The engine still contains command and rule resolution code that needs further
+separation.
+
+Focused tests cover replay after a skipped award and stopping at an invalid
+paired event.
+
+Formatting, locked checks, strict Clippy, all 1,761 workspace tests, strict
+content validation, and campaign doctors passed. The isolated Academy Lumos
+route displayed the observed marker in Memories before and after resume.
+
+## Follow-up inventory
+
+The production portions below were reviewed after the replay split. The
+boundaries describe candidates for extraction, with shared types retained
+where ownership is clear.
+
+| File | Responsibilities to separate |
+| --- | --- |
+| Core `engine.rs` | Command dispatch, spell resolution, combat turns, travel and rest |
+| Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
+| Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
+| Content `validation.rs` | Campaign references, scene effects, quests, social and encounter validation |
+| Core `magic.rs` | Spell preparation, casting, metamagic and effect scaling |
+| Core `creation.rs` | Draft state, configured steps, choice validation and completion |
+| Core `state.rs` | Game state, event definitions and scene rules |
+| Core `character_model.rs` | Character sources, derived values, formulas and grants |
+| Core `companion_world.rs` | Goals, downtime assignments, commands and replay |
+| TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
+| Core `combat.rs` | Combat models, actions and encounter state |
+| Core `inventory.rs` | Item instances, equipment, capacity and validation |
+| TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
+| TUI `app.rs` | Shared application state and workflow coordination |
+| TUI `app/routing.rs` | Keyboard routing and screen transitions |
+| Core `companion.rs` | Companion definitions, commands, actions and replay |
+| Core `level_up.rs` | Plan validation, spell choices and resource grants |
+| Core `regions.rs` | Regional definitions, influence, income and travel |
+| TUI `app/creation_ui.rs` | Creation screen input and navigation |
+
+Continue reviewing the smaller production modules as each related change is
+made. A line count alone does not determine a module boundary.
