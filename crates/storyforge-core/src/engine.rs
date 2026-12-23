@@ -5245,6 +5245,10 @@ pub(crate) fn condition_can_live_in_world(
     let has_world_behavior = definition.stabilization_check.is_some()
         || !definition.saving_throw_advantage_against.is_empty()
         || ruleset_catalog
+            .item_condition_antidotes
+            .iter()
+            .any(|rule| rule.antidote == *condition)
+        || ruleset_catalog
             .condition_ability_score_floors
             .iter()
             .any(|floor| floor.condition == *condition)
@@ -44002,6 +44006,140 @@ mod tests {
         let mut replayed = before;
         apply_events_with_magic_rules(&mut replayed, &events, &inventory, &loot, &catalog, &magic);
         assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.inventory, engine.state().inventory);
+        Ok(())
+    }
+
+    fn antidote_fixture() -> Result<
+        (
+            GameState,
+            InventoryRules,
+            RulesetCatalog,
+            [crate::ItemInstanceId; 3],
+        ),
+        crate::IdError,
+    > {
+        let (mut state, mut inventory, mut catalog, euphoria_dose) = healing_dose_fixture(7)?;
+        let euphoria = ContentId::new("test.condition.euphoria")?;
+        let peace = ContentId::new("test.condition.peace")?;
+        let peace_item = ContentId::new("test.item.peace")?;
+        for definition in [
+            r#"(id: "test.condition.euphoria", title: "Euphoria", description: "Euphoria.", saving_throw_advantage_against: [charmed])"#,
+            r#"(id: "test.condition.peace", title: "Peace", description: "Peace.", saving_throw_advantage_against: [frightened])"#,
+        ] {
+            catalog.conditions.push(ron::from_str(definition).unwrap());
+        }
+        catalog
+            .item_condition_antidotes
+            .push(crate::ItemConditionAntidote {
+                antidote: peace.clone(),
+                countered: euphoria.clone(),
+            });
+        let effect = catalog.items[0].use_effects.values_mut().next().unwrap();
+        effect.healing.clear();
+        effect.scene_status = None;
+        effect.timed_condition = Some(crate::TimedItemCondition {
+            condition: euphoria,
+            rounds: 600,
+            removes_condition_tags: Vec::new(),
+        });
+        let mut antidote = catalog.items[0].clone();
+        antidote.id = peace_item.clone();
+        antidote.title = "Peace".to_owned();
+        antidote
+            .use_effects
+            .values_mut()
+            .next()
+            .unwrap()
+            .timed_condition
+            .as_mut()
+            .unwrap()
+            .condition = peace;
+        inventory
+            .insert(peace_item.clone(), antidote.inventory.clone().unwrap())
+            .unwrap();
+        catalog.items.push(antidote);
+        let peace_dose = state
+            .inventory
+            .add_unique_item(
+                peace_item,
+                None,
+                crate::ItemQuality::Flawed,
+                None,
+                &inventory,
+            )
+            .unwrap();
+        let second_euphoria = state
+            .inventory
+            .add_unique_item(
+                catalog.items[0].id.clone(),
+                None,
+                crate::ItemQuality::Flawed,
+                None,
+                &inventory,
+            )
+            .unwrap();
+        state.world = Some(WorldState::new(
+            ContentId::new("test.location.start")?,
+            true,
+            Vec::new(),
+        ));
+        Ok((
+            state,
+            inventory,
+            catalog,
+            [euphoria_dose, peace_dose, second_euphoria],
+        ))
+    }
+
+    #[test]
+    fn item_antidote_removes_and_prevents_euphoria_and_replays() -> Result<(), crate::IdError> {
+        let (state, inventory, catalog, [euphoria_dose, peace_dose, second_euphoria]) =
+            antidote_fixture()?;
+        let euphoria = ContentId::new("test.condition.euphoria")?;
+        let before = state.clone();
+        let loot = LootRules::default();
+        let magic = MagicRules::default();
+        let mut engine = GameEngine::new_with_magic_rules(
+            state,
+            42,
+            inventory.clone(),
+            catalog.clone(),
+            loot.clone(),
+            magic.clone(),
+        );
+        let mut all_events = Vec::new();
+        for (instance, removed, no_effect) in [
+            (euphoria_dose, 0, false),
+            (peace_dose, 1, false),
+            (second_euphoria, 0, true),
+        ] {
+            let events = engine.dispatch(GameCommand::Item(Box::new(ItemCommand::UseItem {
+                instance,
+            })));
+            let Some(GameEvent::Item(item)) = events.first() else {
+                panic!("missing item event");
+            };
+            let ItemEvent::ItemTimedConditionApplied(resolution) = item.as_ref() else {
+                panic!("missing timed condition: {item:?}");
+            };
+            assert_eq!(resolution.removed.len(), removed);
+            assert_eq!(resolution.no_effect, no_effect);
+            all_events.extend(events);
+        }
+        let conditions = &engine.state().world.as_ref().unwrap().timed_conditions;
+        assert_eq!(conditions.len(), 1);
+        assert_ne!(conditions[0].condition, euphoria);
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &all_events,
+            &inventory,
+            &loot,
+            &catalog,
+            &magic,
+        );
+        assert_eq!(replayed.world, engine.state().world);
         assert_eq!(replayed.inventory, engine.state().inventory);
         Ok(())
     }

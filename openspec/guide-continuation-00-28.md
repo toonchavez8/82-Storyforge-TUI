@@ -1120,3 +1120,11 @@ skill matching, psychic resistance, and expiry.
 The shared dispel resolver now applies the caster's ability-check penalties.
 The terminal route verifies disadvantage with Finite Incantatem and resumes
 the saved duel. Other specialized casting paths remain under review.
+
+## Draught of Peace antidote - 2026-12-23
+
+The Draught removes Elixir to Induce Euphoria and prevents another dose from
+applying its condition while the Draught lasts. A blocked dose is consumed.
+The isolated terminal route brews both potions, uses the Draught, and confirms
+the Elixir has no effect. Temporary indifference and other suppressed
+conditions remain open.

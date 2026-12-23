@@ -199,7 +199,9 @@ pub(super) fn item_event_line(event: &storyforge_core::ItemEvent) -> String {
     } else if let storyforge_core::ItemEvent::ItemStabilized(resolution) = event {
         format!("Used {} to stabilize a creature", resolution.title)
     } else if let storyforge_core::ItemEvent::ItemTimedConditionApplied(resolution) = event {
-        if resolution.removed.is_empty() {
+        if resolution.no_effect {
+            format!("Used {}. It had no effect.", resolution.title)
+        } else if resolution.removed.is_empty() {
             format!("Used {} ({})", resolution.title, resolution.condition_title)
         } else {
             format!(

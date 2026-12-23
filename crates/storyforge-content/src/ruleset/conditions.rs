@@ -2,6 +2,8 @@
 
 use super::{BTreeSet, Diagnostic, LoadedRuleset, RollMode, Severity};
 
+mod antidotes;
+
 #[expect(
     clippy::too_many_lines,
     reason = "validates related catalog entries in diagnostic order"
@@ -13,6 +15,11 @@ pub(super) fn validate(
     condition_ids: &BTreeSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    antidotes::validate(
+        &ruleset.catalog.item_condition_antidotes,
+        condition_ids,
+        diagnostics,
+    );
     for condition in &ruleset.catalog.conditions {
         let mut tags = BTreeSet::new();
         let mut saving_throw_advantage_tags = BTreeSet::new();

@@ -9116,6 +9116,47 @@ mod tests {
     }
 
     #[test]
+    fn academy_237_antidote_upgrade_preserves_existing_stock() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let peppermint = ContentId::new("ww.item.peppermint").unwrap();
+        state
+            .shops
+            .insert(shop_id.clone(), storyforge_core::Shop::new(shop_id.clone()));
+        let mut previous = save_envelope(
+            state,
+            "caf589ebe0c644f0065b8598df9eae4a88e15831fac9507971485db1881df3be",
+        );
+        previous.ruleset_version = "1.4-storyforge.236".to_owned();
+        previous.ruleset_fingerprint =
+            "48bbd2e9fa543b9621556c1832f79ceec67b80f71f3eb16503880aa187a11599".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.236",
+            "1.4-storyforge.237"
+        ));
+        let mut unknown = previous.clone();
+        unknown.content_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.236",
+            "1.4-storyforge.237"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let upgraded = loaded.envelope.unwrap().payload.game;
+        assert_eq!(upgraded.shops[&shop_id].stock(&peppermint), Some(6));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn academy_236_euphoria_upgrade_preserves_existing_stock() {
         let (app, save_dir) = level_up_fixture(1);
         let campaign = app.campaign.as_ref().unwrap();

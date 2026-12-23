@@ -8,8 +8,8 @@ use super::{
     ConditionSavingThrowAdvantageExcept, ConditionSkillCheckAdvantage,
     ConditionSkillCheckDisadvantage, ContentId, CreationCategoryDefinition, CreationStepDefinition,
     DerivedDefinition, Deserialize, ExhaustionRules, FeatureDefinition, HitDiceProfile,
-    ItemDefinition, MagicItemIdentification, ResourceDefinition, RulesetCapabilities, Serialize,
-    SkillDefinition, SpellDefinition,
+    ItemConditionAntidote, ItemDefinition, MagicItemIdentification, ResourceDefinition,
+    RulesetCapabilities, Serialize, SkillDefinition, SpellDefinition,
 };
 
 /// All atomic character content loaded from a ruleset catalog.
@@ -79,6 +79,9 @@ pub struct RulesetCatalog {
     /// Conditions with mechanics supported by the current combat engine.
     #[serde(default)]
     pub conditions: Vec<ConditionDefinition>,
+    /// Item conditions that counter other item conditions while active.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub item_condition_antidotes: Vec<ItemConditionAntidote>,
     /// Skill checks granted advantage by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,

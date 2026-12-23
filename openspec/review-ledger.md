@@ -3101,3 +3101,16 @@ tests and strict verification gates passed.
 Spell saves and shared check modifiers now have separate engine modules. The
 isolated dispel route and resume passed alongside all 1,765 workspace tests and
 the strict verification gates.
+## Draught of Peace antidote review - 2026-12-23
+
+Wands & Wizards identifies the Draught as an antidote to Elixir to Induce
+Euphoria. The ruleset removes that condition and prevents its reapplication
+for the duration of the Draught. Other conditions remain unchanged.
+
+The isolated terminal route brewed both potions and confirmed the blocked
+dose. Tests cover replay, expiry, and exact Academy .236 save migration.
+Formatting, locked checks, strict Clippy, all 1,770 workspace tests, strict
+content validation, and campaign doctors passed. The Academy ruleset and
+campaign fingerprints are
+`856b0fd379cff6d7f7826f218e8829b7cc1cc934fad0fed7e58cbc321d06fb31` /
+`3e9318e150bda5c595d961115958acca5dc1b3bd37cf28b71f520ed8a13a421b`.

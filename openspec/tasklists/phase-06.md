@@ -3989,6 +3989,9 @@ has advantage while the potion lasts. Wait ten minutes to expire the effect.
 - [x] Grant one hour of advantage on saves against charm and fear. Cover
   matching and unrelated saves, expiry, and exact Academy .232 save upgrades.
 - [x] Verify brewing, removal, and resume with an isolated terminal playtest.
+- [x] Remove Elixir to Induce Euphoria when the Draught is taken and prevent
+  another Elixir from taking effect for the Draught's duration. Consume the
+  blocked dose and verify replay, expiry, and the exact Academy .236 upgrade.
 - [ ] Model the source's temporary indifference toward hostile targets and
   any suppressed conditions that resume when the potion wears off.
 
@@ -3996,6 +3999,10 @@ Run `./scripts/prepare-draught-of-peace-playtest.ps1` with a fresh destination.
 The isolated save starts with a fear condition. Play the copy, brew with `b`,
 then open `I` and use the potion. Open `c` to confirm fear is gone and the
 one-hour ward remains.
+
+Run `./scripts/prepare-draught-antidote-playtest.ps1` with a fresh destination
+to exercise the antidote. Brew both potions with `b`, use the Draught from
+`I`, then try the Elixir. Open `c` to confirm the Draught remains active.
 
 ## Strengthening Solution - 2026-12-22
 

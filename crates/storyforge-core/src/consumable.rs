@@ -8,6 +8,8 @@ use crate::{
     roll_dice,
 };
 
+mod antidotes;
+
 /// A single consumed dose and its deterministic effect on the player.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemUseResolution {
@@ -62,9 +64,9 @@ pub struct ItemTimedConditionResolution {
     pub condition_title: String,
     /// Previous duration of this item condition, when already active.
     pub previous_rounds: Option<u16>,
-    /// The dose was consumed without applying its condition because its
-    /// configured ability minimums were already met. The snapshot below
-    /// describes the proposed condition in that case.
+    /// The dose was consumed without applying its condition because an active
+    /// antidote blocked it or its configured ability minimums were already met.
+    /// The snapshot below describes the proposed condition in that case.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_effect: bool,
     /// Conditions removed from the user by the dose.
@@ -269,15 +271,20 @@ fn remove_matching_player_conditions(
     conditions: &mut Vec<CombatCondition>,
     catalog: &RulesetCatalog,
     tags: &[crate::ConditionTag],
+    antidote: &ContentId,
 ) -> Vec<CombatCondition> {
     let mut removed = Vec::new();
     conditions.retain(|active| {
         let matches = active.target == CombatTarget::Player
-            && catalog
-                .conditions
-                .iter()
-                .find(|definition| definition.id == active.condition)
-                .is_some_and(|definition| tags.iter().any(|tag| definition.tags.contains(tag)));
+            && ((active.source_spell.is_none()
+                && antidotes::counters(catalog, antidote, &active.condition))
+                || catalog
+                    .conditions
+                    .iter()
+                    .find(|definition| definition.id == active.condition)
+                    .is_some_and(|definition| {
+                        tags.iter().any(|tag| definition.tags.contains(tag))
+                    }));
         if matches {
             removed.push(active.clone());
         }
@@ -295,7 +302,12 @@ fn apply_timed_item_condition(
     let removed = if no_effect {
         Vec::new()
     } else {
-        remove_matching_player_conditions(conditions, catalog, &effect.removes_condition_tags)
+        remove_matching_player_conditions(
+            conditions,
+            catalog,
+            &effect.removes_condition_tags,
+            &effect.condition,
+        )
     };
     let existing = conditions.iter_mut().find(|active| {
         !no_effect
@@ -328,6 +340,45 @@ fn apply_timed_item_condition(
         (None, active)
     };
     (previous_rounds, removed, applied)
+}
+
+fn timed_condition_has_no_effect(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    condition: &ContentId,
+) -> Result<bool, String> {
+    let protected = state.combat.as_ref().map_or_else(
+        || {
+            state
+                .world
+                .as_ref()
+                .is_some_and(|world| antidotes::blocks(&world.timed_conditions, catalog, condition))
+        },
+        |combat| antidotes::blocks(&combat.conditions, catalog, condition),
+    );
+    let floors = catalog
+        .condition_ability_score_floors
+        .iter()
+        .filter(|floor| floor.condition == *condition)
+        .collect::<Vec<_>>();
+    if protected || floors.is_empty() {
+        return Ok(protected);
+    }
+    let character = state
+        .character
+        .as_ref()
+        .ok_or_else(|| "This dose requires a ruleset character with ability scores.".to_owned())?;
+    let derived = crate::derive_character_in_state(character, catalog, state)
+        .map_err(|error| error.to_string())?;
+    let mut already_met = true;
+    for floor in floors {
+        let score = derived
+            .ability_scores
+            .get(&floor.ability)
+            .ok_or_else(|| format!("The ability `{}` is unavailable.", floor.ability))?;
+        already_met &= *score >= i16::from(floor.minimum);
+    }
+    Ok(already_met)
 }
 
 pub(crate) fn consume_timed_condition(
@@ -383,29 +434,7 @@ pub(crate) fn consume_timed_condition(
         return Err("This dose requires a condition with a finite duration.".to_owned());
     }
     let condition_title = condition_definition.title.clone();
-    let floors = catalog
-        .condition_ability_score_floors
-        .iter()
-        .filter(|floor| floor.condition == effect.condition)
-        .collect::<Vec<_>>();
-    let no_effect = if floors.is_empty() {
-        false
-    } else {
-        let character = state.character.as_ref().ok_or_else(|| {
-            "This dose requires a ruleset character with ability scores.".to_owned()
-        })?;
-        let derived = crate::derive_character_in_state(character, catalog, state)
-            .map_err(|error| error.to_string())?;
-        let mut already_met = true;
-        for floor in floors {
-            let score = derived
-                .ability_scores
-                .get(&floor.ability)
-                .ok_or_else(|| format!("The ability `{}` is unavailable.", floor.ability))?;
-            already_met &= *score >= i16::from(floor.minimum);
-        }
-        already_met
-    };
+    let no_effect = timed_condition_has_no_effect(state, catalog, &effect.condition)?;
     let item = state
         .inventory
         .remove_unique_item(instance, inventory_rules)

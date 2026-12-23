@@ -1500,6 +1500,53 @@ fn academy_draught_of_peace_removes_fear_in_terminal() {
 }
 
 #[test]
+fn academy_draught_counters_euphoria_in_terminal() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    let save = fixture
+        .replacen("                inventory: [\n", "                inventory: [\n                    \"ww.item.potioneers-kit\",\n", 1)
+        .replacen("            known_recipes: [],", "            known_recipes: [\"ww.recipe.draught-of-peace\", \"ww.recipe.elixir-to-induce-euphoria\"],", 1)
+        .replacen("                stacks: {},", "                stacks: {\"ww.item.porcupine-quill\": 2, \"ww.item.powdered-moonstone\": 1, \"ww.item.syrup-of-hellebore\": 1, \"ww.item.peppermint\": 1, \"ww.item.shrivelfigs\": 1, \"ww.item.wormwood-infusion\": 1},", 1)
+        .replacen("            current_location: \"academy.location.grounds\",", "            current_location: \"academy.location.potions-laboratory\",", 1)
+        .replacen("                journey: None,", "                timed_conditions: [(target: Player, condition: \"ww.condition.elixir-to-induce-euphoria\", rounds_remaining: 600)],\n                journey: None,", 1);
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+    let brewed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys b\n:confirm\n:keys Down\n:confirm\n:back\n:quit\n",
+    ));
+    assert_eq!(brewed.matches("CraftCompleted").count(), 2, "{brewed}");
+    let use_potion = |title: &str| {
+        let inventory = transcript_stdout(&run_transcript(&pack, &settings, ":keys I\n:quit\n"));
+        let index = inventory
+            .lines()
+            .filter(|line| line.contains(" × "))
+            .position(|line| line.contains(&format!("{title} (carried)")))
+            .unwrap_or_else(|| panic!("potion missing: {inventory}"));
+        let keys = vec!["Down"; index].join(" ");
+        transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!(":keys I\n:keys {keys}\n:confirm\n:back\n:quit\n"),
+        ))
+    };
+    assert!(use_potion("Draught of Peace").contains("ItemTimedConditionApplied"));
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(resumed.contains("Draught of Peace"), "{resumed}");
+    assert!(
+        !resumed.contains("Elixir to Induce Euphoria ("),
+        "{resumed}"
+    );
+    let blocked = use_potion("Elixir to Induce Euphoria");
+    assert!(blocked.contains("had no effect"), "{blocked}");
+}
+
+#[test]
 fn academy_strengthening_solution_projects_and_resumes_in_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

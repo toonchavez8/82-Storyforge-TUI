@@ -117,7 +117,7 @@ pub(super) fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=236).contains(&number))
+                    .is_ok_and(|number| (154..=237).contains(&number))
         })
 }
 
@@ -370,6 +370,7 @@ pub(super) fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) 
             | "1.4-storyforge.234"
             | "1.4-storyforge.235"
             | "1.4-storyforge.236"
+            | "1.4-storyforge.237"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),

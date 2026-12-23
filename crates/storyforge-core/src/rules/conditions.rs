@@ -114,6 +114,15 @@ pub struct ConditionDamageImmunity {
     pub damage_type: ContentId,
 }
 
+/// An active item condition counters another item condition for its duration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemConditionAntidote {
+    /// Condition granted by the antidote.
+    pub antidote: ContentId,
+    /// Condition removed and prevented by the antidote.
+    pub countered: ContentId,
+}
+
 /// A damage type that is doubled while a named combat condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionDamageVulnerability {

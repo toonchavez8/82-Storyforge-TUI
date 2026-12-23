@@ -73,6 +73,9 @@
         (id: "ww.condition.petrificus-prone", title: "Prone", description: "Prone combatants have Disadvantage on attacks. Attacks against a Prone target have Advantage within 5 feet and Disadvantage farther away. The target remains Prone until it stands, which costs half speed rounded up; crawling costs double movement. This duel does not model attack types, close-range attack penalties, terrain, or additional combatants.", tags: [prone], attack_rolls_against: Some(Disadvantage), attack_rolls_by: Some(Disadvantage)),
         (id: "ww.condition.orbis", title: "Restrained (Orbis)", description: "The target's attacks have disadvantage and attacks against it have advantage. It has disadvantage on Dexterity saves. The target cannot move voluntarily.", attack_rolls_against: Some(Advantage), attack_rolls_by: Some(Disadvantage), disadvantage_on_saves: ["core.ability.dexterity"], sustained_action: Some((title: "Crush with Orbis", save_ability: "core.ability.strength", dice: (count: 3, sides: 6), extra_die_per_level: Some(6), damage_type: "ww.damage.bludgeoning", escape_ability: "core.ability.strength")), movement_restriction: Some(Stopped)),
     ],
+    item_condition_antidotes: [
+        (antidote: "ww.condition.draught-of-peace", countered: "ww.condition.elixir-to-induce-euphoria"),
+    ],
     condition_ability_check_disadvantages: [
         (condition: "ww.condition.befuddlement-draught", ability: Intelligence),
         (condition: "ww.condition.befuddlement-draught", ability: Wisdom),

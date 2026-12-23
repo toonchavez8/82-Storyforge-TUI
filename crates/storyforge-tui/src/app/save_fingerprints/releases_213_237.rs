@@ -11,6 +11,15 @@ pub(super) fn matches(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.237" {
+        if previous_version == "1.4-storyforge.236" {
+            return envelope.ruleset_fingerprint
+                == "48bbd2e9fa543b9621556c1832f79ceec67b80f71f3eb16503880aa187a11599"
+                && envelope.content_fingerprint
+                    == "caf589ebe0c644f0065b8598df9eae4a88e15831fac9507971485db1881df3be";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.236");
+    }
     if current_version == "1.4-storyforge.236" {
         if previous_version == "1.4-storyforge.235" {
             return envelope.ruleset_fingerprint
