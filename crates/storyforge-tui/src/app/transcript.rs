@@ -41,7 +41,7 @@ impl App {
                 if index >= count {
                     return false;
                 }
-                let current = self.engine.state().selected_choice;
+                let current = self.engine.state().selected_choice % count;
                 let action = if index >= current {
                     UiAction::MoveDown
                 } else {

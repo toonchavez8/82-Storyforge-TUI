@@ -890,7 +890,39 @@ pub(super) fn render_pending_hostile_spell_reaction(
     mut lines: Vec<String>,
 ) -> String {
     let options = app.pending_hostile_spell_options();
-    let interruption = app.pending_hostile_spell_interruption_options();
+    lines.push(String::new());
+    lines.push(hostile_spell_reaction_title(app, combat, pending));
+    if let Some(options) = options.as_ref() {
+        lines.push(format!(
+            "Spell Deflection costs {} Sorcery Points.",
+            options.cost
+        ));
+        if options.has_saving_throw {
+            lines.push("You automatically succeed on your saving throw.".to_owned());
+        } else {
+            lines.push("Without redirection, the spell has no effect on you.".to_owned());
+        }
+    }
+    let choices = hostile_spell_reaction_choices(app, combat);
+    let selected = app.engine.state().selected_choice % choices.len();
+    for (index, choice) in choices.iter().enumerate() {
+        lines.push(format!(
+            "{} {choice}",
+            if index == selected { ">" } else { " " }
+        ));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm  [Esc] Allow spell".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
+pub(super) fn hostile_spell_reaction_title(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingEnemySpell,
+) -> String {
     let spell_title = app
         .campaign
         .as_ref()
@@ -906,29 +938,23 @@ pub(super) fn render_pending_hostile_spell_reaction(
             || pending.action.spell.to_string(),
             |spell| spell.title.clone(),
         );
-    lines.push(String::new());
-    lines.push(format!(
-        "REACTION: {} casts {spell_title}.",
-        combat.setup.enemy_name
-    ));
+    format!("REACTION: {} casts {spell_title}.", combat.setup.enemy_name)
+}
+
+/// Keeps the numbered transcript choices in the same order as the reaction menu.
+pub(super) fn hostile_spell_reaction_choices(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+) -> Vec<String> {
     let mut choices = Vec::new();
-    if let Some(options) = options.as_ref() {
-        lines.push(format!(
-            "Spell Deflection costs {} Sorcery Points.",
-            options.cost
-        ));
-        if options.has_saving_throw {
-            lines.push("You automatically succeed on your saving throw.".to_owned());
-        } else {
-            lines.push("Without redirection, the spell has no effect on you.".to_owned());
-        }
+    if let Some(options) = app.pending_hostile_spell_options() {
         choices.push("Deflect without redirection".to_owned());
         choices.extend(options.redirect_targets.iter().map(|target| match target {
             CombatTarget::Player => "Redirect to you".to_owned(),
             CombatTarget::Enemy => format!("Redirect to {}", combat.setup.enemy_name),
         }));
     }
-    if let Some(options) = interruption.as_ref() {
+    if let Some(options) = app.pending_hostile_spell_interruption_options() {
         let title = app
             .campaign
             .as_ref()
@@ -949,18 +975,7 @@ pub(super) fn render_pending_hostile_spell_reaction(
         choices.push(format!("Use {} (DC {})", counter.title, counter.difficulty));
     }
     choices.push("Allow the spell to resolve".to_owned());
-    let selected = app.engine.state().selected_choice % choices.len();
-    for (index, choice) in choices.iter().enumerate() {
-        lines.push(format!(
-            "{} {choice}",
-            if index == selected { ">" } else { " " }
-        ));
-    }
-    lines.extend([
-        String::new(),
-        "[Up/Down] Choose  [Enter] Confirm  [Esc] Allow spell".to_owned(),
-    ]);
-    lines.join("\n")
+    choices
 }
 
 pub(super) fn render_pending_hazard_resistance(

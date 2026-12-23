@@ -3467,10 +3467,10 @@ mod tests {
                 .expect("campaign should remain loaded"),
         )
         .expect("Langlock reaction engine should build");
-        app.engine
-            .dispatch(GameCommand::SelectNextChoice { choice_count: 4 });
-        assert_eq!(app.engine.state().selected_choice, 2);
-        app.confirm_hostile_spell_reaction();
+        let transcript = crate::ui::transcript_view(&app);
+        assert!(transcript.body.contains("REACTION:"));
+        assert_eq!(transcript.actions[2], "Cast Langlock at level 3");
+        assert!(app.transcript_select(2));
         assert!(
             app.engine.state().event_log.iter().any(|event| matches!(
                 event,

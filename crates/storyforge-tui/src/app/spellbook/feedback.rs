@@ -387,7 +387,7 @@ impl App {
                 .collect::<Vec<_>>()
                 .join(", ");
             preview.push(format!(
-                "Foresight {rolls}. Press a roll number for an eligible spell roll or dispel check."
+                "Foresight {rolls}. Press a roll number for an eligible spell roll or casting check."
             ));
         }
         Some(preview.join("\n"))

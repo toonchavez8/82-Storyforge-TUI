@@ -697,7 +697,9 @@ impl App {
     ) -> bool {
         self.engine.can_use_spell_foresight_for_target(target)
             && resolution.effects.iter().any(|effect| match effect {
-                SpellEffect::DispelSpell { .. } | SpellEffect::DispelAllSpells => true,
+                SpellEffect::DispelSpell { .. }
+                | SpellEffect::DispelAllSpells
+                | SpellEffect::InterruptHostileSpell { .. } => true,
                 SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. } => {
                     target == CombatTarget::Enemy
                 }

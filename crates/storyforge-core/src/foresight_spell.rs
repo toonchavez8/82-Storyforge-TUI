@@ -1,7 +1,7 @@
 use super::{
     ChaCha8Rng, CombatTarget, GameCommand, GameEvent, GameState, RulesetCatalog, RuntimeRules,
     SpellEffectApplication, can_observe_duel_opponent, foresight_combat, foresight_pool_size,
-    handle_game_targeted_spell_command, rejected_command,
+    handle_game_targeted_spell_command, hostile_spell_interruption_options, rejected_command,
 };
 
 pub(super) fn available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
@@ -19,7 +19,9 @@ pub(super) fn available_for_target(
         && state.combat.as_ref().is_some_and(|combat| {
             combat.foresight_used_round != Some(combat.round)
                 && combat.pending_enemy_attack.is_none()
-                && combat.pending_enemy_spell.is_none()
+                && (combat.pending_enemy_spell.is_none()
+                    || (target == CombatTarget::Enemy
+                        && hostile_spell_interruption_options(state, ruleset).is_some()))
         })
 }
 
@@ -117,6 +119,9 @@ pub(super) fn apply(
                 matches!(application,
                     SpellEffectApplication::RangedSpellAttack { roll: resolved, .. }
                     | SpellEffectApplication::SavingThrow { roll: resolved, .. } if resolved == roll.as_ref())
+                    || matches!(application,
+                        SpellEffectApplication::HostileSpellInterruption { check_roll: Some(resolved), .. }
+                        if resolved == roll)
                     || super::dispel_check_roll(application) == Some(roll.as_ref())
             })
         }

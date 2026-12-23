@@ -68,7 +68,8 @@ use cipher::{
     render_deferred_recipe_actions, render_metamorph_actions, render_world_conditions_actions,
 };
 use combat::{
-    append_combat_condition_status, append_combat_separation_status, is_persistent_form,
+    append_combat_condition_status, append_combat_separation_status,
+    hostile_spell_reaction_choices, hostile_spell_reaction_title, is_persistent_form,
     render_combat_action_label, render_combat_battle,
 };
 #[cfg(test)]

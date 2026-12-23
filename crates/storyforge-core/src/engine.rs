@@ -55,6 +55,9 @@ mod foresight_combat;
 #[path = "foresight_spell.rs"]
 mod foresight_spell;
 
+mod casting_checks;
+use casting_checks::{casting_check_parameters, roll_casting_check, validate_casting_check};
+
 /// Owns the authoritative game state and processes player commands.
 ///
 /// The engine follows a simple command → event → state flow:
@@ -2533,6 +2536,10 @@ fn handle_command_inner(
                     target: CombatTarget::Enemy,
                     ..
                 }
+                | GameCommand::CastSpellAtTargetWithForesight {
+                    target: CombatTarget::Enemy,
+                    ..
+                }
                 | GameCommand::CastFreeSpellAtTarget {
                     target: CombatTarget::Enemy,
                     ..
@@ -2553,6 +2560,11 @@ fn handle_command_inner(
                     target: CombatTarget::Enemy,
                     ..
                 }
+        )
+        && !matches!(
+            command,
+            GameCommand::CastAdjustedSpellWithForesight { cast, .. }
+                if cast.foresight_cast_target() == Some(CombatTarget::Enemy)
         )
     {
         return rejected_command(
@@ -4074,12 +4086,12 @@ struct SpellCastSource<'a> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct DispelCheckContext {
+struct CastingCheckContext {
     use_player_casting_features: bool,
     foresight_roll_used: bool,
 }
 
-impl From<SpellCastSource<'_>> for DispelCheckContext {
+impl From<SpellCastSource<'_>> for CastingCheckContext {
     fn from(source: SpellCastSource<'_>) -> Self {
         Self {
             use_player_casting_features: source.use_player_casting_features,
@@ -4541,6 +4553,9 @@ fn handle_game_targeted_spell_cast(
                     if request.target == CombatTarget::Enemy =>
                 {
                     Some(roll.clone())
+                }
+                SpellEffectApplication::HostileSpellInterruption { check_roll, .. } => {
+                    check_roll.as_deref().cloned()
                 }
                 SpellEffectApplication::DispelResolved { check, .. } => check.clone(),
                 SpellEffectApplication::AllSpellsDispelled { attempts } => {
@@ -10276,12 +10291,18 @@ fn resolve_dispel_candidate(
     let automatic_success = candidate.source_spell_level > cast_spell_level
         && has_active_feature(state, automatic_success_feature);
     let check = if candidate.source_spell_level > cast_spell_level && !automatic_success {
-        let (modifier, mode) = dispel_check_parameters(
+        let (modifier, mode) = casting_check_parameters(
             state,
             context.ruleset_catalog,
             context.use_player_casting_features,
         )?;
-        Some(roll_dispel_check(context, modifier, mode, rng)?)
+        Some(roll_casting_check(
+            context,
+            "dispel check",
+            modifier,
+            mode,
+            rng,
+        )?)
     } else {
         None
     };
@@ -10355,49 +10376,6 @@ fn resolve_all_spell_dispels(
         SpellEffectApplication::AllSpellsDispelled { attempts },
         None,
     ))
-}
-
-fn roll_dispel_check(
-    context: &SpellEffectResolutionContext<'_>,
-    modifier: i16,
-    mode: crate::RollMode,
-    rng: &mut ChaCha8Rng,
-) -> Result<DiceRoll, String> {
-    let foresight = if context.use_player_casting_features {
-        context.foresight_roll.and_then(Cell::take)
-    } else {
-        None
-    };
-    if foresight.is_none() && mode == crate::RollMode::Normal {
-        return roll_spell_effect(
-            context,
-            "dispel check",
-            &[crate::DiceGroup {
-                count: 1,
-                sides: 20,
-            }],
-            modifier,
-            rng,
-        );
-    }
-    let title = context
-        .ruleset_catalog
-        .spells
-        .iter()
-        .find(|spell| spell.id == context.resolution.spell)
-        .map_or_else(
-            || context.resolution.spell.to_string(),
-            |spell| spell.title.clone(),
-        );
-    foresight_combat::roll(
-        rng,
-        &format!("{title} dispel check"),
-        modifier,
-        mode,
-        foresight,
-    )
-    .map(|(roll, _)| roll)
-    .ok_or_else(|| "the dispel check could not be rolled".to_owned())
 }
 
 fn resolve_tagged_spell_dispel_effect(
@@ -11142,66 +11120,6 @@ fn validate_target_hp_threshold(
     Ok(())
 }
 
-fn validate_dispel_check(
-    state: &GameState,
-    ruleset: &RulesetCatalog,
-    context: DispelCheckContext,
-    check: &DiceRoll,
-) -> Result<(), String> {
-    let (modifier, mode) =
-        dispel_check_parameters(state, ruleset, context.use_player_casting_features)?;
-    let mode = if context.foresight_roll_used && check.request.mode == crate::RollMode::Normal {
-        crate::RollMode::Normal
-    } else {
-        mode
-    };
-    if check.request.d20_floor.is_some() {
-        return Err("dispel check has an unexpected die floor".to_owned());
-    }
-    validate_attack_roll(check, modifier, mode)
-        .map_err(|_| "dispel check does not match its casting ability".to_owned())
-}
-
-fn dispel_check_parameters(
-    state: &GameState,
-    ruleset: &RulesetCatalog,
-    use_player_casting_features: bool,
-) -> Result<(i16, crate::RollMode), String> {
-    let modifier = spellcasting_ability_modifier(state, ruleset)?;
-    if !use_player_casting_features {
-        return Ok((modifier, crate::RollMode::Normal));
-    }
-    let casting_ability = state.character.as_ref().and_then(|character| {
-        character.spellcasting.casting_ability.as_ref().or_else(|| {
-            match character.extensions.get("core.casting_ability") {
-                Some(crate::RuleValue::Id(ability)) => Some(ability),
-                _ => None,
-            }
-        })
-    });
-    let ability = match casting_ability {
-        Some(id) => saving_throw_ability(id),
-        None => state
-            .player_character
-            .as_ref()
-            .map(|player| player.spellcasting.casting_ability),
-    };
-    let disadvantaged = ability.is_some_and(|ability| {
-        condition_check_disadvantage(state, ruleset, ability)
-            || armor_impairs_ability(state, ruleset, ability)
-    });
-    let exhaustion = exhaustion_effects_for_target(state, ruleset, CombatTarget::Player);
-    let mode = if disadvantaged {
-        crate::RollMode::Disadvantage
-    } else {
-        crate::RollMode::Normal
-    };
-    Ok((
-        apply_exhaustion_d20_penalty(modifier, exhaustion)?,
-        apply_exhaustion_roll_mode(mode, exhaustion, true),
-    ))
-}
-
 fn spellcasting_ability_modifier(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -11624,17 +11542,12 @@ fn resolve_hostile_spell_interruption(
         let dc = ability_check_dc_base
             .checked_add(pending.action.cast_level)
             .ok_or_else(|| "the hostile spell interruption DC is out of range".to_owned())?;
-        let modifier = spellcasting_ability_modifier(state, context.ruleset_catalog)?;
-        let roll = roll_spell_effect(
-            context,
-            "interruption check",
-            &[DiceGroup {
-                count: 1,
-                sides: 20,
-            }],
-            modifier,
-            rng,
+        let (modifier, mode) = casting_check_parameters(
+            state,
+            context.ruleset_catalog,
+            context.use_player_casting_features,
         )?;
+        let roll = roll_casting_check(context, "interruption check", modifier, mode, rng)?;
         let success = roll.total >= i16::from(dc);
         check_roll = Some(Box::new(roll));
         check_dc = Some(dc);
@@ -11668,6 +11581,7 @@ fn resolve_hostile_spell_interruption(
             incoming_action: Box::new(pending.action.clone()),
             check_roll,
             check_dc,
+            check_uses_conditions: true,
             interrupted,
             condition_application,
         },
@@ -12656,6 +12570,7 @@ fn validate_hostile_spell_interruption_application(
         incoming_action,
         check_roll,
         check_dc,
+        check_uses_conditions,
         interrupted,
         ..
     } = application
@@ -12713,15 +12628,20 @@ fn validate_hostile_spell_interruption_application(
         let roll = check_roll
             .as_deref()
             .ok_or_else(|| "hostile spell interruption check is missing".to_owned())?;
-        let modifier = spellcasting_ability_modifier(state, ruleset_catalog)?;
-        validate_effect_roll(
-            roll,
-            &[DiceGroup {
-                count: 1,
-                sides: 20,
-            }],
-            modifier,
-        )?;
+        if *check_uses_conditions {
+            validate_casting_check(state, ruleset_catalog, cast_source.into(), roll)?;
+        } else {
+            // Older saves recorded interruption checks without condition modifiers.
+            let modifier = spellcasting_ability_modifier(state, ruleset_catalog)?;
+            validate_effect_roll(
+                roll,
+                &[DiceGroup {
+                    count: 1,
+                    sides: 20,
+                }],
+                modifier,
+            )?;
+        }
         (Some(dc), roll.total >= i16::from(dc))
     };
     if expected_check_dc != *check_dc || expected_interrupted != *interrupted {
@@ -14671,7 +14591,7 @@ fn apply_all_spell_dispels(
     ruleset: &RulesetCatalog,
     target: CombatTarget,
     cast_level: u8,
-    mut check_context: DispelCheckContext,
+    mut check_context: CastingCheckContext,
     attempts: &[SpellEffectApplication],
 ) -> Result<(), String> {
     if !(1..=9).contains(&cast_level) {
@@ -14752,7 +14672,7 @@ fn apply_dispel_spell_effect(
     required_school: Option<&str>,
     automatic_success_feature: Option<&crate::ContentId>,
     cast_spell_level: u8,
-    check_context: DispelCheckContext,
+    check_context: CastingCheckContext,
     condition: Option<&crate::ContentId>,
     source_spell: Option<&crate::ContentId>,
     source_spell_level: Option<u8>,
@@ -14823,7 +14743,7 @@ fn apply_dispel_spell_effect(
         } else {
             let expected_dc = 10_u8.saturating_add(candidate.source_spell_level);
             let check = check.ok_or_else(|| "dispel check roll is missing".to_owned())?;
-            validate_dispel_check(state, ruleset_catalog, check_context, check)?;
+            validate_casting_check(state, ruleset_catalog, check_context, check)?;
             if dc != Some(expected_dc) || dispelled != (check.total >= i16::from(expected_dc)) {
                 return Err(
                     "dispel check snapshot does not match the active spell level".to_owned(),
@@ -40396,6 +40316,205 @@ mod tests {
         Ok(())
     }
 
+    fn assert_langlock_legacy_and_forged_checks(
+        engine: &super::GameEngine,
+        before: &crate::GameState,
+        application: &SpellEffectApplication,
+        spell_id: &ContentId,
+    ) {
+        let spell = engine
+            .ruleset_catalog
+            .spells
+            .iter()
+            .find(|s| s.id == *spell_id)
+            .unwrap();
+        let source = super::SpellCastSource {
+            spell: spell_id,
+            level: 3,
+            slot_level: Some(3),
+            resistant_level: 3,
+            save_dc_override: None,
+            spell_attack_bonus_override: None,
+            casting_ability_modifier_override: None,
+            automatic_success_target: None,
+            use_player_casting_features: true,
+            foresight_roll_used: false,
+        };
+        let mut forged = application.clone();
+        let SpellEffectApplication::HostileSpellInterruption {
+            check_roll: Some(roll),
+            ..
+        } = &mut forged
+        else {
+            unreachable!()
+        };
+        roll.request.mode = RollMode::Normal;
+        roll.dice.retain(|die| die.kept);
+        assert!(
+            super::validate_hostile_spell_interruption_application(
+                before,
+                &engine.ruleset_catalog,
+                CombatTarget::Enemy,
+                &spell.effects[0],
+                &forged,
+                source,
+            )
+            .is_err()
+        );
+
+        // A saved interruption from before condition-aware checks has no flag.
+        let saved = ron::to_string(&forged).unwrap();
+        assert!(saved.contains("check_uses_conditions:true,"));
+        let legacy: SpellEffectApplication =
+            ron::from_str(&saved.replace("check_uses_conditions:true,", "")).unwrap();
+        assert!(
+            super::validate_hostile_spell_interruption_application(
+                before,
+                &engine.ruleset_catalog,
+                CombatTarget::Enemy,
+                &spell.effects[0],
+                &legacy,
+                source,
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn langlock_casting_checks_apply_conditions_and_validate_saved_rolls()
+    -> Result<(), crate::IdError> {
+        for (ability, exhausted, expected_mode) in [
+            (Ability::Intelligence, false, RollMode::Disadvantage),
+            (Ability::Wisdom, false, RollMode::Normal),
+            (Ability::Wisdom, true, RollMode::Disadvantage),
+        ] {
+            let mut engine = langlock_reaction_engine(754, 5, true)?;
+            let impairment_id = ContentId::new("test.condition.befuddlement")?;
+            let mut impairment =
+                source_spell_condition("test.spell.befuddlement", "test.condition.befuddlement", 1);
+            impairment.source_spell = None;
+            impairment.source_spell_level = None;
+            engine
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .conditions
+                .push(impairment);
+            engine
+                .ruleset_catalog
+                .condition_ability_check_disadvantages
+                .push(crate::ConditionAbilityCheckDisadvantage {
+                    condition: impairment_id,
+                    ability,
+                });
+            if exhausted {
+                engine.ruleset_catalog.exhaustion = Some(classic_exhaustion_profile());
+                engine.state.character.as_mut().unwrap().exhaustion_levels = 1;
+            }
+            offer_hostile_spell_reaction(&mut engine);
+            let before = engine.state().clone();
+            let spell_id = ContentId::new("test.spell.langlock")?;
+            let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+                spell: spell_id.clone(),
+                slot_level: Some(3),
+                character_level: 1,
+                target: CombatTarget::Enemy,
+            });
+            let Some(GameEvent::TargetedSpellCast(cast)) = events
+                .iter()
+                .find(|event| matches!(event, GameEvent::TargetedSpellCast(_)))
+            else {
+                panic!("Langlock should resolve: {events:?}");
+            };
+            let [application] = cast.applications.as_slice() else {
+                panic!("Langlock should have one application");
+            };
+            let SpellEffectApplication::HostileSpellInterruption {
+                check_roll: Some(check),
+                check_uses_conditions: true,
+                ..
+            } = application
+            else {
+                panic!("Langlock should record a condition-aware check");
+            };
+            assert_eq!(check.request.mode, expected_mode);
+            let mut replay = before.clone();
+            apply_events_with_magic_rules(
+                &mut replay,
+                &events,
+                &engine.inventory_rules,
+                &LootRules::default(),
+                &engine.ruleset_catalog,
+                &engine.magic_rules,
+            );
+            assert_eq!(replay.combat, engine.state().combat);
+            assert_eq!(replay.character, engine.state().character);
+            assert_eq!(replay.rng_counter, engine.state().rng_counter);
+
+            if expected_mode == RollMode::Disadvantage {
+                assert_langlock_legacy_and_forged_checks(&engine, &before, application, &spell_id);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn langlock_uses_and_replays_a_foresight_check() -> Result<(), crate::IdError> {
+        let mut engine = langlock_reaction_engine(755, 5, true)?;
+        let impairment_id = ContentId::new("test.condition.befuddlement")?;
+        let mut impairment =
+            source_spell_condition("test.spell.befuddlement", "test.condition.befuddlement", 1);
+        impairment.source_spell = None;
+        impairment.source_spell_level = None;
+        engine
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push(impairment);
+        engine
+            .ruleset_catalog
+            .condition_ability_check_disadvantages
+            .push(crate::ConditionAbilityCheckDisadvantage {
+                condition: impairment_id,
+                ability: Ability::Intelligence,
+            });
+        enable_contest_foresight(&mut engine);
+        offer_hostile_spell_reaction(&mut engine);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTargetWithForesight {
+            spell: ContentId::new("test.spell.langlock")?,
+            slot_level: Some(3),
+            character_level: 1,
+            target: CombatTarget::Enemy,
+            roll_index: 0,
+        });
+        assert!(
+            events.iter().any(|event| matches!(event,
+                GameEvent::ForesightSpellRollUsed { index: 0, roll }
+                    if roll.dice.len() == 1 && roll.dice[0].value == 20
+            )),
+            "{events:?}"
+        );
+        assert_eq!(engine.state().foresight_rolls, vec![1]);
+        let mut replay = before;
+        apply_events_with_magic_rules(
+            &mut replay,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replay.combat, engine.state().combat);
+        assert_eq!(replay.character, engine.state().character);
+        assert_eq!(replay.foresight_rolls, engine.state().foresight_rolls);
+        assert_eq!(replay.rng_counter, engine.state().rng_counter);
+        Ok(())
+    }
+
     #[test]
     fn langlock_checks_higher_verbal_spells_and_only_gags_after_success()
     -> Result<(), crate::IdError> {
@@ -51099,7 +51218,7 @@ mod tests {
                 &engine.ruleset_catalog,
                 CombatTarget::Player,
                 3,
-                super::DispelCheckContext {
+                super::CastingCheckContext {
                     use_player_casting_features: true,
                     foresight_roll_used: false
                 },
@@ -51116,7 +51235,7 @@ mod tests {
                 &engine.ruleset_catalog,
                 CombatTarget::Player,
                 3,
-                super::DispelCheckContext {
+                super::CastingCheckContext {
                     use_player_casting_features: true,
                     foresight_roll_used: false
                 },
@@ -51249,7 +51368,7 @@ mod tests {
                         None,
                         None,
                         2,
-                        super::DispelCheckContext {
+                        super::CastingCheckContext {
                             use_player_casting_features: true,
                             foresight_roll_used: false
                         },
@@ -51276,10 +51395,11 @@ mod tests {
         engine.ruleset_catalog.exhaustion = Some(classic_exhaustion_profile());
         engine.state.character.as_mut().unwrap().exhaustion_levels = 1;
         let (modifier, mode) =
-            super::dispel_check_parameters(engine.state(), &engine.ruleset_catalog, true).unwrap();
+            super::casting_check_parameters(engine.state(), &engine.ruleset_catalog, true).unwrap();
         assert_eq!(mode, crate::RollMode::Disadvantage);
         let (unaffected_modifier, unaffected_mode) =
-            super::dispel_check_parameters(engine.state(), &engine.ruleset_catalog, false).unwrap();
+            super::casting_check_parameters(engine.state(), &engine.ruleset_catalog, false)
+                .unwrap();
         assert_eq!(modifier, unaffected_modifier);
         assert_eq!(unaffected_mode, crate::RollMode::Normal);
     }

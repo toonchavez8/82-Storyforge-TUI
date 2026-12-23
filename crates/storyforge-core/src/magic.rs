@@ -2135,6 +2135,10 @@ pub enum SpellEffectApplication {
         /// DC for the optional check, equal to the effect base plus spell level.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         check_dc: Option<u8>,
+        /// Whether the check uses the caster's current ability-check conditions.
+        /// Older saved interruptions used an unmodified roll.
+        #[serde(default)]
+        check_uses_conditions: bool,
         /// Whether the pending verbal spell was interrupted.
         interrupted: bool,
         /// Gag condition application after interruption or a nonverbal spell.

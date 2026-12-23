@@ -1,5 +1,19 @@
 # Review ledger
 
+## Langlock casting checks — 2026-12-22
+
+Langlock uses the shared casting ability, condition, armor, and exhaustion
+checks. Foresight can replace the interruption roll. Older saved interruptions
+retain their historical unmodified check through the defaulted snapshot flag.
+The same resolver continues to handle dispels and Reparifarge.
+
+The transcript now lists pending hostile-spell reactions in menu order. An
+isolated Academy route cast Langlock while Befuddlement was active, recorded
+Disadvantage, and resumed the resulting duel. Focused tests cover forged
+rolls, legacy snapshots, and Foresight. All 1,765 workspace tests, formatting,
+locked checks, strict Clippy, strict pack validation, and campaign doctors
+passed.
+
 ## Individual short-rest Hit Dice — 2026-12-21
 
 The terminal commits each Hit Die as it is rolled. The player can inspect

@@ -4028,6 +4028,10 @@ Open `c` to see Strength 21. Wait an hour to see the original score.
     impairment, and exhaustion to higher-level dispel checks. Validate the
     roll during replay and consume a stored Foresight roll only once across
     multiple dispel checks.
+  - [x] Apply the same casting checks to Langlock's verbal interruption.
+    Preserve the historical unmodified roll for older saved interruptions.
+    Verify Foresight replacement and show the pending reaction in transcript
+    mode as well as the interactive terminal.
 
 Run `./scripts/prepare-befuddlement-draught-playtest.ps1` with a fresh
 destination. Brew with `b`, travel to Academy Grounds, and use the dose from

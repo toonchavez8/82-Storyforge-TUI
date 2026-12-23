@@ -4,9 +4,10 @@ use super::{
     AbilityScores, App, CreationStepKind, LevelUpMode, LongRestMode, Screen, ShortRestMode,
     active_condition_labels, append_combat_condition_status, append_combat_separation_status,
     cipher_labels, companion_action_lines, companion_planner_details, derive_character_in_state,
-    dynamic_field_lines, hunted_tracking_text, id, inspiration_summary, inventory_list_text,
-    journal_text, known_rumor_lines, level_up_details_text, magic_sense_text, planner_text,
-    regional_details, render_cipher_actions, render_combat_action_label, render_combat_battle,
+    dynamic_field_lines, hostile_spell_reaction_choices, hostile_spell_reaction_title,
+    hunted_tracking_text, id, inspiration_summary, inventory_list_text, journal_text,
+    known_rumor_lines, level_up_details_text, magic_sense_text, planner_text, regional_details,
+    render_cipher_actions, render_combat_action_label, render_combat_battle,
     render_condition_appearance, render_crafting_actions, render_crafting_preview,
     render_creation_story, render_deferred_recipe_actions, render_exam_actions,
     render_exam_details, render_map_actions, render_metamorph_actions, render_puzzle_actions,
@@ -132,8 +133,16 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
         }
         Screen::Story => {
             if let Some(combat) = &app.engine.state().combat {
+                if let Some(pending) = combat.pending_enemy_spell.as_deref() {
+                    let title = hostile_spell_reaction_title(app, combat, pending);
+                    return View {
+                        key: format!("hostile-spell:{}:{title}", combat.round),
+                        heading: "Spell reaction".into(),
+                        body: title,
+                        actions: hostile_spell_reaction_choices(app, combat),
+                    };
+                }
                 let actions = if combat.pending_enemy_attack.is_some()
-                    || combat.pending_enemy_spell.is_some()
                     || combat.pending_condition_resistance.is_some()
                     || !combat.pending_hazard_resistances.is_empty()
                 {
