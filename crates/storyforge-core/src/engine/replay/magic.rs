@@ -1,5 +1,7 @@
 //! Magic event replay.
 
+use super::super::scene_check_bonuses::foresight_scene_bonus_count;
+
 use super::super::{
     AtomicEffect, BTreeSet, CharacterResource, CombatTarget, ContentId, GameEvent, GameState,
     RulesetCatalog, SpellEffectApplication, apply_spell_effect_application,
@@ -352,18 +354,26 @@ pub(in crate::engine) fn apply_foresight_event(
             } else {
                 event_index + 1
             };
-            let valid_check = matches!(events.get(check_index),
-                    Some(GameEvent::AbilityCheckRolled { roll, dice: Some(dice), .. })
-                        if roll == value && dice.dice.len() == 1
-                            && dice.dice[0].sides == 20 && dice.dice[0].value == *value);
+            let bonus_count = match events.get(check_index) {
+                Some(GameEvent::AbilityCheckRolled {
+                    ability,
+                    roll,
+                    dice: Some(dice),
+                    ..
+                }) if roll == value => {
+                    foresight_scene_bonus_count(state, ruleset_catalog, *ability, dice, *value)
+                }
+                _ => None,
+            };
             if foresight_pool_size(state, ruleset_catalog).is_some()
-                && valid_check
+                && let Some(bonus_count) = bonus_count
                 && events[..event_index]
                     .iter()
                     .any(|entry| matches!(entry, GameEvent::SceneChoiceResolved { .. }))
                 && state.foresight_rolls.get(*index) == Some(value)
             {
                 state.foresight_rolls.remove(*index);
+                state.rng_counter = state.rng_counter.saturating_add(bonus_count);
             }
         }
         _ => {}

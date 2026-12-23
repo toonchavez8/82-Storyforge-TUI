@@ -127,6 +127,7 @@ use crafting_actions::{
     crafting_check_modifier, crafting_quality_outcome, handle_game_crafting_command,
     validate_crafting_context, validate_crafting_environment,
 };
+mod scene_check_bonuses;
 mod scene_checks;
 #[cfg(test)]
 use scene_checks::travel_passive_modifier;

@@ -1744,3 +1744,11 @@ Phase 6 now removes the active Infirma Cerebra condition when the drinker
 uses Baruffio's Brain Elixir or Wit-Sharpening Potion. The original spell
 event remains in the history. The source gives no lasting spell immunity.
 The [Phase 6 tasklist](tasklists/phase-06.md) records both terminal routes.
+
+## Beautification Potion - 2026-12-23
+
+Phase 6 now applies the Wands & Wizards PDF page 43 d4 bonus to matching
+Charisma skill checks for ten minutes. The Academy offers a finished dose
+because the source gives no formula. The exact .240 save upgrade preserves
+stock, and the [Phase 6 tasklist](tasklists/phase-06.md) records the terminal
+route. Other potion and spell effects remain under review.

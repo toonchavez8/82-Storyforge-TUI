@@ -3218,3 +3218,19 @@ event postprocessing. Public interfaces and saves remain unchanged.
 Formatting, locked checks, strict Clippy, all 1,781 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Finite Incantatem
 terminal route recorded disadvantage and resumed the duel.
+
+## Beautification Potion review - 2026-12-23
+
+Wands & Wizards PDF page 43 specifies a ten-minute appearance change and a d4
+for Charisma checks using Deception, Performance, or Persuasion. Both catalogs
+use typed condition bonuses. The source gives no brewing formula, so the
+Academy sells a finished dose at a campaign-authored price.
+
+Formatting, locked checks, strict Clippy, all 1,786 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated terminal route
+rolled 18 + 2 + 2 for Deception and resumed with the potion active.
+The exact Academy .240 upgrade preserves existing stock.
+
+Academy .241 ruleset and campaign fingerprints are
+`8db5fe6988f45d368a262ebf20da1e9e3878781bbe9687a8b9eacbbc18741868` /
+`44f0acb4e6490a90238d9fad2ae10557ee5879a7d556a681bd734c0dc602536c`.

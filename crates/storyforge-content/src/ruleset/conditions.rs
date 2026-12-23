@@ -3,6 +3,7 @@
 use super::{BTreeSet, Diagnostic, LoadedRuleset, RollMode, Severity};
 
 mod antidotes;
+mod skill_bonuses;
 
 #[expect(
     clippy::too_many_lines,
@@ -18,6 +19,12 @@ pub(super) fn validate(
     antidotes::validate(
         &ruleset.catalog.item_condition_antidotes,
         condition_ids,
+        diagnostics,
+    );
+    skill_bonuses::validate(
+        &ruleset.catalog.condition_skill_check_bonuses,
+        condition_ids,
+        skill_ids,
         diagnostics,
     );
     for condition in &ruleset.catalog.conditions {

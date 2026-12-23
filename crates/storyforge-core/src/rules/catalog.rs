@@ -6,10 +6,11 @@ use super::{
     ConditionAbilityCheckAdvantage, ConditionAbilityCheckDisadvantage, ConditionAbilityScoreFloor,
     ConditionDamageImmunity, ConditionDamageResistance, ConditionDamageVulnerability,
     ConditionDefinition, ConditionSavingThrowAdvantageExcept, ConditionSkillCheckAdvantage,
-    ConditionSkillCheckDisadvantage, ContentId, CreationCategoryDefinition, CreationStepDefinition,
-    DerivedDefinition, Deserialize, ExhaustionRules, FeatureDefinition, HitDiceProfile,
-    ItemConditionAntidote, ItemDefinition, MagicItemIdentification, ResourceDefinition,
-    RulesetCapabilities, Serialize, SkillDefinition, SpellDefinition,
+    ConditionSkillCheckBonus, ConditionSkillCheckDisadvantage, ContentId,
+    CreationCategoryDefinition, CreationStepDefinition, DerivedDefinition, Deserialize,
+    ExhaustionRules, FeatureDefinition, HitDiceProfile, ItemConditionAntidote, ItemDefinition,
+    MagicItemIdentification, ResourceDefinition, RulesetCapabilities, Serialize, SkillDefinition,
+    SpellDefinition,
 };
 
 /// All atomic character content loaded from a ruleset catalog.
@@ -85,6 +86,9 @@ pub struct RulesetCatalog {
     /// Skill checks granted advantage by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,
+    /// Extra dice on specific skill checks while conditions are active.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_skill_check_bonuses: Vec<ConditionSkillCheckBonus>,
     /// Skill checks disadvantaged by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_disadvantages: Vec<ConditionSkillCheckDisadvantage>,

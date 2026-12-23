@@ -1149,3 +1149,10 @@ Phase 6 now covers the source-listed Infirma Cerebra antidote for Baruffio's
 Brain Elixir and Wit-Sharpening Potion. Both terminal routes remove the
 matching active spell condition and resume successfully. Other listed
 antidote targets remain open.
+
+## Beautification Potion - 2026-12-23
+
+Phase 6 covers the source's ten-minute Charisma skill bonus. The isolated
+terminal route used the potion, rolled Deception with a d4, and resumed with
+the condition active. The [Phase 6 tasklist](tasklists/phase-06.md) records the
+playtest and exact .240 save upgrade. The broader Phase 6 work remains open.

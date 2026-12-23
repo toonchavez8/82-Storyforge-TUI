@@ -93,6 +93,10 @@ pub(crate) fn condition_can_live_in_world(
             .iter()
             .any(|advantage| advantage.condition == *condition)
         || ruleset_catalog
+            .condition_skill_check_bonuses
+            .iter()
+            .any(|rule| rule.condition == *condition)
+        || ruleset_catalog
             .condition_skill_check_disadvantages
             .iter()
             .any(|rule| rule.condition == *condition)

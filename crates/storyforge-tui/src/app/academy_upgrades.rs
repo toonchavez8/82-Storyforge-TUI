@@ -235,6 +235,7 @@ pub(super) fn apply_academy_market_upgrade(
                 | "1.4-storyforge.238"
                 | "1.4-storyforge.239"
                 | "1.4-storyforge.240"
+                | "1.4-storyforge.241"
         )
     {
         return Ok(());
@@ -399,6 +400,7 @@ pub(super) fn add_academy_inscription_shop(
                 | "1.4-storyforge.238"
                 | "1.4-storyforge.239"
                 | "1.4-storyforge.240"
+                | "1.4-storyforge.241"
         )
     {
         return Ok(());
@@ -463,6 +465,7 @@ pub(super) fn add_academy_potion_supplies(
                 | "ww.item.powdered-scarab-beetle"
                 | "ww.item.sloth-brain"
                 | "ww.item.baruffios-brain-elixir"
+                | "ww.item.beautification-potion"
         ) && shop.stock(&product.item).is_none()
         {
             shop.define_product(
@@ -490,7 +493,7 @@ pub(super) fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=240).contains(&number))
+                    .is_ok_and(|number| (27..=241).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version

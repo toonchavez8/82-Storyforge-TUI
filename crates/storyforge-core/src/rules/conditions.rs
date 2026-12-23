@@ -144,6 +144,19 @@ pub struct ConditionSkillCheckAdvantage {
     pub skill: ContentId,
 }
 
+/// An extra die on a specific ability and skill check while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionSkillCheckBonus {
+    /// Condition granting the bonus.
+    pub condition: ContentId,
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Skill used for the check.
+    pub skill: ContentId,
+    /// Number of sides on the bonus die.
+    pub die_sides: u8,
+}
+
 /// Disadvantage on a particular skill check while a condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionSkillCheckDisadvantage {

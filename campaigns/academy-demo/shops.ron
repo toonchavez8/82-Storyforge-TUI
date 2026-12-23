@@ -24,6 +24,7 @@
                 (item: "ww.item.porcupine-quill", stock: 6, base_unit_price: 2),
                 (item: "ww.item.powdered-moonstone", stock: 6, base_unit_price: 2),
                 (item: "ww.item.baruffios-brain-elixir", stock: 2, base_unit_price: 8),
+                (item: "ww.item.beautification-potion", stock: 2, base_unit_price: 8),
                 (item: "ww.item.runespoor-eggs", stock: 6, base_unit_price: 2),
                 (item: "ww.item.newt-spleen", stock: 6, base_unit_price: 2),
                 (item: "ww.item.powdered-dragon-claw", stock: 6, base_unit_price: 2),

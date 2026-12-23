@@ -1,5 +1,7 @@
 //! Resolves configured scene checks and their deterministic modifiers.
 
+use super::scene_check_bonuses::{append_foresight_scene_bonus, scene_check_dice};
+
 use super::{
     Ability, ChaCha8Rng, CombatTarget, ContentId, DiceGroup, DiceRoll, DiceRollRequest, GameEvent,
     GameState, QuestRules, RulesetCatalog, RuntimeRules, SceneChoiceSelection, ability_modifier,
@@ -331,10 +333,7 @@ pub(super) fn resolve_scene_ability_check(
     }
     let request = DiceRollRequest {
         label: check_label,
-        dice: vec![crate::DiceGroup {
-            count: 1,
-            sides: 20,
-        }],
+        dice: scene_check_dice(state, ruleset_catalog, check),
         modifier,
         mode,
         drop_lowest: 0,
@@ -444,7 +443,7 @@ pub(super) fn roll_scene_check(
         request.mode = crate::RollMode::Normal;
         request.d20_floor = None;
         let total = i16::from(value).saturating_add(request.modifier);
-        let roll = DiceRoll {
+        let mut roll = DiceRoll {
             request,
             dice: vec![crate::RolledDie {
                 sides: 20,
@@ -453,6 +452,8 @@ pub(super) fn roll_scene_check(
             }],
             total,
         };
+        append_foresight_scene_bonus(&mut roll, rng)
+            .ok_or_else(|| "the ability check bonus could not be rolled".to_owned())?;
         Ok((roll, GameEvent::ForesightRollUsed { index, value }))
     } else {
         let roll = roll_dice(rng, &request)

@@ -34,34 +34,40 @@ pub(super) fn reroll_die(
     die_index: usize,
     rng: &mut ChaCha8Rng,
 ) -> Option<DiceRoll> {
+    let sides = final_roll.dice.get(die_index)?.sides;
     let request = DiceRollRequest {
         label: "Heroic Inspiration".into(),
-        dice: vec![DiceGroup {
-            count: 1,
-            sides: 20,
-        }],
+        dice: vec![DiceGroup { count: 1, sides }],
         modifier: 0,
         mode: crate::RollMode::Normal,
         drop_lowest: 0,
         drop_highest: 0,
-        d20_floor: final_roll.request.d20_floor,
+        d20_floor: (sides == 20)
+            .then_some(final_roll.request.d20_floor)
+            .flatten(),
     };
     let replacement = roll_dice(rng, &request)?;
     final_roll.dice[die_index].value = replacement.dice[0].value;
-    let kept = match final_roll.request.mode {
-        crate::RollMode::Normal => 0,
-        crate::RollMode::Advantage => {
-            usize::from(final_roll.dice[1].value > final_roll.dice[0].value)
-        }
-        crate::RollMode::Disadvantage => {
-            usize::from(final_roll.dice[1].value < final_roll.dice[0].value)
-        }
-    };
-    for (index, die) in final_roll.dice.iter_mut().enumerate() {
-        die.kept = index == kept;
+    if final_roll.request.mode != crate::RollMode::Normal
+        && final_roll.dice.len() >= 2
+        && final_roll.dice[0].sides == 20
+        && final_roll.dice[1].sides == 20
+    {
+        let keep_second = match final_roll.request.mode {
+            crate::RollMode::Advantage => final_roll.dice[1].value > final_roll.dice[0].value,
+            crate::RollMode::Disadvantage => final_roll.dice[1].value < final_roll.dice[0].value,
+            crate::RollMode::Normal => false,
+        };
+        final_roll.dice[0].kept = !keep_second;
+        final_roll.dice[1].kept = keep_second;
     }
-    final_roll.total =
-        i16::from(final_roll.dice[kept].value).saturating_add(final_roll.request.modifier);
+    final_roll.total = final_roll
+        .dice
+        .iter()
+        .filter(|die| die.kept)
+        .try_fold(final_roll.request.modifier, |total, die| {
+            total.checked_add(i16::from(die.value))
+        })?;
     Some(replacement)
 }
 

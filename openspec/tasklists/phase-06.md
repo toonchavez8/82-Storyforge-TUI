@@ -4123,3 +4123,20 @@ with `I`, select the potion, and confirm. Infirma Cerebra disappears while
 the opponent's Impedimenta remains. Quit and resume to inspect the potion.
 The source names an antidote and gives no lasting immunity to the spell.
 Other listed antidote targets remain open until their effects are modeled.
+
+## Beautification Potion - 2026-12-23
+
+- [x] Add the source's ten-minute potion to both Wands & Wizards catalogs.
+  Apply a d4 to matching Charisma checks for Deception, Performance, and
+  Persuasion while the player condition is active.
+- [x] Preserve advantage, disadvantage, Foresight, and Heroic Inspiration
+  handling with the additional die. Validate the configured skill bonuses.
+- [x] Offer a finished dose at the Academy apothecary and preserve existing
+  stock in the exact .240 save upgrade. The source supplies no brewing formula.
+- [x] Verify the isolated inventory, Deception, and resume route. The full
+  workspace gate passed with 1,786 tests.
+
+Run `./scripts/prepare-beautification-potion-playtest.ps1` with a fresh
+`-Destination`. Play the copy, open `I`, select the potion, and confirm.
+Return to the scene and choose the impersonation. The check includes a d4.
+Quit and resume, then open `c` to see the remaining duration.

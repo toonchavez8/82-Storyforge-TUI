@@ -49,6 +49,12 @@ pub(super) fn apply(
                         &transition.command
                     {
                         state.foresight_rolls.remove(*roll_index);
+                        if let Some(dice) = &result.check.dice {
+                            state.rng_counter = state.rng_counter.saturating_add(
+                                u64::try_from(dice.dice.len().saturating_sub(1))
+                                    .unwrap_or(u64::MAX),
+                            );
+                        }
                     } else if let Some(dice) = &result.check.dice {
                         state.rng_counter = state
                             .rng_counter

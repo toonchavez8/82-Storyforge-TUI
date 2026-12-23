@@ -59,6 +59,16 @@ impl DiceRollRequest {
             && self.d20_floor.is_none_or(|floor| {
                 (1..=20).contains(&floor) && self.dice.iter().any(|group| group.sides == 20)
             })
+            && self
+                .dice
+                .iter()
+                .try_fold(0_i32, |total, group| {
+                    total.checked_add(i32::from(group.count) * i32::from(group.sides))
+                })
+                .is_some_and(|maximum| {
+                    maximum <= i32::from(i16::MAX)
+                        && maximum + i32::from(self.modifier) <= i32::from(i16::MAX)
+                })
     }
 }
 
@@ -164,7 +174,7 @@ pub fn roll_dice<R: RngCore>(rng: &mut R, request: &DiceRollRequest) -> Option<D
     }
 
     let mut dice = Vec::new();
-    for group in &request.dice {
+    for (group_index, group) in request.dice.iter().enumerate() {
         for _ in 0..group.count {
             let mut value = u8::try_from(rng.next_u32() % u32::from(group.sides) + 1).ok()?;
             if group.sides == 20 {
@@ -175,26 +185,28 @@ pub fn roll_dice<R: RngCore>(rng: &mut R, request: &DiceRollRequest) -> Option<D
                 value,
                 kept: true,
             });
+            // Advantage applies to the leading check d20 before any bonus dice.
+            if group_index == 0
+                && group.count == 1
+                && group.sides == 20
+                && request.mode != RollMode::Normal
+            {
+                let second = u8::try_from(rng.next_u32() % 20 + 1)
+                    .ok()?
+                    .max(request.d20_floor.unwrap_or(1));
+                let keep_first = match request.mode {
+                    RollMode::Advantage => value >= second,
+                    RollMode::Disadvantage => value <= second,
+                    RollMode::Normal => true,
+                };
+                dice[0].kept = keep_first;
+                dice.push(RolledDie {
+                    sides: 20,
+                    value: second,
+                    kept: !keep_first,
+                });
+            }
         }
-    }
-
-    if matches!(request.mode, RollMode::Advantage | RollMode::Disadvantage)
-        && dice.len() == 1
-        && dice[0].sides == 20
-    {
-        let first = dice[0].clone();
-        dice.push(first);
-        let value = u8::try_from(rng.next_u32() % 20 + 1)
-            .ok()?
-            .max(request.d20_floor.unwrap_or(1));
-        dice[1].value = value;
-        let keep_first = match request.mode {
-            RollMode::Advantage => dice[0].value >= dice[1].value,
-            RollMode::Disadvantage => dice[0].value <= dice[1].value,
-            RollMode::Normal => true,
-        };
-        dice[0].kept = keep_first;
-        dice[1].kept = !keep_first;
     }
 
     let mut candidates = dice

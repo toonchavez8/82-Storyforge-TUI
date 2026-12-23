@@ -264,6 +264,12 @@ impl SecretRules {
         }
         if let Some(index) = event.foresight_index {
             state.foresight_rolls.remove(index);
+            // Foresight replaces the d20 while condition bonus dice still roll.
+            if let Some(roll) = &event.roll {
+                state.rng_counter = state.rng_counter.saturating_add(
+                    u64::try_from(roll.dice.len().saturating_sub(1)).unwrap_or(u64::MAX),
+                );
+            }
         } else if let Some(roll) = &event.roll {
             state.rng_counter = state
                 .rng_counter
