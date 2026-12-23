@@ -1156,3 +1156,11 @@ Phase 6 covers the source's ten-minute Charisma skill bonus. The isolated
 terminal route used the potion, rolled Deception with a d4, and resumed with
 the condition active. The [Phase 6 tasklist](tasklists/phase-06.md) records the
 playtest and exact .240 save upgrade. The broader Phase 6 work remains open.
+
+## 2024 Fighting Style feats - 2026-12-23
+
+Phase 5.2 now records the four SRD Fighting Style feats. An isolated terminal
+route demonstrates the Great Weapon Fighting damage minimum and resumes the
+duel. Fighter entry still requires weapon mastery and style replacement.
+Versatile grips and additional damage dice remain open. See the
+[Phase 5.2 tasklist](tasklists/phase-05.2.md) for the playtest.

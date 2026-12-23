@@ -3551,6 +3551,60 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_fighting_style_feats_validate_and_reject_invalid_damage_minimums() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let category = ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id.as_str() == "srd2024.category.fighting-style")
+            .unwrap();
+        assert!(category.deferred_feature_choice);
+        assert_eq!(category.options.len(), 4);
+        for option_id in &category.options {
+            let option = ruleset
+                .catalog
+                .options
+                .iter()
+                .find(|option| &option.id == option_id)
+                .unwrap();
+            assert_eq!(option.features.len(), 1);
+            assert!(
+                ruleset
+                    .catalog
+                    .features
+                    .iter()
+                    .any(|feature| feature.id == option.features[0])
+            );
+        }
+        let feature = ruleset
+            .catalog
+            .features
+            .iter_mut()
+            .find(|feature| feature.id.as_str() == "srd2024.feature.fighter.great-weapon-fighting")
+            .unwrap();
+        let AtomicEffect::MinimumWeaponDamageDieWhileEquipped { item_tag, minimum } =
+            &mut feature.effects[0]
+        else {
+            panic!("Great Weapon Fighting must use a damage die minimum");
+        };
+        assert_eq!(*minimum, 3);
+        assert!(ruleset.catalog.items.iter().any(|item| {
+            item.tags.contains(item_tag)
+                && item.weapon_profile.as_ref().is_some_and(|profile| {
+                    profile.two_handed && profile.normal_range_feet.is_none()
+                })
+        }));
+        *minimum = 0;
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code
+                    == "ruleset.invalid-equipped-weapon-damage-minimum")
+        );
+    }
+
+    #[test]
     fn great_weapon_fighting_requires_a_valid_tagged_profile_and_threshold() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
         let feature = ruleset

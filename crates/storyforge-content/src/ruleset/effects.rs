@@ -102,6 +102,7 @@ pub(super) fn validate_effects(
             | AtomicEffect::WeaponDamageBonusWhileSoleWeaponEquipped { .. }
             | AtomicEffect::WeaponAttackBonusWhileEquipped { .. }
             | AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { .. }
+            | AtomicEffect::MinimumWeaponDamageDieWhileEquipped { .. }
             | AtomicEffect::LunarTransformation { .. }
             | AtomicEffect::LunarRecovery { .. }
             | AtomicEffect::SetStandingMovementCost(..)

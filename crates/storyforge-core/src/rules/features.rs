@@ -121,6 +121,13 @@ pub enum AtomicEffect {
         /// Highest die face eligible for a reroll.
         maximum: u8,
     },
+    /// Treat low damage dice as at least this value with a two-handed melee weapon.
+    MinimumWeaponDamageDieWhileEquipped {
+        /// Tag identifying the qualifying melee weapon.
+        item_tag: ContentId,
+        /// Minimum face used for each weapon damage die.
+        minimum: u8,
+    },
     /// Grant Advantage on saves against effects that apply a condition with this tag.
     ///
     /// This passive effect is resolved from an active feature definition when

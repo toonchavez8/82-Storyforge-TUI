@@ -193,6 +193,17 @@ pub(super) fn validate(
                     });
             }
         }
+        AtomicEffect::MinimumWeaponDamageDieWhileEquipped { minimum, .. } => {
+            if !allow_feature_passives || !(2..=10).contains(minimum) {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-equipped-weapon-damage-minimum",
+                    message: "weapon damage minimums require a feature and a value from 2 to 10"
+                        .to_owned(),
+                    path: None,
+                });
+            }
+        }
         AtomicEffect::LunarTransformation { alignment } => {
             if !allow_feature_passives || alignment.trim().is_empty() {
                 diagnostics.push(Diagnostic {

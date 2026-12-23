@@ -1,6 +1,6 @@
 id = "srd-2024-wizard"
 name = "The Glass Observatory"
-version = "0.1.2"
+version = "0.1.3"
 schema-version = 1
 rules-profile = "storyforge.dnd5e-2024-srd"
 ruleset-path = "ruleset"

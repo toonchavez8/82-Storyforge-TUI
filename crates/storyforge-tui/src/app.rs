@@ -969,7 +969,7 @@ const SRD_2014: [(&str, &str); 38] = [
         "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
     ),
 ];
-const SRD_2024: [(&str, &str); 33] = [
+const SRD_2024: [(&str, &str); 34] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -1102,14 +1102,18 @@ const SRD_2024: [(&str, &str); 33] = [
         "0.1.32",
         "e1737c85e346c3255cec9c975bd47a517dd007d4072bfb8fe83f464db3cf75e0",
     ),
+    (
+        "0.1.33",
+        "356cd7cb15f75eaf56373993d45eef6b9a1d2a6f1d314487e5df7155274c43ad",
+    ),
 ];
 
 const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "ede1a305843fba17c13a4c96c359a19edcd49816a44ba2f9d4de4bfacbe46936";
+    "7296c01c8cc5657b3790410443831f079183ac3ecfbd907afad359350d98dd46";
 
 // The first nine hashes pair the original 0.1.0 campaign with its rulesets.
 // The remaining hashes pair rulesets 0.1.9 through 0.1.24 with campaign 0.1.1.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 33] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 34] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -1143,6 +1147,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 33] = [
     "07f3cf4cf039b16f4ed0aa8e6a508fb20de966f2265fb5338f6a0a1d0ae4112d",
     "2e17db3f2934289493d5bda8e20c717365bac014771bd3380dc84e94c2b44199",
     "ef569c3bf59fc417c5d18916adcfec59dcd55755de3e7b15a8b4ddfa4d367e86",
+    "ede1a305843fba17c13a4c96c359a19edcd49816a44ba2f9d4de4bfacbe46936",
 ];
 
 fn previous_srd_campaign_fingerprint(campaign: &LoadedCampaign, ruleset: &str) -> String {
@@ -1171,8 +1176,8 @@ fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.33",
-            "356cd7cb15f75eaf56373993d45eef6b9a1d2a6f1d314487e5df7155274c43ad",
+            "0.1.34",
+            "2e522f007476a47d1b6584b5393e4720b5dd2529f06484176e10e1bce531aa32",
         ),
         _ => return None,
     };
@@ -2040,6 +2045,8 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod srd_2024_fighting_styles;
+
     use std::{
         fs,
         path::{Path, PathBuf},
@@ -5784,7 +5791,7 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.2");
+        assert_eq!(envelope.campaign_version, campaign.manifest.version);
         assert!(
             envelope
                 .payload
@@ -6042,7 +6049,7 @@ mod tests {
         let loaded = super::load_save(&campaign).unwrap();
         assert!(loaded.needs_rewrite);
         let migrated = loaded.envelope.unwrap();
-        assert_eq!(migrated.campaign_version, "0.1.2");
+        assert_eq!(migrated.campaign_version, campaign.manifest.version);
         assert_eq!(migrated.content_fingerprint, campaign.fingerprint);
         let engine = campaign_engine(migrated.payload.game, &campaign).unwrap();
         let choice = campaign
@@ -25618,7 +25625,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 38 } else { 33 }
+                if name.contains("2014") { 38 } else { 34 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

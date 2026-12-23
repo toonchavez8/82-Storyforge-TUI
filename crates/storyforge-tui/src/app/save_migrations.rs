@@ -203,13 +203,8 @@ pub(super) fn migrate_published_save_if_needed(
             previous_ruleset_version,
         );
     }
-    if srd_upgrade
-        && campaign_id == "srd-2024-wizard"
-        && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
-        && (envelope.campaign_version.is_empty()
-            || matches!(envelope.campaign_version.as_str(), "0.1.0" | "0.1.1"))
-    {
-        "0.1.2".clone_into(&mut envelope.campaign_version);
+    if srd_upgrade {
+        update_srd_campaign_version(envelope, campaign_id, content_fingerprint);
     }
     if academy_upgrade {
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
@@ -225,6 +220,24 @@ pub(super) fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+/// Only update the published wizard campaign after its exact predecessor matched.
+fn update_srd_campaign_version(
+    envelope: &mut SaveEnvelope,
+    campaign_id: &str,
+    content_fingerprint: &str,
+) {
+    if campaign_id == "srd-2024-wizard"
+        && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
+        && (envelope.campaign_version.is_empty()
+            || matches!(
+                envelope.campaign_version.as_str(),
+                "0.1.0" | "0.1.1" | "0.1.2"
+            ))
+    {
+        "0.1.3".clone_into(&mut envelope.campaign_version);
+    }
 }
 
 pub(super) fn migrate_srd_character_and_creation(

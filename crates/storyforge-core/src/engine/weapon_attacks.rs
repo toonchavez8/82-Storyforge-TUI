@@ -3,12 +3,13 @@
 use super::{
     ChaCha8Rng, CombatAction, CombatActor, CombatTarget, DiceGroup, DiceRollRequest, GameEvent,
     GameState, ProficiencyDomain, RulesetCatalog, WeaponStrikeReplayContext, ability_modifier,
-    active_character_features, apply_exhaustion_d20_penalty, attack_hits,
-    condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
-    derive_current_character, duel_armor_class, equipped_weapon_profile_in_slot,
-    exhaustion_effects_for_target, foresight_combat, proficiency_bonus, rng_from_state, roll_dice,
-    typed_damage_adjustments, unarmed_strike_damage_bonus, unarmed_strike_damage_request,
-    weapon_strike_attack_mode, within_weapon_duel_range,
+    active_character_features, apply_exhaustion_d20_penalty, apply_weapon_damage_floor,
+    attack_hits, condition_prevents_actions, configured_ability_modifier,
+    damage_after_typed_adjustments, derive_current_character, duel_armor_class,
+    equipped_weapon_profile_in_slot, exhaustion_effects_for_target, foresight_combat,
+    proficiency_bonus, rng_from_state, roll_dice, typed_damage_adjustments,
+    unarmed_strike_damage_bonus, unarmed_strike_damage_request, weapon_damage_face,
+    weapon_damage_floor, weapon_strike_attack_mode, within_weapon_duel_range,
 };
 
 pub(super) fn append_offhand_weapon_attack(
@@ -66,7 +67,9 @@ pub(super) fn append_offhand_weapon_attack(
         };
         let damage = roll_dice(rng, &request)
             .ok_or_else(|| "the offhand damage could not be rolled".to_owned())?;
-        let rolled_damage = i32::from(damage.total.max(0));
+        let rolled_damage = i32::from(
+            apply_weapon_damage_floor(&damage, weapon_damage_floor(state, catalog, slot)).max(0),
+        );
         let defenses = typed_damage_adjustments(
             state,
             catalog,
@@ -263,6 +266,7 @@ pub(super) fn weapon_strike_damage_is_valid(
         damage_event_index,
         damage_roll,
         reroll_threshold,
+        weapon_damage_floor(state, ruleset_catalog, slot),
     )
     .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
 }
@@ -305,8 +309,9 @@ pub(super) fn replayed_weapon_damage_total(
     damage_event_index: usize,
     damage_roll: &crate::DiceRoll,
     reroll_threshold: Option<u8>,
+    minimum: Option<u8>,
 ) -> Option<i16> {
-    let mut expected_total = damage_roll.total;
+    let mut expected_total = apply_weapon_damage_floor(damage_roll, minimum);
     let mut event_index = damage_index + 1;
     for die in damage_roll
         .dice
@@ -323,8 +328,8 @@ pub(super) fn replayed_weapon_damage_total(
             return None;
         };
         expected_total = expected_total
-            .saturating_sub(i16::from(die.value))
-            .saturating_add(i16::from(roll.dice[0].value));
+            .saturating_sub(weapon_damage_face(die.value, die.sides, minimum))
+            .saturating_add(weapon_damage_face(roll.dice[0].value, die.sides, minimum));
         event_index += 1;
     }
     (event_index == damage_event_index).then_some(expected_total)
@@ -346,9 +351,10 @@ pub(super) fn roll_weapon_damage(
     rng: &mut ChaCha8Rng,
     request: &DiceRollRequest,
     threshold: Option<u8>,
+    minimum: Option<u8>,
 ) -> Option<(crate::DiceRoll, Vec<crate::DiceRoll>, i16)> {
     let damage = roll_dice(rng, request)?;
-    let mut total = damage.total;
+    let mut total = apply_weapon_damage_floor(&damage, minimum);
     let mut rerolls = Vec::new();
     for die in damage
         .dice
@@ -357,8 +363,8 @@ pub(super) fn roll_weapon_damage(
     {
         let reroll = roll_dice(rng, &weapon_damage_reroll_request(die.sides))?;
         total = total
-            .saturating_sub(i16::from(die.value))
-            .saturating_add(reroll.total);
+            .saturating_sub(weapon_damage_face(die.value, die.sides, minimum))
+            .saturating_add(weapon_damage_face(reroll.dice[0].value, die.sides, minimum));
         rerolls.push(reroll);
     }
     Some((damage, rerolls, total))

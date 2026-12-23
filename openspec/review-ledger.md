@@ -3244,3 +3244,12 @@ checks and sibling-effect references.
 Formatting, locked checks, strict Clippy, all 1,786 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Beautification
 Potion Deception and resume route passed after the split.
+
+## 2024 Fighting Style feats - 2026-12-23
+
+SRD 5.2.1 supplies four Fighting Style feats. Both 2024 catalogs record the
+choices and use typed effects. Great Weapon Fighting preserves raw rolls and
+applies a minimum to each qualifying weapon damage die. Replay checks the
+adjusted total. The isolated terminal route rolled 2 and 2 and dealt 6 damage.
+Fighter entry remains gated on weapon mastery and style replacement. Versatile
+grips and additional damage dice still need coverage.

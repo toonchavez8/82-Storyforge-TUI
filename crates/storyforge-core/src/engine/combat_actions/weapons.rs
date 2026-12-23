@@ -7,8 +7,8 @@ use super::{
     condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
     duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_profile,
     exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
-    rejected_command, roll_weapon_damage, typed_damage_adjustments, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode, weapon_strike_damage_modifier,
+    rejected_command, roll_weapon_damage, typed_damage_adjustments, weapon_damage_floor,
+    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
 };
 
 #[expect(
@@ -137,9 +137,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     let threshold = (action == CombatAction::WeaponStrikeRerollLowDamage)
                         .then(|| weapon_damage_reroll_threshold(state, ruleset_catalog))
                         .flatten();
-                    let Some((damage, rerolls, damage_total)) =
-                        roll_weapon_damage(rng, &damage_request, threshold)
-                    else {
+                    let Some((damage, rerolls, damage_total)) = roll_weapon_damage(
+                        rng,
+                        &damage_request,
+                        threshold,
+                        weapon_damage_floor(state, ruleset_catalog, crate::EquipmentSlot::Weapon),
+                    ) else {
                         return rejected_command(
                             "the weapon damage dice could not be rolled".to_owned(),
                         );

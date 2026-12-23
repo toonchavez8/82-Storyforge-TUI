@@ -49,6 +49,13 @@ their first class level. The existing save field can store those rolls.
   attack modifiers, replay, and the isolated Shortbow playtest.
 - [ ] Add the remaining Fighter styles and 2024 weapon mastery choices before
   offering 2024 Fighter entry.
+  - [x] Add the four SRD 5.2.1 Fighting Style feats and validate their effects.
+    Verify Great Weapon Fighting's damage floor and replay in an isolated duel.
+  - [ ] Model versatile weapons held in two hands and apply Great Weapon
+    Fighting to all qualifying damage dice. Add Fighter style replacement on
+    level-up before enabling Fighter entry.
+  - [ ] Implement the 2024 weapon mastery choices and properties before enabling
+    Fighter entry. Include long-rest changes and progression.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -563,3 +570,18 @@ coverage.
 - [x] Exercise the spell and resume in an isolated terminal playthrough.
 
 Object and independent magical-effect targets remain open for both editions.
+
+## 2024 Fighting Style feats - 2026-12-23
+
+The 2024 SRD catalog includes Archery, Defense, Great Weapon Fighting, and
+Two-Weapon Fighting. The Fighter progression records the level-one choice.
+Fighter entry remains unavailable until weapon mastery and style replacement
+are supported. Versatile weapons held in two hands and additional damage dice
+also remain open for Great Weapon Fighting.
+
+Ruleset 0.1.34 and campaign 0.1.3 accept exact predecessor saves. The isolated
+playtest seeds the style on a Wizard because Fighter entry is gated. Run
+`./scripts/prepare-2024-fighting-style-playtest.ps1` with a fresh destination,
+then play that directory. Select Weapon strike. The raw 2d6 rolls of 2 and 2
+deal 6 damage after the minimum is applied. Quit and resume to inspect round 2.
+Focused tests also cover critical dice, nonqualifying weapons, and replay.
