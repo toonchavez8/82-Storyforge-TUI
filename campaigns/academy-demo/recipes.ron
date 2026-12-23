@@ -172,5 +172,24 @@
                 tool_proficiency: "ww.item.potioneers-kit",
             )),
         ),
+        (
+            id: "ww.recipe.elixir-to-induce-euphoria",
+            ingredients: [
+                (item: "ww.item.peppermint", quantity: 1),
+                (item: "ww.item.shrivelfigs", quantity: 1),
+                (item: "ww.item.wormwood-infusion", quantity: 1),
+                (item: "ww.item.porcupine-quill", quantity: 1),
+            ],
+            flawed: [(definition: "ww.item.elixir-to-induce-euphoria", charges: None, quality: Flawed, custom_name: None)],
+            standard: [(definition: "ww.item.elixir-to-induce-euphoria", charges: None, quality: Standard, custom_name: None)],
+            exceptional: [(definition: "ww.item.elixir-to-induce-euphoria", charges: None, quality: Exceptional, custom_name: None)],
+            duration_minutes: 0,
+            required_location: Some("academy.location.potions-laboratory"),
+            required_tool: Some("ww.item.potioneers-kit"),
+            ingredient_quality: Some((
+                skill_proficiency: "ww.skill.potion_making",
+                tool_proficiency: "ww.item.potioneers-kit",
+            )),
+        ),
     ],
 )

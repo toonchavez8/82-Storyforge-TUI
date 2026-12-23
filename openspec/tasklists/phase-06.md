@@ -4028,3 +4028,18 @@ Open `c` to see Strength 21. Wait an hour to see the original score.
 Run `./scripts/prepare-befuddlement-draught-playtest.ps1` with a fresh
 destination. Brew with `b`, travel to Academy Grounds, and use the dose from
 `I`. Open `c` to see the condition, then open `X` for the assessment.
+
+## Elixir to Induce Euphoria - 2026-12-22
+
+- [x] Add peppermint, shrivelfigs, wormwood infusion, and the elixir to both
+  Wands & Wizards catalogs. Add the Academy formula and shop stock.
+- [x] Apply one hour of psychic resistance and disadvantage on Dexterity
+  (Stealth), Charisma (Intimidation), and Charisma (Deception) checks.
+- [x] Validate the skill rules and test matching abilities, unrelated checks,
+  resistance, and expiry. Verify the exact Academy .235 save upgrade.
+- [x] Verify brewing, use, resume, and a Deception check in the terminal.
+
+Run `./scripts/prepare-elixir-to-induce-euphoria-playtest.ps1` with a fresh
+destination. Brew with `b`, use the elixir from `I`, and open `c` to see the
+condition. Return to the scene and choose the first option to see the
+Deception check with disadvantage.

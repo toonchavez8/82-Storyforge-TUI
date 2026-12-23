@@ -895,6 +895,7 @@ fn apply_academy_market_upgrade(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.233"
                 | "1.4-storyforge.234"
                 | "1.4-storyforge.235"
+                | "1.4-storyforge.236"
         )
     {
         return Ok(());
@@ -1048,6 +1049,7 @@ fn add_academy_inscription_shop(state: &mut GameState, campaign: &LoadedCampaign
                 | "1.4-storyforge.233"
                 | "1.4-storyforge.234"
                 | "1.4-storyforge.235"
+                | "1.4-storyforge.236"
         )
     {
         return Ok(());
@@ -1100,6 +1102,9 @@ fn add_academy_potion_supplies(state: &mut GameState, campaign: &LoadedCampaign)
                 | "ww.item.fanged-geranium-fangs"
                 | "ww.item.lovage"
                 | "ww.item.scurvy-grass"
+                | "ww.item.peppermint"
+                | "ww.item.shrivelfigs"
+                | "ww.item.wormwood-infusion"
         ) && shop.stock(&product.item).is_none()
         {
             shop.define_product(
@@ -1127,7 +1132,7 @@ fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=235).contains(&number))
+                    .is_ok_and(|number| (27..=236).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version
@@ -1385,9 +1390,10 @@ fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.214", "1.4-storyforge.215")
                 | ("1.4-storyforge.215", "1.4-storyforge.216")
                 | ("1.4-storyforge.216", "1.4-storyforge.217")
-                | ("1.4-storyforge.217", "1.4-storyforge.218" | "1.4-storyforge.219" | "1.4-storyforge.220")
-                | ("1.4-storyforge.218", "1.4-storyforge.219" | "1.4-storyforge.220")
-                | ("1.4-storyforge.219", "1.4-storyforge.220")
+                | ("1.4-storyforge.217", "1.4-storyforge.218" | "1.4-storyforge.219" | "1.4-storyforge.220" | "1.4-storyforge.221")
+                | ("1.4-storyforge.218", "1.4-storyforge.219" | "1.4-storyforge.220" | "1.4-storyforge.221")
+                | ("1.4-storyforge.219", "1.4-storyforge.220" | "1.4-storyforge.221")
+                | ("1.4-storyforge.220", "1.4-storyforge.221")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -1500,6 +1506,7 @@ fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.218"
                         | "1.4-storyforge.219"
                         | "1.4-storyforge.220"
+                        | "1.4-storyforge.221"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(
@@ -1933,7 +1940,7 @@ fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=235).contains(&number))
+                    .is_ok_and(|number| (154..=236).contains(&number))
         })
 }
 
@@ -2185,6 +2192,7 @@ fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
             | "1.4-storyforge.233"
             | "1.4-storyforge.234"
             | "1.4-storyforge.235"
+            | "1.4-storyforge.236"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),
@@ -2608,6 +2616,15 @@ fn is_compatible_academy_release(
     previous_version: &str,
     current_version: &str,
 ) -> bool {
+    if current_version == "1.4-storyforge.236" {
+        if previous_version == "1.4-storyforge.235" {
+            return envelope.ruleset_fingerprint
+                == "a44d8b2c5490c4500168345cb089d64192f98043532bc352aac1ce3a83b81690"
+                && envelope.content_fingerprint
+                    == "9aa401bf19c52b4e233ede81365aa7b5b302880c570a519dc64c4f698a320d64";
+        }
+        return is_compatible_academy_release(envelope, previous_version, "1.4-storyforge.235");
+    }
     if current_version == "1.4-storyforge.235" {
         if previous_version == "1.4-storyforge.234" {
             return envelope.ruleset_fingerprint
@@ -24748,6 +24765,55 @@ mod tests {
             "1.4-storyforge.190",
             "1.4-storyforge.191"
         ));
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn academy_236_euphoria_upgrade_preserves_existing_stock() {
+        let (app, save_dir) = level_up_fixture(1);
+        let campaign = app.campaign.as_ref().unwrap();
+        let mut state = app.engine.state().clone();
+        let shop_id = ContentId::new("academy.shop.lantern-apothecary").unwrap();
+        let peppermint = ContentId::new("ww.item.peppermint").unwrap();
+        state
+            .shops
+            .insert(shop_id.clone(), storyforge_core::Shop::new(shop_id.clone()));
+        let mut previous = save_envelope(
+            state,
+            "9aa401bf19c52b4e233ede81365aa7b5b302880c570a519dc64c4f698a320d64",
+        );
+        previous.ruleset_version = "1.4-storyforge.235".to_owned();
+        previous.ruleset_fingerprint =
+            "a44d8b2c5490c4500168345cb089d64192f98043532bc352aac1ce3a83b81690".to_owned();
+        assert!(super::is_compatible_academy_release(
+            &previous,
+            "1.4-storyforge.235",
+            "1.4-storyforge.236"
+        ));
+        let mut unknown = previous.clone();
+        unknown.ruleset_fingerprint.push('0');
+        assert!(!super::is_compatible_academy_release(
+            &unknown,
+            "1.4-storyforge.235",
+            "1.4-storyforge.236"
+        ));
+        fs::write(
+            super::save_path(campaign),
+            ron::ser::to_string(&previous).unwrap(),
+        )
+        .unwrap();
+        let loaded = super::load_save(campaign).unwrap();
+        assert!(loaded.needs_rewrite);
+        let mut upgraded = loaded.envelope.unwrap().payload.game;
+        assert_eq!(upgraded.shops[&shop_id].stock(&peppermint), Some(6));
+        upgraded
+            .shops
+            .get_mut(&shop_id)
+            .unwrap()
+            .set_stock(&peppermint, 0)
+            .unwrap();
+        super::add_academy_potion_supplies(&mut upgraded, campaign).unwrap();
+        assert_eq!(upgraded.shops[&shop_id].stock(&peppermint), Some(0));
         fs::remove_dir_all(save_dir).unwrap();
     }
 

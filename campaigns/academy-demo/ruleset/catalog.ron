@@ -26,6 +26,7 @@
         (id: "ww.condition.wand-unavailable", title: "Wand unavailable", description: "The character cannot use a wand while this condition lasts.", tags: [wand_unavailable]),
         (id: "ww.condition.somatic-unavailable", title: "Somatic components unavailable", description: "The character cannot perform somatic spell components while this condition lasts.", tags: [somatic_unavailable]),
         (id: "ww.condition.veela-charmed", title: "Charmed (Veela Charm)", description: "The humanoid regards the character as a friendly acquaintance and skips hostile duel responses. It knows it was charmed after the effect ends. Damage from the player ends this condition.", prevents_hostile_actions: true, ends_when_harmed_by_player: true, tags: [charmed]),
+        (id: "ww.condition.elixir-to-induce-euphoria", title: "Elixir to Induce Euphoria", description: "Resists psychic damage and disadvantages Stealth, Intimidation, and Deception checks for one hour."),
         (id: "ww.condition.befuddlement-draught", title: "Befuddlement Draught", description: "Disadvantage on Intelligence and Wisdom checks, and advantage on saves against fear except Dementor fear, for one hour."),
         (id: "ww.condition.strengthening-solution", title: "Strengthening Solution", description: "Strength is at least 21 for one hour."),
         (id: "ww.condition.draught-of-peace", title: "Draught of Peace", description: "Advantage on saves against being charmed or frightened for one hour.", saving_throw_advantage_against: [charmed, frightened]),
@@ -82,12 +83,18 @@
     condition_ability_score_floors: [
         (condition: "ww.condition.strengthening-solution", ability: "core.ability.strength", minimum: 21),
     ],
+    condition_skill_check_disadvantages: [
+        (condition: "ww.condition.elixir-to-induce-euphoria", ability: Dexterity, skill: "ww.skill.stealth"),
+        (condition: "ww.condition.elixir-to-induce-euphoria", ability: Charisma, skill: "ww.skill.intimidation"),
+        (condition: "ww.condition.elixir-to-induce-euphoria", ability: Charisma, skill: "ww.skill.deception"),
+    ],
     condition_skill_check_advantages: [
         (condition: "ww.condition.memory-potion", ability: Intelligence, skill: "ww.skill.herbology"),
         (condition: "ww.condition.memory-potion", ability: Intelligence, skill: "ww.skill.history_of_magic"),
         (condition: "ww.condition.memory-potion", ability: Intelligence, skill: "ww.skill.muggle_studies"),
     ],
     condition_damage_resistances: [
+        (condition: "ww.condition.elixir-to-induce-euphoria", damage_type: "ww.damage.psychic"),
         (condition: "ww.condition.fire-protection-potion", damage_type: "ww.damage.fire"),
     ],
     condition_damage_immunities: [
@@ -378,6 +385,21 @@
                 Flawed: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
                 Standard: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
                 Exceptional: (timed_condition: Some((condition: "ww.condition.fire-protection-potion", rounds: 600))),
+            },
+        ),
+        (id: "ww.item.peppermint", title: "Peppermint", kind: Consumable, description: "A bundle used in Elixir to Induce Euphoria.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.shrivelfigs", title: "Shrivelfigs", kind: Consumable, description: "A bundle used in Elixir to Induce Euphoria.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (id: "ww.item.wormwood-infusion", title: "Wormwood Infusion", kind: Consumable, description: "A flask used in Elixir to Induce Euphoria.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
+        (
+            id: "ww.item.elixir-to-induce-euphoria",
+            title: "Elixir to Induce Euphoria",
+            kind: Consumable,
+            description: "A dose grants psychic resistance and affects three skills for one hour.",
+            inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None)),
+            use_effects: {
+                Flawed: (timed_condition: Some((condition: "ww.condition.elixir-to-induce-euphoria", rounds: 600))),
+                Standard: (timed_condition: Some((condition: "ww.condition.elixir-to-induce-euphoria", rounds: 600))),
+                Exceptional: (timed_condition: Some((condition: "ww.condition.elixir-to-induce-euphoria", rounds: 600))),
             },
         ),
         (id: "ww.item.lovage", title: "Lovage", kind: Consumable, description: "A bundle used in Befuddlement Draught.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),

@@ -5184,6 +5184,10 @@ pub(crate) fn condition_can_live_in_world(
             .iter()
             .any(|advantage| advantage.condition == *condition)
         || ruleset_catalog
+            .condition_skill_check_disadvantages
+            .iter()
+            .any(|rule| rule.condition == *condition)
+        || ruleset_catalog
             .condition_ability_check_disadvantages
             .iter()
             .any(|rule| rule.condition == *condition)
@@ -7140,8 +7144,33 @@ fn player_check_disadvantage(
     exhaustion.attack_and_save_disadvantage
         || exhaustion.ability_check_disadvantage
         || condition_check_disadvantage(state, ruleset, check.ability)
+        || condition_skill_check_disadvantage(state, ruleset, check.ability, check.skill.as_ref())
         || armor_impairs_ability(state, ruleset, check.ability)
         || equipped_skill_disadvantage(state, ruleset, check.skill.as_ref())
+}
+
+fn player_condition_active(state: &GameState, condition: &ContentId) -> bool {
+    active_timeline_conditions(state).iter().any(|active| {
+        active.target == CombatTarget::Player
+            && active.rounds_remaining > 0
+            && active.condition == *condition
+    })
+}
+
+fn condition_skill_check_disadvantage(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    ability: Ability,
+    skill: Option<&ContentId>,
+) -> bool {
+    ruleset
+        .condition_skill_check_disadvantages
+        .iter()
+        .any(|rule| {
+            rule.ability == ability
+                && skill == Some(&rule.skill)
+                && player_condition_active(state, &rule.condition)
+        })
 }
 
 pub(crate) fn condition_check_disadvantage(
@@ -7152,14 +7181,7 @@ pub(crate) fn condition_check_disadvantage(
     ruleset
         .condition_ability_check_disadvantages
         .iter()
-        .any(|rule| {
-            rule.ability == ability
-                && active_timeline_conditions(state).iter().any(|active| {
-                    active.target == CombatTarget::Player
-                        && active.rounds_remaining > 0
-                        && active.condition == rule.condition
-                })
-        })
+        .any(|rule| rule.ability == ability && player_condition_active(state, &rule.condition))
 }
 
 fn apply_exhaustion_d20_penalty(
@@ -7714,6 +7736,7 @@ fn roll_player_strength_check(
         exhaustion.attack_and_save_disadvantage
             || exhaustion.ability_check_disadvantage
             || condition_check_disadvantage(state, ruleset, strength)
+            || condition_skill_check_disadvantage(state, ruleset, strength, athletics.as_ref())
             || armor_impairs_ability(state, ruleset, strength)
             || equipped_skill_disadvantage(state, ruleset, athletics.as_ref()),
     );
@@ -9575,6 +9598,12 @@ fn stabilization_check_request(
         mode: apply_save_disadvantage(
             check.mode,
             condition_check_disadvantage(state, ruleset_catalog, check.ability)
+                || condition_skill_check_disadvantage(
+                    state,
+                    ruleset_catalog,
+                    check.ability,
+                    Some(&check.skill),
+                )
                 || armor_impairs_ability(state, ruleset_catalog, check.ability)
                 || equipped_skill_disadvantage(state, ruleset_catalog, Some(&check.skill)),
         ),
@@ -15741,7 +15770,14 @@ fn roll_crafting_check(
         modifier,
         mode: combine_roll_modes(
             check.mode,
-            if condition_check_disadvantage(state, ruleset, check.ability) {
+            if condition_check_disadvantage(state, ruleset, check.ability)
+                || condition_skill_check_disadvantage(
+                    state,
+                    ruleset,
+                    check.ability,
+                    check.skill.as_ref(),
+                )
+            {
                 crate::RollMode::Disadvantage
             } else {
                 crate::RollMode::Normal
@@ -52972,6 +53008,101 @@ mod tests {
         assert_eq!(replayed.combat, engine.state().combat);
         assert_eq!(replayed.inventory, engine.state().inventory);
         Ok(())
+    }
+
+    #[test]
+    fn timed_skill_penalties_and_resistance_match_only_the_active_target() {
+        let id = |value| ContentId::new(value).unwrap();
+        let condition = id("test.condition.euphoria");
+        let stealth = id("test.skill.stealth");
+        let deception = id("test.skill.deception");
+        let psychic = id("test.damage.psychic");
+        let catalog = RulesetCatalog {
+            condition_skill_check_disadvantages: vec![
+                crate::ConditionSkillCheckDisadvantage {
+                    condition: condition.clone(),
+                    ability: Ability::Dexterity,
+                    skill: stealth.clone(),
+                },
+                crate::ConditionSkillCheckDisadvantage {
+                    condition: condition.clone(),
+                    ability: Ability::Charisma,
+                    skill: deception.clone(),
+                },
+            ],
+            condition_damage_resistances: vec![crate::ConditionDamageResistance {
+                condition: condition.clone(),
+                damage_type: psychic.clone(),
+                nonmagical_only: false,
+            }],
+            ..RulesetCatalog::default()
+        };
+        let mut world = WorldState::new(id("test.location.start"), true, Vec::new());
+        world.timed_conditions.push(CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 100,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+        let mut state = GameState::new(id("test.scene.start"));
+        state.world = Some(world);
+        assert!(super::condition_skill_check_disadvantage(
+            &state,
+            &catalog,
+            Ability::Dexterity,
+            Some(&stealth)
+        ));
+        assert!(super::condition_skill_check_disadvantage(
+            &state,
+            &catalog,
+            Ability::Charisma,
+            Some(&deception)
+        ));
+        assert!(!super::condition_skill_check_disadvantage(
+            &state,
+            &catalog,
+            Ability::Charisma,
+            Some(&stealth)
+        ));
+        assert!(super::condition_resists_damage_type(
+            &state,
+            &catalog,
+            CombatTarget::Player,
+            &psychic,
+            true
+        ));
+        assert!(!super::condition_resists_damage_type(
+            &state,
+            &catalog,
+            CombatTarget::Player,
+            &id("test.damage.fire"),
+            false
+        ));
+        let mut active = state.world.as_ref().unwrap().timed_conditions[0].clone();
+        state.combat = Some(CombatState::from_setup(duel_setup()));
+        active.rounds_remaining = 0;
+        state.combat.as_mut().unwrap().conditions.push(active);
+        assert!(!super::condition_skill_check_disadvantage(
+            &state,
+            &catalog,
+            Ability::Dexterity,
+            Some(&stealth)
+        ));
+        assert!(!super::condition_resists_damage_type(
+            &state,
+            &catalog,
+            CombatTarget::Player,
+            &psychic,
+            false
+        ));
     }
 
     #[test]

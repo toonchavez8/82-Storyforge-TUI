@@ -1101,3 +1101,9 @@ The Phase 6 potion route now brews, uses, and resumes the draught. The
 Charms Assessment shows disadvantage while the condition lasts. Core tests
 cover the fear-save exception and the world and duel clocks. Specialized
 casting checks outside the shared check paths remain open.
+
+## Elixir to Induce Euphoria - 2026-12-22
+
+The Phase 6 route brews and uses the elixir, resumes with its timed
+condition, and checks Deception with disadvantage. Core tests cover
+skill matching, psychic resistance, and expiry.

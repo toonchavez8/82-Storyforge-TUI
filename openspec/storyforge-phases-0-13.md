@@ -1695,3 +1695,13 @@ The Academy recipe and shop support brewing in the laboratory. The terminal
 route checks the character sheet and the Charms Assessment. Specialized
 casting checks outside the shared check paths remain open. See the
 [Phase 6 tasklist](tasklists/phase-06.md) for the playtest.
+
+## Elixir to Induce Euphoria - 2026-12-22
+
+Phase 6 adds the source's one-hour psychic resistance and disadvantage on
+Stealth, Intimidation, and Deception checks. Both Wands & Wizards catalogs
+include the elixir and its ingredients.
+
+The Academy recipe, shop, and isolated terminal route cover brewing, use,
+the configured sheet, and a Deception check. See the
+[Phase 6 tasklist](tasklists/phase-06.md) for the playtest.

@@ -2983,3 +2983,18 @@ All 1,750 workspace tests and strict verification gates passed. Academy
 ruleset and campaign fingerprints are
 `a44d8b2c5490c4500168345cb089d64192f98043532bc352aac1ce3a83b81690` /
 `9aa401bf19c52b4e233ede81365aa7b5b302880c570a519dc64c4f698a320d64`.
+
+## Elixir to Induce Euphoria review - 2026-12-22
+
+Wands & Wizards PDF page 44 grants psychic resistance and disadvantage on
+Stealth, Intimidation, and Deception for one hour. Appendix A, page 91,
+lists peppermint, shrivelfigs, wormwood infusion, and a porcupine quill.
+
+The isolated terminal route brews and uses the elixir, resumes, and checks
+Deception. Core tests cover the active target, matching ability and skill,
+damage type, and expiry. The exact Academy .235 save upgrade preserves stock.
+
+All 1,754 workspace tests and strict verification gates passed. Academy
+ruleset and campaign fingerprints are
+`48bbd2e9fa543b9621556c1832f79ceec67b80f71f3eb16503880aa187a11599` /
+`caf589ebe0c644f0065b8598df9eae4a88e15831fac9507971485db1881df3be`.

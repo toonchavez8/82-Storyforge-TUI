@@ -2908,6 +2908,17 @@ pub struct ConditionSkillCheckAdvantage {
     pub skill: ContentId,
 }
 
+/// Disadvantage on a particular skill check while a condition is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionSkillCheckDisadvantage {
+    /// Condition imposing the disadvantage.
+    pub condition: ContentId,
+    /// Ability used for the check.
+    pub ability: Ability,
+    /// Skill used for the check.
+    pub skill: ContentId,
+}
+
 /// Disadvantage on checks using an ability while a condition is active.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConditionAbilityCheckDisadvantage {
@@ -3653,6 +3664,9 @@ pub struct RulesetCatalog {
     /// Skill checks granted advantage by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_skill_check_advantages: Vec<ConditionSkillCheckAdvantage>,
+    /// Skill checks disadvantaged by active conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_skill_check_disadvantages: Vec<ConditionSkillCheckDisadvantage>,
     /// Ability checks disadvantaged by active conditions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_ability_check_disadvantages: Vec<ConditionAbilityCheckDisadvantage>,
