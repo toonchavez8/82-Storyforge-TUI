@@ -22,8 +22,9 @@ documentation.
   state, saves, spellbook, level-up, world interactions, and input as appropriate.
 - [ ] Split `storyforge-core/src/engine.rs` around coherent command and rule
   responsibilities while preserving event replay boundaries.
-- [ ] Review and split `storyforge-tui/src/ui.rs`,
-  `storyforge-content/src/ruleset.rs`, and `storyforge-content/src/validation.rs`.
+- [x] Split `storyforge-tui/src/ui.rs` by rendering responsibility.
+- [ ] Review and split `storyforge-content/src/ruleset.rs` and
+  `storyforge-content/src/validation.rs`.
 - [ ] Review `magic.rs`, `rules.rs`, `creation.rs`, and other production files
   identified by the audit. Split where responsibilities warrant it.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
@@ -50,3 +51,13 @@ Formatting, locked workspace checks, strict Clippy, and all 1,757 workspace
 tests passed. Strict Academy, Wands & Wizards, and 2014 and 2024 SRD validation
 and the campaign doctors passed. An isolated Befuddlement and Finite Incantatem
 terminal playtest and subsequent resume passed.
+
+## Rendering split verification
+
+The TUI rendering modules separate layout, transcript, character sheets,
+combat, inventory, spellbook, journal, school, and world screens. The root
+keeps the public rendering entry points and existing snapshot tests.
+
+Formatting, locked checks, strict Clippy, all 1,757 workspace tests, strict
+content validation, and campaign doctors passed. The isolated dispel terminal
+route and its subsequent resume passed.
