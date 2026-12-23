@@ -1061,6 +1061,67 @@ fn academy_vampirism_uses_blood_for_exhaustion_recovery() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_inspected_auras_after_concentration_ends() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for keen in [true, false] {
+        let pack = temporary.0.join(if keen { "recall" } else { "control" });
+        let settings = temporary
+            .0
+            .join(if keen { "recall.ron" } else { "control.ron" });
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let mut features = String::from(
+            "                features: [\n                    \"ww.feature.feat.detecting-traces\",",
+        );
+        if keen {
+            features.push_str("\n                    \"ww.feature.feat.keen-mind\",");
+        }
+        assert_eq!(fixture.matches("                features: [").count(), 1);
+        fs::write(
+            pack.join(".storyforge-save.ron"),
+            fixture.replacen("                features: [", &features, 1),
+        )
+        .unwrap();
+        let mut output = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        for label in [
+            "Take the service stair toward the practice ring.",
+            "Concentrate to sense nearby magic.",
+            "Inspect the stair lantern's aura.",
+            "End your magic sense.",
+        ] {
+            let number = action_number(&output, label);
+            output = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                &format!("{number}\n:quit\n"),
+            ));
+        }
+        let journal = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            ":keys l ddddddd\n:quit\n",
+        ));
+        assert_eq!(
+            journal.contains("Magic aura · Stair lantern"),
+            keen,
+            "{journal}"
+        );
+        assert!(!journal.contains("Magic aura · Hidden note"), "{journal}");
+        if keen {
+            assert!(journal.contains("Charms"), "{journal}");
+            let resumed = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                ":keys l ddddddd\n:quit\n",
+            ));
+            assert!(resumed.contains("Magic aura · Stair lantern"), "{resumed}");
+        }
+    }
+}
+
+#[test]
 fn academy_keen_mind_recalls_only_visible_observations_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

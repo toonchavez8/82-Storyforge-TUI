@@ -3025,3 +3025,17 @@ checks darkvision, ordinary sight, feature-free controls, and resume.
 The isolated Lumos route displayed the nearby marker in Memories after quit
 and resume. All 1,759 workspace tests, formatting, locked checks, strict
 Clippy, and the source-pack validation gates passed.
+
+## Keen Mind inspected auras - 2026-12-22
+
+Guide 07's recall now includes the name and school of a visible aura personally
+inspected while the sense was active. The journal uses the recorded sense and
+inspection, excludes hidden or uninspected sources, and retains the latest
+inspection per scene and source. No save fields change.
+
+Focused tests cover feature gating, expiry, hidden sources, ended senses, and
+save restoration. The Academy terminal route inspects the stair lantern and
+ends the sense before checking Memories and resuming.
+
+All 1,763 workspace tests, formatting, locked checks, strict Clippy, strict
+pack validation, and campaign doctors passed.

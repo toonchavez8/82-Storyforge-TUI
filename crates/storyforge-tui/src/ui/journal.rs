@@ -1,5 +1,8 @@
 //! Journal rendering and presentation.
 
+mod auras;
+mod reports;
+
 use super::{
     App, Constraint, ContentId, Focus, Frame, JournalTab, Layout, Line, Modifier, ObjectiveState,
     Paragraph, QuestState, Rect, Screen, Span, Style, game_event_line, render_dice_tray,
@@ -56,24 +59,18 @@ pub(super) fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| observation_memory_entry(app, &memory)),
     );
-    entries.extend(memories.reports.into_iter().filter_map(|memory| {
-        let text = campaign
-            .living_world
-            .rumors
-            .text(&memory.rumor, &memory.variant)?;
-        let speaker = app
-            .engine
-            .relationship_rules()
-            .actor(&memory.speaker)
-            .map_or(memory.speaker.as_str(), |actor| actor.name.as_str());
-        Some((
-            memory.last_heard.total_minutes,
-            format!(
-                "Heard from {speaker} [{}]\n{text}",
-                memory.last_heard.display()
-            ),
-        ))
-    }));
+    entries.extend(
+        memories
+            .auras
+            .into_iter()
+            .filter_map(|memory| auras::memory_entry(app, &memory)),
+    );
+    entries.extend(
+        memories
+            .reports
+            .iter()
+            .filter_map(|memory| reports::memory_entry(app, memory)),
+    );
     entries.extend(memories.ciphers.into_iter().map(|memory| {
         (
             memory.learned_at.total_minutes,

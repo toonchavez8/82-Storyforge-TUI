@@ -595,6 +595,8 @@ Recall of information delivered outside scene narratives remains open.
   conversations where the game records that the player received it.
   - [x] Include visible observations with the original lighting and description.
     Keep unseen subjects out of the journal and retain the latest visible detail.
+  - [x] Include the name and school of a personally inspected visible magic
+    aura. Ended senses and hidden sources must not disclose new information.
 
 ## Linguist cipher writing — 2026-12-20
 
@@ -984,3 +986,15 @@ Run `./scripts/prepare-keen-observation-playtest.ps1` with a fresh destination.
 Play the copy, cast Lumos with `p`, and take the service stair to the route.
 Look at the nearby alcove marker, then open the journal with `l` and press
 Left to reach Memories. Quit and resume to check the same observation.
+
+## Keen Mind inspected auras - 2026-12-22
+
+The Memories journal retains the latest name and school shown when a visible
+magic aura was inspected. Ending the sense or leaving the scene preserves the
+recorded detail. Uninspected and hidden sources remain absent. The existing
+event history supplies the information without adding save fields.
+
+Run `./scripts/prepare-keen-aura-playtest.ps1` with a fresh destination.
+Play the copy, take the service stair, concentrate to sense nearby magic, and
+inspect the stair lantern's aura. End the sense and open Memories with `l`,
+then Left. Quit and resume to check that the school remains visible.

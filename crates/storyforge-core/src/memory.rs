@@ -1,5 +1,9 @@
 use std::collections::BTreeSet;
 
+mod aura;
+
+pub use aura::AuraMemory;
+
 use crate::{
     AtomicEffect, CharacterAggregate, ContentId, GameEvent, GameState, RulesetCatalog,
     SecretJournalEntry, WorldClock,
@@ -160,6 +164,8 @@ pub struct RecentMemories {
     pub scenes: Vec<SceneMemory>,
     /// Visible subjects personally observed, newest first.
     pub observations: Vec<ObservationMemory>,
+    /// Visible magic auras personally inspected, newest first.
+    pub auras: Vec<AuraMemory>,
     /// Reports personally heard, newest first.
     pub reports: Vec<HeardRumorMemory>,
     /// Cipher messages personally learned, newest first.
@@ -197,12 +203,13 @@ pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalo
         .max()
 }
 
-/// Reconstructs all supported memories in one pass over the saved timeline.
+/// Reconstructs supported memories from the saved timeline.
 #[must_use]
 pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMemories {
     recent_trace(state, catalog).map_or_else(RecentMemories::default, |trace| RecentMemories {
         scenes: trace.memories,
         observations: trace.observations,
+        auras: trace.auras,
         reports: trace.heard,
         ciphers: trace.ciphers,
         testimonies: trace.testimonies,
@@ -246,6 +253,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         memories: Vec::new(),
         observations: Vec::new(),
         observation_ids: BTreeSet::new(),
+        auras: Vec::new(),
+        aura_ids: BTreeSet::new(),
         heard: Vec::new(),
         heard_ids: BTreeSet::new(),
         ciphers: Vec::new(),
@@ -281,6 +290,8 @@ struct MemoryTrace {
     memories: Vec<SceneMemory>,
     observations: Vec<ObservationMemory>,
     observation_ids: BTreeSet<(ContentId, ContentId)>,
+    auras: Vec<AuraMemory>,
+    aura_ids: BTreeSet<(ContentId, ContentId)>,
     heard: Vec<HeardRumorMemory>,
     heard_ids: BTreeSet<(ContentId, ContentId)>,
     ciphers: Vec<CipherMemory>,
@@ -740,6 +751,7 @@ impl MemoryTrace {
                         return false;
                     }
                 }
+                GameEvent::MagicAuraInspected { .. } => self.record_aura(events, index),
                 GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
                 GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
                 GameEvent::TravelEventTriggered { event, .. } => self.record_travel_event(event),
