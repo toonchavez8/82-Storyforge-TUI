@@ -156,3 +156,10 @@ Magic casting, scaling, class profiles, costs, validation, replay, and
 serializable models now live in separate modules. The root retains the rules
 interface and reexports the existing types and functions. Saved event names
 and spell resolution order remain unchanged.
+
+## Spell application replay split
+
+The engine delegates replay to modules for attacks, saves, areas, restoration,
+conditions, dispels, movement, interruptions, and state changes. The dispatcher
+selects the typed effect family. Each family validates its recorded snapshot
+and retains the original event ordering and rejection behavior.

@@ -1,5 +1,11 @@
 # Review ledger
 
+## Spell application replay modules — 2026-12-22
+
+Typed spell replay is separated by effect family. The dispatcher preserves the
+existing snapshot checks and recursive application order. No save fields or
+content formats changed.
+
 ## Magic rules modules — 2026-12-22
 
 Casting, scaling, profiles, costs, validation, replay, and serialized models
