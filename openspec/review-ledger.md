@@ -3253,3 +3253,13 @@ applies a minimum to each qualifying weapon damage die. Replay checks the
 adjusted total. The isolated terminal route rolled 2 and 2 and dealt 6 damage.
 Fighter entry remains gated on weapon mastery and style replacement. Versatile
 grips and additional damage dice still need coverage.
+
+## Character creation UI split - 2026-12-23
+
+The TUI separates creation options, events, confirmation, and ability controls.
+The public methods and save representation remain unchanged. The production
+file review continues across the workspace.
+
+Formatting, locked checks, strict Clippy, all 1,791 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated creation route
+resumed at Wizard Skills after four choices.

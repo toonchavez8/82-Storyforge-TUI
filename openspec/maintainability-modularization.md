@@ -289,3 +289,16 @@ match remains exhaustive so new effects require an explicit routing decision.
 Formatting, locked checks, strict Clippy, all 1,786 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated Deception bonus
 and potion resume route also passed.
+
+## Character creation UI split - 2026-12-23
+
+The TUI separates catalog options and descriptions, creation events, step
+confirmation, and ability controls. The same application methods retain their
+visibility and route decisions through the existing core commands.
+
+The production-file review remains active for the remaining large modules.
+
+Formatting, locked checks, strict Clippy, all 1,791 workspace tests, strict
+pack validation, and campaign doctors passed. An isolated terminal session
+selected Species, Background, Class, and ability increases, then resumed at
+Wizard Skills. The split preserves the original method bodies.
