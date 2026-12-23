@@ -1107,3 +1107,9 @@ casting checks outside the shared check paths remain open.
 The Phase 6 route brews and uses the elixir, resumes with its timed
 condition, and checks Deception with disadvantage. Core tests cover
 skill matching, psychic resistance, and expiry.
+
+## Befuddlement and dispel checks - 2026-12-22
+
+The shared dispel resolver now applies the caster's ability-check penalties.
+The terminal route verifies disadvantage with Finite Incantatem and resumes
+the saved duel. Other specialized casting paths remain under review.

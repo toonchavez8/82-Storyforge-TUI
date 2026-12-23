@@ -1705,3 +1705,11 @@ include the elixir and its ingredients.
 The Academy recipe, shop, and isolated terminal route cover brewing, use,
 the configured sheet, and a Deception check. See the
 [Phase 6 tasklist](tasklists/phase-06.md) for the playtest.
+
+## Befuddlement and dispel checks - 2026-12-22
+
+Higher-level dispel checks now use the caster's configured ability and active
+check penalties. The shared resolver covers Finite Incantatem, Reparifarge,
+and Dispel Magic. Replay verifies the roll and uses a stored Foresight roll
+once across multiple checks. The [Phase 6 tasklist](tasklists/phase-06.md)
+includes the isolated terminal route.

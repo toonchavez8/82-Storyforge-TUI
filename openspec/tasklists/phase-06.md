@@ -4024,6 +4024,10 @@ Open `c` to see Strength 21. Wait an hour to see the original score.
   resume, and the Charms Assessment disadvantage.
 - [ ] Extend the condition check modifier to specialized casting checks that
   bypass the shared ability-check paths.
+  - [x] Apply the configured casting ability, condition disadvantage, armor
+    impairment, and exhaustion to higher-level dispel checks. Validate the
+    roll during replay and consume a stored Foresight roll only once across
+    multiple dispel checks.
 
 Run `./scripts/prepare-befuddlement-draught-playtest.ps1` with a fresh
 destination. Brew with `b`, travel to Academy Grounds, and use the dose from
@@ -4043,3 +4047,17 @@ Run `./scripts/prepare-elixir-to-induce-euphoria-playtest.ps1` with a fresh
 destination. Brew with `b`, use the elixir from `I`, and open `c` to see the
 condition. Return to the scene and choose the first option to see the
 Deception check with disadvantage.
+
+## Befuddlement and dispel checks - 2026-12-22
+
+- [x] Cover higher-level Finite Incantatem, Reparifarge, and Dispel Magic
+  checks through the shared dispel resolver. Validate the recorded dice,
+  casting modifier, and roll mode during replay.
+- [x] Test matching and unrelated abilities, exhaustion, forged rolls, and
+  Foresight across multiple checks. Verify the isolated terminal route and
+  resume.
+
+Run `./scripts/prepare-befuddlement-dispel-playtest.ps1` with a fresh
+destination. Play the copy, press `p`, select Finite Incantatem, press `z`,
+and confirm. The seeded Intellect caster rolls with disadvantage against the
+higher-level effect. Resume to check the saved condition and duel state.

@@ -2998,3 +2998,14 @@ All 1,754 workspace tests and strict verification gates passed. Academy
 ruleset and campaign fingerprints are
 `48bbd2e9fa543b9621556c1832f79ceec67b80f71f3eb16503880aa187a11599` /
 `caf589ebe0c644f0065b8598df9eae4a88e15831fac9507971485db1881df3be`.
+
+## Befuddlement and dispel checks review - 2026-12-22
+
+The Wands & Wizards draught disadvantages Intelligence and Wisdom checks.
+Higher-level dispels now apply the caster's configured ability, active
+conditions, armor impairment, and exhaustion. Replay validates the dice and
+handles one stored Foresight roll across multiple dispels.
+
+The isolated terminal route cast Finite Incantatem with disadvantage and
+resumed the duel. All 1,757 workspace tests, formatting, locked checks, strict
+Clippy, and the source-pack validation gates passed. No save fields changed.
