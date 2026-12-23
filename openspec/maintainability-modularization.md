@@ -173,3 +173,13 @@ remain in the model root. Public entry points retain their existing names.
 Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated character sheet
 displayed the derived values and features after save resume.
+
+## State and event schema split
+
+Session state, authored scene rules, and serialized events now live in separate
+modules. The event variants remain together to preserve their public names and
+save representation. The large event enum is a schema boundary.
+
+Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
+validation, and campaign doctors passed. The isolated Langlock route and its
+saved duel resumed successfully.

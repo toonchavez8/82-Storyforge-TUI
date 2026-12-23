@@ -3083,3 +3083,9 @@ Character grants, ability adjustments, formula evaluation, and derived sheets
 now have separate modules. The existing public APIs and save schema remain
 unchanged. The isolated Academy sheet and resume passed alongside all 1,765
 workspace tests and the strict verification gates.
+
+## State schema modularization - 2026-12-22
+
+Session state, scene definitions, and the event schema have separate modules.
+The event variants retain their existing serialization. All 1,765 workspace
+tests and strict gates passed, including the isolated duel and save resume.
