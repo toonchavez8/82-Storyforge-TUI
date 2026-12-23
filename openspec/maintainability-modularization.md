@@ -163,3 +163,13 @@ The engine delegates replay to modules for attacks, saves, areas, restoration,
 conditions, dispels, movement, interruptions, and state changes. The dispatcher
 selects the typed effect family. Each family validates its recorded snapshot
 and retains the original event ordering and rejection behavior.
+
+## Character model split
+
+The character model now separates ability adjustments, transactional grants,
+derived values, and formula evaluation. The aggregate and its serialized fields
+remain in the model root. Public entry points retain their existing names.
+
+Formatting, locked checks, strict Clippy, all 1,765 workspace tests, strict
+pack validation, and campaign doctors passed. The isolated character sheet
+displayed the derived values and features after save resume.

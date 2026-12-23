@@ -3076,3 +3076,10 @@ ends the sense before checking Memories and resuming.
 
 All 1,763 workspace tests, formatting, locked checks, strict Clippy, strict
 pack validation, and campaign doctors passed.
+
+## Character model modularization - 2026-12-22
+
+Character grants, ability adjustments, formula evaluation, and derived sheets
+now have separate modules. The existing public APIs and save schema remain
+unchanged. The isolated Academy sheet and resume passed alongside all 1,765
+workspace tests and the strict verification gates.
