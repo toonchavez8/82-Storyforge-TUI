@@ -593,6 +593,8 @@ Recall of information delivered outside scene narratives remains open.
   and clock events, and exclude skipped, missed, and excused sessions.
 - [ ] Extend authored recall to other information delivered outside scenes and
   conversations where the game records that the player received it.
+  - [x] Include visible observations with the original lighting and description.
+    Keep unseen subjects out of the journal and retain the latest visible detail.
 
 ## Linguist cipher writing — 2026-12-20
 
@@ -969,3 +971,16 @@ strict verification gates passed.
 - [ ] Model the unique Philosopher's Stone and Elixir of Life when the
   shared unique-object and transformation rules are available. General
   natural-cause mortality also remains unmodeled.
+
+## Keen Mind visual observations - 2026-12-22
+
+The Memories journal includes the latest visible observation of each subject
+in a scene. It preserves the text actually seen, including grayscale descriptions
+from darkvision. Unseen subjects remain absent. The existing recall window and
+feature requirement apply. The journal reconstructs observations from the
+recorded timeline, so saves need no new fields.
+
+Run `./scripts/prepare-keen-observation-playtest.ps1` with a fresh destination.
+Play the copy, cast Lumos with `p`, and take the service stair to the route.
+Look at the nearby alcove marker, then open the journal with `l` and press
+Left to reach Memories. Quit and resume to check the same observation.

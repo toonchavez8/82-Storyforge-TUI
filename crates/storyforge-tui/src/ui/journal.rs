@@ -50,6 +50,12 @@ pub(super) fn memory_journal(app: &App) -> String {
         .into_iter()
         .filter_map(|memory| scene_memory_entry(app, &memory))
         .collect::<Vec<_>>();
+    entries.extend(
+        memories
+            .observations
+            .into_iter()
+            .filter_map(|memory| observation_memory_entry(app, &memory)),
+    );
     entries.extend(memories.reports.into_iter().filter_map(|memory| {
         let text = campaign
             .living_world
@@ -132,6 +138,27 @@ pub(super) fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+pub(super) fn observation_memory_entry(
+    app: &App,
+    memory: &storyforge_core::ObservationMemory,
+) -> Option<(u64, String)> {
+    let scene = app.campaign.as_ref()?.scene(&memory.observation.scene)?;
+    if app.settings.preference(&scene.content_tags) == crate::accessibility::ContentPreference::Skip
+        && scene.skip_choice.is_some()
+    {
+        return None;
+    }
+    Some((
+        memory.observed_at.total_minutes,
+        format!(
+            "Observation · {} [{}]\n{}",
+            scene.title,
+            memory.observed_at.display(),
+            super::visual_observation_text(&memory.observation)
+        ),
+    ))
 }
 
 pub(super) fn quest_memory_entry(

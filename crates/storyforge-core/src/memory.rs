@@ -14,6 +14,15 @@ pub struct SceneMemory {
     pub last_seen: WorldClock,
 }
 
+/// A visual detail the character actually saw, using the description visible at the time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservationMemory {
+    /// The original observation, including its lighting and visible description.
+    pub observation: crate::VisualObservation,
+    /// Time the character saw the subject.
+    pub observed_at: WorldClock,
+}
+
 /// A report the player personally heard within the recall window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeardRumorMemory {
@@ -149,6 +158,8 @@ pub struct MagicItemMemory {
 pub struct RecentMemories {
     /// Visited scenes, newest first.
     pub scenes: Vec<SceneMemory>,
+    /// Visible subjects personally observed, newest first.
+    pub observations: Vec<ObservationMemory>,
     /// Reports personally heard, newest first.
     pub reports: Vec<HeardRumorMemory>,
     /// Cipher messages personally learned, newest first.
@@ -191,6 +202,7 @@ pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalo
 pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMemories {
     recent_trace(state, catalog).map_or_else(RecentMemories::default, |trace| RecentMemories {
         scenes: trace.memories,
+        observations: trace.observations,
         reports: trace.heard,
         ciphers: trace.ciphers,
         testimonies: trace.testimonies,
@@ -232,6 +244,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         scene: state.active_scene.clone(),
         seen: BTreeSet::new(),
         memories: Vec::new(),
+        observations: Vec::new(),
+        observation_ids: BTreeSet::new(),
         heard: Vec::new(),
         heard_ids: BTreeSet::new(),
         ciphers: Vec::new(),
@@ -265,6 +279,8 @@ struct MemoryTrace {
     scene: ContentId,
     seen: BTreeSet<ContentId>,
     memories: Vec<SceneMemory>,
+    observations: Vec<ObservationMemory>,
+    observation_ids: BTreeSet<(ContentId, ContentId)>,
     heard: Vec<HeardRumorMemory>,
     heard_ids: BTreeSet<(ContentId, ContentId)>,
     ciphers: Vec<CipherMemory>,
@@ -366,6 +382,30 @@ fn quest_memory_transitions_match(
 }
 
 impl MemoryTrace {
+    fn record_observation(&mut self, observation: &crate::VisualObservation) {
+        // The event holds the text seen at that moment, including grayscale vision.
+        // Never resolve the subject again from current content or reveal an unseen one.
+        let Some(subject) = &observation.subject else {
+            return;
+        };
+        if observation.scene != self.scene
+            || observation.vision == crate::VisionMode::Unseen
+            || subject.name.trim().is_empty()
+            || subject.description.trim().is_empty()
+            || !self
+                .observation_ids
+                .insert((observation.scene.clone(), subject.id.clone()))
+        {
+            return;
+        }
+        self.observations.push(ObservationMemory {
+            observation: observation.clone(),
+            observed_at: WorldClock {
+                total_minutes: self.cursor,
+            },
+        });
+    }
+
     fn record_quest(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) {
         let crate::QuestSchoolEvent::ProgressChanged {
             quest,
@@ -610,8 +650,73 @@ impl MemoryTrace {
         }
     }
 
+    // Only events that deliver information to the player belong in recall.
+    fn record_received(
+        &mut self,
+        event: &GameEvent,
+        state: &GameState,
+        previous: Option<&GameEvent>,
+    ) {
+        match event {
+            GameEvent::CipherAccessGranted { cipher, .. }
+            | GameEvent::CipherSpellCast { cipher, .. }
+            | GameEvent::CipherDeciphered {
+                cipher,
+                success: true,
+                ..
+            } => {
+                self.record_cipher(cipher, state);
+            }
+            GameEvent::Secret(event) => {
+                if let Some(entry) = &event.entry
+                    && entry.source == event.source
+                    && self.testimony_sources.insert(entry.source.clone())
+                {
+                    self.testimonies.push(TestimonyMemory {
+                        entry: entry.clone(),
+                        learned_at: WorldClock {
+                            total_minutes: self.cursor,
+                        },
+                    });
+                }
+            }
+            GameEvent::RecipeLearned { recipe } => {
+                if self.recipe_ids.insert(recipe.clone()) {
+                    self.recipes.push(RecipeMemory {
+                        recipe: recipe.clone(),
+                        learned_at: WorldClock {
+                            total_minutes: self.cursor,
+                        },
+                    });
+                }
+            }
+            GameEvent::VisualObservationResolved { observation }
+                if matches!(previous, Some(GameEvent::SceneChoiceResolved { .. })) =>
+            {
+                self.record_observation(observation);
+            }
+            GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
+                if let crate::simulation::RumorEvent::Heard { actor, knowledge } = event.as_ref()
+                    && self
+                        .heard_ids
+                        .insert((knowledge.rumor.clone(), knowledge.variant.clone()))
+                {
+                    self.heard.push(HeardRumorMemory {
+                        rumor: knowledge.rumor.clone(),
+                        variant: knowledge.variant.clone(),
+                        speaker: actor.clone(),
+                        last_heard: WorldClock {
+                            total_minutes: self.cursor,
+                        },
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn walk_back(&mut self, events: &[GameEvent], state: &GameState) -> bool {
-        for event in events.iter().rev() {
+        for (index, event) in events.iter().enumerate().rev() {
             if self.cursor < self.oldest {
                 return false;
             }
@@ -629,38 +734,6 @@ impl MemoryTrace {
                     };
                     self.cursor = previous;
                 }
-                GameEvent::CipherAccessGranted { cipher, .. }
-                | GameEvent::CipherSpellCast { cipher, .. }
-                | GameEvent::CipherDeciphered {
-                    cipher,
-                    success: true,
-                    ..
-                } => {
-                    self.record_cipher(cipher, state);
-                }
-                GameEvent::Secret(event) => {
-                    if let Some(entry) = &event.entry
-                        && entry.source == event.source
-                        && self.testimony_sources.insert(entry.source.clone())
-                    {
-                        self.testimonies.push(TestimonyMemory {
-                            entry: entry.clone(),
-                            learned_at: WorldClock {
-                                total_minutes: self.cursor,
-                            },
-                        });
-                    }
-                }
-                GameEvent::RecipeLearned { recipe } => {
-                    if self.recipe_ids.insert(recipe.clone()) {
-                        self.recipes.push(RecipeMemory {
-                            recipe: recipe.clone(),
-                            learned_at: WorldClock {
-                                total_minutes: self.cursor,
-                            },
-                        });
-                    }
-                }
                 GameEvent::QuestSchool(event) => {
                     self.record_quest(event, state);
                     if !self.record_class(event, state) {
@@ -674,23 +747,6 @@ impl MemoryTrace {
                     item, definition, ..
                 } => {
                     self.record_magic_item(*item, definition.as_ref(), state);
-                }
-                GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
-                    if let crate::simulation::RumorEvent::Heard { actor, knowledge } =
-                        event.as_ref()
-                        && self
-                            .heard_ids
-                            .insert((knowledge.rumor.clone(), knowledge.variant.clone()))
-                    {
-                        self.heard.push(HeardRumorMemory {
-                            rumor: knowledge.rumor.clone(),
-                            variant: knowledge.variant.clone(),
-                            speaker: actor.clone(),
-                            last_heard: WorldClock {
-                                total_minutes: self.cursor,
-                            },
-                        });
-                    }
                 }
                 GameEvent::RitualCastingTimeElapsed {
                     previous_minute,
@@ -707,7 +763,11 @@ impl MemoryTrace {
                 }
                 // A newly installed world starts a separate timeline.
                 GameEvent::WorldInstalled { .. } => return false,
-                _ => {}
+                _ => self.record_received(
+                    event,
+                    state,
+                    index.checked_sub(1).and_then(|i| events.get(i)),
+                ),
             }
         }
         true
@@ -746,6 +806,82 @@ mod tests {
             from: id(from),
             to: id(to),
         }
+    }
+
+    #[test]
+    fn recall_keeps_only_the_latest_visible_observation_in_the_window() {
+        let (mut state, catalog) = fixture();
+        let observation =
+            |scene: &str, vision, description: &str| GameEvent::VisualObservationResolved {
+                observation: Box::new(crate::VisualObservation {
+                    scene: id(scene),
+                    light: crate::AmbientLight::Darkness,
+                    distance_feet: 10,
+                    vision,
+                    subject: Some(crate::SeenSubject {
+                        id: id("test.subject.marker"),
+                        name: "Marker".into(),
+                        description: description.into(),
+                    }),
+                }),
+            };
+        let choice = || GameEvent::SceneChoiceResolved {
+            choice_id: "look".into(),
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 21;
+        state.event_log = vec![
+            choice(),
+            observation(
+                "test.scene.c",
+                crate::VisionMode::Darkvision,
+                "A gray star.",
+            ),
+            GameEvent::ClockAdvanced { minutes: 20 },
+            choice(),
+            observation("test.scene.c", crate::VisionMode::Bright, "A blue star."),
+            GameEvent::ClockAdvanced { minutes: 1 },
+            choice(),
+            observation("test.scene.c", crate::VisionMode::Unseen, "Hidden detail."),
+            choice(),
+            observation(
+                "test.scene.other",
+                crate::VisionMode::Bright,
+                "Other scene.",
+            ),
+            observation(
+                "test.scene.c",
+                crate::VisionMode::Bright,
+                "Unattributed detail.",
+            ),
+        ];
+        let memories = recent_memories(&state, &catalog).observations;
+        assert_eq!(memories.len(), 1);
+        assert_eq!(memories[0].observed_at.total_minutes, 20);
+        assert_eq!(
+            memories[0]
+                .observation
+                .subject
+                .as_ref()
+                .unwrap()
+                .description,
+            "A blue star."
+        );
+        let saved: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&saved, &catalog).observations, memories);
+
+        state.character.as_mut().unwrap().features.clear();
+        assert!(recent_memories(&state, &catalog).observations.is_empty());
+        state
+            .character
+            .as_mut()
+            .unwrap()
+            .features
+            .insert(id("test.feature.recall"));
+        state.world.as_mut().unwrap().clock.total_minutes += 30 * 1_440;
+        state.event_log.push(GameEvent::ClockAdvanced {
+            minutes: 30 * 1_440,
+        });
+        assert!(recent_memories(&state, &catalog).observations.is_empty());
     }
 
     fn install_training_memory_fixture(state: &mut GameState) -> Vec<crate::TrainingChange> {

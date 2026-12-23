@@ -3009,3 +3009,19 @@ handles one stored Foresight roll across multiple dispels.
 The isolated terminal route cast Finite Incantatem with disadvantage and
 resumed the duel. All 1,757 workspace tests, formatting, locked checks, strict
 Clippy, and the source-pack validation gates passed. No save fields changed.
+
+## Keen Mind visual observations - 2026-12-22
+
+Guide 07's Keen Mind recall now includes visible observations made through
+authored scene choices. The journal retains the description and vision mode
+recorded at the time. It omits unseen subjects and uses the latest observation
+per scene and subject. The source lists Keen Mind on Wands & Wizards page 55;
+the existing typed recall feature controls access. No save fields change.
+
+The focused core test covers deduplication, hidden and mismatched observations,
+the recall window, feature gating, and a save round-trip. The terminal regression
+checks darkvision, ordinary sight, feature-free controls, and resume.
+
+The isolated Lumos route displayed the nearby marker in Memories after quit
+and resume. All 1,759 workspace tests, formatting, locked checks, strict
+Clippy, and the source-pack validation gates passed.

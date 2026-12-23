@@ -1061,6 +1061,69 @@ fn academy_vampirism_uses_blood_for_exhaustion_recovery() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_only_visible_observations_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    for (name, keen, darkvision) in [
+        ("seen", true, true),
+        ("unseen", true, false),
+        ("no-recall", false, true),
+    ] {
+        let pack = temporary.0.join(name);
+        let settings = temporary.0.join(format!("{name}.ron"));
+        copy_pack(&root.join("campaigns/academy-demo"), &pack);
+        let mut features = String::from("                features: [");
+        if keen {
+            features.push_str("\n                    \"ww.feature.feat.keen-mind\",");
+        }
+        if darkvision {
+            features.push_str("\n                    \"ww.feature.feat.vampirism\",");
+        }
+        assert_eq!(fixture.matches("                features: [").count(), 1);
+        fs::write(
+            pack.join(".storyforge-save.ron"),
+            fixture.replacen("                features: [", &features, 1),
+        )
+        .unwrap();
+        let arrival = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+        let stair = action_number(&arrival, "Take the service stair toward the practice ring.");
+        let route = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{stair}\n:quit\n"),
+        ));
+        let look = action_number(&route, "Look into the dark alcove.");
+        let _ = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            &format!("{look}\n:quit\n"),
+        ));
+        let journal = transcript_stdout(&run_transcript(
+            &pack,
+            &settings,
+            ":keys l ddddddd\n:quit\n",
+        ));
+        assert_eq!(
+            journal.contains("Observation ·"),
+            keen && darkvision,
+            "{journal}"
+        );
+        if keen && darkvision {
+            assert!(journal.contains("A star marks the center"), "{journal}");
+            assert!(!journal.contains("A blue star"), "{journal}");
+            let resumed = transcript_stdout(&run_transcript(
+                &pack,
+                &settings,
+                ":keys l ddddddd\n:quit\n",
+            ));
+            assert!(resumed.contains("A star marks the center"), "{resumed}");
+        }
+    }
+}
+
+#[test]
 fn academy_vampirism_sees_in_darkness_and_resumes_without_color() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
