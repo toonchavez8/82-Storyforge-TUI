@@ -302,3 +302,10 @@ Formatting, locked checks, strict Clippy, all 1,791 workspace tests, strict
 pack validation, and campaign doctors passed. An isolated terminal session
 selected Species, Background, Class, and ability increases, then resumed at
 Wizard Skills. The split preserves the original method bodies.
+
+## Companion rules split - 2026-12-23
+
+Companion models remain in the public module. Definition validation,
+conversation offers, command planning, and event application now live in
+focused modules. The conversation availability check is shared with planning.
+The serialized models and public interfaces retain their existing names.

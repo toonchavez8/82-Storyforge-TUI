@@ -3263,3 +3263,9 @@ file review continues across the workspace.
 Formatting, locked checks, strict Clippy, all 1,791 workspace tests, strict
 pack validation, and campaign doctors passed. The isolated creation route
 resumed at Wizard Skills after four choices.
+
+## Companion rules split - 2026-12-23
+
+Separate companion definitions, conversations, planning, and event application
+while preserving the public models and replay behavior. The production-file
+review remains active.
