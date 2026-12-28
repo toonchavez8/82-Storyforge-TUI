@@ -26,6 +26,8 @@ documentation.
 - [x] Split ruleset loading, catalog inspection, and validation helpers into
   focused modules.
 - [x] Split `storyforge-content/src/validation.rs`.
+- [x] Split core combat setup, persistent area, and runtime state models while
+  preserving the public combat facade and save schemas.
 - [ ] Review `magic.rs`, `rules.rs`, `creation.rs`, and other production files
   identified by the audit. Split where responsibilities warrant it.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
@@ -97,7 +99,7 @@ where ownership is clear.
 | Core `character_model.rs` | Character sources, derived values, formulas and grants |
 | Core `companion_world.rs` | Goals, downtime assignments, commands and replay |
 | TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
-| Core `combat.rs` | Combat models, actions and encounter state |
+| Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
 | TUI `app.rs` | Shared application state and workflow coordination |
@@ -309,3 +311,17 @@ Companion models remain in the public module. Definition validation,
 conversation offers, command planning, and event application now live in
 focused modules. The conversation availability check is shared with planning.
 The serialized models and public interfaces retain their existing names.
+
+## Combat model split - 2026-12-23
+
+Encounter setup and targeting models now live in `combat/setup.rs`, persistent
+spatial areas in `combat/area.rs`, and active duel state and saved pending
+effects in `combat/state.rs`. The `combat` root remains the public facade and
+reexports the existing types. Combat tests remain grouped with their shared
+fixtures. Serialized model names and fields are unchanged.
+
+Formatting, locked workspace checks, strict Clippy, and all 1,791 workspace
+tests passed; three tests were ignored by their existing annotations. Strict
+Academy campaign and Wands & Wizards ruleset validation passed, as did the
+Academy campaign doctor. The terminal transcript suite passed all 107
+playthroughs, including save and resume routes.

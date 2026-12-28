@@ -3269,3 +3269,13 @@ resumed at Wizard Skills after four choices.
 Separate companion definitions, conversations, planning, and event application
 while preserving the public models and replay behavior. The production-file
 review remains active.
+
+## Combat model split - 2026-12-23
+
+Move encounter setup and targeting, persistent combat areas, and active duel
+state into focused core modules. Preserve the public combat facade, serialized
+models, and replay behavior. The production-file review remains active.
+
+Formatting, locked workspace checks, strict Clippy, 1,791 passing tests, strict
+Academy and Wands & Wizards validation, and the Academy campaign doctor passed.
+All 107 terminal transcript playthroughs passed.
