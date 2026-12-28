@@ -163,14 +163,13 @@ for these choices, and brewing still requires an authored formula and supplies.
   A 2026-12-16 source audit of W&W PDF pages 53–55 enumerated the remaining
   Wizarding Feats so this item does not hide an undefined scope. The Innate
   Feats are Giant's Blood, Goblin Cunning, Metamorph Magic, Parseltongue, and
-  Veela Charm. The current packs implement Parseltongue and Veela Charm's
-  creation skill choice. Goblin Cunning has typed language and magic-save
-  effects but still lacks size and occupied-space movement support. Giant's
-  Blood has its capped Strength increase and a once-per-long-rest reaction
-  against conditions from modeled hostile spells, but still lacks size-based
-  carrying capacity. Metamorph Magic now supports descriptive appearance
-  changes and aquatic adaptation in the authored flooded duel. The W&W
-  Standard Feats are Aerial
+  Veela Charm. Goblin Cunning now has typed language and magic-save effects,
+  Small size, and occupied-space movement. Giant's Blood has its capped
+  Strength increase, size-based carrying benefit, and condition resistance
+  for modeled hostile spells and authored magical hazards. Other magical
+  effect sources remain unsupported. Metamorph Magic supports descriptive
+  appearance changes and aquatic adaptation in the authored flooded duel. The
+  W&W Standard Feats are Aerial
   Combatant, Detecting Traces, Lycanthropy, Martial Artist, Occlumency Training,
   Remarkable Aim, Vampirism, and Wandless Magic. The source also
   makes Actor, Athlete, Dungeon Delver, Durable, Keen Mind, Linguist, Observant,
@@ -182,9 +181,10 @@ for these choices, and brewing still requires an authored formula and supplies.
     supported magical effects. Focused core tests verify the ability filter;
     content tests verify both packs and character round-trip. Academy `.145` to
     `.146` save migration checks the exact prior ruleset/campaign fingerprints;
-    standalone W&W `.139` to `.140` remains patch-compatible. The source's Small
-    size and movement through larger creatures' occupied spaces still need
-    character-size and occupied-space support, so the overall feat remains open.
+    standalone W&W `.139` to `.140` remains patch-compatible. The source's
+    Small size is used for grapple eligibility, and the feat grants movement
+    through a larger opponent's occupied space; focused tests and terminal
+    save/resume checks for both effects are recorded below.
   - [x] Add Giant's Blood to both W&W House-feat catalogs with the source's
     Strength +1, capped at 20. A focused content test confirms the effect
     applies in both packs and never raises Strength above 20. A fresh 80x24
@@ -194,9 +194,10 @@ for these choices, and brewing still requires an authored formula and supplies.
     f7b5c30b7a0abdaf9c00e88decd5cd4427eee499ac86bba9b482bc2344b9ad42 /
     d065671c152f705b003750561a1980f06f3b2ec7da21c639ca7e76f6a9dfe679;
     standalone W&W .140 to .141 remains patch-compatible. Save schema 11 is
-    unchanged. Size-based carrying capacity and conditions from non-spell
-    magical effects remain unsupported. A second fresh 80x24
-    current-build creation on 2026-12-17 selected Giant's Blood on the
+    unchanged. Size-based carrying capacity is implemented below. Phase 6
+    covers the reaction for modeled hostile spells and authored magical
+    hazards; other magical effect sources remain unsupported. A second fresh
+    80x24 current-build creation on 2026-12-17 selected Giant's Blood on the
     Gryffindor/Intellect path. The Intellect path skipped the level-one School
     Feature step; Wand and remaining choices preceded the contiguous cantrip
     and spell selections, with Review immediately afterward. After confirmation
@@ -214,8 +215,9 @@ for these choices, and brewing still requires an authored formula and supplies.
     hit reactions. Focused core tests verify choice, spend, decline, replay, and
     TUI tests verify the 80x24 choice flow. Academy `.148` to `.149` migration
     checks exact predecessor fingerprints; standalone W&W `.142` to `.143` is
-    patch-compatible. Save schema 11 remains current. Effects from non-spell
-    magical sources and the size-based carrying capacity benefit remain open.
+    patch-compatible. Save schema 11 remains current. The size-based carrying
+    benefit is implemented above, and Phase 6 covers authored magical hazards.
+    Conditions from other unmodeled magical sources remain open.
     On 2026-12-17, a live 80x24 run resumed Ari Wren's in-progress creation
     draft in an isolated Academy `.137` / embedded W&W `.149` fixture. Its
     Willpower picks showed four cantrips and three known spells after Wand, with
@@ -341,8 +343,10 @@ migrated and played at 80x24. Both choices survived in the saved aggregate.
   80x24 playthrough reached the flooded lane, toggled adaptation in combat,
   moved 25 feet, and resumed with the transformation and movement saved.
 
-Goblin Cunning's size and occupied-space movement and Giant's Blood's
-carrying benefit remain open.
+Goblin Cunning's Small size and occupied-space movement and Giant's Blood's
+size-based carrying benefit are completed in the sections below. Crossing
+companions or multiple creatures and supporting additional magical condition
+sources remain open.
 
 
 ## Innate feat size and carrying — 2026-12-19

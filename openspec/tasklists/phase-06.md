@@ -99,20 +99,21 @@ Handoff context for moving this work to another account is recorded in
   applies its finite breathing ward; Exhilaro applies its typed fear-save ward.
   The source's concentration-based laughter and incapacitation clause after
   one round is not modeled. Environmental hazards, willing-ally targets, and
-  the remaining 25 ritual-tagged spells remain open. Phase 5.3 now
-  includes Goblin Cunning's typed Gobbledegook and magic-save effects plus
-  Giant's Blood's Strength +1 capped at 20 and its typed once-per-long-rest
-  reaction. In the modeled duel, hostile spells that apply conditions open the
-  resist-or-decline prompt; other magical sources and size-based carrying remain
-  unsupported. Focused core tests cover use, decline, spending, and replay. A
-  live 80x24 Rain Wraith encounter verified the prompt, resource spend, removed
-  condition, and saved event in a disposable Academy `.137` / W&W `.149`
-  fixture. The first run exposed a movement-enabled replay gap that left the
-  saved round at 1 after its event log advanced to 2. Core now replays the full
-  resistance command batch; a regression checks round 2 and reaction reset. A
-  clean TUI fixture confirmed Round 2 survived quit/relaunch. The TUI TestBackend
-  verifies the choice flow. Root crafting now supports checkless recipes with
-  a standard result, no dice use, and a preview that states no roll is made.
+  the remaining 25 ritual-tagged spells remain open. Phase 5.3 now includes
+  Goblin Cunning's typed Gobbledegook, magic-save effects, Small size, and
+  occupied-space movement. Giant's Blood has typed Strength, size-based
+  carrying, and a once-per-long-rest reaction for conditions from modeled
+  hostile spells and authored magical hazards. Other magical effect sources
+  remain unsupported. Focused core tests cover use, decline, spending, and
+  replay. A live 80x24 Rain Wraith encounter verified the prompt, resource
+  spend, removed condition, and saved event in a disposable Academy `.137` /
+  embedded W&W `.149` fixture. The first run exposed a movement-enabled replay
+  gap that left the saved round at 1 after its event log advanced to 2. Core now
+  replays the full resistance command batch; a regression checks round 2 and
+  reaction reset. A clean TUI fixture confirmed Round 2 survived quit/relaunch.
+  The TUI TestBackend verifies the choice flow. Root crafting now supports
+  checkless recipes with a standard result, no dice use, and a preview that
+  states no roll is made.
   Zero-minute recipes complete instantly. The source-defined W&W potion
   proficiency matrix now maps a DM-assessed Poor/Normal/Superior input grade to
   Flawed/Standard/Exceptional output, using configured skill and tool
