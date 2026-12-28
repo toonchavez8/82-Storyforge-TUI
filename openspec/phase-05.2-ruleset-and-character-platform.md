@@ -764,6 +764,31 @@ cover validation, the visible action, and save/resume. The ruleset fingerprint
 is `094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`; the
 campaign fingerprint is `56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55`.
 
+## Saved multi-opponent combat and Cleave
+
+The current duel keeps its primary-opponent fields and event identity for
+existing content and saves. New encounters may add a validated, stable-ID
+opponent roster. Each added opponent stores its own current hit points, life
+state, position, size, visibility, hostility, armor class, and attack profile.
+Targeted events carry the stable opponent ID, so replay and saved prompts do
+not depend on list positions. Existing one-opponent content deserializes with
+an empty additional roster; content updates still use the exact fingerprint
+migration path.
+
+The player's turn remains followed by the encounter's opponent response phase.
+Each living opponent gets its response in authored stable-ID order. Its
+movement, conditions, attack roll, and damage are resolved against its own
+snapshot. This extends the existing one-on-one duel loop without inventing
+initiative rolls. The actor-turn order is part of encounter data and is
+validated as unique and complete.
+
+Cleave is available only after a qualifying hit with an equipped, selected
+Cleave mastery. The player can make one extra melee attack per turn against a
+different opponent within 5 feet of the first target and within the weapon's
+reach. On a hit, the target takes the weapon's damage; positive ability
+modifiers are omitted and negative modifiers still apply. The rule is from
+the [2024 SRD 5.2.1, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
 ## 2024 Vex weapon mastery
 
 Vex applies only after a selected, equipped Vex weapon hits and deals positive

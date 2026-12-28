@@ -90,7 +90,20 @@ their first class level. The existing save field can store those rolls.
       after the Bonus Action is already spent. Cover invalid catalog data,
       replay, terminal action availability, and save/resume.
     - [ ] Implement Cleave before enabling 2024 Fighter entry. Its second
-      target requires a multi-opponent combat model.
+      target requires the saved multi-opponent model below. Follow the SRD:
+      offer one extra melee attack per turn after a hit, against a distinct
+      opponent within 5 feet of the hit target and within the weapon's reach;
+      on hit, omit a positive ability modifier from the extra damage.
+    - [ ] Add defaulted, stable-ID opponent records while retaining the legacy
+      primary opponent fields and old-save compatibility path. Validate IDs,
+      response order, and exact content-fingerprint migrations.
+    - [ ] Persist each opponent's HP, life state, position, and authored target
+      facts. Replay attacks and damage against the selected stable ID.
+    - [ ] Resolve living opponents in validated authored order during the
+      response phase, with independent movement, attacks, damage, conditions,
+      and defeat handling. Preserve the one-opponent transcript route.
+    - [ ] Add focused content, replay, save/resume, and terminal coverage.
+      Record the multi-opponent fixture and controls before enabling Fighter.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.

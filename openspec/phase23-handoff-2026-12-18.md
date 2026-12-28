@@ -321,3 +321,19 @@ weapon equipped. Exact `.38` migration passes. Continue Phase 5.2/5.3 and Phase
 all-features workspace tests, strict validation of both SRD editions, Wands &
 Wizards, Academy, and all three campaign doctors pass. The suite includes 107
 transcript playthroughs and the accessibility snapshot regression.
+
+## Phase 5.2 multi-opponent Cleave design — 2026-12-29
+
+The official 2024 SRD 5.2.1 page 90 confirms that Cleave allows one extra
+melee attack per turn after a hit, against a different creature within 5 feet
+of the first target and within the weapon's reach. The extra hit omits a
+positive ability modifier from damage but keeps a negative one. The current
+duel stores only one opponent, so 2024 Fighter remains gated.
+
+OpenSpec now defines a defaulted, stable-ID opponent roster while retaining the
+legacy primary-opponent fields for old saves and content. Additional opponents
+need independent saved HP, life state, position, target facts, attacks, and
+replayable damage. They resolve during the existing response phase in validated
+authored order; the engine will not invent initiative rolls. Cleave remains
+unimplemented and its tasklist stays open. The next slice is the roster,
+target/replay path, opponent turns, and a terminal Cleave playtest.

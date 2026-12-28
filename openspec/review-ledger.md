@@ -3580,3 +3580,17 @@ test suite pass. The suite includes the accessibility snapshot regression and
 107 transcript playthroughs. Strict 2014 and 2024 SRD rulesets and Wizard
 campaigns, Wands & Wizards, and Academy all validate with zero warnings or
 errors; the 2014 Wizard, 2024 Wizard, and Academy doctors report `ok`.
+
+## Multi-opponent Cleave design — 2026-12-29
+
+The official 2024 SRD 5.2.1 page 90 states that Cleave is one extra melee
+attack per turn after a hit, against a distinct creature within 5 feet of the
+first target and within weapon reach. The extra hit omits a positive ability
+modifier but retains a negative one. The current duel has one opponent, so
+2024 Fighter remains gated.
+
+The Phase 5.2 OpenSpec specifies an additional stable-ID opponent roster with
+independent saved state, targeted replay, deterministic authored response
+order, and per-opponent movement and attacks. Legacy primary-opponent fields
+remain the compatibility path. This is a design decision only; runtime,
+content validation, save/replay tests, and terminal playtest remain open.
