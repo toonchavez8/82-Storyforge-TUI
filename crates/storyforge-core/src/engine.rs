@@ -342,7 +342,7 @@ use duel_attack_modes::condition_attack_roll_mode;
 use duel_attack_modes::unarmed_strike_attack_mode;
 use duel_attack_modes::{
     accumulate_attack_roll_mode, combat_attack_roll_mode, next_attack_projection,
-    project_next_attack_condition, spend_next_attack_conditions,
+    project_next_attack_condition, spend_next_attack_conditions_at_target,
     unarmed_strike_attack_mode_at_target, weapon_strike_attack_mode,
     weapon_strike_attack_mode_at_target, weapon_throw_attack_mode,
 };

@@ -3,7 +3,7 @@
 use super::super::super::{
     CombatAction, CombatActor, CombatTarget, GameEvent, combat_ai, combat_conditions,
     consume_saving_throw_penalty, intimidation_check_request, replayed_dice_roll_matches,
-    spend_next_attack_conditions, validate_saving_throw_penalty_roll,
+    spend_next_attack_conditions_at_target, validate_saving_throw_penalty_roll,
 };
 use super::{ReplayContext, ReplayStep};
 
@@ -345,10 +345,14 @@ pub(super) fn apply(
             }
         }
         GameEvent::CombatAttackResolved { attacker, hit, .. } => {
-            let target = match attacker {
+            let condition_target = match attacker {
                 CombatActor::Player => CombatTarget::Player,
                 CombatActor::Enemy => CombatTarget::Enemy,
             };
+            let attack_target = event.combat_attack_target().unwrap_or(match attacker {
+                CombatActor::Player => CombatTarget::Enemy,
+                CombatActor::Enemy => CombatTarget::Player,
+            });
             let declared = events[..event_index].iter().any(|event| {
                 matches!(
                     event,
@@ -359,9 +363,14 @@ pub(super) fn apply(
                 )
             });
             if declared && *hit {
-                *pending_attack_condition_spend = Some(target);
+                *pending_attack_condition_spend = Some(condition_target);
             } else if declared {
-                spend_next_attack_conditions(state, ruleset_catalog, target);
+                spend_next_attack_conditions_at_target(
+                    state,
+                    ruleset_catalog,
+                    condition_target,
+                    attack_target,
+                );
                 *pending_attack_condition_spend = None;
             }
             if *attacker == CombatActor::Enemy
@@ -379,7 +388,7 @@ pub(super) fn apply(
             }) {
                 return ReplayStep::Stop;
             }
-            let target = CombatTarget::AdditionalOpponent(*attacker);
+            let condition_target = CombatTarget::AdditionalOpponent(*attacker);
             let declared = events[..event_index].iter().any(|event| {
                 matches!(
                     event,
@@ -390,9 +399,14 @@ pub(super) fn apply(
                 )
             });
             if declared && *hit {
-                *pending_attack_condition_spend = Some(target);
+                *pending_attack_condition_spend = Some(condition_target);
             } else if declared {
-                spend_next_attack_conditions(state, ruleset_catalog, target);
+                spend_next_attack_conditions_at_target(
+                    state,
+                    ruleset_catalog,
+                    condition_target,
+                    CombatTarget::Player,
+                );
                 *pending_attack_condition_spend = None;
             }
             if let Some(combat) = state.combat.as_mut()

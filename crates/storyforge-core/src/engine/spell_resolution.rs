@@ -9,7 +9,7 @@ use super::{
     ranged_spell_target_armor_class, resolve_area_spell_effect, resolve_combat_area_creation,
     resolve_hit_point_budget_area_condition, resolve_saving_throw,
     resolve_spell_effect_application, spell_attack_modifier_for_cast, spell_attack_on_hit_effects,
-    spell_damage_feature_dice, spend_next_attack_conditions,
+    spell_damage_feature_dice, spend_next_attack_conditions_at_target,
 };
 
 #[expect(
@@ -246,7 +246,12 @@ pub(super) fn resolve_ranged_spell_attack(
     let mut applications = Vec::new();
     if hit {
         let mut projected_state = state.clone();
-        spend_next_attack_conditions(&mut projected_state, context.ruleset_catalog, attacker);
+        spend_next_attack_conditions_at_target(
+            &mut projected_state,
+            context.ruleset_catalog,
+            attacker,
+            context.target,
+        );
         let on_hit_effects = spell_attack_on_hit_effects(on_hit, &roll);
         applications.reserve(on_hit_effects.len());
         for effect in &on_hit_effects {

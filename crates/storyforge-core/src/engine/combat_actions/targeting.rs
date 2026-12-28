@@ -57,21 +57,19 @@ pub(super) fn validate_direct_strike_target(
         return Err("the selected opponent is outside the selected strike's reach".to_owned());
     }
 
-    // Existing mastery snapshots identify the primary opponent. Preserve that
-    // contract until mastery events carry stable IDs themselves.
     if direct_weapon_strike
         && let Some(weapon) =
             equipped_weapon_item_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
         && weapon
             .weapon_profile
             .as_ref()
-            .is_some_and(|profile| profile.mastery.is_some())
+            .is_some_and(|profile| profile.mastery == Some(crate::WeaponMasteryProperty::Cleave))
         && state.character.as_ref().is_some_and(|character| {
             crate::weapon_mastery::character_mastered_weapon(character, ruleset_catalog, &weapon.id)
         })
     {
         return Err(
-            "a mastered weapon must target the primary opponent until its mastery events support stable targets"
+            "a mastered Cleave weapon must target the primary opponent until its extra attack supports stable targets"
                 .to_owned(),
         );
     }

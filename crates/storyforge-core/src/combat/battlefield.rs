@@ -313,6 +313,22 @@ impl BattlefieldState {
         }
     }
 
+    /// Moves one opponent away from the player while preserving its side of the field.
+    pub(crate) fn opponent_target_moved(
+        &mut self,
+        target: CombatTarget,
+        previous: u16,
+        current: u16,
+    ) -> Option<i32> {
+        let actor = BattlefieldActor::from(target);
+        let player_position = self.positions.get(&BattlefieldActor::Player).copied()?;
+        let position = self.positions.get_mut(&actor)?;
+        let direction = if *position >= player_position { 1 } else { -1 };
+        let movement = i32::from(current).saturating_sub(i32::from(previous));
+        *position = position.saturating_add(direction * movement);
+        Some(position.saturating_sub(player_position))
+    }
+
     fn duel_direction(&self) -> i32 {
         match (
             self.positions.get(&BattlefieldActor::Player),

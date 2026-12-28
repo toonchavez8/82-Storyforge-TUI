@@ -14,6 +14,7 @@ pub(crate) fn slow_application_event(
     slot: EquipmentSlot,
     damage: i32,
     remaining_enemy_hp: i32,
+    target: CombatTarget,
 ) -> Option<GameEvent> {
     if damage <= 0 || remaining_enemy_hp <= 0 {
         return None;
@@ -37,7 +38,7 @@ pub(crate) fn slow_application_event(
         weapon: weapon_id.clone(),
         condition: CombatCondition {
             appearance_description: None,
-            target: CombatTarget::Enemy,
+            target,
             condition: definition.id.clone(),
             source_spell: None,
             source_spell_level: None,

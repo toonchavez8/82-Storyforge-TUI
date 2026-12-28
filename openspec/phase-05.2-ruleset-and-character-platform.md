@@ -809,11 +809,35 @@ confirms the primary opponent's condition is untouched, and resumes the saved
 result. Direct weapon and unarmed strikes now use the same stable-ID target
 selection. Reach, cover, target AC, typed defenses, target-specific damage,
 replay, and save/resume are checked by deterministic core and TUI tests. The
-existing weapon mastery event snapshots still identify the primary opponent,
-so a weapon with an active mastery cannot select an additional opponent until
-those event contracts carry stable IDs. The authored campaign fixture, exact
-fingerprint migration, and manual terminal encounter remain open; Fighter and
-Cleave stay gated on those items.
+Sap, Slow, Vex, Topple, and Push now carry the selected stable target through
+their event and replay contracts. Replay verifies the effect belongs to the
+same successful strike and living opponent. A Vex save records the opponent
+that grants Advantage; older saves and event snapshots default to the primary
+opponent. Cleave stays primary-target-only until its extra attack is modeled.
+The authored campaign fixture, exact fingerprint migration, and manual
+terminal encounter remain open; Fighter and Cleave stay gated on those items.
+
+## Phase 5.2 stable-ID weapon mastery targets — 2026-12-28
+
+Sap and Slow conditions now retain the selected target ID. Vex events record
+the damaged opponent and the active saved Vex benefit remains bound to that
+opponent, including across a save and resume. Topple and Push events identify
+the opponent whose save or position changes. Replay checks each effect against
+the triggering hit, target-specific damage where required, selected weapon,
+and the target's current life state. Legacy event snapshots without target
+fields and saves with an unbound Vex condition continue to resolve against the
+primary opponent. The new Vex state fields are optional and serde-defaulted;
+the save schema does not change.
+
+Twenty-five focused core weapon-mastery tests pass, including new additional-
+opponent Sap, Slow, Vex, Topple, and Push cases, replay equality, Vex target
+consumption, legacy Vex save compatibility, and the Cleave target gate. The
+all-features workspace suite, locked workspace check, and strict all-target,
+all-feature Clippy pass. Strict Academy and W&W validation and Academy doctor
+also pass. Cleave's extra attack, the live multi-opponent content fixture,
+exact fingerprint migration, and manual terminal playthrough remain open;
+Fighter and Cleave stay gated until the remaining fixture and review gates
+pass.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

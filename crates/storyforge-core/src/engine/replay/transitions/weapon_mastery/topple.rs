@@ -1,18 +1,20 @@
 //! Replay validation for a Topple Constitution save.
 
 use super::super::super::super::{
-    CombatAction, CombatActor, CombatCondition, CombatTarget, ContentId, DiceRoll, GameEvent,
-    GameState, RulesetCatalog, combat_save_roll_mode, consume_saving_throw_penalty,
+    CombatAction, CombatCondition, CombatTarget, ContentId, DiceRoll, GameEvent, GameState,
+    RulesetCatalog, combat_save_roll_mode, consume_saving_throw_penalty,
     pending_saving_throw_penalty, proficiency_bonus, prone_condition_definition, rng_from_state,
     roll_attack_with_mode, roll_saving_throw_penalty, target_saving_throw_state,
     weapon_strike_replay_context,
 };
 use super::super::{ReplayContext, ReplayStep};
+use super::player_mastery_attack_index;
 use crate::EquipmentSlot;
 
 struct ToppleEventContract<'event> {
     slot: EquipmentSlot,
     weapon_id: &'event ContentId,
+    target: CombatTarget,
     roll: &'event DiceRoll,
     dc: u8,
     success: bool,
@@ -29,6 +31,7 @@ pub(super) fn apply(
     let GameEvent::CombatWeaponMasteryToppleResolved {
         slot,
         weapon,
+        target,
         roll,
         dc,
         success,
@@ -42,6 +45,7 @@ pub(super) fn apply(
     let contract = ToppleEventContract {
         slot: *slot,
         weapon_id: weapon,
+        target: target.unwrap_or(CombatTarget::Enemy),
         roll,
         dc: *dc,
         success: *success,
@@ -60,13 +64,13 @@ pub(super) fn apply(
     }
 
     if let Some(penalty_condition) = contract.penalty_condition {
-        consume_saving_throw_penalty(context.state, CombatTarget::Enemy, penalty_condition);
+        consume_saving_throw_penalty(context.state, contract.target, penalty_condition);
     }
     if let Some(condition) = contract.condition
         && let Some(combat) = context.state.combat.as_mut()
     {
         combat.conditions.retain(|active| {
-            active.target != CombatTarget::Enemy || active.condition != condition.condition
+            active.target != contract.target || active.condition != condition.condition
         });
         combat.conditions.push(condition.clone());
     }
@@ -91,44 +95,10 @@ fn attack_context_is_valid(
     catalog: &RulesetCatalog,
     contract: &ToppleEventContract<'_>,
 ) -> bool {
-    let weapon_action = matches!(
-        events.first(),
-        Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrike
-                | CombatAction::WeaponStrikeRerollLowDamage
-                | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
-                | CombatAction::WeaponStrikeVersatileTwoHanded
-                | CombatAction::WeaponStrikeWithOffhand
-                | CombatAction::WeaponThrow,
-        })
-    );
-    let Some(attack_index) = events[..event_index]
-        .iter()
-        .rposition(|event| matches!(event, GameEvent::CombatAttackResolved { .. }))
+    let Some(attack_index) =
+        player_mastery_attack_index(events, event_index, contract.target, contract.slot)
     else {
         return false;
-    };
-    let player_hit = matches!(
-        events.get(attack_index),
-        Some(GameEvent::CombatAttackResolved {
-            attacker: CombatActor::Player,
-            hit: true,
-            ..
-        })
-    );
-    let previous_attack_index = events[..attack_index]
-        .iter()
-        .rposition(|event| matches!(event, GameEvent::CombatAttackResolved { .. }));
-    let offhand_started_after_previous_attack = events[..attack_index]
-        .iter()
-        .rposition(|event| matches!(event, GameEvent::CombatOffhandAttackStarted))
-        .is_some_and(|offhand_index| {
-            previous_attack_index.is_none_or(|previous_index| offhand_index > previous_index)
-        });
-    let expected_slot = if offhand_started_after_previous_attack {
-        EquipmentSlot::OffhandWeapon
-    } else {
-        EquipmentSlot::Weapon
     };
     let no_duplicate_topple = !events[attack_index + 1..event_index]
         .iter()
@@ -143,24 +113,24 @@ fn attack_context_is_valid(
         })
     );
     let Some(weapon_context) =
-        weapon_strike_replay_context(state, catalog, contract.slot, thrown, CombatTarget::Enemy)
+        weapon_strike_replay_context(state, catalog, contract.slot, thrown, contract.target)
     else {
         return false;
     };
     let weapon_matches = weapon_context.weapon_item_id == contract.weapon_id
         && weapon_context.profile.mastery == Some(crate::WeaponMasteryProperty::Topple);
-    let active_combat = state
-        .combat
-        .as_ref()
-        .is_some_and(|combat| combat.outcome.is_none() && combat.enemy_hp > 0);
-
-    weapon_action
-        && player_hit
-        && expected_slot == contract.slot
-        && no_duplicate_topple
-        && selected_weapon
-        && weapon_matches
-        && active_combat
+    let active_combat = state.combat.as_ref().is_some_and(|combat| {
+        combat.outcome.is_none()
+            && match contract.target {
+                CombatTarget::Enemy => combat.enemy_hp > 0,
+                CombatTarget::AdditionalOpponent(id) => combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == id && opponent.hit_points > 0),
+                CombatTarget::Player => false,
+            }
+    });
+    no_duplicate_topple && selected_weapon && weapon_matches && active_combat
 }
 
 fn save_result_is_valid(
@@ -180,7 +150,7 @@ fn save_result_is_valid(
         })
     );
     let Some(weapon_context) =
-        weapon_strike_replay_context(state, catalog, contract.slot, thrown, CombatTarget::Enemy)
+        weapon_strike_replay_context(state, catalog, contract.slot, thrown, contract.target)
     else {
         return false;
     };
@@ -197,12 +167,12 @@ fn save_result_is_valid(
         return false;
     };
     let Ok((base_modifier, auto_failed)) =
-        target_saving_throw_state(state, catalog, CombatTarget::Enemy, &constitution)
+        target_saving_throw_state(state, catalog, contract.target, &constitution)
     else {
         return false;
     };
     let pending_penalty =
-        pending_saving_throw_penalty(&combat.conditions, catalog, CombatTarget::Enemy);
+        pending_saving_throw_penalty(&combat.conditions, catalog, contract.target);
     let pending_id = pending_penalty
         .as_ref()
         .map(|(condition, _)| condition.clone());
@@ -235,14 +205,14 @@ fn save_result_is_valid(
             state,
             &combat.conditions,
             catalog,
-            CombatTarget::Enemy,
+            contract.target,
             &constitution,
         ),
     ) else {
         return false;
     };
     let expected_success = !auto_failed && expected_roll.total >= i16::from(contract.dc);
-    let expected_condition = expected_prone_condition(catalog, expected_success);
+    let expected_condition = expected_prone_condition(catalog, expected_success, contract.target);
     let (penalty_log_matches, save_log_matches) = expected_roll_logs_match(
         events,
         event_index,
@@ -263,13 +233,14 @@ fn save_result_is_valid(
 fn expected_prone_condition(
     catalog: &RulesetCatalog,
     save_succeeded: bool,
+    target: CombatTarget,
 ) -> Option<CombatCondition> {
     if save_succeeded {
         return None;
     }
     Some(CombatCondition {
         appearance_description: None,
-        target: CombatTarget::Enemy,
+        target,
         condition: prone_condition_definition(catalog)?.id.clone(),
         source_spell: None,
         source_spell_level: None,

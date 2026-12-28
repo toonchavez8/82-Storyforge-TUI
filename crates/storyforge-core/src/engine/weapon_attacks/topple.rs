@@ -3,17 +3,22 @@
 use super::super::{
     ChaCha8Rng, CombatTarget, ContentId, GameEvent, GameState, RulesetCatalog,
     combat_save_roll_mode, consume_saving_throw_penalty, is_prone, pending_saving_throw_penalty,
-    proficiency_bonus, prone_condition_definition, prone_condition_snapshot, roll_attack_with_mode,
+    proficiency_bonus, prone_condition_definition, roll_attack_with_mode,
     roll_saving_throw_penalty, target_saving_throw_state,
 };
 
 /// Records Topple's save and projects its result for later attacks in the action.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Topple records the target together with the strike, event buffer, and deterministic RNG"
+)]
 pub(in crate::engine) fn append_topple_mastery_after_hit(
     state: &GameState,
     catalog: &RulesetCatalog,
     weapon_id: &ContentId,
     slot: crate::EquipmentSlot,
     attack_ability_modifier: i16,
+    target: CombatTarget,
     events: &mut Vec<GameEvent>,
     rng: &mut ChaCha8Rng,
 ) -> Result<Option<GameState>, String> {
@@ -40,9 +45,8 @@ pub(in crate::engine) fn append_topple_mastery_after_hit(
         .as_ref()
         .ok_or_else(|| "Topple requires an active duel".to_owned())?;
     let (base_modifier, auto_failed) =
-        target_saving_throw_state(state, catalog, CombatTarget::Enemy, &constitution)?;
-    let pending_penalty =
-        pending_saving_throw_penalty(&combat.conditions, catalog, CombatTarget::Enemy);
+        target_saving_throw_state(state, catalog, target, &constitution)?;
+    let pending_penalty = pending_saving_throw_penalty(&combat.conditions, catalog, target);
     let penalty_roll = pending_penalty
         .as_ref()
         .map(|(penalty_condition, sides)| {
@@ -65,13 +69,7 @@ pub(in crate::engine) fn append_topple_mastery_after_hit(
         rng,
         save_label,
         modifier,
-        combat_save_roll_mode(
-            state,
-            &combat.conditions,
-            catalog,
-            CombatTarget::Enemy,
-            &constitution,
-        ),
+        combat_save_roll_mode(state, &combat.conditions, catalog, target, &constitution),
     )
     .ok_or_else(|| "the Topple Constitution save could not be rolled".to_owned())?;
     let dc = attack_ability_modifier
@@ -86,6 +84,7 @@ pub(in crate::engine) fn append_topple_mastery_after_hit(
         catalog,
         weapon_id,
         slot,
+        target,
         roll.clone(),
         dc,
         success,
@@ -107,14 +106,38 @@ pub(in crate::engine) fn append_topple_mastery_after_hit(
 
     let mut projected = state.clone();
     if let Some((penalty_condition, _)) = pending_penalty {
-        consume_saving_throw_penalty(&mut projected, CombatTarget::Enemy, &penalty_condition);
+        consume_saving_throw_penalty(&mut projected, target, &penalty_condition);
     }
-    if !success && !is_prone(&combat.conditions, catalog, CombatTarget::Enemy) {
+    if !success && !is_prone(&combat.conditions, catalog, target) {
         let Some(projected_combat) = projected.combat.as_mut() else {
             return Err("Topple lost its active duel while projecting Prone".to_owned());
         };
         projected_combat.conditions =
-            prone_condition_snapshot(&projected_combat.conditions, condition);
+            prone_condition_snapshot_at_target(&projected_combat.conditions, condition, target);
     }
     Ok(Some(projected))
+}
+
+fn prone_condition_snapshot_at_target(
+    previous: &[crate::CombatCondition],
+    definition: &crate::ConditionDefinition,
+    target: CombatTarget,
+) -> Vec<crate::CombatCondition> {
+    let mut current = previous.to_vec();
+    current.retain(|active| active.target != target || active.condition != definition.id);
+    current.push(crate::CombatCondition {
+        appearance_description: None,
+        target,
+        condition: definition.id.clone(),
+        source_spell: None,
+        source_spell_level: None,
+        concentration_slot_level: None,
+        rounds_remaining: u16::MAX,
+        ends_on_save: None,
+        save_timing: crate::ConditionSaveTiming::default(),
+        save_dc: None,
+        pending_damage: None,
+        sustained_cast: None,
+    });
+    current
 }

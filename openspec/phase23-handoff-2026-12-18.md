@@ -62,6 +62,22 @@ content fixture, exact fingerprint migration, manual terminal playthrough, and
 stable-ID mastery event work remain open. Fighter and Cleave stay gated.
 No content version or save schema changed.
 
+## Phase 5.2 stable-ID weapon mastery targets — 2026-12-28
+
+Sap, Slow, Vex, Topple, and Push now retain the selected additional opponent's
+stable ID in their effect snapshots and replay. Replay ties each consequence
+to the same successful strike and living target. Vex Advantage stays scoped to
+the opponent hit, and its target is saved with backward-compatible defaults
+for older saves and event snapshots. The focused 25-test weapon-mastery suite,
+locked workspace check, strict all-target/all-feature Clippy, and all-features
+workspace suite pass. Strict Academy and W&W validation and Academy `doctor`
+also pass; the CI accessibility snapshot passes on this checkout.
+
+This does not close the playable multi-opponent slice. The public content
+fixture, its exact campaign-fingerprint migration, and a manual terminal
+playthrough remain open. Cleave still needs its extra-attack model, and 2024
+Fighter remains gated on the fixture and terminal review.
+
 ## Goal and stopping point
 
 The original handoff recorded a pause. The user has since resumed and updated

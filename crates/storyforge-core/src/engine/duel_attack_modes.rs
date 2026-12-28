@@ -6,15 +6,39 @@ use super::{
     exhaustion_effects_for_target,
 };
 
-pub(super) fn spend_next_attack_conditions(
+pub(super) fn spend_next_attack_conditions_at_target(
     state: &mut GameState,
     ruleset: &RulesetCatalog,
     attacker: CombatTarget,
+    attack_target: CombatTarget,
 ) {
     if let Some(combat) = state.combat.as_mut() {
+        let vex_condition = combat.vex_condition.clone();
+        let vex_target = combat.vex_target.unwrap_or(CombatTarget::Enemy);
+        let mut spent_vex = false;
         combat.conditions.retain(|active| {
-            active.target != attacker || !is_spent_by_next_attack(ruleset, &active.condition)
+            if active.target != attacker || !is_spent_by_next_attack(ruleset, &active.condition) {
+                return true;
+            }
+            let is_vex = active.target == CombatTarget::Player
+                && condition_has_tag(
+                    ruleset,
+                    &active.condition,
+                    crate::ConditionTag::AdvantageOnNextAttack,
+                )
+                && vex_condition
+                    .as_ref()
+                    .is_none_or(|condition| condition == &active.condition);
+            if is_vex && attack_target != vex_target {
+                return true;
+            }
+            spent_vex |= is_vex;
+            false
         });
+        if spent_vex {
+            combat.vex_condition = None;
+            combat.vex_target = None;
+        }
     }
 }
 
@@ -34,17 +58,28 @@ pub(super) fn next_attack_projection(
     state: &GameState,
     ruleset: &RulesetCatalog,
     attacker: CombatTarget,
+    attack_target: CombatTarget,
 ) -> Option<GameState> {
     let has_condition = state.combat.as_ref().is_some_and(|combat| {
+        let vex_condition = combat.vex_condition.as_ref();
+        let vex_target = combat.vex_target.unwrap_or(CombatTarget::Enemy);
         combat.conditions.iter().any(|active| {
             active.target == attacker
                 && active.rounds_remaining > 0
                 && is_spent_by_next_attack(ruleset, &active.condition)
+                && (!(active.target == CombatTarget::Player
+                    && condition_has_tag(
+                        ruleset,
+                        &active.condition,
+                        crate::ConditionTag::AdvantageOnNextAttack,
+                    )
+                    && vex_condition.is_none_or(|condition| condition == &active.condition))
+                    || attack_target == vex_target)
         })
     });
     has_condition.then(|| {
         let mut projected = state.clone();
-        spend_next_attack_conditions(&mut projected, ruleset, attacker);
+        spend_next_attack_conditions_at_target(&mut projected, ruleset, attacker, attack_target);
         projected
     })
 }
@@ -58,14 +93,22 @@ pub(super) fn project_next_attack_condition(
     state: &GameState,
     ruleset: &RulesetCatalog,
     condition: &crate::CombatCondition,
+    attack_target: CombatTarget,
 ) -> GameState {
     let mut projected = state.clone();
-    spend_next_attack_conditions(&mut projected, ruleset, CombatTarget::Player);
+    spend_next_attack_conditions_at_target(
+        &mut projected,
+        ruleset,
+        CombatTarget::Player,
+        attack_target,
+    );
     if let Some(combat) = projected.combat.as_mut() {
         combat.conditions.retain(|active| {
             active.target != CombatTarget::Player || active.condition != condition.condition
         });
         combat.conditions.push(condition.clone());
+        combat.vex_condition = Some(condition.condition.clone());
+        combat.vex_target = Some(attack_target);
     }
     projected
 }
@@ -114,6 +157,18 @@ pub(super) fn condition_attack_roll_mode_for_weapon(
             continue;
         };
         if active.target == attacker {
+            let target_bound_vex = attacker == CombatTarget::Player
+                && definition
+                    .tags
+                    .contains(&crate::ConditionTag::AdvantageOnNextAttack)
+                && combat
+                    .vex_condition
+                    .as_ref()
+                    .is_none_or(|condition| condition == &active.condition)
+                && combat.vex_target.unwrap_or(CombatTarget::Enemy) != target;
+            if target_bound_vex {
+                continue;
+            }
             disadvantage |= definition
                 .tags
                 .contains(&crate::ConditionTag::DisadvantageOnNextAttack);

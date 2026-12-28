@@ -4,7 +4,7 @@ use super::super::super::{
     CombatTarget, GameState, RulesetCatalog, SpellCastSource, SpellDamageApplication, SpellEffect,
     SpellEffectApplication, active_spell_attack_ward, apply_damage_spell_effect, attack_hits,
     combat_attack_roll_mode, ranged_spell_target_armor_class, spell_attack_modifier_for_cast,
-    spell_attack_on_hit_effects, spend_next_attack_conditions, validate_attack_roll,
+    spell_attack_on_hit_effects, spend_next_attack_conditions_at_target, validate_attack_roll,
 };
 use super::apply_spell_effect_application;
 
@@ -89,7 +89,7 @@ pub(super) fn apply(
             if *target_ac != expected_ac || *hit != expected_hit {
                 return Err("spell attack snapshot does not match the current target".to_owned());
             }
-            spend_next_attack_conditions(state, ruleset_catalog, attacker);
+            spend_next_attack_conditions_at_target(state, ruleset_catalog, attacker, target);
             if expected_hit {
                 let on_hit_effects = spell_attack_on_hit_effects(on_hit, roll);
                 if on_hit_effects.len() != applications.len() {

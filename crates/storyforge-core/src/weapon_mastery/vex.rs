@@ -18,6 +18,7 @@ pub(crate) fn vex_application_event(
     slot: EquipmentSlot,
     damage: i32,
     remaining_enemy_hp: i32,
+    attack_target: CombatTarget,
 ) -> Option<GameEvent> {
     if damage <= 0 || remaining_enemy_hp <= 0 {
         return None;
@@ -42,6 +43,7 @@ pub(crate) fn vex_application_event(
     Some(GameEvent::CombatWeaponMasteryVexApplied {
         slot,
         weapon: weapon_id.clone(),
+        attack_target: Some(attack_target),
         condition: CombatCondition {
             appearance_description: None,
             target: CombatTarget::Player,

@@ -80,6 +80,15 @@ pub struct CombatState {
     /// Conditions applied to a combatant and their remaining round duration.
     #[serde(default)]
     pub conditions: Vec<CombatCondition>,
+    /// Condition ID for the active Vex benefit, when one was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vex_condition: Option<ContentId>,
+    /// Opponent a player-side Vex benefit applies to.
+    ///
+    /// Older saves omit this value; an active legacy Vex condition defaults to
+    /// the primary opponent when its attack mode is evaluated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vex_target: Option<CombatTarget>,
     /// Persistent spatial effects such as fog areas.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub areas: Vec<CombatArea>,
@@ -383,6 +392,8 @@ impl CombatState {
             player_reaction_used: false,
             item_available: true,
             conditions: Vec::new(),
+            vex_condition: None,
+            vex_target: None,
             areas: Vec::new(),
             enemy_exhaustion_levels: 0,
             temporary_exhaustion: None,

@@ -6,7 +6,7 @@ use super::super::super::{
     apply_throw_event, class_healing, damage_after_typed_adjustments,
     equipped_weapon_profile_in_slot, rest_exhaustion_event_matches, roll_concentration_save,
     selected_nick_offhand_weapon, set_player_hit_points, short_rest_hit_dice,
-    short_rest_slot_recovery, spend_next_attack_conditions, target_hit_points,
+    short_rest_slot_recovery, spend_next_attack_conditions_at_target, target_hit_points,
     two_weapon_offhand_profile, typed_damage_adjustments, unarmed_strike_damage_is_valid,
     weapon_strike_damage_is_valid,
 };
@@ -296,7 +296,12 @@ pub(super) fn apply(
                     .is_ok()
                     && let Some(attacker) = pending_attack_condition_spend.take()
                 {
-                    spend_next_attack_conditions(state, ruleset_catalog, attacker);
+                    spend_next_attack_conditions_at_target(
+                        state,
+                        ruleset_catalog,
+                        attacker,
+                        *target,
+                    );
                 }
             }
         }

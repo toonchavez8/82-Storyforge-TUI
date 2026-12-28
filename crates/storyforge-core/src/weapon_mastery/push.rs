@@ -19,10 +19,25 @@ pub(crate) fn push_application_event(
     catalog: &RulesetCatalog,
     weapon_id: &ContentId,
     slot: EquipmentSlot,
+    target: crate::CombatTarget,
 ) -> Option<GameEvent> {
     let character: &CharacterAggregate = state.character.as_ref()?;
-    let opponent = state.combat.as_ref()?.setup.opponent?;
-    let size = opponent.size?;
+    let combat = state.combat.as_ref()?;
+    let (size, previous_distance_feet) = match target {
+        crate::CombatTarget::Enemy => {
+            let opponent = combat.setup.opponent?;
+            (opponent.size?, opponent.distance_feet)
+        }
+        crate::CombatTarget::AdditionalOpponent(id) => {
+            let opponent = combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)?;
+            (opponent.targeting.size?, opponent.targeting.distance_feet)
+        }
+        crate::CombatTarget::Player => return None,
+    };
     if size > CreatureSize::Large {
         return None;
     }
@@ -37,12 +52,12 @@ pub(crate) fn push_application_event(
         return None;
     }
 
-    let previous_distance_feet = opponent.distance_feet;
     let current_distance_feet = previous_distance_feet.saturating_add(PUSH_DISTANCE_FEET);
     let pushed_feet = current_distance_feet.saturating_sub(previous_distance_feet);
     (pushed_feet > 0).then(|| GameEvent::CombatWeaponMasteryPushApplied {
         slot,
         weapon: weapon_id.clone(),
+        target: Some(target),
         previous_distance_feet,
         pushed_feet,
         current_distance_feet,

@@ -96,6 +96,10 @@ fn configure_sap(engine: &mut GameEngine, selected: bool) {
         });
 }
 
+fn configure_selected_sap(engine: &mut GameEngine) {
+    configure_sap(engine, true);
+}
+
 fn configure_slow(engine: &mut GameEngine, selected: bool) {
     configure_mastery(engine, selected, crate::WeaponMasteryProperty::Slow, 1);
     engine
@@ -123,6 +127,10 @@ fn configure_slow(engine: &mut GameEngine, selected: bool) {
             movement_trigger: None,
             stabilization_check: None,
         });
+}
+
+fn configure_selected_slow(engine: &mut GameEngine) {
+    configure_slow(engine, true);
 }
 
 fn configure_vex(engine: &mut GameEngine, selected: bool, enemy_ac: u8) {
@@ -157,6 +165,10 @@ fn configure_vex(engine: &mut GameEngine, selected: bool, enemy_ac: u8) {
             movement_trigger: None,
             stabilization_check: None,
         });
+}
+
+fn configure_selected_vex(engine: &mut GameEngine) {
+    configure_vex(engine, true, 1);
 }
 
 fn configure_topple(engine: &mut GameEngine, selected: bool) {
@@ -286,6 +298,143 @@ fn configure_nick(engine: &mut GameEngine, selected: bool, bonus_action_used: bo
     configure_mastery(engine, selected, crate::WeaponMasteryProperty::Nick, 1);
     engine.state.combat.as_mut().unwrap().enemy_hp = 200;
     engine.state.combat.as_mut().unwrap().bonus_action_used = bonus_action_used;
+}
+
+fn add_adjacent_opponent(engine: &mut GameEngine) -> CombatTarget {
+    let id = crate::OpponentId(73);
+    let mut setup = engine.state.combat.as_ref().unwrap().setup.clone();
+    setup.enemy_hp = 100;
+    setup.enemy_ac = 1;
+    setup.additional_opponents = vec![crate::DuelOpponentDefinition {
+        id,
+        name: "Mastery target dummy".to_owned(),
+        hit_points: 100,
+        armor_class: 1,
+        attack: crate::DuelOpponentAttack {
+            attack_bonus: -20,
+            damage: crate::DiceRollRequest {
+                label: "target dummy damage".to_owned(),
+                dice: vec![crate::DiceGroup { count: 1, sides: 4 }],
+                modifier: 0,
+                mode: crate::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+        },
+        movement_speed_feet: 0,
+        attack_range_feet: 5,
+        position_feet: -5,
+        targeting: crate::DuelOpponent {
+            kind: crate::DuelCreatureKind::Humanoid,
+            distance_feet: 5,
+            visible: true,
+            hostile: true,
+            attracted_to_character: false,
+            magical_resistance: false,
+            size: Some(crate::CreatureSize::Medium),
+            on_ground: Some(true),
+            wearing_shoes: None,
+        },
+        saving_throw_modifiers: std::collections::BTreeMap::new(),
+    }];
+    engine.state.combat = Some(crate::CombatState::from_setup(setup));
+    CombatTarget::AdditionalOpponent(id)
+}
+
+fn replay_targeted_mastery(
+    engine: &GameEngine,
+    state: &mut crate::GameState,
+    events: &[GameEvent],
+) {
+    apply_events_with_magic_rules(
+        state,
+        events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    state.event_log.extend(events.iter().cloned());
+}
+
+fn assert_vex_target_binding(engine: &mut GameEngine, target: CombatTarget) {
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .conditions
+        .iter_mut()
+        .find(|condition| condition.condition == ContentId::new("test.condition.vex").unwrap())
+        .unwrap()
+        .rounds_remaining = 10;
+    let profile = engine
+        .ruleset_catalog
+        .items
+        .last()
+        .unwrap()
+        .weapon_profile
+        .as_ref()
+        .unwrap();
+    for (attack_target, expected_mode) in [
+        (CombatTarget::Enemy, crate::RollMode::Normal),
+        (target, crate::RollMode::Advantage),
+    ] {
+        assert_eq!(
+            super::super::weapon_strike_attack_mode_at_target(
+                &engine.state,
+                profile,
+                &engine.ruleset_catalog,
+                attack_target,
+            ),
+            expected_mode
+        );
+    }
+
+    engine.state.combat.as_mut().unwrap().setup.enemy_ac = 255;
+    let wrong_target_events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target: CombatTarget::Enemy,
+    });
+    let wrong_target_mode = wrong_target_events.iter().find_map(|event| match event {
+        GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike attack" => {
+            Some(roll.request.mode)
+        }
+        _ => None,
+    });
+    assert_eq!(wrong_target_mode, Some(crate::RollMode::Normal));
+    assert_eq!(
+        engine.state.combat.as_ref().unwrap().vex_target,
+        Some(target)
+    );
+
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .additional_opponents[0]
+        .armor_class = 255;
+    let matching_target_events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+    let matching_target_mode = matching_target_events.iter().find_map(|event| match event {
+        GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike attack" => {
+            Some(roll.request.mode)
+        }
+        _ => None,
+    });
+    assert_eq!(matching_target_mode, Some(crate::RollMode::Advantage));
+    let combat = engine.state.combat.as_ref().unwrap();
+    assert_eq!(combat.vex_target, None);
+    assert!(
+        !combat.conditions.iter().any(|condition| {
+            condition.condition == ContentId::new("test.condition.vex").unwrap()
+        })
+    );
 }
 
 fn configure_extra_attack(engine: &mut GameEngine) {
@@ -572,6 +721,7 @@ fn slow_requires_positive_damage_against_a_living_target() {
             crate::EquipmentSlot::Weapon,
             0,
             100,
+            CombatTarget::Enemy,
         )
         .is_none()
     );
@@ -583,6 +733,7 @@ fn slow_requires_positive_damage_against_a_living_target() {
             crate::EquipmentSlot::Weapon,
             5,
             0,
+            CombatTarget::Enemy,
         )
         .is_none()
     );
@@ -720,6 +871,7 @@ fn vex_requires_positive_damage_to_a_living_target() {
             crate::EquipmentSlot::Weapon,
             0,
             100,
+            CombatTarget::Enemy,
         )
         .is_none()
     );
@@ -731,6 +883,7 @@ fn vex_requires_positive_damage_to_a_living_target() {
             crate::EquipmentSlot::Weapon,
             1,
             0,
+            CombatTarget::Enemy,
         )
         .is_none()
     );
@@ -1154,4 +1307,264 @@ fn selected_nick_remains_available_after_the_bonus_action_is_spent() {
         Some(GameEvent::CommandRejected { .. })
     ));
     assert!(events.contains(&GameEvent::CombatOffhandAttackStarted));
+}
+
+#[test]
+fn condition_masteries_record_the_selected_added_opponent_and_replay() {
+    let cases = [
+        (731, configure_selected_sap as fn(&mut GameEngine)),
+        (733, configure_selected_slow as fn(&mut GameEngine)),
+        (737, configure_selected_vex as fn(&mut GameEngine)),
+    ];
+    for (seed, configure) in cases {
+        let mut engine = weapon_strike_engine(5, seed, false);
+        let target = add_adjacent_opponent(&mut engine);
+        configure(&mut engine);
+        assert!(engine.duel_weapon_strike_targets().contains(&target));
+        let before = engine.state().clone();
+
+        let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+            action: CombatAction::WeaponStrike,
+            target,
+        });
+
+        let recorded_target = events.iter().find_map(|event| match event {
+            GameEvent::CombatWeaponMasterySapApplied { condition, .. }
+            | GameEvent::CombatWeaponMasterySlowApplied { condition, .. } => Some(condition.target),
+            GameEvent::CombatWeaponMasteryVexApplied { attack_target, .. } => *attack_target,
+            _ => None,
+        });
+        assert_eq!(recorded_target, Some(target), "events: {events:#?}");
+
+        let mut replayed = before;
+        replay_targeted_mastery(&engine, &mut replayed, &events);
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let serialized = ron::ser::to_string(&replayed).expect("mastery state should save");
+        let restored: crate::GameState =
+            ron::from_str(&serialized).expect("mastery state should resume");
+        assert_eq!(restored.combat, replayed.combat);
+        if seed == 737 {
+            assert_vex_target_binding(&mut engine, target);
+        }
+    }
+}
+
+#[test]
+fn legacy_vex_conditions_without_saved_targets_still_apply_to_the_primary_opponent() {
+    let mut engine = weapon_strike_engine(5, 751, false);
+    let additional_target = add_adjacent_opponent(&mut engine);
+    configure_vex(&mut engine, true, 1);
+    let condition = ContentId::new("test.condition.vex").unwrap();
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .conditions
+        .push(crate::CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Player,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 2,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        });
+
+    let encoded = ron::ser::to_string(&engine.state).expect("legacy-shaped Vex state saves");
+    assert!(!encoded.contains("vex_condition"));
+    assert!(!encoded.contains("vex_target"));
+    let restored: crate::GameState =
+        ron::from_str(&encoded).expect("legacy Vex state should resume");
+    let profile = engine
+        .ruleset_catalog
+        .items
+        .last()
+        .unwrap()
+        .weapon_profile
+        .as_ref()
+        .unwrap();
+
+    assert_eq!(
+        super::super::weapon_strike_attack_mode_at_target(
+            &restored,
+            profile,
+            &engine.ruleset_catalog,
+            CombatTarget::Enemy,
+        ),
+        crate::RollMode::Advantage
+    );
+    assert_eq!(
+        super::super::weapon_strike_attack_mode_at_target(
+            &restored,
+            profile,
+            &engine.ruleset_catalog,
+            additional_target,
+        ),
+        crate::RollMode::Normal
+    );
+}
+
+#[test]
+fn topple_targets_the_selected_added_opponent_and_replays_its_save() {
+    let mut engine = weapon_strike_engine(5, 739, false);
+    let target = add_adjacent_opponent(&mut engine);
+    configure_topple(&mut engine, true);
+    let constitution = ContentId::new("core.ability.constitution").unwrap();
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .additional_opponents[0]
+        .saving_throw_modifiers
+        .insert(constitution, -20);
+    assert!(engine.duel_weapon_strike_targets().contains(&target));
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatWeaponMasteryToppleResolved {
+                target: Some(recorded_target),
+                success: false,
+                condition: Some(condition),
+                ..
+            } if *recorded_target == target && condition.target == target
+        )),
+        "events: {events:#?}"
+    );
+    let mut replayed = before;
+    replay_targeted_mastery(&engine, &mut replayed, &events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert!(
+        engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .any(|condition| condition.target == target
+                && condition.condition == ContentId::new("test.condition.prone").unwrap())
+    );
+    assert!(
+        !engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .any(|condition| condition.target == CombatTarget::Enemy
+                && condition.condition == ContentId::new("test.condition.prone").unwrap())
+    );
+}
+
+#[test]
+fn push_moves_the_selected_added_opponent_and_replays_its_position() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    let target = add_adjacent_opponent(&mut engine);
+    configure_push(&mut engine, true, Some(crate::CreatureSize::Medium));
+    assert!(engine.duel_weapon_strike_targets().contains(&target));
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatWeaponMasteryPushApplied {
+                target: Some(recorded_target),
+                previous_distance_feet: 5,
+                pushed_feet: 10,
+                current_distance_feet: 15,
+                ..
+            } if *recorded_target == target
+        )),
+        "events: {events:#?}"
+    );
+    let combat = engine.state().combat.as_ref().unwrap();
+    let opponent = &combat.setup.additional_opponents[0];
+    assert_eq!(opponent.targeting.distance_feet, 15);
+    assert_eq!(opponent.position_feet, -15);
+    assert_eq!(combat.setup.opponent.unwrap().distance_feet, 5);
+
+    let mut replayed = before;
+    replay_targeted_mastery(&engine, &mut replayed, &events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+    let serialized = ron::ser::to_string(&replayed).expect("pushed state should save");
+    let restored: crate::GameState =
+        ron::from_str(&serialized).expect("pushed state should resume");
+    assert_eq!(restored.combat, replayed.combat);
+}
+
+#[test]
+fn cleave_keeps_added_opponents_unselectable_until_its_extra_attack_is_modeled() {
+    let mut engine = weapon_strike_engine(5, 743, false);
+    let target = add_adjacent_opponent(&mut engine);
+    configure_mastery(&mut engine, true, crate::WeaponMasteryProperty::Cleave, 1);
+    let before = engine.state().clone();
+
+    assert!(!engine.duel_weapon_strike_targets().contains(&target));
+    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::CommandRejected { .. }]
+    ));
+    assert_eq!(engine.state().combat, before.combat);
+    assert_eq!(engine.state().rng_counter, before.rng_counter);
+}
+
+#[test]
+fn push_moves_a_crossed_opponent_away_from_the_saved_player_position() {
+    let mut engine = weapon_strike_engine(5, 749, false);
+    let target = add_adjacent_opponent(&mut engine);
+    configure_push(&mut engine, true, Some(crate::CreatureSize::Medium));
+    let combat = engine.state.combat.as_mut().unwrap();
+    combat
+        .battlefield
+        .as_mut()
+        .unwrap()
+        .positions
+        .insert(crate::BattlefieldActor::Player, -10);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+
+    let combat = engine.state().combat.as_ref().unwrap();
+    let opponent = &combat.setup.additional_opponents[0];
+    assert_eq!(opponent.targeting.distance_feet, 15);
+    assert_eq!(opponent.position_feet, 15);
+    assert_eq!(
+        combat.battlefield.as_ref().unwrap().positions
+            [&crate::BattlefieldActor::AdditionalOpponent(crate::OpponentId(73))],
+        5
+    );
+    let mut replayed = before;
+    replay_targeted_mastery(&engine, &mut replayed, &events);
+    assert_eq!(replayed.combat, engine.state().combat);
 }

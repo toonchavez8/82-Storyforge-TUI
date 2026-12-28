@@ -12,6 +12,7 @@ pub(crate) fn sap_application_event(
     catalog: &RulesetCatalog,
     weapon_id: &ContentId,
     slot: EquipmentSlot,
+    target: CombatTarget,
 ) -> Option<GameEvent> {
     let weapon = catalog.items.iter().find(|item| item.id == *weapon_id)?;
     if weapon
@@ -33,7 +34,7 @@ pub(crate) fn sap_application_event(
         weapon: weapon_id.clone(),
         condition: CombatCondition {
             appearance_description: None,
-            target: CombatTarget::Enemy,
+            target,
             condition: definition.id.clone(),
             source_spell: None,
             source_spell_level: None,

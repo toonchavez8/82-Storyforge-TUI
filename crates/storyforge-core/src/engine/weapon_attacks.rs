@@ -154,9 +154,13 @@ fn append_mastery_events_after_weapon_damage(
     let Some(character) = state.character.as_ref() else {
         return Ok(None);
     };
-    if let Some(event) =
-        crate::weapon_mastery::sap_application_event(character, catalog, weapon_id, slot)
-    {
+    if let Some(event) = crate::weapon_mastery::sap_application_event(
+        character,
+        catalog,
+        weapon_id,
+        slot,
+        CombatTarget::Enemy,
+    ) {
         events.push(event);
     }
     if let Some(event) = crate::weapon_mastery::slow_application_event(
@@ -166,6 +170,7 @@ fn append_mastery_events_after_weapon_damage(
         slot,
         damage,
         remaining_enemy_hp,
+        CombatTarget::Enemy,
     ) {
         events.push(event);
     }
@@ -176,6 +181,7 @@ fn append_mastery_events_after_weapon_damage(
         slot,
         damage,
         remaining_enemy_hp,
+        CombatTarget::Enemy,
     ) {
         events.push(event);
     }
@@ -185,6 +191,7 @@ fn append_mastery_events_after_weapon_damage(
         weapon_id,
         slot,
         ability_modifier,
+        CombatTarget::Enemy,
         events,
         rng,
     )?;
@@ -193,6 +200,7 @@ fn append_mastery_events_after_weapon_damage(
         catalog,
         weapon_id,
         slot,
+        CombatTarget::Enemy,
         events,
     ))
 }

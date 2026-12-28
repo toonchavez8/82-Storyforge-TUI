@@ -331,8 +331,7 @@ impl GameEngine {
 
     /// Returns living opponents in reach for the equipped weapon's direct strike.
     ///
-    /// Stable target selection is limited to weapons without active mastery
-    /// consequences because mastery events currently identify the primary opponent.
+    /// Cleave remains primary-target-only until its separate extra attack is modeled.
     #[must_use]
     pub fn duel_weapon_strike_targets(&self) -> Vec<CombatTarget> {
         let Some(combat) = self.state.combat.as_ref().filter(|combat| {
@@ -351,7 +350,7 @@ impl GameEngine {
         let Some(profile) = equipped_weapon_profile(&self.state, &self.ruleset_catalog) else {
             return Vec::new();
         };
-        let mastered = self
+        let active_cleave = self
             .state
             .character
             .as_ref()
@@ -361,17 +360,16 @@ impl GameEngine {
                 crate::EquipmentSlot::Weapon,
             ))
             .is_some_and(|(character, item)| {
-                item.weapon_profile
-                    .as_ref()
-                    .is_some_and(|profile| profile.mastery.is_some())
-                    && crate::weapon_mastery::character_mastered_weapon(
-                        character,
-                        &self.ruleset_catalog,
-                        &item.id,
-                    )
+                item.weapon_profile.as_ref().is_some_and(|profile| {
+                    profile.mastery == Some(crate::WeaponMasteryProperty::Cleave)
+                }) && crate::weapon_mastery::character_mastered_weapon(
+                    character,
+                    &self.ruleset_catalog,
+                    &item.id,
+                )
             });
         std::iter::once(CombatTarget::Enemy)
-            .chain((!mastered).then_some(()).into_iter().flat_map(|()| {
+            .chain((!active_cleave).then_some(()).into_iter().flat_map(|()| {
                 combat
                     .setup
                     .additional_opponents

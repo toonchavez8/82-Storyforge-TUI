@@ -630,6 +630,9 @@ pub enum GameEvent {
         slot: EquipmentSlot,
         /// Weapon whose selected Vex mastery resolved.
         weapon: ContentId,
+        /// Opponent damaged to trigger Vex; absent in legacy primary-target events.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attack_target: Option<CombatTarget>,
         /// Replayable one-attack condition for the player.
         condition: CombatCondition,
     },
@@ -639,6 +642,9 @@ pub enum GameEvent {
         slot: EquipmentSlot,
         /// Weapon whose selected Topple mastery resolved.
         weapon: ContentId,
+        /// Opponent whose save was rolled; absent in legacy primary-target events.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<CombatTarget>,
         /// Opponent's Constitution saving throw.
         roll: Box<DiceRoll>,
         /// Save DC from the attack ability modifier and proficiency bonus.
@@ -660,6 +666,9 @@ pub enum GameEvent {
         slot: EquipmentSlot,
         /// Weapon whose selected Push mastery resolved.
         weapon: ContentId,
+        /// Opponent moved by Push; absent in legacy primary-target events.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<CombatTarget>,
         /// Opponent separation before the forced movement.
         previous_distance_feet: u16,
         /// Separation added by Push, up to ten feet.

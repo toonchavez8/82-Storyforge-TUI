@@ -219,8 +219,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     }
                 }
                 if attack_projection.is_none() {
-                    attack_projection =
-                        next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
+                    attack_projection = next_attack_projection(
+                        state,
+                        ruleset_catalog,
+                        CombatTarget::Player,
+                        target,
+                    );
                 }
             }
             if action == CombatAction::MartialTakedown {

@@ -3692,3 +3692,22 @@ locked workspace check, strict Clippy, strict Academy and W&W validation, and
 Academy `doctor`. A live multi-opponent content fixture, exact fingerprint
 migration, manual terminal playthrough, and stable-ID mastery events remain
 open; Fighter and Cleave remain gated.
+
+## Phase 5.2 stable-ID weapon mastery targets — 2026-12-28
+
+Sap, Slow, Vex, Topple, and Push now preserve the selected opponent ID in
+their event or condition snapshot and replay that effect against the same
+living target. Vex saves retain the target for Advantage; missing target data
+in legacy saves and events defaults to the primary opponent. The focused core
+suite verifies additional-target effects, replay equality, Vex target scoping
+and consumption, plus save compatibility. Cleave and the live fixture,
+fingerprint migration, and manual terminal review remain open.
+
+All 25 focused core weapon-mastery tests pass, including the Cleave target
+gate and Push after the player crosses an opponent. `cargo fmt --all
+-- --check`, locked workspace check, strict all-target/all-feature workspace
+Clippy, and `cargo test --workspace --all-features --locked` pass. The
+workspace run includes the accessibility snapshot and 107
+transcript playthroughs. Strict Academy and W&W validation and Academy doctor
+also pass. The live content fixture, exact fingerprint migration, and manual
+terminal encounter remain open.

@@ -346,6 +346,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             ruleset_catalog,
                             &weapon_item.id,
                             crate::EquipmentSlot::Weapon,
+                            target,
                         )
                     {
                         events.push(event);
@@ -358,6 +359,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             crate::EquipmentSlot::Weapon,
                             amount,
                             remaining_target_hp,
+                            target,
                         )
                     {
                         events.push(event);
@@ -370,6 +372,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             crate::EquipmentSlot::Weapon,
                             amount,
                             remaining_target_hp,
+                            target,
                         )
                     {
                         if let GameEvent::CombatWeaponMasteryVexApplied { condition, .. } = &event {
@@ -377,6 +380,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                                 state,
                                 ruleset_catalog,
                                 condition,
+                                target,
                             ));
                         }
                         events.push(event);
@@ -388,6 +392,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         &weapon_item.id,
                         crate::EquipmentSlot::Weapon,
                         ability_modifier,
+                        target,
                         &mut events,
                         rng,
                     ) {
@@ -401,6 +406,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         ruleset_catalog,
                         &weapon_item.id,
                         crate::EquipmentSlot::Weapon,
+                        target,
                         &mut events,
                     ) {
                         push_response_projection = Some(projected.clone());
@@ -453,8 +459,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     }
                 }
                 if attack_projection.is_none() {
-                    attack_projection =
-                        next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
+                    attack_projection = next_attack_projection(
+                        state,
+                        ruleset_catalog,
+                        CombatTarget::Player,
+                        target,
+                    );
                 }
             }
             if selected_rerolls

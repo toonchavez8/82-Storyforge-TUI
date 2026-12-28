@@ -16,6 +16,7 @@ pub(crate) fn topple_application_event(
     catalog: &RulesetCatalog,
     weapon_id: &ContentId,
     slot: EquipmentSlot,
+    target: CombatTarget,
     roll: DiceRoll,
     dc: u8,
     success: bool,
@@ -39,7 +40,7 @@ pub(crate) fn topple_application_event(
 
     let condition = (!success).then(|| CombatCondition {
         appearance_description: None,
-        target: CombatTarget::Enemy,
+        target,
         condition: condition.id.clone(),
         source_spell: None,
         source_spell_level: None,
@@ -55,6 +56,7 @@ pub(crate) fn topple_application_event(
     Some(GameEvent::CombatWeaponMasteryToppleResolved {
         slot,
         weapon: weapon_id.clone(),
+        target: Some(target),
         roll: Box::new(roll),
         dc,
         success,

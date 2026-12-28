@@ -127,16 +127,18 @@ their first class level. The existing save field can store those rolls.
       saved HP, and replay the target-bearing command. The terminal cycles
       legal direct-strike targets with Tab; deterministic core and TUI tests
       cover target-specific damage, primary-target isolation, and resume.
-    - [ ] Extend weapon mastery event snapshots to stable opponent IDs before
-      allowing a mastered weapon to target an additional opponent. Existing
-      mastery events still identify the primary opponent.
+    - [x] Extend weapon mastery event snapshots to stable opponent IDs for
+      Sap, Slow, Vex, Topple, and Push. Replay ties each effect to the hit
+      target and rejects defeated or unknown opponents. Legacy event snapshots
+      without a target still resolve against the primary opponent. Vex stores
+      its target in saved combat state; older saves with Vex active default to
+      the primary opponent.
     - [ ] Add a live multi-opponent content fixture, exact fingerprint
       migration, and manual terminal playthrough. Core response-order,
-      movement, damage, spell and direct-strike targeting, save/resume, defeat,
-      and reaction-continuation tests pass. Active weapon mastery remains
-      primary-target-only until its event snapshots carry stable IDs. Fighter
-      and Cleave remain gated on the fixture, migration, mastery target events,
-      and manual terminal review.
+      movement, damage, spell, direct-strike, and weapon-mastery targeting,
+      save/resume, defeat, and reaction-continuation tests pass. Cleave remains
+      primary-target-only until its extra attack is modeled. Fighter and
+      Cleave remain gated on the fixture, migration, and manual terminal review.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.

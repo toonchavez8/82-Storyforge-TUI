@@ -1,11 +1,8 @@
 //! Replay validation for Sap's next-attack disadvantage condition.
 
-use super::super::super::super::equipped_weapon_item_in_slot;
 use super::super::{ReplayContext, ReplayStep};
-use crate::{
-    CombatAction, CombatActor, CombatCondition, CombatTarget, EquipmentSlot, GameEvent,
-    RulesetCatalog,
-};
+use super::{opponent_is_living, player_mastery_attack_index, selected_weapon_matches_mastery};
+use crate::{CombatCondition, EquipmentSlot, GameEvent, RulesetCatalog, WeaponMasteryProperty};
 
 pub(super) fn apply(
     context: &mut ReplayContext<'_>,
@@ -35,7 +32,7 @@ pub(super) fn apply(
     }
     if let Some(combat) = state.combat.as_mut() {
         combat.conditions.retain(|active| {
-            active.target != CombatTarget::Enemy || active.condition != condition.condition
+            active.target != condition.target || active.condition != condition.condition
         });
         combat.conditions.push(condition.clone());
     }
@@ -51,68 +48,31 @@ fn sap_application_is_valid(
     weapon_id: &crate::ContentId,
     condition: &CombatCondition,
 ) -> bool {
-    let weapon_action = matches!(
-        events.first(),
-        Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrike
-                | CombatAction::WeaponStrikeRerollLowDamage
-                | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
-                | CombatAction::WeaponStrikeVersatileTwoHanded
-                | CombatAction::WeaponStrikeWithOffhand
-                | CombatAction::WeaponThrow,
-        })
-    );
-    let Some((attack_index, attack_hit)) =
-        events[..event_index]
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, event)| match event {
-                GameEvent::CombatAttackResolved { attacker, hit, .. } => {
-                    Some((index, *attacker == CombatActor::Player && *hit))
-                }
-                _ => None,
-            })
+    let Some(attack_index) =
+        player_mastery_attack_index(events, event_index, condition.target, slot)
     else {
         return false;
-    };
-    let previous_attack_index = events[..attack_index]
-        .iter()
-        .rposition(|event| matches!(event, GameEvent::CombatAttackResolved { .. }));
-    let offhand_started_after_previous_attack = events[..attack_index]
-        .iter()
-        .rposition(|event| matches!(event, GameEvent::CombatOffhandAttackStarted))
-        .is_some_and(|offhand_index| {
-            previous_attack_index.is_none_or(|previous_index| offhand_index > previous_index)
-        });
-    let expected_slot = if offhand_started_after_previous_attack {
-        EquipmentSlot::OffhandWeapon
-    } else {
-        EquipmentSlot::Weapon
     };
     let hit_dealt_damage = events[attack_index + 1..event_index].iter().any(|event| {
         matches!(
             event,
             GameEvent::CombatDamageApplied {
-                target: CombatTarget::Enemy,
+                target,
                 remaining_hp,
                 ..
-            } if *remaining_hp > 0
+            } if *target == condition.target && *remaining_hp > 0
         )
     });
     let not_already_applied_for_attack = !events[attack_index + 1..event_index]
         .iter()
         .any(|event| matches!(event, GameEvent::CombatWeaponMasterySapApplied { .. }));
-    let selected_weapon = state.character.as_ref().is_some_and(|character| {
-        crate::weapon_mastery::character_mastered_weapon(character, catalog, weapon_id)
-    });
-    let weapon_matches = equipped_weapon_item_in_slot(state, catalog, slot).is_some_and(|item| {
-        item.id == *weapon_id
-            && item
-                .weapon_profile
-                .as_ref()
-                .is_some_and(|profile| profile.mastery == Some(crate::WeaponMasteryProperty::Sap))
-    });
+    let selected_weapon = selected_weapon_matches_mastery(
+        state,
+        catalog,
+        weapon_id,
+        slot,
+        WeaponMasteryProperty::Sap,
+    );
     let sap_condition_matches = catalog.conditions.iter().any(|definition| {
         definition.id == condition.condition
             && definition
@@ -121,7 +81,7 @@ fn sap_application_is_valid(
     });
     let expected_condition = CombatCondition {
         appearance_description: None,
-        target: CombatTarget::Enemy,
+        target: condition.target,
         condition: condition.condition.clone(),
         source_spell: None,
         source_spell_level: None,
@@ -133,17 +93,14 @@ fn sap_application_is_valid(
         pending_damage: None,
         sustained_cast: None,
     };
-    weapon_action
-        && attack_hit
-        && expected_slot == slot
-        && hit_dealt_damage
+    hit_dealt_damage
         && not_already_applied_for_attack
         && selected_weapon
-        && weapon_matches
         && sap_condition_matches
         && *condition == expected_condition
         && state
             .combat
             .as_ref()
-            .is_some_and(|combat| combat.outcome.is_none() && combat.enemy_hp > 0)
+            .is_some_and(|combat| combat.outcome.is_none())
+        && opponent_is_living(state, condition.target)
 }
