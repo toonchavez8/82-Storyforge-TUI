@@ -120,6 +120,23 @@ Quit and reopen the same isolated pack; confirm the schema-11 save resumes at
 the next round. The script refuses to replace an existing destination, so use
 a new destination for another run.
 
+## 2024 Vex weapon mastery combat run
+
+Create a disposable Wizard save with a selected Vex Rapier and a live duel:
+
+```powershell
+./scripts/prepare-2024-vex-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-vex-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-vex-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-vex-playtest
+```
+
+Select `Weapon strike` from the Actions list and confirm. The Rapier hit
+records `CombatWeaponMasteryVexApplied`; after the Practice Echo responds,
+quit and resume the same copy. Select Weapon Strike again and confirm that its
+attack roll uses Advantage. A damaging hit refreshes Vex for one later attack;
+the condition expires when the next attack misses or when its turn window ends.
+
 ## Manual character creation and spell-order run (2026-12-02)
 
 In an isolated 80x24 copy of Academy, completed a new level-one character through Review and entered the arrival scene. The wizard presented starting cantrips and level-one known spells after the Wand and other required selections, directly before Review. The character had four cantrips, three known level-one spells, and two first-level slots. After quitting and relaunching the same copy, the character resumed at the arrival scene and the spellbook retained those spells under the W&W known-spell policy. Save schema 11 remained in use. This run verifies creation order and resume behavior; it does not complete the separate Stupefy combat checklist because Stupefy is a level-2 spell.

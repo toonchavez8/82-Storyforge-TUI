@@ -74,9 +74,11 @@ their first class level. The existing save field can store those rolls.
     - [x] Apply and replay-check Slow after positive damage with a mastered
       weapon. The target loses 10 feet of Speed until the wielder's next turn;
       a deterministic duel verifies the shorter enemy approach.
+    - [x] Apply and replay-check Vex after positive damage with a mastered
+      weapon. Grant Advantage on the next attack, including a later attack in
+      the same action, and verify the saved condition through terminal resume.
     - [ ] Implement the remaining mastery properties before enabling 2024
-      Fighter entry. The current six catalog options carry source properties;
-      Graze, Sap, and Slow resolve at runtime.
+      Fighter entry. Cleave, Nick, Push, and Topple remain open.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -93,11 +95,11 @@ and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on the remaining weapon mastery runtime properties, and combined
+remains gated on Cleave, Nick, Push, and Topple runtime support, and combined
 casting remains open. The 2024 SRD catalog models the Longsword's 1d8 one-hand
 and 1d10 two-hand damage; its grip is stored on each combat action so existing
 saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
-are now 0.1.39 and 0.1.8. The exact 0.1.38 / 0.1.7 predecessor is registered
+are now 0.1.40 and 0.1.9. The exact 0.1.39 / 0.1.8 predecessor is registered
 for save upgrades.
 
 ## 5.2.3 Effect and derivation engine

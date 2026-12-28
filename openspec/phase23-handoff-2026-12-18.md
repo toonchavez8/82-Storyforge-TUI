@@ -9,21 +9,22 @@ workspace is `C:\Users\toonc\Dev\82-Storyforge-TUI`, branch
 `dev-miguel-system`; repository locations and versions below describe the
 earlier handoff state.
 
-Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.39` and its Wizard
-campaign is `0.1.8`. Graze, Sap, and Slow now resolve with replay checks. Slow
-reduces a living target's Speed by 10 feet after a mastered weapon deals
-positive damage; the deterministic duel confirms the enemy closes from 30 to
-10 feet. Exact `.1.38` / `.1.7` saves migrate, and save schema 11 does not
-change. Five properties remain open: Cleave, Nick, Push, Topple, and Vex;
-Fighter entry remains gated.
+Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.40` and its Wizard
+campaign is `0.1.9`. Graze, Sap, Slow, and Vex now resolve with replay checks.
+Vex grants Advantage on the player's next attack after a selected, equipped
+Vex weapon deals positive damage to a living opponent. Its condition is
+consumed by the next attack, including a miss, and the TUI regression verifies
+the condition through save and resume. Exact `.1.39` / `.1.8` saves migrate;
+save schema 11 does not change. Four properties remain open: Cleave, Nick,
+Push, and Topple; Fighter entry remains gated.
 
-The latest verification passed formatting, locked workspace check, strict
-Clippy, the full all-features workspace suite, strict 2014/2024 SRD and W&W
-ruleset validation, strict Academy and 2024 Wizard validation, and both
-campaign doctors. The TUI resume regression dispatches Weapon Strike, saves
-and reloads the event, and confirms round two at 10 feet. The December 23
-accessibility snapshot failure is already fixed by `3d9f8cf`; the focused
-snapshot test passes in the current checkout.
+Formatting, locked workspace check, strict Clippy, and the full all-features
+workspace suite pass. Strict 2014 and 2024 SRD and W&W ruleset validation,
+strict Academy and 2024 Wizard campaign validation, and both campaign doctors
+pass. The CI accessibility snapshot failure shown in the December 23 run is
+already fixed by `3d9f8cf`; `accessibility_layout_snapshots` passed in the
+current full suite. That run also caught a hard-coded predecessor count, now
+updated from 39 to 40 and covered by the focused XP-upgrade regression.
 
 ## Goal and stopping point
 

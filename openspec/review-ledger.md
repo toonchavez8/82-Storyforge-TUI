@@ -3412,3 +3412,33 @@ validation, strict Academy and 2024 Wizard campaign validation, and both
 campaign doctors pass. The manual controls remain in the [Slow terminal
 playtest](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run).
 Five mastery properties remain open; Fighter entry remains gated.
+
+## 2024 Vex weapon mastery - 2026-12-28
+
+Both 2024 catalogs now define the typed next-attack Advantage condition for
+Vex. A selected, equipped Vex weapon applies it only after a hit deals positive
+damage to a living opponent. The next attack consumes the condition on either
+a hit or a miss, and a new qualifying hit refreshes it. Extra Attacks in the
+same Attack action see the condition immediately. Replay checks the declared
+weapon attack, selected weapon, equipment slot, damage, and authored condition.
+The duel currently has one opponent, so its target scope is limited to that
+opponent.
+
+Ruleset `0.1.40` and campaign `0.1.9` accept exact `0.1.39` / `0.1.8` saves;
+schema 11 is unchanged. Current fingerprints are
+`a3947b9f98b9e45735af98ee0c856e9c1d00f0b341ccf624a7f305151cb5722b` and
+`b4c2f8df8fe2c8b24b68ec19d9b66b7fa3a8c2f920adf5f04ea6580b9418bb18`.
+Focused core tests cover positive damage, same-action Advantage, and condition
+consumption on a miss. Content validation rejects a missing Vex condition. The
+TUI test persists the condition across save/resume and verifies the next
+attack uses Advantage. The isolated Rapier terminal path and commands are in
+the [Vex playtest guide](guide-05f-generic-character-playtest.md#2024-vex-weapon-mastery-combat-run).
+The source rule is in the [2024 SRD mastery section, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+Formatting, locked workspace check, strict Clippy, the all-features workspace
+suite, strict Academy/W&W/2014 SRD/2024 SRD validation, strict 2024 Wizard
+campaign validation, and Academy/Wizard doctors pass. The earlier CI snapshot
+failure is covered by `3d9f8cf`; the snapshot test passes in this suite. The
+suite also caught an outdated predecessor-count assertion, which now expects
+40 exact 2024 SRD predecessors and passes its focused regression. Cleave,
+Nick, Push, and Topple remain open; 2024 Fighter entry remains gated.

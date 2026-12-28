@@ -1,14 +1,20 @@
-//! Resolve selected Weapon Mastery choices back to weapon definitions.
+//! Resolve selected Weapon Mastery choices and build their runtime events.
 //!
-//! The character's existing category selections remain the source of truth.
-//! Choice options carry one typed `weapon` ID in their ruleset values, which
-//! lets combat ask whether the currently equipped item was selected without
-//! adding another save field.
+//! Character selections remain the source of truth. Individual mastery
+//! properties live in focused modules so combat and replay can share each
+//! property's event contract without adding another save field.
+
+mod sap;
+mod slow;
+mod vex;
+
+pub(crate) use sap::sap_application_event;
+pub(crate) use slow::slow_application_event;
+pub(crate) use vex::vex_application_event;
 
 use crate::{
-    CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, CombatCondition,
-    CombatTarget, ConditionTag, ContentId, EquipmentSlot, GameEvent, RuleValue, RulesetCatalog,
-    WeaponMasteryProperty,
+    CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, ContentId, RuleValue,
+    RulesetCatalog,
 };
 
 const WEAPON_VALUE_KEY: &str = "weapon";
@@ -50,98 +56,4 @@ pub(crate) fn character_mastered_weapon(
         }
     }
     false
-}
-
-/// Builds a replayable Sap event when the selected weapon and ruleset support it.
-///
-/// Sap reuses the ruleset's next-attack condition tag, keeping duration and
-/// condition state in the existing serialized combat model.
-pub(crate) fn sap_application_event(
-    character: &CharacterAggregate,
-    catalog: &RulesetCatalog,
-    weapon_id: &ContentId,
-    slot: EquipmentSlot,
-) -> Option<GameEvent> {
-    let weapon = catalog.items.iter().find(|item| item.id == *weapon_id)?;
-    if weapon
-        .weapon_profile
-        .as_ref()
-        .is_none_or(|profile| profile.mastery != Some(WeaponMasteryProperty::Sap))
-        || !character_mastered_weapon(character, catalog, weapon_id)
-    {
-        return None;
-    }
-    let definition = catalog.conditions.iter().find(|condition| {
-        condition
-            .tags
-            .contains(&ConditionTag::DisadvantageOnNextAttack)
-    })?;
-
-    Some(GameEvent::CombatWeaponMasterySapApplied {
-        slot,
-        weapon: weapon_id.clone(),
-        condition: CombatCondition {
-            appearance_description: None,
-            target: CombatTarget::Enemy,
-            condition: definition.id.clone(),
-            source_spell: None,
-            source_spell_level: None,
-            concentration_slot_level: None,
-            rounds_remaining: 1,
-            ends_on_save: None,
-            save_timing: crate::ConditionSaveTiming::EndOfTurn,
-            save_dc: None,
-            pending_damage: None,
-            sustained_cast: None,
-        },
-    })
-}
-
-/// Builds a replayable Slow event when a selected weapon deals damage.
-///
-/// The movement restriction lives in the ruleset condition and uses the
-/// existing combat duration model, so saves need no new fields.
-pub(crate) fn slow_application_event(
-    character: &CharacterAggregate,
-    catalog: &RulesetCatalog,
-    weapon_id: &ContentId,
-    slot: EquipmentSlot,
-    damage: i32,
-    remaining_enemy_hp: i32,
-) -> Option<GameEvent> {
-    if damage <= 0 || remaining_enemy_hp <= 0 {
-        return None;
-    }
-    let weapon = catalog.items.iter().find(|item| item.id == *weapon_id)?;
-    if weapon
-        .weapon_profile
-        .as_ref()
-        .is_none_or(|profile| profile.mastery != Some(WeaponMasteryProperty::Slow))
-        || !character_mastered_weapon(character, catalog, weapon_id)
-    {
-        return None;
-    }
-    let definition = catalog.conditions.iter().find(|condition| {
-        condition.title == "Slow"
-            && condition.movement_restriction == Some(crate::MovementRestriction::ReducedBy(10))
-    })?;
-
-    Some(GameEvent::CombatWeaponMasterySlowApplied {
-        slot,
-        weapon: weapon_id.clone(),
-        condition: CombatCondition {
-            appearance_description: None,
-            target: CombatTarget::Enemy,
-            condition: definition.id.clone(),
-            source_spell: None,
-            source_spell_level: None,
-            concentration_slot_level: None,
-            rounds_remaining: 1,
-            ends_on_save: None,
-            save_timing: crate::ConditionSaveTiming::EndOfTurn,
-            save_dc: None,
-            pending_damage: None,
-            sustained_cast: None,
-        },
-    })
 }

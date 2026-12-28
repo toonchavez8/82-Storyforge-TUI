@@ -1226,5 +1226,16 @@ are in the [generic character playtest](guide-05f-generic-character-playtest.md#
 
 The full all-features workspace suite, formatting, locked check, strict Clippy,
 strict 2014/2024 SRD and W&W ruleset validation, strict Academy and 2024 Wizard
-campaign validation, and Academy/Wizard doctors pass. Five properties remain:
-Cleave, Nick, Push, Topple, and Vex. 2024 Fighter entry stays gated.
+campaign validation, and Academy/Wizard doctors pass. Four properties remain:
+Cleave, Nick, Push, and Topple. 2024 Fighter entry stays gated.
+
+## 2024 Vex weapon mastery - 2026-12-28
+
+Vex applies after a selected weapon deals positive damage to a living opponent.
+Its typed one-attack condition grants Advantage to the player's next attack.
+Replay checks the selected and equipped weapon, slot, hit, damage, and authored
+condition. A two-attack core regression proves that a Vex hit can benefit the
+next attack in the same action; another verifies that a miss consumes it. The
+isolated Rapier route saves and resumes with Vex pending, then confirms the
+resumed attack uses Advantage. Cleave, Nick, Push, and Topple remain open, so
+2024 Fighter entry remains gated.

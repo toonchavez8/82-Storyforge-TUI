@@ -593,6 +593,15 @@ pub enum GameEvent {
         /// Replayable movement-restriction condition for the opponent.
         condition: CombatCondition,
     },
+    /// A mastered Vex weapon granted Advantage on the player's next attack.
+    CombatWeaponMasteryVexApplied {
+        /// Equipment slot used for the damaging attack.
+        slot: EquipmentSlot,
+        /// Weapon whose selected Vex mastery resolved.
+        weapon: ContentId,
+        /// Replayable one-attack condition for the player.
+        condition: CombatCondition,
+    },
     /// A player grapple contest resolved against the duel opponent.
     ///
     /// The enclosing combat command replay verifies the rolls, totals, and

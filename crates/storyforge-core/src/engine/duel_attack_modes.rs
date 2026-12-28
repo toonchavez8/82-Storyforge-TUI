@@ -13,14 +13,21 @@ pub(super) fn spend_next_attack_conditions(
 ) {
     if let Some(combat) = state.combat.as_mut() {
         combat.conditions.retain(|active| {
-            active.target != attacker
-                || !condition_has_tag(
-                    ruleset,
-                    &active.condition,
-                    crate::ConditionTag::DisadvantageOnNextAttack,
-                )
+            active.target != attacker || !is_spent_by_next_attack(ruleset, &active.condition)
         });
     }
+}
+
+fn is_spent_by_next_attack(ruleset: &RulesetCatalog, condition: &crate::ContentId) -> bool {
+    condition_has_tag(
+        ruleset,
+        condition,
+        crate::ConditionTag::DisadvantageOnNextAttack,
+    ) || condition_has_tag(
+        ruleset,
+        condition,
+        crate::ConditionTag::AdvantageOnNextAttack,
+    )
 }
 
 pub(super) fn next_attack_projection(
@@ -32,11 +39,7 @@ pub(super) fn next_attack_projection(
         combat.conditions.iter().any(|active| {
             active.target == attacker
                 && active.rounds_remaining > 0
-                && condition_has_tag(
-                    ruleset,
-                    &active.condition,
-                    crate::ConditionTag::DisadvantageOnNextAttack,
-                )
+                && is_spent_by_next_attack(ruleset, &active.condition)
         })
     });
     has_condition.then(|| {
@@ -44,6 +47,27 @@ pub(super) fn next_attack_projection(
         spend_next_attack_conditions(&mut projected, ruleset, attacker);
         projected
     })
+}
+
+/// Projects a newly granted one-attack condition for later attacks in this action.
+///
+/// Replay consumes an older Vex condition when the current attack resolves,
+/// then applies the event-generated replacement. This projection mirrors that
+/// order before another attack in the same action is rolled.
+pub(super) fn project_next_attack_condition(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    condition: &crate::CombatCondition,
+) -> GameState {
+    let mut projected = state.clone();
+    spend_next_attack_conditions(&mut projected, ruleset, CombatTarget::Player);
+    if let Some(combat) = projected.combat.as_mut() {
+        combat.conditions.retain(|active| {
+            active.target != CombatTarget::Player || active.condition != condition.condition
+        });
+        combat.conditions.push(condition.clone());
+    }
+    projected
 }
 
 pub(super) fn condition_attack_roll_mode(
@@ -93,6 +117,9 @@ pub(super) fn condition_attack_roll_mode_for_weapon(
             disadvantage |= definition
                 .tags
                 .contains(&crate::ConditionTag::DisadvantageOnNextAttack);
+            advantage |= definition
+                .tags
+                .contains(&crate::ConditionTag::AdvantageOnNextAttack);
             accumulate_attack_roll_mode(
                 definition.attack_rolls_by,
                 &mut advantage,

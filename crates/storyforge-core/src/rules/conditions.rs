@@ -282,6 +282,8 @@ pub enum ConditionTag {
     InspectableDisguise,
     /// Remove the condition after the affected creature makes an attack roll.
     DisadvantageOnNextAttack,
+    /// Grant Advantage on the affected creature's next attack roll.
+    AdvantageOnNextAttack,
     /// The affected creature cannot use a wand to cast spells.
     WandUnavailable,
     /// The affected creature cannot perform somatic components.

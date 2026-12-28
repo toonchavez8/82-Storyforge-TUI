@@ -333,7 +333,8 @@ mod duel_attack_modes;
 use duel_attack_modes::condition_attack_roll_mode;
 use duel_attack_modes::{
     accumulate_attack_roll_mode, combat_attack_roll_mode, next_attack_projection,
-    spend_next_attack_conditions, unarmed_strike_attack_mode, weapon_strike_attack_mode,
+    project_next_attack_condition, spend_next_attack_conditions, unarmed_strike_attack_mode,
+    weapon_strike_attack_mode,
 };
 mod sunlight;
 use sunlight::{append_sunlight_turn_start, apply_sunlight_damage_event};

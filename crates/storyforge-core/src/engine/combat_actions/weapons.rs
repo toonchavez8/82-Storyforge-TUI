@@ -7,9 +7,9 @@ use super::{
     condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
     duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_item_in_slot,
     exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
-    rejected_command, roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments,
-    weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
-    weapon_strike_damage_modifier,
+    project_next_attack_condition, rejected_command, roll_weapon_damage,
+    roll_weapon_damage_selected, typed_damage_adjustments, weapon_damage_floor,
+    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
 };
 
 #[expect(
@@ -245,6 +245,25 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             remaining_enemy_hp,
                         )
                     {
+                        events.push(event);
+                    }
+                    if let Some(character) = state.character.as_ref()
+                        && let Some(event) = crate::weapon_mastery::vex_application_event(
+                            character,
+                            ruleset_catalog,
+                            &weapon_item.id,
+                            crate::EquipmentSlot::Weapon,
+                            amount,
+                            remaining_enemy_hp,
+                        )
+                    {
+                        if let GameEvent::CombatWeaponMasteryVexApplied { condition, .. } = &event {
+                            attack_projection = Some(project_next_attack_condition(
+                                state,
+                                ruleset_catalog,
+                                condition,
+                            ));
+                        }
                         events.push(event);
                     }
                 } else if profile.mastery == Some(crate::WeaponMasteryProperty::Graze)

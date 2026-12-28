@@ -125,6 +125,40 @@ fn configure_slow(engine: &mut GameEngine, selected: bool) {
         });
 }
 
+fn configure_vex(engine: &mut GameEngine, selected: bool, enemy_ac: u8) {
+    configure_mastery(
+        engine,
+        selected,
+        crate::WeaponMasteryProperty::Vex,
+        enemy_ac,
+    );
+    engine
+        .ruleset_catalog
+        .conditions
+        .push(crate::ConditionDefinition {
+            id: ContentId::new("test.condition.vex").unwrap(),
+            title: "Vex".to_owned(),
+            description: "Advantage on the next attack roll.".to_owned(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: Some(crate::RollMode::Advantage),
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::AdvantageOnNextAttack],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            action_escape_ability: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            stabilization_check: None,
+        });
+}
+
 #[test]
 fn selected_graze_deals_only_the_ability_modifier_on_a_miss_and_replays() {
     let mut engine = weapon_strike_engine(5, 42, false);
@@ -398,6 +432,154 @@ fn slow_requires_positive_damage_against_a_living_target() {
             &weapon_id,
             crate::EquipmentSlot::Weapon,
             5,
+            0,
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn selected_vex_advantages_the_next_attack_and_replays() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_vex(&mut engine, true, 1);
+    let extra_attack = ContentId::new("test.feature.extra-attack").unwrap();
+    engine
+        .ruleset_catalog
+        .features
+        .push(crate::FeatureDefinition {
+            id: extra_attack.clone(),
+            title: "Extra Attack".to_owned(),
+            description: "Test the next attack inside one action.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![crate::AtomicEffect::AttackActionAttackCount { attacks: 2 }],
+        });
+    engine
+        .state
+        .character
+        .as_mut()
+        .unwrap()
+        .features
+        .insert(extra_attack);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    let attack_modes = events
+        .iter()
+        .filter_map(crate::engine::foresight_combat::attack_roll)
+        .filter(|roll| roll.request.label == "Weapon strike attack")
+        .map(|roll| roll.request.mode)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        attack_modes,
+        [crate::RollMode::Normal, crate::RollMode::Advantage]
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::CombatWeaponMasteryVexApplied { .. }))
+            .count(),
+        2
+    );
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+}
+
+#[test]
+fn vex_is_consumed_by_the_next_attack_even_when_that_attack_misses() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_vex(&mut engine, true, 1);
+    let first = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+    assert!(
+        first
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasteryVexApplied { .. }))
+    );
+    engine.state.combat.as_mut().unwrap().setup.enemy_ac = 100;
+    let before_next_attack = engine.state().clone();
+
+    let next = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    let attack_roll = next
+        .iter()
+        .find_map(crate::engine::foresight_combat::attack_roll);
+    assert_eq!(
+        attack_roll.map(|roll| roll.request.mode),
+        Some(crate::RollMode::Advantage)
+    );
+    assert!(
+        !next
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasteryVexApplied { .. }))
+    );
+    assert!(
+        engine
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .all(|condition| {
+                condition.target != CombatTarget::Player
+                    || condition.condition.as_str() != "test.condition.vex"
+            })
+    );
+
+    let mut replayed = before_next_attack;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &next,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+}
+
+#[test]
+fn vex_requires_positive_damage_to_a_living_target() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_vex(&mut engine, true, 1);
+    let character = engine.state.character.as_ref().unwrap();
+    let weapon_id = engine.ruleset_catalog.items.last().unwrap().id.clone();
+    let catalog = &engine.ruleset_catalog;
+
+    assert!(
+        crate::weapon_mastery::vex_application_event(
+            character,
+            catalog,
+            &weapon_id,
+            crate::EquipmentSlot::Weapon,
+            0,
+            100,
+        )
+        .is_none()
+    );
+    assert!(
+        crate::weapon_mastery::vex_application_event(
+            character,
+            catalog,
+            &weapon_id,
+            crate::EquipmentSlot::Weapon,
+            1,
             0,
         )
         .is_none()

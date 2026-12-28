@@ -674,7 +674,7 @@ against modeled spell conditions on a creature within 120 feet.
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
 
-## 2024 weapon mastery choices, Graze, Sap, and Slow
+## 2024 weapon mastery choices, Graze, Sap, Slow, and Vex
 
 The catalogs contain six Weapon Mastery choices and the Fighter's
 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry typed
@@ -682,8 +682,8 @@ mastery metadata, and content validation requires each choice to point to a
 unique item with a mastery property. The existing character selection map
 stores the choices, so these releases add no save field. A long rest can
 exchange one mastered weapon while retaining the other choices; replay checks
-the exchange. Ruleset 0.1.39 and campaign 0.1.8 add Slow's runtime behavior and
-accept exact 0.1.38 / 0.1.7 saves.
+the exchange. Ruleset 0.1.40 and campaign 0.1.9 add Vex's runtime behavior and
+accept exact 0.1.39 / 0.1.8 saves.
 
 Graze applies the nonnegative attack ability modifier when a selected Graze
 weapon misses, with no weapon dice or other damage bonuses. Sap applies
@@ -691,9 +691,10 @@ Disadvantage to the target's next attack roll before the wielder's next turn
 when a selected Sap weapon hits. Slow reduces the target's Speed by 10 feet
 until the wielder's next turn after a selected Slow weapon deals positive
 damage; the existing movement condition caps overlapping reductions at 10 feet.
-Replay verifies the selected weapon, attack slot, and condition for these
-masteries; Slow additionally requires positive damage. Cleave, Nick, Push,
-Topple, and Vex still need runtime support, so 2024 Fighter entry remains
+Vex grants Advantage on the player's next attack after a selected Vex weapon
+deals positive damage. Replay verifies the selected weapon, attack slot, and
+condition for these masteries; Slow and Vex additionally require positive
+damage. Cleave, Nick, Push, and Topple still need runtime support, so 2024 Fighter entry remains
 gated. The [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
@@ -711,3 +712,19 @@ are in the generic character playtest guide. The Slow duel starts at 30 feet;
 after a successful Longbow hit, the Practice Echo should close to 10 feet under
 the 20-foot reduced Speed. The [Slow terminal steps](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run)
 describe the expected event and save-resume check.
+
+## 2024 Vex weapon mastery
+
+Vex applies only after a selected, equipped Vex weapon hits and deals positive
+damage to a living opponent. The player gains Advantage on the next attack
+against that opponent before the end of the next turn. The typed condition is
+consumed on either a hit or a miss, and a new Vex hit can refresh it. Extra
+Attacks inside one Attack action see the condition immediately. Replay verifies
+the attack declaration, selected weapon, equipment slot, positive damage, and
+authored condition. The single-opponent duel represents target scope with its
+only current opponent; broader multi-actor targeting remains open.
+
+The isolated Rapier playtest saves with Vex pending, resumes, and confirms the
+next attack uses Advantage. The source is the [2024 SRD mastery rule on page
+90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+See the [Vex terminal steps](guide-05f-generic-character-playtest.md#2024-vex-weapon-mastery-combat-run).

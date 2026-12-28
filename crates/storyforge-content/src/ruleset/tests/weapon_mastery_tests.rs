@@ -100,3 +100,19 @@ fn slow_mastery_requires_its_ten_foot_speed_reduction_condition() {
         })
     );
 }
+
+#[test]
+fn vex_mastery_requires_an_advantage_on_next_attack_condition() {
+    let mut ruleset = load_ruleset(&super::ruleset_path("dnd-5e-2024-srd")).unwrap();
+    ruleset.catalog.conditions.retain(|condition| {
+        !condition
+            .tags
+            .contains(&storyforge_core::ConditionTag::AdvantageOnNextAttack)
+    });
+
+    assert!(
+        validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.weapon-mastery-vex-condition-missing"
+        })
+    );
+}

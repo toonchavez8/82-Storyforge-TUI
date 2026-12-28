@@ -1,7 +1,7 @@
 //! Validate typed weapon references in Weapon Mastery choice categories.
 
 use storyforge_core::{CharacterChoiceKind, CreationCategoryDefinition, RuleValue};
-use storyforge_core::{ConditionTag, WeaponMasteryProperty};
+use storyforge_core::{ConditionTag, RollMode, WeaponMasteryProperty};
 
 use super::{Diagnostic, LoadedRuleset, Severity};
 
@@ -73,6 +73,25 @@ pub(super) fn validate_category(
                 code: "ruleset.weapon-mastery-slow-condition-missing",
                 message: format!(
                     "weapon mastery option `{option_id}` uses Slow but the ruleset has no 10-foot movement reduction condition"
+                ),
+                path: None,
+            });
+        }
+        if item
+            .and_then(|item| item.weapon_profile.as_ref())
+            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Vex))
+            && !ruleset.catalog.conditions.iter().any(|condition| {
+                condition
+                    .tags
+                    .contains(&ConditionTag::AdvantageOnNextAttack)
+                    && condition.attack_rolls_by == Some(RollMode::Advantage)
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.weapon-mastery-vex-condition-missing",
+                message: format!(
+                    "weapon mastery option `{option_id}` uses Vex but the ruleset has no Advantage-on-next-attack condition"
                 ),
                 path: None,
             });

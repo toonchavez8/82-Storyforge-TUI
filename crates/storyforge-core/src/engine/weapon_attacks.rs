@@ -149,6 +149,16 @@ fn append_mastery_events_after_weapon_damage(
     ) {
         events.push(event);
     }
+    if let Some(event) = crate::weapon_mastery::vex_application_event(
+        character,
+        catalog,
+        weapon_id,
+        slot,
+        damage,
+        remaining_enemy_hp,
+    ) {
+        events.push(event);
+    }
 }
 
 pub(super) fn weapon_strike_replay_context<'rules>(

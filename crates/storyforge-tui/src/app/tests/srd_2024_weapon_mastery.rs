@@ -1,14 +1,14 @@
 use super::{ContentId, GameState, Path, SaveCompatibility, load_campaign, save_envelope};
 
 #[test]
-fn previous_2024_sap_release_preserves_saves_and_rejects_unknown_packs() {
+fn previous_2024_slow_release_preserves_saves_and_rejects_unknown_packs() {
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let campaign = load_campaign(&pack).unwrap();
     let ruleset = &campaign.ruleset;
     let predecessors =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset).unwrap();
     let (version, fingerprint) = predecessors.last().unwrap();
-    assert_eq!(*version, "0.1.38");
+    assert_eq!(*version, "0.1.39");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
         ruleset_fingerprint: fingerprint,
@@ -24,7 +24,7 @@ fn previous_2024_sap_release_preserves_saves_and_rejects_unknown_packs() {
     ));
     let mut envelope = save_envelope(game.clone(), &previous[0].campaign_fingerprint);
     envelope.campaign_id = campaign.manifest.id.clone();
-    envelope.campaign_version = "0.1.7".into();
+    envelope.campaign_version = "0.1.8".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).into();
     envelope.ruleset_fingerprint = (*fingerprint).into();
@@ -47,7 +47,7 @@ fn previous_2024_sap_release_preserves_saves_and_rejects_unknown_packs() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.8");
+    assert_eq!(envelope.campaign_version, "0.1.9");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);
