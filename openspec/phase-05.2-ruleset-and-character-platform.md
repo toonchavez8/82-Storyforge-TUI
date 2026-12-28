@@ -606,14 +606,19 @@ attack uses its own ability, proficiency, damage type, and critical dice.
 Its damage includes a negative ability modifier by default. The Fighter's
 Two-Weapon Fighting style also adds a positive modifier.
 
-Replay checks the complete action and both weapon profiles. The menu chooses
-the bonus attack before rolling. Thrown weapon choices and selecting the
-bonus action after seeing the first attack remain open. Ruleset 0.1.29 accepts
-exact 0.1.28 saves. The source is the [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf).
+After the main Attack action resolves, the player may choose the offhand
+attack or end the turn. The opponent does not respond until the choice is
+resolved. A defaulted pending-choice field lets an in-progress prompt survive
+save and resume; save schema 11 remains unchanged. Replay validates the offer,
+the selected weapon profiles, and the attack cost. Thrown weapon choices and
+item recovery after a throw remain open. Ruleset 0.1.29 accepts exact 0.1.28
+saves. The source is the [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf).
 
 The isolated terminal run selected the Fighter style, equipped two Shortswords,
 and recorded an offhand hit with a +1 damage modifier. Resume retained the
-style and both items. Thrown choices and an after-attack prompt remain open.
+style and both items. The post-attack prompt is covered by core replay and a
+terminal save/resume regression; keyboard choice navigation remains available
+while the prompt is pending. Thrown choices and item recovery remain open.
 
 
 ## 2024 Wizard Spell Mastery

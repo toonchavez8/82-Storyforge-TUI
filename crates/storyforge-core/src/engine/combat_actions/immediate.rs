@@ -43,7 +43,10 @@ pub(super) fn resolve(
         }
     }
     if action == CombatAction::EndTurn {
-        if !combat.bonus_action_used && !combat.pending_martial_grapple {
+        if !combat.bonus_action_used
+            && !combat.pending_martial_grapple
+            && !combat.pending_offhand_attack
+        {
             return Some(rejected_command(
                 "a bonus action must be used before ending this way".to_owned(),
             ));
@@ -54,6 +57,10 @@ pub(super) fn resolve(
         if combat.pending_martial_grapple {
             events.push(GameEvent::CombatMartialGrappleClosed { used: false });
             projected.combat.as_mut().unwrap().pending_martial_grapple = false;
+        }
+        if combat.pending_offhand_attack {
+            events.push(GameEvent::CombatOffhandAttackDeclined);
+            projected.combat.as_mut().unwrap().pending_offhand_attack = false;
         }
         return Some(
             match append_combat_response(

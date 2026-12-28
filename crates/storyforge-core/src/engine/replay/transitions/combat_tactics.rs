@@ -4,7 +4,8 @@ use super::super::super::{
     CombatAction, CombatActor, CombatState, CombatTarget, DiceGroup, GameEvent,
     counter_ability_modifier, inventory_with_duel_object, is_prone, martial_grapple_available,
     martial_takedown_available, owned_grapple, player_can_react, prone_condition_definition,
-    prone_condition_snapshot, validate_effect_roll,
+    prone_condition_snapshot, selected_nick_offhand_weapon, two_weapon_offhand_profile,
+    validate_effect_roll, within_weapon_duel_range,
 };
 use super::{ReplayContext, ReplayStep};
 
@@ -22,6 +23,48 @@ pub(super) fn apply(
     let inventory_rules = context.inventory_rules;
     let ruleset_catalog = context.ruleset_catalog;
     match event {
+        GameEvent::CombatOffhandAttackOffered => {
+            let eligible = state.combat.as_ref().is_some_and(|combat| {
+                !combat.pending_offhand_attack
+                    && !combat.bonus_action_used
+                    && combat.enemy_hp > 0
+                    && selected_nick_offhand_weapon(state, ruleset_catalog).is_none()
+                    && two_weapon_offhand_profile(state, ruleset_catalog)
+                        .is_some_and(|profile| within_weapon_duel_range(combat, profile))
+            });
+            let valid = matches!(
+                events.first(),
+                Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::WeaponStrike
+                })
+            ) && events[..event_index].iter().any(|prior| {
+                matches!(
+                    prior,
+                    GameEvent::CombatAttackResolved {
+                        attacker: CombatActor::Player,
+                        ..
+                    }
+                )
+            });
+            if valid
+                && eligible
+                && let Some(combat) = state.combat.as_mut()
+            {
+                combat.pending_offhand_attack = true;
+            }
+        }
+        GameEvent::CombatOffhandAttackDeclined => {
+            if matches!(
+                events.first(),
+                Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::EndTurn
+                })
+            ) && let Some(combat) = state.combat.as_mut()
+                && combat.pending_offhand_attack
+            {
+                combat.pending_offhand_attack = false;
+            }
+        }
         GameEvent::CombatMartialGrappleOffered => {
             let valid = matches!(
                 events.first(),

@@ -195,14 +195,8 @@ impl App {
 
     /// Actions shown by the duel and accepted by the selection cursor.
     pub(crate) fn combat_actions(&self) -> Vec<CombatAction> {
-        if self
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.pending_martial_grapple)
-        {
-            return vec![CombatAction::MartialGrapple, CombatAction::EndTurn];
+        if let Some(actions) = self.pending_combat_choice_actions() {
+            return actions;
         }
         if let Some(responses) = self.surrender_actions() {
             return responses;
@@ -293,6 +287,21 @@ impl App {
         actions
     }
 
+    /// Keeps pending combat choices limited to their authored response options.
+    fn pending_combat_choice_actions(&self) -> Option<Vec<CombatAction>> {
+        let combat = self.engine.state().combat.as_ref()?;
+        if combat.pending_offhand_attack {
+            Some(vec![
+                CombatAction::WeaponStrikeWithOffhand,
+                CombatAction::EndTurn,
+            ])
+        } else if combat.pending_martial_grapple {
+            Some(vec![CombatAction::MartialGrapple, CombatAction::EndTurn])
+        } else {
+            None
+        }
+    }
+
     pub(in crate::app) fn add_weapon_strike_actions(&self, actions: &mut Vec<CombatAction>) {
         if self.engine.duel_weapon_strike_available() {
             actions.push(CombatAction::WeaponStrike);
@@ -303,7 +312,7 @@ impl App {
         if self.engine.duel_versatile_weapon_strike_available() {
             actions.push(CombatAction::WeaponStrikeVersatileTwoHanded);
         }
-        if self.engine.duel_two_weapon_fighting_available() {
+        if self.engine.duel_nick_offhand_attack_available() {
             actions.push(CombatAction::WeaponStrikeWithOffhand);
         }
     }

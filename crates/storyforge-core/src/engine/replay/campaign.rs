@@ -758,12 +758,15 @@ pub fn apply_events_with_campaign_rules(
                     GameEvent::CombatConditionsEndedByDamage { .. }
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
                         | GameEvent::CombatOffhandAttackStarted
+                        | GameEvent::CombatOffhandAttackOffered
+                        | GameEvent::CombatOffhandAttackDeclined
                         | GameEvent::CombatMartialGrappleOffered
                         | GameEvent::CombatPlayerSurrenderDemanded
                         | GameEvent::CombatOpponentDisabledTarget { .. }
                 )
             }) || state.combat.as_ref().is_some_and(|combat| {
                 combat.pending_martial_grapple
+                    || combat.pending_offhand_attack
                     || combat.setup.movement.is_some()
                     || combat.setup.enemy_basic_attack_damage_type.is_some()
                     || combat.pending_hostile_delayed_spell.is_some()

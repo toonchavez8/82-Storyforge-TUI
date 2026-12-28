@@ -203,3 +203,27 @@ In an isolated 80x24 copy of Academy, completed a new level-one character throug
 ## End-to-end W&W creation and spellbook resume (2026-12-11)
 
 In a fresh isolated copy of Academy 0.1.125 with embedded W&W 1.4-storyforge.137, completed Merlin's level-one creation from House through Review at 80x24. The order kept Wand and every required choice before the final four cantrips and three known spells, with Review last. After quit and relaunch, `c` showed the saved identity, House, Casting Style, Armor Class, hit points, and equipment. `p` retained the four cantrips and three level-one spells and displayed the W&W spells-known policy with no rest-time preparation. Save schema 11 remained current. The production campaign and save were untouched.
+
+## 2014 Two-Weapon Fighting prompt and resume
+
+Prepare a fresh isolated duel with two equipped Shortswords:
+
+```powershell
+./scripts/prepare-2014-two-weapon-fighting-playtest.ps1 -Destination target/2014-offhand-prompt-playtest
+cargo run -p storyforge-tui -- validate --pack target/2014-offhand-prompt-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2014-offhand-prompt-playtest
+cargo run -p storyforge-tui -- play --pack target/2014-offhand-prompt-playtest
+```
+
+In the Actions list, choose `Weapon strike`. After the main attack resolves,
+the screen should offer `Offhand bonus attack` and `End turn`, without letting
+the opponent respond first. Move the selection to `Offhand bonus attack` and
+confirm; the offhand attack should resolve and the opponent should then take
+its turn. Repeat with a fresh destination and choose `End turn` to decline the
+attack. The pending choice is saved and resumes with the same two choices. The
+app's line-oriented regression selects the main attack and the resumed offhand
+choice through the same choice navigation path. Core replay tests cover both
+resolution and decline, and confirm unrelated actions remain blocked while
+navigation still works. Save schema 11 is unchanged; older combat snapshots
+load with no pending prompt. Thrown weapon selection and item recovery after a
+throw remain open.

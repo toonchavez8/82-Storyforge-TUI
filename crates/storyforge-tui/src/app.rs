@@ -1692,6 +1692,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 mod tests {
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;
+    mod two_weapon_fighting;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;
     mod weapon_mastery_sap;

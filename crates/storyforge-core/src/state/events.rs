@@ -475,6 +475,10 @@ pub enum GameEvent {
     },
     /// The player made the Light-property extra attack with the offhand weapon.
     CombatOffhandAttackStarted,
+    /// A Light-weapon Attack action opened the optional offhand attack prompt.
+    CombatOffhandAttackOffered,
+    /// The player ended the turn without using the offered offhand attack.
+    CombatOffhandAttackDeclined,
     /// A successful unarmed strike offered the Martial Artist bonus grapple.
     CombatMartialGrappleOffered,
     /// The player used or declined the offered bonus-action grapple.

@@ -214,7 +214,9 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CraftHeroicInspirationChosen { .. }
             | GameEvent::PotionHeroicInspirationChosen { .. }
             | GameEvent::CommandRejected { .. } => quests::apply(&mut context, index, event),
-            GameEvent::CombatMartialGrappleOffered
+            GameEvent::CombatOffhandAttackOffered
+            | GameEvent::CombatOffhandAttackDeclined
+            | GameEvent::CombatMartialGrappleOffered
             | GameEvent::CombatMartialGrappleClosed { .. }
             | GameEvent::CombatGrappleReleased { .. }
             | GameEvent::CombatMartialDisarmTaken { .. }

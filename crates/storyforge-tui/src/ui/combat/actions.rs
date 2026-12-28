@@ -241,7 +241,15 @@ pub(in crate::ui) fn render_combat_action_label(
 
 /// Make Nick's Attack-action cost visible beside the ordinary offhand option.
 fn offhand_weapon_strike_label(app: &App) -> String {
-    if app.engine.duel_nick_offhand_attack_available() {
+    if app
+        .engine
+        .state()
+        .combat
+        .as_ref()
+        .is_some_and(|combat| combat.pending_offhand_attack)
+    {
+        "Offhand bonus attack".to_owned()
+    } else if app.engine.duel_nick_offhand_attack_available() {
         "Weapon strike · Nick extra attack (Attack action)".to_owned()
     } else {
         "Weapon strike · offhand bonus attack".to_owned()

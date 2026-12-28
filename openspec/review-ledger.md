@@ -3519,3 +3519,22 @@ playthroughs passing, plus the accessibility snapshot test. Strict 2014/2024
 SRD and W&W ruleset validation, strict Academy/Wizard campaign validation, and
 both doctors pass. The isolated Nick campaign also passes strict validation
 and doctor.
+
+## 2014 Two-Weapon Fighting prompt follow-up - 2026-12-28
+
+The optional offhand bonus attack now follows resolution of the main Light
+weapon Attack. The player can take the attack or end the turn, and the pending
+choice survives save/resume with schema 11 unchanged. Keyboard selection was
+initially rejected by the pending-choice command gate; allowing previous/next
+choice commands fixes the stale-selection path while unrelated actions remain
+blocked. Core tests cover event replay, bonus-action use, decline, invalid
+actions, navigation, and legacy snapshots. A TUI regression selects the main
+attack and the resumed offhand choice through terminal choice navigation. The
+isolated 2014 Wizard fixture passes strict validation and doctor. The guide
+records the manual attack and decline routes. Thrown weapon selection and item
+recovery remain open.
+
+`cargo fmt --all`, locked workspace check, strict Clippy, and the complete
+all-features test suite pass, including 107 transcript playthroughs. Strict
+Academy and W&W validation and the Academy doctor pass. The accessible layout
+snapshot regression is included in the passing suite.

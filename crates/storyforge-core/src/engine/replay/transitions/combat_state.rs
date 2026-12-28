@@ -66,12 +66,12 @@ pub(super) fn apply(
                     action: CombatAction::WeaponStrikeWithOffhand
                 })
             ) && two_weapon_offhand_profile(state, ruleset_catalog).is_some();
-            if offhand_action
-                && selected_nick_offhand_weapon(state, ruleset_catalog).is_none()
-                && let Some(combat) = state.combat.as_mut()
-                && !combat.bonus_action_used
-            {
-                combat.bonus_action_used = true;
+            let selected_nick = selected_nick_offhand_weapon(state, ruleset_catalog).is_some();
+            if offhand_action && let Some(combat) = state.combat.as_mut() {
+                combat.pending_offhand_attack = false;
+                if !selected_nick && !combat.bonus_action_used {
+                    combat.bonus_action_used = true;
+                }
             }
         }
         GameEvent::CombatSunlightDamageApplied { .. } => {

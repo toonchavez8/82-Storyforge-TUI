@@ -1820,6 +1820,7 @@ pub use replay::{
 #[cfg(test)]
 mod tests {
     mod level_up_style_replacement_tests;
+    mod two_weapon_prompt_tests;
     mod weapon_damage_floor_tests;
     mod weapon_mastery_tests;
 

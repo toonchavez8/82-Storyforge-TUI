@@ -8,7 +8,8 @@ use super::{
     configured_ability_modifier, damage_after_typed_adjustments, duel_armor_class,
     equipped_weapon_attack_bonus, equipped_weapon_item_in_slot, exhaustion_effects_for_target,
     foresight_combat, next_attack_projection, proficiency_bonus, project_next_attack_condition,
-    rejected_command, roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments,
+    rejected_command, roll_weapon_damage, roll_weapon_damage_selected,
+    selected_nick_offhand_weapon, two_weapon_offhand_profile, typed_damage_adjustments,
     weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
     weapon_strike_damage_modifier, within_weapon_duel_range,
 };
@@ -41,6 +42,45 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         | CombatAction::WeaponStrikeWithOffhand => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
+            }
+            if action == CombatAction::WeaponStrikeWithOffhand && combat.pending_offhand_attack {
+                let mut projection = None;
+                match append_offhand_weapon_attack(
+                    state,
+                    ruleset_catalog,
+                    state,
+                    combat.enemy_hp.max(0),
+                    &mut events,
+                    rng,
+                    foresight.take(),
+                ) {
+                    Ok(Some(projected)) => projection = Some(projected),
+                    Ok(None) => {}
+                    Err(reason) => return rejected_command(reason),
+                }
+                if events.iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CombatDamageApplied {
+                            target: CombatTarget::Enemy,
+                            remaining_hp: 0,
+                            ..
+                        }
+                    )
+                }) {
+                    return events;
+                }
+                let response_state = projection.as_ref().unwrap_or(state);
+                let response_combat = response_state.combat.as_ref().unwrap_or(combat);
+                return append_enemy_turn(
+                    events,
+                    response_state,
+                    response_combat,
+                    player_hp,
+                    i16::from(player_ac),
+                    ruleset_catalog,
+                    rng,
+                );
             }
             let Some(weapon_item) =
                 equipped_weapon_item_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
@@ -374,6 +414,17 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     }
                 )
             }) {
+                return events;
+            }
+            if action == CombatAction::WeaponStrike
+                && !combat.bonus_action_used
+                && selected_nick_offhand_weapon(state, ruleset_catalog).is_none()
+                && two_weapon_offhand_profile(state, ruleset_catalog)
+                    .is_some_and(|offhand| within_weapon_duel_range(combat, offhand))
+            {
+                // Pause before the opponent response so the player can see the Attack action's results.
+                // The saved pending flag restores this exact choice after a relaunch.
+                events.push(GameEvent::CombatOffhandAttackOffered);
                 return events;
             }
         }

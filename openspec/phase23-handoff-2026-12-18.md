@@ -261,3 +261,22 @@ Formatting, locked workspace check, strict Clippy, and all-features tests pass.
 The suite includes 572 passing unit tests, 107 passing transcript playthroughs,
 and the accessibility snapshot test. Strict 2014/2024 SRD and W&W ruleset
 validation, strict Academy/Wizard campaign validation, and both doctors pass.
+
+## 2014 Two-Weapon Fighting prompt follow-up — 2026-12-28
+
+The 2014 offhand bonus attack now appears after the main Light-weapon Attack
+resolves. The choice survives save/resume; taking it spends the Bonus Action,
+while ending the turn declines it. A regression exposed that the core pending
+choice gate rejected keyboard selection commands, causing the stale End Turn
+choice to be confirmed. Choice navigation now passes through both pending
+combat choice gates while unrelated actions remain rejected. Core replay and
+TUI save/resume tests cover the flow, including old snapshots defaulting to no
+pending prompt. The isolated 2014 Wizard duel passes strict content validation
+and doctor. Save schema 11 remains current. Thrown weapon choices and recovery
+after a throw remain open.
+
+Formatting, locked workspace check, strict Clippy, and the all-features
+workspace tests pass, including 107 terminal transcript playthroughs. Strict
+Academy campaign and W&W ruleset validation and the Academy doctor pass. The
+playtest commands and both terminal choices are recorded in the generic
+character guide.

@@ -155,6 +155,10 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
         }
         GameEvent::CombatActionDeclared { action } => combat_action_event_label(*action).to_owned(),
         GameEvent::CombatOffhandAttackStarted => "Made an offhand Light weapon attack".to_owned(),
+        GameEvent::CombatOffhandAttackOffered => "Offhand bonus attack is available".to_owned(),
+        GameEvent::CombatOffhandAttackDeclined => {
+            "Ended the turn without the offhand bonus attack".to_owned()
+        }
         GameEvent::CombatWeaponMasteryPushApplied { pushed_feet, .. } => {
             format!("Push moved the opponent {pushed_feet} feet away.")
         }

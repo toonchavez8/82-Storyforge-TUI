@@ -79,13 +79,48 @@ pub(super) fn handle_command_inner(
         .is_some_and(|combat| combat.pending_martial_grapple)
         && !matches!(
             command,
-            GameCommand::CombatAction {
-                action: CombatAction::MartialGrapple | CombatAction::EndTurn
-            }
+            GameCommand::SelectPreviousChoice { .. }
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::CombatAction {
+                    action: CombatAction::MartialGrapple | CombatAction::EndTurn
+                }
+                | GameCommand::CombatActionWithForesight {
+                    action: CombatAction::MartialGrapple | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionWithOpponentForesight {
+                    action: CombatAction::MartialGrapple | CombatAction::EndTurn,
+                    ..
+                }
         )
     {
         return rejected_command(
             "choose or decline the offered bonus-action grapple first".to_owned(),
+        );
+    }
+    if state
+        .combat
+        .as_ref()
+        .is_some_and(|combat| combat.pending_offhand_attack)
+        && !matches!(
+            command,
+            GameCommand::SelectPreviousChoice { .. }
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::CombatAction {
+                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn
+                }
+                | GameCommand::CombatActionWithForesight {
+                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionWithOpponentForesight {
+                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    ..
+                }
+        )
+    {
+        return rejected_command(
+            "choose or decline the offered offhand bonus attack first".to_owned(),
         );
     }
     if let GameCommand::ResolveCombatReaction { prompt, command } = command {

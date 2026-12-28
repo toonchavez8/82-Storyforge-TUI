@@ -460,7 +460,13 @@ Protection and 2024 mastery choices remain open.
   the Fighter style. Reject an unavailable bonus action and validate replay.
 - [x] Preserve exact 0.1.28 saves.
 - [x] Verify Fighter selection, offhand damage, and resume in the terminal.
-- [ ] Add thrown weapon choices and an after-attack bonus-action prompt.
+- [ ] Add thrown weapon choices, including item recovery after a throw.
+- [x] Offer the 2014 offhand bonus attack after the main Light-weapon Attack
+  action resolves. Save and resume the pending choice, then either spend the
+  bonus action on the offhand attack or decline it and end the turn. Core
+  replay and a terminal save/resume regression cover both choices and keyboard
+  navigation while the prompt is pending. Save schema 11 remains current;
+  older combat snapshots default the pending choice to closed.
 
 ## 2014 shield equipment verification
 

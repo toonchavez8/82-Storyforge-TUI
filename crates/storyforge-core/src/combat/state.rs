@@ -91,6 +91,12 @@ pub struct CombatState {
     /// An unarmed hit is awaiting the player's optional bonus-action grapple.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending_martial_grapple: bool,
+    /// A Light-weapon Attack action is waiting for the optional offhand attack.
+    ///
+    /// This is distinct from `bonus_action_used` because declining the attack
+    /// leaves the Bonus Action unspent while the turn ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending_offhand_attack: bool,
     /// Whether the next spell cast with an action must be a cantrip.
     #[serde(default)]
     pub bonus_spell_limits_action: bool,
@@ -357,6 +363,7 @@ impl CombatState {
             temporary_exhaustion: None,
             bonus_action_used: false,
             pending_martial_grapple: false,
+            pending_offhand_attack: false,
             bonus_spell_limits_action: false,
             player_movement_used: false,
             player_movement_spent_feet: 0,
