@@ -1,5 +1,30 @@
 # Storyforge implementation plan
 
+## Current checkpoint — 2026-12-28
+
+The guide-driven goal is active. The Rust workspace is on `dev-miguel-system`
+at commit `17c71f8`. Current content versions are Academy `0.1.225`, embedded
+W&W `1.4-storyforge.241`, standalone W&W `1.4-storyforge.226`, D&D 2014 SRD
+`0.1.38`, D&D 2024 SRD `0.1.35`, and the 2024 Wizard campaign `0.1.4`. Save
+schema 11 remains current.
+
+Phase 5.2's 2024 Fighting Style feats and versatile-weapon grip are verified;
+Fighter style replacement and weapon mastery remain gated. Phase 5.3 still has
+source-defined feat, school-progression, and spell-data work. Phase 6 / Guide 13
+continues from the Beautification Potion milestone. Potioneer recipe choices,
+deferred choices, special stock, and Murtlap Essence already have completed
+slices and must not be repeated.
+
+The latest full workspace run passed 1,793 tests with 3 ignored. Formatting,
+locked check, strict Clippy, strict Academy/W&W/2024 ruleset and campaign
+validation, and both campaign doctors passed. All 107 terminal transcript
+playthroughs passed. The snapshot line-ending CI failure is fixed and pushed
+in `3d9f8cf`. Continue the dependency order in
+[`guide-continuation-00-28.md`](guide-continuation-00-28.md); Guide 21
+packaging remains out of scope.
+
+## Historical status snapshot — 2026-12-19
+
 Current Academy content is 0.1.192 with embedded W&W
 1.4-storyforge.204. Guide 14's bundled route connects quests, school sessions,
 training, cohort standings, puzzles, and an exam. Exact prior-release save

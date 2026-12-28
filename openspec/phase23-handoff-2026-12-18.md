@@ -107,3 +107,56 @@ current. Do not start Guide 21's npm/npx packaging.
 - [Review ledger](review-ledger.md)
 - Guide 23 is at
   `C:\repos\toonchavez8\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs\Guide\23-documentation-review-loop.md`.
+
+## Resume update — 2026-12-28
+
+The account-move pause above is historical. The user resumed the guide-driven
+goal. The current workspace is `C:\Users\toonc\Dev\82-Storyforge-TUI`, on
+`dev-miguel-system`, at commit `17c71f8`. The worktree was clean when this
+checkpoint was written. The guide vault is at
+`C:\Users\toonc\Documents\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs`.
+
+Current content versions are Academy `0.1.225`, embedded W&W
+`1.4-storyforge.241`, standalone W&W `1.4-storyforge.226`, D&D 2014 SRD
+`0.1.38`, D&D 2024 SRD `0.1.35`, and the 2024 Wizard campaign `0.1.4`.
+Save schema 11 remains current.
+
+Since the handoff date, Phase 5.2 added the four 2024 Fighting Style feats,
+two-handed versatile-weapon attacks, critical-die handling, strict replay
+checks, and exact predecessor-save compatibility. The latest workspace run
+passed 1,793 tests with 3 ignored; formatting, locked check, and strict Clippy
+also passed. Academy and 2024 Wizard doctors passed. Strict Academy, W&W, 2024
+ruleset, and 2024 Wizard campaign validation passed. The 107 terminal
+transcript playthroughs passed. The accessibility snapshot line-ending failure
+was fixed and pushed in `3d9f8cf`.
+
+The older handoff's Potioneer recipe-picker recommendation is complete: source
+listed common and uncommon choices, deferred choices for existing Potioneers,
+Academy special stock, and the Murtlap Essence quality-profile route are now
+tracked as completed in the Phase 5.3 and Phase 6 tasklists. Do not repeat these
+slices.
+
+## Active continuation order
+
+1. Continue Phase 5.2/5.3 from `tasklists/phase-05.2.md` and
+   `tasklists/phase-05.3.md`. Open work includes Fighter style replacement and
+   2024 weapon mastery, remaining edition adapters and SRD creation fixtures,
+   remaining source-defined feats and school progression, and full spell data.
+   Keep every Fighter entry gated until its required choices and effects are
+   implemented.
+2. Continue Phase 6 / Guide 13 from `tasklists/phase-06.md`. Its latest dated
+   slice is Beautification Potion. Keep unsupported source details explicit;
+   do not infer ingredients, targets, or effects that the source omits.
+3. Review Guides 14–20 and the Guide 22–23 gates in dependency order using
+   `guide-continuation-00-28.md`, their phase tasklists, and the five-pass
+   review procedure. Guide 21 npm/npx packaging remains out of scope.
+4. The Guide 24–28 tasklist records completed implementation slices, but the
+   final continuation audit must still verify its release evidence after the
+   earlier active work is closed.
+
+Keep Conventional Commit subjects and descriptive bodies per coherent OpenSpec
+slice. Stage only attributable changes, preserve vault work, and keep large
+production files split by responsibility with useful comments and module
+documentation. Every delivered slice needs deterministic tests, strict content
+validation, applicable migration/resume checks, and a documented terminal
+route.
