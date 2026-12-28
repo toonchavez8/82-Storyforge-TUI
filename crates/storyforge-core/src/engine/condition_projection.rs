@@ -339,6 +339,7 @@ pub(super) fn project_conditions_from_events(
             }
             GameEvent::CombatBossConditionApplied { condition, .. }
             | GameEvent::CombatWeaponMasterySapApplied { condition, .. }
+            | GameEvent::CombatWeaponMasterySlowApplied { condition, .. }
                 if condition.target == target =>
             {
                 conditions.retain(|active| {

@@ -96,6 +96,35 @@ fn configure_sap(engine: &mut GameEngine, selected: bool) {
         });
 }
 
+fn configure_slow(engine: &mut GameEngine, selected: bool) {
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Slow, 1);
+    engine
+        .ruleset_catalog
+        .conditions
+        .push(crate::ConditionDefinition {
+            id: ContentId::new("test.condition.slow").unwrap(),
+            title: "Slow".to_owned(),
+            description: "Speed is reduced by 10 feet.".to_owned(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: Vec::new(),
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            action_escape_ability: None,
+            movement_restriction: Some(crate::MovementRestriction::ReducedBy(10)),
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            stabilization_check: None,
+        });
+}
+
 #[test]
 fn selected_graze_deals_only_the_ability_modifier_on_a_miss_and_replays() {
     let mut engine = weapon_strike_engine(5, 42, false);
@@ -234,4 +263,143 @@ fn unmastered_sap_weapon_does_not_impose_disadvantage() {
                 && roll.request.label != "Weapon strike attack"
                 && roll.request.mode == crate::RollMode::Disadvantage
     )));
+}
+
+#[test]
+fn selected_slow_reduces_enemy_approach_and_replays() {
+    let mut engine = weapon_strike_engine(30, 16, false);
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .movement
+        .as_mut()
+        .unwrap()
+        .enemy_attack_range_feet = 5;
+    let profile = engine
+        .ruleset_catalog
+        .items
+        .last_mut()
+        .unwrap()
+        .weapon_profile
+        .as_mut()
+        .unwrap();
+    profile.reach_feet = 600;
+    profile.normal_range_feet = Some(150);
+    configure_slow(&mut engine, true);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatWeaponMasterySlowApplied { condition, .. }
+            if condition.condition.as_str() == "test.condition.slow"
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatMoved {
+            actor: crate::CombatActor::Enemy,
+            previous_distance_feet: 30,
+            current_distance_feet: 10,
+            ..
+        }
+    )));
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+}
+
+#[test]
+fn unmastered_slow_weapon_does_not_reduce_enemy_speed() {
+    let mut engine = weapon_strike_engine(30, 16, false);
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .movement
+        .as_mut()
+        .unwrap()
+        .enemy_attack_range_feet = 5;
+    let profile = engine
+        .ruleset_catalog
+        .items
+        .last_mut()
+        .unwrap()
+        .weapon_profile
+        .as_mut()
+        .unwrap();
+    profile.reach_feet = 600;
+    profile.normal_range_feet = Some(150);
+    configure_slow(&mut engine, false);
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasterySlowApplied { .. }))
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatMoved {
+            actor: crate::CombatActor::Enemy,
+            previous_distance_feet: 30,
+            current_distance_feet: 5,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn slow_requires_positive_damage_against_a_living_target() {
+    let mut engine = weapon_strike_engine(30, 16, false);
+    configure_slow(&mut engine, true);
+    let character = engine.state.character.as_ref().unwrap();
+    let weapon_id = engine.ruleset_catalog.items.last().unwrap().id.clone();
+    let catalog = &engine.ruleset_catalog;
+
+    assert!(
+        crate::weapon_mastery::slow_application_event(
+            character,
+            catalog,
+            &weapon_id,
+            crate::EquipmentSlot::Weapon,
+            0,
+            100,
+        )
+        .is_none()
+    );
+    assert!(
+        crate::weapon_mastery::slow_application_event(
+            character,
+            catalog,
+            &weapon_id,
+            crate::EquipmentSlot::Weapon,
+            5,
+            0,
+        )
+        .is_none()
+    );
 }

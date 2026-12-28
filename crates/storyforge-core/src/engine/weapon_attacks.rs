@@ -89,13 +89,14 @@ pub(super) fn append_offhand_weapon_attack(
             defenses.immune,
         )
         .min(remaining_hp);
+        let remaining_hp_after_damage = remaining_hp.saturating_sub(amount).max(0);
         events.push(GameEvent::DiceRolled {
             roll: Box::new(damage),
         });
         events.push(GameEvent::CombatDamageApplied {
             target: CombatTarget::Enemy,
             amount,
-            remaining_hp: remaining_hp.saturating_sub(amount).max(0),
+            remaining_hp: remaining_hp_after_damage,
             concentration_save: None,
             damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
                 damage_type: context.profile.damage_type.clone(),
@@ -105,19 +106,49 @@ pub(super) fn append_offhand_weapon_attack(
                 immune: defenses.immune,
             })),
         });
-        if remaining_hp.saturating_sub(amount) > 0
-            && let Some(character) = state.character.as_ref()
-            && let Some(event) = crate::weapon_mastery::sap_application_event(
-                character,
-                catalog,
-                context.weapon_item_id,
-                slot,
-            )
-        {
-            events.push(event);
-        }
+        append_mastery_events_after_weapon_damage(
+            state,
+            catalog,
+            context.weapon_item_id,
+            slot,
+            amount,
+            remaining_hp_after_damage,
+            events,
+        );
     }
     Ok(())
+}
+
+fn append_mastery_events_after_weapon_damage(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    weapon_id: &crate::ContentId,
+    slot: crate::EquipmentSlot,
+    damage: i32,
+    remaining_enemy_hp: i32,
+    events: &mut Vec<GameEvent>,
+) {
+    if remaining_enemy_hp <= 0 {
+        return;
+    }
+    let Some(character) = state.character.as_ref() else {
+        return;
+    };
+    if let Some(event) =
+        crate::weapon_mastery::sap_application_event(character, catalog, weapon_id, slot)
+    {
+        events.push(event);
+    }
+    if let Some(event) = crate::weapon_mastery::slow_application_event(
+        character,
+        catalog,
+        weapon_id,
+        slot,
+        damage,
+        remaining_enemy_hp,
+    ) {
+        events.push(event);
+    }
 }
 
 pub(super) fn weapon_strike_replay_context<'rules>(

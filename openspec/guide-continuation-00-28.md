@@ -1203,3 +1203,28 @@ campaign validation, and both campaign doctors pass. The [Phase 5.2 tasklist](ta
 records the six remaining properties. The [generic character exchange playtest](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange)
 and [Sap combat run](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run)
 document both terminal workflows.
+
+## 2024 Slow weapon mastery - 2026-12-28
+
+The 2024 ruleset catalogs now include a dedicated Slow condition that reduces
+Speed by 10 feet. A mastered Slow weapon applies it only after a successful
+hit deals positive damage and the target remains alive; the existing movement
+restriction model caps overlapping reductions at 10 feet and expires the
+condition at the wielder's next turn. Replay checks the declared weapon action,
+selected and equipped weapon, attack slot, positive damage, and authored
+condition. No saved field was added; save schema 11 remains current.
+
+Ruleset `0.1.39` and campaign `0.1.8` accept exact `0.1.38` / `0.1.7` saves.
+The current fingerprints are `8100f74dd85d9974fe5390c8f427a70522b0f6a239e1deffa6d67ce566c5ac4d`
+and `da5722cb804c0dfb66a9c0bc98add6c126bff9a8697e500b24192555c059b959`.
+Focused core tests cover the 30-to-10-foot approach, an unmastered weapon, and
+zero damage; content validation rejects a missing Slow condition. The TUI
+resume regression offers Weapon Strike, executes the saved Longbow duel,
+persists and reloads the event log, and confirms the Practice Echo remains at
+10 feet in round two. The disposable fixture script and manual terminal steps
+are in the [generic character playtest](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run).
+
+The full all-features workspace suite, formatting, locked check, strict Clippy,
+strict 2014/2024 SRD and W&W ruleset validation, strict Academy and 2024 Wizard
+campaign validation, and Academy/Wizard doctors pass. Five properties remain:
+Cleave, Nick, Push, Topple, and Vex. 2024 Fighter entry stays gated.

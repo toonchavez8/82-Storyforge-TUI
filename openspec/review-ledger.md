@@ -3384,5 +3384,31 @@ Formatting, locked workspace check, strict Clippy, the full all-features
 workspace suite, strict 2014/2024 SRD and W&W ruleset validation, strict
 Academy and 2024 Wizard campaign validation, and both campaign doctors pass.
 See the [Phase 5.2 tasklist](tasklists/phase-05.2.md), the [weapon mastery
-implementation](phase-05.2-ruleset-and-character-platform.md#2024-weapon-mastery-choices-graze-and-sap),
+implementation](phase-05.2-ruleset-and-character-platform.md#2024-weapon-mastery-choices-graze-sap-and-slow),
 and the [generic character Sap playtest](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run).
+
+## 2024 Slow weapon mastery - 2026-12-28
+
+Both 2024 catalogs now provide the typed 10-foot Speed reduction condition for
+Slow. Core applies it after positive damage from a selected, equipped Slow
+weapon and replay verifies the attack, slot, target, damage, and condition.
+The enemy movement test proves 30 feet to 10 feet with Slow and 30 feet to 5
+feet without the selected mastery. Zero damage and defeated targets do not
+receive the effect. The content regression rejects a missing Slow condition.
+
+The ruleset is `0.1.39`, the Wizard campaign is `0.1.8`, and exact `0.1.38` /
+`0.1.7` saves migrate without changing schema 11. `doctor` reports `ok` with
+current ruleset fingerprint
+`8100f74dd85d9974fe5390c8f427a70522b0f6a239e1deffa6d67ce566c5ac4d` and
+campaign fingerprint
+`da5722cb804c0dfb66a9c0bc98add6c126bff9a8697e500b24192555c059b959`.
+
+The isolated playtest fixture passes strict validation and doctor. The TUI
+resume regression offers Weapon Strike, dispatches the Longbow hit, verifies
+the 30-to-10-foot movement, persists the save, and reloads at round two with
+the Slow event intact. Formatting, locked workspace check, strict Clippy, the
+full all-features workspace suite, strict 2014/2024 SRD and W&W ruleset
+validation, strict Academy and 2024 Wizard campaign validation, and both
+campaign doctors pass. The manual controls remain in the [Slow terminal
+playtest](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run).
+Five mastery properties remain open; Fighter entry remains gated.

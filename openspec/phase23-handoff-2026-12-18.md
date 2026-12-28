@@ -9,26 +9,37 @@ workspace is `C:\Users\toonc\Dev\82-Storyforge-TUI`, branch
 `dev-miguel-system`; repository locations and versions below describe the
 earlier handoff state.
 
-Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.38` and its Wizard
-campaign is `0.1.7`. Sap now applies and replay-validates Disadvantage on the
-target's next attack roll after a hit; an isolated terminal playtest and
-workspace verification confirm the behavior. Six other Weapon Mastery
-properties remain open and 2024 Fighter entry remains gated. Save schema 11
-does not change.
+Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.39` and its Wizard
+campaign is `0.1.8`. Graze, Sap, and Slow now resolve with replay checks. Slow
+reduces a living target's Speed by 10 feet after a mastered weapon deals
+positive damage; the deterministic duel confirms the enemy closes from 30 to
+10 feet. Exact `.1.38` / `.1.7` saves migrate, and save schema 11 does not
+change. Five properties remain open: Cleave, Nick, Push, Topple, and Vex;
+Fighter entry remains gated.
+
+The latest verification passed formatting, locked workspace check, strict
+Clippy, the full all-features workspace suite, strict 2014/2024 SRD and W&W
+ruleset validation, strict Academy and 2024 Wizard validation, and both
+campaign doctors. The TUI resume regression dispatches Weapon Strike, saves
+and reloads the event, and confirms round two at 10 feet. The December 23
+accessibility snapshot failure is already fixed by `3d9f8cf`; the focused
+snapshot test passes in the current checkout.
 
 ## Goal and stopping point
 
-The user asked to advance Storyforge through Phase 23 / Guide 23 and version
-`1.23.1`, while keeping npm/npx packaging out of scope. The user is now moving
-this work to another account and explicitly asked to stop the goal. This
-handoff records the current state; Phase 23 is not complete. The goal should
-remain paused until the user resumes it.
+The original handoff recorded a pause. The user has since resumed and updated
+the active goal: continue the required guide work in dependency order, keep
+each slice testable and playable in the terminal, maintain the OpenSpec and
+guide ledgers, use Conventional Commits with descriptive bodies, and split
+large production files by responsibility with useful developer comments.
+Advance toward Phase 23 / Guide 23 and version `1.23.1`; npm/npx packaging
+remains out of scope. Phase 23 is not complete.
 
 ## Repositories
 
-- Rust project: `C:\repos\toonchavez8\82-storyforge-tui`, branch
+- Rust project: `C:\Users\toonc\Dev\82-Storyforge-TUI`, branch
   `dev-miguel-system`.
-- Guide vault: `C:\repos\toonchavez8\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs`,
+- Guide vault: `C:\Users\toonc\Documents\Obsidian-Dnd\Wizarding World\Storyforge-TUI-Docs`,
   branch `main`.
 - The guide vault is a separate Git repository under the Obsidian vault.
   Personal `.obsidian` workspace/appearance changes were present and are not

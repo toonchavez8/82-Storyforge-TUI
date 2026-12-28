@@ -584,6 +584,15 @@ pub enum GameEvent {
         /// Replayable condition snapshot for the opponent.
         condition: CombatCondition,
     },
+    /// A mastered Slow weapon reduced the opponent's Speed after damage.
+    CombatWeaponMasterySlowApplied {
+        /// Equipment slot used for the attack.
+        slot: EquipmentSlot,
+        /// Weapon whose selected Slow mastery resolved.
+        weapon: ContentId,
+        /// Replayable movement-restriction condition for the opponent.
+        condition: CombatCondition,
+    },
     /// A player grapple contest resolved against the duel opponent.
     ///
     /// The enclosing combat command replay verifies the rolls, totals, and

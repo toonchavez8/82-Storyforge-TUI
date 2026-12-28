@@ -156,7 +156,7 @@ const SRD_2014: [(&str, &str); 38] = [
         "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
     ),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 38] = [
+pub(crate) const SRD_2024: [(&str, &str); 39] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -309,14 +309,18 @@ pub(crate) const SRD_2024: [(&str, &str); 38] = [
         "0.1.37",
         "c842813c782798d62dd84e82dc06a1dcc8fb1888289e2ad23471ccf379a38278",
     ),
+    (
+        "0.1.38",
+        "26f7348e1d0f122fadd67db45413c04ef26cfe80a153d9c5f181ef1a89b985c3",
+    ),
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "ac8d4ad1b9cd25d828fe1137a89ebab70b42589c7c6930227d8fcbb521ba8a51";
+    "da5722cb804c0dfb66a9c0bc98add6c126bff9a8697e500b24192555c059b959";
 
 // Each entry aligns with the same-index ruleset in `SRD_2024` and records the
 // exact Wizard campaign fingerprint published with that ruleset release.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 38] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 39] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -355,6 +359,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 38] = [
     "50d967c6cb3f319a15602267a51a393dc04fc76dec7ebf792a5fb23669267f7e",
     "5cdda43c12188c4662ad929a17b4bdb954faed6f2849d5055868e3ca471a9dc7",
     "7f55545c352d48fe7ebdc2ebc07a63d0e8f3b0af56ac90d7251d8d9f8be7e945",
+    "ac8d4ad1b9cd25d828fe1137a89ebab70b42589c7c6930227d8fcbb521ba8a51",
 ];
 
 pub(crate) fn previous_srd_campaign_fingerprint(
@@ -386,8 +391,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.38",
-            "26f7348e1d0f122fadd67db45413c04ef26cfe80a153d9c5f181ef1a89b985c3",
+            "0.1.39",
+            "8100f74dd85d9974fe5390c8f427a70522b0f6a239e1deffa6d67ce566c5ac4d",
         ),
         _ => return None,
     };

@@ -674,31 +674,40 @@ against modeled spell conditions on a creature within 120 feet.
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
 
-## 2024 weapon mastery choices, Graze, and Sap
+## 2024 weapon mastery choices, Graze, Sap, and Slow
 
-Ruleset 0.1.38 and campaign 0.1.7 add six Weapon Mastery choices and the
-Fighter's 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry
-typed mastery metadata, and content validation requires each choice to point
-to a unique item with a mastery property. The existing character selection map
-stores the choices, so this change adds no save field. A long rest can exchange
-one mastered weapon while retaining the other choices; replay checks the
-exchange. Exact 0.1.37 / 0.1.6 saves migrate to the new pack fingerprints.
+The catalogs contain six Weapon Mastery choices and the Fighter's
+3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry typed
+mastery metadata, and content validation requires each choice to point to a
+unique item with a mastery property. The existing character selection map
+stores the choices, so these releases add no save field. A long rest can
+exchange one mastered weapon while retaining the other choices; replay checks
+the exchange. Ruleset 0.1.39 and campaign 0.1.8 add Slow's runtime behavior and
+accept exact 0.1.38 / 0.1.7 saves.
 
 Graze applies the nonnegative attack ability modifier when a selected Graze
 weapon misses, with no weapon dice or other damage bonuses. Sap applies
 Disadvantage to the target's next attack roll before the wielder's next turn
-when a selected Sap weapon hits. Replay verifies both mastery choices and
-their complete outcomes. Cleave, Nick, Push, Slow, Topple, and Vex still need
-runtime support, so 2024 Fighter entry remains gated. The [2024 SRD Fighter
+when a selected Sap weapon hits. Slow reduces the target's Speed by 10 feet
+until the wielder's next turn after a selected Slow weapon deals positive
+damage; the existing movement condition caps overlapping reductions at 10 feet.
+Replay verifies the selected weapon, attack slot, and condition for these
+masteries; Slow additionally requires positive damage. Cleave, Nick, Push,
+Topple, and Vex still need runtime support, so 2024 Fighter entry remains
+gated. The [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [weapon properties on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91)
 define these rules.
 
-Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path
-or `./scripts/prepare-2024-sap-playtest.ps1` for Sap. In the Sap duel, scroll
+Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path,
+`./scripts/prepare-2024-sap-playtest.ps1` for Sap, or
+`./scripts/prepare-2024-slow-playtest.ps1` for Slow. In the Sap duel, scroll
 the Actions list to Weapon Strike and confirm it. The saved event log records
 Sap and the Practice Echo's next attack roll with Disadvantage. The detailed
 exchange controls and [Sap terminal steps](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run)
-are in the generic character playtest guide.
+are in the generic character playtest guide. The Slow duel starts at 30 feet;
+after a successful Longbow hit, the Practice Echo should close to 10 feet under
+the 20-foot reduced Speed. The [Slow terminal steps](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run)
+describe the expected event and save-resume check.

@@ -59,6 +59,24 @@ pub(super) fn validate_category(
                 path: None,
             });
         }
+        if item
+            .and_then(|item| item.weapon_profile.as_ref())
+            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Slow))
+            && !ruleset.catalog.conditions.iter().any(|condition| {
+                condition.title == "Slow"
+                    && condition.movement_restriction
+                        == Some(storyforge_core::MovementRestriction::ReducedBy(10))
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.weapon-mastery-slow-condition-missing",
+                message: format!(
+                    "weapon mastery option `{option_id}` uses Slow but the ruleset has no 10-foot movement reduction condition"
+                ),
+                path: None,
+            });
+        }
         if !valid {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,

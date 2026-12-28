@@ -84,3 +84,19 @@ fn sap_mastery_requires_a_condition_for_the_target_next_attack() {
         })
     );
 }
+
+#[test]
+fn slow_mastery_requires_its_ten_foot_speed_reduction_condition() {
+    let mut ruleset = load_ruleset(&super::ruleset_path("dnd-5e-2024-srd")).unwrap();
+    ruleset.catalog.conditions.retain(|condition| {
+        condition.title != "Slow"
+            || condition.movement_restriction
+                != Some(storyforge_core::MovementRestriction::ReducedBy(10))
+    });
+
+    assert!(
+        validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.weapon-mastery-slow-condition-missing"
+        })
+    );
+}

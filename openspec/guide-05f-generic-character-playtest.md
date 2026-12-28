@@ -73,8 +73,8 @@ survived resume. The terminal exchange does not change the spellbook.
 
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
-weapon deals no miss damage. Graze and Sap resolve at runtime; Cleave, Nick,
-Push, Slow, Topple, and Vex remain listed but unimplemented, so 2024 Fighter
+weapon deals no miss damage. Graze, Sap, and Slow resolve at runtime; Cleave,
+Nick, Push, Topple, and Vex remain listed but unimplemented, so 2024 Fighter
 entry stays gated. The source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -99,6 +99,26 @@ enemy's two-die attack roll with one die dropped. Quit and reopen the same
 isolated pack to confirm the schema-11 save resumes at round two. The script
 refuses to replace an existing destination, so choose another destination for
 an additional run.
+
+## 2024 Slow weapon mastery combat run
+
+Create a disposable Wizard save with a selected Slow Longbow and a live duel
+that starts at 30 feet:
+
+```powershell
+./scripts/prepare-2024-slow-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-slow-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-slow-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-slow-playtest
+```
+
+Scroll the Actions list to `Weapon strike` and press Enter. The seeded hit
+should deal damage and the Practice Echo should move from 30 feet to 10 feet,
+because its Speed is reduced from 30 feet to 20 feet. Inspect the saved event
+log for `CombatWeaponMasterySlowApplied` and the enemy `CombatMoved` event.
+Quit and reopen the same isolated pack; confirm the schema-11 save resumes at
+the next round. The script refuses to replace an existing destination, so use
+a new destination for another run.
 
 ## Manual character creation and spell-order run (2026-12-02)
 

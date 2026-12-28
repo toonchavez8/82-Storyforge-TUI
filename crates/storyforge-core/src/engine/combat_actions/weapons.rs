@@ -235,6 +235,18 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     {
                         events.push(event);
                     }
+                    if let Some(character) = state.character.as_ref()
+                        && let Some(event) = crate::weapon_mastery::slow_application_event(
+                            character,
+                            ruleset_catalog,
+                            &weapon_item.id,
+                            crate::EquipmentSlot::Weapon,
+                            amount,
+                            remaining_enemy_hp,
+                        )
+                    {
+                        events.push(event);
+                    }
                 } else if profile.mastery == Some(crate::WeaponMasteryProperty::Graze)
                     && state.character.as_ref().is_some_and(|character| {
                         crate::weapon_mastery::character_mastered_weapon(

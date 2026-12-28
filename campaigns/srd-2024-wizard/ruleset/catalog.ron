@@ -217,7 +217,8 @@
         (id: "srd2024.condition.poisoned", title: "Poisoned", description: "Attacks have Disadvantage.", attack_rolls_by: Some(Disadvantage)),
         (id: "srd2024.condition.sunburst-blinded", title: "Blinded", description: "Attacks have Disadvantage and attacks against the creature have Advantage.", tags: [blinded], attack_rolls_against: Some(Advantage), attack_rolls_by: Some(Disadvantage)),
         (id: "srd2024.condition.color-spray", title: "Blinded", description: "Attacks have Disadvantage and attacks against the creature have Advantage.", tags: [blinded], attack_rolls_against: Some(Advantage), attack_rolls_by: Some(Disadvantage)),
-        (id: "srd2024.condition.sap", title: "Sap", description: "The target has Disadvantage on its next attack roll before the start of your next turn.", tags: [disadvantage_on_next_attack])
+        (id: "srd2024.condition.sap", title: "Sap", description: "The target has Disadvantage on its next attack roll before the start of your next turn.", tags: [disadvantage_on_next_attack]),
+        (id: "srd2024.condition.slow", title: "Slow", description: "The target's Speed is reduced by 10 feet until the start of your next turn.", movement_restriction: Some(ReducedBy(10)))
     ],
     condition_damage_resistances: [
         (condition: "srd2024.condition.stoneskin", damage_type: "srd2024.damage.bludgeoning"),

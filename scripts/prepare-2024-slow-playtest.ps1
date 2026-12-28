@@ -1,0 +1,44 @@
+param(
+    [string]$Destination = (Join-Path $PSScriptRoot "../target/2024-slow-playtest")
+)
+
+$ErrorActionPreference = "Stop"
+$source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../campaigns/srd-2024-wizard")).Path
+$fixture = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "fixtures/srd2024-wizard-chain-lightning.ron")).Path
+$destinationPath = [System.IO.Path]::GetFullPath($Destination)
+if (Test-Path -LiteralPath $destinationPath) {
+    throw "The destination already exists. Choose a new directory to preserve its saves."
+}
+
+# Seed a selected Longbow mastery and a live 30-foot duel in a disposable copy.
+$save = [System.IO.File]::ReadAllText($fixture)
+$selectionPattern = 'selections: \{\},(?=\s+classes:)'
+$selectionReplacement = 'selections: { "srd2024.category.weapon-mastery": ["srd2024.option.mastery-longbow"] },'
+if ([System.Text.RegularExpressions.Regex]::Matches($save, $selectionPattern).Count -ne 1) {
+    throw "Expected one ruleset-aware character selection map."
+}
+$save = [System.Text.RegularExpressions.Regex]::Replace($save, $selectionPattern, $selectionReplacement)
+
+$replacements = [ordered]@{
+    'Skill: [' = 'Weapon: ["srd2024.proficiency.martial"], Skill: ['
+    'unique_items: {}' = 'unique_items: {(1): (instance_id: (1), definition_id: "srd2024.item.longbow", charges: None, quality: Standard, custom_name: None)}'
+    'next_instance_id: 1,' = 'next_instance_id: 2,'
+    'weapon: None,' = 'weapon: Some((1)),'
+    'enemy_ac: 11,' = 'enemy_ac: 5,'
+    'rng_seed: 1,' = 'rng_seed: 16,'
+}
+foreach ($entry in $replacements.GetEnumerator()) {
+    if (-not $save.Contains($entry.Key)) {
+        throw "The playtest fixture no longer contains the expected field $($entry.Key)."
+    }
+    $save = $save.Replace($entry.Key, $entry.Value)
+}
+
+New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force | Out-Null
+Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
+[System.IO.File]::WriteAllText(
+    (Join-Path $destinationPath ".storyforge-save.ron"),
+    $save,
+    [System.Text.UTF8Encoding]::new($false)
+)
+Write-Host "Prepared isolated 2024 Slow combat playtest at $destinationPath"
