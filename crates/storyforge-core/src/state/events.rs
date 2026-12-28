@@ -475,6 +475,18 @@ pub enum GameEvent {
     },
     /// The player made the Light-property extra attack with the offhand weapon.
     CombatOffhandAttackStarted,
+    /// The player threw an equipped weapon and it landed by the opponent.
+    CombatWeaponThrown {
+        /// Dropped object snapshot, including the exact owned instance.
+        object: crate::DroppedDuelObject,
+    },
+    /// The player recovered a thrown weapon from the duel floor.
+    CombatThrownWeaponRecovered {
+        /// Index of the object that was recovered.
+        object_index: u16,
+        /// Exact dropped object snapshot before pickup.
+        object: crate::DroppedDuelObject,
+    },
     /// A Light-weapon Attack action opened the optional offhand attack prompt.
     CombatOffhandAttackOffered,
     /// The player ended the turn without using the offered offhand attack.

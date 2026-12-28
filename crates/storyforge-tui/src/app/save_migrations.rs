@@ -304,11 +304,16 @@ pub(super) fn migrate_srd_character_and_creation(
                         .or_insert_with(|| vec![ContentId::new(option).expect("valid content ID")]);
                 }
             }
-            payload.creation.configured_step = payload.creation.configured_step.saturating_add(2);
+            // Fighter drafts stop at the new thrown-weapon choice. Other
+            // classes skip that choice with the two migrated equipment steps.
+            payload.creation.configured_step = payload
+                .creation
+                .configured_step
+                .saturating_add(if fighter { 2 } else { 3 });
         }
     } else if payload.creation.configured_step >= first_new_step {
-        // Older Wizard drafts predate both sets of Fighter-only steps.
-        payload.creation.configured_step = payload.creation.configured_step.saturating_add(4);
+        // Older Wizard drafts skip all five newer Fighter-only screens.
+        payload.creation.configured_step = payload.creation.configured_step.saturating_add(5);
     }
 }
 

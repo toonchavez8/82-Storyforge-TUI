@@ -58,7 +58,8 @@ fn observed_action(events: &[GameEvent], state: &GameState) -> AiObservedAction 
                     | CombatAction::WeaponStrike
                     | CombatAction::WeaponStrikeRerollLowDamage
                     | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
-                    | CombatAction::WeaponStrikeVersatileTwoHanded => AiObservedAction::Attack,
+                    | CombatAction::WeaponStrikeVersatileTwoHanded
+                    | CombatAction::WeaponThrow => AiObservedAction::Attack,
                     _ => AiObservedAction::Other,
                 };
             }

@@ -7,7 +7,7 @@ use super::{
     bonus_condition_removal_event, class_healing, condition_prevents_actions,
     disarm_action_available, duel_stand_cost, grapple_action_available, martial_disarm_available,
     martial_grapple_available, martial_pin_available, martial_takedown_available, owned_grapple,
-    player_casting_restrictions, player_duel_move, rejected_command,
+    player_casting_restrictions, player_duel_move, recoverable_thrown_weapon, rejected_command,
     resolve_delayed_spell_completion, resolve_stabilization_action, resolve_surrender_demand,
     resolve_surrender_response, resolve_sustained_spell_action, wears_nonproficient_armor,
 };
@@ -105,6 +105,22 @@ pub(super) fn resolve(
             GameEvent::CombatActionDeclared { action },
             GameEvent::CombatGrappleReleased {
                 condition: grapple.condition.clone(),
+            },
+        ]);
+    }
+    if let CombatAction::RecoverThrownWeapon { object_index } = action {
+        let Some(object) =
+            recoverable_thrown_weapon(state, ruleset_catalog, inventory_rules, object_index)
+        else {
+            return Some(rejected_command(
+                "the thrown weapon is not within pickup range".to_owned(),
+            ));
+        };
+        return Some(vec![
+            GameEvent::CombatActionDeclared { action },
+            GameEvent::CombatThrownWeaponRecovered {
+                object_index,
+                object,
             },
         ]);
     }

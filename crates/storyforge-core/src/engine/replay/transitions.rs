@@ -117,6 +117,8 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::SceneEntered { .. } => world::apply(&mut context, index, event),
             GameEvent::CombatStarted { .. }
             | GameEvent::CombatOffhandAttackStarted
+            | GameEvent::CombatWeaponThrown { .. }
+            | GameEvent::CombatThrownWeaponRecovered { .. }
             | GameEvent::CombatSunlightDamageApplied { .. }
             | GameEvent::CombatDamageApplied { .. }
             | GameEvent::CombatItemConsumed

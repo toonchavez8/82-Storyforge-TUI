@@ -207,10 +207,14 @@ pub(super) fn within_weapon_duel_range(
         .setup
         .movement
         .is_some_and(crate::combat::DuelMovement::is_valid)
-        && combat
-            .setup
-            .opponent
-            .is_some_and(|opponent| opponent.distance_feet <= profile.reach_feet)
+        && combat.setup.opponent.is_some_and(|opponent| {
+            opponent.distance_feet
+                <= if profile.thrown_range.is_some() {
+                    5
+                } else {
+                    profile.reach_feet
+                }
+        })
 }
 
 /// Emits the terminal event and its authored scene route.

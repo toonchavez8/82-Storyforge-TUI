@@ -315,6 +315,20 @@ impl App {
         if self.engine.duel_nick_offhand_attack_available() {
             actions.push(CombatAction::WeaponStrikeWithOffhand);
         }
+        if self.engine.duel_weapon_throw_available() {
+            actions.push(CombatAction::WeaponThrow);
+        }
+        if let Some(combat) = self.engine.state().combat.as_ref() {
+            for (index, _) in combat.dropped_objects.iter().enumerate() {
+                if let Ok(object_index) = u16::try_from(index)
+                    && self
+                        .engine
+                        .duel_thrown_weapon_recovery_available(object_index)
+                {
+                    actions.push(CombatAction::RecoverThrownWeapon { object_index });
+                }
+            }
+        }
     }
 
     pub(in crate::app) fn add_combat_scene_actions(&self, actions: &mut Vec<CombatAction>) {

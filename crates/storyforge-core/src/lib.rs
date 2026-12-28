@@ -243,8 +243,8 @@ pub use rules::{
     SlotRecoveryBudget, SpellAttackUpcastStep, SpellCasting, SpellCastingTime,
     SpellConditionDurationOverride, SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant,
     SpellReactionTrigger, SpellSlotProgression, SpellTag, SpellTargets, SpellUpcastStep,
-    StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, TimedItemCondition,
-    WeaponMasteryProperty, WeaponProfile,
+    StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, ThrownWeaponRange,
+    TimedItemCondition, WeaponMasteryProperty, WeaponProfile,
 };
 pub use school::{
     ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,

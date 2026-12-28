@@ -105,6 +105,13 @@ pub enum CombatAction {
     /// Take the Attack action and make the Light-property extra attack with the offhand.
     /// A selected Nick mastery moves that attack into the Attack action.
     WeaponStrikeWithOffhand,
+    /// Make a ranged attack with the equipped melee weapon's Thrown property.
+    WeaponThrow,
+    /// Pick up a thrown weapon lying at the opponent's feet.
+    RecoverThrownWeapon {
+        /// Index into the duel's current dropped-object list.
+        object_index: u16,
+    },
     /// Cast a repeatable low-power spell.
     CastCantrip,
     /// Spend a first-level slot for a stronger spell.
@@ -153,6 +160,7 @@ impl CombatAction {
                 | Self::WeaponStrikeRerollLowDamage
                 | Self::WeaponStrikeRerollSelectedLowDamage { .. }
                 | Self::WeaponStrikeVersatileTwoHanded
+                | Self::WeaponThrow
                 | Self::UnarmedStrike
                 | Self::CastCantrip
                 | Self::CastLeveledSpell

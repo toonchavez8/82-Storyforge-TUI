@@ -335,7 +335,7 @@ use duel_attack_modes::condition_attack_roll_mode;
 use duel_attack_modes::{
     accumulate_attack_roll_mode, combat_attack_roll_mode, next_attack_projection,
     project_next_attack_condition, spend_next_attack_conditions, unarmed_strike_attack_mode,
-    weapon_strike_attack_mode,
+    weapon_strike_attack_mode, weapon_throw_attack_mode,
 };
 mod sunlight;
 use sunlight::{append_sunlight_turn_start, apply_sunlight_damage_event};
@@ -405,6 +405,11 @@ use duel_equipment::{
     equipped_weapon_profile_in_slot, is_prone, player_duel_speed, selected_nick_offhand_weapon,
     two_weapon_offhand_profile, versatile_two_handed_attack_allowed, within_basic_duel_range,
     within_melee_duel_range, within_weapon_duel_range,
+};
+mod thrown_weapons;
+use thrown_weapons::{
+    apply_recovery_event, apply_throw_event, recoverable_thrown_weapon, throw_event,
+    thrown_weapon_throw_available, within_thrown_weapon_range,
 };
 mod combat_actions;
 mod crafting_previews;
@@ -1820,6 +1825,7 @@ pub use replay::{
 #[cfg(test)]
 mod tests {
     mod level_up_style_replacement_tests;
+    mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;
     mod weapon_damage_floor_tests;
     mod weapon_mastery_tests;
@@ -14029,6 +14035,7 @@ mod tests {
                 object: crate::HeldDuelObject { title, .. },
                 distance_from_enemy_feet: 5,
                 direction: crate::DuelObjectDirection::AwayFromPlayer,
+                player_item: None,
             }] if title == "Practice Wand"
         ));
 
@@ -29847,6 +29854,7 @@ mod tests {
                 versatile_damage_dice: None,
                 damage_type,
                 reach_feet: 10,
+                thrown_range: None,
                 normal_range_feet: None,
                 light: false,
                 two_handed: false,
@@ -30279,6 +30287,7 @@ mod tests {
                 object: crate::HeldDuelObject { id, .. },
                 distance_from_enemy_feet: 0,
                 direction: crate::DuelObjectDirection::AtFeet,
+                player_item: None,
             }] if id.as_str() == "test.object.field-guide"
         ));
         let combat = engine.state().combat.as_ref().unwrap();

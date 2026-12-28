@@ -87,6 +87,9 @@ pub struct WeaponProfile {
     pub damage_type: ContentId,
     /// Maximum authored duel distance in feet, including long range for ranged weapons.
     pub reach_feet: u16,
+    /// Range used when this melee weapon is thrown, from normal to long range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thrown_range: Option<ThrownWeaponRange>,
     /// Normal range for a ranged weapon. Distances above it impose Disadvantage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub normal_range_feet: Option<u16>,
@@ -105,6 +108,15 @@ pub struct WeaponProfile {
     /// this weapon kind through a Weapon Mastery choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mastery: Option<WeaponMasteryProperty>,
+}
+
+/// Normal and long ranges for a melee weapon with the Thrown property.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThrownWeaponRange {
+    /// Distance at which the attack has no range-based Disadvantage.
+    pub normal_feet: u16,
+    /// Maximum distance at which the attack can reach its target.
+    pub long_feet: u16,
 }
 
 /// One mastery property printed in the 2024 SRD weapon table.

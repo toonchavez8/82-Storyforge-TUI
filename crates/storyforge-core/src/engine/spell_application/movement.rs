@@ -51,6 +51,7 @@ pub(in crate::engine) fn apply_held_object_drop(
         object: object.clone(),
         distance_from_enemy_feet: expected_distance,
         direction,
+        player_item: None,
     });
     if distance_feet != expected_distance
         || current_held_objects != expected_held
@@ -144,6 +145,7 @@ pub(in crate::engine) fn apply_held_object_knockback(
             object: object.clone(),
             distance_from_enemy_feet: expected_distance,
             direction: crate::DuelObjectDirection::AwayFromPlayer,
+            player_item: None,
         });
     }
     if current_held_objects != expected_held_objects

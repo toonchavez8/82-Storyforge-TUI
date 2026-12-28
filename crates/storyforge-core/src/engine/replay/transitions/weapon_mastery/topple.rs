@@ -98,7 +98,8 @@ fn attack_context_is_valid(
                 | CombatAction::WeaponStrikeRerollLowDamage
                 | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                 | CombatAction::WeaponStrikeVersatileTwoHanded
-                | CombatAction::WeaponStrikeWithOffhand,
+                | CombatAction::WeaponStrikeWithOffhand
+                | CombatAction::WeaponThrow,
         })
     );
     let Some(attack_index) = events[..event_index]
@@ -135,7 +136,14 @@ fn attack_context_is_valid(
     let selected_weapon = state.character.as_ref().is_some_and(|character| {
         crate::weapon_mastery::character_mastered_weapon(character, catalog, contract.weapon_id)
     });
-    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot) else {
+    let thrown = matches!(
+        events.first(),
+        Some(GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponThrow
+        })
+    );
+    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot, thrown)
+    else {
         return false;
     };
     let weapon_matches = weapon_context.weapon_item_id == contract.weapon_id
@@ -164,7 +172,14 @@ fn save_result_is_valid(
     let Some(character) = state.character.as_ref() else {
         return false;
     };
-    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot) else {
+    let thrown = matches!(
+        events.first(),
+        Some(GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponThrow
+        })
+    );
+    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot, thrown)
+    else {
         return false;
     };
     let expected_dc = weapon_context

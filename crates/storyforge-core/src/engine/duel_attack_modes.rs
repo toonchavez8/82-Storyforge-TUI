@@ -268,8 +268,30 @@ pub(super) fn weapon_strike_attack_mode(
     profile: &crate::WeaponProfile,
     ruleset: &RulesetCatalog,
 ) -> crate::RollMode {
+    weapon_attack_mode_at_range(state, profile, ruleset, profile.normal_range_feet)
+}
+
+pub(super) fn weapon_throw_attack_mode(
+    state: &GameState,
+    profile: &crate::WeaponProfile,
+    ruleset: &RulesetCatalog,
+) -> crate::RollMode {
+    weapon_attack_mode_at_range(
+        state,
+        profile,
+        ruleset,
+        profile.thrown_range.map(|range| range.normal_feet),
+    )
+}
+
+fn weapon_attack_mode_at_range(
+    state: &GameState,
+    profile: &crate::WeaponProfile,
+    ruleset: &RulesetCatalog,
+    normal_range: Option<u16>,
+) -> crate::RollMode {
     let combat = state.combat.as_ref();
-    let ranged_disadvantage = profile.normal_range_feet.map(|normal_range| {
+    let ranged_disadvantage = normal_range.map(|normal_range| {
         combat.is_some_and(|combat| {
             combat.setup.opponent.is_some_and(|opponent| {
                 opponent.distance_feet > normal_range

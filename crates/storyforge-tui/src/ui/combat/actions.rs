@@ -153,21 +153,7 @@ pub(in crate::ui) fn render_combat_action_label(
         CombatAction::RespondToSurrenderDemand { accept: false } => {
             "Refuse to surrender".to_owned()
         }
-        CombatAction::UseInteractable { index } => combat
-            .available_interactables()
-            .iter()
-            .find(|(i, _)| *i == index)
-            .map_or_else(
-                || "Use interaction".to_owned(),
-                |(_, item)| {
-                    let verb = if combat.retrieval_item(&item.id).is_some() {
-                        "Retrieve"
-                    } else {
-                        "Use"
-                    };
-                    format!("{verb} {}", item.title)
-                },
-            ),
+        CombatAction::UseInteractable { index } => render_interactable_action_label(combat, index),
         CombatAction::Grapple => "Grapple (contest)".to_owned(),
         CombatAction::Intimidate => "Intimidate opponent".to_owned(),
         CombatAction::MartialGrapple => "Grapple (bonus action)".to_owned(),
@@ -178,7 +164,6 @@ pub(in crate::ui) fn render_combat_action_label(
         CombatAction::MartialDisarm { object_index, take } => {
             render_martial_disarm_label(app, combat, object_index, take)
         }
-        CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
         CombatAction::UseCharmAction => "Charm eligible humanoid".to_owned(),
         CombatAction::CalmBeast => "Beast Whisperer · Wisdom (Magical Creatures)".to_owned(),
         CombatAction::UseClassHealing { feature_index } => {
@@ -186,13 +171,16 @@ pub(in crate::ui) fn render_combat_action_label(
         }
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
         CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
-        CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
-        CombatAction::WeaponStrikeRerollLowDamage
+        CombatAction::UnarmedStrike
+        | CombatAction::WeaponStrike
+        | CombatAction::WeaponStrikeRerollLowDamage
         | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. } => {
-            attack_action_label(app, WEAPON_REROLL_LABEL)
+            render_weapon_action_label(app, action)
         }
-        CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
-        CombatAction::WeaponStrikeWithOffhand => offhand_weapon_strike_label(app),
+        CombatAction::WeaponStrikeVersatileTwoHanded
+        | CombatAction::WeaponStrikeWithOffhand
+        | CombatAction::WeaponThrow
+        | CombatAction::RecoverThrownWeapon { .. } => render_weapon_action_label(app, action),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
         CombatAction::EndTurn => "End turn".to_owned(),
@@ -237,6 +225,54 @@ pub(in crate::ui) fn render_combat_action_label(
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
     }
+}
+
+fn render_interactable_action_label(combat: &storyforge_core::CombatState, index: u16) -> String {
+    combat
+        .available_interactables()
+        .iter()
+        .find(|(candidate, _)| *candidate == index)
+        .map_or_else(
+            || "Use interaction".to_owned(),
+            |(_, item)| {
+                let verb = if combat.retrieval_item(&item.id).is_some() {
+                    "Retrieve"
+                } else {
+                    "Use"
+                };
+                format!("{verb} {}", item.title)
+            },
+        )
+}
+
+/// Keeps weapon action labels together so the top-level action map stays small.
+fn render_weapon_action_label(app: &App, action: CombatAction) -> String {
+    match action {
+        CombatAction::UnarmedStrike => attack_action_label(app, "Unarmed strike"),
+        CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
+        CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. } => {
+            attack_action_label(app, WEAPON_REROLL_LABEL)
+        }
+        CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
+        CombatAction::WeaponStrikeWithOffhand => offhand_weapon_strike_label(app),
+        CombatAction::WeaponThrow => "Throw equipped weapon".to_owned(),
+        CombatAction::RecoverThrownWeapon { object_index } => {
+            recover_thrown_weapon_label(app, object_index)
+        }
+        _ => unreachable!("only weapon actions reach this label"),
+    }
+}
+
+fn recover_thrown_weapon_label(app: &App, object_index: u16) -> String {
+    let title = app
+        .engine
+        .state()
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.dropped_objects.get(usize::from(object_index)))
+        .map_or("thrown weapon", |object| object.object.title.as_str());
+    format!("Pick up {title}")
 }
 
 /// Make Nick's Attack-action cost visible beside the ordinary offhand option.

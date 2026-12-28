@@ -752,6 +752,8 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::CalmBeast
                     | CombatAction::UseClassHealing { .. }
                     | CombatAction::WeaponStrikeWithOffhand
+                    | CombatAction::WeaponThrow
+                    | CombatAction::RecoverThrownWeapon { .. }
             ) || events[index..].iter().any(|candidate| {
                 matches!(
                     candidate,

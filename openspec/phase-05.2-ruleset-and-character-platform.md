@@ -610,15 +610,33 @@ After the main Attack action resolves, the player may choose the offhand
 attack or end the turn. The opponent does not respond until the choice is
 resolved. A defaulted pending-choice field lets an in-progress prompt survive
 save and resume; save schema 11 remains unchanged. Replay validates the offer,
-the selected weapon profiles, and the attack cost. Thrown weapon choices and
-item recovery after a throw remain open. Ruleset 0.1.29 accepts exact 0.1.28
+the selected weapon profiles, and the attack cost. Ruleset 0.1.29 accepts exact 0.1.28
 saves. The source is the [2014 SRD](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf).
 
 The isolated terminal run selected the Fighter style, equipped two Shortswords,
 and recorded an offhand hit with a +1 damage modifier. Resume retained the
 style and both items. The post-attack prompt is covered by core replay and a
 terminal save/resume regression; keyboard choice navigation remains available
-while the prompt is pending. Thrown choices and item recovery remain open.
+while the prompt is pending.
+
+## 2014 thrown weapons
+
+The 2014 catalog exposes Javelin (30/120 feet) and Handaxe (20/60 feet) as
+thrown Fighter starting choices. A throw uses the weapon's typed normal and
+long ranges, applies Disadvantage beyond normal range, and records one thrown
+attack in the duel. A hit or miss, including a lethal hit, drops the exact
+inventory instance at the opponent's feet. The player can pick it up within
+five feet; recovery keeps the same instance ID and uses a serializable event.
+Quest-protected and attuned items cannot be thrown. Save schema 11 stores the
+dropped instance through its defaulted player-item field.
+
+Ruleset `.39` accepts exact `.38` saves, including the 2014 Wizard campaign.
+Core and content tests cover range modes, invalid ranges, replay, exact-instance
+recovery, and rejected distant recovery. The TUI test covers throw, save,
+resume, pickup, and another save/resume. The isolated manual route is in the
+[generic character playtest guide](guide-05f-generic-character-playtest.md#2014-thrown-weapon-and-recovery).
+The source is the [2014 SRD weapon properties and equipment rules, page
+66](https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf#page=66).
 
 
 ## 2024 Wizard Spell Mastery

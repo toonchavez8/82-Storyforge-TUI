@@ -2,10 +2,11 @@
 
 use super::super::super::{
     CombatAction, CombatActor, CombatTarget, GameEvent, apply_combat_damage,
-    apply_magical_adrenaline_event, apply_sunlight_damage_event, class_healing,
-    damage_after_typed_adjustments, equipped_weapon_profile_in_slot, rest_exhaustion_event_matches,
-    roll_concentration_save, selected_nick_offhand_weapon, set_player_hit_points,
-    short_rest_hit_dice, short_rest_slot_recovery, spend_next_attack_conditions, target_hit_points,
+    apply_magical_adrenaline_event, apply_recovery_event, apply_sunlight_damage_event,
+    apply_throw_event, class_healing, damage_after_typed_adjustments,
+    equipped_weapon_profile_in_slot, rest_exhaustion_event_matches, roll_concentration_save,
+    selected_nick_offhand_weapon, set_player_hit_points, short_rest_hit_dice,
+    short_rest_slot_recovery, spend_next_attack_conditions, target_hit_points,
     two_weapon_offhand_profile, typed_damage_adjustments, unarmed_strike_damage_is_valid,
     weapon_strike_damage_is_valid,
 };
@@ -74,6 +75,22 @@ pub(super) fn apply(
                 }
             }
         }
+        GameEvent::CombatWeaponThrown { object } => {
+            apply_throw_event(state, ruleset_catalog, inventory_rules, events, object);
+        }
+        GameEvent::CombatThrownWeaponRecovered {
+            object_index,
+            object,
+        } => {
+            apply_recovery_event(
+                state,
+                ruleset_catalog,
+                inventory_rules,
+                events,
+                *object_index,
+                object,
+            );
+        }
         GameEvent::CombatSunlightDamageApplied { .. } => {
             apply_sunlight_damage_event(state, events, event_index, ruleset_catalog);
         }
@@ -98,6 +115,7 @@ pub(super) fn apply(
                         | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                         | CombatAction::WeaponStrikeVersatileTwoHanded
                         | CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::WeaponThrow
                 })
             );
             let weapon_slot =

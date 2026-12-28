@@ -225,8 +225,33 @@ app's line-oriented regression selects the main attack and the resumed offhand
 choice through the same choice navigation path. Core replay tests cover both
 resolution and decline, and confirm unrelated actions remain blocked while
 navigation still works. Save schema 11 is unchanged; older combat snapshots
-load with no pending prompt. Thrown weapon selection and item recovery after a
-throw remain open.
+load with no pending prompt.
+
+## 2014 thrown weapon and recovery
+
+Prepare an isolated Javelin duel and validate the copied campaign:
+
+```powershell
+./scripts/prepare-2014-thrown-weapon-playtest.ps1 -Destination target/2014-thrown-weapon-playtest
+cargo run -p storyforge-tui -- validate --pack target/2014-thrown-weapon-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2014-thrown-weapon-playtest
+cargo run -p storyforge-tui -- play --pack target/2014-thrown-weapon-playtest --transcript
+```
+
+The fixture starts with a Javelin equipped and the Practice Echo 30 feet away.
+Choose `Throw equipped weapon`. The Javelin is dropped at the opponent's feet;
+the opponent response closes the distance. If the terminal shows an attack
+reaction prompt, press Esc to let the response resolve. On the next player
+turn, choose `Pick up Javelin` once it is within five feet. Enter `:quit`,
+reopen the same pack, and confirm the Javelin remains in inventory and is no
+longer equipped.
+The save keeps schema 11. The preparation script copies campaign content into
+the destination and refuses to replace an existing directory.
+
+The core tests cover normal and long range, exact dropped instance identity,
+recovery replay, distant recovery rejection, and save/resume. Content tests
+cover both catalog profiles and invalid ranges. A TUI test covers the action
+list and recovery across two saves. Ruleset `.39` accepts exact `.38` saves.
 
 ## Veela Charm live Academy check (2026-12-28)
 

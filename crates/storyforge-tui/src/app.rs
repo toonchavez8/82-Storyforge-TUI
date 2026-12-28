@@ -1690,8 +1690,10 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod srd_2014_thrown_weapons;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;
+    mod thrown_weapon;
     mod two_weapon_fighting;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;
@@ -24882,48 +24884,51 @@ mod tests {
             &campaign.ruleset,
         )
         .unwrap();
-        let (version, fingerprint) = previous
-            .iter()
-            .find(|(version, _)| *version == "0.1.35")
-            .unwrap();
-        let campaign_fingerprint = super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
-        let mut envelope = save_envelope(
-            GameState::new(campaign.manifest.entry_scene.clone()),
-            &campaign_fingerprint,
-        );
-        envelope.campaign_id = campaign.manifest.id.clone();
-        envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
-        envelope.ruleset_version = (*version).to_owned();
-        envelope.ruleset_fingerprint = (*fingerprint).to_owned();
-        envelope.payload.creation = CharacterCreationState::new(42);
-        envelope.payload.creation.stage = CreationStage::Configured;
-        envelope.payload.creation.configured_step = 3;
-        envelope.payload.creation.draft.selections.insert(
-            ContentId::new("srd2014.category.class").unwrap(),
-            vec![ContentId::new("srd2014.class.wizard").unwrap()],
-        );
-        let compatibility = SaveCompatibility {
-            campaign_id: &campaign.manifest.id,
-            content_fingerprint: &campaign.fingerprint,
-            ruleset_id: campaign.ruleset.manifest.id.as_str(),
-            ruleset_version: &campaign.ruleset.manifest.version,
-            ruleset_fingerprint: &campaign.ruleset.fingerprint,
-            previous_srd_fingerprints: Some(&[super::PreviousSrdFingerprint {
-                ruleset_version: version,
-                ruleset_fingerprint: fingerprint,
-                campaign_fingerprint,
-            }]),
-            ruleset_catalog: Some(&campaign.ruleset.catalog),
-        };
-        assert!(super::migrate_published_save_if_needed(
-            &mut envelope,
-            compatibility
-        ));
-        assert_eq!(envelope.payload.creation.configured_step, 7);
-        assert_eq!(
-            campaign.ruleset.catalog.creation_steps[7].id.as_str(),
-            "srd2014.step.skills"
-        );
+        for (version, old_step) in [("0.1.35", 3), ("0.1.36", 5)] {
+            let (_, fingerprint) = previous
+                .iter()
+                .find(|(candidate, _)| *candidate == version)
+                .unwrap();
+            let campaign_fingerprint =
+                super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
+            let mut envelope = save_envelope(
+                GameState::new(campaign.manifest.entry_scene.clone()),
+                &campaign_fingerprint,
+            );
+            envelope.campaign_id = campaign.manifest.id.clone();
+            envelope.ruleset_id = campaign.ruleset.manifest.id.to_string();
+            envelope.ruleset_version = version.to_owned();
+            envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+            envelope.payload.creation = CharacterCreationState::new(42);
+            envelope.payload.creation.stage = CreationStage::Configured;
+            envelope.payload.creation.configured_step = old_step;
+            envelope.payload.creation.draft.selections.insert(
+                ContentId::new("srd2014.category.class").unwrap(),
+                vec![ContentId::new("srd2014.class.wizard").unwrap()],
+            );
+            let compatibility = SaveCompatibility {
+                campaign_id: &campaign.manifest.id,
+                content_fingerprint: &campaign.fingerprint,
+                ruleset_id: campaign.ruleset.manifest.id.as_str(),
+                ruleset_version: &campaign.ruleset.manifest.version,
+                ruleset_fingerprint: &campaign.ruleset.fingerprint,
+                previous_srd_fingerprints: Some(&[super::PreviousSrdFingerprint {
+                    ruleset_version: version,
+                    ruleset_fingerprint: fingerprint,
+                    campaign_fingerprint,
+                }]),
+                ruleset_catalog: Some(&campaign.ruleset.catalog),
+            };
+            assert!(super::migrate_published_save_if_needed(
+                &mut envelope,
+                compatibility
+            ));
+            assert_eq!(envelope.payload.creation.configured_step, 8);
+            assert_eq!(
+                campaign.ruleset.catalog.creation_steps[8].id.as_str(),
+                "srd2014.step.skills"
+            );
+        }
     }
 
     #[test]
@@ -25371,7 +25376,7 @@ mod tests {
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
                 43
             } else {
-                38
+                39
             };
             assert_eq!(previous_fingerprints.len(), expected_predecessors);
             for (previous_version, previous_ruleset) in previous_fingerprints {

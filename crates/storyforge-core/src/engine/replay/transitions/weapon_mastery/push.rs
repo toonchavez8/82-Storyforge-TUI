@@ -76,7 +76,8 @@ fn push_application_is_valid(
                 | CombatAction::WeaponStrikeRerollLowDamage
                 | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                 | CombatAction::WeaponStrikeVersatileTwoHanded
-                | CombatAction::WeaponStrikeWithOffhand,
+                | CombatAction::WeaponStrikeWithOffhand
+                | CombatAction::WeaponThrow,
         })
     );
     let Some((attack_index, attack_hit)) =

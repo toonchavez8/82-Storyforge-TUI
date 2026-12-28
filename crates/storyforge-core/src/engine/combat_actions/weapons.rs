@@ -9,10 +9,27 @@ use super::{
     equipped_weapon_attack_bonus, equipped_weapon_item_in_slot, exhaustion_effects_for_target,
     foresight_combat, next_attack_projection, proficiency_bonus, project_next_attack_condition,
     rejected_command, roll_weapon_damage, roll_weapon_damage_selected,
-    selected_nick_offhand_weapon, two_weapon_offhand_profile, typed_damage_adjustments,
-    weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
-    weapon_strike_damage_modifier, within_weapon_duel_range,
+    selected_nick_offhand_weapon, throw_event, two_weapon_offhand_profile,
+    typed_damage_adjustments, weapon_damage_floor, weapon_damage_reroll_threshold,
+    weapon_strike_attack_mode, weapon_strike_damage_modifier, weapon_throw_attack_mode,
+    within_thrown_weapon_range, within_weapon_duel_range,
 };
+
+/// Records the dropped instance when a thrown attack ends before the shared response path.
+fn append_throw_event_if_needed(
+    action: CombatAction,
+    state: &crate::GameState,
+    ruleset_catalog: &crate::RulesetCatalog,
+    events: &mut Vec<GameEvent>,
+) -> Result<(), String> {
+    if action == CombatAction::WeaponThrow {
+        events.push(
+            throw_event(state, ruleset_catalog)
+                .ok_or_else(|| "the thrown weapon could not be recorded".to_owned())?,
+        );
+    }
+    Ok(())
+}
 
 #[expect(
     clippy::too_many_lines,
@@ -39,7 +56,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         | CombatAction::WeaponStrikeRerollLowDamage
         | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
         | CombatAction::WeaponStrikeVersatileTwoHanded
-        | CombatAction::WeaponStrikeWithOffhand => {
+        | CombatAction::WeaponStrikeWithOffhand
+        | CombatAction::WeaponThrow => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
             }
@@ -141,14 +159,27 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 false,
             );
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
-            for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
+            let attack_count = if action == CombatAction::WeaponThrow {
+                1
+            } else {
+                attack_action_attack_count(state, ruleset_catalog)
+            };
+            for _ in 0..attack_count {
                 let attack_state = attack_projection.as_ref().unwrap_or(state);
                 if attack_state.combat.as_ref().is_none_or(|projected_combat| {
-                    !within_weapon_duel_range(projected_combat, profile)
+                    if action == CombatAction::WeaponThrow {
+                        !within_thrown_weapon_range(projected_combat, profile)
+                    } else {
+                        !within_weapon_duel_range(projected_combat, profile)
+                    }
                 }) {
                     break;
                 }
-                let attack_mode = weapon_strike_attack_mode(attack_state, profile, ruleset_catalog);
+                let attack_mode = if action == CombatAction::WeaponThrow {
+                    weapon_throw_attack_mode(attack_state, profile, ruleset_catalog)
+                } else {
+                    weapon_strike_attack_mode(attack_state, profile, ruleset_catalog)
+                };
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Weapon strike attack",
@@ -270,6 +301,14 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                                 "a selected damage die was not rolled by this attack".to_owned(),
                             );
                         }
+                        if let Err(reason) = append_throw_event_if_needed(
+                            action,
+                            state,
+                            ruleset_catalog,
+                            &mut events,
+                        ) {
+                            return rejected_command(reason);
+                        }
                         return events;
                     }
                     if let Some(character) = state.character.as_ref()
@@ -373,6 +412,14 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         })),
                     });
                     if remaining_enemy_hp == 0 {
+                        if let Err(reason) = append_throw_event_if_needed(
+                            action,
+                            state,
+                            ruleset_catalog,
+                            &mut events,
+                        ) {
+                            return rejected_command(reason);
+                        }
                         return events;
                     }
                 }
@@ -403,6 +450,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     Ok(None) => {}
                     Err(reason) => return rejected_command(reason),
                 }
+            }
+            if let Err(reason) =
+                append_throw_event_if_needed(action, state, ruleset_catalog, &mut events)
+            {
+                return rejected_command(reason);
             }
             if events.iter().any(|event| {
                 matches!(

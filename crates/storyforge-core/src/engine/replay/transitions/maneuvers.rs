@@ -293,6 +293,7 @@ pub(super) fn apply(
                         object: object.clone(),
                         distance_from_enemy_feet: 0,
                         direction: crate::DuelObjectDirection::AtFeet,
+                        player_item: None,
                     });
                 }
                 Some((held, dropped))

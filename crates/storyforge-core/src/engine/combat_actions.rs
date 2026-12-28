@@ -24,16 +24,18 @@ use super::{
     next_attack_projection, opponent_strength_or_dexterity_check, owned_grapple,
     player_casting_restrictions, player_duel_move, proficiency_bonus,
     project_next_attack_condition, prone_condition_definition, prone_condition_snapshot,
-    rejected_command, resolve_calm_beast, resolve_charm_action, resolve_delayed_spell_completion,
-    resolve_stabilization_action, resolve_surrender_demand, resolve_surrender_response,
-    resolve_sustained_spell_action, retrieve_interaction_item, roll_dice,
-    roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
-    selected_nick_offhand_weapon, spell_target_armor_class, two_weapon_offhand_profile,
-    typed_damage_adjustments, unarmed_strike_attack_mode, unarmed_strike_damage_bonus,
-    unarmed_strike_damage_die, unarmed_strike_damage_request, unarmed_strike_fixed_damage,
+    recoverable_thrown_weapon, rejected_command, resolve_calm_beast, resolve_charm_action,
+    resolve_delayed_spell_completion, resolve_stabilization_action, resolve_surrender_demand,
+    resolve_surrender_response, resolve_sustained_spell_action, retrieve_interaction_item,
+    roll_dice, roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
+    selected_nick_offhand_weapon, spell_target_armor_class, throw_event,
+    thrown_weapon_throw_available, two_weapon_offhand_profile, typed_damage_adjustments,
+    unarmed_strike_attack_mode, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
+    unarmed_strike_damage_request, unarmed_strike_fixed_damage,
     versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode, weapon_strike_damage_modifier, wears_nonproficient_armor,
-    within_basic_duel_range, within_melee_duel_range, within_weapon_duel_range,
+    weapon_strike_attack_mode, weapon_strike_damage_modifier, weapon_throw_attack_mode,
+    wears_nonproficient_armor, within_basic_duel_range, within_melee_duel_range,
+    within_thrown_weapon_range, within_weapon_duel_range,
 };
 
 mod immediate;
@@ -375,6 +377,7 @@ pub(super) fn resolve_combat_action(
             | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
             | CombatAction::WeaponStrikeVersatileTwoHanded
             | CombatAction::WeaponStrikeWithOffhand
+            | CombatAction::WeaponThrow
             | CombatAction::CastCantrip
             | CombatAction::CastLeveledSpell
             | CombatAction::Grapple
@@ -425,6 +428,7 @@ pub(super) fn resolve_combat_action(
             | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
             | CombatAction::WeaponStrikeVersatileTwoHanded
             | CombatAction::WeaponStrikeWithOffhand
+            | CombatAction::WeaponThrow
     ) {
         if matches!(
             action,
@@ -448,7 +452,19 @@ pub(super) fn resolve_combat_action(
                 "an equipped weapon with a valid profile is required".to_owned(),
             );
         };
-        if !within_weapon_duel_range(combat, profile) {
+        if action == CombatAction::WeaponThrow
+            && !thrown_weapon_throw_available(state, ruleset_catalog)
+        {
+            return rejected_command(
+                "the equipped weapon cannot be thrown at this distance".to_owned(),
+            );
+        }
+        if action == CombatAction::WeaponThrow && !within_thrown_weapon_range(combat, profile) {
+            return rejected_command(
+                "the opponent is beyond the thrown weapon's long range".to_owned(),
+            );
+        }
+        if action != CombatAction::WeaponThrow && !within_weapon_duel_range(combat, profile) {
             return rejected_command(
                 "the opponent is beyond the equipped weapon's reach".to_owned(),
             );
@@ -586,7 +602,8 @@ pub(super) fn resolve_combat_action(
         | CombatAction::WeaponStrikeRerollLowDamage
         | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
         | CombatAction::WeaponStrikeVersatileTwoHanded
-        | CombatAction::WeaponStrikeWithOffhand => weapons::resolve(context),
+        | CombatAction::WeaponStrikeWithOffhand
+        | CombatAction::WeaponThrow => weapons::resolve(context),
         CombatAction::UseItem
         | CombatAction::AttemptEscape
         | CombatAction::MaintainDedication

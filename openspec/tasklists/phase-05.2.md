@@ -460,13 +460,24 @@ Protection and 2024 mastery choices remain open.
   the Fighter style. Reject an unavailable bonus action and validate replay.
 - [x] Preserve exact 0.1.28 saves.
 - [x] Verify Fighter selection, offhand damage, and resume in the terminal.
-- [ ] Add thrown weapon choices, including item recovery after a throw.
+- [x] Add the 2014 Javelin (30/120 feet) and Handaxe (20/60 feet) thrown
+  profiles and the optional Fighter starting choice. Throw once as a duel
+  action, apply normal/long range attack modes, drop the exact item instance on
+  hit or miss, reject protected or attuned items, and offer pickup within five
+  feet. Cover content validation, event replay, save/resume, terminal actions,
+  and strict pack validation. Ruleset `.39` accepts exact `.38` saves; schema
+  11 remains unchanged. The duel still models one opponent.
 - [x] Offer the 2014 offhand bonus attack after the main Light-weapon Attack
   action resolves. Save and resume the pending choice, then either spend the
   bonus action on the offhand attack or decline it and end the turn. Core
   replay and a terminal save/resume regression cover both choices and keyboard
   navigation while the prompt is pending. Save schema 11 remains current;
   older combat snapshots default the pending choice to closed.
+
+The thrown weapon test matrix covers both authored range profiles, invalid
+range data, long-range rejection, exact-instance recovery after ordinary and
+lethal hits, recovery replay and save/resume, plus the isolated terminal action
+path. The manual route is recorded in `guide-05f-generic-character-playtest.md`.
 
 ## 2014 shield equipment verification
 

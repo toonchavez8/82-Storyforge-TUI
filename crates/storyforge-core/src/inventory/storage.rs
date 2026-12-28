@@ -483,6 +483,39 @@ impl Inventory {
             .ok_or(InventoryError::InstanceNotFound(instance_id))
     }
 
+    /// Restores a previously removed unique instance without changing its ID.
+    ///
+    /// This is used when a saved duel returns an exact item instance to its
+    /// owner. The normal capacity and weight checks still apply.
+    pub(crate) fn restore_unique_item(
+        &mut self,
+        instance: ItemInstance,
+        rules: &InventoryRules,
+    ) -> Result<(), InventoryError> {
+        let item_rules = required_item_rules(rules, &instance.definition_id)?;
+        if item_rules.stack_limit.is_some() {
+            return Err(InventoryError::NotUnique(instance.definition_id));
+        }
+        if self.unique_items.contains_key(&instance.instance_id) {
+            return Err(InventoryError::InstanceAlreadyOwned(instance.instance_id));
+        }
+        let used = self.used_slots(rules)?;
+        let required = add_capacity(used, 1, item_rules.slot_cost)?;
+        self.check_capacity(required)?;
+        self.check_added_weight(&instance.definition_id, 1, rules)?;
+        let next_id = instance
+            .instance_id
+            .0
+            .checked_add(1)
+            .ok_or(InventoryError::InstanceIdExhausted)?;
+        self.next_instance_id = self.next_instance_id.max(next_id);
+        if item_rules.quest_item {
+            self.quest_items.insert(instance.definition_id.clone());
+        }
+        self.unique_items.insert(instance.instance_id, instance);
+        Ok(())
+    }
+
     // Keep the same instance identity while a charged consumable has doses left.
     pub(crate) fn spend_unique_charge(
         &mut self,

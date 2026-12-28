@@ -74,6 +74,9 @@ pub enum InventoryError {
     /// No item instance exists with the supplied identifier.
     #[error("item instance {0:?} is not owned")]
     InstanceNotFound(ItemInstanceId),
+    /// The restored item instance is already present in inventory.
+    #[error("item instance {0:?} is already owned")]
+    InstanceAlreadyOwned(ItemInstanceId),
     /// The deterministic instance-ID counter cannot allocate another ID.
     #[error("unique item instance ID counter is exhausted")]
     InstanceIdExhausted,

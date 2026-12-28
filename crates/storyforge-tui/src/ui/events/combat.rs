@@ -35,6 +35,8 @@ pub(in crate::ui) fn combat_action_event_label(action: CombatAction) -> &'static
             "Attempted versatile weapon strike with two hands"
         }
         CombatAction::WeaponStrikeWithOffhand => "Attempted an offhand Light weapon attack",
+        CombatAction::WeaponThrow => "Threw a weapon",
+        CombatAction::RecoverThrownWeapon { .. } => "Picked up a thrown weapon",
         CombatAction::CastCantrip => "Cast cantrip",
         CombatAction::CastLeveledSpell => "Cast leveled spell",
         CombatAction::EndTurn => "Ended turn",
@@ -155,6 +157,12 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
         }
         GameEvent::CombatActionDeclared { action } => combat_action_event_label(*action).to_owned(),
         GameEvent::CombatOffhandAttackStarted => "Made an offhand Light weapon attack".to_owned(),
+        GameEvent::CombatWeaponThrown { object } => {
+            format!("Threw {}", object.object.title)
+        }
+        GameEvent::CombatThrownWeaponRecovered { object, .. } => {
+            format!("Picked up {}", object.object.title)
+        }
         GameEvent::CombatOffhandAttackOffered => "Offhand bonus attack is available".to_owned(),
         GameEvent::CombatOffhandAttackDeclined => {
             "Ended the turn without the offhand bonus attack".to_owned()

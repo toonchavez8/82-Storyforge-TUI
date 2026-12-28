@@ -3553,3 +3553,30 @@ After quit and resume, the condition remained at 599 rounds and the Charm
 action was absent. The production pack and saves were untouched. The focused
 core test `veela_charm_uses_hostile_save_advantage_ends_on_harm_and_replays`
 passes. Social follow-up and the non-duel one-hour timer remain unsupported.
+
+## 2014 thrown weapon choices and recovery — 2026-12-29
+
+Added typed Javelin (30/120 feet) and Handaxe (20/60 feet) profiles to the
+standalone 2014 SRD and Wizard campaign. Throw and recovery events replay-check
+range, equipment, item identity, and pickup distance. A thrown weapon is dropped
+on hit or miss, including lethal hits; a player-owned item can be recovered
+within five feet while preserving its instance ID. Protected and attuned items
+cannot be thrown.
+
+Ruleset `.39` registers exact `.38` save migration; save schema 11 remains
+unchanged. Its fingerprint is `b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd`;
+the Wizard campaign fingerprint is `ef3cb8c1704f77662662494dc0348fa400e4d0dca560d69ff91509032e9ccc3f`.
+Focused core/content/TUI tests cover normal and long range, invalid catalogs,
+replay, exact-instance recovery, and save/resume. Strict ruleset and campaign
+validation report no warnings or errors, and doctor reports `ok`.
+
+The isolated transcript run threw the Javelin at 30 feet, dealt 4 damage, and
+closed the Echo to 5 feet. After the Echo missed, pickup restored instance 1;
+the action disappeared. Quit and resume showed the Javelin in the character
+sheet inventory and no weapon equipped. Exact `.38` migration and the focused
+TUI save/resume regression pass. `cargo fmt --all`, locked workspace check,
+strict all-target/all-feature Clippy, and the locked all-features workspace
+test suite pass. The suite includes the accessibility snapshot regression and
+107 transcript playthroughs. Strict 2014 and 2024 SRD rulesets and Wizard
+campaigns, Wands & Wizards, and Academy all validate with zero warnings or
+errors; the 2014 Wizard, 2024 Wizard, and Academy doctors report `ok`.

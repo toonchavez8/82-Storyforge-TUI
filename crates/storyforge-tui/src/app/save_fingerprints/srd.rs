@@ -2,7 +2,7 @@
 
 use storyforge_content::LoadedCampaign;
 
-const SRD_2014: [(&str, &str); 38] = [
+const SRD_2014: [(&str, &str); 39] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -154,6 +154,10 @@ const SRD_2014: [(&str, &str); 38] = [
     (
         "0.1.37",
         "86c6ec6ee6f5ff5e36db66b77823fcf8c03a05f6aa7fe892b844032e0a768004",
+    ),
+    (
+        "0.1.38",
+        "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
     ),
 ];
 pub(crate) const SRD_2024: [(&str, &str); 43] = [
@@ -406,8 +410,8 @@ pub(crate) fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.38",
-            "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
+            "0.1.39",
+            "b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,

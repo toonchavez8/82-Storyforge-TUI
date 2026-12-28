@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{BattlefieldDefinition, Cover};
-use crate::{ContentId, DiceRollRequest};
+use crate::{ContentId, DiceRollRequest, ItemInstance};
 
 /// Terminal outcomes of the duel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +180,11 @@ pub struct DroppedDuelObject {
     pub distance_from_enemy_feet: u16,
     /// Direction from the opponent to the object.
     pub direction: DuelObjectDirection,
+    /// Exact player-owned item instance when a thrown weapon is on the ground.
+    ///
+    /// Older saves and objects dropped by opponents omit this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_item: Option<ItemInstance>,
 }
 
 /// Content-authored setup for one one-versus-one duel.

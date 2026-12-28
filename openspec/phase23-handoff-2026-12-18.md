@@ -297,3 +297,27 @@ The focused hostile-save/replay core test passes, and the isolated campaign
 passes strict validation and doctor. Social follow-up and the non-duel one-hour
 timer remain unsupported by the current duel model. Continue the open Phase
 5.3 and Phase 6 / Guide 13 work before moving to the later guide releases.
+
+## Phase 5.2 thrown weapons — 2026-12-29
+
+The 2014 SRD and Wizard campaign now include Javelin (30/120 feet) and Handaxe
+(20/60 feet) thrown profiles. The duel offers a throw when an eligible weapon
+is equipped and in range, applies normal/long range modes, and drops the exact
+item instance on either outcome. Pickup is offered within five feet and
+preserves that instance through replay and save/resume. Quest-protected and
+attuned items are rejected. The 2014 ruleset is `.39`; exact `.38` saves are
+registered for migration with save schema 11 unchanged.
+
+Core tests cover throw range, event replay, and exact-instance recovery;
+content tests cover both profiles and invalid ranges; the TUI test covers the
+visible action, recovery, and two save/resume boundaries. The isolated terminal
+route is `scripts/prepare-2014-thrown-weapon-playtest.ps1` and is documented in
+the generic character playtest guide. Strict ruleset and campaign validation
+report no warnings or errors; doctor reports `ok`. In transcript play, the
+Javelin hit at 30 feet, the opponent closed to 5 feet and missed, pickup
+restored the exact instance, and quit/resume retained it in inventory with no
+weapon equipped. Exact `.38` migration passes. Continue Phase 5.2/5.3 and Phase
+6 work in guide order. Formatting, locked workspace check, strict Clippy,
+all-features workspace tests, strict validation of both SRD editions, Wands &
+Wizards, Academy, and all three campaign doctors pass. The suite includes 107
+transcript playthroughs and the accessibility snapshot regression.

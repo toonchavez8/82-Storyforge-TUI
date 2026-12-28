@@ -573,6 +573,9 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
         if occupies_weapon_slot != item.weapon_profile.is_some()
             || item.weapon_profile.as_ref().is_some_and(|profile| {
                 profile.reach_feet == 0
+                    || profile.thrown_range.is_some_and(|range| {
+                        range.normal_feet == 0 || range.long_feet < range.normal_feet
+                    })
                     || (profile.light && profile.two_handed)
                     || profile
                         .normal_range_feet
@@ -996,6 +999,7 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 
 #[cfg(test)]
 mod tests {
+    mod thrown_weapon_tests;
     mod weapon_mastery_tests;
 
     use std::{
@@ -7614,6 +7618,7 @@ mod tests {
                 versatile_damage_dice: None,
                 damage_type: ContentId::new("core.damage.slashing").unwrap(),
                 reach_feet: 10,
+                thrown_range: None,
                 normal_range_feet: None,
                 light: false,
                 two_handed: false,
