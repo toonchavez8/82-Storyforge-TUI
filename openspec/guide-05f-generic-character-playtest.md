@@ -75,12 +75,12 @@ Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
 weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, Push, and Nick now
 resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated.
-Core now saves added opponents by stable ID, replays target-specific damage and
+Core saves added opponents by stable ID, replays target-specific damage and
 life-state changes, and resolves their movement and response turns in authored
-order while preserving the legacy primary opponent. The terminal still offers
-player attacks against only that primary opponent. A live multi-opponent
-content fixture, exact fingerprint migration, terminal target picker, and
-playable Cleave run remain open. The
+order while preserving the legacy primary opponent. The terminal supports
+stable-ID spell, direct-strike, and weapon-mastery targets. The paired-echo
+content fixture, exact campaign fingerprint migration, and a terminal response
+run are complete. Cleave's extra attack remains open. The
 source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -199,8 +199,51 @@ list and confirm. The action should remain available despite the spent Bonus
 Action and resolve two player attacks. Inspect the combat log, save, quit, and
 reopen the same pack. The log should retain the offhand Light attack marker.
 The script refuses to replace an existing destination, so choose a fresh path
-for another run. Cleave remains gated until the terminal can target added
-opponents and resolve their response turns.
+for another run. The terminal can target added opponents and resolve their
+response turns; Cleave remains gated until its distinct-target extra attack is
+implemented.
+
+## 2024 paired-echo multi-opponent run
+
+Prepare and validate an isolated Wizard campaign with a stable-ID second echo:
+
+```powershell
+./scripts/prepare-2024-multi-opponent-playtest.ps1 -Destination target/2024-multi-opponent-playtest
+cargo run -p storyforge-tui -- validate --pack target/2024-multi-opponent-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-multi-opponent-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-multi-opponent-playtest
+```
+
+In the arrival scene, choose `Practice against a pair of echoes.`. The circle
+should start with the primary Practice Echo at 30 feet and the second echo at
+-30 feet with stable ID 1. On the first player action, both living echoes take
+their response in authored order. The transcript playtest recorded the first
+echo closing to 5 feet, then the second echo moving from -30 to -5 feet and
+offering its attack as a reaction. Save and quit, then reopen the isolated
+campaign to confirm the roster, positions, and pending response survive resume.
+The reviewed resume screen showed a pending reaction from Second Practice Echo
+(`21 vs AC 10`) with Shield available.
+The exact `.1.12` campaign fingerprint migrates to `.1.13` without changing
+save schema 11. The preparation script refuses an existing destination.
+
+During combat, press Tab before a supported spell or direct strike to cycle
+through its legal living targets and confirm the selected target name. The
+focused spell, direct-strike, and mastery tests cover target-specific replay and
+save/resume. For a fresh line-oriented response check, prepare another copy and
+run:
+
+```powershell
+./scripts/prepare-2024-multi-opponent-playtest.ps1 -Destination target/2024-multi-opponent-transcript
+@('3', ':confirm', ':quit') | cargo run -p storyforge-tui -- play --pack target/2024-multi-opponent-transcript --transcript
+```
+
+The migrated campaign fingerprint is
+`df6c22cd4618d5f120bf643d839bf891cc5ac99ccf536285c0d7da1c1c19def9`; its
+embedded ruleset remains at `0.1.43`. Focused tests verify the authored stable
+opponent setup, exact predecessor migration, and rejection of an unknown prior
+fingerprint. The existing direct-target and spell-target suites cover target
+cycling and save/resume. Cleave's extra attack remains unimplemented, so 2024
+Fighter entry stays gated.
 
 ## Manual character creation and spell-order run (2026-12-02)
 
@@ -294,9 +337,10 @@ battlefield position and current target distance. Existing player and primary
 opponent movement also refreshes added-opponent distances.
 
 This movement replay slice did not add a player-controlled movement action.
-Added-opponent movement now runs automatically during the response phase; the
-live content fixture and manual terminal check remain pending. Run the focused
-movement replay coverage with
+Added-opponent movement now runs automatically during the response phase. The
+paired-echo fixture exercises it in the terminal, including the added
+opponent's saved position and stable-ID reaction. Run the focused movement
+replay coverage with
 `cargo test -p storyforge-core --lib combat_opponent_movement_tests --locked`.
 
 ## Authored-order opponent response turns (2026-12-29)
@@ -314,6 +358,6 @@ cargo test -p storyforge-core additional_opponent_turn_tests -- --nocapture
 cargo test -p storyforge-tui combat_log_names_stable_additional_opponent_attacks -- --nocapture
 ```
 
-The manual terminal run remains pending until an isolated content fixture and
-its exact fingerprint migration are added. Player-facing multi-opponent target
-selection and Cleave remain gated.
+The paired-echo fixture, exact fingerprint migration, and terminal response
+run are complete. Cleave's extra attack remains open; 2024 Fighter entry stays
+gated until that rule is modeled and playtested.

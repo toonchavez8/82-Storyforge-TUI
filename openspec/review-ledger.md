@@ -3711,3 +3711,20 @@ workspace run includes the accessibility snapshot and 107
 transcript playthroughs. Strict Academy and W&W validation and Academy doctor
 also pass. The live content fixture, exact fingerprint migration, and manual
 terminal encounter remain open.
+
+## Phase 5.2 paired-echo campaign fixture — 2026-12-29
+
+Added a separate Wizard campaign choice that starts the primary Practice Echo
+and one stable-ID additional echo at signed positions +30 and -30 feet. The
+content validates strictly. Campaign version 0.1.13 accepts the exact 0.1.12
+fingerprint under the exact current 2024 SRD 0.1.43 ruleset and rejects unknown
+predecessors; save schema 11 is unchanged. Published ruleset migration now
+lands on campaign 0.1.13.
+
+The isolated prep script and a real terminal startup show the pair choice. A
+transcript playthrough starts the encounter, resolves both authored-order
+responses, records the added echo's stable-ID movement and reaction, and saves
+the migrated roster. Reopening the real TUI resumes on the saved reaction
+prompt with Shield available. Two focused TUI tests cover authored content and
+migration. Strict validation and doctor pass. The fixture/migration/response
+gate is closed; Cleave and its separate extra-attack playtest remain open.

@@ -1,0 +1,73 @@
+use super::{ContentId, GameState, Path, SaveCompatibility, load_campaign, save_envelope};
+
+fn wizard_campaign() -> storyforge_content::LoadedCampaign {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+    load_campaign(&pack).expect("the bundled Wizard campaign loads")
+}
+
+#[test]
+fn paired_echo_choice_loads_the_authored_stable_opponent() {
+    let campaign = wizard_campaign();
+    let arrival = campaign
+        .scenes
+        .iter()
+        .find(|scene| scene.id.as_str() == "glass.scene.arrival")
+        .expect("arrival scene is present");
+    assert_eq!(arrival.choices[0].id, "practice");
+    assert_eq!(arrival.choices[1].id, "read-chart");
+    assert_eq!(arrival.choices[2].id, "practice-pair");
+    let setup = arrival
+        .choices
+        .iter()
+        .find(|choice| choice.id == "practice-pair")
+        .and_then(|choice| choice.combat.as_ref())
+        .expect("paired practice choice starts a duel");
+
+    assert_eq!(setup.encounter_id.as_str(), "glass.encounter.practice-pair");
+    assert_eq!(setup.additional_opponents.len(), 1);
+    assert_eq!(setup.additional_opponents[0].id.0, 1);
+    assert_eq!(setup.additional_opponents[0].position_feet, -30);
+    assert_eq!(setup.additional_opponents[0].targeting.distance_feet, 30);
+}
+
+#[test]
+fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejected() {
+    let campaign = wizard_campaign();
+    let ruleset = &campaign.ruleset;
+    let scene = ContentId::new("glass.scene.arrival").expect("valid arrival scene ID");
+    let game = GameState::new(scene);
+    let mut envelope = save_envelope(
+        game,
+        "56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55",
+    );
+    envelope.campaign_id.clone_from(&campaign.manifest.id);
+    envelope.campaign_version = "0.1.12".into();
+    envelope.ruleset_id = ruleset.manifest.id.to_string();
+    envelope.ruleset_version = ruleset.manifest.version.clone();
+    envelope.ruleset_fingerprint = ruleset.fingerprint.clone();
+    let compatibility = SaveCompatibility {
+        campaign_id: campaign.manifest.id.as_str(),
+        content_fingerprint: &campaign.fingerprint,
+        ruleset_id: ruleset.manifest.id.as_str(),
+        ruleset_version: &ruleset.manifest.version,
+        ruleset_fingerprint: &ruleset.fingerprint,
+        previous_srd_fingerprints: None,
+        ruleset_catalog: Some(&ruleset.catalog),
+    };
+
+    let mut unknown = envelope.clone();
+    unknown.content_fingerprint.push('0');
+    assert!(!super::super::migrate_published_save_if_needed(
+        &mut unknown,
+        compatibility
+    ));
+    assert_eq!(unknown.campaign_version, "0.1.12");
+
+    assert!(super::super::migrate_published_save_if_needed(
+        &mut envelope,
+        compatibility
+    ));
+    assert_eq!(envelope.campaign_version, "0.1.13");
+    assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
+}

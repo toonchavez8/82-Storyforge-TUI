@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including a preview and per-die choice flow for 2014 Great Weapon Fighting. Graze, Sap, Slow, Vex, Topple, Push, and Nick have runtime and replay paths. The 2014 Two-Weapon Fighting prompt persists through save/resume, and the 2014 Javelin/Handaxe throw and exact-instance recovery are playable. Spellbook, direct weapon, unarmed, and Sap/Slow/Vex/Topple/Push targeting can select added opponents by stable ID and resume their effects. Cleave, baseline adapters, school progression, the live multi-opponent fixture, and full spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow. Graze, Sap, Slow, Vex, Topple, Push, and Nick have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Cleave, baseline adapters, school progression, and full spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices now work. Special stock, deferred Potioneer choices, and Murtlap Essence brewing also work. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1338,3 +1338,23 @@ migration, and manual terminal playthrough remain open; Fighter and Cleave stay
 gated until they are complete. Formatting, locked check, strict Clippy, the
 all-features suite (821 core, 342 content, 578 TUI, and 107 transcript tests),
 strict Academy and W&W validation, and Academy `doctor` pass.
+
+## 2024 paired-echo fixture and campaign migration - 2026-12-29
+
+The Wizard campaign now offers a paired-echo encounter with one stable-ID
+additional opponent at the opposite signed battlefield position. Campaign
+version 0.1.13 registers the exact 0.1.12 fingerprint as its direct campaign
+predecessor; unknown predecessor content is rejected and save schema 11 is
+unchanged. The published ruleset migration test now lands on campaign 0.1.13.
+
+The isolated playtest script prepares a Greatclub character and copied pack.
+Strict campaign validation and doctor pass. The terminal shows the pair choice;
+the transcript run starts combat, records both positions, resolves the primary
+response, then moves the added echo and records its stable-ID reaction. The
+real TUI resumes on the saved reaction prompt with Shield available. The saved
+campaign carries the 0.1.13 fingerprint and additional-opponent state.
+
+Focused TUI tests cover the authored encounter and exact migration/unknown
+fingerprint rejection. The fixture, migration, and response route are complete.
+Cleave's distinct-target extra attack remains the Phase 5.2 blocker for 2024
+Fighter entry.

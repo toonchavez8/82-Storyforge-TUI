@@ -5,8 +5,8 @@ use super::{
     ProficiencyDomain, RulesetCatalog, SRD_2024_WIZARD_CAMPAIGN, SaveCompatibility, SaveEnvelope,
     SavePayload, apply_option, eligible_bonus_spells, is_compatible_academy_release,
     is_compatible_embedded_ruleset, is_compatible_observatory_release,
-    is_compatible_social_release, is_compatible_tactical_release,
-    is_compatible_wands_wizards_patch, update_save_ruleset_origin,
+    is_compatible_social_release, is_compatible_srd_2024_wizard_campaign_release,
+    is_compatible_tactical_release, is_compatible_wands_wizards_patch, update_save_ruleset_origin,
 };
 
 pub(super) fn backfill_signature_spell_resources(game: &mut GameState) -> bool {
@@ -129,6 +129,8 @@ pub(super) fn migrate_published_save_if_needed(
     let social_upgrade = is_compatible_social_release(envelope, compatibility);
     let embedded_ruleset_upgrade = is_compatible_embedded_ruleset(envelope, compatibility);
     let observatory_upgrade = is_compatible_observatory_release(envelope, compatibility);
+    let wizard_campaign_upgrade =
+        is_compatible_srd_2024_wizard_campaign_release(envelope, compatibility);
     let SaveCompatibility {
         campaign_id,
         ruleset_id,
@@ -163,6 +165,7 @@ pub(super) fn migrate_published_save_if_needed(
         && !social_upgrade
         && !embedded_ruleset_upgrade
         && !observatory_upgrade
+        && !wizard_campaign_upgrade
     {
         return false;
     }
@@ -203,9 +206,11 @@ pub(super) fn migrate_published_save_if_needed(
             previous_ruleset_version,
         );
     }
-    if srd_upgrade {
-        update_srd_campaign_version(envelope, campaign_id, content_fingerprint);
-    }
+    update_srd_campaign_version(
+        envelope,
+        compatibility,
+        srd_upgrade || wizard_campaign_upgrade,
+    );
     if academy_upgrade {
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
     }
@@ -222,13 +227,19 @@ pub(super) fn migrate_published_save_if_needed(
     true
 }
 
-/// Only update the published wizard campaign after its exact predecessor matched.
+/// Update the Wizard campaign version only after an exact published migration gate matched.
 fn update_srd_campaign_version(
     envelope: &mut SaveEnvelope,
-    campaign_id: &str,
-    content_fingerprint: &str,
+    compatibility: SaveCompatibility<'_>,
+    exact_migration_accepted: bool,
 ) {
-    if campaign_id == "srd-2024-wizard"
+    let SaveCompatibility {
+        campaign_id,
+        content_fingerprint,
+        ..
+    } = compatibility;
+    if exact_migration_accepted
+        && campaign_id == "srd-2024-wizard"
         && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
         && (envelope.campaign_version.is_empty()
             || matches!(
@@ -245,9 +256,10 @@ fn update_srd_campaign_version(
                     | "0.1.9"
                     | "0.1.10"
                     | "0.1.11"
+                    | "0.1.12"
             ))
     {
-        "0.1.12".clone_into(&mut envelope.campaign_version);
+        "0.1.13".clone_into(&mut envelope.campaign_version);
     }
 }
 

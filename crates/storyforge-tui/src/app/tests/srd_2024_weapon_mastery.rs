@@ -51,7 +51,7 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.12");
+    assert_eq!(envelope.campaign_version, "0.1.13");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);

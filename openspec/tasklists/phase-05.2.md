@@ -109,8 +109,9 @@ their first class level. The existing save field can store those rolls.
     - [x] Record and replay movement by stable opponent ID. Store absolute
       before/after battlefield positions, reject stale or over-speed snapshots,
       and update target distance without relying on roster order.
-    - [ ] Add the exact content-fingerprint migration when a multi-opponent
-      campaign fixture is introduced.
+    - [x] Add the exact `.1.12` to `.1.13` Wizard campaign fingerprint
+      migration for the authored paired-echo fixture. Reject unknown predecessor
+      fingerprints and preserve save schema 11.
     - [x] Resolve living opponents in validated authored order after the
       primary response, with independent movement, basic attacks, damage,
       conditions, defeat handling, and stable-ID reaction continuation.
@@ -133,12 +134,14 @@ their first class level. The existing save field can store those rolls.
       without a target still resolve against the primary opponent. Vex stores
       its target in saved combat state; older saves with Vex active default to
       the primary opponent.
-    - [ ] Add a live multi-opponent content fixture, exact fingerprint
-      migration, and manual terminal playthrough. Core response-order,
-      movement, damage, spell, direct-strike, and weapon-mastery targeting,
-      save/resume, defeat, and reaction-continuation tests pass. Cleave remains
-      primary-target-only until its extra attack is modeled. Fighter and
-      Cleave remain gated on the fixture, migration, and manual terminal review.
+    - [x] Add a live multi-opponent content fixture, exact fingerprint
+      migration, and terminal playthrough. The isolated Wizard route starts the
+      paired echoes, records both battlefield positions, resolves both response
+      turns, and saves the migrated combat under campaign 0.1.13. Stable-ID
+      spell, direct-strike, and mastery targeting and save/resume have focused
+      coverage.
+    - [ ] Implement and playtest the Cleave extra attack against a distinct
+      nearby opponent. Keep 2024 Fighter entry gated until this rule is complete.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -150,13 +153,14 @@ Older saves with a pooled Hit Dice resource assign spent dice in class order.
 The 2014 half-pool recovery currently restores smaller dice first. The 2024
 profile restores the full pool.
 
-The 2024 SRD is `0.1.43`; the Wizard campaign is `0.1.12`. Ruleset `0.1.42`
-and campaign `0.1.11` saves migrate exactly without changing save schema 11.
+The 2024 SRD is `0.1.43`; the Wizard campaign is `0.1.13`. Exact `.1.12`
+campaign saves and published `.1.42` / `.1.11` saves migrate to the current
+campaign without changing save schema 11.
 Nick uses the Sickle's typed Light and mastery metadata. When the selected,
 equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
 available and remains usable if that Bonus Action was spent. Cleave remains a
-mastery gate because player-facing targeting still selects only the primary
-opponent; the live fixture and target picker must be completed first.
+mastery gate because the extra attack against a distinct nearby opponent is not
+implemented yet. The live fixture and stable-ID target selection are available.
 
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
@@ -164,13 +168,14 @@ continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
 remains gated on Cleave; Nick now resolves in the Attack action. The opponent
-response phase now resolves saved additional opponents in authored order.
-Player targeting still selects only the primary opponent, and a live
-multi-opponent fixture with exact fingerprint migration is needed before
-terminal playtesting and Fighter entry. Combined casting remains open. The
+response phase now resolves saved additional opponents in authored order. A
+paired-echo Wizard encounter, exact campaign migration, and terminal playtest
+cover the live roster and save path. Player-facing spell, direct-strike, and
+weapon-mastery targets retain stable IDs; Cleave's extra attack remains open.
+Combined casting remains open. The
 2024 SRD catalog models the Longsword's 1d8 one-hand and 1d10 two-hand damage;
 its grip is stored on each combat action, so existing saves need no equipment
-migration. The 2024 ruleset and Wizard campaign are now 0.1.43 and 0.1.12.
+migration. The 2024 ruleset and Wizard campaign are now 0.1.43 and 0.1.13.
 The exact 0.1.42 / 0.1.11 predecessor is registered for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
@@ -742,6 +747,7 @@ optional skip, rejection without mutation, and a feature with another source.
   snapshots, missing IDs, over-speed movement, defeated opponents, and target
   distance updates plus moved-combat save/resume in focused core tests.
 
-The terminal does not yet generate these movement events. Ordered opponent
-responses, the live content-fingerprint migration, and a playable multi-target
-route remain open.
+The terminal does not expose player-controlled movement events for additional
+opponents. Ordered response turns, the live content-fingerprint migration, and
+the paired-echo terminal route are complete; the separate Cleave extra attack
+remains open.

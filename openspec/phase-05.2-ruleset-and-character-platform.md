@@ -729,9 +729,9 @@ catalogs. Its offhand attack is included in the Attack action and does not
 spend the Bonus Action; the action remains available after the Bonus Action is
 spent. Other offhand attacks retain their Bonus Action cost. Replay derives
 the cost from the selected, equipped Nick weapon while preserving the existing
-attack marker and save schema. Cleave remains open until player-facing target
-selection and a live multi-opponent terminal fixture exercise its second
-target, so 2024 Fighter entry stays gated. The
+attack marker and save schema. Cleave's extra attack remains open after stable-ID
+target selection and a live multi-opponent terminal fixture were added, so 2024
+Fighter entry stays gated until the second attack is modeled and playtested. The
 [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
@@ -739,7 +739,7 @@ progression on page
 and [weapon properties on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91)
 define these rules.
 
-Ruleset 0.1.43 and the Wizard campaign 0.1.12 accept exact 0.1.42 / 0.1.11
+Ruleset 0.1.43 and the Wizard campaign 0.1.13 accept exact 0.1.42 / 0.1.11
 saves without changing schema 11. Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path,
 `./scripts/prepare-2024-sap-playtest.ps1` for Sap, or
 `./scripts/prepare-2024-slow-playtest.ps1` for Slow, or
@@ -763,7 +763,7 @@ The selected Nick action remains available and resolves the main attack plus
 the Light extra attack within the Attack action. The [Nick terminal steps](guide-05f-generic-character-playtest.md#2024-nick-weapon-mastery-combat-run)
 cover validation, the visible action, and save/resume. The ruleset fingerprint
 is `094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`; the
-campaign fingerprint is `56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55`.
+campaign fingerprint is `df6c22cd4618d5f120bf643d839bf891cc5ac99ccf536285c0d7da1c1c19def9`.
 
 ## Saved multi-opponent combat and Cleave
 
@@ -775,8 +775,10 @@ positions, target facts, and saving throw modifiers. The authored vector order
 is the response order; stable IDs never derive from vector positions. Runtime
 state initializes each opponent's current HP and life state and records its
 position in the saved battlefield. Existing one-opponent content and saves
-decode with an empty additional roster. Exact content-fingerprint migration is
-required when authored campaign data first uses the roster.
+decode with an empty additional roster. The 2024 Wizard campaign now authors a
+paired-echo encounter with stable ID 1 on the opposite side of the player. Its
+exact `.1.12` to `.1.13` campaign migration accepts only the published prior
+campaign fingerprint and keeps save schema 11.
 
 The player's turn remains followed by the encounter's opponent response phase.
 Each living opponent gets its response in authored roster order. Its movement,
@@ -797,9 +799,8 @@ authored order after the primary opponent, with independent movement, basic
 attack and damage, condition start/end processing, defeat handling, and stable
 reaction continuation. A defaulted attacker ID keeps old pending attack saves
 readable, and the TUI transcript identifies added-opponent attacks. The live
-content fixture and exact fingerprint migration, manual terminal playthrough,
-and player-facing target picker remain open before Cleave or 2024 Fighter can
-ship.
+paired-echo fixture starts in both the TUI and transcript path; the manual run
+records opposing positions, both response turns, and a migrated schema-11 save.
 
 The spellbook now cycles with Tab through targets that the selected spell can
 legally affect, including additional opponents identified by stable ID. Core
@@ -813,9 +814,10 @@ Sap, Slow, Vex, Topple, and Push now carry the selected stable target through
 their event and replay contracts. Replay verifies the effect belongs to the
 same successful strike and living opponent. A Vex save records the opponent
 that grants Advantage; older saves and event snapshots default to the primary
-opponent. Cleave stays primary-target-only until its extra attack is modeled.
-The authored campaign fixture, exact fingerprint migration, and manual
-terminal encounter remain open; Fighter and Cleave stay gated on those items.
+opponent. The authored campaign fixture, exact fingerprint migration, and
+terminal response playthrough are complete. Cleave remains open until its extra
+attack can target a distinct nearby opponent; 2024 Fighter stays gated on that
+rule.
 
 ## Phase 5.2 stable-ID weapon mastery targets — 2026-12-28
 
@@ -834,10 +836,9 @@ opponent Sap, Slow, Vex, Topple, and Push cases, replay equality, Vex target
 consumption, legacy Vex save compatibility, and the Cleave target gate. The
 all-features workspace suite, locked workspace check, and strict all-target,
 all-feature Clippy pass. Strict Academy and W&W validation and Academy doctor
-also pass. Cleave's extra attack, the live multi-opponent content fixture,
-exact fingerprint migration, and manual terminal playthrough remain open;
-Fighter and Cleave stay gated until the remaining fixture and review gates
-pass.
+also pass. The live multi-opponent content fixture, exact fingerprint
+migration, and manual terminal response playthrough are complete. Cleave's
+extra attack remains open, so 2024 Fighter stays gated on that rule.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a
@@ -854,8 +855,10 @@ against that opponent before the end of the next turn. The typed condition is
 consumed on either a hit or a miss, and a new Vex hit can refresh it. Extra
 Attacks inside one Attack action see the condition immediately. Replay verifies
 the attack declaration, selected weapon, equipment slot, positive damage, and
-authored condition. The single-opponent duel represents target scope with its
-only current opponent; broader multi-actor targeting remains open.
+authored condition. Sap, Slow, Vex, Topple, and Push carry the selected stable
+opponent ID through their event or condition snapshots. Replay verifies the
+effect belongs to the successful strike and same living opponent; legacy
+snapshots still default to the primary target.
 
 The isolated Rapier playtest saves with Vex pending, resumes, and confirms the
 next attack uses Advantage. The source is the [2024 SRD mastery rule on page

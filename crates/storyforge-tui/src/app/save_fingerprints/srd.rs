@@ -336,6 +336,8 @@ pub(crate) const SRD_2024: [(&str, &str); 43] = [
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
+    "df6c22cd4618d5f120bf643d839bf891cc5ac99ccf536285c0d7da1c1c19def9";
+pub(crate) const SRD_2024_WIZARD_PREVIOUS_CAMPAIGN: &str =
     "56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55";
 
 // Each entry aligns with the same-index ruleset in `SRD_2024` and records the

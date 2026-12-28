@@ -1,6 +1,35 @@
 //! Checks published ruleset and campaign identities before loading saves.
 
-use super::{SaveCompatibility, SaveEnvelope};
+use super::{
+    SaveCompatibility, SaveEnvelope,
+    save_fingerprints::{SRD_2024_WIZARD_CAMPAIGN, SRD_2024_WIZARD_PREVIOUS_CAMPAIGN},
+};
+
+/// Accept only the exact 0.1.12 wizard save when the paired-echo campaign is loaded.
+pub(super) fn is_compatible_srd_2024_wizard_campaign_release(
+    envelope: &SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+) -> bool {
+    let SaveCompatibility {
+        campaign_id,
+        content_fingerprint,
+        ruleset_id,
+        ruleset_version,
+        ruleset_fingerprint,
+        ..
+    } = compatibility;
+    campaign_id == "srd-2024-wizard"
+        && envelope.campaign_id == campaign_id
+        && envelope.campaign_version == "0.1.12"
+        && envelope.content_fingerprint == SRD_2024_WIZARD_PREVIOUS_CAMPAIGN
+        && ruleset_id == "storyforge.dnd5e-2024-srd"
+        && ruleset_version == "0.1.43"
+        && ruleset_fingerprint == "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4"
+        && envelope.ruleset_id == ruleset_id
+        && envelope.ruleset_version == ruleset_version
+        && envelope.ruleset_fingerprint == ruleset_fingerprint
+        && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
+}
 
 #[expect(
     clippy::too_many_lines,

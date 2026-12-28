@@ -28,8 +28,8 @@ use academy_upgrades::{
 mod save_compatibility;
 use save_compatibility::{
     is_compatible_embedded_ruleset, is_compatible_observatory_release,
-    is_compatible_social_release, is_compatible_tactical_release,
-    is_compatible_wands_wizards_patch,
+    is_compatible_social_release, is_compatible_srd_2024_wizard_campaign_release,
+    is_compatible_tactical_release, is_compatible_wands_wizards_patch,
 };
 mod save_migrations;
 #[cfg(test)]
@@ -1696,6 +1696,7 @@ mod tests {
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
     mod srd_2014_thrown_weapons;
+    mod srd_2024_campaign_fixture;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;
     mod thrown_weapon;

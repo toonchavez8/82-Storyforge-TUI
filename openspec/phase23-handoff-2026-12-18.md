@@ -490,3 +490,32 @@ Verification passes: `cargo fmt --all -- --check`, `cargo check --workspace
 terminal lifecycle, and 107 transcript tests, plus the release audit. Strict
 Academy and Wands & Wizards validation and the Academy doctor also pass. The
 CI accessibility snapshot passes with its CRLF normalization.
+
+## Phase 5.2 paired-echo fixture and exact migration — 2026-12-29
+
+Campaign `srd-2024-wizard` is now version `0.1.13` and offers a paired-echo
+practice choice. The primary Practice Echo begins at +30 feet; an additional
+Practice Echo with stable ID 1 begins at -30 feet. Both have independent HP,
+AC, attack, movement, and save profiles. The existing single-echo choice and
+legacy encounter fields remain unchanged.
+
+The exact `0.1.12` campaign fingerprint
+`56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55` now
+migrates to campaign `0.1.13` only under the current 2024 SRD `0.1.43` ruleset
+fingerprint. Unknown prior content is rejected. Save schema 11 remains current.
+The published `.1.42` ruleset / `.1.11` campaign migration test now resolves to
+the current campaign version.
+
+`prepare-2024-multi-opponent-playtest.ps1` builds an isolated copy from the
+memorize fixture with an equipped Greatclub and selected mastery. Strict pack
+validation and doctor pass. A real TUI launch showed the pair choice; the
+transcript playthrough started the encounter, recorded both signed positions,
+resolved both authored-order responses, offered a reaction from stable ID 1,
+and wrote a migrated save containing the extra opponent state. Reopening the
+real TUI resumed the saved `Second Practice Echo hit (21 vs AC 10)` reaction
+with Shield available. The paired encounter test and exact migration /
+unknown-fingerprint test both pass.
+
+Remaining Phase 5.2 work is the Cleave extra attack and its playtest. Keep 2024
+Fighter entry gated until Cleave is modeled and verified. The paired fixture,
+exact fingerprint migration, and response playthrough are complete.
