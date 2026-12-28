@@ -54,8 +54,11 @@ their first class level. The existing save field can store those rolls.
   - [x] Model versatile weapons held in two hands and apply Great Weapon
     Fighting to all qualifying damage dice, including critical dice. Verify the
     recorded grip replays and a shield or offhand weapon blocks the action.
-  - [ ] Add Fighter style replacement on level-up before enabling Fighter
-    entry.
+  - [x] Add optional Fighter style replacement on every later level-up before
+    enabling Fighter entry. Replacements remove the previous style's reversible
+    feature and preserve a feature supplied by another source. Core replay and
+    a terminal workflow test cover Defense-to-Archery; the published `.35`
+    save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
   - [ ] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
 - [x] Validate the multiclass prerequisites of every current class and the
@@ -72,11 +75,13 @@ profile restores the full pool.
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
-through the terminal. 2014 Fighter entry supports Defense. Other styles,
-2024 Fighter entry, and combined casting remain open. The 2024 SRD catalog
+through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
+are available when their option requirements are met. 2024 Fighter entry
+remains gated on weapon mastery, and combined casting remains open. The 2024 SRD catalog
 models the Longsword's 1d8 one-hand and 1d10 two-hand damage; its grip is stored
 on each combat action so existing saves need no equipment-grip migration. The
-2024 ruleset and Wizard campaign advanced to 0.1.35 and 0.1.4.
+2024 ruleset and Wizard campaign advanced to 0.1.36 and 0.1.5. The exact
+0.1.35 / 0.1.4 predecessor is registered for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
 
@@ -588,11 +593,12 @@ Object and independent magical-effect targets remain open for both editions.
 ## 2024 Fighting Style feats - 2026-12-23
 
 The 2024 SRD catalog includes Archery, Defense, Great Weapon Fighting, and
-Two-Weapon Fighting. The Fighter progression records the level-one choice.
-Fighter entry remains unavailable until weapon mastery and style replacement
-are supported. Versatile weapon grips and critical damage dice are now covered
-by Great Weapon Fighting. Additional weapon-specific damage dice remain open
-until those weapon features are modeled.
+Two-Weapon Fighting. The Fighter progression records the level-one choice and
+allows optional style replacement at each later level. Fighter entry remains
+unavailable until weapon mastery is supported. Versatile weapon grips and
+critical damage dice are covered by Great Weapon Fighting. Additional
+weapon-specific damage dice remain open until those weapon features are
+modeled.
 
 Ruleset 0.1.34 and campaign 0.1.3 accept exact predecessor saves. The isolated
 playtest seeds the style on a Wizard because Fighter entry is gated. Run
@@ -600,3 +606,20 @@ playtest seeds the style on a Wizard because Fighter entry is gated. Run
 then play that directory. Select Weapon strike. The raw 2d6 rolls of 2 and 2
 deal 6 damage after the minimum is applied. Quit and resume to inspect round 2.
 Focused tests also cover critical dice, nonqualifying weapons, and replay.
+
+## 2024 Fighter style replacement - 2026-12-23
+
+Ruleset 0.1.36 and campaign 0.1.5 expose optional Fighting Style replacement
+from Fighter level 2 onward. Exact 0.1.35 / 0.1.4 saves migrate without a save
+schema change. Source: [SRD 5.2.1 Fighter rules, page 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47).
+The isolated terminal route starts as a Fighter with Defense:
+
+```powershell
+./scripts/prepare-2024-fighter-style-replacement-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2024-fighter-style-replacement-playtest
+```
+
+Press `u`, choose a replacement such as Archery, press Tab for Review, and
+press Enter. The playthrough advanced to level 2, removed Defense, added
+Archery, and resumed with doctor reporting `ok`. Core tests cover replay,
+optional skip, rejection without mutation, and a feature with another source.

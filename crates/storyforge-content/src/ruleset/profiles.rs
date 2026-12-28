@@ -7,6 +7,10 @@ use super::{
     Severity, validate_predicates,
 };
 
+mod replaceable_choices;
+
+use replaceable_choices::validate_replaceable_choice_category;
+
 pub(super) fn validate_magic_item_identifications(
     catalog: &RulesetCatalog,
     diagnostics: &mut Vec<Diagnostic>,
@@ -441,8 +445,8 @@ fn validate_level_up_choice_grants(
         .collect::<BTreeSet<_>>();
     let mut choice_categories = BTreeSet::new();
     for grant in &progression.feature_choices {
-        validate_predicates(
-            &grant.prerequisites,
+        validate_level_up_choice_predicates(
+            grant,
             &abilities,
             &options,
             &features,
@@ -450,20 +454,7 @@ fn validate_level_up_choice_grants(
             &tools,
             diagnostics,
         );
-        if let Some(required_when) = &grant.required_when {
-            validate_predicates(
-                std::slice::from_ref(required_when),
-                &abilities,
-                &options,
-                &features,
-                &skills,
-                &tools,
-                diagnostics,
-            );
-        }
-        if !choice_categories.insert(grant.category.as_str())
-            || grant.minimum > grant.maximum
-            || grant.maximum == 0
+        if !choice_categories.insert(grant.category.as_str()) || !valid_level_up_choice_shape(grant)
         {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -506,8 +497,54 @@ fn validate_level_up_choice_grants(
                 path: None,
             });
         }
+        validate_replaceable_choice_category(
+            grant,
+            category,
+            catalog,
+            profile,
+            progression,
+            diagnostics,
+        );
         validate_level_up_spell_choice(profile, grant, category, catalog, diagnostics);
     }
+}
+
+fn validate_level_up_choice_predicates(
+    grant: &LevelUpChoiceGrant,
+    abilities: &BTreeSet<&str>,
+    options: &BTreeSet<&str>,
+    features: &BTreeSet<&str>,
+    skills: &BTreeSet<&str>,
+    tools: &BTreeSet<&str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    validate_predicates(
+        &grant.prerequisites,
+        abilities,
+        options,
+        features,
+        skills,
+        tools,
+        diagnostics,
+    );
+    if let Some(required_when) = &grant.required_when {
+        validate_predicates(
+            std::slice::from_ref(required_when),
+            abilities,
+            options,
+            features,
+            skills,
+            tools,
+            diagnostics,
+        );
+    }
+}
+
+fn valid_level_up_choice_shape(grant: &LevelUpChoiceGrant) -> bool {
+    grant.minimum <= grant.maximum
+        && grant.maximum != 0
+        && (!grant.replace_existing
+            || (grant.minimum == 0 && grant.maximum == 1 && grant.spell_level.is_none()))
 }
 
 fn validate_level_up_spell_choice(

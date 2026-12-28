@@ -5,6 +5,10 @@ use super::{
     ContentId, LevelUpChoiceGrant, RulesetCatalog, apply_option, derive_character,
 };
 
+mod replacement;
+
+use replacement::apply_feature_choice_replacement;
+
 pub(super) fn validate_feature_choice_selection(
     character: &CharacterAggregate,
     class_id: &ContentId,
@@ -80,6 +84,7 @@ pub(super) fn validate_and_apply_feature_choice_grant(
     selected: &[ContentId],
     ruleset: &RulesetCatalog,
 ) -> Result<(), String> {
+    apply_feature_choice_replacement(simulated, grant, selected, ruleset)?;
     let active = grant
         .prerequisites
         .iter()
@@ -189,7 +194,11 @@ pub(super) fn apply_level_up_feature_choices(
     ruleset: &RulesetCatalog,
 ) -> Result<(), String> {
     for grant in grants {
-        for option_id in selections.get(&grant.category).into_iter().flatten() {
+        let selected = selections
+            .get(&grant.category)
+            .map_or(&[][..], Vec::as_slice);
+        apply_feature_choice_replacement(character, grant, selected, ruleset)?;
+        for option_id in selected {
             let option = ruleset
                 .options
                 .iter()

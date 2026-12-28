@@ -1168,3 +1168,14 @@ route demonstrates the Great Weapon Fighting damage minimum and resumes the
 duel. Fighter entry still requires weapon mastery and style replacement.
 Versatile grips and additional damage dice remain open. See the
 [Phase 5.2 tasklist](tasklists/phase-05.2.md) for the playtest.
+
+## 2024 Fighter style replacement - 2026-12-23
+
+The 2024 Fighter may optionally replace its existing Fighting Style feat at
+each later Fighter level. Only styles with uniquely owned, reversible runtime
+effects qualify for removal. Skipping the optional choice keeps the current
+style. An isolated terminal route replaces Defense with Archery, advances to
+level 2, and resumes with the upgraded save passing doctor. Exact `.35`
+ruleset / `.1.4` campaign saves upgrade to `.36` / `.1.5`; the save schema is
+unchanged. Fighter entry remains gated on weapon mastery. See the [Phase 5.2
+tasklist](tasklists/phase-05.2.md) for the playtest script and controls.

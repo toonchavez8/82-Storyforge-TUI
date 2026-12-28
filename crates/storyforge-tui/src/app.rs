@@ -1680,6 +1680,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighting_styles;
 
     use std::{
@@ -3705,6 +3706,7 @@ mod tests {
                 required_when: None,
                 minimum: 1,
                 maximum: 1,
+                replace_existing: false,
                 spell_level: None,
             });
         campaign
@@ -5072,6 +5074,9 @@ mod tests {
         app.update(UiAction::Confirm);
         let workflow = app.level_up.as_ref().unwrap();
         assert_eq!(workflow.class_id, fighter);
+        assert_eq!(workflow.mode, LevelUpMode::FeatureChoices(0));
+        app.update(UiAction::CycleSelectionMode);
+        let workflow = app.level_up.as_ref().unwrap();
         assert_eq!(workflow.mode, LevelUpMode::Review);
         assert!(workflow.selection.new_spells.is_empty());
         app.update(UiAction::Confirm);
@@ -24881,7 +24886,7 @@ mod tests {
         }
     }
 
-    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 16] = [
+    const LATEST_SRD_PREDECESSORS: [(&str, &str, &str); 17] = [
         (
             "2014",
             "0.1.36",
@@ -24956,6 +24961,11 @@ mod tests {
             "2014",
             "0.1.21",
             "f7af6c0968a63985fb1af6948fef9c33a0514d9c25933e0f790c8d698aeaefb5",
+        ),
+        (
+            "2024",
+            "0.1.35",
+            "50d967c6cb3f319a15602267a51a393dc04fc76dec7ebf792a5fb23669267f7e",
         ),
         (
             "2024",
@@ -25260,7 +25270,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 38 } else { 35 }
+                if name.contains("2014") { 38 } else { 36 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

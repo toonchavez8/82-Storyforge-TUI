@@ -1815,6 +1815,7 @@ pub use replay::{
 
 #[cfg(test)]
 mod tests {
+    mod level_up_style_replacement_tests;
     mod weapon_damage_floor_tests;
 
     use super::{roll_attack_with_mode, scene_condition_matches};
@@ -18159,6 +18160,7 @@ mod tests {
             required_when: None,
             minimum: 2,
             maximum: 2,
+            replace_existing: false,
             spell_level: Some(3),
         };
         let progression_row = |class_level, feature_choices| ClassMagicProgression {
@@ -19249,6 +19251,7 @@ mod tests {
                 required_when: None,
                 minimum: 1,
                 maximum: 1,
+                replace_existing: false,
                 spell_level: None,
             });
         ruleset.magic_profiles[0].class_progression[1]
@@ -19259,6 +19262,7 @@ mod tests {
                 required_when: Some(RulePredicate::HasFeature(feature_id.clone())),
                 minimum: 1,
                 maximum: 1,
+                replace_existing: false,
                 spell_level: None,
             });
         ruleset

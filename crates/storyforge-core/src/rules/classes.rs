@@ -284,6 +284,11 @@ pub struct LevelUpChoiceGrant {
     pub minimum: u8,
     /// Maximum number of options the player may choose.
     pub maximum: u8,
+    /// Allows one optional choice to replace the existing selection in this
+    /// category. Replacement is used only when the old option can be removed
+    /// without leaving its effects active or undoing unrelated grants.
+    #[serde(default)]
+    pub replace_existing: bool,
     /// When set, choices must reference spells the character already knows
     /// at exactly this spell level. Spell IDs are used directly as option IDs.
     #[serde(default)]

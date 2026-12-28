@@ -233,10 +233,10 @@ fn update_srd_campaign_version(
         && (envelope.campaign_version.is_empty()
             || matches!(
                 envelope.campaign_version.as_str(),
-                "0.1.0" | "0.1.1" | "0.1.2" | "0.1.3"
+                "0.1.0" | "0.1.1" | "0.1.2" | "0.1.3" | "0.1.4"
             ))
     {
-        "0.1.4".clone_into(&mut envelope.campaign_version);
+        "0.1.5".clone_into(&mut envelope.campaign_version);
     }
 }
 

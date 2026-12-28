@@ -3329,3 +3329,29 @@ intact. Focused chooser and core replay regressions passed. Formatting, locked
 workspace check, strict Clippy, the all-feature workspace test suite, strict
 Academy and 2014/2024 SRD validation, and Academy doctor all passed. No save
 migration was required.
+
+## 2024 Fighter style replacement - 2026-12-23
+
+SRD 5.2.1 allows a Fighter to replace its Fighting Style feat when gaining a
+Fighter level. The 2024 progression exposes one optional replacement at levels
+2–20. Core replacement removes only a style's uniquely sourced, reversible
+runtime feature effects; content validation rejects replacement categories
+with stored grants or shared feature ownership. The TUI lets the player keep
+the current style or choose an alternative. Fighter entry remains gated on
+weapon mastery.
+
+The 0.1.35 / 0.1.4 published ruleset and campaign fingerprints are retained for
+save migration to 0.1.36 / 0.1.5. The save schema is unchanged. Focused core,
+content, migration, and terminal workflow tests cover replacement and replay.
+
+The isolated terminal playtest prepared from the Wizard save fixture starts as
+a level-one Fighter with Defense. Press `u`, choose Archery, press
+Tab for Review, then Enter. The level-up succeeded, Defense was removed,
+Archery was active, and the schema-11 save resumed under the `.36` / `.1.5`
+fingerprints. `doctor` reported `ok`.
+
+Formatting, locked workspace check, strict Clippy, and all 1,802 workspace
+tests passed (3 ignored). Strict Academy, Wands & Wizards, 2014 SRD, 2024 SRD,
+and Glass Observatory validation reported 0 warnings and 0 errors. Academy and
+Glass Observatory doctors passed. The source rule is in the [SRD 5.2.1
+Fighter section](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47).

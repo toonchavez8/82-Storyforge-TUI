@@ -3612,6 +3612,44 @@ mod tests {
     }
 
     #[test]
+    fn srd_2024_fighter_can_replace_one_fighting_style_at_each_later_level() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
+        let fighter = ruleset
+            .catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.fighter")
+            .expect("the 2024 Fighter progression should exist");
+        for class_level in 2..=20 {
+            let row = fighter
+                .progression_at(class_level)
+                .expect("every later Fighter level should have a progression row");
+            assert_eq!(row.feature_choices.len(), 1);
+            let grant = &row.feature_choices[0];
+            assert_eq!(grant.category.as_str(), "srd2024.category.fighting-style");
+            assert_eq!((grant.minimum, grant.maximum), (0, 1));
+            assert!(grant.replace_existing);
+        }
+        assert!(validate_ruleset(&ruleset).is_empty());
+
+        let archery = ruleset
+            .catalog
+            .options
+            .iter_mut()
+            .find(|option| option.id.as_str() == "srd2024.option.style-archery")
+            .expect("Archery should be a Fighting Style option");
+        archery.effects.push(AtomicEffect::GrantProficiency {
+            domain: ProficiencyDomain::Weapon,
+            id: ContentId::new("srd2024.proficiency.replacement-test").unwrap(),
+        });
+        assert!(
+            validate_ruleset(&ruleset).iter().any(|diagnostic| {
+                diagnostic.code == "ruleset.invalid-replaceable-feature-choice"
+            })
+        );
+    }
+
+    #[test]
     fn great_weapon_fighting_requires_a_valid_tagged_profile_and_threshold() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd")).unwrap();
         let feature = ruleset
@@ -5769,6 +5807,7 @@ mod tests {
                 required_when: None,
                 minimum: 1,
                 maximum: 1,
+                replace_existing: false,
                 spell_level: None,
             });
 
@@ -5791,6 +5830,7 @@ mod tests {
                 required_when: None,
                 minimum: 1,
                 maximum: 1,
+                replace_existing: false,
                 spell_level: None,
             });
 
@@ -6700,6 +6740,7 @@ mod tests {
                         required_when: None,
                         minimum: 1,
                         maximum: 1,
+                        replace_existing: false,
                         spell_level: None,
                     }];
                     if level == 10 {
@@ -6719,6 +6760,7 @@ mod tests {
                                 required_when: Some(survivalist_requirement.clone()),
                                 minimum: 1,
                                 maximum: 1,
+                                replace_existing: false,
                                 spell_level: None,
                             },
                             LevelUpChoiceGrant {
@@ -6728,6 +6770,7 @@ mod tests {
                                 required_when: Some(survivalist_requirement),
                                 minimum: 1,
                                 maximum: 1,
+                                replace_existing: false,
                                 spell_level: None,
                             },
                         ]);
@@ -6802,6 +6845,7 @@ mod tests {
                                 required_when: None,
                                 minimum: 2,
                                 maximum: 2,
+                                replace_existing: false,
                                 spell_level: None,
                             },
                             LevelUpChoiceGrant {
@@ -6814,6 +6858,7 @@ mod tests {
                                 required_when: None,
                                 minimum: 2,
                                 maximum: 2,
+                                replace_existing: false,
                                 spell_level: None,
                             },
                             LevelUpChoiceGrant {
@@ -6826,6 +6871,7 @@ mod tests {
                                 required_when: None,
                                 minimum: 1,
                                 maximum: 1,
+                                replace_existing: false,
                                 spell_level: None,
                             },
                         ]
