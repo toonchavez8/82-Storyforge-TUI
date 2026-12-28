@@ -188,3 +188,26 @@ production files split by responsibility with useful comments and module
 documentation. Every delivered slice needs deterministic tests, strict content
 validation, applicable migration/resume checks, and a documented terminal
 route.
+
+## Phase 5.2 continuation update — 2026-12-29
+
+Topple now resolves for a selected 2024 weapon mastery. On hit, the target
+makes a Constitution save at DC 8 + the attack ability modifier + proficiency
+bonus. A failed save applies the typed Prone condition, which updates follow-up
+attack modes and the opponent response. Core replay tests cover the save DC,
+the failed condition, same-action Advantage, enemy Disadvantage, unselected
+weapons, and zero damage from immunity. The TUI regression saves and resumes a
+duel with Prone intact. The isolated maul fixture passes strict validation and
+doctor; manual controls are in the generic character playtest guide.
+
+The 2024 ruleset is `0.1.41`, the Wizard campaign is `0.1.10`, and exact
+`0.1.40` / `0.1.9` saves are registered without changing schema 11. The current
+fingerprints are `5e79a5d26304bf26aa9ee7628b7f442d34a9d96d5556799b83c0cf97d8292301`
+and `c4d68cf68e27a65b97be281dfb1098390187166f662148240121c1563e1007f1`.
+The accessibility snapshot issue shown in the pasted CI log was already fixed
+in `3d9f8cf` and its focused test passes. Cleave, Nick, and Push remain open;
+the 2024 Fighter gate stays closed. Formatting, locked check, strict Clippy,
+the full all-features workspace suite, strict ruleset and campaign validation,
+and both campaign doctors pass. The suite's predecessor-count regression now
+expects 41 exact 2024 releases. Continue the guide-driven plan above after
+this slice is committed.

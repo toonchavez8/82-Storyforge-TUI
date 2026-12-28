@@ -6,10 +6,12 @@
 
 mod sap;
 mod slow;
+mod topple;
 mod vex;
 
 pub(crate) use sap::sap_application_event;
 pub(crate) use slow::slow_application_event;
+pub(crate) use topple::topple_application_event;
 pub(crate) use vex::vex_application_event;
 
 use crate::{

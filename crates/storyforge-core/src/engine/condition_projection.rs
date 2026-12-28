@@ -303,27 +303,24 @@ pub(super) fn project_conditions_from_events(
                 previous_conditions,
                 current_conditions,
                 ..
-            } if conditions == *previous_conditions => {
-                conditions.clone_from(current_conditions);
             }
+            | GameEvent::CombatConditionResisted {
+                previous_conditions,
+                current_conditions,
+                ..
+            } if conditions == *previous_conditions => conditions.clone_from(current_conditions),
             GameEvent::CombatConditionEscapeResolved {
                 condition,
                 success: true,
                 ..
-            } => {
-                conditions.retain(|active| {
-                    active.target != CombatTarget::Enemy || active.condition != *condition
-                });
             }
-            GameEvent::GrappleEscapeContestResolved {
+            | GameEvent::GrappleEscapeContestResolved {
                 condition,
                 success: true,
                 ..
-            } => {
-                conditions.retain(|active| {
-                    active.target != CombatTarget::Enemy || active.condition != *condition
-                });
-            }
+            } => conditions.retain(|active| {
+                active.target != CombatTarget::Enemy || active.condition != *condition
+            }),
             GameEvent::CombatConditionRemovedByAction {
                 target: removed_target,
                 condition,
@@ -348,17 +345,25 @@ pub(super) fn project_conditions_from_events(
                 });
                 conditions.push(condition.clone());
             }
-            GameEvent::CombatConditionResisted {
-                previous_conditions,
-                current_conditions,
+            GameEvent::CombatWeaponMasteryToppleResolved {
+                condition: Some(condition),
                 ..
-            } if conditions == *previous_conditions => {
-                conditions.clone_from(current_conditions);
+            } if condition.target == target => {
+                project_condition_snapshot(&mut conditions, target, condition);
             }
             _ => {}
         }
     }
     conditions
+}
+
+fn project_condition_snapshot(
+    conditions: &mut Vec<CombatCondition>,
+    target: CombatTarget,
+    condition: &CombatCondition,
+) {
+    conditions.retain(|active| active.target != target || active.condition != condition.condition);
+    conditions.push(condition.clone());
 }
 
 pub(super) fn project_saving_throw_penalty_consumption(

@@ -77,25 +77,14 @@ pub(super) fn validate_category(
                 path: None,
             });
         }
-        if item
+        let uses_vex = item
             .and_then(|item| item.weapon_profile.as_ref())
-            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Vex))
-            && !ruleset.catalog.conditions.iter().any(|condition| {
-                condition
-                    .tags
-                    .contains(&ConditionTag::AdvantageOnNextAttack)
-                    && condition.attack_rolls_by == Some(RollMode::Advantage)
-            })
-        {
-            diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                code: "ruleset.weapon-mastery-vex-condition-missing",
-                message: format!(
-                    "weapon mastery option `{option_id}` uses Vex but the ruleset has no Advantage-on-next-attack condition"
-                ),
-                path: None,
-            });
-        }
+            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Vex));
+        validate_vex_condition(ruleset, option_id, uses_vex, diagnostics);
+        let uses_topple = item
+            .and_then(|item| item.weapon_profile.as_ref())
+            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Topple));
+        validate_topple_condition(ruleset, option_id, uses_topple, diagnostics);
         if !valid {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -107,5 +96,52 @@ pub(super) fn validate_category(
                 path: None,
             });
         }
+    }
+}
+
+fn validate_topple_condition(
+    ruleset: &LoadedRuleset,
+    option_id: &storyforge_core::ContentId,
+    uses_topple: bool,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let has_prone = ruleset.catalog.conditions.iter().any(|condition| {
+        condition.tags.contains(&ConditionTag::Prone)
+            && condition.action_escape_ability.is_none()
+            && condition.attack_rolls_by == Some(RollMode::Disadvantage)
+    });
+    if uses_topple && !has_prone {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.weapon-mastery-topple-condition-missing",
+            message: format!(
+                "weapon mastery option `{option_id}` uses Topple but the ruleset has no typed Prone condition"
+            ),
+            path: None,
+        });
+    }
+}
+
+fn validate_vex_condition(
+    ruleset: &LoadedRuleset,
+    option_id: &storyforge_core::ContentId,
+    uses_vex: bool,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let has_next_attack_advantage = ruleset.catalog.conditions.iter().any(|condition| {
+        condition
+            .tags
+            .contains(&ConditionTag::AdvantageOnNextAttack)
+            && condition.attack_rolls_by == Some(RollMode::Advantage)
+    });
+    if uses_vex && !has_next_attack_advantage {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.weapon-mastery-vex-condition-missing",
+            message: format!(
+                "weapon mastery option `{option_id}` uses Vex but the ruleset has no Advantage-on-next-attack condition"
+            ),
+            path: None,
+        });
     }
 }

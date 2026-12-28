@@ -3442,3 +3442,28 @@ failure is covered by `3d9f8cf`; the snapshot test passes in this suite. The
 suite also caught an outdated predecessor-count assertion, which now expects
 40 exact 2024 SRD predecessors and passes its focused regression. Cleave,
 Nick, Push, and Topple remain open; 2024 Fighter entry remains gated.
+
+## 2024 Topple weapon mastery - 2026-12-29
+
+Both 2024 catalogs now include the typed Prone condition required by Topple.
+The selected maul triggers a Constitution save at DC 8 + Strength modifier +
+proficiency bonus, and a failed save projects Prone into follow-up attacks and
+the opponent response. Core replay coverage checks DC, result, slot, condition,
+same-action Advantage, enemy Disadvantage, and zero damage from immunity. A
+content regression rejects a ruleset without a typed Prone condition. The TUI
+regression verifies the terminal action list, persisted condition, and save
+resume path.
+
+Ruleset `0.1.41` and Wizard campaign `0.1.10` accept exact `0.1.40` / `0.1.9`
+saves; schema 11 is unchanged. Current fingerprints are
+`5e79a5d26304bf26aa9ee7628b7f442d34a9d96d5556799b83c0cf97d8292301` and
+`c4d68cf68e27a65b97be281dfb1098390187166f662148240121c1563e1007f1`. The
+isolated fixture passes strict validation and doctor. The SRD's Topple rule is
+documented on [page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90);
+the [Topple terminal run](guide-05f-generic-character-playtest.md#2024-topple-weapon-mastery-combat-run)
+records the manual steps. Cleave, Nick, and Push remain open, so Fighter entry
+stays gated. Formatting, locked check, strict Clippy, and the full all-features
+workspace suite pass; `accessibility_layout_snapshots` passes in that suite.
+Strict 2014/2024 SRD and W&W validation, strict Academy/Wizard campaign
+validation, and Academy/Wizard doctors pass. The migration regression now
+accepts 41 exact 2024 predecessor ruleset fingerprints.

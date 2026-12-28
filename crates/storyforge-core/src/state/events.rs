@@ -602,6 +602,27 @@ pub enum GameEvent {
         /// Replayable one-attack condition for the player.
         condition: CombatCondition,
     },
+    /// A mastered Topple weapon resolved the target's Constitution save.
+    CombatWeaponMasteryToppleResolved {
+        /// Equipment slot used for the attack.
+        slot: EquipmentSlot,
+        /// Weapon whose selected Topple mastery resolved.
+        weapon: ContentId,
+        /// Opponent's Constitution saving throw.
+        roll: Box<DiceRoll>,
+        /// Save DC from the attack ability modifier and proficiency bonus.
+        dc: u8,
+        /// Whether the opponent succeeded on the save.
+        success: bool,
+        /// Prone condition snapshot after a failed save.
+        condition: Option<CombatCondition>,
+        /// One-use save penalty consumed by this save, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_condition: Option<ContentId>,
+        /// Roll for the consumed save penalty, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        penalty_roll: Option<Box<DiceRoll>>,
+    },
     /// A player grapple contest resolved against the duel opponent.
     ///
     /// The enclosing combat command replay verifies the rolls, totals, and

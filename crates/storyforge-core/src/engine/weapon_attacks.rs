@@ -14,6 +14,10 @@ use super::{
     weapon_strike_attack_mode, within_weapon_duel_range,
 };
 
+mod topple;
+
+pub(super) use topple::append_topple_mastery_after_hit;
+
 pub(super) fn append_offhand_weapon_attack(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -108,31 +112,41 @@ pub(super) fn append_offhand_weapon_attack(
         });
         append_mastery_events_after_weapon_damage(
             state,
+            attack_state,
             catalog,
             context.weapon_item_id,
             slot,
+            context.ability_modifier,
             amount,
             remaining_hp_after_damage,
             events,
-        );
+            rng,
+        )?;
     }
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mastery effects share the attack, damage, and replay projection context"
+)]
 fn append_mastery_events_after_weapon_damage(
     state: &GameState,
+    attack_state: &GameState,
     catalog: &RulesetCatalog,
     weapon_id: &crate::ContentId,
     slot: crate::EquipmentSlot,
+    ability_modifier: i16,
     damage: i32,
     remaining_enemy_hp: i32,
     events: &mut Vec<GameEvent>,
-) {
+    rng: &mut ChaCha8Rng,
+) -> Result<(), String> {
     if remaining_enemy_hp <= 0 {
-        return;
+        return Ok(());
     }
     let Some(character) = state.character.as_ref() else {
-        return;
+        return Ok(());
     };
     if let Some(event) =
         crate::weapon_mastery::sap_application_event(character, catalog, weapon_id, slot)
@@ -159,6 +173,16 @@ fn append_mastery_events_after_weapon_damage(
     ) {
         events.push(event);
     }
+    let _ = append_topple_mastery_after_hit(
+        attack_state,
+        catalog,
+        weapon_id,
+        slot,
+        ability_modifier,
+        events,
+        rng,
+    )?;
+    Ok(())
 }
 
 pub(super) fn weapon_strike_replay_context<'rules>(

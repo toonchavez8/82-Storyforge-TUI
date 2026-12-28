@@ -3,12 +3,12 @@
 use super::{
     AttackContext, CombatAction, CombatActor, CombatTarget, DiceRollRequest, GameEvent,
     ProficiencyDomain, ability_modifier, append_enemy_turn, append_offhand_weapon_attack,
-    apply_exhaustion_d20_penalty, attack_action_attack_count, attack_hits,
-    condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
-    duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_item_in_slot,
-    exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
-    project_next_attack_condition, rejected_command, roll_weapon_damage,
-    roll_weapon_damage_selected, typed_damage_adjustments, weapon_damage_floor,
+    append_topple_mastery_after_hit, apply_exhaustion_d20_penalty, attack_action_attack_count,
+    attack_hits, condition_prevents_actions, configured_ability_modifier,
+    damage_after_typed_adjustments, duel_armor_class, equipped_weapon_attack_bonus,
+    equipped_weapon_item_in_slot, exhaustion_effects_for_target, foresight_combat,
+    next_attack_projection, proficiency_bonus, project_next_attack_condition, rejected_command,
+    roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments, weapon_damage_floor,
     weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
 };
 
@@ -265,6 +265,20 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             ));
                         }
                         events.push(event);
+                    }
+                    let topple_state = attack_projection.as_ref().unwrap_or(state);
+                    match append_topple_mastery_after_hit(
+                        topple_state,
+                        ruleset_catalog,
+                        &weapon_item.id,
+                        crate::EquipmentSlot::Weapon,
+                        ability_modifier,
+                        &mut events,
+                        rng,
+                    ) {
+                        Ok(Some(projected)) => attack_projection = Some(projected),
+                        Ok(None) => {}
+                        Err(reason) => return rejected_command(reason),
                     }
                 } else if profile.mastery == Some(crate::WeaponMasteryProperty::Graze)
                     && state.character.as_ref().is_some_and(|character| {

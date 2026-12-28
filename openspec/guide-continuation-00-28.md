@@ -1239,3 +1239,26 @@ next attack in the same action; another verifies that a miss consumes it. The
 isolated Rapier route saves and resumes with Vex pending, then confirms the
 resumed attack uses Advantage. Cleave, Nick, Push, and Topple remain open, so
 2024 Fighter entry remains gated.
+
+## 2024 Topple weapon mastery - 2026-12-29
+
+Topple now resolves after a selected weapon hit with a Constitution save at
+DC 8 + the attack ability modifier + proficiency bonus. A failed save applies
+the typed Prone condition. Core tests verify replay, same-action melee
+Advantage, the opponent's disadvantaged response, an unselected weapon, and a
+hit whose damage is reduced to zero by immunity. The TUI regression loads a
+selected maul, confirms Weapon Strike is available, then saves and resumes the
+duel with Prone intact.
+
+Ruleset `0.1.41` and Wizard campaign `0.1.10` accept exact `0.1.40` / `0.1.9`
+saves without changing schema 11. Their fingerprints are
+`5e79a5d26304bf26aa9ee7628b7f442d34a9d96d5556799b83c0cf97d8292301` and
+`c4d68cf68e27a65b97be281dfb1098390187166f662148240121c1563e1007f1`. The
+isolated Topple script passes strict campaign validation and doctor. The
+[generic character playtest](guide-05f-generic-character-playtest.md#2024-topple-weapon-mastery-combat-run)
+documents the terminal controls. Cleave, Nick, and Push remain open; 2024
+Fighter entry stays gated. Formatting, locked check, strict Clippy, and the
+full all-features workspace suite pass, including the accessibility snapshot
+test. Strict 2014/2024 SRD and W&W validation, strict Academy and Wizard
+campaign validation, and both doctors pass. The 2024 predecessor regression
+now covers 41 exact releases.

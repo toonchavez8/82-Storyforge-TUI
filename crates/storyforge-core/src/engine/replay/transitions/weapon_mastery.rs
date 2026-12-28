@@ -2,6 +2,7 @@
 
 mod sap;
 mod slow;
+mod topple;
 mod vex;
 
 use super::{ReplayContext, ReplayStep};
@@ -18,6 +19,9 @@ pub(super) fn apply(
             slow::apply(context, event_index, event)
         }
         GameEvent::CombatWeaponMasteryVexApplied { .. } => vex::apply(context, event_index, event),
+        GameEvent::CombatWeaponMasteryToppleResolved { .. } => {
+            topple::apply(context, event_index, event)
+        }
         _ => unreachable!("weapon mastery replay received a different event"),
     }
 }

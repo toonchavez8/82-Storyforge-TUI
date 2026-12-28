@@ -159,6 +159,64 @@ fn configure_vex(engine: &mut GameEngine, selected: bool, enemy_ac: u8) {
         });
 }
 
+fn configure_topple(engine: &mut GameEngine, selected: bool) {
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Topple, 1);
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .enemy_saving_throw_modifiers
+        .insert(ContentId::new("core.ability.constitution").unwrap(), 0);
+    engine
+        .ruleset_catalog
+        .conditions
+        .push(crate::ConditionDefinition {
+            id: ContentId::new("test.condition.prone").unwrap(),
+            title: "Prone".to_owned(),
+            description: "Attacks against a nearby prone target have Advantage.".to_owned(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: Some(crate::RollMode::Advantage),
+            attack_rolls_by: Some(crate::RollMode::Disadvantage),
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::Prone],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            action_escape_ability: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            stabilization_check: None,
+        });
+}
+
+fn configure_extra_attack(engine: &mut GameEngine) {
+    let feature = ContentId::new("test.feature.topple-extra-attack").unwrap();
+    engine
+        .ruleset_catalog
+        .features
+        .push(crate::FeatureDefinition {
+            id: feature.clone(),
+            title: "Extra Attack".to_owned(),
+            description: "Test a follow-up attack in the same action.".to_owned(),
+            prerequisites: Vec::new(),
+            effects: vec![crate::AtomicEffect::AttackActionAttackCount { attacks: 2 }],
+        });
+    engine
+        .state
+        .character
+        .as_mut()
+        .unwrap()
+        .features
+        .insert(feature);
+}
+
 #[test]
 fn selected_graze_deals_only_the_ability_modifier_on_a_miss_and_replays() {
     let mut engine = weapon_strike_engine(5, 42, false);
@@ -584,4 +642,158 @@ fn vex_requires_positive_damage_to_a_living_target() {
         )
         .is_none()
     );
+}
+
+#[test]
+fn selected_topple_replays_its_save_and_prone_advantage() {
+    let seed = (0..256)
+        .find(|seed| {
+            let mut engine = weapon_strike_engine(5, *seed, false);
+            configure_topple(&mut engine, true);
+            configure_extra_attack(&mut engine);
+            let events = engine.dispatch(GameCommand::CombatAction {
+                action: CombatAction::WeaponStrike,
+            });
+            matches!(
+                events.iter().find_map(|event| match event {
+                    GameEvent::CombatWeaponMasteryToppleResolved { success, .. } => Some(*success),
+                    _ => None,
+                }),
+                Some(false)
+            )
+        })
+        .expect("a deterministic seed should fail Topple's save");
+    let mut engine = weapon_strike_engine(5, seed, false);
+    configure_topple(&mut engine, true);
+    configure_extra_attack(&mut engine);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    let topple = events
+        .iter()
+        .find(|event| matches!(event, GameEvent::CombatWeaponMasteryToppleResolved { .. }))
+        .expect("a selected Topple hit should record a Constitution save");
+    assert!(matches!(
+        topple,
+        GameEvent::CombatWeaponMasteryToppleResolved {
+            slot: crate::EquipmentSlot::Weapon,
+            dc: 12,
+            success: false,
+            condition: Some(condition),
+            ..
+        } if condition.condition.as_str() == "test.condition.prone"
+            && condition.target == CombatTarget::Enemy
+    ));
+    let player_attack_modes = events
+        .iter()
+        .filter_map(crate::engine::foresight_combat::attack_roll)
+        .filter(|roll| roll.request.label == "Weapon strike attack")
+        .map(|roll| roll.request.mode)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        player_attack_modes,
+        [crate::RollMode::Normal, crate::RollMode::Advantage],
+        "a follow-up attack should have Advantage against the Prone target"
+    );
+    let enemy_attack = events.iter().find_map(|event| match event {
+        GameEvent::DiceRolled { roll }
+            if roll.request.label.ends_with(" attack")
+                && roll.request.label != "Weapon strike attack" =>
+        {
+            Some(roll)
+        }
+        _ => None,
+    });
+    assert_eq!(
+        enemy_attack.map(|roll| roll.request.mode),
+        Some(crate::RollMode::Disadvantage),
+        "the Prone condition should disadvantage the enemy's attack"
+    );
+    assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|condition| {
+            condition.target == CombatTarget::Enemy
+                && condition.condition.as_str() == "test.condition.prone"
+        })
+    }));
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+}
+
+#[test]
+fn unselected_topple_weapon_does_not_roll_a_save() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_topple(&mut engine, false);
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasteryToppleResolved { .. }))
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        GameEvent::DiceRolled { roll }
+            if roll.request.label == "Weapon Topple: Constitution save"
+    )));
+}
+
+#[test]
+fn selected_topple_still_resolves_when_weapon_damage_is_immune() {
+    let mut engine = weapon_strike_engine(5, 3, false);
+    configure_topple(&mut engine, true);
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .enemy_damage_immunities
+        .push(ContentId::new("core.damage.slashing").unwrap());
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatDamageApplied {
+            target: CombatTarget::Enemy,
+            amount: 0,
+            ..
+        }
+    )));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasteryToppleResolved { .. }))
+    );
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
 }

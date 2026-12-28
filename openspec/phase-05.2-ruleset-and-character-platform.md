@@ -674,7 +674,7 @@ against modeled spell conditions on a creature within 120 feet.
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
 
-## 2024 weapon mastery choices, Graze, Sap, Slow, and Vex
+## 2024 weapon mastery choices, Graze, Sap, Slow, Vex, and Topple
 
 The catalogs contain six Weapon Mastery choices and the Fighter's
 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry typed
@@ -694,8 +694,9 @@ damage; the existing movement condition caps overlapping reductions at 10 feet.
 Vex grants Advantage on the player's next attack after a selected Vex weapon
 deals positive damage. Replay verifies the selected weapon, attack slot, and
 condition for these masteries; Slow and Vex additionally require positive
-damage. Cleave, Nick, Push, and Topple still need runtime support, so 2024 Fighter entry remains
-gated. The [2024 SRD Fighter
+damage. Topple now uses the authored Prone condition and requires a
+Constitution save after a selected weapon hit. Cleave, Nick, and Push still
+need runtime support, so 2024 Fighter entry remains gated. The [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -728,3 +729,19 @@ The isolated Rapier playtest saves with Vex pending, resumes, and confirms the
 next attack uses Advantage. The source is the [2024 SRD mastery rule on page
 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
 See the [Vex terminal steps](guide-05f-generic-character-playtest.md#2024-vex-weapon-mastery-combat-run).
+
+## 2024 Topple weapon mastery
+
+After a selected, equipped Topple weapon hits, the target makes a Constitution
+save against DC 8 + the weapon's attack ability modifier + proficiency bonus.
+On failure, the typed Prone condition makes nearby melee attacks against the
+target have Advantage, attacks at greater range have Disadvantage, and the
+target's own attacks have Disadvantage. The effect is resolved on a hit even
+when damage is reduced to zero. Replay checks the attack declaration, selected
+weapon, equipment slot, save roll, DC, and condition snapshot. The deterministic
+core tests cover same-action follow-up Advantage, the opponent's disadvantaged
+response, zero damage from immunity, and event replay. The TUI test persists
+the condition through save and resume.
+
+The isolated maul playtest uses the Wizard campaign's seeded Practice Echo.
+See the [Topple terminal steps](guide-05f-generic-character-playtest.md#2024-topple-weapon-mastery-combat-run).

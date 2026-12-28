@@ -116,3 +116,17 @@ fn vex_mastery_requires_an_advantage_on_next_attack_condition() {
         })
     );
 }
+
+#[test]
+fn topple_mastery_requires_a_typed_prone_condition() {
+    let mut ruleset = load_ruleset(&super::ruleset_path("dnd-5e-2024-srd")).unwrap();
+    ruleset.catalog.conditions.retain(|condition| {
+        !condition
+            .tags
+            .contains(&storyforge_core::ConditionTag::Prone)
+    });
+
+    assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+        diagnostic.code == "ruleset.weapon-mastery-topple-condition-missing"
+    }));
+}
