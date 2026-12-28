@@ -787,9 +787,13 @@ the authored target distance. Resolved attack and damage events can identify
 an added opponent by stable ID, and replay updates that opponent's saved HP and
 life state without changing the legacy primary. Older attack events infer the
 target from the attacker so old enemy attacks continue to target the player.
-Movement identity, independent response turns, the content-fingerprint
-migration for a live roster fixture, and the terminal target picker remain
-open before Cleave or 2024 Fighter can ship.
+`CombatOpponentMoved` now records an added opponent's stable ID and absolute
+position snapshots. Replay checks the authored identity, prior saved position,
+living state, and movement-speed ceiling, then refreshes its target distance.
+Legacy player and primary-opponent movement also refreshes added opponents'
+distances from the saved battlefield. Independent response turns, the
+content-fingerprint migration for a live roster fixture, and the terminal
+target picker remain open before Cleave or 2024 Fighter can ship.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

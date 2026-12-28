@@ -359,8 +359,8 @@ all-features workspace tests pass: 810 core, 342 content, 575 TUI, and 107
 terminal transcript tests, plus the release audit. The accessibility snapshot
 regression passes. All three bundled rulesets and eleven campaigns pass strict
 validation; Academy and both Wizard doctors report `ok`. Remaining Phase 5.2
-work: movement event identity, response turns, a content fixture and
-fingerprint migration, then a playable terminal target picker and Cleave test.
+work: ordered opponent response turns, a content fixture and fingerprint
+migration, then a playable terminal target picker and Cleave test.
 
 ## Phase 5.2 additional-opponent state foundation — 2026-12-28
 
@@ -375,10 +375,11 @@ abilities.
 `CombatState` now initializes per-opponent HP and life state and saves their
 positions as `BattlefieldActor::AdditionalOpponent(id)`. Legacy saves decode
 with an empty roster, and a new two-opponent state round-trips through RON.
-Focused core roster tests and the content duplicate-ID test pass. Individual
-target selection, event/replay identity, HP changes, opponent response turns,
-content fingerprint migration for a live fixture, and terminal playtest remain
-open. Do not enable 2024 Fighter until those paths are complete.
+Focused core roster tests and the content duplicate-ID test pass. Stable-ID
+attack, damage, and movement replay are now recorded in later handoff entries.
+Individual target selection, authored-order response turns, a live content
+fingerprint migration, and terminal playtest remain open. Do not enable 2024
+Fighter until those paths are complete.
 
 Verification for this slice: `cargo fmt --all`, locked workspace check, strict
 all-target/all-feature Clippy, and the all-features workspace tests pass. The
@@ -386,3 +387,21 @@ suite includes 575 TUI tests, the accessibility snapshot regression, and 107
 transcript playthroughs. Strict 2014/2024 SRD and Wands & Wizards ruleset
 validation, strict validation for every bundled campaign, and the Academy plus
 2014/2024 Wizard doctors all pass without warnings or errors.
+
+## Phase 5.2 stable-ID opponent movement replay - 2026-12-28
+
+Added `CombatOpponentMoved`, which stores an added opponent's stable ID and
+absolute before/after position. Replay accepts only a known, conscious opponent
+whose prior battlefield position matches and whose movement stays within its
+authored Speed. It updates the saved position and target distance. Existing
+player and primary-opponent movement now refreshes added opponents' distances
+too. The focused core tests cover nonnumeric roster order, RON round-trip,
+unknown IDs, stale snapshots, over-speed and defeated-opponent rejection, and
+legacy movement distance refresh. A moved `GameState` and its event log also
+round-trip through RON with the updated position intact.
+
+The focused four-test core set and locked workspace check pass. The event model
+is ready for the response loop, but there is still no terminal movement action
+for added opponents. Continue with ordered response turns, then add the live
+fixture and its exact fingerprint migration before building the terminal
+target picker and Cleave path. Keep 2024 Fighter gated.

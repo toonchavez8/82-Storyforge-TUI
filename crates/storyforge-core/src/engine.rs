@@ -1824,6 +1824,7 @@ pub use replay::{
 
 #[cfg(test)]
 mod tests {
+    mod combat_opponent_movement_tests;
     mod level_up_style_replacement_tests;
     mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;

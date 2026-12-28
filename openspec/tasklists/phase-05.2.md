@@ -106,7 +106,9 @@ their first class level. The existing save field can store those rolls.
     - [x] Record stable IDs on resolved attacks and applied damage. Infer the
       legacy target from attacker identity when older attack events omit it;
       replay and save individual HP/life-state changes by opponent ID.
-    - [ ] Record and replay movement by stable opponent ID.
+    - [x] Record and replay movement by stable opponent ID. Store absolute
+      before/after battlefield positions, reject stale or over-speed snapshots,
+      and update target distance without relying on roster order.
     - [ ] Add the exact content-fingerprint migration when a multi-opponent
       campaign fixture is introduced.
     - [ ] Resolve living opponents in validated authored order during the
@@ -706,3 +708,18 @@ Press `u`, choose a replacement such as Archery, press Tab for Review, and
 press Enter. The playthrough advanced to level 2, removed Defense, added
 Archery, and resumed with doctor reporting `ok`. Core tests cover replay,
 optional skip, rejection without mutation, and a feature with another source.
+
+## Stable-ID opponent movement replay - 2026-12-28
+
+- [x] Add `CombatOpponentMoved` with an encounter-local opponent ID and exact
+  previous/current battlefield positions.
+- [x] Replay only a known, conscious opponent at its recorded prior position;
+  enforce its authored movement speed and refresh its target distance.
+- [x] Keep distances current after existing player or primary-opponent movement.
+- [x] Cover stable IDs in nonnumeric roster order, event RON round-trip, stale
+  snapshots, missing IDs, over-speed movement, defeated opponents, and target
+  distance updates plus moved-combat save/resume in focused core tests.
+
+The terminal does not yet generate these movement events. Ordered opponent
+responses, the live content-fingerprint migration, and a playable multi-target
+route remain open.

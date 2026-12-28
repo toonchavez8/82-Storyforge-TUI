@@ -3622,8 +3622,8 @@ target and the primary opponent as a player attack's target. Damage replay
 updates an added opponent by stable ID, including saved hit points and life
 state, while preserving the primary opponent. Target-specific save modifiers,
 armor class, creature kind, cover, and area positions use the authored
-opponent definition or saved battlefield state. Exhaustion and movement for
-added opponents remain gated until their saved state and events are modeled.
+opponent definition or saved battlefield state. Exhaustion remains unsupported;
+the replayable movement event awaits integration with independent response turns.
 
 `cargo fmt --all`, locked workspace check, strict all-target/all-feature
 Clippy, and `cargo test --workspace --all-features --locked` pass. The suite
@@ -3631,6 +3631,22 @@ includes 810 core, 342 content, and 575 TUI tests, 107 transcript playthroughs,
 and the release audit. All three bundled rulesets and eleven campaigns pass
 strict validation; Academy and both Wizard doctors report `ok`. The
 accessibility snapshot regression passes after its existing CRLF normalization.
-Response turns, movement identity, a live multi-opponent fixture and
-fingerprint migration, and the terminal target picker remain open; Cleave and
-2024 Fighter stay gated.
+Response turns, a live multi-opponent fixture and fingerprint migration, and
+the terminal target picker remain open; Cleave and 2024 Fighter stay gated.
+
+## Stable-ID opponent movement replay - 2026-12-28
+
+Added `CombatOpponentMoved` with an opponent ID and absolute prior/current
+positions. Replay verifies the ID, conscious state, saved prior position, and
+authored movement-speed ceiling before changing state. It then updates the
+saved position and current target distance. Existing player and primary
+opponent moves refresh every added opponent's distance from the player.
+Four focused tests cover stable-ID selection in nonnumeric roster order, RON
+round-trip, forged movement rejection, and distance refresh after legacy
+movement. The updated combat state and move event survive a RON save/resume
+round-trip. `cargo check --workspace --locked` passes.
+
+No added-opponent movement action is exposed in the terminal yet. Independent
+authored-order response turns, the live content fixture and fingerprint
+migration, and terminal target selection remain open. Cleave and 2024 Fighter
+remain gated.

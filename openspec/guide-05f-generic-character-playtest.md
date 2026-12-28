@@ -281,3 +281,17 @@ The preparation script refuses an existing destination, so pick another path
 if `target/veela-charm-playtest` already exists.
 Core tests cover the successful-save branch and the other eligibility and
 replay cases. Social follow-up and a non-duel one-hour clock remain unsupported.
+
+## Stable-ID opponent movement replay (2026-12-28)
+
+The core replay event `CombatOpponentMoved` records an added opponent's stable
+ID and its absolute position before and after movement. Replay checks that the
+ID belongs to the encounter, the opponent is conscious, the prior position
+matches, and the move stays within authored Speed. It then updates the saved
+battlefield position and current target distance. Existing player and primary
+opponent movement also refreshes added-opponent distances.
+
+This slice has no terminal control yet. The next response-phase work will
+produce these events in an isolated multi-opponent fixture and document its
+interactive controls. Run the focused replay coverage with
+`cargo test -p storyforge-core --lib combat_opponent_movement_tests --locked`.

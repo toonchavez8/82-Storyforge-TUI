@@ -1301,3 +1301,13 @@ Formatting, locked check, strict Clippy, and the all-features workspace suite
 pass. Strict bundled ruleset/campaign validation and both campaign doctors
 also pass; the suite includes 107 transcript playthroughs and the accessibility
 snapshot regression.
+
+## Stable-ID opponent movement replay - 2026-12-28
+
+Added replayable movement events keyed by additional-opponent ID. Replay checks
+the prior position, authored speed, and conscious state, then updates the saved
+position and target distance. Legacy player and primary-opponent movement also
+refreshes added-opponent distances. Four focused core tests and the locked
+workspace check pass. Ordered response turns, a live multi-opponent fixture and
+fingerprint migration, and the terminal target picker remain open; Cleave and
+2024 Fighter stay gated.

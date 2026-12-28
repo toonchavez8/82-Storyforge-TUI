@@ -7,7 +7,7 @@ use super::super::super::{
     enemy_duel_move, enemy_zone_move, opening_surprise_skipped, player_duel_move,
     player_duel_speed, reconcile_temporary_exhaustion,
 };
-use super::{ReplayContext, ReplayStep};
+use super::{ReplayContext, ReplayStep, combat_movement::refresh_additional_opponent_distances};
 
 #[expect(
     clippy::too_many_lines,
@@ -167,6 +167,7 @@ pub(super) fn apply(
                         || legacy_spent
                             .is_some_and(|speed| combat.player_movement_spent_feet >= speed);
                 }
+                refresh_additional_opponent_distances(combat);
             }
         }
         GameEvent::CombatStoodUp {

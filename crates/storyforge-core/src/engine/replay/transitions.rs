@@ -8,6 +8,7 @@ use super::super::{
 };
 
 mod boss_objectives;
+mod combat_movement;
 mod combat_state;
 mod combat_tactics;
 mod combat_turns;
@@ -155,6 +156,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatStoodUp { .. }
             | GameEvent::CombatRoundAdvanced { .. }
             | GameEvent::CombatEnded { .. } => combat_turns::apply(&mut context, index, event),
+            GameEvent::CombatOpponentMoved { .. } => combat_movement::apply(&mut context, event),
             GameEvent::RandomValuesConsumed { .. }
             | GameEvent::RitualCastingTimeElapsed { .. }
             | GameEvent::ClockAdvanced { .. }

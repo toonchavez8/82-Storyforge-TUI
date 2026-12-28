@@ -1157,6 +1157,18 @@ pub enum GameEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         movement_spent_feet: Option<u16>,
     },
+    /// An additional opponent changed its position on the saved battlefield.
+    ///
+    /// Absolute coordinates and the stable encounter-local ID keep replay
+    /// independent of the opponent's current roster index.
+    CombatOpponentMoved {
+        /// Stable identity of the additional opponent that moved.
+        opponent: crate::OpponentId,
+        /// Saved battlefield position before this movement.
+        previous_position_feet: i32,
+        /// Saved battlefield position after this movement.
+        current_position_feet: i32,
+    },
     /// A combatant spent movement to end Prone without moving to another position.
     CombatStoodUp {
         /// Participant that stood.
