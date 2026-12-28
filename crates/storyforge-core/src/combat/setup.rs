@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::DuelOpponentDefinition;
 use super::{BattlefieldDefinition, Cover};
+use super::{DuelOpponentDefinition, OpponentId};
 use crate::{ContentId, DiceRollRequest, ItemInstance};
 
 /// Terminal outcomes of the duel.
@@ -28,6 +28,8 @@ pub enum CombatTarget {
     Player,
     /// The duel opponent.
     Enemy,
+    /// An additional encounter opponent with a stable identity.
+    AdditionalOpponent(OpponentId),
 }
 
 /// Life state for a duel participant at the current hit-point total.

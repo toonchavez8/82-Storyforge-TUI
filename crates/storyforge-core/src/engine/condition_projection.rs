@@ -247,10 +247,15 @@ pub(super) fn append_condition_end_damage(
         )?;
         if hit_points == 0 {
             let outcome = match target {
-                CombatTarget::Enemy => CombatOutcome::Victory,
-                CombatTarget::Player => CombatOutcome::Defeat,
+                CombatTarget::Enemy => Some(CombatOutcome::Victory),
+                CombatTarget::Player => Some(CombatOutcome::Defeat),
+                // An added opponent can be defeated without ending the duel.
+                CombatTarget::AdditionalOpponent(_) => None,
             };
-            return Ok((append_combat_end(events, combat, outcome, state), true));
+            return Ok(match outcome {
+                Some(outcome) => (append_combat_end(events, combat, outcome, state), true),
+                None => (events, false),
+            });
         }
     }
     Ok((events, false))

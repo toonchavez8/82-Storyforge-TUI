@@ -71,6 +71,18 @@ pub(in crate::ui) fn hostile_spell_reaction_choices(
         choices.extend(options.redirect_targets.iter().map(|target| match target {
             CombatTarget::Player => "Redirect to you".to_owned(),
             CombatTarget::Enemy => format!("Redirect to {}", combat.setup.enemy_name),
+            CombatTarget::AdditionalOpponent(id) => {
+                let name = combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == *id)
+                    .map_or_else(
+                        || format!("opponent {}", id.0),
+                        |opponent| opponent.name.clone(),
+                    );
+                format!("Redirect to {name}")
+            }
         }));
     }
     if let Some(options) = app.pending_hostile_spell_interruption_options() {

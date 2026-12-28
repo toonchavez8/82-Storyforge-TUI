@@ -36,8 +36,9 @@ pub(in crate::ui) fn spell_condition_event_line(
                 let title =
                     definition.map_or(condition.as_str(), |definition| definition.title.as_str());
                 let target = match target {
-                    CombatTarget::Player => "You",
-                    CombatTarget::Enemy => "Opponent",
+                    CombatTarget::Player => "You".to_owned(),
+                    CombatTarget::Enemy => "Opponent".to_owned(),
+                    CombatTarget::AdditionalOpponent(id) => format!("Opponent {}", id.0),
                 };
                 if is_persistent_form(definition) {
                     return Some(format!("{target} gained {title} (until restored)"));

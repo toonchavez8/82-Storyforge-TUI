@@ -400,6 +400,15 @@ impl CombatState {
         let (saved_state, hit_points) = match target {
             CombatTarget::Player => (self.player_life_state, player_hp),
             CombatTarget::Enemy => (self.enemy_life_state, self.enemy_hp),
+            CombatTarget::AdditionalOpponent(id) => {
+                return self
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map_or(CombatLifeState::Downed, |opponent| {
+                        opponent.effective_life_state()
+                    });
+            }
         };
         match (hit_points > 0, saved_state) {
             (true, _) => CombatLifeState::Conscious,
@@ -413,6 +422,51 @@ impl CombatState {
         match target {
             CombatTarget::Player => self.player_life_state = Some(life_state),
             CombatTarget::Enemy => self.enemy_life_state = Some(life_state),
+            CombatTarget::AdditionalOpponent(id) => {
+                if let Some(opponent) = self
+                    .additional_opponents
+                    .iter_mut()
+                    .find(|opponent| opponent.id == id)
+                {
+                    opponent.life_state = Some(life_state);
+                }
+            }
+        }
+    }
+
+    /// Returns the current position for a combatant on the encounter axis.
+    ///
+    /// Saved battlefield positions take precedence so a resumed encounter does
+    /// not fall back to its authored starting position after movement.
+    pub(crate) fn combatant_position_feet(&self, target: CombatTarget) -> Option<i32> {
+        match target {
+            CombatTarget::Player => Some(0),
+            CombatTarget::Enemy => self
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.positions.get(&BattlefieldActor::Opponent))
+                .copied()
+                .or_else(|| {
+                    self.setup
+                        .opponent
+                        .map(|opponent| i32::from(opponent.distance_feet))
+                }),
+            CombatTarget::AdditionalOpponent(id) => self
+                .battlefield
+                .as_ref()
+                .and_then(|field| {
+                    field
+                        .positions
+                        .get(&BattlefieldActor::AdditionalOpponent(id))
+                })
+                .copied()
+                .or_else(|| {
+                    self.setup
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == id)
+                        .map(|opponent| opponent.position_feet)
+                }),
         }
     }
 
@@ -472,16 +526,15 @@ impl CombatState {
         {
             return true;
         }
-        let Some(opponent) = self.setup.opponent else {
+        let (Some(from_position), Some(to_position)) = (
+            self.combatant_position_feet(from),
+            self.combatant_position_feet(to),
+        ) else {
             return false;
-        };
-        let position = |target| match target {
-            CombatTarget::Player => 0,
-            CombatTarget::Enemy => i32::from(opponent.distance_feet),
         };
         self.areas.iter().any(|area| {
             area.kind == CombatAreaKind::HeavyObscurement
-                && area.intersects_sight_segment(position(from), position(to))
+                && area.intersects_sight_segment(from_position, to_position)
         })
     }
 }

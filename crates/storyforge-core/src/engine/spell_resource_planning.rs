@@ -72,6 +72,9 @@ pub(super) fn resolve_exhaustion_spell_effect(
             .as_ref()
             .map(|combat| combat.enemy_exhaustion_levels)
             .ok_or_else(|| "opponent exhaustion requires an active duel".to_owned())?,
+        CombatTarget::AdditionalOpponent(_) => {
+            return Err("additional opponents do not yet track exhaustion".to_owned());
+        }
     };
     let current_levels = next_exhaustion_level(previous_levels, levels, maximum)?;
     Ok((

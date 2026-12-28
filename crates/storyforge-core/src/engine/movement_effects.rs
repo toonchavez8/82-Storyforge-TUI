@@ -134,10 +134,7 @@ pub(super) fn append_movement_condition_failure(
         defenses.resisted,
         defenses.immune,
     );
-    let hit_points = match target {
-        CombatTarget::Enemy => combat.enemy_hp,
-        CombatTarget::Player => target_hit_points(state, ruleset, target)?.0,
-    };
+    let hit_points = target_hit_points(state, ruleset, target)?.0;
     let amount = adjusted_damage.min(hit_points.max(0));
     let remaining_hp = hit_points.saturating_sub(amount).max(0);
     events.push(GameEvent::DiceRolled {
@@ -167,8 +164,18 @@ pub(super) fn append_movement_condition_failure(
             immune: defenses.immune,
         }));
     }
-    if target == CombatTarget::Enemy {
-        combat.enemy_hp = remaining_hp;
+    match target {
+        CombatTarget::Enemy => combat.enemy_hp = remaining_hp,
+        CombatTarget::AdditionalOpponent(id) => {
+            if let Some(opponent) = combat
+                .additional_opponents
+                .iter_mut()
+                .find(|opponent| opponent.id == id)
+            {
+                opponent.hit_points = remaining_hp;
+            }
+        }
+        CombatTarget::Player => {}
     }
     Ok(())
 }
@@ -311,6 +318,7 @@ pub(super) fn append_enemy_attack_roll(
     if !hit {
         events.push(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Enemy,
+            target: Some(CombatTarget::Player),
             total: attack.total,
             target_ac,
             hit: false,

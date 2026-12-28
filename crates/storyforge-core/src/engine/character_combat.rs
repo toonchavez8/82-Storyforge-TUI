@@ -246,6 +246,7 @@ pub(super) fn unarmed_strike_attack_roll_is_valid(
                 total,
                 target_ac,
                 hit,
+                ..
             } => Some((*total, *target_ac, *hit)),
             _ => None,
         });

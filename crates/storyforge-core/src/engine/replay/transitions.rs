@@ -286,9 +286,41 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
 #[cfg(test)]
 mod tests {
     use crate::{
-        ContentId, ExperienceAward, GameEvent, GameState, SubstanceInteraction, SubstanceReaction,
-        apply_events,
+        CombatActor, CombatTarget, ContentId, ExperienceAward, GameEvent, GameState, OpponentId,
+        SubstanceInteraction, SubstanceReaction, apply_events,
     };
+
+    #[test]
+    fn attack_target_inference_preserves_legacy_event_meaning() {
+        let legacy_enemy_attack = GameEvent::CombatAttackResolved {
+            attacker: CombatActor::Enemy,
+            target: None,
+            total: 13,
+            target_ac: 12,
+            hit: true,
+        };
+        let serialized = ron::to_string(&legacy_enemy_attack).expect("event should serialize");
+        assert!(!serialized.contains("target:"));
+        let restored: GameEvent =
+            ron::from_str(&serialized).expect("legacy event should deserialize");
+        assert_eq!(restored.combat_attack_target(), Some(CombatTarget::Player));
+
+        let targeted_attack = GameEvent::CombatAttackResolved {
+            attacker: CombatActor::Player,
+            target: Some(CombatTarget::AdditionalOpponent(OpponentId(9))),
+            total: 16,
+            target_ac: 13,
+            hit: true,
+        };
+        let restored: GameEvent = ron::from_str(
+            &ron::to_string(&targeted_attack).expect("targeted event should serialize"),
+        )
+        .expect("targeted event should deserialize");
+        assert_eq!(
+            restored.combat_attack_target(),
+            Some(CombatTarget::AdditionalOpponent(OpponentId(9)))
+        );
+    }
 
     #[test]
     fn missing_character_skips_an_award_and_continues_replay() {

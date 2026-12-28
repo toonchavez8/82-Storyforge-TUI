@@ -181,6 +181,19 @@ pub(super) fn spell_target_armor_class(
                 .ok_or_else(|| "a spell attack requires an active duel opponent".to_owned())?;
             duel_armor_class(combat.setup.enemy_ac, combat, ruleset, CombatTarget::Enemy)
         }
+        CombatTarget::AdditionalOpponent(id) => {
+            let combat = state
+                .combat
+                .as_ref()
+                .ok_or_else(|| "a spell attack requires an active duel opponent".to_owned())?;
+            let opponent = combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .ok_or_else(|| "the selected opponent is not part of this encounter".to_owned())?;
+            duel_armor_class(opponent.armor_class, combat, ruleset, target)
+        }
         CombatTarget::Player => {
             let player = state
                 .player_character

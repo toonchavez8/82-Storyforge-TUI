@@ -383,6 +383,7 @@ pub(super) fn append_pending_enemy_attack_resolution(
     let hit = attack_hits(&pending.roll, target_ac);
     events.push(GameEvent::CombatAttackResolved {
         attacker: CombatActor::Enemy,
+        target: Some(CombatTarget::Player),
         total: pending.roll.total,
         target_ac,
         hit,

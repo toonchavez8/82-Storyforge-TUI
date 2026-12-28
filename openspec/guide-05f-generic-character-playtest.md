@@ -74,7 +74,11 @@ survived resume. The terminal exchange does not change the spellbook.
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
 weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, Push, and Nick now
-resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated. The
+resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated.
+Core now saves added opponents by stable ID and replays target-specific damage
+and life-state changes while preserving the legacy primary opponent. The
+terminal still attacks only that primary opponent; the multi-opponent target
+picker, movement, response turns, and a playable Cleave run remain open. The
 source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -193,8 +197,8 @@ list and confirm. The action should remain available despite the spent Bonus
 Action and resolve two player attacks. Inspect the combat log, save, quit, and
 reopen the same pack. The log should retain the offhand Light attack marker.
 The script refuses to replace an existing destination, so choose a fresh path
-for another run. Cleave remains gated until combat can target more than one
-opponent.
+for another run. Cleave remains gated until the terminal can target added
+opponents and resolve their response turns.
 
 ## Manual character creation and spell-order run (2026-12-02)
 

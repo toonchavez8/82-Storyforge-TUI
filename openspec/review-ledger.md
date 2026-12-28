@@ -3613,3 +3613,24 @@ Fighter can be enabled. Formatting, locked workspace check, strict Clippy, and
 the all-features workspace suite pass. Strict validation passes for all three
 rulesets and all bundled campaigns; the Academy and 2014/2024 Wizard doctors
 report `ok`.
+
+## Stable-ID attack and damage replay — 2026-12-29
+
+Added optional target identity to resolved attack events. New attack events
+record the target; older event logs infer the player as an enemy attack's
+target and the primary opponent as a player attack's target. Damage replay
+updates an added opponent by stable ID, including saved hit points and life
+state, while preserving the primary opponent. Target-specific save modifiers,
+armor class, creature kind, cover, and area positions use the authored
+opponent definition or saved battlefield state. Exhaustion and movement for
+added opponents remain gated until their saved state and events are modeled.
+
+`cargo fmt --all`, locked workspace check, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass. The suite
+includes 810 core, 342 content, and 575 TUI tests, 107 transcript playthroughs,
+and the release audit. All three bundled rulesets and eleven campaigns pass
+strict validation; Academy and both Wizard doctors report `ok`. The
+accessibility snapshot regression passes after its existing CRLF normalization.
+Response turns, movement identity, a live multi-opponent fixture and
+fingerprint migration, and the terminal target picker remain open; Cleave and
+2024 Fighter stay gated.

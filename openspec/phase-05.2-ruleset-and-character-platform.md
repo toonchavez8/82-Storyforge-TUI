@@ -783,8 +783,13 @@ conditions, attack roll, and damage are resolved against its own snapshot.
 This extends the existing one-on-one duel loop without inventing initiative
 rolls. Roster validation rejects missing primary-target facts, duplicate or
 zero IDs, invalid attack profiles, and initial positions that disagree with
-the authored target distance. Target-specific events still need to carry the
-stable opponent ID before the response loop or Cleave can ship.
+the authored target distance. Resolved attack and damage events can identify
+an added opponent by stable ID, and replay updates that opponent's saved HP and
+life state without changing the legacy primary. Older attack events infer the
+target from the attacker so old enemy attacks continue to target the player.
+Movement identity, independent response turns, the content-fingerprint
+migration for a live roster fixture, and the terminal target picker remain
+open before Cleave or 2024 Fighter can ship.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

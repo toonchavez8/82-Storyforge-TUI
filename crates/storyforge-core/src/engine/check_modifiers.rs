@@ -106,6 +106,22 @@ pub(super) fn target_saving_throw_modifier(
             .ok_or_else(|| {
                 format!("the duel opponent has no configured save modifier for `{ability}`")
             })?,
+        CombatTarget::AdditionalOpponent(id) => state
+            .combat
+            .as_ref()
+            .and_then(|combat| {
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .and_then(|opponent| opponent.saving_throw_modifiers.get(ability))
+            })
+            .copied()
+            .map(i16::from)
+            .ok_or_else(|| {
+                format!("the selected opponent has no configured save modifier for `{ability}`")
+            })?,
         CombatTarget::Player => derive_current_character(state, ruleset)?
             .and_then(|derived| derived.saving_throw_modifiers.get(ability).copied())
             .ok_or_else(|| {
@@ -146,6 +162,9 @@ pub(super) fn exhaustion_effects_for_target(
             .combat
             .as_ref()
             .map_or(0, |combat| combat.enemy_exhaustion_levels),
+        // Added opponents do not yet persist exhaustion levels. Exhaustion
+        // effects against them are rejected by the effect planner.
+        CombatTarget::AdditionalOpponent(_) => 0,
     };
     rules.effects_at_level(levels)
 }

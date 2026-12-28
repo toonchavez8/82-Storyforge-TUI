@@ -106,8 +106,11 @@ pub(in crate::ui) fn recent_combat_updates(
             } => Some(format!(
                 "{} takes {} damage. {} HP remains.",
                 match target {
-                    storyforge_core::CombatTarget::Player => "You",
-                    storyforge_core::CombatTarget::Enemy => enemy_name,
+                    storyforge_core::CombatTarget::Player => "You".to_owned(),
+                    storyforge_core::CombatTarget::Enemy => enemy_name.to_owned(),
+                    storyforge_core::CombatTarget::AdditionalOpponent(id) => {
+                        format!("Opponent {}", id.0)
+                    }
                 },
                 amount,
                 remaining_hp
@@ -120,6 +123,7 @@ pub(in crate::ui) fn recent_combat_updates(
                 total,
                 target_ac,
                 hit,
+                ..
             } if !hit => Some(format!(
                 "{} misses with {} against AC {}.",
                 match attacker {

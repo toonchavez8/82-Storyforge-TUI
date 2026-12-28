@@ -213,7 +213,10 @@ impl App {
         }
         self.spellbook_cast_target = match self.spellbook_cast_target {
             CombatTarget::Player => CombatTarget::Enemy,
-            CombatTarget::Enemy => CombatTarget::Player,
+            // Target cycling is still the legacy two-choice control. If a
+            // future multi-opponent action selects an added opponent, cycling
+            // returns to the player until the roster picker is available.
+            CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => CombatTarget::Player,
         };
         self.spellbook_cast_condition = None;
     }

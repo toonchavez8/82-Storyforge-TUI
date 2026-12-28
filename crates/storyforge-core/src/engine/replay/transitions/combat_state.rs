@@ -165,8 +165,14 @@ pub(super) fn apply(
                 })?
             });
             let expected_basic_attack_type = enemy_basic_attack_damage;
+            let recorded_attack_target = events[..event_index]
+                .iter()
+                .rev()
+                .find_map(GameEvent::combat_attack_target);
+            let attack_target_matches =
+                !(unarmed_strike || weapon_strike) || recorded_attack_target == Some(*target);
             let strike_damage_adjustment_required =
-                *target == CombatTarget::Enemy && (unarmed_strike || weapon_strike);
+                *target != CombatTarget::Player && (unarmed_strike || weapon_strike);
             let damage_adjustment_required = strike_damage_adjustment_required
                 || movement_damage_type.is_some()
                 || expected_basic_attack_type.is_some();
@@ -183,12 +189,19 @@ pub(super) fn apply(
                         CombatTarget::Player => expected_basic_attack_type
                             .as_ref()
                             .is_some_and(|damage_type| damage_type == &adjustment.damage_type),
-                        CombatTarget::Enemy if unarmed_strike => {
+                        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                            if unarmed_strike =>
+                        {
                             adjustment.damage_type.as_str() == "core.damage.bludgeoning"
                         }
-                        CombatTarget::Enemy if weapon_strike => strike_profile
-                            .is_some_and(|profile| profile.damage_type == adjustment.damage_type),
-                        CombatTarget::Enemy => false,
+                        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                            if weapon_strike =>
+                        {
+                            strike_profile.is_some_and(|profile| {
+                                profile.damage_type == adjustment.damage_type
+                            })
+                        }
+                        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => false,
                     };
                     let magical = if expected_basic_attack_type.is_some() {
                         state
@@ -198,6 +211,13 @@ pub(super) fn apply(
                     } else if *target == CombatTarget::Enemy && unarmed_strike {
                         false
                     } else if *target == CombatTarget::Enemy && weapon_strike {
+                        strike_profile.is_some_and(|profile| profile.magical)
+                    } else if matches!(target, CombatTarget::AdditionalOpponent(_))
+                        && unarmed_strike
+                    {
+                        false
+                    } else if matches!(target, CombatTarget::AdditionalOpponent(_)) && weapon_strike
+                    {
                         strike_profile.is_some_and(|profile| profile.magical)
                     } else {
                         true
@@ -248,7 +268,8 @@ pub(super) fn apply(
                         && *amount == damage_before_cap.min(hp)
                 }
             };
-            if damage_adjustment_valid
+            if attack_target_matches
+                && damage_adjustment_valid
                 && target_hit_points(state, ruleset_catalog, *target).is_ok_and(|(hp, _)| {
                     *amount >= 0 && *amount <= hp && hp - *amount == *remaining_hp
                 })

@@ -203,6 +203,10 @@ impl CombatState {
         let (from, to) = match target {
             CombatTarget::Player => (BattlefieldActor::Opponent, BattlefieldActor::Player),
             CombatTarget::Enemy => (BattlefieldActor::Player, BattlefieldActor::Opponent),
+            CombatTarget::AdditionalOpponent(id) => (
+                BattlefieldActor::Player,
+                BattlefieldActor::AdditionalOpponent(id),
+            ),
         };
         self.cover_between_actors(&from, &to)
     }

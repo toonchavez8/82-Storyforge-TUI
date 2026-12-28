@@ -272,6 +272,9 @@ pub(super) fn apply(
                     .as_ref()
                     .map(|combat| combat.enemy_exhaustion_levels)
                     .ok_or_else(|| "opponent exhaustion requires an active duel".to_owned())?,
+                CombatTarget::AdditionalOpponent(_) => {
+                    return Err("additional opponents do not yet track exhaustion".to_owned());
+                }
             };
             let expected = next_exhaustion_level(previous, *levels, *maximum)?;
             if previous != *previous_levels || expected != *current_levels {
@@ -291,6 +294,9 @@ pub(super) fn apply(
                         .ok_or_else(|| "opponent exhaustion requires an active duel".to_owned())?;
                     combat.enemy_exhaustion_levels = *current_levels;
                 }
+                CombatTarget::AdditionalOpponent(_) => {
+                    return Err("additional opponents do not yet track exhaustion".to_owned());
+                }
             }
             let effects = exhaustion_effects_for_target(state, ruleset_catalog, target);
             if effects.dead {
@@ -306,6 +312,9 @@ pub(super) fn apply(
                             combat.enemy_hp = 0;
                             combat.outcome = Some(CombatOutcome::Victory);
                         }
+                    }
+                    CombatTarget::AdditionalOpponent(_) => {
+                        return Err("additional opponents do not yet track exhaustion".to_owned());
                     }
                 }
             } else if effects.maximum_hit_points_halved

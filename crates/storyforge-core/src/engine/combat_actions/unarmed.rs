@@ -139,6 +139,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 events.push(attack_event);
                 events.push(GameEvent::CombatAttackResolved {
                     attacker: CombatActor::Player,
+                    target: Some(CombatTarget::Enemy),
                     total: attack.total,
                     target_ac: enemy_ac,
                     hit,

@@ -357,6 +357,9 @@ pub(super) fn apply(
                     CombatTarget::Enemy,
                     None,
                 ),
+                CombatTarget::AdditionalOpponent(_) => {
+                    condition_action_removal_event(combat, ruleset_catalog, *target, None)
+                }
                 CombatTarget::Player
                     if matches!(
                         events.first(),

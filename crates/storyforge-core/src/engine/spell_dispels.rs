@@ -338,6 +338,18 @@ pub(super) fn condition_duration_for_target(
             .and_then(|combat| combat.setup.opponent)
             .map(|opponent| opponent.kind)
             .ok_or_else(|| "condition duration needs a defined opponent kind".to_owned())?,
+        CombatTarget::AdditionalOpponent(id) => state
+            .combat
+            .as_ref()
+            .and_then(|combat| {
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map(|opponent| opponent.targeting.kind)
+            })
+            .ok_or_else(|| "condition duration needs a defined opponent kind".to_owned())?,
     };
     let override_duration = overrides
         .iter()

@@ -502,6 +502,14 @@ pub(super) fn spell_save_disadvantage_for_target(
             .as_ref()
             .and_then(|combat| combat.setup.opponent)
             .map(|opponent| opponent.kind),
+        CombatTarget::AdditionalOpponent(id) => state.combat.as_ref().and_then(|combat| {
+            combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .map(|opponent| opponent.targeting.kind)
+        }),
     };
     catalog
         .spells

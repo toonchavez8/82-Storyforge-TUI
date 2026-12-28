@@ -584,6 +584,10 @@ pub enum GameEvent {
     CombatAttackResolved {
         /// Attacking combatant.
         attacker: CombatActor,
+        /// Combatant whose defense was tested. Older logs leave this absent;
+        /// callers infer the legacy target from the attacker.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<CombatTarget>,
         /// Final attack total.
         total: i16,
         /// Defense that was tested.
@@ -1379,6 +1383,23 @@ pub enum GameEvent {
 
     /// Quest progress changed through a replay-checked root command.
     QuestSchool(Box<crate::QuestSchoolEvent>),
+}
+
+impl GameEvent {
+    /// Returns the target of an attack record, including inference for old logs.
+    #[must_use]
+    pub fn combat_attack_target(&self) -> Option<CombatTarget> {
+        let Self::CombatAttackResolved {
+            attacker, target, ..
+        } = self
+        else {
+            return None;
+        };
+        Some(target.unwrap_or(match attacker {
+            CombatActor::Player => CombatTarget::Enemy,
+            CombatActor::Enemy => CombatTarget::Player,
+        }))
+    }
 }
 
 /// Resistance facts recorded when a typed basic attack damages a duel combatant.

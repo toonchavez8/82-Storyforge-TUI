@@ -221,15 +221,11 @@ pub(super) fn resolve_combat_area_creation(
         .as_ref()
         .filter(|combat| combat.outcome.is_none())
         .ok_or_else(|| "persistent combat areas require an active duel".to_owned())?;
-    let opponent = combat
-        .setup
-        .opponent
-        .ok_or_else(|| "persistent combat areas require a modeled duel opponent".to_owned())?;
-    let center_feet_from_player = center_feet_from_player.unwrap_or(match context.target {
-        CombatTarget::Player => 0,
-        CombatTarget::Enemy => opponent.distance_feet,
-    });
-    if center_feet_from_player > *range_feet {
+    let center_position = center_feet_from_player
+        .map(i32::from)
+        .or_else(|| combat.combatant_position_feet(context.target))
+        .ok_or_else(|| "the selected area center has no encounter position".to_owned())?;
+    if center_position.unsigned_abs() > u32::from(*range_feet) {
         return Err(format!(
             "the selected area point must be within {range_feet} feet"
         ));
@@ -250,7 +246,7 @@ pub(super) fn resolve_combat_area_creation(
         area: crate::CombatArea {
             kind: *kind,
             source_spell: context.resolution.spell.clone(),
-            center_feet_from_player: i32::from(center_feet_from_player),
+            center_feet_from_player: center_position,
             radius_feet,
             rounds_remaining: *duration_rounds,
             requires_concentration,
@@ -394,6 +390,9 @@ pub(super) fn apply_area_push(
     center_feet_from_player: Option<u16>,
     snapshot: AreaPushApplication,
 ) -> Result<(), String> {
+    if matches!(target, CombatTarget::AdditionalOpponent(_)) {
+        return Err("area knockback does not yet support additional opponents".to_owned());
+    }
     if (center_feet_from_player.is_none() && target == center) || snapshot.pushed_feet == 0 {
         return Err(
             "area knockback must move a non-center target by a positive distance".to_owned(),
@@ -450,18 +449,29 @@ pub(super) fn area_affected_targets_for_spell(
             "the area center must be a 5-foot point within {range} feet"
         ));
     }
-    let opponent = state
+    let combat = state
         .combat
         .as_ref()
         .filter(|combat| combat.outcome.is_none())
-        .and_then(|combat| combat.setup.opponent)
-        .ok_or_else(|| "area spells require an active duel with a modeled opponent".to_owned())?;
-    let mut targets = Vec::with_capacity(2);
-    if point <= radius_feet {
-        targets.push(CombatTarget::Player);
-    }
-    if opponent.distance_feet.abs_diff(point) <= radius_feet {
-        targets.push(CombatTarget::Enemy);
+        .ok_or_else(|| "area spells require an active duel".to_owned())?;
+    let point = i32::from(point);
+    let mut targets = Vec::new();
+    let candidates = std::iter::once(CombatTarget::Player)
+        .chain(std::iter::once(CombatTarget::Enemy))
+        .chain(
+            combat
+                .setup
+                .additional_opponents
+                .iter()
+                .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+        );
+    for target in candidates {
+        if combat
+            .combatant_position_feet(target)
+            .is_some_and(|position| position.abs_diff(point) <= u32::from(radius_feet))
+        {
+            targets.push(target);
+        }
     }
     Ok(targets)
 }
@@ -487,22 +497,48 @@ pub(super) fn area_affected_targets(
                 "an empty area center must be a 5-foot point between the combatants".to_owned(),
             );
         }
-        let mut targets = Vec::with_capacity(2);
-        if center_feet <= radius_feet {
-            targets.push(CombatTarget::Player);
-        }
-        if opponent.distance_feet - center_feet <= radius_feet {
-            targets.push(CombatTarget::Enemy);
-        }
+        let point = i32::from(center_feet);
+        let candidates = std::iter::once(CombatTarget::Player)
+            .chain(std::iter::once(CombatTarget::Enemy))
+            .chain(
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            );
+        let targets = candidates
+            .filter(|target| {
+                combat
+                    .combatant_position_feet(*target)
+                    .is_some_and(|position| position.abs_diff(point) <= u32::from(radius_feet))
+            })
+            .collect();
         Ok(targets)
     } else {
-        let other = match center {
-            CombatTarget::Player => CombatTarget::Enemy,
-            CombatTarget::Enemy => CombatTarget::Player,
-        };
+        let center_position = combat
+            .combatant_position_feet(center)
+            .ok_or_else(|| "the selected area center has no encounter position".to_owned())?;
         let mut targets = vec![center];
-        if opponent.distance_feet <= radius_feet {
-            targets.push(other);
+        for target in std::iter::once(CombatTarget::Player)
+            .chain(std::iter::once(CombatTarget::Enemy))
+            .chain(
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            )
+        {
+            if target != center
+                && combat
+                    .combatant_position_feet(target)
+                    .is_some_and(|position| {
+                        position.abs_diff(center_position) <= u32::from(radius_feet)
+                    })
+            {
+                targets.push(target);
+            }
         }
         Ok(targets)
     }

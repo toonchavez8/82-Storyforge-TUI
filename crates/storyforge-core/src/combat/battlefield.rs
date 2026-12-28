@@ -28,6 +28,7 @@ impl From<CombatTarget> for BattlefieldActor {
         match target {
             CombatTarget::Player => Self::Player,
             CombatTarget::Enemy => Self::Opponent,
+            CombatTarget::AdditionalOpponent(id) => Self::AdditionalOpponent(id),
         }
     }
 }
@@ -338,6 +339,10 @@ impl BattlefieldState {
         let (from, to) = match target {
             CombatTarget::Player => (BattlefieldActor::Opponent, BattlefieldActor::Player),
             CombatTarget::Enemy => (BattlefieldActor::Player, BattlefieldActor::Opponent),
+            CombatTarget::AdditionalOpponent(id) => (
+                BattlefieldActor::Player,
+                BattlefieldActor::AdditionalOpponent(id),
+            ),
         };
         self.cover_between(&from, &to)
     }

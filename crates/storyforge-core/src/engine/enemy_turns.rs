@@ -227,6 +227,7 @@ pub(super) fn append_enemy_turn_inner(
         }
         events.push(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Enemy,
+            target: Some(CombatTarget::Player),
             total: attack.roll.total,
             target_ac: attack.target_ac,
             hit: true,

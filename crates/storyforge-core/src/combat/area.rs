@@ -64,6 +64,9 @@ impl CombatArea {
         let position = match target {
             CombatTarget::Player => 0,
             CombatTarget::Enemy => i32::from(opponent_distance_feet),
+            // This legacy helper only receives the primary opponent's distance.
+            // Callers with an added opponent use `contains_axis_position`.
+            CombatTarget::AdditionalOpponent(_) => return false,
         };
         self.contains_axis_position(position)
     }

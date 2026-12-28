@@ -327,16 +327,40 @@ transcript playthroughs and the accessibility snapshot regression.
 The official 2024 SRD 5.2.1 page 90 confirms that Cleave allows one extra
 melee attack per turn after a hit, against a different creature within 5 feet
 of the first target and within the weapon's reach. The extra hit omits a
-positive ability modifier from damage but keeps a negative one. The current
-duel stores only one opponent, so 2024 Fighter remains gated.
+positive ability modifier from damage but keeps a negative one. The player
+currently attacks only the primary opponent, so 2024 Fighter remains gated.
 
-OpenSpec now defines a defaulted, stable-ID opponent roster while retaining the
-legacy primary-opponent fields for old saves and content. Additional opponents
-need independent saved HP, life state, position, target facts, attacks, and
-replayable damage. They resolve during the existing response phase in validated
-authored order; the engine will not invent initiative rolls. Cleave remains
-unimplemented and its tasklist stays open. The next slice is the roster,
-target/replay path, opponent turns, and a terminal Cleave playtest.
+OpenSpec defines a defaulted stable-ID opponent roster while retaining the
+legacy primary-opponent fields for old saves and content. Roster setup, saved
+HP/life state, stable battlefield positions, target-specific attack/damage
+event identity, and replayable HP changes are now in place. Older attack logs
+infer their target from the attacker. Movement identity, independent response
+turns in authored order, live fixture fingerprint migration, and terminal
+target selection remain open. Cleave stays gated, as does 2024 Fighter.
+
+## Phase 5.2 stable-ID attack and damage replay — 2026-12-29
+
+`CombatAttackResolved` now records an optional explicit target. New player and
+opponent attack events write their target; older events omit the field and
+resolve through attacker-based inference (player attacks target the primary
+opponent, opponent attacks target the player). Weapon and unarmed damage replay
+checks that a recorded attack target matches its damage target.
+
+`CombatTarget::AdditionalOpponent(id)` now flows through HP lookup, damage
+replay, life-state updates, authored save modifiers, armor class, creature
+kind, battlefield cover, and area position checks. Unsupported exhaustion
+state remains rejected for added opponents. The new replay test damages one
+stable ID, downs it, and confirms the primary opponent is unchanged. RON
+coverage confirms old attack events retain their legacy meaning and explicit
+IDs round-trip.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-features workspace tests pass: 810 core, 342 content, 575 TUI, and 107
+terminal transcript tests, plus the release audit. The accessibility snapshot
+regression passes. All three bundled rulesets and eleven campaigns pass strict
+validation; Academy and both Wizard doctors report `ok`. Remaining Phase 5.2
+work: movement event identity, response turns, a content fixture and
+fingerprint migration, then a playable terminal target picker and Cleave test.
 
 ## Phase 5.2 additional-opponent state foundation — 2026-12-28
 

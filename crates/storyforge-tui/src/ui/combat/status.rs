@@ -185,6 +185,12 @@ pub(in crate::ui) fn append_combat_condition_status(
             let target = match condition.target {
                 CombatTarget::Player => "You",
                 CombatTarget::Enemy => &combat.setup.enemy_name,
+                CombatTarget::AdditionalOpponent(id) => combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map_or("Unknown opponent", |opponent| opponent.name.as_str()),
             };
             let definition = app.campaign.as_ref().and_then(|campaign| {
                 campaign

@@ -325,6 +325,22 @@ impl App {
                 || "Opponent".to_owned(),
                 |combat| combat.setup.enemy_name.clone(),
             ),
+            CombatTarget::AdditionalOpponent(id) => self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .and_then(|combat| {
+                    combat
+                        .setup
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == id)
+                })
+                .map_or_else(
+                    || format!("Opponent {}", id.0),
+                    |opponent| opponent.name.clone(),
+                ),
         }
     }
 

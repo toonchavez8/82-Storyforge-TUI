@@ -51,6 +51,7 @@ pub(super) fn append_offhand_weapon_attack(
     events.push(attack_event);
     events.push(GameEvent::CombatAttackResolved {
         attacker: CombatActor::Player,
+        target: Some(CombatTarget::Enemy),
         total: attack.total,
         target_ac: context.enemy_ac,
         hit,
@@ -691,6 +692,7 @@ pub(super) fn weapon_strike_attack_roll_is_valid(
                     total,
                     target_ac,
                     hit,
+                    ..
                 } => Some((*total, *target_ac, *hit)),
                 _ => None,
             })

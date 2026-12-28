@@ -37,6 +37,19 @@ pub(crate) fn validate_stabilize_target(
                     | crate::DuelCreatureKind::Boggart
             )
         }),
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .is_some_and(|opponent| {
+                matches!(
+                    opponent.targeting.kind,
+                    crate::DuelCreatureKind::Living
+                        | crate::DuelCreatureKind::Beast
+                        | crate::DuelCreatureKind::Boggart
+                )
+            }),
     };
     if !living_being {
         return Err("the selected target is not a living being".to_owned());

@@ -68,7 +68,7 @@ pub use state::{
 mod tests {
     use std::collections::BTreeMap;
 
-    use crate::{ContentId, DiceRollRequest};
+    use crate::{ContentId, DiceRollRequest, GameEvent, GameState, RulesetCatalog, apply_events};
 
     use super::*;
 
@@ -371,6 +371,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test follows one roster fixture through save, resume, and targeted damage replay"
+    )]
     fn combat_state_preserves_authored_additional_opponent_order_and_positions() {
         let setup = DuelSetup {
             rest_interruption: None,
@@ -452,6 +456,52 @@ mod tests {
         let restored: CombatState =
             ron::from_str(&saved).expect("multi-opponent combat should resume");
         assert_eq!(restored, combat);
+
+        let target = CombatTarget::AdditionalOpponent(OpponentId(2));
+        let ruleset = RulesetCatalog::default();
+        let mut state = GameState::new(ContentId::new("test.scene.duel").expect("valid scene"));
+        state.combat = Some(restored);
+        assert_eq!(
+            crate::engine::target_hit_points(&state, &ruleset, target),
+            Ok((12, 12))
+        );
+        apply_events(
+            &mut state,
+            &[GameEvent::CombatDamageApplied {
+                target,
+                amount: 4,
+                remaining_hp: 8,
+                concentration_save: None,
+                damage_adjustment: None,
+            }],
+        );
+        let combat = state.combat.as_ref().expect("combat stays active");
+        assert_eq!(
+            crate::engine::target_hit_points(&state, &ruleset, target),
+            Ok((8, 12))
+        );
+        assert_eq!(
+            combat.life_state(target, 0),
+            CombatLifeState::Conscious,
+            "replayed damage updates the stable target without changing the primary opponent"
+        );
+        assert_eq!(combat.enemy_hp, 20);
+        apply_events(
+            &mut state,
+            &[GameEvent::CombatDamageApplied {
+                target,
+                amount: 8,
+                remaining_hp: 0,
+                concentration_save: None,
+                damage_adjustment: None,
+            }],
+        );
+        let combat = state.combat.as_ref().expect("combat stays active");
+        assert_eq!(
+            crate::engine::target_hit_points(&state, &ruleset, target),
+            Ok((0, 12))
+        );
+        assert_eq!(combat.life_state(target, 0), CombatLifeState::Downed);
     }
 
     fn additional_opponent(id: u16, position_feet: i32) -> DuelOpponentDefinition {

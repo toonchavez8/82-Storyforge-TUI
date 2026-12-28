@@ -98,24 +98,29 @@ pub(super) fn apply(
             success,
         } => {
             let expected_actor = match target {
-                CombatTarget::Player => CombatActor::Player,
-                CombatTarget::Enemy => CombatActor::Enemy,
+                CombatTarget::Player => Some(CombatActor::Player),
+                CombatTarget::Enemy => Some(CombatActor::Enemy),
+                // Movement events do not yet represent added opponents.
+                CombatTarget::AdditionalOpponent(_) => None,
             };
-            let moved = events[..event_index]
-                .iter()
-                .rev()
-                .find_map(|prior| match prior {
-                    GameEvent::CombatMoved {
-                        actor,
-                        previous_distance_feet,
-                        current_distance_feet,
-                        ..
-                    } => Some(
-                        *actor == expected_actor && previous_distance_feet != current_distance_feet,
-                    ),
-                    _ => None,
-                })
-                == Some(true);
+            let moved = expected_actor.is_some_and(|expected_actor| {
+                events[..event_index]
+                    .iter()
+                    .rev()
+                    .find_map(|prior| match prior {
+                        GameEvent::CombatMoved {
+                            actor,
+                            previous_distance_feet,
+                            current_distance_feet,
+                            ..
+                        } => Some(
+                            *actor == expected_actor
+                                && previous_distance_feet != current_distance_feet,
+                        ),
+                        _ => None,
+                    })
+                    == Some(true)
+            });
             let active = state.combat.as_ref().and_then(|combat| {
                 combat
                     .conditions

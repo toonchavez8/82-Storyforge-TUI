@@ -62,6 +62,27 @@ pub(crate) fn target_hit_points(
                 });
             Ok((combat.enemy_hp, maximum))
         }
+        CombatTarget::AdditionalOpponent(id) => {
+            let Some(combat) = state.combat.as_ref() else {
+                return Err("an opponent can only be targeted during an active duel".to_owned());
+            };
+            let Some(definition) = combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+            else {
+                return Err("the selected opponent is not part of this encounter".to_owned());
+            };
+            let Some(opponent) = combat
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+            else {
+                return Err("the selected opponent has no saved combat state".to_owned());
+            };
+            Ok((opponent.hit_points, definition.hit_points.max(0)))
+        }
     }
 }
 
@@ -91,6 +112,34 @@ pub(crate) fn set_target_hit_points(
                 target,
                 life_state_after_hit_point_change(previous_state, hit_points),
             );
+        }
+        CombatTarget::AdditionalOpponent(id) => {
+            let opponent_is_configured = state.combat.as_ref().is_some_and(|combat| {
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .any(|definition| definition.id == id)
+            });
+            if !opponent_is_configured {
+                return Err("the selected opponent is not part of this encounter".to_owned());
+            }
+            let Some(combat) = state.combat.as_mut() else {
+                return Err("an opponent can only be targeted during an active duel".to_owned());
+            };
+            let Some(opponent) = combat
+                .additional_opponents
+                .iter_mut()
+                .find(|opponent| opponent.id == id)
+            else {
+                return Err("the selected opponent has no saved combat state".to_owned());
+            };
+            let previous_state = opponent.effective_life_state();
+            opponent.hit_points = hit_points;
+            opponent.life_state = Some(life_state_after_hit_point_change(
+                previous_state,
+                hit_points,
+            ));
         }
     }
     Ok(())
