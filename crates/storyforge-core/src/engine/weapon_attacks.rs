@@ -14,8 +14,10 @@ use super::{
     weapon_strike_attack_mode, within_weapon_duel_range,
 };
 
+mod push;
 mod topple;
 
+pub(super) use push::append_push_mastery_after_hit;
 pub(super) use topple::append_topple_mastery_after_hit;
 
 pub(super) fn append_offhand_weapon_attack(
@@ -26,7 +28,7 @@ pub(super) fn append_offhand_weapon_attack(
     events: &mut Vec<GameEvent>,
     rng: &mut ChaCha8Rng,
     foresight: Option<(usize, u8)>,
-) -> Result<(), String> {
+) -> Result<Option<GameState>, String> {
     let slot = crate::EquipmentSlot::OffhandWeapon;
     let context = weapon_strike_replay_context(state, catalog, slot)
         .ok_or_else(|| "the offhand weapon cannot attack".to_owned())?;
@@ -110,7 +112,7 @@ pub(super) fn append_offhand_weapon_attack(
                 immune: defenses.immune,
             })),
         });
-        append_mastery_events_after_weapon_damage(
+        let push_projection = append_mastery_events_after_weapon_damage(
             state,
             attack_state,
             catalog,
@@ -122,8 +124,9 @@ pub(super) fn append_offhand_weapon_attack(
             events,
             rng,
         )?;
+        return Ok(push_projection);
     }
-    Ok(())
+    Ok(None)
 }
 
 #[expect(
@@ -141,12 +144,12 @@ fn append_mastery_events_after_weapon_damage(
     remaining_enemy_hp: i32,
     events: &mut Vec<GameEvent>,
     rng: &mut ChaCha8Rng,
-) -> Result<(), String> {
+) -> Result<Option<GameState>, String> {
     if remaining_enemy_hp <= 0 {
-        return Ok(());
+        return Ok(None);
     }
     let Some(character) = state.character.as_ref() else {
-        return Ok(());
+        return Ok(None);
     };
     if let Some(event) =
         crate::weapon_mastery::sap_application_event(character, catalog, weapon_id, slot)
@@ -182,7 +185,13 @@ fn append_mastery_events_after_weapon_damage(
         events,
         rng,
     )?;
-    Ok(())
+    Ok(append_push_mastery_after_hit(
+        attack_state,
+        catalog,
+        weapon_id,
+        slot,
+        events,
+    ))
 }
 
 pub(super) fn weapon_strike_replay_context<'rules>(

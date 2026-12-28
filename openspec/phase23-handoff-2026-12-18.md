@@ -211,3 +211,29 @@ the full all-features workspace suite, strict ruleset and campaign validation,
 and both campaign doctors pass. The suite's predecessor-count regression now
 expects 41 exact 2024 releases. Continue the guide-driven plan above after
 this slice is committed.
+
+## Phase 5.2 continuation update — 2026-12-29
+
+Push now resolves for a selected 2024 Greatclub mastery. A hit moves a known
+Large-or-smaller opponent 10 feet away, including a hit whose damage is zero.
+Unknown-size and Huge-or-larger opponents do not move. The replay validator
+checks the selected and equipped weapon, attack slot, hit, target size, and
+exact distance change. The combat projection carries the new distance into
+follow-up reach checks and the opponent response.
+
+The 2024 SRD is `0.1.42` and the Wizard campaign is `0.1.11`. Exact `.41` /
+`.10` saves migrate with schema 11 unchanged. Current fingerprints are
+`013d8536a716c914b0b94a47deb6f1272c3a5913b7394df2424fef9abd517ea3` and
+`b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd`.
+Core and content tests cover eligibility, zero damage, replay, and catalog
+validation. The TUI regression saves and resumes at the pushed distance. The
+isolated Greatclub pack passes strict validation and doctor; manual terminal
+steps are in the generic character playtest guide.
+
+Formatting, locked workspace check, strict Clippy, and the full all-features
+workspace suite pass. The suite includes the 107 terminal transcript
+playthroughs and the accessibility snapshot regression. Strict 2014 and 2024
+SRD/W&W ruleset validation, strict Academy and Wizard campaign validation, and
+both campaign doctors pass. Cleave and Nick remain open, so 2024 Fighter entry
+stays gated. Continue Phase 5.2 with those properties before advancing to the
+next dependency-gated guide work.

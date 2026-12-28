@@ -3,13 +3,14 @@
 use super::{
     AttackContext, CombatAction, CombatActor, CombatTarget, DiceRollRequest, GameEvent,
     ProficiencyDomain, ability_modifier, append_enemy_turn, append_offhand_weapon_attack,
-    append_topple_mastery_after_hit, apply_exhaustion_d20_penalty, attack_action_attack_count,
-    attack_hits, condition_prevents_actions, configured_ability_modifier,
-    damage_after_typed_adjustments, duel_armor_class, equipped_weapon_attack_bonus,
-    equipped_weapon_item_in_slot, exhaustion_effects_for_target, foresight_combat,
-    next_attack_projection, proficiency_bonus, project_next_attack_condition, rejected_command,
-    roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments, weapon_damage_floor,
-    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
+    append_push_mastery_after_hit, append_topple_mastery_after_hit, apply_exhaustion_d20_penalty,
+    attack_action_attack_count, attack_hits, condition_prevents_actions,
+    configured_ability_modifier, damage_after_typed_adjustments, duel_armor_class,
+    equipped_weapon_attack_bonus, equipped_weapon_item_in_slot, exhaustion_effects_for_target,
+    foresight_combat, next_attack_projection, proficiency_bonus, project_next_attack_condition,
+    rejected_command, roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments,
+    weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
+    weapon_strike_damage_modifier, within_weapon_duel_range,
 };
 
 #[expect(
@@ -31,6 +32,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         player_ac,
         ..
     } = context;
+    let mut push_response_projection = None;
     match action {
         CombatAction::WeaponStrike
         | CombatAction::WeaponStrikeRerollLowDamage
@@ -101,6 +103,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             let mut remaining_enemy_hp = combat.enemy_hp.max(0);
             for _ in 0..attack_action_attack_count(state, ruleset_catalog) {
                 let attack_state = attack_projection.as_ref().unwrap_or(state);
+                if attack_state.combat.as_ref().is_none_or(|projected_combat| {
+                    !within_weapon_duel_range(projected_combat, profile)
+                }) {
+                    break;
+                }
                 let attack_mode = weapon_strike_attack_mode(attack_state, profile, ruleset_catalog);
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
@@ -280,6 +287,17 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         Ok(None) => {}
                         Err(reason) => return rejected_command(reason),
                     }
+                    let push_state = attack_projection.as_ref().unwrap_or(state);
+                    if let Some(projected) = append_push_mastery_after_hit(
+                        push_state,
+                        ruleset_catalog,
+                        &weapon_item.id,
+                        crate::EquipmentSlot::Weapon,
+                        &mut events,
+                    ) {
+                        push_response_projection = Some(projected.clone());
+                        attack_projection = Some(projected);
+                    }
                 } else if profile.mastery == Some(crate::WeaponMasteryProperty::Graze)
                     && state.character.as_ref().is_some_and(|character| {
                         crate::weapon_mastery::character_mastered_weapon(
@@ -331,8 +349,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     "a selected damage die was not rolled by this attack".to_owned(),
                 );
             }
-            if action == CombatAction::WeaponStrikeWithOffhand
-                && let Err(reason) = append_offhand_weapon_attack(
+            if action == CombatAction::WeaponStrikeWithOffhand {
+                match append_offhand_weapon_attack(
                     state,
                     ruleset_catalog,
                     attack_projection.as_ref().unwrap_or(state),
@@ -340,9 +358,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     &mut events,
                     rng,
                     foresight.take(),
-                )
-            {
-                return rejected_command(reason);
+                ) {
+                    Ok(Some(projected)) => push_response_projection = Some(projected),
+                    Ok(None) => {}
+                    Err(reason) => return rejected_command(reason),
+                }
             }
             if events.iter().any(|event| {
                 matches!(
@@ -360,10 +380,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         _ => unreachable!("action dispatched to the wrong resolver"),
     }
 
+    let response_state = push_response_projection.as_ref().unwrap_or(state);
+    let response_combat = response_state.combat.as_ref().unwrap_or(combat);
     append_enemy_turn(
         events,
-        state,
-        combat,
+        response_state,
+        response_combat,
         player_hp,
         i16::from(player_ac),
         ruleset_catalog,

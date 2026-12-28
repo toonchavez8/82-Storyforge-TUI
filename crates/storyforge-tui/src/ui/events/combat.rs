@@ -157,6 +157,9 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
         GameEvent::CombatOffhandAttackStarted => {
             "Spent a bonus action on the offhand attack".to_owned()
         }
+        GameEvent::CombatWeaponMasteryPushApplied { pushed_feet, .. } => {
+            format!("Push moved the opponent {pushed_feet} feet away.")
+        }
         GameEvent::DedicationMaintained { spells } => {
             dedication_event_label("Maintained dedication", spells)
         }

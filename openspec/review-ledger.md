@@ -3467,3 +3467,27 @@ workspace suite pass; `accessibility_layout_snapshots` passes in that suite.
 Strict 2014/2024 SRD and W&W validation, strict Academy/Wizard campaign
 validation, and Academy/Wizard doctors pass. The migration regression now
 accepts 41 exact 2024 predecessor ruleset fingerprints.
+
+## 2024 Push weapon mastery - 2026-12-29
+
+Both 2024 catalogs now provide a Greatclub with typed Push mastery. A selected
+Greatclub hit moves a known Large-or-smaller opponent 10 feet away. The event
+still applies when damage is zero; unknown-size and Huge-or-larger targets are
+not moved. Replay verifies the weapon, slot, selected mastery, hit, target size,
+and authored distance change. The combat state projection updates follow-up
+weapon reach and the opponent's response.
+
+Ruleset `0.1.42` and Wizard campaign `0.1.11` accept exact `.41` / `.10` saves
+without a schema change. Their current fingerprints are
+`013d8536a716c914b0b94a47deb6f1272c3a5913b7394df2424fef9abd517ea3` and
+`b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd`. Core
+tests cover the movement and replay rules; content validation checks the
+catalog; the TUI regression preserves distance through save and resume. The
+isolated playtest pack passes strict validation and doctor. Manual controls are
+in the [Push terminal run](guide-05f-generic-character-playtest.md#2024-push-weapon-mastery-combat-run).
+
+Formatting, locked check, strict Clippy, and the full all-features workspace
+suite pass, including all 107 terminal transcript playthroughs and the
+accessibility snapshot regression. Strict 2014/2024 SRD and W&W ruleset
+validation, strict Academy/Wizard campaign validation, and both doctors pass.
+Cleave and Nick remain before the 2024 Fighter gate can open.

@@ -73,9 +73,9 @@ survived resume. The terminal exchange does not change the spellbook.
 
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
-weapon deals no miss damage. Graze, Sap, Slow, Vex, and Topple resolve at runtime;
-Cleave, Nick, and Push remain listed but unimplemented, so 2024 Fighter
-entry stays gated. The source rules are in the [Fighter progression on page
+weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, and Push resolve at
+runtime; Cleave and Nick remain open, so 2024 Fighter entry stays gated. The
+source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [weapon table on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91).
@@ -155,6 +155,26 @@ condition and the Practice Echo's disadvantaged attack. Quit and reopen the
 same isolated pack, then confirm the Prone condition remains in the duel. The
 script refuses to replace an existing destination, so choose another path for
 an additional run.
+
+## 2024 Push weapon mastery combat run
+
+Create a disposable Wizard save with a selected Push Greatclub and a live duel:
+
+```powershell
+./scripts/prepare-2024-push-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-push-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-push-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-push-playtest
+```
+
+Select `Weapon strike` from the Actions list and confirm. The seeded hit records
+`CombatWeaponMasteryPushApplied`, moving the authored Medium Practice Echo from
+5 to 15 feet. Its Speed is zero in this fixture so the displacement remains
+visible after its response. Inspect the event in the combat log, save, quit,
+and reopen the same isolated pack to confirm the opponent remains at 15 feet.
+Unknown-size and Huge-or-larger targets do not receive Push movement, while a
+hit whose damage is zero still triggers it. The script refuses to replace an
+existing destination, so choose another path for an additional run.
 
 ## Manual character creation and spell-order run (2026-12-02)
 

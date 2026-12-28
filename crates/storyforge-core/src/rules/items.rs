@@ -119,7 +119,7 @@ pub enum WeaponMasteryProperty {
     Graze,
     /// Fold the Light property's extra attack into the Attack action.
     Nick,
-    /// Push a creature away on a hit.
+    /// Push a Large-or-smaller creature up to ten feet straight away on a hit.
     Push,
     /// Impose Disadvantage on the target's next attack after a hit.
     Sap,

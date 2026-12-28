@@ -13,7 +13,7 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
         .unwrap();
     assert_eq!(category.kind, CharacterChoiceKind::WeaponMastery);
     assert_eq!(category.maximum, 6);
-    assert_eq!(category.options.len(), 6);
+    assert_eq!(category.options.len(), 7);
 
     let fighter = catalog
         .magic_profiles
@@ -45,6 +45,16 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
     assert_eq!(
         greatsword.weapon_profile.as_ref().unwrap().mastery,
         Some(WeaponMasteryProperty::Graze)
+    );
+
+    let greatclub = catalog
+        .items
+        .iter()
+        .find(|item| item.id.as_str() == "srd2024.item.greatclub")
+        .unwrap();
+    assert_eq!(
+        greatclub.weapon_profile.as_ref().unwrap().mastery,
+        Some(WeaponMasteryProperty::Push)
     );
 }
 

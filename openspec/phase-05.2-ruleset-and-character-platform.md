@@ -674,9 +674,9 @@ against modeled spell conditions on a creature within 120 feet.
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
 
-## 2024 weapon mastery choices, Graze, Sap, Slow, Vex, and Topple
+## 2024 weapon mastery choices, Graze, Sap, Slow, Vex, Topple, and Push
 
-The catalogs contain six Weapon Mastery choices and the Fighter's
+The catalogs contain seven Weapon Mastery choices and the Fighter's
 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry typed
 mastery metadata, and content validation requires each choice to point to a
 unique item with a mastery property. The existing character selection map
@@ -695,17 +695,25 @@ Vex grants Advantage on the player's next attack after a selected Vex weapon
 deals positive damage. Replay verifies the selected weapon, attack slot, and
 condition for these masteries; Slow and Vex additionally require positive
 damage. Topple now uses the authored Prone condition and requires a
-Constitution save after a selected weapon hit. Cleave, Nick, and Push still
-need runtime support, so 2024 Fighter entry remains gated. The [2024 SRD Fighter
+Constitution save after a selected weapon hit. Push applies after a selected
+Greatclub hit when the encounter authors a target size of Large or smaller. It
+moves the opponent up to 10 feet straight away, including hits whose typed
+damage is zero; unknown and larger targets receive no Push movement. Replay
+checks the hit, selected weapon, target size, and exact distance snapshot. The
+projected separation changes follow-up weapon reach and the opponent response
+in the same action. Cleave and Nick still need runtime support, so 2024 Fighter
+entry remains gated. The [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [weapon properties on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91)
 define these rules.
 
-Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path,
+Ruleset 0.1.42 and the Wizard campaign 0.1.11 accept exact 0.1.41 / 0.1.10
+saves without changing schema 11. Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path,
 `./scripts/prepare-2024-sap-playtest.ps1` for Sap, or
-`./scripts/prepare-2024-slow-playtest.ps1` for Slow. In the Sap duel, scroll
+`./scripts/prepare-2024-slow-playtest.ps1` for Slow, or
+`./scripts/prepare-2024-push-playtest.ps1` for Push. In the Sap duel, scroll
 the Actions list to Weapon Strike and confirm it. The saved event log records
 Sap and the Practice Echo's next attack roll with Disadvantage. The detailed
 exchange controls and [Sap terminal steps](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run)
@@ -713,6 +721,12 @@ are in the generic character playtest guide. The Slow duel starts at 30 feet;
 after a successful Longbow hit, the Practice Echo should close to 10 feet under
 the 20-foot reduced Speed. The [Slow terminal steps](guide-05f-generic-character-playtest.md#2024-slow-weapon-mastery-combat-run)
 describe the expected event and save-resume check.
+
+The Push duel starts at 5 feet with an authored Medium Practice Echo. A
+successful Greatclub hit records a 10-foot push; its zero Speed leaves the
+opponent at 15 feet after the response, which remains visible after saving and
+resuming. The [Push terminal steps](guide-05f-generic-character-playtest.md#2024-push-weapon-mastery-combat-run)
+document the event and controls.
 
 ## 2024 Vex weapon mastery
 

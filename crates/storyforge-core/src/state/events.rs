@@ -623,6 +623,19 @@ pub enum GameEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         penalty_roll: Option<Box<DiceRoll>>,
     },
+    /// A mastered Push weapon moved a known Large-or-smaller opponent away.
+    CombatWeaponMasteryPushApplied {
+        /// Equipment slot used for the attack.
+        slot: EquipmentSlot,
+        /// Weapon whose selected Push mastery resolved.
+        weapon: ContentId,
+        /// Opponent separation before the forced movement.
+        previous_distance_feet: u16,
+        /// Separation added by Push, up to ten feet.
+        pushed_feet: u16,
+        /// Opponent separation after the forced movement.
+        current_distance_feet: u16,
+    },
     /// A player grapple contest resolved against the duel opponent.
     ///
     /// The enclosing combat command replay verifies the rolls, totals, and

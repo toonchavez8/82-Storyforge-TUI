@@ -61,7 +61,7 @@ their first class level. The existing save field can store those rolls.
     save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
   - [ ] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
-    - [x] Add typed weapon-property metadata, six selectable weapon options,
+    - [x] Add typed weapon-property metadata, seven selectable weapon options,
       catalog reference validation, and Fighter mastery progression at levels
       1, 4, 10, and 16 (3, 4, 5, and 6 choices).
     - [x] Allow one selected weapon mastery to be exchanged during a long rest;
@@ -81,8 +81,12 @@ their first class level. The existing save field can store those rolls.
       Constitution save at 8 + attack ability modifier + proficiency bonus;
       apply Prone on failure and carry its attack modes into later attacks and
       the enemy response. Cover zero damage, save replay, and terminal resume.
+    - [x] Apply and replay-check Push after a selected Greatclub hit. Push a
+      known Large-or-smaller opponent up to 10 feet, update attack reach and
+      the response projection, and preserve forced distance through save and
+      resume. Cover unknown/oversized targets and zero-damage hits.
     - [ ] Implement the remaining mastery properties before enabling 2024
-      Fighter entry. Cleave, Nick, and Push remain open.
+      Fighter entry. Cleave and Nick remain open.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -99,11 +103,11 @@ and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on Cleave, Nick, and Push runtime support, and combined
+remains gated on Cleave and Nick runtime support, and combined
 casting remains open. The 2024 SRD catalog models the Longsword's 1d8 one-hand
 and 1d10 two-hand damage; its grip is stored on each combat action so existing
 saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
-are now 0.1.41 and 0.1.10. The exact 0.1.40 / 0.1.9 predecessor is registered
+are now 0.1.42 and 0.1.11. The exact 0.1.41 / 0.1.10 predecessor is registered
 for save upgrades.
 
 ## 5.2.3 Effect and derivation engine

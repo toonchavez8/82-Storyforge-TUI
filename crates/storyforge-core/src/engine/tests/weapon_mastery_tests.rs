@@ -196,6 +196,20 @@ fn configure_topple(engine: &mut GameEngine, selected: bool) {
         });
 }
 
+fn configure_push(engine: &mut GameEngine, selected: bool, size: Option<crate::CreatureSize>) {
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Push, 1);
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .opponent
+        .as_mut()
+        .unwrap()
+        .size = size;
+}
+
 fn configure_extra_attack(engine: &mut GameEngine) {
     let feature = ContentId::new("test.feature.topple-extra-attack").unwrap();
     engine
@@ -796,4 +810,170 @@ fn selected_topple_still_resolves_when_weapon_damage_is_immune() {
     );
     assert_eq!(replayed.combat, engine.state().combat);
     assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+}
+
+#[test]
+fn selected_push_moves_an_eligible_opponent_and_replays_before_the_response() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_push(&mut engine, true, Some(crate::CreatureSize::Medium));
+    let combat = engine.state.combat.as_mut().unwrap();
+    let mut movement = combat.setup.movement.unwrap();
+    movement.enemy_speed_feet = 0;
+    combat.setup.movement = Some(movement);
+    configure_extra_attack(&mut engine);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatWeaponMasteryPushApplied {
+            slot: crate::EquipmentSlot::Weapon,
+            previous_distance_feet: 5,
+            pushed_feet: 10,
+            current_distance_feet: 15,
+            ..
+        }
+    )));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(
+                event,
+                GameEvent::CombatAttackResolved {
+                    attacker: crate::CombatActor::Player,
+                    ..
+                }
+            ))
+            .count(),
+        1,
+        "the pushed target is beyond the weapon's reach for Extra Attack"
+    );
+    assert_eq!(
+        engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .setup
+            .opponent
+            .unwrap()
+            .distance_feet,
+        15
+    );
+
+    let mut replayed = before.clone();
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+    let mut tampered = events.clone();
+    let push = tampered
+        .iter_mut()
+        .find_map(|event| match event {
+            GameEvent::CombatWeaponMasteryPushApplied {
+                current_distance_feet,
+                ..
+            } => Some(current_distance_feet),
+            _ => None,
+        })
+        .unwrap();
+    *push += 1;
+    let mut rejected = before;
+    apply_events_with_magic_rules(
+        &mut rejected,
+        &tampered,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(
+        rejected
+            .combat
+            .as_ref()
+            .unwrap()
+            .setup
+            .opponent
+            .unwrap()
+            .distance_feet,
+        5,
+        "replay must reject a forged Push distance"
+    );
+}
+
+#[test]
+fn push_still_moves_after_a_hit_that_deals_zero_damage() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_push(&mut engine, true, Some(crate::CreatureSize::Large));
+    engine
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .setup
+        .enemy_damage_immunities
+        .push(ContentId::new("core.damage.slashing").unwrap());
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatDamageApplied {
+            target: CombatTarget::Enemy,
+            amount: 0,
+            ..
+        }
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatWeaponMasteryPushApplied {
+            pushed_feet: 10,
+            ..
+        }
+    )));
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+}
+
+#[test]
+fn push_requires_a_selected_weapon_and_known_size_no_larger_than_large() {
+    for (selected, size) in [
+        (false, Some(crate::CreatureSize::Medium)),
+        (true, None),
+        (true, Some(crate::CreatureSize::Huge)),
+    ] {
+        let mut engine = weapon_strike_engine(5, 42, false);
+        configure_push(&mut engine, selected, size);
+
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatWeaponMasteryPushApplied { .. }))
+        );
+    }
 }

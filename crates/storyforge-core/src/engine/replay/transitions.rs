@@ -226,7 +226,8 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             GameEvent::CombatWeaponMasterySapApplied { .. }
             | GameEvent::CombatWeaponMasterySlowApplied { .. }
             | GameEvent::CombatWeaponMasteryVexApplied { .. }
-            | GameEvent::CombatWeaponMasteryToppleResolved { .. } => {
+            | GameEvent::CombatWeaponMasteryToppleResolved { .. }
+            | GameEvent::CombatWeaponMasteryPushApplied { .. } => {
                 weapon_mastery::apply(&mut context, index, event)
             }
             GameEvent::CombatBossPhaseChanged { .. }

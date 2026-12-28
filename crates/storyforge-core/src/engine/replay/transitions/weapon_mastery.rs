@@ -1,5 +1,6 @@
 //! Replay-check weapon mastery effects that change combat conditions.
 
+mod push;
 mod sap;
 mod slow;
 mod topple;
@@ -21,6 +22,9 @@ pub(super) fn apply(
         GameEvent::CombatWeaponMasteryVexApplied { .. } => vex::apply(context, event_index, event),
         GameEvent::CombatWeaponMasteryToppleResolved { .. } => {
             topple::apply(context, event_index, event)
+        }
+        GameEvent::CombatWeaponMasteryPushApplied { .. } => {
+            push::apply(context, event_index, event)
         }
         _ => unreachable!("weapon mastery replay received a different event"),
     }
