@@ -251,7 +251,9 @@ mod tests {
                 std::fs::write(&snapshot, format!("{rendered}\n")).unwrap();
             }
             let expected = std::fs::read_to_string(&snapshot).expect("read reviewed snapshot");
-            assert_eq!(rendered, expected.trim_end_matches(['\r', '\n']), "{name}");
+            // Git may translate reviewed snapshot files to CRLF on Windows.
+            let expected = expected.lines().collect::<Vec<_>>().join("\n");
+            assert_eq!(rendered, expected, "{name}");
         }
     }
 
