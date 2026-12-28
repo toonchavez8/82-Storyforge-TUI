@@ -237,3 +237,27 @@ SRD/W&W ruleset validation, strict Academy and Wizard campaign validation, and
 both campaign doctors pass. Cleave and Nick remain open, so 2024 Fighter entry
 stays gated. Continue Phase 5.2 with those properties before advancing to the
 next dependency-gated guide work.
+
+## Phase 5.2 continuation update — 2026-12-28
+
+Nick now resolves for the selected, equipped Light offhand Sickle in the
+standalone and Wizard catalogs. Its extra attack is part of the Attack action
+and does not consume a Bonus Action. The action remains available after the
+Bonus Action has already been spent. Replay preserves the existing offhand
+attack marker and derives its action cost from the selected Nick weapon.
+
+Ruleset `0.1.43` and campaign `0.1.12` accept exact `.42` / `.11` saves with
+schema 11 unchanged. Current fingerprints are
+`094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4` and
+`56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55`. Core,
+content, save migration, and terminal resume tests cover the rule. The
+isolated playtest script passes strict validation and doctor. The rules source
+is the [2024 SRD Nick mastery rule on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+Cleave remains open because the duel currently models one opponent. Continue
+the guide-ordered Phase 5.2/5.3 and Phase 6 work before proceeding to the later
+guide releases.
+
+Formatting, locked workspace check, strict Clippy, and all-features tests pass.
+The suite includes 572 passing unit tests, 107 passing transcript playthroughs,
+and the accessibility snapshot test. Strict 2014/2024 SRD and W&W ruleset
+validation, strict Academy/Wizard campaign validation, and both doctors pass.

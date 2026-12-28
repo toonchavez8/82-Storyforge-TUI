@@ -102,7 +102,8 @@ pub enum CombatAction {
     },
     /// Attack with a versatile melee weapon using its two-handed damage die.
     WeaponStrikeVersatileTwoHanded,
-    /// Take the Attack action and spend a bonus action to strike with the offhand.
+    /// Take the Attack action and make the Light-property extra attack with the offhand.
+    /// A selected Nick mastery moves that attack into the Attack action.
     WeaponStrikeWithOffhand,
     /// Cast a repeatable low-power spell.
     CastCantrip,

@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including a preview and per-die choice flow for 2014 Great Weapon Fighting. Graze, Sap, Slow, Vex, Topple, and Push now have runtime and replay paths; Cleave, Nick, baseline adapters, school progression, and full spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including a preview and per-die choice flow for 2014 Great Weapon Fighting. Graze, Sap, Slow, Vex, Topple, Push, and Nick now have runtime and replay paths; Cleave, baseline adapters, school progression, and full spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices now work. Special stock, deferred Potioneer choices, and Murtlap Essence brewing also work. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1277,5 +1277,27 @@ validation and doctor. See the [Push terminal run](guide-05f-generic-character-p
 Workspace formatting, locked check, strict Clippy, and all-features tests pass.
 All 107 terminal transcript playthroughs and the accessibility snapshot test
 pass. Strict bundled ruleset and campaign validation and both campaign doctors
-pass. Cleave and Nick are the remaining 2024 mastery properties; Fighter entry
-stays gated until they are implemented.
+pass. Cleave is the remaining 2024 mastery property; Fighter entry stays gated
+until it can resolve against a multi-opponent combat model.
+
+## 2024 Nick weapon mastery - 2026-12-28
+
+Nick is implemented for the selected, equipped Light Sickle in the standalone
+and Wizard catalogs. Its Light extra attack is part of the Attack action and
+does not consume a Bonus Action; the attack remains available after the Bonus
+Action was spent. Replay uses the selected offhand mastery to preserve the
+existing combat event shape. Content validation rejects Nick on a weapon that
+is not Light and melee. Core tests cover replay and Bonus Action accounting;
+the TUI regression checks terminal availability and save/resume.
+
+Ruleset `0.1.43` and Wizard campaign `0.1.12` accept exact `.42` / `.11` saves
+without changing schema 11. Fingerprints are
+`094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4` and
+`56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55`. The
+isolated playtest pack passes strict validation and doctor; see the [Nick
+terminal run](guide-05f-generic-character-playtest.md#2024-nick-weapon-mastery-combat-run).
+Cleave remains open because the duel currently supports only one opponent.
+Formatting, locked check, strict Clippy, and the all-features workspace suite
+pass. Strict bundled ruleset/campaign validation and both campaign doctors
+also pass; the suite includes 107 transcript playthroughs and the accessibility
+snapshot regression.

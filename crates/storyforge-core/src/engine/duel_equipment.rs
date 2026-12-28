@@ -184,6 +184,21 @@ pub(super) fn two_weapon_offhand_profile<'a>(
     .then_some(offhand)
 }
 
+/// Returns the equipped offhand weapon when its selected Nick mastery moves
+/// the Light-property extra attack into the Attack action.
+pub(super) fn selected_nick_offhand_weapon<'a>(
+    state: &GameState,
+    catalog: &'a RulesetCatalog,
+) -> Option<&'a crate::ItemDefinition> {
+    let item = equipped_weapon_item_in_slot(state, catalog, crate::EquipmentSlot::OffhandWeapon)?;
+    let profile = item.weapon_profile.as_ref()?;
+    let character = state.character.as_ref()?;
+    (profile.mastery == Some(crate::WeaponMasteryProperty::Nick)
+        && two_weapon_offhand_profile(state, catalog).is_some()
+        && crate::weapon_mastery::character_mastered_weapon(character, catalog, &item.id))
+    .then_some(item)
+}
+
 pub(super) fn within_weapon_duel_range(
     combat: &CombatState,
     profile: &crate::WeaponProfile,

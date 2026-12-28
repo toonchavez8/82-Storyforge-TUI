@@ -1692,6 +1692,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 mod tests {
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;
+    mod weapon_mastery_nick;
     mod weapon_mastery_push;
     mod weapon_mastery_sap;
     mod weapon_mastery_slow;
@@ -25367,7 +25368,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                42
+                43
             } else {
                 38
             };

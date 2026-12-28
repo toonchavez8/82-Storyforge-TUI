@@ -674,9 +674,9 @@ against modeled spell conditions on a creature within 120 feet.
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
 
-## 2024 weapon mastery choices, Graze, Sap, Slow, Vex, Topple, and Push
+## 2024 weapon mastery choices, Graze, Sap, Slow, Vex, Topple, Push, and Nick
 
-The catalogs contain seven Weapon Mastery choices and the Fighter's
+The catalogs contain eight Weapon Mastery choices and the Fighter's
 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry typed
 mastery metadata, and content validation requires each choice to point to a
 unique item with a mastery property. The existing character selection map
@@ -701,15 +701,21 @@ moves the opponent up to 10 feet straight away, including hits whose typed
 damage is zero; unknown and larger targets receive no Push movement. Replay
 checks the hit, selected weapon, target size, and exact distance snapshot. The
 projected separation changes follow-up weapon reach and the opponent response
-in the same action. Cleave and Nick still need runtime support, so 2024 Fighter
-entry remains gated. The [2024 SRD Fighter
+in the same action. Nick is implemented for the selected Light Sickle in both
+catalogs. Its offhand attack is included in the Attack action and does not
+spend the Bonus Action; the action remains available after the Bonus Action is
+spent. Other offhand attacks retain their Bonus Action cost. Replay derives
+the cost from the selected, equipped Nick weapon while preserving the existing
+attack marker and save schema. Cleave remains open because its second target
+requires a multi-opponent combat model, so 2024 Fighter entry stays gated. The
+[2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [weapon properties on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91)
 define these rules.
 
-Ruleset 0.1.42 and the Wizard campaign 0.1.11 accept exact 0.1.41 / 0.1.10
+Ruleset 0.1.43 and the Wizard campaign 0.1.12 accept exact 0.1.42 / 0.1.11
 saves without changing schema 11. Run `./scripts/prepare-2024-weapon-mastery-playtest.ps1` for the exchange path,
 `./scripts/prepare-2024-sap-playtest.ps1` for Sap, or
 `./scripts/prepare-2024-slow-playtest.ps1` for Slow, or
@@ -727,6 +733,13 @@ successful Greatclub hit records a 10-foot push; its zero Speed leaves the
 opponent at 15 feet after the response, which remains visible after saving and
 resuming. The [Push terminal steps](guide-05f-generic-character-playtest.md#2024-push-weapon-mastery-combat-run)
 document the event and controls.
+
+The Nick duel uses two Light Sickles and begins with the Bonus Action spent.
+The selected Nick action remains available and resolves the main attack plus
+the Light extra attack within the Attack action. The [Nick terminal steps](guide-05f-generic-character-playtest.md#2024-nick-weapon-mastery-combat-run)
+cover validation, the visible action, and save/resume. The ruleset fingerprint
+is `094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`; the
+campaign fingerprint is `56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55`.
 
 ## 2024 Vex weapon mastery
 

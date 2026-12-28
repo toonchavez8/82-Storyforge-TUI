@@ -13,7 +13,7 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
         .unwrap();
     assert_eq!(category.kind, CharacterChoiceKind::WeaponMastery);
     assert_eq!(category.maximum, 6);
-    assert_eq!(category.options.len(), 7);
+    assert_eq!(category.options.len(), 8);
 
     let fighter = catalog
         .magic_profiles
@@ -56,6 +56,30 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
         greatclub.weapon_profile.as_ref().unwrap().mastery,
         Some(WeaponMasteryProperty::Push)
     );
+    let sickle = catalog
+        .items
+        .iter()
+        .find(|item| item.id.as_str() == "srd2024.item.sickle")
+        .unwrap();
+    let sickle_profile = sickle.weapon_profile.as_ref().unwrap();
+    assert_eq!(sickle_profile.mastery, Some(WeaponMasteryProperty::Nick));
+    assert!(sickle_profile.light);
+}
+
+#[test]
+fn nick_mastery_requires_a_light_melee_weapon() {
+    let mut ruleset = load_ruleset(&super::ruleset_path("dnd-5e-2024-srd")).unwrap();
+    let sickle = ruleset
+        .catalog
+        .items
+        .iter_mut()
+        .find(|item| item.id.as_str() == "srd2024.item.sickle")
+        .unwrap();
+    sickle.weapon_profile.as_mut().unwrap().light = false;
+
+    assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+        diagnostic.code == "ruleset.weapon-mastery-nick-requires-light-melee"
+    }));
 }
 
 #[test]

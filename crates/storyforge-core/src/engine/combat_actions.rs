@@ -28,9 +28,9 @@ use super::{
     resolve_stabilization_action, resolve_surrender_demand, resolve_surrender_response,
     resolve_sustained_spell_action, retrieve_interaction_item, roll_dice,
     roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
-    spell_target_armor_class, two_weapon_offhand_profile, typed_damage_adjustments,
-    unarmed_strike_attack_mode, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
-    unarmed_strike_damage_request, unarmed_strike_fixed_damage,
+    selected_nick_offhand_weapon, spell_target_armor_class, two_weapon_offhand_profile,
+    typed_damage_adjustments, unarmed_strike_attack_mode, unarmed_strike_damage_bonus,
+    unarmed_strike_damage_die, unarmed_strike_damage_request, unarmed_strike_fixed_damage,
     versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
     weapon_strike_attack_mode, weapon_strike_damage_modifier, wears_nonproficient_armor,
     within_basic_duel_range, within_melee_duel_range, within_weapon_duel_range,
@@ -453,8 +453,9 @@ pub(super) fn resolve_combat_action(
                 "the opponent is beyond the equipped weapon's reach".to_owned(),
             );
         }
+        let selected_nick = selected_nick_offhand_weapon(state, ruleset_catalog).is_some();
         if action == CombatAction::WeaponStrikeWithOffhand
-            && (combat.bonus_action_used
+            && ((combat.bonus_action_used && !selected_nick)
                 || two_weapon_offhand_profile(state, ruleset_catalog)
                     .is_none_or(|offhand| !within_weapon_duel_range(combat, offhand)))
         {

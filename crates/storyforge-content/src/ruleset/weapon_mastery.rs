@@ -41,6 +41,7 @@ pub(super) fn validate_category(
                 .as_ref()
                 .is_some_and(|profile| profile.mastery.is_some())
         }) && item_id.is_some_and(|id| mastered_items.insert(id.clone()));
+        validate_nick_profile(option_id, item, diagnostics);
         if item
             .and_then(|item| item.weapon_profile.as_ref())
             .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Sap))
@@ -96,6 +97,29 @@ pub(super) fn validate_category(
                 path: None,
             });
         }
+    }
+}
+
+fn validate_nick_profile(
+    option_id: &storyforge_core::ContentId,
+    item: Option<&storyforge_core::ItemDefinition>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let requires_light_melee = item
+        .and_then(|item| item.weapon_profile.as_ref())
+        .is_some_and(|profile| {
+            profile.mastery == Some(WeaponMasteryProperty::Nick)
+                && (!profile.light || profile.normal_range_feet.is_some())
+        });
+    if requires_light_melee {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "ruleset.weapon-mastery-nick-requires-light-melee",
+            message: format!(
+                "weapon mastery option `{option_id}` uses Nick but its weapon is not a Light melee weapon"
+            ),
+            path: None,
+        });
     }
 }
 

@@ -9,9 +9,9 @@ use super::{
     duel_stabilization_available, duel_stand_cost, equipped_weapon_profile,
     grapple_action_available, is_prone, martial_disarm_available, martial_pin_available,
     martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
-    player_spell_targets, removable_conditions, spell_target_allows_opponent,
-    two_weapon_offhand_profile, validate_casting_components, validate_metamorph_state,
-    validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
+    player_spell_targets, removable_conditions, selected_nick_offhand_weapon,
+    spell_target_allows_opponent, two_weapon_offhand_profile, validate_casting_components,
+    validate_metamorph_state, validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
     weapon_damage_reroll_threshold, wears_nonproficient_armor, within_melee_duel_range,
     within_weapon_duel_range,
 };
@@ -296,10 +296,31 @@ impl GameEngine {
     pub fn duel_two_weapon_fighting_available(&self) -> bool {
         self.duel_weapon_strike_available()
             && self.state.combat.as_ref().is_some_and(|combat| {
-                !combat.bonus_action_used
+                (!combat.bonus_action_used
+                    || selected_nick_offhand_weapon(&self.state, &self.ruleset_catalog).is_some())
                     && two_weapon_offhand_profile(&self.state, &self.ruleset_catalog)
                         .is_some_and(|profile| within_weapon_duel_range(combat, profile))
             })
+    }
+
+    /// Whether a selected Nick offhand can make its Light extra attack as part
+    /// of the Attack action, including after the Bonus Action was spent.
+    #[must_use]
+    pub fn duel_nick_offhand_attack_available(&self) -> bool {
+        self.duel_weapon_strike_available()
+            && self
+                .state
+                .combat
+                .as_ref()
+                .zip(selected_nick_offhand_weapon(
+                    &self.state,
+                    &self.ruleset_catalog,
+                ))
+                .is_some_and(|(combat, item)| {
+                    item.weapon_profile
+                        .as_ref()
+                        .is_some_and(|profile| within_weapon_duel_range(combat, profile))
+                })
     }
 
     /// Returns the number of attacks in the character's supported Attack action.

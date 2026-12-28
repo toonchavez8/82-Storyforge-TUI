@@ -210,6 +210,84 @@ fn configure_push(engine: &mut GameEngine, selected: bool, size: Option<crate::C
         .size = size;
 }
 
+fn configure_nick(engine: &mut GameEngine, selected: bool, bonus_action_used: bool) {
+    let main_id = engine.ruleset_catalog.items.last().unwrap().id.clone();
+    let mut offhand = engine.ruleset_catalog.items.last().unwrap().clone();
+    let offhand_id = ContentId::new("test.item.nick-sickle").unwrap();
+    offhand.id = offhand_id.clone();
+    let profile = offhand.weapon_profile.as_mut().unwrap();
+    profile.light = true;
+    profile.mastery = Some(crate::WeaponMasteryProperty::Nick);
+    profile.damage_dice = vec![crate::DiceGroup { count: 1, sides: 4 }];
+    profile.damage_type = ContentId::new("core.damage.slashing").unwrap();
+
+    engine
+        .ruleset_catalog
+        .items
+        .last_mut()
+        .unwrap()
+        .weapon_profile
+        .as_mut()
+        .unwrap()
+        .light = true;
+    let offhand_rules = engine.inventory_rules.get(&main_id).unwrap().clone();
+    engine
+        .inventory_rules
+        .insert(offhand_id.clone(), offhand_rules)
+        .unwrap();
+    engine
+        .inventory_rules
+        .set_offhand_eligible(main_id.clone())
+        .unwrap();
+    engine
+        .inventory_rules
+        .set_offhand_eligible(offhand_id.clone())
+        .unwrap();
+    engine.ruleset_catalog.items.push(offhand);
+    engine.state.inventory = crate::Inventory::new(2);
+    engine.state.equipment = crate::Equipment::default();
+    let main = engine
+        .state
+        .inventory
+        .add_unique_item(
+            main_id,
+            None,
+            crate::ItemQuality::Standard,
+            None,
+            &engine.inventory_rules,
+        )
+        .unwrap();
+    let offhand = engine
+        .state
+        .inventory
+        .add_unique_item(
+            offhand_id,
+            None,
+            crate::ItemQuality::Standard,
+            None,
+            &engine.inventory_rules,
+        )
+        .unwrap();
+    engine
+        .state
+        .equipment
+        .equip(&engine.state.inventory, main, &engine.inventory_rules)
+        .unwrap();
+    engine
+        .state
+        .equipment
+        .equip_offhand_with_character(
+            &engine.state.inventory,
+            offhand,
+            &engine.inventory_rules,
+            None,
+        )
+        .unwrap();
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Nick, 1);
+    engine.state.combat.as_mut().unwrap().enemy_hp = 200;
+    engine.state.combat.as_mut().unwrap().bonus_action_used = bonus_action_used;
+}
+
 fn configure_extra_attack(engine: &mut GameEngine) {
     let feature = ContentId::new("test.feature.topple-extra-attack").unwrap();
     engine
@@ -976,4 +1054,104 @@ fn push_requires_a_selected_weapon_and_known_size_no_larger_than_large() {
                 .any(|event| matches!(event, GameEvent::CombatWeaponMasteryPushApplied { .. }))
         );
     }
+}
+
+#[test]
+fn selected_nick_keeps_the_light_extra_attack_inside_the_attack_action() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_nick(&mut engine, true, false);
+    assert!(engine.duel_two_weapon_fighting_available());
+    assert!(engine.duel_nick_offhand_attack_available());
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrikeWithOffhand,
+    });
+
+    assert!(!matches!(
+        events.first(),
+        Some(GameEvent::CommandRejected { .. })
+    ));
+    let offhand_marker = events
+        .iter()
+        .position(|event| *event == GameEvent::CombatOffhandAttackStarted)
+        .expect("the Light extra attack should be recorded");
+    let player_attacks = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                GameEvent::CombatAttackResolved {
+                    attacker: crate::CombatActor::Player,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(
+        player_attacks, 2,
+        "Nick adds one attack after the Attack action"
+    );
+
+    let mut after_nick_marker = before.clone();
+    apply_events_with_magic_rules(
+        &mut after_nick_marker,
+        &events[..=offhand_marker],
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert!(
+        !after_nick_marker.combat.as_ref().unwrap().bonus_action_used,
+        "Nick keeps the Bonus Action available"
+    );
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+}
+
+#[test]
+fn an_unselected_nick_weapon_still_requires_the_bonus_action() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_nick(&mut engine, false, true);
+    assert!(!engine.duel_two_weapon_fighting_available());
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrikeWithOffhand,
+    });
+
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::CommandRejected { .. }]
+    ));
+    assert_eq!(engine.state().combat, before.combat);
+    assert_eq!(engine.state().rng_counter, before.rng_counter);
+}
+
+#[test]
+fn selected_nick_remains_available_after_the_bonus_action_is_spent() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_nick(&mut engine, true, true);
+    assert!(engine.duel_two_weapon_fighting_available());
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrikeWithOffhand,
+    });
+
+    assert!(!matches!(
+        events.first(),
+        Some(GameEvent::CommandRejected { .. })
+    ));
+    assert!(events.contains(&GameEvent::CombatOffhandAttackStarted));
 }

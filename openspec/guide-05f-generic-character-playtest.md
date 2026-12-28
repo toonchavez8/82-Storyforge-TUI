@@ -73,8 +73,8 @@ survived resume. The terminal exchange does not change the spellbook.
 
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
-weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, and Push resolve at
-runtime; Cleave and Nick remain open, so 2024 Fighter entry stays gated. The
+weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, Push, and Nick now
+resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated. The
 source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -175,6 +175,26 @@ and reopen the same isolated pack to confirm the opponent remains at 15 feet.
 Unknown-size and Huge-or-larger targets do not receive Push movement, while a
 hit whose damage is zero still triggers it. The script refuses to replace an
 existing destination, so choose another path for an additional run.
+
+## 2024 Nick weapon mastery combat run
+
+Prepare the isolated Wizard save with two equipped Light Sickles, selected Nick
+mastery, and an already spent Bonus Action:
+
+```powershell
+./scripts/prepare-2024-nick-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-nick-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-nick-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-nick-playtest
+```
+
+Choose `Weapon strike · Nick extra attack (Attack action)` from the Actions
+list and confirm. The action should remain available despite the spent Bonus
+Action and resolve two player attacks. Inspect the combat log, save, quit, and
+reopen the same pack. The log should retain the offhand Light attack marker.
+The script refuses to replace an existing destination, so choose a fresh path
+for another run. Cleave remains gated until combat can target more than one
+opponent.
 
 ## Manual character creation and spell-order run (2026-12-02)
 

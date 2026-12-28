@@ -4,9 +4,10 @@ use super::super::super::{
     CombatAction, CombatActor, CombatTarget, GameEvent, apply_combat_damage,
     apply_magical_adrenaline_event, apply_sunlight_damage_event, class_healing,
     damage_after_typed_adjustments, equipped_weapon_profile_in_slot, rest_exhaustion_event_matches,
-    roll_concentration_save, set_player_hit_points, short_rest_hit_dice, short_rest_slot_recovery,
-    spend_next_attack_conditions, target_hit_points, two_weapon_offhand_profile,
-    typed_damage_adjustments, unarmed_strike_damage_is_valid, weapon_strike_damage_is_valid,
+    roll_concentration_save, selected_nick_offhand_weapon, set_player_hit_points,
+    short_rest_hit_dice, short_rest_slot_recovery, spend_next_attack_conditions, target_hit_points,
+    two_weapon_offhand_profile, typed_damage_adjustments, unarmed_strike_damage_is_valid,
+    weapon_strike_damage_is_valid,
 };
 use super::super::rng_from_state;
 use super::{ReplayContext, ReplayStep};
@@ -59,12 +60,14 @@ pub(super) fn apply(
             state.combat = Some(started);
         }
         GameEvent::CombatOffhandAttackStarted => {
-            if matches!(
+            let offhand_action = matches!(
                 events.first(),
                 Some(GameEvent::CombatActionDeclared {
                     action: CombatAction::WeaponStrikeWithOffhand
                 })
-            ) && two_weapon_offhand_profile(state, ruleset_catalog).is_some()
+            ) && two_weapon_offhand_profile(state, ruleset_catalog).is_some();
+            if offhand_action
+                && selected_nick_offhand_weapon(state, ruleset_catalog).is_none()
                 && let Some(combat) = state.combat.as_mut()
                 && !combat.bonus_action_used
             {

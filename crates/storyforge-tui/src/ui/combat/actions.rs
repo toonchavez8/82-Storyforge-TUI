@@ -192,7 +192,7 @@ pub(in crate::ui) fn render_combat_action_label(
             attack_action_label(app, WEAPON_REROLL_LABEL)
         }
         CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
-        CombatAction::WeaponStrikeWithOffhand => "Weapon strike · offhand bonus attack".to_owned(),
+        CombatAction::WeaponStrikeWithOffhand => offhand_weapon_strike_label(app),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
         CombatAction::EndTurn => "End turn".to_owned(),
@@ -236,6 +236,15 @@ pub(in crate::ui) fn render_combat_action_label(
                 || "Dismiss condition (bonus action)".to_owned(),
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
+    }
+}
+
+/// Make Nick's Attack-action cost visible beside the ordinary offhand option.
+fn offhand_weapon_strike_label(app: &App) -> String {
+    if app.engine.duel_nick_offhand_attack_available() {
+        "Weapon strike · Nick extra attack (Attack action)".to_owned()
+    } else {
+        "Weapon strike · offhand bonus attack".to_owned()
     }
 }
 

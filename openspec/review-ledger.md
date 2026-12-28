@@ -3491,3 +3491,31 @@ suite pass, including all 107 terminal transcript playthroughs and the
 accessibility snapshot regression. Strict 2014/2024 SRD and W&W ruleset
 validation, strict Academy/Wizard campaign validation, and both doctors pass.
 Cleave and Nick remain before the 2024 Fighter gate can open.
+
+## 2024 Nick weapon mastery - 2026-12-28
+
+The 2024 SRD 5.2.1 defines Nick on page 90: the Light property's extra attack
+can occur as part of the Attack action, and the wielder cannot make that extra
+attack more than once per turn. Both bundled 2024 catalogs now include a
+Sickle with typed Light and Nick metadata. Validation requires Nick weapons to
+be Light melee weapons.
+
+The engine keeps the existing `CombatOffhandAttackStarted` event. Replay uses
+the selected and equipped Nick offhand weapon to avoid spending a Bonus Action;
+other Light offhand attacks continue to spend it. Core tests cover the two
+attacks, replay, rejection of an unselected Nick weapon, and availability after
+the Bonus Action is spent. A content regression checks invalid Nick profiles.
+The terminal test confirms the action list, resolves both player attacks, and
+saves/resumes the event log. The isolated playtest pack passes strict campaign
+validation and doctor.
+
+Ruleset `.43` / Wizard campaign `.12` accept exact `.42` / `.11` fingerprints
+without changing save schema 11. The 2024 Fighter gate remains closed because
+Cleave requires multi-opponent combat. Source: [2024 SRD 5.2.1, Nick mastery](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+Formatting, locked workspace check, strict Clippy, and the full all-features
+workspace suite pass. The suite reports 572 unit tests and 107 transcript
+playthroughs passing, plus the accessibility snapshot test. Strict 2014/2024
+SRD and W&W ruleset validation, strict Academy/Wizard campaign validation, and
+both doctors pass. The isolated Nick campaign also passes strict validation
+and doctor.

@@ -61,7 +61,7 @@ their first class level. The existing save field can store those rolls.
     save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
   - [ ] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
-    - [x] Add typed weapon-property metadata, seven selectable weapon options,
+    - [x] Add typed weapon-property metadata, eight selectable weapon options,
       catalog reference validation, and Fighter mastery progression at levels
       1, 4, 10, and 16 (3, 4, 5, and 6 choices).
     - [x] Allow one selected weapon mastery to be exchanged during a long rest;
@@ -85,8 +85,12 @@ their first class level. The existing save field can store those rolls.
       known Large-or-smaller opponent up to 10 feet, update attack reach and
       the response projection, and preserve forced distance through save and
       resume. Cover unknown/oversized targets and zero-damage hits.
-    - [ ] Implement the remaining mastery properties before enabling 2024
-      Fighter entry. Cleave and Nick remain open.
+    - [x] Apply selected Nick mastery to the Light offhand attack. Keep it in
+      the Attack action, do not spend the Bonus Action, and accept the action
+      after the Bonus Action is already spent. Cover invalid catalog data,
+      replay, terminal action availability, and save/resume.
+    - [ ] Implement Cleave before enabling 2024 Fighter entry. Its second
+      target requires a multi-opponent combat model.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -98,16 +102,23 @@ Older saves with a pooled Hit Dice resource assign spent dice in class order.
 The 2014 half-pool recovery currently restores smaller dice first. The 2024
 profile restores the full pool.
 
+The 2024 SRD is `0.1.43`; the Wizard campaign is `0.1.12`. Ruleset `0.1.42`
+and campaign `0.1.11` saves migrate exactly without changing save schema 11.
+Nick uses the Sickle's typed Light and mastery metadata. When the selected,
+equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
+available and remains usable if that Bonus Action was spent. Cleave is the
+remaining mastery gate because the current duel model has one opponent.
+
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on Cleave and Nick runtime support, and combined
+remains gated on Cleave; Nick now resolves in the Attack action. Combined
 casting remains open. The 2024 SRD catalog models the Longsword's 1d8 one-hand
 and 1d10 two-hand damage; its grip is stored on each combat action so existing
 saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
-are now 0.1.42 and 0.1.11. The exact 0.1.41 / 0.1.10 predecessor is registered
+are now 0.1.43 and 0.1.12. The exact 0.1.42 / 0.1.11 predecessor is registered
 for save upgrades.
 
 ## 5.2.3 Effect and derivation engine

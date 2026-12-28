@@ -1,14 +1,14 @@
 use super::{ContentId, GameState, Path, SaveCompatibility, load_campaign, save_envelope};
 
 #[test]
-fn previous_2024_push_release_preserves_saves_and_rejects_unknown_packs() {
+fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let campaign = load_campaign(&pack).unwrap();
     let ruleset = &campaign.ruleset;
     let predecessors =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset).unwrap();
     let (version, fingerprint) = predecessors.last().unwrap();
-    assert_eq!(*version, "0.1.41");
+    assert_eq!(*version, "0.1.42");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
         ruleset_fingerprint: fingerprint,
@@ -17,6 +17,10 @@ fn previous_2024_push_release_preserves_saves_and_rejects_unknown_packs() {
             fingerprint,
         ),
     }];
+    assert_eq!(
+        previous[0].campaign_fingerprint,
+        "b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd"
+    );
     let mut game = GameState::new(ContentId::new("glass.scene.arrival").unwrap());
     game.character = Some(storyforge_core::CharacterAggregate::new(
         ruleset.manifest.id.clone(),
@@ -24,7 +28,7 @@ fn previous_2024_push_release_preserves_saves_and_rejects_unknown_packs() {
     ));
     let mut envelope = save_envelope(game.clone(), &previous[0].campaign_fingerprint);
     envelope.campaign_id = campaign.manifest.id.clone();
-    envelope.campaign_version = "0.1.10".into();
+    envelope.campaign_version = "0.1.11".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).into();
     envelope.ruleset_fingerprint = (*fingerprint).into();
@@ -47,7 +51,7 @@ fn previous_2024_push_release_preserves_saves_and_rejects_unknown_packs() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.11");
+    assert_eq!(envelope.campaign_version, "0.1.12");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);
