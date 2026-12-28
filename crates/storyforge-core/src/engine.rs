@@ -279,13 +279,18 @@ mod weapon_damage;
 use weapon_damage::unarmed_strike_damage_is_valid;
 mod weapon_attacks;
 mod weapon_damage_floor;
+mod weapon_damage_rerolls;
+mod weapon_previews;
 use weapon_attacks::{
     append_offhand_weapon_attack, equipped_weapon_attack_bonus, replayed_dice_roll_matches,
-    replayed_unarmed_strike_damage, roll_weapon_damage, unarmed_strike_damage_die,
-    unarmed_strike_fixed_damage, weapon_damage_reroll_threshold, weapon_strike_damage_is_valid,
-    weapon_strike_damage_modifier,
+    replayed_unarmed_strike_damage, unarmed_strike_damage_die, unarmed_strike_fixed_damage,
+    weapon_strike_damage_is_valid, weapon_strike_damage_modifier,
 };
 use weapon_damage_floor::{apply_weapon_damage_floor, weapon_damage_face, weapon_damage_floor};
+use weapon_damage_rerolls::{
+    WeaponDamageReplayContext, replayed_weapon_damage_total, roll_weapon_damage,
+    roll_weapon_damage_selected, selected_damage_die, weapon_damage_reroll_threshold,
+};
 mod tactical_turns;
 #[cfg(test)]
 use tactical_turns::trap_save_mode;

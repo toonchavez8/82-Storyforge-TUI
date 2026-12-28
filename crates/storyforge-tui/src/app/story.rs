@@ -72,6 +72,14 @@ impl App {
             self.creation_message = Some("Press Enter again to confirm, or Esc to cancel.".into());
             return;
         }
+        if action == storyforge_core::CombatAction::WeaponStrikeRerollLowDamage
+            && !foresight.is_some_and(|(_, is_opponent)| is_opponent)
+        {
+            self.pending_combat_action = None;
+            self.pending_combat_foresight = None;
+            self.begin_weapon_damage_reroll_choice(foresight.map(|(index, _)| index));
+            return;
+        }
         self.pending_combat_action = None;
         self.pending_combat_foresight = None;
         self.creation_message = None;

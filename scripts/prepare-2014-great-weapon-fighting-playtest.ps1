@@ -25,8 +25,11 @@ $changes = @(
     @('intelligence: 10,', 'intelligence: 13,'),
     @('"core.ability.strength": 10,', '"core.ability.strength": 13,'),
     @('"core.ability.intelligence": 10,', '"core.ability.intelligence": 13,'),
+    @('proficiencies: {', 'proficiencies: { Weapon: ["srd2014.proficiency.martial"],'),
+    @('"srd2014.feature.arcane-recovery",', '"srd2014.feature.arcane-recovery", "srd2014.feature.fighter.great-weapon-fighting",'),
     @('unique_items: {},', 'unique_items: {(1): (instance_id: (1), definition_id: "srd2014.item.greatsword", charges: None, quality: Standard, custom_name: None)},'),
-    @('next_instance_id: 1,', 'next_instance_id: 2,')
+    @('next_instance_id: 1,', 'next_instance_id: 2,'),
+    @('weapon: None,', 'weapon: Some((1)),')
 )
 foreach ($change in $changes) {
     if (!$save.Contains($change[0])) { throw "The playtest save structure changed." }

@@ -25,13 +25,13 @@ use super::{
     rejected_command, resolve_calm_beast, resolve_charm_action, resolve_delayed_spell_completion,
     resolve_stabilization_action, resolve_surrender_demand, resolve_surrender_response,
     resolve_sustained_spell_action, retrieve_interaction_item, roll_dice,
-    roll_player_strength_check, roll_weapon_damage, spell_target_armor_class,
-    two_weapon_offhand_profile, typed_damage_adjustments, unarmed_strike_attack_mode,
-    unarmed_strike_damage_bonus, unarmed_strike_damage_die, unarmed_strike_damage_request,
-    unarmed_strike_fixed_damage, versatile_two_handed_attack_allowed, weapon_damage_floor,
-    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
-    wears_nonproficient_armor, within_basic_duel_range, within_melee_duel_range,
-    within_weapon_duel_range,
+    roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
+    spell_target_armor_class, two_weapon_offhand_profile, typed_damage_adjustments,
+    unarmed_strike_attack_mode, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
+    unarmed_strike_damage_request, unarmed_strike_fixed_damage,
+    versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
+    weapon_strike_attack_mode, weapon_strike_damage_modifier, wears_nonproficient_armor,
+    within_basic_duel_range, within_melee_duel_range, within_weapon_duel_range,
 };
 
 mod immediate;
@@ -370,6 +370,7 @@ pub(super) fn resolve_combat_action(
         CombatAction::UnarmedStrike
             | CombatAction::WeaponStrike
             | CombatAction::WeaponStrikeRerollLowDamage
+            | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
             | CombatAction::WeaponStrikeVersatileTwoHanded
             | CombatAction::WeaponStrikeWithOffhand
             | CombatAction::CastCantrip
@@ -419,11 +420,15 @@ pub(super) fn resolve_combat_action(
         action,
         CombatAction::WeaponStrike
             | CombatAction::WeaponStrikeRerollLowDamage
+            | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
             | CombatAction::WeaponStrikeVersatileTwoHanded
             | CombatAction::WeaponStrikeWithOffhand
     ) {
-        if action == CombatAction::WeaponStrikeRerollLowDamage
-            && weapon_damage_reroll_threshold(state, ruleset_catalog).is_none()
+        if matches!(
+            action,
+            CombatAction::WeaponStrikeRerollLowDamage
+                | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
+        ) && weapon_damage_reroll_threshold(state, ruleset_catalog).is_none()
         {
             return rejected_command(
                 "this weapon has no available damage reroll feature".to_owned(),
@@ -576,6 +581,7 @@ pub(super) fn resolve_combat_action(
         CombatAction::UnarmedStrike | CombatAction::MartialTakedown => unarmed::resolve(context),
         CombatAction::WeaponStrike
         | CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
         | CombatAction::WeaponStrikeVersatileTwoHanded
         | CombatAction::WeaponStrikeWithOffhand => weapons::resolve(context),
         CombatAction::UseItem

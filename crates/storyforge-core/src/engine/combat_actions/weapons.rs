@@ -7,8 +7,9 @@ use super::{
     condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
     duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_profile,
     exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
-    rejected_command, roll_weapon_damage, typed_damage_adjustments, weapon_damage_floor,
-    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_damage_modifier,
+    rejected_command, roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments,
+    weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
+    weapon_strike_damage_modifier,
 };
 
 #[expect(
@@ -33,6 +34,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
     match action {
         CombatAction::WeaponStrike
         | CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
         | CombatAction::WeaponStrikeVersatileTwoHanded
         | CombatAction::WeaponStrikeWithOffhand => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
@@ -76,6 +78,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             };
             let mut attack_projection = None;
             let two_handed_grip = action == CombatAction::WeaponStrikeVersatileTwoHanded;
+            let mut selected_rerolls = match action {
+                CombatAction::WeaponStrikeRerollSelectedLowDamage { die_mask } => Some(die_mask),
+                _ => None,
+            };
+            let mut damage_die_offset = 0_usize;
             let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
@@ -137,24 +144,40 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         drop_highest: 0,
                         d20_floor: None,
                     };
-                    let threshold = (action == CombatAction::WeaponStrikeRerollLowDamage)
-                        .then(|| weapon_damage_reroll_threshold(state, ruleset_catalog))
-                        .flatten();
-                    let Some((damage, rerolls, damage_total)) = roll_weapon_damage(
-                        rng,
-                        &damage_request,
-                        threshold,
-                        weapon_damage_floor(
-                            state,
-                            ruleset_catalog,
-                            crate::EquipmentSlot::Weapon,
-                            two_handed_grip,
-                        ),
-                    ) else {
+                    let threshold = matches!(
+                        action,
+                        CombatAction::WeaponStrikeRerollLowDamage
+                            | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
+                    )
+                    .then(|| weapon_damage_reroll_threshold(state, ruleset_catalog))
+                    .flatten();
+                    let minimum = weapon_damage_floor(
+                        state,
+                        ruleset_catalog,
+                        crate::EquipmentSlot::Weapon,
+                        two_handed_grip,
+                    );
+                    let damage_result = if let Some(selected) = &mut selected_rerolls {
+                        threshold.and_then(|threshold| {
+                            roll_weapon_damage_selected(
+                                rng,
+                                &damage_request,
+                                threshold,
+                                minimum,
+                                selected,
+                                damage_die_offset,
+                            )
+                        })
+                    } else {
+                        roll_weapon_damage(rng, &damage_request, threshold, minimum)
+                    };
+                    let Some((damage, rerolls, damage_total)) = damage_result else {
                         return rejected_command(
-                            "the weapon damage dice could not be rolled".to_owned(),
+                            "the selected weapon damage dice are invalid or could not be rolled"
+                                .to_owned(),
                         );
                     };
+                    damage_die_offset = damage_die_offset.saturating_add(damage.dice.len());
                     let rolled_damage = i32::from(damage_total.max(0));
                     let damage_before_cap = damage_after_typed_adjustments(
                         rolled_damage,
@@ -185,6 +208,14 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         })),
                     });
                     if remaining_enemy_hp == 0 {
+                        if selected_rerolls
+                            .as_ref()
+                            .is_some_and(|mask| mask.iter().any(|word| *word != 0))
+                        {
+                            return rejected_command(
+                                "a selected damage die was not rolled by this attack".to_owned(),
+                            );
+                        }
                         return events;
                     }
                 }
@@ -192,6 +223,14 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     attack_projection =
                         next_attack_projection(state, ruleset_catalog, CombatTarget::Player);
                 }
+            }
+            if selected_rerolls
+                .as_ref()
+                .is_some_and(|mask| mask.iter().any(|word| *word != 0))
+            {
+                return rejected_command(
+                    "a selected damage die was not rolled by this attack".to_owned(),
+                );
             }
             if action == CombatAction::WeaponStrikeWithOffhand
                 && let Err(reason) = append_offhand_weapon_attack(

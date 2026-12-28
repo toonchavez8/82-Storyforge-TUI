@@ -18,6 +18,10 @@ use super::{
 impl App {
     /// Applies a semantic UI action, preserving the priority of active panels.
     pub(in crate::app) fn update(&mut self, action: UiAction) {
+        if self.pending_weapon_damage_rerolls.is_some() {
+            self.resolve_weapon_damage_reroll_action(action);
+            return;
+        }
         if self.pending_inspiration.is_some() {
             self.resolve_inspiration_action(action);
             return;

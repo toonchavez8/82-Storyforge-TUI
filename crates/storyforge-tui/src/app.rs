@@ -68,7 +68,9 @@ mod spellbook;
 mod story;
 mod terminal;
 mod transcript;
+mod weapon_rerolls;
 mod world;
+pub(crate) use weapon_rerolls::PendingWeaponDamageRerolls;
 
 use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -270,6 +272,8 @@ pub struct App {
     pub(crate) art_playback: Option<ArtPlayback>,
     pub(crate) pending_combat_action: Option<CombatAction>,
     pub(crate) pending_combat_foresight: Option<(CombatAction, usize, bool)>,
+    /// Initial weapon damage rolls staged for a Great Weapon Fighting choice.
+    pub(crate) pending_weapon_damage_rerolls: Option<PendingWeaponDamageRerolls>,
 
     /// Which house palette is currently active.
     ///
@@ -1552,6 +1556,7 @@ impl Default for App {
             art_playback: None,
             pending_combat_action: None,
             pending_combat_foresight: None,
+            pending_weapon_damage_rerolls: None,
 
             // Inventory starts closed; rows are derived from gameplay and
             // character state whenever an inventory view is rendered.

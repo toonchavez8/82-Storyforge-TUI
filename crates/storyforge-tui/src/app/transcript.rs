@@ -15,8 +15,8 @@ impl App {
             }
             return false;
         }
-        if self.pending_inspiration.is_some() {
-            return self.transcript_select_inspiration(index);
+        if self.pending_inspiration.is_some() || self.pending_weapon_damage_rerolls.is_some() {
+            return self.transcript_select_modal(index);
         }
         match self.screen {
             Screen::Creation => {
@@ -107,6 +107,14 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    fn transcript_select_modal(&mut self, index: usize) -> bool {
+        if self.pending_inspiration.is_some() {
+            self.transcript_select_inspiration(index)
+        } else {
+            self.transcript_select_weapon_damage_reroll(index)
+        }
     }
 
     pub(in crate::app) fn transcript_select_inspiration(&mut self, index: usize) -> bool {

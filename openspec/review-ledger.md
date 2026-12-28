@@ -3313,3 +3313,19 @@ reported 0 warnings and 0 errors. The isolated 120x30 terminal route cast
 Finite Incantatem twice while Befuddlement was active, then quit and resumed at
 round 3 with both conditions and the reduced second-level slot count preserved.
 No implementation, content, or save schema changed in this audit.
+
+## 2014 Great Weapon Fighting choice flow - 2026-12-28
+
+Phase 5.2 now previews the weapon strike against a cloned random stream and
+lets the player choose each eligible low damage die before resolving the
+strike. The selected die mask is recorded in the combat action; the core
+rejects invalid selections and replay verifies each chosen replacement roll.
+The transient chooser does not add persistent TUI state to saves. The legacy
+automatic reroll action remains available for existing event streams.
+
+The isolated terminal playthrough showed the seeded `[1, 6]` damage dice,
+rerolled the selected die once, and resumed with the resolved damage and round
+intact. Focused chooser and core replay regressions passed. Formatting, locked
+workspace check, strict Clippy, the all-feature workspace test suite, strict
+Academy and 2014/2024 SRD validation, and Academy doctor all passed. No save
+migration was required.

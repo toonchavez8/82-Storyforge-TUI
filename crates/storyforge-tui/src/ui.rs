@@ -53,6 +53,7 @@ mod school;
 mod spellbook;
 mod story;
 mod transcript;
+mod weapon_rerolls;
 mod world;
 #[cfg(test)]
 use character::{

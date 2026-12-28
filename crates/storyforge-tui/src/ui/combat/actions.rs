@@ -148,11 +148,7 @@ pub(in crate::ui) fn render_combat_action_label(
                 |counter| format!("Prepare {}", counter.title),
             )
         }
-        CombatAction::RespondToSurrender { response } => match response {
-            storyforge_core::SurrenderResponse::Accept => "Accept surrender".to_owned(),
-            storyforge_core::SurrenderResponse::Refuse => "Refuse surrender".to_owned(),
-            storyforge_core::SurrenderResponse::DemandTerms => "Request surrender terms".to_owned(),
-        },
+        CombatAction::RespondToSurrender { response } => surrender_response_label(response),
         CombatAction::RespondToSurrenderDemand { accept: true } => "Surrender".to_owned(),
         CombatAction::RespondToSurrenderDemand { accept: false } => {
             "Refuse to surrender".to_owned()
@@ -191,7 +187,10 @@ pub(in crate::ui) fn render_combat_action_label(
         CombatAction::UseMetamorphMagic => "Use Metamorph Magic".to_owned(),
         CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
-        CombatAction::WeaponStrikeRerollLowDamage => attack_action_label(app, WEAPON_REROLL_LABEL),
+        CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. } => {
+            attack_action_label(app, WEAPON_REROLL_LABEL)
+        }
         CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
         CombatAction::WeaponStrikeWithOffhand => "Weapon strike · offhand bonus attack".to_owned(),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
@@ -237,6 +236,14 @@ pub(in crate::ui) fn render_combat_action_label(
                 || "Dismiss condition (bonus action)".to_owned(),
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
+    }
+}
+
+fn surrender_response_label(response: storyforge_core::SurrenderResponse) -> String {
+    match response {
+        storyforge_core::SurrenderResponse::Accept => "Accept surrender".to_owned(),
+        storyforge_core::SurrenderResponse::Refuse => "Refuse surrender".to_owned(),
+        storyforge_core::SurrenderResponse::DemandTerms => "Request surrender terms".to_owned(),
     }
 }
 

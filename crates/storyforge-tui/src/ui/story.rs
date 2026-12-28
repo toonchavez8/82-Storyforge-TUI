@@ -2,6 +2,7 @@
 
 use super::combat::{render_combat_actions, render_combat_with_foresight, selected_action_line};
 use super::creation::{render_ability_actions, render_creation_actions};
+use super::weapon_rerolls::{weapon_reroll_actions_text, weapon_reroll_story_text};
 use super::world::cohort_text;
 
 use super::{
@@ -115,6 +116,9 @@ pub(super) fn hunted_tracking_text(tracking: &storyforge_core::HuntedTracking) -
 }
 
 pub(super) fn story_panel_text(app: &App, width: u16) -> String {
+    if let Some(pending) = &app.pending_weapon_damage_rerolls {
+        return weapon_reroll_story_text(pending);
+    }
     if let Some(pending) = &app.pending_inspiration {
         return inspiration_text(pending);
     }
@@ -453,6 +457,9 @@ pub(super) fn render_map_actions(app: &App) -> String {
 }
 
 pub(super) fn render_story_actions(app: &App) -> String {
+    if let Some(pending) = &app.pending_weapon_damage_rerolls {
+        return weapon_reroll_actions_text(pending);
+    }
     if let Some(combat) = &app.engine.state().combat {
         return render_combat_actions(app, combat);
     }

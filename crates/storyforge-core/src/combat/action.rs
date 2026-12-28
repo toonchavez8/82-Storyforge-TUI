@@ -91,6 +91,15 @@ pub enum CombatAction {
     WeaponStrike,
     /// Strike and reroll eligible low weapon damage dice once.
     WeaponStrikeRerollLowDamage,
+    /// Strike and reroll only selected eligible low weapon damage dice.
+    ///
+    /// Each bit selects one damage die in order across successful attacks in
+    /// this action. Bit zero is the first die in the first damage roll. The
+    /// fixed mask keeps combat actions copyable for the event and replay APIs.
+    WeaponStrikeRerollSelectedLowDamage {
+        /// Four 64-bit words select up to 256 damage dice across the action.
+        die_mask: [u64; 4],
+    },
     /// Attack with a versatile melee weapon using its two-handed damage die.
     WeaponStrikeVersatileTwoHanded,
     /// Take the Attack action and spend a bonus action to strike with the offhand.
@@ -141,6 +150,7 @@ impl CombatAction {
             self,
             Self::WeaponStrike
                 | Self::WeaponStrikeRerollLowDamage
+                | Self::WeaponStrikeRerollSelectedLowDamage { .. }
                 | Self::WeaponStrikeVersatileTwoHanded
                 | Self::UnarmedStrike
                 | Self::CastCantrip

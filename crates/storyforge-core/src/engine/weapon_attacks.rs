@@ -2,14 +2,15 @@
 
 use super::{
     ChaCha8Rng, CombatAction, CombatActor, CombatTarget, DiceGroup, DiceRollRequest, GameEvent,
-    GameState, ProficiencyDomain, RulesetCatalog, WeaponStrikeReplayContext, ability_modifier,
-    active_character_features, apply_exhaustion_d20_penalty, apply_weapon_damage_floor,
-    attack_hits, condition_prevents_actions, configured_ability_modifier,
-    damage_after_typed_adjustments, derive_current_character, duel_armor_class,
-    equipped_weapon_profile_in_slot, exhaustion_effects_for_target, foresight_combat,
-    proficiency_bonus, rng_from_state, roll_dice, typed_damage_adjustments,
-    unarmed_strike_damage_bonus, unarmed_strike_damage_request,
-    versatile_two_handed_attack_allowed, weapon_damage_face, weapon_damage_floor,
+    GameState, ProficiencyDomain, RulesetCatalog, WeaponDamageReplayContext,
+    WeaponStrikeReplayContext, ability_modifier, active_character_features,
+    apply_exhaustion_d20_penalty, apply_weapon_damage_floor, attack_hits,
+    condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
+    derive_current_character, duel_armor_class, equipped_weapon_profile_in_slot,
+    exhaustion_effects_for_target, foresight_combat, proficiency_bonus,
+    replayed_weapon_damage_total, rng_from_state, roll_dice, selected_damage_die,
+    typed_damage_adjustments, unarmed_strike_damage_bonus, unarmed_strike_damage_request,
+    versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
     weapon_strike_attack_mode, within_weapon_duel_range,
 };
 
@@ -185,27 +186,8 @@ pub(super) fn weapon_strike_damage_is_valid(
     damage_event_index: usize,
     adjustment: &crate::CombatDamageAdjustment,
 ) -> bool {
-    let (reroll_threshold, two_handed_grip) = match events.first() {
-        Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrike | CombatAction::WeaponStrikeWithOffhand,
-        }) => (None, false),
-        Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrikeRerollLowDamage,
-        }) => {
-            let Some(threshold) = weapon_damage_reroll_threshold(state, ruleset_catalog) else {
-                return false;
-            };
-            (Some(threshold), false)
-        }
-        Some(GameEvent::CombatActionDeclared {
-            action: CombatAction::WeaponStrikeVersatileTwoHanded,
-        }) => {
-            if !versatile_two_handed_attack_allowed(state, ruleset_catalog) {
-                return false;
-            }
-            (None, true)
-        }
-        _ => return false,
+    let Some(mode) = weapon_strike_damage_replay_mode(state, ruleset_catalog, events) else {
+        return false;
     };
     let offhand = events[..damage_event_index].contains(&GameEvent::CombatOffhandAttackStarted);
     let slot = if offhand {
@@ -245,6 +227,13 @@ pub(super) fn weapon_strike_damage_is_valid(
     else {
         return false;
     };
+    let damage_die_offset = weapon_damage_die_offset(events, damage_index);
+    if mode
+        .selected_rerolls
+        .is_some_and(|mask| !selected_damage_mask_is_in_bounds(events, &mask))
+    {
+        return false;
+    }
     if attack_index >= damage_index
         || !weapon_strike_attack_roll_is_valid(
             state,
@@ -264,7 +253,7 @@ pub(super) fn weapon_strike_damage_is_valid(
         &context,
         attack_roll,
         slot,
-        two_handed_grip,
+        mode.two_handed_grip,
     );
     if !replayed_dice_roll_matches(
         state,
@@ -276,15 +265,94 @@ pub(super) fn weapon_strike_damage_is_valid(
         return false;
     }
     replayed_weapon_damage_total(
-        state,
-        events,
-        damage_index,
-        damage_event_index,
+        &WeaponDamageReplayContext {
+            state,
+            events,
+            damage_index,
+            damage_event_index,
+            reroll_threshold: mode.reroll_threshold,
+            minimum: weapon_damage_floor(state, ruleset_catalog, slot, mode.two_handed_grip),
+            selected_rerolls: mode.selected_rerolls.as_ref(),
+            damage_die_offset,
+        },
         damage_roll,
-        reroll_threshold,
-        weapon_damage_floor(state, ruleset_catalog, slot, two_handed_grip),
     )
     .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
+}
+
+struct WeaponStrikeDamageReplayMode {
+    reroll_threshold: Option<u8>,
+    two_handed_grip: bool,
+    selected_rerolls: Option<[u64; 4]>,
+}
+
+fn weapon_strike_damage_replay_mode(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    events: &[GameEvent],
+) -> Option<WeaponStrikeDamageReplayMode> {
+    match events.first()? {
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrike | CombatAction::WeaponStrikeWithOffhand,
+        } => Some(WeaponStrikeDamageReplayMode {
+            reroll_threshold: None,
+            two_handed_grip: false,
+            selected_rerolls: None,
+        }),
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrikeRerollLowDamage,
+        } => Some(WeaponStrikeDamageReplayMode {
+            reroll_threshold: Some(weapon_damage_reroll_threshold(state, ruleset_catalog)?),
+            two_handed_grip: false,
+            selected_rerolls: None,
+        }),
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrikeRerollSelectedLowDamage { die_mask },
+        } => Some(WeaponStrikeDamageReplayMode {
+            reroll_threshold: Some(weapon_damage_reroll_threshold(state, ruleset_catalog)?),
+            two_handed_grip: false,
+            selected_rerolls: Some(*die_mask),
+        }),
+        GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrikeVersatileTwoHanded,
+        } => {
+            if versatile_two_handed_attack_allowed(state, ruleset_catalog) {
+                Some(WeaponStrikeDamageReplayMode {
+                    reroll_threshold: None,
+                    two_handed_grip: true,
+                    selected_rerolls: None,
+                })
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn weapon_damage_die_offset(events: &[GameEvent], damage_index: usize) -> usize {
+    events[..damage_index]
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+                Some(roll.dice.len())
+            }
+            _ => None,
+        })
+        .sum()
+}
+
+fn selected_damage_mask_is_in_bounds(events: &[GameEvent], mask: &[u64; 4]) -> bool {
+    let total_damage_dice = events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+                Some(roll.dice.len())
+            }
+            _ => None,
+        })
+        .sum::<usize>();
+    !(total_damage_dice..256).any(|index| selected_damage_die(mask, index))
 }
 
 pub(super) fn weapon_strike_damage_request(
@@ -318,101 +386,6 @@ pub(super) fn weapon_strike_damage_request(
         drop_highest: 0,
         d20_floor: None,
     }
-}
-
-pub(super) fn replayed_weapon_damage_total(
-    state: &GameState,
-    events: &[GameEvent],
-    damage_index: usize,
-    damage_event_index: usize,
-    damage_roll: &crate::DiceRoll,
-    reroll_threshold: Option<u8>,
-    minimum: Option<u8>,
-) -> Option<i16> {
-    let mut expected_total = apply_weapon_damage_floor(damage_roll, minimum);
-    let mut event_index = damage_index + 1;
-    for die in damage_roll
-        .dice
-        .iter()
-        .filter(|die| die.kept && reroll_threshold.is_some_and(|threshold| die.value <= threshold))
-    {
-        let request = weapon_damage_reroll_request(die.sides);
-        if event_index >= damage_event_index
-            || !replayed_dice_roll_matches(state, events, event_index, damage_event_index, &request)
-        {
-            return None;
-        }
-        let Some(GameEvent::DiceRolled { roll }) = events.get(event_index) else {
-            return None;
-        };
-        expected_total = expected_total
-            .saturating_sub(weapon_damage_face(die.value, die.sides, minimum))
-            .saturating_add(weapon_damage_face(roll.dice[0].value, die.sides, minimum));
-        event_index += 1;
-    }
-    (event_index == damage_event_index).then_some(expected_total)
-}
-
-pub(super) fn weapon_damage_reroll_request(sides: u8) -> DiceRollRequest {
-    DiceRollRequest {
-        label: "Weapon damage reroll".to_owned(),
-        dice: vec![DiceGroup { count: 1, sides }],
-        modifier: 0,
-        mode: crate::RollMode::Normal,
-        drop_lowest: 0,
-        drop_highest: 0,
-        d20_floor: None,
-    }
-}
-
-pub(super) fn roll_weapon_damage(
-    rng: &mut ChaCha8Rng,
-    request: &DiceRollRequest,
-    threshold: Option<u8>,
-    minimum: Option<u8>,
-) -> Option<(crate::DiceRoll, Vec<crate::DiceRoll>, i16)> {
-    let damage = roll_dice(rng, request)?;
-    let mut total = apply_weapon_damage_floor(&damage, minimum);
-    let mut rerolls = Vec::new();
-    for die in damage
-        .dice
-        .iter()
-        .filter(|die| die.kept && threshold.is_some_and(|maximum| die.value <= maximum))
-    {
-        let reroll = roll_dice(rng, &weapon_damage_reroll_request(die.sides))?;
-        total = total
-            .saturating_sub(weapon_damage_face(die.value, die.sides, minimum))
-            .saturating_add(weapon_damage_face(reroll.dice[0].value, die.sides, minimum));
-        rerolls.push(reroll);
-    }
-    Some((damage, rerolls, total))
-}
-
-pub(super) fn weapon_damage_reroll_threshold(
-    state: &GameState,
-    catalog: &RulesetCatalog,
-) -> Option<u8> {
-    let item = state
-        .equipment
-        .equipped_in(crate::EquipmentSlot::Weapon)
-        .and_then(|id| state.inventory.unique_items().get(&id))
-        .and_then(|instance| {
-            catalog
-                .items
-                .iter()
-                .find(|item| item.id == instance.definition_id)
-        })?;
-    active_character_features(state, catalog)
-        .flat_map(|feature| &feature.effects)
-        .filter_map(|effect| match effect {
-            crate::AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { item_tag, maximum }
-                if item.tags.contains(item_tag) =>
-            {
-                Some(*maximum)
-            }
-            _ => None,
-        })
-        .max()
 }
 
 pub(super) fn weapon_strike_damage_modifier(

@@ -28,6 +28,9 @@ pub(in crate::ui) fn combat_action_event_label(action: CombatAction) -> &'static
         CombatAction::SenseHitPoints => "Sensed hit points",
         CombatAction::WeaponStrike => "Attempted weapon strike",
         CombatAction::WeaponStrikeRerollLowDamage => "Attempted weapon strike with damage rerolls",
+        CombatAction::WeaponStrikeRerollSelectedLowDamage { .. } => {
+            "Attempted weapon strike with selected damage rerolls"
+        }
         CombatAction::WeaponStrikeVersatileTwoHanded => {
             "Attempted versatile weapon strike with two hands"
         }

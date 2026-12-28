@@ -387,7 +387,16 @@ Ammunition handling, other styles, and 2024 mastery choices remain open.
   replay.
 - [x] Preserve exact 0.1.26 save compatibility and provide an isolated
   Greatsword playtest.
-- [ ] Offer individual die choices after the initial damage roll.
+- [x] Preview initial damage without advancing the game, offer each eligible
+  die as an individual choice, and record only selected rerolls. Validate the
+  die selection, deterministic random stream, replay, and terminal chooser.
+
+The isolated terminal path is `./scripts/prepare-2014-great-weapon-fighting-playtest.ps1`
+followed by `cargo run -p storyforge-tui -- play --pack target/2014-great-weapon-fighting-playtest --transcript`.
+Enter the practice circle, move closer, choose the reroll action, toggle one
+eligible die, then resolve. The seeded preview shows `[1, 6]`; the selected die
+is rerolled once, and the resumed duel retains the resolved damage and round.
+Escape cancels the transient chooser without changing gameplay state.
 
 Protection and 2024 mastery choices remain open.
 

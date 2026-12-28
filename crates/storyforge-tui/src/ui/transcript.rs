@@ -68,6 +68,14 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
             actions,
         };
     }
+    if let Some(pending) = &app.pending_weapon_damage_rerolls {
+        return View {
+            key: "weapon-damage-rerolls".into(),
+            heading: "Great Weapon Fighting".into(),
+            body: pending.text(),
+            actions: pending.actions(),
+        };
+    }
     if app.character_open
         && let Some(character) = app.engine.state().character.as_ref()
         && let Some(campaign) = app.campaign.as_ref()
