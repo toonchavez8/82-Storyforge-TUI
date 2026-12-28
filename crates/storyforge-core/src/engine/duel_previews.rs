@@ -11,8 +11,9 @@ use super::{
     martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
     player_spell_targets, removable_conditions, spell_target_allows_opponent,
     two_weapon_offhand_profile, validate_casting_components, validate_metamorph_state,
-    validate_ritual_spell_cast, weapon_damage_reroll_threshold, wears_nonproficient_armor,
-    within_melee_duel_range, within_weapon_duel_range,
+    validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
+    weapon_damage_reroll_threshold, wears_nonproficient_armor, within_melee_duel_range,
+    within_weapon_duel_range,
 };
 
 impl GameEngine {
@@ -281,6 +282,13 @@ impl GameEngine {
     pub fn duel_weapon_strike_reroll_available(&self) -> bool {
         self.duel_weapon_strike_available()
             && weapon_damage_reroll_threshold(&self.state, &self.ruleset_catalog).is_some()
+    }
+
+    /// Whether the equipped versatile weapon can be attacked with two hands.
+    #[must_use]
+    pub fn duel_versatile_weapon_strike_available(&self) -> bool {
+        self.duel_weapon_strike_available()
+            && versatile_two_handed_attack_allowed(&self.state, &self.ruleset_catalog)
     }
 
     /// Whether the player can spend a bonus action on a second light melee weapon.

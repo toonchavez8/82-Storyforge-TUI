@@ -581,6 +581,12 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                         .damage_dice
                         .iter()
                         .any(|die| die.count == 0 || die.sides == 0)
+                    || profile.versatile_damage_dice.as_ref().is_some_and(|dice| {
+                        profile.two_handed
+                            || profile.normal_range_feet.is_some()
+                            || dice.is_empty()
+                            || dice.iter().any(|die| die.count == 0 || die.sides == 0)
+                    })
             })
         {
             diagnostics.push(Diagnostic {
@@ -3592,7 +3598,8 @@ mod tests {
         assert!(ruleset.catalog.items.iter().any(|item| {
             item.tags.contains(item_tag)
                 && item.weapon_profile.as_ref().is_some_and(|profile| {
-                    profile.two_handed && profile.normal_range_feet.is_none()
+                    profile.normal_range_feet.is_none()
+                        && (profile.two_handed || profile.versatile_damage_dice.is_some())
                 })
         }));
         *minimum = 0;
@@ -7550,6 +7557,7 @@ mod tests {
             weapon_profile: Some(WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
+                versatile_damage_dice: None,
                 damage_type: ContentId::new("core.damage.slashing").unwrap(),
                 reach_feet: 10,
                 normal_range_feet: None,
@@ -7565,6 +7573,7 @@ mod tests {
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
         );
+        assert_versatile_profile_validation(&mut ruleset);
         ruleset
             .catalog
             .items
@@ -7581,6 +7590,58 @@ mod tests {
                 .iter()
                 .any(|diagnostic| { diagnostic.code == "ruleset.invalid-item-weapon-profile" })
         );
+    }
+
+    fn assert_versatile_profile_validation(ruleset: &mut super::LoadedRuleset) {
+        let diagnostics_are_weapon_profile_errors = |ruleset: &super::LoadedRuleset| {
+            validate_ruleset(ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-weapon-profile")
+        };
+        ruleset
+            .catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap()
+            .versatile_damage_dice = Some(vec![DiceGroup {
+            count: 1,
+            sides: 10,
+        }]);
+        assert!(!diagnostics_are_weapon_profile_errors(ruleset));
+
+        ruleset
+            .catalog
+            .items
+            .last_mut()
+            .unwrap()
+            .weapon_profile
+            .as_mut()
+            .unwrap()
+            .versatile_damage_dice = Some(vec![DiceGroup {
+            count: 0,
+            sides: 10,
+        }]);
+        assert!(diagnostics_are_weapon_profile_errors(ruleset));
+
+        {
+            let profile = ruleset
+                .catalog
+                .items
+                .last_mut()
+                .unwrap()
+                .weapon_profile
+                .as_mut()
+                .unwrap();
+            profile.versatile_damage_dice = Some(vec![DiceGroup {
+                count: 1,
+                sides: 10,
+            }]);
+            profile.two_handed = true;
+        }
+        assert!(diagnostics_are_weapon_profile_errors(ruleset));
     }
 
     #[test]

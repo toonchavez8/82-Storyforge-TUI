@@ -2,11 +2,12 @@
 
 use super::{GameState, RulesetCatalog, active_character_features};
 
-/// Find the minimum for a qualifying two-handed melee weapon in this slot.
+/// Find the minimum for a qualifying two-handed melee attack in this slot.
 pub(super) fn weapon_damage_floor(
     state: &GameState,
     catalog: &RulesetCatalog,
     slot: crate::EquipmentSlot,
+    two_handed_grip: bool,
 ) -> Option<u8> {
     let item = state
         .equipment
@@ -19,7 +20,9 @@ pub(super) fn weapon_damage_floor(
                 .find(|item| item.id == instance.definition_id)
         })?;
     let profile = item.weapon_profile.as_ref()?;
-    if !profile.two_handed || profile.normal_range_feet.is_some() {
+    if !(profile.two_handed || (two_handed_grip && profile.versatile_damage_dice.is_some()))
+        || profile.normal_range_feet.is_some()
+    {
         return None;
     }
     active_character_features(state, catalog)

@@ -8,8 +8,9 @@ use super::{
     damage_after_typed_adjustments, derive_current_character, duel_armor_class,
     equipped_weapon_profile_in_slot, exhaustion_effects_for_target, foresight_combat,
     proficiency_bonus, rng_from_state, roll_dice, typed_damage_adjustments,
-    unarmed_strike_damage_bonus, unarmed_strike_damage_request, weapon_damage_face,
-    weapon_damage_floor, weapon_strike_attack_mode, within_weapon_duel_range,
+    unarmed_strike_damage_bonus, unarmed_strike_damage_request,
+    versatile_two_handed_attack_allowed, weapon_damage_face, weapon_damage_floor,
+    weapon_strike_attack_mode, within_weapon_duel_range,
 };
 
 pub(super) fn append_offhand_weapon_attack(
@@ -68,7 +69,8 @@ pub(super) fn append_offhand_weapon_attack(
         let damage = roll_dice(rng, &request)
             .ok_or_else(|| "the offhand damage could not be rolled".to_owned())?;
         let rolled_damage = i32::from(
-            apply_weapon_damage_floor(&damage, weapon_damage_floor(state, catalog, slot)).max(0),
+            apply_weapon_damage_floor(&damage, weapon_damage_floor(state, catalog, slot, false))
+                .max(0),
         );
         let defenses = typed_damage_adjustments(
             state,
@@ -183,17 +185,25 @@ pub(super) fn weapon_strike_damage_is_valid(
     damage_event_index: usize,
     adjustment: &crate::CombatDamageAdjustment,
 ) -> bool {
-    let reroll_threshold = match events.first() {
+    let (reroll_threshold, two_handed_grip) = match events.first() {
         Some(GameEvent::CombatActionDeclared {
             action: CombatAction::WeaponStrike | CombatAction::WeaponStrikeWithOffhand,
-        }) => None,
+        }) => (None, false),
         Some(GameEvent::CombatActionDeclared {
             action: CombatAction::WeaponStrikeRerollLowDamage,
         }) => {
             let Some(threshold) = weapon_damage_reroll_threshold(state, ruleset_catalog) else {
                 return false;
             };
-            Some(threshold)
+            (Some(threshold), false)
+        }
+        Some(GameEvent::CombatActionDeclared {
+            action: CombatAction::WeaponStrikeVersatileTwoHanded,
+        }) => {
+            if !versatile_two_handed_attack_allowed(state, ruleset_catalog) {
+                return false;
+            }
+            (None, true)
         }
         _ => return false,
     };
@@ -248,8 +258,14 @@ pub(super) fn weapon_strike_damage_is_valid(
     {
         return false;
     }
-    let damage_request =
-        weapon_strike_damage_request(state, ruleset_catalog, &context, attack_roll, slot);
+    let damage_request = weapon_strike_damage_request(
+        state,
+        ruleset_catalog,
+        &context,
+        attack_roll,
+        slot,
+        two_handed_grip,
+    );
     if !replayed_dice_roll_matches(
         state,
         events,
@@ -266,7 +282,7 @@ pub(super) fn weapon_strike_damage_is_valid(
         damage_event_index,
         damage_roll,
         reroll_threshold,
-        weapon_damage_floor(state, ruleset_catalog, slot),
+        weapon_damage_floor(state, ruleset_catalog, slot, two_handed_grip),
     )
     .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
 }
@@ -277,14 +293,16 @@ pub(super) fn weapon_strike_damage_request(
     context: &WeaponStrikeReplayContext<'_>,
     attack: &crate::DiceRoll,
     slot: crate::EquipmentSlot,
+    two_handed_grip: bool,
 ) -> DiceRollRequest {
-    let mut dice = context.profile.damage_dice.clone();
+    let base_damage_dice = context.profile.damage_dice_for_grip(two_handed_grip);
+    let mut dice = base_damage_dice.to_vec();
     if attack
         .dice
         .iter()
         .any(|die| die.kept && die.sides == 20 && die.value == 20)
     {
-        dice.extend(context.profile.damage_dice.iter().copied());
+        dice.extend(base_damage_dice.iter().copied());
     }
     let ability = if slot == crate::EquipmentSlot::OffhandWeapon {
         offhand_damage_ability_modifier(state, catalog, context.ability_modifier)

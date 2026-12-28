@@ -192,6 +192,7 @@ pub(in crate::ui) fn render_combat_action_label(
         CombatAction::SenseHitPoints => "Sense hit points".to_owned(),
         CombatAction::WeaponStrike => attack_action_label(app, "Weapon strike"),
         CombatAction::WeaponStrikeRerollLowDamage => attack_action_label(app, WEAPON_REROLL_LABEL),
+        CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
         CombatAction::WeaponStrikeWithOffhand => "Weapon strike · offhand bonus attack".to_owned(),
         CombatAction::CastCantrip => "Cast cantrip".to_owned(),
         CombatAction::CastLeveledSpell => "Cast leveled spell".to_owned(),
@@ -237,6 +238,10 @@ pub(in crate::ui) fn render_combat_action_label(
                 |id| format!("Dismiss {id} (bonus action)"),
             ),
     }
+}
+
+fn versatile_weapon_strike_label(app: &App) -> String {
+    attack_action_label(app, "Weapon strike · two-handed grip")
 }
 
 pub(in crate::ui) fn class_healing_action_label(app: &App, feature_index: u16) -> String {

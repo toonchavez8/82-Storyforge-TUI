@@ -300,6 +300,9 @@ impl App {
         if self.engine.duel_weapon_strike_reroll_available() {
             actions.push(CombatAction::WeaponStrikeRerollLowDamage);
         }
+        if self.engine.duel_versatile_weapon_strike_available() {
+            actions.push(CombatAction::WeaponStrikeVersatileTwoHanded);
+        }
         if self.engine.duel_two_weapon_fighting_available() {
             actions.push(CombatAction::WeaponStrikeWithOffhand);
         }

@@ -33,6 +33,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
     match action {
         CombatAction::WeaponStrike
         | CombatAction::WeaponStrikeRerollLowDamage
+        | CombatAction::WeaponStrikeVersatileTwoHanded
         | CombatAction::WeaponStrikeWithOffhand => {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
@@ -74,6 +75,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 Err(reason) => return rejected_command(reason),
             };
             let mut attack_projection = None;
+            let two_handed_grip = action == CombatAction::WeaponStrikeVersatileTwoHanded;
             let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
@@ -117,9 +119,10 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     hit,
                 });
                 if hit {
-                    let mut damage_dice = profile.damage_dice.clone();
+                    let base_damage_dice = profile.damage_dice_for_grip(two_handed_grip);
+                    let mut damage_dice = base_damage_dice.to_vec();
                     if critical {
-                        damage_dice.extend(profile.damage_dice.iter().copied());
+                        damage_dice.extend(base_damage_dice.iter().copied());
                     }
                     let damage_request = DiceRollRequest {
                         label: "Weapon strike damage".to_owned(),
@@ -141,7 +144,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         rng,
                         &damage_request,
                         threshold,
-                        weapon_damage_floor(state, ruleset_catalog, crate::EquipmentSlot::Weapon),
+                        weapon_damage_floor(
+                            state,
+                            ruleset_catalog,
+                            crate::EquipmentSlot::Weapon,
+                            two_handed_grip,
+                        ),
                     ) else {
                         return rejected_command(
                             "the weapon damage dice could not be rolled".to_owned(),

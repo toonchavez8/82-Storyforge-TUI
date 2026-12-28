@@ -119,6 +119,26 @@ pub(super) fn equipped_weapon_profile<'a>(
     equipped_weapon_profile_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
 }
 
+/// Whether the equipped versatile weapon can use its alternate two-handed grip.
+///
+/// A shield or an offhand weapon occupies the other hand, so the action must be
+/// rejected until that equipment is removed.
+pub(super) fn versatile_two_handed_attack_allowed(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+) -> bool {
+    equipped_weapon_profile(state, catalog)
+        .is_some_and(|profile| profile.versatile_damage_dice.is_some())
+        && state
+            .equipment
+            .equipped_in(crate::EquipmentSlot::Shield)
+            .is_none()
+        && state
+            .equipment
+            .equipped_in(crate::EquipmentSlot::OffhandWeapon)
+            .is_none()
+}
+
 pub(super) fn equipped_weapon_profile_in_slot<'a>(
     state: &GameState,
     ruleset_catalog: &'a RulesetCatalog,

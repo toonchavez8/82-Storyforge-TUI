@@ -12,6 +12,13 @@ mod releases_44_45;
 mod releases_46_69;
 mod releases_70_93;
 mod releases_94_117;
+mod srd;
+
+#[cfg(test)]
+pub(super) use srd::SRD_2024;
+pub(super) use srd::{
+    SRD_2024_WIZARD_CAMPAIGN, previous_srd_campaign_fingerprint, previous_srd_fingerprints,
+};
 
 pub(super) fn is_compatible_academy_release(
     envelope: &SaveEnvelope,

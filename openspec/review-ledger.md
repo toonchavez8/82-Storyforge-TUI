@@ -3279,3 +3279,18 @@ models, and replay behavior. The production-file review remains active.
 Formatting, locked workspace checks, strict Clippy, 1,791 passing tests, strict
 Academy and Wands & Wizards validation, and the Academy campaign doctor passed.
 All 107 terminal transcript playthroughs passed.
+
+## 2024 versatile weapon follow-up - 2026-12-23
+
+Versatile weapon profiles now record separate one-hand and two-hand damage
+dice. The attack event records the selected grip, rejects a shield or offhand
+weapon in the second hand, and replay verifies the damage derived from that
+grip. Great Weapon Fighting applies its minimum to the selected weapon dice,
+including critical dice. Weapon-specific bonus damage dice remain open until
+those weapon features are modeled. Ruleset 0.1.35 and Wizard campaign 0.1.4
+accept the exact 0.1.34 / 0.1.3 predecessor; the save schema is unchanged.
+
+Formatting, locked workspace check, strict Clippy, all 1,793 workspace tests,
+strict Academy, Wands & Wizards, and 2024 ruleset/campaign validation, and both
+campaign doctors passed. The isolated terminal playtest used the Longsword's
+d10 two-hand and d8 one-hand profiles, then resumed the saved duel.

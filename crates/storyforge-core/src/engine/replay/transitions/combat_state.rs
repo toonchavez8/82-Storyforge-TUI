@@ -92,6 +92,7 @@ pub(super) fn apply(
                 Some(GameEvent::CombatActionDeclared {
                     action: CombatAction::WeaponStrike
                         | CombatAction::WeaponStrikeRerollLowDamage
+                        | CombatAction::WeaponStrikeVersatileTwoHanded
                         | CombatAction::WeaponStrikeWithOffhand
                 })
             );

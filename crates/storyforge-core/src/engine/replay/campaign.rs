@@ -773,6 +773,7 @@ pub fn apply_events_with_campaign_rules(
                 action,
                 CombatAction::WeaponStrike
                     | CombatAction::WeaponStrikeRerollLowDamage
+                    | CombatAction::WeaponStrikeVersatileTwoHanded
                     | CombatAction::UnarmedStrike
             ) && attack_action_attack_count(state, ruleset_catalog) > 1)
                 || state.combat.as_ref().is_some_and(|combat| {

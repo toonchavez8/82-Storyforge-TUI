@@ -51,9 +51,11 @@ their first class level. The existing save field can store those rolls.
   offering 2024 Fighter entry.
   - [x] Add the four SRD 5.2.1 Fighting Style feats and validate their effects.
     Verify Great Weapon Fighting's damage floor and replay in an isolated duel.
-  - [ ] Model versatile weapons held in two hands and apply Great Weapon
-    Fighting to all qualifying damage dice. Add Fighter style replacement on
-    level-up before enabling Fighter entry.
+  - [x] Model versatile weapons held in two hands and apply Great Weapon
+    Fighting to all qualifying damage dice, including critical dice. Verify the
+    recorded grip replays and a shield or offhand weapon blocks the action.
+  - [ ] Add Fighter style replacement on level-up before enabling Fighter
+    entry.
   - [ ] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
 - [x] Validate the multiclass prerequisites of every current class and the
@@ -71,7 +73,10 @@ The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense. Other styles,
-2024 Fighter entry, and combined casting remain open.
+2024 Fighter entry, and combined casting remain open. The 2024 SRD catalog
+models the Longsword's 1d8 one-hand and 1d10 two-hand damage; its grip is stored
+on each combat action so existing saves need no equipment-grip migration. The
+2024 ruleset and Wizard campaign advanced to 0.1.35 and 0.1.4.
 
 ## 5.2.3 Effect and derivation engine
 
@@ -576,8 +581,9 @@ Object and independent magical-effect targets remain open for both editions.
 The 2024 SRD catalog includes Archery, Defense, Great Weapon Fighting, and
 Two-Weapon Fighting. The Fighter progression records the level-one choice.
 Fighter entry remains unavailable until weapon mastery and style replacement
-are supported. Versatile weapons held in two hands and additional damage dice
-also remain open for Great Weapon Fighting.
+are supported. Versatile weapon grips and critical damage dice are now covered
+by Great Weapon Fighting. Additional weapon-specific damage dice remain open
+until those weapon features are modeled.
 
 Ruleset 0.1.34 and campaign 0.1.3 accept exact predecessor saves. The isolated
 playtest seeds the style on a Wizard because Fighter entry is gated. Run

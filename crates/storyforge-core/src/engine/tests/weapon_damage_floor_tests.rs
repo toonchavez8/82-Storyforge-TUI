@@ -52,6 +52,7 @@ fn minimum_requires_an_active_feature_and_qualifying_weapon() {
                 &engine.state,
                 &engine.ruleset_catalog,
                 crate::EquipmentSlot::Weapon,
+                false,
             ),
             expected
         );
@@ -71,8 +72,247 @@ fn minimum_requires_an_active_feature_and_qualifying_weapon() {
             &engine.state,
             &engine.ruleset_catalog,
             crate::EquipmentSlot::Weapon,
+            false,
         ),
         None
+    );
+}
+
+fn versatile_fighting_style_engine(seed: u64) -> GameEngine {
+    let mut engine = fighting_style_engine(seed, true, true, false);
+    let profile = engine
+        .ruleset_catalog
+        .items
+        .last_mut()
+        .unwrap()
+        .weapon_profile
+        .as_mut()
+        .unwrap();
+    profile.damage_dice = vec![DiceGroup { count: 1, sides: 8 }];
+    profile.versatile_damage_dice = Some(vec![DiceGroup {
+        count: 1,
+        sides: 10,
+    }]);
+    engine
+}
+
+#[test]
+fn versatile_two_handed_damage_uses_alternate_dice_applies_fighting_style_and_replays() {
+    let mut normal = false;
+    let mut critical = false;
+    for seed in 0..500 {
+        let mut engine = versatile_fighting_style_engine(seed);
+        assert!(engine.duel_versatile_weapon_strike_available());
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrikeVersatileTwoHanded,
+        });
+        let Some(roll) = events.iter().find_map(|event| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+                Some(roll)
+            }
+            _ => None,
+        }) else {
+            continue;
+        };
+        assert!(roll.dice.iter().all(|die| die.sides == 10));
+        if !roll.dice.iter().any(|die| die.value < 3) {
+            continue;
+        }
+        let expected = roll.total
+            + roll
+                .dice
+                .iter()
+                .map(|die| i16::from(3_u8.saturating_sub(die.value)))
+                .sum::<i16>();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatDamageApplied { damage_adjustment: Some(adjustment), .. }
+                if adjustment.rolled_damage == i32::from(expected.max(0))
+        )));
+        let mut replayed = before.clone();
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+        let mut forged = events.clone();
+        for event in &mut forged {
+            if let GameEvent::CombatDamageApplied {
+                damage_adjustment: Some(adjustment),
+                ..
+            } = event
+            {
+                adjustment.rolled_damage -= 1;
+            }
+        }
+        let mut rejected = before.clone();
+        apply_events_with_magic_rules(
+            &mut rejected,
+            &forged,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_ne!(rejected.combat, engine.state().combat);
+        let mut forged_grip = events.clone();
+        if let Some(GameEvent::CombatActionDeclared { action }) = forged_grip.first_mut() {
+            *action = CombatAction::WeaponStrike;
+        }
+        let mut rejected_grip = before.clone();
+        apply_events_with_magic_rules(
+            &mut rejected_grip,
+            &forged_grip,
+            &engine.inventory_rules,
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(rejected_grip.combat, before.combat);
+        normal |= roll.dice.len() == 1;
+        critical |= roll.dice.len() == 2;
+        if normal && critical {
+            break;
+        }
+    }
+    assert!(normal && critical);
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the hand-occupancy rejection cases share one equipped fixture"
+)]
+fn versatile_weapon_keeps_one_handed_die_and_rejects_an_occupied_second_hand() {
+    let mut engine = versatile_fighting_style_engine(42);
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+    let roll = events.iter().find_map(|event| match event {
+        GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+            Some(roll)
+        }
+        _ => None,
+    });
+    assert!(roll.is_some_and(|roll| roll.request.dice == [DiceGroup { count: 1, sides: 8 }]));
+
+    let mut shield = engine.ruleset_catalog.items.last().unwrap().clone();
+    let shield_id = ContentId::new("test.item.versatile-shield").unwrap();
+    engine.state.inventory.ensure_capacity(2);
+    shield.id = shield_id.clone();
+    shield.weapon_profile = None;
+    shield.inventory.as_mut().unwrap().equipment_slot = Some(crate::EquipmentSlot::Shield);
+    engine
+        .inventory_rules
+        .insert(shield_id.clone(), shield.inventory.clone().unwrap())
+        .unwrap();
+    engine.ruleset_catalog.items.push(shield);
+    let shield_instance = engine
+        .state
+        .inventory
+        .add_unique_item(
+            shield_id,
+            None,
+            crate::ItemQuality::Standard,
+            None,
+            &engine.inventory_rules,
+        )
+        .unwrap();
+    engine
+        .state
+        .equipment
+        .equip(
+            &engine.state.inventory,
+            shield_instance,
+            &engine.inventory_rules,
+        )
+        .unwrap();
+    assert!(!engine.duel_versatile_weapon_strike_available());
+    let before = engine.state().clone();
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrikeVersatileTwoHanded,
+    });
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::CommandRejected { .. }]
+    ));
+    assert_eq!(engine.state().combat, before.combat);
+    assert_eq!(engine.state().rng_counter, before.rng_counter);
+
+    engine.state.equipment.unequip(shield_instance).unwrap();
+    let main_id = engine
+        .state
+        .equipment
+        .equipped_in(crate::EquipmentSlot::Weapon)
+        .unwrap();
+    let main_definition = engine.state.inventory.unique_items()[&main_id]
+        .definition_id
+        .clone();
+    let offhand_id = ContentId::new("test.item.versatile-offhand").unwrap();
+    let main_item = engine
+        .ruleset_catalog
+        .items
+        .iter_mut()
+        .find(|item| item.id == main_definition)
+        .unwrap();
+    main_item.weapon_profile.as_mut().unwrap().light = true;
+    let mut offhand = main_item.clone();
+    offhand.id = offhand_id.clone();
+    let offhand_rules = offhand.inventory.clone().unwrap();
+    engine
+        .inventory_rules
+        .insert(offhand_id.clone(), offhand_rules)
+        .unwrap();
+    engine
+        .inventory_rules
+        .set_offhand_eligible(main_definition.clone())
+        .unwrap();
+    engine
+        .inventory_rules
+        .set_offhand_eligible(offhand_id.clone())
+        .unwrap();
+    engine.ruleset_catalog.items.push(offhand);
+    engine.state.inventory.ensure_capacity(3);
+    let offhand_instance = engine
+        .state
+        .inventory
+        .add_unique_item(
+            offhand_id,
+            None,
+            crate::ItemQuality::Standard,
+            None,
+            &engine.inventory_rules,
+        )
+        .unwrap();
+    engine
+        .state
+        .equipment
+        .equip_offhand_with_character(
+            &engine.state.inventory,
+            offhand_instance,
+            &engine.inventory_rules,
+            None,
+        )
+        .unwrap();
+    assert!(!engine.duel_versatile_weapon_strike_available());
+    let before_offhand_rejection = engine.state().clone();
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrikeVersatileTwoHanded,
+    });
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::CommandRejected { .. }]
+    ));
+    assert_eq!(engine.state().combat, before_offhand_rejection.combat);
+    assert_eq!(
+        engine.state().rng_counter,
+        before_offhand_rejection.rng_counter
     );
 }
 
@@ -129,7 +369,7 @@ fn minimum_applies_to_normal_and_critical_damage_and_replays() {
                 adjustment.rolled_damage -= 1;
             }
         }
-        let mut rejected = before;
+        let mut rejected = before.clone();
         apply_events_with_magic_rules(
             &mut rejected,
             &forged,

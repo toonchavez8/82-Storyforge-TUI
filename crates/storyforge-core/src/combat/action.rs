@@ -91,6 +91,8 @@ pub enum CombatAction {
     WeaponStrike,
     /// Strike and reroll eligible low weapon damage dice once.
     WeaponStrikeRerollLowDamage,
+    /// Attack with a versatile melee weapon using its two-handed damage die.
+    WeaponStrikeVersatileTwoHanded,
     /// Take the Attack action and spend a bonus action to strike with the offhand.
     WeaponStrikeWithOffhand,
     /// Cast a repeatable low-power spell.
@@ -139,6 +141,7 @@ impl CombatAction {
             self,
             Self::WeaponStrike
                 | Self::WeaponStrikeRerollLowDamage
+                | Self::WeaponStrikeVersatileTwoHanded
                 | Self::UnarmedStrike
                 | Self::CastCantrip
                 | Self::CastLeveledSpell

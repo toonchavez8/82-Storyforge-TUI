@@ -79,6 +79,10 @@ pub struct WeaponProfile {
     pub attack_ability: Ability,
     /// Dice rolled when the weapon hits.
     pub damage_dice: Vec<DiceGroup>,
+    /// Alternate damage dice when a versatile melee weapon is attacked with
+    /// two hands. `None` means the weapon has no Versatile property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versatile_damage_dice: Option<Vec<DiceGroup>>,
     /// Typed damage category used by resistances.
     pub damage_type: ContentId,
     /// Maximum authored duel distance in feet, including long range for ranged weapons.
@@ -97,6 +101,23 @@ pub struct WeaponProfile {
     /// Whether attacks with this weapon count as magical for damage resistance.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub magical: bool,
+}
+
+impl WeaponProfile {
+    /// Returns the damage dice for the grip recorded by a weapon attack.
+    ///
+    /// Two-handed weapons keep `damage_dice`; only versatile weapons switch to
+    /// their alternate profile when the attack uses two hands.
+    #[must_use]
+    pub fn damage_dice_for_grip(&self, two_handed: bool) -> &[DiceGroup] {
+        if two_handed {
+            self.versatile_damage_dice
+                .as_deref()
+                .unwrap_or(&self.damage_dice)
+        } else {
+            &self.damage_dice
+        }
+    }
 }
 
 impl ItemDefinition {

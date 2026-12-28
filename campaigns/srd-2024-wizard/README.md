@@ -298,3 +298,21 @@ conditions should disappear. Quit and relaunch the copy to check the result.
 The fixture omits Shield so a reaction prompt does not interrupt the sequence.
 The duel tracks ongoing spell conditions on creatures. Object and free-standing
 magical-effect targets remain outside this playtest.
+
+## Versatile weapon playtest
+
+Run the commands from the workspace root.
+
+~~~powershell
+./scripts/prepare-2024-versatile-weapon-playtest.ps1
+cargo run -p storyforge-tui -- play --pack target/2024-versatile-weapon-playtest
+~~~
+
+The fixture lowers the opponent's Armor Class so both attacks reliably reach
+their damage rolls. In the practice duel, use **Weapon strike** and check that
+damage rolls one d8.
+Then choose **Weapon strike · two-handed grip** and check for one d10. The
+fixture grants Great Weapon Fighting so low dice are raised to 3 on the
+two-handed attack, including both dice on a critical hit. The two-handed action
+is unavailable while a shield or offhand weapon is equipped. Quit and relaunch
+the same copy to confirm the save resumes with the Longsword equipped.

@@ -395,8 +395,8 @@ use character_events::{append_character_recipe_events, append_harm_ended_conditi
 mod duel_equipment;
 use duel_equipment::{
     append_combat_end, duel_stand_cost, equipped_weapon_profile, equipped_weapon_profile_in_slot,
-    is_prone, player_duel_speed, two_weapon_offhand_profile, within_basic_duel_range,
-    within_melee_duel_range, within_weapon_duel_range,
+    is_prone, player_duel_speed, two_weapon_offhand_profile, versatile_two_handed_attack_allowed,
+    within_basic_duel_range, within_melee_duel_range, within_weapon_duel_range,
 };
 mod combat_actions;
 mod crafting_previews;
@@ -29829,6 +29829,7 @@ mod tests {
             weapon_profile: Some(crate::WeaponProfile {
                 attack_ability: Ability::Strength,
                 damage_dice: vec![DiceGroup { count: 1, sides: 6 }],
+                versatile_damage_dice: None,
                 damage_type,
                 reach_feet: 10,
                 normal_range_feet: None,

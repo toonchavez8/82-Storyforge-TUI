@@ -91,6 +91,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 | CombatAction::UnarmedStrike
                 | CombatAction::WeaponStrike
                 | CombatAction::WeaponStrikeRerollLowDamage
+                | CombatAction::WeaponStrikeVersatileTwoHanded
                 | CombatAction::WeaponStrikeWithOffhand
                 | CombatAction::Grapple
                 | CombatAction::MartialGrapple
