@@ -221,7 +221,7 @@ pub(super) fn resolve_ranged_spell_attack(
             || context.resolution.spell.to_string(),
             |spell| spell.title.clone(),
         );
-    let foresight = if context.use_player_casting_features && context.target == CombatTarget::Enemy
+    let foresight = if context.use_player_casting_features && context.target != CombatTarget::Player
     {
         context.foresight_roll.and_then(Cell::take)
     } else {

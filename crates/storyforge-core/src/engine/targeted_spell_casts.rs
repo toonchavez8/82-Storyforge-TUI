@@ -98,12 +98,12 @@ pub(super) fn handle_game_targeted_spell_cast(
         return rejected_command(reason);
     }
     let resolved_spell_id = resolution.spell.clone();
-    if request.target == CombatTarget::Enemy
+    if request.target != CombatTarget::Player
         && request.area_center_feet_from_player.is_none()
         && state
             .combat
             .as_ref()
-            .is_some_and(|combat| duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full)
+            .is_some_and(|combat| duel_cover(combat, request.target) == crate::Cover::Full)
     {
         return rejected_command("the opponent has full cover from the player".to_owned());
     }
@@ -271,7 +271,7 @@ pub(super) fn handle_game_targeted_spell_cast(
             .find_map(|application| match application {
                 SpellEffectApplication::RangedSpellAttack { roll, .. }
                 | SpellEffectApplication::SavingThrow { roll, .. }
-                    if request.target == CombatTarget::Enemy =>
+                    if request.target != CombatTarget::Player =>
                 {
                     Some(roll.clone())
                 }

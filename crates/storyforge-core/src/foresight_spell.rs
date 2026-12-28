@@ -1,8 +1,10 @@
 use super::{
     ChaCha8Rng, CombatTarget, GameCommand, GameEvent, GameState, RulesetCatalog, RuntimeRules,
-    SpellEffectApplication, can_observe_duel_opponent, foresight_combat, foresight_pool_size,
-    handle_game_targeted_spell_command, hostile_spell_interruption_options, rejected_command,
+    SpellEffectApplication, can_observe_duel_opponent, condition_prevents_actions,
+    foresight_combat, foresight_pool_size, handle_game_targeted_spell_command,
+    hostile_spell_interruption_options, player_has_condition_tag, rejected_command,
 };
+use crate::ConditionTag;
 
 pub(super) fn available(state: &GameState, ruleset: &RulesetCatalog) -> bool {
     available_for_target(state, ruleset, CombatTarget::Enemy)
@@ -15,7 +17,7 @@ pub(super) fn available_for_target(
 ) -> bool {
     foresight_pool_size(state, ruleset).is_some()
         && !state.foresight_rolls.is_empty()
-        && (target == CombatTarget::Player || can_observe_duel_opponent(state, ruleset))
+        && (target == CombatTarget::Player || can_observe_target(state, ruleset, target))
         && state.combat.as_ref().is_some_and(|combat| {
             combat.foresight_used_round != Some(combat.round)
                 && combat.pending_enemy_attack.is_none()
@@ -23,6 +25,39 @@ pub(super) fn available_for_target(
                     || (target == CombatTarget::Enemy
                         && hostile_spell_interruption_options(state, ruleset).is_some()))
         })
+}
+
+fn can_observe_target(state: &GameState, ruleset: &RulesetCatalog, target: CombatTarget) -> bool {
+    if target == CombatTarget::Enemy {
+        return can_observe_duel_opponent(state, ruleset);
+    }
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    let target_is_visible = match target {
+        CombatTarget::AdditionalOpponent(id) => {
+            combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .is_some_and(|opponent| opponent.targeting.visible)
+                && combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == id && opponent.hit_points > 0)
+        }
+        CombatTarget::Enemy | CombatTarget::Player => false,
+    };
+    combat.outcome.is_none()
+        && target_is_visible
+        && state
+            .player_character
+            .as_ref()
+            .is_some_and(|player| player.hp > 0)
+        && !player_has_condition_tag(combat, ruleset, ConditionTag::Blinded)
+        && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
+        && !combat.area_blocks_sight_between(CombatTarget::Player, target)
 }
 
 pub(super) fn plan(

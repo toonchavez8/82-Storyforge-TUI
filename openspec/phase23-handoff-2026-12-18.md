@@ -26,6 +26,24 @@ already fixed by `3d9f8cf`; `accessibility_layout_snapshots` passed in the
 current full suite. That run also caught a hard-coded predecessor count, now
 updated from 39 to 40 and covered by the focused XP-upgrade regression.
 
+### Phase 5.2 spell-target progress — 2026-12-28
+
+The spellbook's Tab control now cycles through the player, primary opponent,
+and additional opponents that the selected spell can legally target. Added
+opponents remain keyed by stable `OpponentId`; core validation uses each
+opponent's authored target facts and saved combat state. A focused TUI test
+casts Rennervate at an added opponent, leaves the primary opponent's condition
+alone, and verifies the result after save and resume. No content version or
+save schema changed.
+
+`cargo check --workspace --locked`, strict Clippy, the full workspace test
+suite, and the focused
+`spellbook_cycles_to_and_casts_at_a_stable_additional_opponent` test pass.
+Strict Academy and W&W validation and Academy `doctor` also pass. Direct
+weapon and unarmed targeting, the live multi-opponent campaign fixture, exact
+content fingerprint migration, and a manual terminal playthrough remain open.
+Fighter and Cleave stay gated until those Phase 5.2 items are finished.
+
 ## Goal and stopping point
 
 The original handoff recorded a pause. The user has since resumed and updated

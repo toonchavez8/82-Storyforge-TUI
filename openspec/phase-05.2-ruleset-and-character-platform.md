@@ -801,6 +801,14 @@ content fixture and exact fingerprint migration, manual terminal playthrough,
 and player-facing target picker remain open before Cleave or 2024 Fighter can
 ship.
 
+The spellbook now cycles with Tab through targets that the selected spell can
+legally affect, including additional opponents identified by stable ID. Core
+validation checks each selected opponent's authored target facts and saved
+combat state. The focused TUI test casts Rennervate at an additional opponent,
+confirms the primary opponent's condition is untouched, and resumes the saved
+result. Direct weapon and unarmed targeting, the authored campaign fixture,
+exact fingerprint migration, and a manual terminal encounter remain open.
+
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a
 different opponent within 5 feet of the first target and within the weapon's

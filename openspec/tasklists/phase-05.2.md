@@ -117,10 +117,19 @@ their first class level. The existing save field can store those rolls.
       Preserve the existing one-opponent transcript route.
     - [x] Add focused content validation, target-specific damage replay, and
       save/resume coverage for the stable-ID roster.
+    - [x] Let the spellbook cycle through legal additional-opponent targets by
+      stable ID. Core spell-target validation uses each opponent's authored
+      creature, range, sight, and saved life-state facts. A TUI integration test
+      casts Rennervate at an added opponent and verifies the effect after save
+      and resume.
+    - [ ] Extend player target selection to direct weapon and unarmed actions,
+      and cover remaining target-specific attack and mastery replay paths.
     - [ ] Add a live multi-opponent content fixture, exact fingerprint
       migration, and manual terminal playthrough. Core response-order,
       movement, damage, save/resume, defeat, and reaction-continuation tests
-      pass; record player target controls before enabling Fighter.
+      pass. Spellbook targeting now covers legal additional-opponent spell
+      casts; direct attack controls and the live fixture remain required before
+      enabling Fighter.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.

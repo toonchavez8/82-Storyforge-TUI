@@ -105,6 +105,7 @@ pub(super) fn spell_target_allows_opponent(
     state: &GameState,
     ruleset: &RulesetCatalog,
     spell: &crate::SpellDefinition,
+    target: CombatTarget,
     opponent: Option<crate::DuelOpponent>,
     effective_spell_level: u8,
 ) -> bool {
@@ -134,7 +135,7 @@ pub(super) fn spell_target_allows_opponent(
         || (!active_condition_definitions(combat_conditions(state), ruleset, CombatTarget::Player)
             .any(|condition| condition.tags.contains(&crate::ConditionTag::Blinded))
             && !state.combat.as_ref().is_some_and(|combat| {
-                combat.area_blocks_sight_between(CombatTarget::Player, CombatTarget::Enemy)
+                combat.area_blocks_sight_between(CombatTarget::Player, target)
             }));
     let allowed_by_policy = meets_target_policy && caster_can_see_opponent;
     if !allowed_by_policy {
@@ -146,14 +147,11 @@ pub(super) fn spell_target_allows_opponent(
         .any(|effect| matches!(effect, SpellEffect::Stabilize))
     {
         return state.combat.as_ref().is_some_and(|combat| {
-            combat.enemy_hp == 0
-                && combat.life_state(
-                    CombatTarget::Enemy,
-                    state
-                        .player_character
-                        .as_ref()
-                        .map_or(0, |character| character.hp),
-                ) == crate::CombatLifeState::Downed
+            let player_hp = state
+                .player_character
+                .as_ref()
+                .map_or(0, |character| character.hp);
+            combat.life_state(target, player_hp) == crate::CombatLifeState::Downed
         });
     }
     true
@@ -163,17 +161,29 @@ pub(super) fn validate_opponent_spell_target(
     state: &GameState,
     ruleset: &RulesetCatalog,
     spell: &crate::SpellDefinition,
+    target: CombatTarget,
     effective_spell_level: u8,
     combat: Option<&crate::CombatState>,
 ) -> Result<(), String> {
     let Some(combat) = combat else {
         return Err("an opponent can only be targeted during an active duel".to_owned());
     };
+    let opponent = match target {
+        CombatTarget::Enemy => combat.setup.opponent,
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .map(|opponent| opponent.targeting),
+        CombatTarget::Player => None,
+    };
     if spell_target_allows_opponent(
         state,
         ruleset,
         spell,
-        combat.setup.opponent,
+        target,
+        opponent,
         effective_spell_level,
     ) {
         return Ok(());
@@ -181,19 +191,19 @@ pub(super) fn validate_opponent_spell_target(
     let targets = player_spell_targets(state, ruleset, spell)
         .ok_or_else(|| "the spell's extended range exceeds the supported distance".to_owned())?;
     if let (crate::SpellTargets::VisibleCreatureWearingShoesWithin { feet }, Some(opponent)) =
-        (targets, combat.setup.opponent)
+        (targets, opponent)
     {
         return Err(shoe_targeting_error(opponent, feet));
     }
     if let (
         crate::SpellTargets::VisibleGroundedOpponentAtMostSizeWithin { feet, maximum_size },
         Some(opponent),
-    ) = (targets, combat.setup.opponent)
+    ) = (targets, opponent)
     {
         validate_grounded_size_target(opponent, feet, maximum_size)?;
     }
     if let (crate::SpellTargets::VisibleCreatureWithinSizeBySlot { feet, .. }, Some(opponent)) =
-        (targets, combat.setup.opponent)
+        (targets, opponent)
         && let Some(maximum_size) = targets.maximum_size_at_level(effective_spell_level)
     {
         validate_creature_size_target(opponent, feet, maximum_size)?;
@@ -203,7 +213,7 @@ pub(super) fn validate_opponent_spell_target(
             beasts_from_slot, ..
         },
         Some(opponent),
-    ) = (targets, combat.setup.opponent)
+    ) = (targets, opponent)
         && opponent.kind == crate::DuelCreatureKind::Beast
         && effective_spell_level < beasts_from_slot
     {
@@ -244,8 +254,15 @@ pub(super) fn targeted_spell_casting_time(
         .combat
         .as_ref()
         .filter(|combat| combat.outcome.is_none());
-    if target == CombatTarget::Enemy {
-        validate_opponent_spell_target(state, ruleset, spell, effective_spell_level, combat)?;
+    if target != CombatTarget::Player {
+        validate_opponent_spell_target(
+            state,
+            ruleset,
+            spell,
+            target,
+            effective_spell_level,
+            combat,
+        )?;
     }
     if target == CombatTarget::Player && !spell.casting.targets.allows_player() {
         return Err("this spell can target only the duel opponent".to_owned());
@@ -256,7 +273,7 @@ pub(super) fn targeted_spell_casting_time(
     {
         return Ok(time);
     }
-    if target == CombatTarget::Enemy
+    if target != CombatTarget::Player
         && combat.is_some_and(|combat| combat.pending_enemy_spell.is_some())
     {
         if spell.casting.reaction_trigger
@@ -306,8 +323,23 @@ pub(super) fn validate_targeted_spell_cast(
     {
         return Err("the duel has already ended".to_owned());
     }
-    if request.target == CombatTarget::Enemy && state.combat.is_none() {
+    if request.target != CombatTarget::Player && state.combat.is_none() {
         return Err("an opponent can only be targeted during an active duel".to_owned());
+    }
+    if let CombatTarget::AdditionalOpponent(id) = request.target
+        && !state.combat.as_ref().is_some_and(|combat| {
+            combat
+                .setup
+                .additional_opponents
+                .iter()
+                .any(|opponent| opponent.id == id)
+                && combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == id)
+        })
+    {
+        return Err("the selected opponent is not part of this encounter".to_owned());
     }
     Ok(())
 }

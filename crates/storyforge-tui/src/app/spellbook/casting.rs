@@ -37,14 +37,70 @@ impl App {
             self.creation_message = Some("Select a known spell first.".to_owned());
             return;
         };
-        if requires_stabilization
-            && !self.spellbook_can_target_opponent_at_level(&spell_id, spell_level)
-        {
+        let opponent_targets = match self.spellbook_initial_opponent_targets(
+            &spell_id,
+            spell_level,
+            targets,
+            requires_stabilization,
+        ) {
+            Ok(targets) => targets,
+            Err(reason) => {
+                self.creation_message = Some(reason);
+                return;
+            }
+        };
+        let Some((resource, slot_level)) = self.spellbook_cast_modes().first().cloned() else {
             self.creation_message =
-                Some("Anapneo requires a downed living opponent within range.".to_owned());
+                Some("No available spell slot or free cast can cast this spell.".to_owned());
             return;
+        };
+        self.spellbook_cast_free_resource = resource;
+        self.spellbook_cast_slot = slot_level;
+        if spell_level == 0 {
+            self.spellbook_cast_slot = None;
         }
-        if !targets.allows_player() && !self.spellbook_can_target_opponent_at_level(&spell_id, 9) {
+        self.spellbook_cast_target = if !targets.allows_player() {
+            opponent_targets[0]
+        } else if self.spellbook_can_target_opponent(&spell_id) {
+            CombatTarget::Enemy
+        } else {
+            opponent_targets
+                .first()
+                .copied()
+                .unwrap_or(CombatTarget::Player)
+        };
+        self.spellbook_cast_area_center_feet_from_player =
+            self.initial_spellbook_area_center(targets);
+        self.spellbook_cast_pending = true;
+        self.spellbook_cast_ritual = false;
+        self.spellbook_cast_condition = None;
+        self.spellbook_cast_held_object = None;
+        self.spellbook_cast_drop_direction = None;
+        self.spellbook_cast_metamagic_options.clear();
+        self.spellbook_cast_fierce_spell_level_increase = 0;
+        self.spellbook_cast_resistant_spell_level_increase = 0;
+        self.spellbook_metamagic_selection_open = false;
+        self.spellbook_metamagic_cursor = 0;
+        self.creation_message = None;
+        self.finish_spellbook_cast_setup();
+    }
+
+    fn spellbook_initial_opponent_targets(
+        &self,
+        spell_id: &ContentId,
+        spell_level: u8,
+        targets: storyforge_core::SpellTargets,
+        requires_stabilization: bool,
+    ) -> Result<Vec<CombatTarget>, String> {
+        if requires_stabilization
+            && self
+                .spellbook_opponent_targets_at_level(spell_id, spell_level)
+                .is_empty()
+        {
+            return Err("Anapneo requires a downed living opponent within range.".to_owned());
+        }
+        let opponents = self.spellbook_opponent_targets_at_level(spell_id, 9);
+        if !targets.allows_player() && opponents.is_empty() {
             let range = match targets {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
@@ -73,41 +129,11 @@ impl App {
                 storyforge_core::SpellTargets::AnyActor
                 | storyforge_core::SpellTargets::SelfOnly => 0,
             };
-            self.creation_message = Some(format!(
+            return Err(format!(
                 "This spell requires a compatible duel opponent within {range} feet."
             ));
-            return;
         }
-        let Some((resource, slot_level)) = self.spellbook_cast_modes().first().cloned() else {
-            self.creation_message =
-                Some("No available spell slot or free cast can cast this spell.".to_owned());
-            return;
-        };
-        self.spellbook_cast_free_resource = resource;
-        self.spellbook_cast_slot = slot_level;
-        if spell_level == 0 {
-            self.spellbook_cast_slot = None;
-        }
-        self.spellbook_cast_target =
-            if !targets.allows_player() || self.spellbook_can_target_opponent(&spell_id) {
-                CombatTarget::Enemy
-            } else {
-                CombatTarget::Player
-            };
-        self.spellbook_cast_area_center_feet_from_player =
-            self.initial_spellbook_area_center(targets);
-        self.spellbook_cast_pending = true;
-        self.spellbook_cast_ritual = false;
-        self.spellbook_cast_condition = None;
-        self.spellbook_cast_held_object = None;
-        self.spellbook_cast_drop_direction = None;
-        self.spellbook_cast_metamagic_options.clear();
-        self.spellbook_cast_fierce_spell_level_increase = 0;
-        self.spellbook_cast_resistant_spell_level_increase = 0;
-        self.spellbook_metamagic_selection_open = false;
-        self.spellbook_metamagic_cursor = 0;
-        self.creation_message = None;
-        self.finish_spellbook_cast_setup();
+        Ok(opponents)
     }
 
     pub(in crate::app) fn begin_spellbook_ritual_cast(&mut self) {
@@ -211,13 +237,12 @@ impl App {
         if !self.spellbook_can_cycle_cast_target() {
             return;
         }
-        self.spellbook_cast_target = match self.spellbook_cast_target {
-            CombatTarget::Player => CombatTarget::Enemy,
-            // Target cycling is still the legacy two-choice control. If a
-            // future multi-opponent action selects an added opponent, cycling
-            // returns to the player until the roster picker is available.
-            CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => CombatTarget::Player,
-        };
+        let targets = self.spellbook_cast_target_options();
+        let current = targets
+            .iter()
+            .position(|target| *target == self.spellbook_cast_target)
+            .unwrap_or_default();
+        self.spellbook_cast_target = targets[(current + 1) % targets.len()];
         self.spellbook_cast_condition = None;
     }
 
@@ -625,6 +650,62 @@ impl App {
             .spell_target_allows_opponent_at_level(spell_id, effective_spell_level)
     }
 
+    pub(in crate::app) fn spellbook_opponent_targets_at_level(
+        &self,
+        spell_id: &ContentId,
+        effective_spell_level: u8,
+    ) -> Vec<CombatTarget> {
+        let Some(combat) = self.engine.state().combat.as_ref() else {
+            return Vec::new();
+        };
+        std::iter::once(CombatTarget::Enemy)
+            .chain(
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            )
+            .filter(|target| {
+                self.engine.spell_target_allows_target_at_level(
+                    spell_id,
+                    *target,
+                    effective_spell_level,
+                )
+            })
+            .collect()
+    }
+
+    fn spellbook_cast_target_options(&self) -> Vec<CombatTarget> {
+        let Some((spell_id, spell_level, player_is_valid, stabilize)) = self
+            .spellbook_entries()
+            .get(self.spellbook_selected)
+            .map(|spell| {
+                (
+                    spell.id.clone(),
+                    spell.level,
+                    spell.casting.targets.allows_player(),
+                    spell
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::Stabilize)),
+                )
+            })
+        else {
+            return Vec::new();
+        };
+        let effective_spell_level = self.spellbook_cast_preview().map_or_else(
+            |_| self.spellbook_cast_slot.unwrap_or(spell_level),
+            |resolution| resolution.effective_spell_level(),
+        );
+        let mut targets = Vec::new();
+        if player_is_valid && !stabilize {
+            targets.push(CombatTarget::Player);
+        }
+        targets.extend(self.spellbook_opponent_targets_at_level(&spell_id, effective_spell_level));
+        targets
+    }
+
     pub(crate) fn spellbook_can_cycle_cast_target(&self) -> bool {
         !self.spellbook_cast_ritual
             && self.spellbook_cast_targets_actor()
@@ -632,12 +713,11 @@ impl App {
                 .spellbook_entries()
                 .get(self.spellbook_selected)
                 .is_some_and(|spell| {
-                    spell.casting.targets.allows_player()
-                        && !spell
-                            .effects
-                            .iter()
-                            .any(|effect| matches!(effect, SpellEffect::Stabilize))
-                        && self.spellbook_can_target_opponent(&spell.id)
+                    !spell
+                        .effects
+                        .iter()
+                        .any(|effect| matches!(effect, SpellEffect::Stabilize))
+                        && self.spellbook_cast_target_options().len() > 1
                 })
     }
 
@@ -704,7 +784,7 @@ impl App {
                 | SpellEffect::DispelAllSpells
                 | SpellEffect::InterruptHostileSpell { .. } => true,
                 SpellEffect::RangedSpellAttack { .. } | SpellEffect::SavingThrow { .. } => {
-                    target == CombatTarget::Enemy
+                    target != CombatTarget::Player
                 }
                 _ => false,
             })

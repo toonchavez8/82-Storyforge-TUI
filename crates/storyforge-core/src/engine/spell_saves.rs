@@ -305,7 +305,7 @@ pub(super) fn resolve_spell_saving_throw_roll(
         ability_name(context.ruleset_catalog, ability)
     );
     let roll_mode = spell_saving_throw_roll_mode(state, context, ability, on_failure);
-    let foresight = if context.use_player_casting_features && context.target == CombatTarget::Enemy
+    let foresight = if context.use_player_casting_features && context.target != CombatTarget::Player
     {
         context.foresight_roll.and_then(Cell::take)
     } else {

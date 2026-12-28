@@ -229,7 +229,7 @@ pub(super) fn ranged_spell_target_armor_class(
     player_cast: bool,
 ) -> Result<u8, String> {
     let reduces_cover = player_cast
-        && target == CombatTarget::Enemy
+        && target != CombatTarget::Player
         && state.character.as_ref().is_some_and(|character| {
             ruleset.features.iter().any(|feature| {
                 character.features.contains(&feature.id)
@@ -239,12 +239,23 @@ pub(super) fn ranged_spell_target_armor_class(
             })
         });
     if reduces_cover && let Some(combat) = state.combat.as_ref() {
+        let base_armor_class = match target {
+            CombatTarget::Enemy => combat.setup.enemy_ac,
+            CombatTarget::AdditionalOpponent(id) => combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .map(|opponent| opponent.armor_class)
+                .ok_or_else(|| "the selected opponent is not part of this encounter".to_owned())?,
+            CombatTarget::Player => return spell_target_armor_class(state, ruleset, target),
+        };
         let cover = match duel_cover(combat, target) {
             crate::Cover::Partial => crate::Cover::None,
             crate::Cover::ThreeQuarters => crate::Cover::Partial,
             cover => cover,
         };
-        return duel_armor_class_with_cover(combat.setup.enemy_ac, combat, ruleset, target, cover);
+        return duel_armor_class_with_cover(base_armor_class, combat, ruleset, target, cover);
     }
     spell_target_armor_class(state, ruleset, target)
 }

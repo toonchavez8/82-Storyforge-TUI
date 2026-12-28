@@ -29,6 +29,27 @@ impl GameEngine {
         spell_id: &crate::ContentId,
         effective_spell_level: u8,
     ) -> bool {
+        self.spell_target_allows_target_at_level(
+            spell_id,
+            CombatTarget::Enemy,
+            effective_spell_level,
+        )
+    }
+
+    /// Reports whether one encounter opponent satisfies a known spell's target policy.
+    ///
+    /// Additional opponents are looked up by stable identity. The result
+    /// includes permissions granted by the installed character's active features.
+    #[must_use]
+    pub fn spell_target_allows_target_at_level(
+        &self,
+        spell_id: &crate::ContentId,
+        target: CombatTarget,
+        effective_spell_level: u8,
+    ) -> bool {
+        if target == CombatTarget::Player {
+            return false;
+        }
         let Some(combat) = self
             .state
             .combat
@@ -36,6 +57,25 @@ impl GameEngine {
             .filter(|combat| combat.outcome.is_none())
         else {
             return false;
+        };
+        let opponent = match target {
+            CombatTarget::Enemy => combat.setup.opponent,
+            CombatTarget::AdditionalOpponent(id) => {
+                if !combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == id)
+                {
+                    return false;
+                }
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map(|opponent| opponent.targeting)
+            }
+            CombatTarget::Player => None,
         };
         let Some(spell) = self
             .ruleset_catalog
@@ -49,7 +89,8 @@ impl GameEngine {
             &self.state,
             &self.ruleset_catalog,
             spell,
-            combat.setup.opponent,
+            target,
+            opponent,
             effective_spell_level,
         )
     }

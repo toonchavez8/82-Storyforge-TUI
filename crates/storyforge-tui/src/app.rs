@@ -1690,6 +1690,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod multi_opponent_spell_targets;
     mod srd_2014_thrown_weapons;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;

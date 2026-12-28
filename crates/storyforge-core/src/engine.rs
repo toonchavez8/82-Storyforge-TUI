@@ -570,6 +570,7 @@ pub fn hostile_spell_interruption_options(
                 state,
                 ruleset_catalog,
                 spell,
+                CombatTarget::Enemy,
                 combat.setup.opponent,
                 spell.level,
             )
@@ -20394,6 +20395,7 @@ mod tests {
             &state,
             &ruleset,
             &ruleset.spells[0],
+            CombatTarget::Enemy,
             state.combat.as_ref().unwrap().setup.opponent,
             1,
         ));
