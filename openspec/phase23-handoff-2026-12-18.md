@@ -280,3 +280,20 @@ workspace tests pass, including 107 terminal transcript playthroughs. Strict
 Academy campaign and W&W ruleset validation and the Academy doctor pass. The
 playtest commands and both terminal choices are recorded in the generic
 character guide.
+
+## Phase 6 Veela Charm live Academy review - 2026-12-28
+
+The isolated Academy `.225` / W&W `.241` terminal run now covers the previously
+open eligible-target check. A visible, attracted hostile Humanoid at 30 feet
+rolled Wisdom with Advantage: 18 kept, 6 discarded, modifier -20, total -2
+against DC 10. The synthetic modifier is only in the disposable fixture. The
+failed save spent the use and applied Veela Charmed for 600 rounds. The opponent
+moved to 5 feet without attacking; after the round advanced, quit and resume
+restored the condition at 599 rounds with Charm unavailable. Schema 11 remains
+current. The script, commands, and manual observations are in
+`openspec/guide-05f-generic-character-playtest.md`.
+
+The focused hostile-save/replay core test passes, and the isolated campaign
+passes strict validation and doctor. Social follow-up and the non-duel one-hour
+timer remain unsupported by the current duel model. Continue the open Phase
+5.3 and Phase 6 / Guide 13 work before moving to the later guide releases.

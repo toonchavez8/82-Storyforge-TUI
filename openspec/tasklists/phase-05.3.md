@@ -150,12 +150,16 @@ for these choices, and brewing still requires an authored formula and supplies.
   when revisiting the step.
   Academy `.130` to `.131` exact-fingerprint migration and standalone `.124` to
   `.125` patch compatibility preserve saves; schema 11 remains unchanged. The
-  once-per-long-rest charm action, Wisdom save, timed Charmed condition, and
-  recharge still need runtime support in Phase 6.
+  once-per-long-rest action, Wisdom save, hostile-target Advantage, timed
+  Charmed condition, and long-rest recharge are implemented in Phase 6. A
+  disposable Academy terminal run later verified the failed hostile save,
+  condition application, skipped hostile attack, and spent use after resume.
 - [ ] Implement the other Innate Feats and remaining source-defined feat
   options and effects. Parseltongue and Veela Charm's skill choice are completed
   slices. Veela Charm's duel action and timed condition are implemented in
-  Phase 6; its manual Academy target check remains open.
+  Phase 6; its manual Academy target check passed in an isolated terminal run
+  on 2026-12-28. Social follow-up and the non-duel one-hour timer remain outside
+  the current one-opponent model.
   A 2026-12-16 source audit of W&W PDF pages 53–55 enumerated the remaining
   Wizarding Feats so this item does not hide an undefined scope. The Innate
   Feats are Giant's Blood, Goblin Cunning, Metamorph Magic, Parseltongue, and
@@ -231,8 +235,8 @@ for these choices, and brewing still requires an authored formula and supplies.
     Advantage, cancellation, and event replay; content tests cover both packs.
     Academy `.144` to `.145` requires the exact
     prior campaign/ruleset fingerprints; standalone W&W `.138` to `.139` is
-    patch-compatible. Save schema remains 11. Other feat effects, complete
-    acquisition timing, and Veela's manual target check remain open.
+    patch-compatible. Save schema remains 11. Veela's manual target check is
+    verified; other feat effects and complete acquisition timing remain open.
 - [x] Add level-one School of Magic feature choices for Willpower and
   Technique, plus the related Auror Training and Natural Remedies skill
   choices. Intellect skips this step and receives both school features at

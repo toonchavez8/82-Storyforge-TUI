@@ -3538,3 +3538,18 @@ recovery remain open.
 all-features test suite pass, including 107 transcript playthroughs. Strict
 Academy and W&W validation and the Academy doctor pass. The accessible layout
 snapshot regression is included in the passing suite.
+
+## Phase 6 Veela Charm live Academy review - 2026-12-28
+
+Verified the previously open target check in a disposable Academy `.225` /
+embedded W&W `.241` copy. Strict validation reported 20 scenes and no warnings
+or errors; doctor passed with save schema 11. In the interactive transcript
+terminal, the visible, attracted hostile Humanoid at 30 feet rolled Wisdom
+with Advantage: 18 kept, 6 discarded, modifier -20, total -2 against DC 10.
+The synthetic modifier exists only in the disposable save and guarantees the
+failed branch. The Charm use changed from 1 to 0 and the target received the
+600-round condition. It moved to 5 feet without an attack; the round advanced.
+After quit and resume, the condition remained at 599 rounds and the Charm
+action was absent. The production pack and saves were untouched. The focused
+core test `veela_charm_uses_hostile_save_advantage_ends_on_harm_and_replays`
+passes. Social follow-up and the non-duel one-hour timer remain unsupported.

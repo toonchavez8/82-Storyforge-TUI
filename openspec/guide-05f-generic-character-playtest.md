@@ -227,3 +227,28 @@ resolution and decline, and confirm unrelated actions remain blocked while
 navigation still works. Save schema 11 is unchanged; older combat snapshots
 load with no pending prompt. Thrown weapon selection and item recovery after a
 throw remain open.
+
+## Veela Charm live Academy check (2026-12-28)
+
+Prepare a disposable Academy duel with a visible, attracted Humanoid at 30 feet:
+
+```powershell
+./scripts/prepare-veela-charm-playtest.ps1 -Destination target/veela-charm-playtest
+cargo run -p storyforge-tui -- validate --pack target/veela-charm-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/veela-charm-playtest
+cargo run -p storyforge-tui -- play --pack target/veela-charm-playtest --transcript
+```
+
+Choose `Charm eligible humanoid`. The fixture's synthetic Wisdom modifier of
+-20 guarantees failure even with the hostile target's Advantage. The reviewed
+run kept an 18, discarded a 6, and totaled -2 against DC 10. Veela Charm spent
+its one use and applied the 600-round Charmed condition. The opponent moved
+from 30 feet to 5 feet without making an attack, then the round advanced.
+Enter `:quit`, reopen the same pack with the transcript command, and confirm
+the opponent is still Charmed at 599 rounds and the Charm action is no longer
+available. The save stays at schema 11. The script only modifies a disposable
+copy under `target`; the synthetic Wisdom modifier is not campaign content.
+The preparation script refuses an existing destination, so pick another path
+if `target/veela-charm-playtest` already exists.
+Core tests cover the successful-save branch and the other eligibility and
+replay cases. Social follow-up and a non-duel one-hour clock remain unsupported.

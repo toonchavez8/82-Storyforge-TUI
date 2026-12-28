@@ -1112,11 +1112,21 @@ Handoff context for moving this work to another account is recorded in
   `a7918be3bdb1d2245250d4b258822a7cb3df3907da73889cd2457ea07df7c339`;
   standalone `.125` to `.126` patch compatibility is covered. All 849 workspace
   tests pass, along with formatting, locked check, strict Clippy, strict
-  Academy and W&W validation, and Academy doctor. Current doctor fingerprints
-  are `6e6a6ff9b643bf841f0a6f7f0258bc37fec5e782d96647d129a78e4ffb7eb6d1` /
-  `47f73028ae6700fdef1cbebf060bc371fbb1ec88d3288b1e9a90e70a3532cab7`.
-  Manual TUI review remains open because Academy has no eligible Humanoid
-  encounter. Phase 6 / Guide 13 remains active.
+  Academy and W&W validation, and Academy doctor. Current fixture doctor
+  fingerprints are ruleset
+  `8db5fe6988f45d368a262ebf20da1e9e3878781bbe9687a8b9eacbbc18741868` and
+  campaign `44f0acb4e6490a90238d9fad2ae10557ee5879a7d556a681bd734c0dc602536c`.
+  The isolated terminal review used a disposable Academy `.225` / W&W `.241`
+  copy prepared by `scripts/prepare-veela-charm-playtest.ps1`. At 30 feet, the
+  attracted hostile Humanoid rolled an Advantage Wisdom save (18 kept, 6
+  discarded, modifier -20) for -2 against DC 10 and failed. The fixture's
+  synthetic modifier guarantees the failure. The action spent its use and
+  applied Veela Charmed; the opponent moved to 5 feet without an attack, and
+  the round advanced. After quit and resume, the condition remained at 599
+  rounds and the spent Charm action was absent. Strict validation and doctor
+  pass; schema 11 is unchanged.
+  Social follow-up and the non-duel one-hour timer remain unsupported. Phase 6
+  / Guide 13 remains active.
 
 - [ ] Model W&W potion brewing and add recipe data only where the source
   supplies it. Appendix A (PDF page 89) says brewing needs a potions laboratory,
