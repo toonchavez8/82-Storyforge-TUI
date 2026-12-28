@@ -1,7 +1,7 @@
 //! Story choices and their command results.
 
 use super::{
-    App, ContentPreference, GameCommand, InspirationAction, PendingInspiration,
+    App, CombatTarget, ContentPreference, GameCommand, InspirationAction, PendingInspiration,
     SceneChoiceSelection, scene_condition_matches_with_relationships,
 };
 
@@ -44,6 +44,9 @@ impl App {
         }
         let actions = self.combat_actions();
         let action = actions[self.engine.state().selected_choice % actions.len()];
+        let target = self
+            .selected_combat_action_target()
+            .unwrap_or(CombatTarget::Enemy);
         let foresight = foresight.map(|index| (index, opponent)).or_else(|| {
             self.pending_combat_foresight
                 .filter(|(pending, _, _)| *pending == action)
@@ -83,14 +86,28 @@ impl App {
         self.pending_combat_action = None;
         self.pending_combat_foresight = None;
         self.creation_message = None;
-        let command = match foresight {
-            Some((roll_index, true)) => {
-                GameCommand::CombatActionWithOpponentForesight { action, roll_index }
+        let command = if target == CombatTarget::Enemy {
+            match foresight {
+                Some((roll_index, true)) => {
+                    GameCommand::CombatActionWithOpponentForesight { action, roll_index }
+                }
+                Some((roll_index, false)) => {
+                    GameCommand::CombatActionWithForesight { action, roll_index }
+                }
+                None => GameCommand::CombatAction { action },
             }
-            Some((roll_index, false)) => {
-                GameCommand::CombatActionWithForesight { action, roll_index }
+        } else {
+            match foresight {
+                Some((roll_index, false)) => GameCommand::CombatActionAtTargetWithForesight {
+                    action,
+                    target,
+                    roll_index,
+                },
+                Some((_, true)) => {
+                    unreachable!("direct strikes do not use opponent Foresight")
+                }
+                None => GameCommand::CombatActionAtTarget { action, target },
             }
-            None => GameCommand::CombatAction { action },
         };
         let events = self.engine.dispatch_interactive(command);
         self.record_game_rolls(&events);

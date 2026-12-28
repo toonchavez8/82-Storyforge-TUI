@@ -102,14 +102,28 @@ pub(super) fn within_basic_duel_range(combat: &CombatState, actor: CombatActor) 
 }
 
 pub(super) fn within_melee_duel_range(combat: &CombatState) -> bool {
+    within_melee_duel_range_at_target(combat, CombatTarget::Enemy)
+}
+
+pub(super) fn within_melee_duel_range_at_target(
+    combat: &CombatState,
+    target: CombatTarget,
+) -> bool {
+    let distance_feet = match target {
+        CombatTarget::Player => None,
+        CombatTarget::Enemy => combat.setup.opponent.map(|opponent| opponent.distance_feet),
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .map(|opponent| opponent.targeting.distance_feet),
+    };
     combat
         .setup
         .movement
         .is_some_and(crate::combat::DuelMovement::is_valid)
-        && combat
-            .setup
-            .opponent
-            .is_some_and(|opponent| opponent.distance_feet <= 5)
+        && distance_feet.is_some_and(|distance| distance <= 5)
 }
 
 pub(super) fn equipped_weapon_profile<'a>(
@@ -203,12 +217,30 @@ pub(super) fn within_weapon_duel_range(
     combat: &CombatState,
     profile: &crate::WeaponProfile,
 ) -> bool {
+    within_weapon_duel_range_at_target(combat, profile, CombatTarget::Enemy)
+}
+
+pub(super) fn within_weapon_duel_range_at_target(
+    combat: &CombatState,
+    profile: &crate::WeaponProfile,
+    target: CombatTarget,
+) -> bool {
+    let distance_feet = match target {
+        CombatTarget::Player => None,
+        CombatTarget::Enemy => combat.setup.opponent.map(|opponent| opponent.distance_feet),
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .map(|opponent| opponent.targeting.distance_feet),
+    };
     combat
         .setup
         .movement
         .is_some_and(crate::combat::DuelMovement::is_valid)
-        && combat.setup.opponent.is_some_and(|opponent| {
-            opponent.distance_feet
+        && distance_feet.is_some_and(|distance| {
+            distance
                 <= if profile.thrown_range.is_some() {
                     5
                 } else {

@@ -142,7 +142,8 @@ fn attack_context_is_valid(
             action: CombatAction::WeaponThrow
         })
     );
-    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot, thrown)
+    let Some(weapon_context) =
+        weapon_strike_replay_context(state, catalog, contract.slot, thrown, CombatTarget::Enemy)
     else {
         return false;
     };
@@ -178,7 +179,8 @@ fn save_result_is_valid(
             action: CombatAction::WeaponThrow
         })
     );
-    let Some(weapon_context) = weapon_strike_replay_context(state, catalog, contract.slot, thrown)
+    let Some(weapon_context) =
+        weapon_strike_replay_context(state, catalog, contract.slot, thrown, CombatTarget::Enemy)
     else {
         return false;
     };

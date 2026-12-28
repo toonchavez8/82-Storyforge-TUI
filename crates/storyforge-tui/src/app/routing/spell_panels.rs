@@ -80,6 +80,13 @@ impl App {
                 self.cycle_spellbook_cast_target();
             }
 
+            UiAction::CycleSelectionMode
+                if self.screen == Screen::Story
+                    && self.selected_combat_action_targets().len() > 1 =>
+            {
+                self.cycle_combat_action_target();
+            }
+
             UiAction::CycleSelectionMode if self.screen == Screen::Shop => {
                 self.shop_mode = match self.shop_mode {
                     ShopMode::Buy => ShopMode::Sell,

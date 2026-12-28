@@ -338,10 +338,13 @@ use duel_movement::{
 mod duel_attack_modes;
 #[cfg(test)]
 use duel_attack_modes::condition_attack_roll_mode;
+#[cfg(test)]
+use duel_attack_modes::unarmed_strike_attack_mode;
 use duel_attack_modes::{
     accumulate_attack_roll_mode, combat_attack_roll_mode, next_attack_projection,
-    project_next_attack_condition, spend_next_attack_conditions, unarmed_strike_attack_mode,
-    weapon_strike_attack_mode, weapon_throw_attack_mode,
+    project_next_attack_condition, spend_next_attack_conditions,
+    unarmed_strike_attack_mode_at_target, weapon_strike_attack_mode,
+    weapon_strike_attack_mode_at_target, weapon_throw_attack_mode,
 };
 mod sunlight;
 use sunlight::{append_sunlight_turn_start, apply_sunlight_damage_event};
@@ -410,7 +413,8 @@ use duel_equipment::{
     append_combat_end, duel_stand_cost, equipped_weapon_item_in_slot, equipped_weapon_profile,
     equipped_weapon_profile_in_slot, is_prone, player_duel_speed, selected_nick_offhand_weapon,
     two_weapon_offhand_profile, versatile_two_handed_attack_allowed, within_basic_duel_range,
-    within_melee_duel_range, within_weapon_duel_range,
+    within_melee_duel_range, within_melee_duel_range_at_target, within_weapon_duel_range,
+    within_weapon_duel_range_at_target,
 };
 mod thrown_weapons;
 use thrown_weapons::{
@@ -423,7 +427,7 @@ mod dispatch;
 mod duel_previews;
 mod rest_previews;
 mod world_previews;
-use combat_actions::resolve_combat_action;
+use combat_actions::{resolve_combat_action, resolve_combat_action_at_target};
 mod casting_checks;
 mod spell_application;
 use casting_checks::{casting_check_parameters, roll_casting_check, validate_casting_check};

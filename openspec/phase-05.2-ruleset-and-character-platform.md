@@ -806,8 +806,14 @@ legally affect, including additional opponents identified by stable ID. Core
 validation checks each selected opponent's authored target facts and saved
 combat state. The focused TUI test casts Rennervate at an additional opponent,
 confirms the primary opponent's condition is untouched, and resumes the saved
-result. Direct weapon and unarmed targeting, the authored campaign fixture,
-exact fingerprint migration, and a manual terminal encounter remain open.
+result. Direct weapon and unarmed strikes now use the same stable-ID target
+selection. Reach, cover, target AC, typed defenses, target-specific damage,
+replay, and save/resume are checked by deterministic core and TUI tests. The
+existing weapon mastery event snapshots still identify the primary opponent,
+so a weapon with an active mastery cannot select an additional opponent until
+those event contracts carry stable IDs. The authored campaign fixture, exact
+fingerprint migration, and manual terminal encounter remain open; Fighter and
+Cleave stay gated on those items.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

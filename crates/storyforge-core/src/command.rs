@@ -285,6 +285,25 @@ pub enum GameCommand {
         /// Action to resolve.
         action: CombatAction,
     },
+    /// Resolves a direct unarmed strike against one encounter member.
+    ///
+    /// The target is selected by stable identity and is validated against the
+    /// active encounter before the action spends a turn.
+    CombatActionAtTarget {
+        /// Direct strike to resolve.
+        action: CombatAction,
+        /// Living encounter member selected for the strike.
+        target: crate::CombatTarget,
+    },
+    /// Resolves a targeted unarmed strike using a stored Foresight roll.
+    CombatActionAtTargetWithForesight {
+        /// Direct strike to resolve.
+        action: CombatAction,
+        /// Living encounter member selected for the strike.
+        target: crate::CombatTarget,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// Replace the first duel attack roll with a stored Foresight result.
     CombatActionWithForesight {
         /// Attack action to resolve.
@@ -718,6 +737,8 @@ impl GameCommand {
             Self::RollDice { .. } => "roll-dice",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",
+            Self::CombatActionAtTarget { .. } => "combat-action-targeted",
+            Self::CombatActionAtTargetWithForesight { .. } => "combat-action-targeted-foresight",
             Self::CombatActionWithForesight { .. } => "combat-action-foresight",
             Self::CombatActionWithOpponentForesight { .. } => "combat-opponent-foresight",
             Self::DeclineCombatReaction

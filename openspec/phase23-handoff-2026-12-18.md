@@ -44,6 +44,24 @@ weapon and unarmed targeting, the live multi-opponent campaign fixture, exact
 content fingerprint migration, and a manual terminal playthrough remain open.
 Fighter and Cleave stay gated until those Phase 5.2 items are finished.
 
+## Phase 5.2 direct-strike progress — 2026-12-28
+
+Tab now cycles the Story action target for direct unarmed strikes and supported
+weapon strikes. Core validates stable identity, living state, reach, cover,
+target Armor Class, typed defenses, and HP, then records and replays the target
+through combat damage. Focused tests verify an unarmed hit through the TUI and
+a weapon hit through core replay; both confirm the primary opponent is
+untouched, and both retain the additional opponent's HP through RON
+save/resume. Strict Clippy and the full workspace suite pass (821 core, 342
+content, 578 TUI, and 107 transcript tests; one TUI test ignored). Strict
+Academy and W&W validation pass, and Academy `doctor` reports `ok`.
+
+Weapon mastery event snapshots still identify the primary opponent, so active
+mastery weapons cannot select added opponents yet. The live multi-opponent
+content fixture, exact fingerprint migration, manual terminal playthrough, and
+stable-ID mastery event work remain open. Fighter and Cleave stay gated.
+No content version or save schema changed.
+
 ## Goal and stopping point
 
 The original handoff recorded a pause. The user has since resumed and updated

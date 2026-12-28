@@ -11,8 +11,8 @@ use super::{
     rejected_command, roll_weapon_damage, roll_weapon_damage_selected,
     selected_nick_offhand_weapon, throw_event, two_weapon_offhand_profile,
     typed_damage_adjustments, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode, weapon_strike_damage_modifier, weapon_throw_attack_mode,
-    within_thrown_weapon_range, within_weapon_duel_range,
+    weapon_strike_attack_mode_at_target, weapon_strike_damage_modifier, weapon_throw_attack_mode,
+    within_thrown_weapon_range, within_weapon_duel_range, within_weapon_duel_range_at_target,
 };
 
 /// Records the dropped instance when a thrown attack ends before the shared response path.
@@ -40,6 +40,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         state,
         combat,
         action,
+        target,
         ruleset_catalog,
         rng,
         mut foresight,
@@ -153,12 +154,21 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
-                CombatTarget::Enemy,
+                target,
                 &profile.damage_type,
                 profile.magical,
                 false,
             );
-            let mut remaining_enemy_hp = combat.enemy_hp.max(0);
+            let mut remaining_target_hp = match target {
+                CombatTarget::Enemy => combat.enemy_hp,
+                CombatTarget::AdditionalOpponent(id) => combat
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map_or(0, |opponent| opponent.hit_points),
+                CombatTarget::Player => 0,
+            }
+            .max(0);
             let attack_count = if action == CombatAction::WeaponThrow {
                 1
             } else {
@@ -169,6 +179,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 if attack_state.combat.as_ref().is_none_or(|projected_combat| {
                     if action == CombatAction::WeaponThrow {
                         !within_thrown_weapon_range(projected_combat, profile)
+                    } else if target != CombatTarget::Enemy {
+                        !within_weapon_duel_range_at_target(projected_combat, profile, target)
                     } else {
                         !within_weapon_duel_range(projected_combat, profile)
                     }
@@ -178,7 +190,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 let attack_mode = if action == CombatAction::WeaponThrow {
                     weapon_throw_attack_mode(attack_state, profile, ruleset_catalog)
                 } else {
-                    weapon_strike_attack_mode(attack_state, profile, ruleset_catalog)
+                    weapon_strike_attack_mode_at_target(
+                        attack_state,
+                        profile,
+                        ruleset_catalog,
+                        target,
+                    )
                 };
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
@@ -189,16 +206,27 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 ) else {
                     return rejected_command("the weapon attack could not be rolled".to_owned());
                 };
-                let enemy_ac = match duel_armor_class(
-                    combat.setup.enemy_ac,
-                    combat,
-                    ruleset_catalog,
-                    CombatTarget::Enemy,
-                ) {
-                    Ok(armor_class) => armor_class,
-                    Err(reason) => return rejected_command(reason),
+                let target_base_ac = match target {
+                    CombatTarget::Enemy => Some(combat.setup.enemy_ac),
+                    CombatTarget::AdditionalOpponent(id) => combat
+                        .setup
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == id)
+                        .map(|opponent| opponent.armor_class),
+                    CombatTarget::Player => None,
                 };
-                let hit = attack_hits(&attack, enemy_ac);
+                let Some(target_base_ac) = target_base_ac else {
+                    return rejected_command(
+                        "the selected strike target is not an opponent".to_owned(),
+                    );
+                };
+                let target_ac =
+                    match duel_armor_class(target_base_ac, combat, ruleset_catalog, target) {
+                        Ok(armor_class) => armor_class,
+                        Err(reason) => return rejected_command(reason),
+                    };
+                let hit = attack_hits(&attack, target_ac);
                 let critical = attack
                     .dice
                     .iter()
@@ -206,9 +234,9 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 events.push(attack_event);
                 events.push(GameEvent::CombatAttackResolved {
                     attacker: CombatActor::Player,
-                    target: Some(CombatTarget::Enemy),
+                    target: Some(target),
                     total: attack.total,
-                    target_ac: enemy_ac,
+                    target_ac,
                     hit,
                 });
                 if hit {
@@ -272,8 +300,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         defenses.resisted,
                         defenses.immune,
                     );
-                    let amount = damage_before_cap.min(remaining_enemy_hp);
-                    remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
+                    let amount = damage_before_cap.min(remaining_target_hp);
+                    remaining_target_hp = remaining_target_hp.saturating_sub(amount).max(0);
                     events.push(GameEvent::DiceRolled {
                         roll: Box::new(damage),
                     });
@@ -281,9 +309,9 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         roll: Box::new(roll),
                     }));
                     events.push(GameEvent::CombatDamageApplied {
-                        target: CombatTarget::Enemy,
+                        target,
                         amount,
-                        remaining_hp: remaining_enemy_hp,
+                        remaining_hp: remaining_target_hp,
                         concentration_save: None,
                         damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
                             damage_type: profile.damage_type.clone(),
@@ -293,7 +321,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             immune: defenses.immune,
                         })),
                     });
-                    if remaining_enemy_hp == 0 {
+                    if remaining_target_hp == 0 {
                         if selected_rerolls
                             .as_ref()
                             .is_some_and(|mask| mask.iter().any(|word| *word != 0))
@@ -329,7 +357,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             &weapon_item.id,
                             crate::EquipmentSlot::Weapon,
                             amount,
-                            remaining_enemy_hp,
+                            remaining_target_hp,
                         )
                     {
                         events.push(event);
@@ -341,7 +369,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             &weapon_item.id,
                             crate::EquipmentSlot::Weapon,
                             amount,
-                            remaining_enemy_hp,
+                            remaining_target_hp,
                         )
                     {
                         if let GameEvent::CombatWeaponMasteryVexApplied { condition, .. } = &event {
@@ -397,12 +425,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         defenses.resisted,
                         defenses.immune,
                     );
-                    let amount = damage_before_cap.min(remaining_enemy_hp);
-                    remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
+                    let amount = damage_before_cap.min(remaining_target_hp);
+                    remaining_target_hp = remaining_target_hp.saturating_sub(amount).max(0);
                     events.push(GameEvent::CombatDamageApplied {
-                        target: CombatTarget::Enemy,
+                        target,
                         amount,
-                        remaining_hp: remaining_enemy_hp,
+                        remaining_hp: remaining_target_hp,
                         concentration_save: None,
                         damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
                             damage_type: profile.damage_type.clone(),
@@ -412,7 +440,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             immune: defenses.immune,
                         })),
                     });
-                    if remaining_enemy_hp == 0 {
+                    if remaining_target_hp == 0 {
                         if let Err(reason) = append_throw_event_if_needed(
                             action,
                             state,
@@ -442,7 +470,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     state,
                     ruleset_catalog,
                     attack_projection.as_ref().unwrap_or(state),
-                    remaining_enemy_hp,
+                    remaining_target_hp,
                     &mut events,
                     rng,
                     foresight.take(),
@@ -461,7 +489,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 matches!(
                     event,
                     GameEvent::CombatDamageApplied {
-                        target: CombatTarget::Enemy,
+                        target: _,
                         remaining_hp: 0,
                         ..
                     }

@@ -3,11 +3,15 @@
 use super::{
     ChaCha8Rng, CommandRoute, GameCommand, GameEvent, GameState, RuntimeRules,
     decline_combat_reaction, deflect_pending_hostile_spell, foresight_combat, foresight_spell,
-    resist_pending_combat_condition, resolve_combat_action, resolve_prepared_counter, roll_request,
-    start_duel,
+    resist_pending_combat_condition, resolve_combat_action, resolve_combat_action_at_target,
+    resolve_prepared_counter, roll_request, start_duel,
 };
 
 // Each route receives only commands selected by the parent dispatcher.
+#[expect(
+    clippy::too_many_lines,
+    reason = "all combat command variants share the same transactional routing"
+)]
 pub(super) fn route(
     state: &GameState,
     command: &GameCommand,
@@ -27,6 +31,44 @@ pub(super) fn route(
                 &mut candidate_rng,
                 None,
                 None,
+            );
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
+        GameCommand::CombatActionAtTarget { action, target } => {
+            let mut candidate_rng = rng.clone();
+            let events = resolve_combat_action_at_target(
+                state,
+                *action,
+                *target,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                &mut candidate_rng,
+                None,
+                None,
+            );
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
+        GameCommand::CombatActionAtTargetWithForesight {
+            action,
+            target,
+            roll_index,
+        } => {
+            let mut candidate_rng = rng.clone();
+            let events = foresight_combat::plan_at_target(
+                state,
+                *action,
+                *target,
+                *roll_index,
+                runtime_rules.ruleset,
+                runtime_rules.inventory,
+                &mut candidate_rng,
+                false,
             );
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                 *rng = candidate_rng;

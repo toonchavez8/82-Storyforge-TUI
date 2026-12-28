@@ -4,8 +4,8 @@ use super::{
     Ability, CombatAction, CombatTarget, GameEvent, GameState, RulesetCatalog, ability_modifier,
     apply_exhaustion_d20_penalty, condition_prevents_actions, configured_ability_modifier,
     derive_current_character, duel_armor_class, exhaustion_effects_for_target, proficiency_bonus,
-    replayed_unarmed_strike_damage, unarmed_strike_attack_mode,
-    unarmed_strike_attack_roll_is_valid, within_melee_duel_range,
+    replayed_unarmed_strike_damage, target_hit_points, unarmed_strike_attack_mode_at_target,
+    unarmed_strike_attack_roll_is_valid, within_melee_duel_range_at_target,
 };
 
 pub(super) fn unarmed_strike_damage_is_valid(
@@ -14,6 +14,7 @@ pub(super) fn unarmed_strike_damage_is_valid(
     events: &[GameEvent],
     damage_event_index: usize,
     adjustment: &crate::CombatDamageAdjustment,
+    target: CombatTarget,
 ) -> bool {
     if !matches!(
         events.first(),
@@ -38,8 +39,9 @@ pub(super) fn unarmed_strike_damage_is_valid(
     }
     let Some(combat) = state.combat.as_ref().filter(|combat| {
         combat.outcome.is_none()
-            && combat.enemy_hp > 0
-            && within_melee_duel_range(combat)
+            && target_hit_points(state, ruleset_catalog, target)
+                .is_ok_and(|(hit_points, _)| hit_points > 0)
+            && within_melee_duel_range_at_target(combat, target)
             && !condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
     }) else {
         return false;
@@ -79,13 +81,21 @@ pub(super) fn unarmed_strike_damage_is_valid(
     ) else {
         return false;
     };
-    let attack_mode = unarmed_strike_attack_mode(state, ruleset_catalog);
-    let Ok(enemy_ac) = duel_armor_class(
-        combat.setup.enemy_ac,
-        combat,
-        ruleset_catalog,
-        CombatTarget::Enemy,
-    ) else {
+    let target_base_ac = match target {
+        CombatTarget::Enemy => Some(combat.setup.enemy_ac),
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .map(|opponent| opponent.armor_class),
+        CombatTarget::Player => None,
+    };
+    let Some(target_base_ac) = target_base_ac else {
+        return false;
+    };
+    let attack_mode = unarmed_strike_attack_mode_at_target(state, ruleset_catalog, target);
+    let Ok(target_ac) = duel_armor_class(target_base_ac, combat, ruleset_catalog, target) else {
         return false;
     };
     unarmed_strike_attack_roll_is_valid(
@@ -94,6 +104,6 @@ pub(super) fn unarmed_strike_damage_is_valid(
         damage_event_index,
         attack_modifier,
         attack_mode,
-        enemy_ac,
+        target_ac,
     )
 }

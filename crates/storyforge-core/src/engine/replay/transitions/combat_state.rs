@@ -238,6 +238,7 @@ pub(super) fn apply(
                                 events,
                                 event_index,
                                 adjustment,
+                                *target,
                             )
                     } else if weapon_strike {
                         !strike_damage_adjustment_required
@@ -247,6 +248,7 @@ pub(super) fn apply(
                                 events,
                                 event_index,
                                 adjustment,
+                                *target,
                             )
                     } else {
                         true
@@ -268,12 +270,11 @@ pub(super) fn apply(
                         && *amount == damage_before_cap.min(hp)
                 }
             };
-            if attack_target_matches
-                && damage_adjustment_valid
-                && target_hit_points(state, ruleset_catalog, *target).is_ok_and(|(hp, _)| {
+            let target_hp_matches =
+                target_hit_points(state, ruleset_catalog, *target).is_ok_and(|(hp, _)| {
                     *amount >= 0 && *amount <= hp && hp - *amount == *remaining_hp
-                })
-            {
+                });
+            if attack_target_matches && damage_adjustment_valid && target_hp_matches {
                 let mut rng = rng_from_state(state);
                 if roll_concentration_save(
                     state,

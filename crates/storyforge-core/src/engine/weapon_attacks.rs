@@ -9,10 +9,11 @@ use super::{
     derive_current_character, duel_armor_class, equipped_weapon_item_in_slot,
     exhaustion_effects_for_target, foresight_combat, proficiency_bonus,
     replayed_weapon_damage_total, rng_from_state, roll_dice, selected_damage_die,
-    typed_damage_adjustments, unarmed_strike_damage_bonus, unarmed_strike_damage_request,
-    versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode, weapon_throw_attack_mode, within_thrown_weapon_range,
-    within_weapon_duel_range,
+    target_hit_points, typed_damage_adjustments, unarmed_strike_damage_bonus,
+    unarmed_strike_damage_request, versatile_two_handed_attack_allowed, weapon_damage_floor,
+    weapon_damage_reroll_threshold, weapon_strike_attack_mode, weapon_strike_attack_mode_at_target,
+    weapon_throw_attack_mode, within_thrown_weapon_range, within_weapon_duel_range,
+    within_weapon_duel_range_at_target,
 };
 
 mod push;
@@ -31,7 +32,7 @@ pub(super) fn append_offhand_weapon_attack(
     foresight: Option<(usize, u8)>,
 ) -> Result<Option<GameState>, String> {
     let slot = crate::EquipmentSlot::OffhandWeapon;
-    let context = weapon_strike_replay_context(state, catalog, slot, false)
+    let context = weapon_strike_replay_context(state, catalog, slot, false, CombatTarget::Enemy)
         .ok_or_else(|| "the offhand weapon cannot attack".to_owned())?;
     let mode = weapon_strike_attack_mode(attack_state, context.profile, catalog);
     let (attack, attack_event) = foresight_combat::roll(
@@ -201,6 +202,7 @@ pub(super) fn weapon_strike_replay_context<'rules>(
     ruleset_catalog: &'rules RulesetCatalog,
     slot: crate::EquipmentSlot,
     thrown: bool,
+    target: CombatTarget,
 ) -> Option<WeaponStrikeReplayContext<'rules>> {
     let combat = state.combat.as_ref()?;
     let item = equipped_weapon_item_in_slot(state, ruleset_catalog, slot)?;
@@ -210,11 +212,14 @@ pub(super) fn weapon_strike_replay_context<'rules>(
         .as_ref()
         .filter(|character| character.hp > 0)?;
     if combat.outcome.is_some()
-        || combat.enemy_hp <= 0
+        || !target_hit_points(state, ruleset_catalog, target)
+            .is_ok_and(|(hit_points, _)| hit_points > 0)
         || combat.pending_enemy_attack.is_some()
         || combat.pending_enemy_spell.is_some()
         || if thrown {
             !within_thrown_weapon_range(combat, profile)
+        } else if target != CombatTarget::Enemy {
+            !within_weapon_duel_range_at_target(combat, profile, target)
         } else {
             !within_weapon_duel_range(combat, profile)
         }
@@ -258,31 +263,40 @@ pub(super) fn weapon_strike_replay_context<'rules>(
     let attack_mode = if thrown {
         weapon_throw_attack_mode(state, profile, ruleset_catalog)
     } else {
-        weapon_strike_attack_mode(state, profile, ruleset_catalog)
+        weapon_strike_attack_mode_at_target(state, profile, ruleset_catalog, target)
     };
-    let enemy_ac = duel_armor_class(
-        combat.setup.enemy_ac,
-        combat,
-        ruleset_catalog,
-        CombatTarget::Enemy,
-    )
-    .ok()?;
+    let target_base_ac = match target {
+        CombatTarget::Enemy => Some(combat.setup.enemy_ac),
+        CombatTarget::AdditionalOpponent(id) => combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+            .map(|opponent| opponent.armor_class),
+        CombatTarget::Player => None,
+    }?;
+    let target_ac = duel_armor_class(target_base_ac, combat, ruleset_catalog, target).ok()?;
     Some(WeaponStrikeReplayContext {
         profile,
         weapon_item_id: &item.id,
         ability_modifier,
         attack_modifier,
         attack_mode,
-        enemy_ac,
+        enemy_ac: target_ac,
     })
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "weapon damage replay validates the recorded attack and damage sequence"
+)]
 pub(super) fn weapon_strike_damage_is_valid(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,
     events: &[GameEvent],
     damage_event_index: usize,
     adjustment: &crate::CombatDamageAdjustment,
+    target: CombatTarget,
 ) -> bool {
     let Some(mode) = weapon_strike_damage_replay_mode(state, ruleset_catalog, events) else {
         return false;
@@ -299,7 +313,8 @@ pub(super) fn weapon_strike_damage_is_valid(
             action: CombatAction::WeaponThrow
         })
     );
-    let Some(context) = weapon_strike_replay_context(state, ruleset_catalog, slot, thrown) else {
+    let Some(context) = weapon_strike_replay_context(state, ruleset_catalog, slot, thrown, target)
+    else {
         return false;
     };
     if adjustment.damage_type != context.profile.damage_type {

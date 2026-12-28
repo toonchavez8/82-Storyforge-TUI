@@ -66,6 +66,61 @@ fn replay(engine: &crate::GameEngine, state: &mut crate::GameState, events: &[Ga
 }
 
 #[test]
+fn direct_weapon_strike_uses_the_selected_stable_target_and_replays() {
+    let mut engine = super::weapon_strike_engine(5, 31, false);
+    let mut setup = engine.state().combat.as_ref().unwrap().setup.clone();
+    setup.enemy_hp = 1_000;
+    setup.enemy_ac = 1;
+    setup.additional_opponents = vec![opponent(73, -5, 0)];
+    setup.additional_opponents[0].hit_points = 1_000;
+    setup.additional_opponents[0].armor_class = 1;
+    engine.state.combat = Some(CombatState::from_setup(setup));
+
+    let target = CombatTarget::AdditionalOpponent(OpponentId(73));
+    assert!(engine.duel_weapon_strike_targets().contains(&target));
+    let before = engine.state().clone();
+    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::WeaponStrike,
+        target,
+    });
+
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: crate::CombatActor::Player,
+                target: Some(CombatTarget::AdditionalOpponent(OpponentId(73))),
+                hit: true,
+                ..
+            }
+        )),
+        "{events:#?}"
+    );
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::AdditionalOpponent(OpponentId(73)),
+                ..
+            }
+        )),
+        "{events:#?}"
+    );
+    let combat = engine.state().combat.as_ref().unwrap();
+    assert_eq!(combat.enemy_hp, 1_000);
+    assert!(combat.additional_opponents[0].hit_points < 1_000);
+
+    let mut replayed = before;
+    replay(&engine, &mut replayed, &events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.player_character, engine.state().player_character);
+    let serialized = ron::ser::to_string(&replayed).expect("targeted weapon state should save");
+    let restored: crate::GameState =
+        ron::from_str(&serialized).expect("targeted weapon state should resume");
+    assert_eq!(restored.combat, replayed.combat);
+}
+
+#[test]
 fn response_moves_and_attacks_each_living_opponent_in_authored_order() {
     let mut engine = with_opponents(211);
     let before = engine.state().clone();

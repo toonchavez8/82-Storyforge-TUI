@@ -1,12 +1,12 @@
 //! Campaign event replay.
 
 use super::super::{
-    BTreeMap, CombatAction, CraftingEvent, CraftingInput, CraftingRules, GameCommand, GameEvent,
-    GameState, InventoryRules, LootRules, MagicRules, QuestRules, RulesetCatalog, RuntimeRules,
-    active_dedications, append_duel_start, append_encounter_start, apply_sunlight_damage_event,
-    attack_action_attack_count, can_study_creature_tracks, condition_has_tag,
-    configure_carrying_weights, foresight_combat, handle_command_with_rng, heroic_inspiration,
-    magic_item_identification, potion_deconstruction, valid_hunted_tracking,
+    BTreeMap, CombatAction, CombatActor, CraftingEvent, CraftingInput, CraftingRules, GameCommand,
+    GameEvent, GameState, InventoryRules, LootRules, MagicRules, QuestRules, RulesetCatalog,
+    RuntimeRules, active_dedications, append_duel_start, append_encounter_start,
+    apply_sunlight_damage_event, attack_action_attack_count, can_study_creature_tracks,
+    condition_has_tag, configure_carrying_weights, foresight_combat, handle_command_with_rng,
+    heroic_inspiration, magic_item_identification, potion_deconstruction, valid_hunted_tracking,
 };
 use super::{
     apply_events_with_magic_rules_and_shop_locations, apply_foresight_event,
@@ -793,13 +793,23 @@ pub fn apply_events_with_campaign_rules(
                     })
                 }))
         {
-            let Some(applied_count) = replay_command_batch(
-                state,
-                events,
-                index,
-                &runtime_rules,
-                &GameCommand::CombatAction { action: *action },
-            ) else {
+            let target = events[index..].iter().find_map(|event| match event {
+                GameEvent::CombatAttackResolved {
+                    attacker: CombatActor::Player,
+                    target: Some(target),
+                    ..
+                } => Some(*target),
+                _ => None,
+            });
+            let command = target.map_or(GameCommand::CombatAction { action: *action }, |target| {
+                GameCommand::CombatActionAtTarget {
+                    action: *action,
+                    target,
+                }
+            });
+            let Some(applied_count) =
+                replay_command_batch(state, events, index, &runtime_rules, &command)
+            else {
                 return;
             };
             index += applied_count;

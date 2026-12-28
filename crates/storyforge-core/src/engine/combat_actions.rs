@@ -30,26 +30,29 @@ use super::{
     roll_dice, roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
     selected_nick_offhand_weapon, spell_target_armor_class, throw_event,
     thrown_weapon_throw_available, two_weapon_offhand_profile, typed_damage_adjustments,
-    unarmed_strike_attack_mode, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
+    unarmed_strike_attack_mode_at_target, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
     unarmed_strike_damage_request, unarmed_strike_fixed_damage,
     versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode, weapon_strike_damage_modifier, weapon_throw_attack_mode,
-    wears_nonproficient_armor, within_basic_duel_range, within_melee_duel_range,
-    within_thrown_weapon_range, within_weapon_duel_range,
+    weapon_strike_attack_mode_at_target, weapon_strike_damage_modifier, weapon_throw_attack_mode,
+    wears_nonproficient_armor, within_basic_duel_range, within_melee_duel_range_at_target,
+    within_thrown_weapon_range, within_weapon_duel_range, within_weapon_duel_range_at_target,
 };
 
 mod immediate;
 mod maneuvers;
 mod misc;
 mod spells;
+mod targeting;
 mod unarmed;
 mod weapons;
+use targeting::validate_direct_strike_target;
 
 /// Inputs shared by action resolvers after the duel's common checks.
 struct AttackContext<'a> {
     state: &'a crate::GameState,
     combat: &'a crate::CombatState,
     action: crate::CombatAction,
+    target: crate::CombatTarget,
     ruleset_catalog: &'a crate::RulesetCatalog,
     inventory_rules: &'a crate::InventoryRules,
     rng: &'a mut rand_chacha::ChaCha8Rng,
@@ -69,13 +72,40 @@ struct AttackContext<'a> {
 }
 
 /// Resolves one player combat action and, when needed, the enemy response.
+pub(super) fn resolve_combat_action(
+    state: &GameState,
+    action: CombatAction,
+    ruleset_catalog: &RulesetCatalog,
+    inventory_rules: &InventoryRules,
+    rng: &mut ChaCha8Rng,
+    foresight: Option<(usize, u8)>,
+    opponent_foresight: Option<(usize, u8)>,
+) -> Vec<GameEvent> {
+    resolve_combat_action_at_target(
+        state,
+        action,
+        CombatTarget::Enemy,
+        ruleset_catalog,
+        inventory_rules,
+        rng,
+        foresight,
+        opponent_foresight,
+    )
+}
+
+/// Resolves a direct strike while preserving the target identity through its events.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the common action context is passed intact to the selected resolver"
+)]
 #[expect(
     clippy::too_many_lines,
     reason = "common duel checks and immediate actions must run in their recorded order"
 )]
-pub(super) fn resolve_combat_action(
+pub(super) fn resolve_combat_action_at_target(
     state: &GameState,
     action: CombatAction,
+    target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
     inventory_rules: &InventoryRules,
     rng: &mut ChaCha8Rng,
@@ -91,6 +121,11 @@ pub(super) fn resolve_combat_action(
         return vec![GameEvent::CommandRejected {
             reason: "the duel has already ended".to_owned(),
         }];
+    }
+    if let Err(reason) =
+        validate_direct_strike_target(state, combat, action, target, ruleset_catalog)
+    {
+        return rejected_command(reason);
     }
     if let Some(events) = immediate::resolve(
         state,
@@ -388,7 +423,7 @@ pub(super) fn resolve_combat_action(
             | CombatAction::MartialDisarm { .. }
             | CombatAction::UseCharmAction
             | CombatAction::CalmBeast
-    ) && duel_cover(combat, CombatTarget::Enemy) == crate::Cover::Full
+    ) && duel_cover(combat, target) == crate::Cover::Full
     {
         return rejected_command("the opponent has full cover from the player".to_owned());
     }
@@ -416,7 +451,7 @@ pub(super) fn resolve_combat_action(
     {
         return rejected_command("the opponent is beyond the range of this duel attack".to_owned());
     }
-    if action == CombatAction::UnarmedStrike && !within_melee_duel_range(combat) {
+    if action == CombatAction::UnarmedStrike && !within_melee_duel_range_at_target(combat, target) {
         return rejected_command(
             "the opponent is not within the unarmed strike's 5-foot reach".to_owned(),
         );
@@ -464,7 +499,12 @@ pub(super) fn resolve_combat_action(
                 "the opponent is beyond the thrown weapon's long range".to_owned(),
             );
         }
-        if action != CombatAction::WeaponThrow && !within_weapon_duel_range(combat, profile) {
+        let in_range = if target == CombatTarget::Enemy || action == CombatAction::WeaponThrow {
+            within_weapon_duel_range(combat, profile)
+        } else {
+            within_weapon_duel_range_at_target(combat, profile, target)
+        };
+        if action != CombatAction::WeaponThrow && !in_range {
             return rejected_command(
                 "the opponent is beyond the equipped weapon's reach".to_owned(),
             );
@@ -573,6 +613,7 @@ pub(super) fn resolve_combat_action(
         state,
         combat,
         action,
+        target,
         ruleset_catalog,
         inventory_rules,
         rng,

@@ -1,13 +1,39 @@
 use super::{
-    ChaCha8Rng, CombatAction, CombatActor, DiceGroup, DiceRoll, DiceRollRequest, GameCommand,
-    GameEvent, GameState, InventoryRules, RulesetCatalog, RuntimeRules,
+    ChaCha8Rng, CombatAction, CombatActor, CombatTarget, DiceGroup, DiceRoll, DiceRollRequest,
+    GameCommand, GameEvent, GameState, InventoryRules, RulesetCatalog, RuntimeRules,
     apply_events_with_magic_rules_and_shop_locations, foresight_pool_size, handle_command_with_rng,
-    rejected_command, resolve_combat_action, rng_from_state, roll_attack_with_mode,
+    rejected_command, rng_from_state, roll_attack_with_mode,
 };
 
 pub(super) fn plan(
     state: &GameState,
     action: CombatAction,
+    index: usize,
+    ruleset: &RulesetCatalog,
+    inventory: &InventoryRules,
+    rng: &mut ChaCha8Rng,
+    opponent: bool,
+) -> Vec<GameEvent> {
+    plan_at_target(
+        state,
+        action,
+        CombatTarget::Enemy,
+        index,
+        ruleset,
+        inventory,
+        rng,
+        opponent,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Foresight planning mirrors the shared targeted action inputs"
+)]
+pub(super) fn plan_at_target(
+    state: &GameState,
+    action: CombatAction,
+    target: CombatTarget,
     index: usize,
     ruleset: &RulesetCatalog,
     inventory: &InventoryRules,
@@ -37,9 +63,10 @@ pub(super) fn plan(
         return rejected_command("that Foresight roll is unavailable".into());
     };
     let selection = Some((index, value));
-    let mut events = resolve_combat_action(
+    let mut events = super::resolve_combat_action_at_target(
         state,
         action,
+        target,
         ruleset,
         inventory,
         rng,
@@ -267,8 +294,27 @@ pub(super) fn replay(
     roll_index: usize,
     opponent: bool,
 ) -> Option<usize> {
+    let target = events
+        .get(index.saturating_add(1)..)
+        .unwrap_or_default()
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Player,
+                target: Some(target),
+                ..
+            } => Some(*target),
+            _ => None,
+        })
+        .unwrap_or(CombatTarget::Enemy);
     let command = if opponent {
         GameCommand::CombatActionWithOpponentForesight { action, roll_index }
+    } else if target != CombatTarget::Enemy {
+        GameCommand::CombatActionAtTargetWithForesight {
+            action,
+            target,
+            roll_index,
+        }
     } else {
         GameCommand::CombatActionWithForesight { action, roll_index }
     };

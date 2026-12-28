@@ -6,15 +6,15 @@ use super::{
     active_sustaining_spell, attack_action_attack_count, bonus_action_excludes_action,
     calm_beast_feature, charm_action_available, combat_conditions, condition_has_tag,
     condition_is_removable, condition_prevents_actions, disarm_action_available, duel_cover,
-    duel_stabilization_available, duel_stand_cost, equipped_weapon_profile,
-    grapple_action_available, is_prone, martial_disarm_available, martial_pin_available,
-    martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
-    player_spell_targets, recoverable_thrown_weapon, removable_conditions,
+    duel_stabilization_available, duel_stand_cost, equipped_weapon_item_in_slot,
+    equipped_weapon_profile, grapple_action_available, is_prone, martial_disarm_available,
+    martial_pin_available, martial_takedown_available, owned_grapple, player_casting_restrictions,
+    player_duel_move, player_spell_targets, recoverable_thrown_weapon, removable_conditions,
     selected_nick_offhand_weapon, spell_target_allows_opponent, thrown_weapon_throw_available,
     two_weapon_offhand_profile, validate_casting_components, validate_metamorph_state,
     validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
-    weapon_damage_reroll_threshold, wears_nonproficient_armor, within_melee_duel_range,
-    within_weapon_duel_range,
+    weapon_damage_reroll_threshold, wears_nonproficient_armor, within_melee_duel_range_at_target,
+    within_weapon_duel_range, within_weapon_duel_range_at_target,
 };
 
 impl GameEngine {
@@ -178,23 +178,50 @@ impl GameEngine {
         validate_casting_components(&self.state, &self.ruleset_catalog, resolution)
     }
 
-    /// Whether an unarmed strike is available at the opponent's authored distance.
+    /// Returns living opponents currently within unarmed reach, in authored order.
     #[must_use]
-    pub fn duel_unarmed_strike_available(&self) -> bool {
-        self.state.combat.as_ref().is_some_and(|combat| {
+    pub fn duel_unarmed_strike_targets(&self) -> Vec<CombatTarget> {
+        let Some(combat) = self.state.combat.as_ref().filter(|combat| {
             combat.outcome.is_none()
-                && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
-                && combat.enemy_hp > 0
                 && combat.pending_enemy_attack.is_none()
                 && combat.pending_enemy_spell.is_none()
-                && within_melee_duel_range(combat)
                 && self
                     .state
                     .player_character
                     .as_ref()
                     .is_some_and(|character| character.hp > 0)
                 && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
-        })
+        }) else {
+            return Vec::new();
+        };
+        std::iter::once(CombatTarget::Enemy)
+            .chain(
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            )
+            .filter(|target| {
+                let living = match target {
+                    CombatTarget::Player => false,
+                    CombatTarget::Enemy => combat.enemy_hp > 0,
+                    CombatTarget::AdditionalOpponent(id) => combat
+                        .additional_opponents
+                        .iter()
+                        .any(|opponent| opponent.id == *id && opponent.hit_points > 0),
+                };
+                living
+                    && duel_cover(combat, *target) != crate::Cover::Full
+                    && within_melee_duel_range_at_target(combat, *target)
+            })
+            .collect()
+    }
+
+    /// Whether a direct unarmed strike can currently reach an opponent.
+    #[must_use]
+    pub fn duel_unarmed_strike_available(&self) -> bool {
+        !self.duel_unarmed_strike_targets().is_empty()
     }
 
     /// Whether an active ruleset charm action has an eligible duel target and use.
@@ -299,24 +326,72 @@ impl GameEngine {
     /// Whether the equipped weapon can strike the current duel opponent.
     #[must_use]
     pub fn duel_weapon_strike_available(&self) -> bool {
-        let Some(combat) = self.state.combat.as_ref() else {
-            return false;
+        !self.duel_weapon_strike_targets().is_empty()
+    }
+
+    /// Returns living opponents in reach for the equipped weapon's direct strike.
+    ///
+    /// Stable target selection is limited to weapons without active mastery
+    /// consequences because mastery events currently identify the primary opponent.
+    #[must_use]
+    pub fn duel_weapon_strike_targets(&self) -> Vec<CombatTarget> {
+        let Some(combat) = self.state.combat.as_ref().filter(|combat| {
+            combat.outcome.is_none()
+                && combat.pending_enemy_attack.is_none()
+                && combat.pending_enemy_spell.is_none()
+                && self
+                    .state
+                    .player_character
+                    .as_ref()
+                    .is_some_and(|character| character.hp > 0)
+                && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
+        }) else {
+            return Vec::new();
         };
         let Some(profile) = equipped_weapon_profile(&self.state, &self.ruleset_catalog) else {
-            return false;
+            return Vec::new();
         };
-        combat.outcome.is_none()
-            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
-            && combat.enemy_hp > 0
-            && combat.pending_enemy_attack.is_none()
-            && combat.pending_enemy_spell.is_none()
-            && within_weapon_duel_range(combat, profile)
-            && self
-                .state
-                .player_character
-                .as_ref()
-                .is_some_and(|character| character.hp > 0)
-            && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
+        let mastered = self
+            .state
+            .character
+            .as_ref()
+            .zip(equipped_weapon_item_in_slot(
+                &self.state,
+                &self.ruleset_catalog,
+                crate::EquipmentSlot::Weapon,
+            ))
+            .is_some_and(|(character, item)| {
+                item.weapon_profile
+                    .as_ref()
+                    .is_some_and(|profile| profile.mastery.is_some())
+                    && crate::weapon_mastery::character_mastered_weapon(
+                        character,
+                        &self.ruleset_catalog,
+                        &item.id,
+                    )
+            });
+        std::iter::once(CombatTarget::Enemy)
+            .chain((!mastered).then_some(()).into_iter().flat_map(|()| {
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id))
+            }))
+            .filter(|target| {
+                let living = match target {
+                    CombatTarget::Player => false,
+                    CombatTarget::Enemy => combat.enemy_hp > 0,
+                    CombatTarget::AdditionalOpponent(id) => combat
+                        .additional_opponents
+                        .iter()
+                        .any(|opponent| opponent.id == *id && opponent.hit_points > 0),
+                };
+                living
+                    && duel_cover(combat, *target) != crate::Cover::Full
+                    && within_weapon_duel_range_at_target(combat, profile, *target)
+            })
+            .collect()
     }
 
     /// Whether the equipped thrown weapon can reach the current opponent.

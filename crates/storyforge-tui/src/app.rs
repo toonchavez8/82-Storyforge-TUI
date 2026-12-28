@@ -272,6 +272,8 @@ pub struct App {
     pub(crate) art_playback: Option<ArtPlayback>,
     pub(crate) pending_combat_action: Option<CombatAction>,
     pub(crate) pending_combat_foresight: Option<(CombatAction, usize, bool)>,
+    /// Stable encounter member selected for the next direct strike.
+    pub(crate) combat_action_target: CombatTarget,
     /// Initial weapon damage rolls staged for a Great Weapon Fighting choice.
     pub(crate) pending_weapon_damage_rerolls: Option<PendingWeaponDamageRerolls>,
 
@@ -1566,6 +1568,7 @@ impl Default for App {
             art_playback: None,
             pending_combat_action: None,
             pending_combat_foresight: None,
+            combat_action_target: CombatTarget::Enemy,
             pending_weapon_damage_rerolls: None,
 
             // Inventory starts closed; rows are derived from gameplay and
@@ -1690,6 +1693,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
     mod srd_2014_thrown_weapons;
     mod srd_2024_fighter_style_replacement;

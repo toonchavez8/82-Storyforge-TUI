@@ -12,10 +12,10 @@ use super::{
     headmaster_alignment, heroic_inspiration, investigate_secret, long_rest_cantrip,
     long_rest_mastery, magic_item_identification, plan_cipher_spell_cast, potion_deconstruction,
     rejected_command, resist_pending_combat_condition, resolve_combat_action,
-    resolve_metamorph_magic, resolve_prepared_counter, resolve_scene_choice, rest,
-    rest_with_preparation, roll_request, scene_effect_events, short_rest, short_rest_hit_dice,
-    short_rest_slot_recovery, short_rest_spell_exchange, start_duel, start_travel,
-    use_magical_adrenaline, wait_at_location,
+    resolve_combat_action_at_target, resolve_metamorph_magic, resolve_prepared_counter,
+    resolve_scene_choice, rest, rest_with_preparation, roll_request, scene_effect_events,
+    short_rest, short_rest_hit_dice, short_rest_slot_recovery, short_rest_spell_exchange,
+    start_duel, start_travel, use_magical_adrenaline, wait_at_location,
 };
 
 mod activities;
@@ -92,6 +92,14 @@ pub(super) fn handle_command_inner(
                     action: CombatAction::MartialGrapple | CombatAction::EndTurn,
                     ..
                 }
+                | GameCommand::CombatActionAtTarget {
+                    action: CombatAction::MartialGrapple | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionAtTargetWithForesight {
+                    action: CombatAction::MartialGrapple | CombatAction::EndTurn,
+                    ..
+                }
         )
     {
         return rejected_command(
@@ -114,6 +122,14 @@ pub(super) fn handle_command_inner(
                     ..
                 }
                 | GameCommand::CombatActionWithOpponentForesight {
+                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionAtTarget {
+                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionAtTargetWithForesight {
                     action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
                     ..
                 }
@@ -346,6 +362,8 @@ pub(super) fn handle_command_inner(
         GameCommand::RollDice { .. }
         | GameCommand::StartDuel { .. }
         | GameCommand::CombatAction { .. }
+        | GameCommand::CombatActionAtTarget { .. }
+        | GameCommand::CombatActionAtTargetWithForesight { .. }
         | GameCommand::CombatActionWithForesight { .. }
         | GameCommand::CombatActionWithOpponentForesight { .. }
         | GameCommand::CastSpellAtTargetWithForesight { .. }

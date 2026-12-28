@@ -6,6 +6,66 @@ use super::{
 };
 
 impl App {
+    /// Targets the selected direct strike can currently reach, in authored order.
+    pub(crate) fn selected_combat_action_targets(&self) -> Vec<CombatTarget> {
+        let actions = self.combat_actions();
+        match actions.get(self.engine.state().selected_choice % actions.len().max(1)) {
+            Some(CombatAction::UnarmedStrike) => self.engine.duel_unarmed_strike_targets(),
+            Some(
+                CombatAction::WeaponStrike
+                | CombatAction::WeaponStrikeRerollLowDamage
+                | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
+                | CombatAction::WeaponStrikeVersatileTwoHanded,
+            ) => self.engine.duel_weapon_strike_targets(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Returns the selected direct-strike target, falling back to the first legal target.
+    pub(crate) fn selected_combat_action_target(&self) -> Option<CombatTarget> {
+        let targets = self.selected_combat_action_targets();
+        if targets.contains(&self.combat_action_target) {
+            Some(self.combat_action_target)
+        } else {
+            targets.first().copied()
+        }
+    }
+
+    /// Cycles the selected direct strike through its legal stable-ID targets.
+    pub(in crate::app) fn cycle_combat_action_target(&mut self) {
+        let targets = self.selected_combat_action_targets();
+        if targets.len() < 2 {
+            return;
+        }
+        let current = targets
+            .iter()
+            .position(|target| *target == self.combat_action_target)
+            .unwrap_or_default();
+        self.combat_action_target = targets[(current + 1) % targets.len()];
+        self.pending_combat_action = None;
+        self.pending_combat_foresight = None;
+        let name = self.combat_action_target_name(self.combat_action_target);
+        self.creation_message = Some(format!(
+            "Direct strike target: {name}. Press Tab to cycle, then Enter to strike."
+        ));
+    }
+
+    fn combat_action_target_name(&self, target: CombatTarget) -> String {
+        let Some(combat) = self.engine.state().combat.as_ref() else {
+            return "opponent".to_owned();
+        };
+        match target {
+            CombatTarget::Player => "you".to_owned(),
+            CombatTarget::Enemy => "opponent".to_owned(),
+            CombatTarget::AdditionalOpponent(id) => combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .map_or_else(|| "opponent".to_owned(), |opponent| opponent.name.clone()),
+        }
+    }
+
     pub(in crate::app) fn confirm_hostile_spell_reaction(&mut self) {
         let options = self.pending_hostile_spell_options();
         let interruption = self.pending_hostile_spell_interruption_options();

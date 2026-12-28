@@ -135,16 +135,25 @@ pub(super) fn condition_attack_roll_mode_for_weapon(
                 if ranged_attack {
                     Some(crate::RollMode::Disadvantage)
                 } else {
-                    combat
-                        .setup
-                        .opponent
-                        .map_or(definition.attack_rolls_against, |opponent| {
-                            Some(if opponent.distance_feet <= 5 {
-                                crate::RollMode::Advantage
-                            } else {
-                                crate::RollMode::Disadvantage
-                            })
+                    let target_distance = match target {
+                        CombatTarget::Enemy => {
+                            combat.setup.opponent.map(|opponent| opponent.distance_feet)
+                        }
+                        CombatTarget::AdditionalOpponent(id) => combat
+                            .setup
+                            .additional_opponents
+                            .iter()
+                            .find(|opponent| opponent.id == id)
+                            .map(|opponent| opponent.targeting.distance_feet),
+                        CombatTarget::Player => None,
+                    };
+                    target_distance.map_or(definition.attack_rolls_against, |distance| {
+                        Some(if distance <= 5 {
+                            crate::RollMode::Advantage
+                        } else {
+                            crate::RollMode::Disadvantage
                         })
+                    })
                 }
             } else {
                 definition.attack_rolls_against
@@ -268,7 +277,16 @@ pub(super) fn weapon_strike_attack_mode(
     profile: &crate::WeaponProfile,
     ruleset: &RulesetCatalog,
 ) -> crate::RollMode {
-    weapon_attack_mode_at_range(state, profile, ruleset, profile.normal_range_feet)
+    weapon_strike_attack_mode_at_target(state, profile, ruleset, CombatTarget::Enemy)
+}
+
+pub(super) fn weapon_strike_attack_mode_at_target(
+    state: &GameState,
+    profile: &crate::WeaponProfile,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
+) -> crate::RollMode {
+    weapon_attack_mode_at_range(state, profile, ruleset, profile.normal_range_feet, target)
 }
 
 pub(super) fn weapon_throw_attack_mode(
@@ -281,6 +299,7 @@ pub(super) fn weapon_throw_attack_mode(
         profile,
         ruleset,
         profile.thrown_range.map(|range| range.normal_feet),
+        CombatTarget::Enemy,
     )
 }
 
@@ -289,25 +308,35 @@ fn weapon_attack_mode_at_range(
     profile: &crate::WeaponProfile,
     ruleset: &RulesetCatalog,
     normal_range: Option<u16>,
+    target: CombatTarget,
 ) -> crate::RollMode {
     let combat = state.combat.as_ref();
     let ranged_disadvantage = normal_range.map(|normal_range| {
         combat.is_some_and(|combat| {
-            combat.setup.opponent.is_some_and(|opponent| {
-                opponent.distance_feet > normal_range
-                    || (opponent.distance_feet <= 5
-                        && opponent.hostile
-                        && !active_condition_definitions(
-                            &combat.conditions,
-                            ruleset,
-                            CombatTarget::Enemy,
+            let distance = match target {
+                CombatTarget::Player => None,
+                CombatTarget::Enemy => combat
+                    .setup
+                    .opponent
+                    .map(|opponent| (opponent.distance_feet, opponent.hostile)),
+                CombatTarget::AdditionalOpponent(id) => combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map(|opponent| (opponent.targeting.distance_feet, opponent.targeting.hostile)),
+            };
+            distance.is_some_and(|(distance, hostile)| {
+                distance > normal_range
+                    || (distance <= 5
+                        && hostile
+                        && !active_condition_definitions(&combat.conditions, ruleset, target).any(
+                            |condition| {
+                                condition.prevents_actions
+                                    || condition.tags.contains(&crate::ConditionTag::Blinded)
+                            },
                         )
-                        .any(|condition| {
-                            condition.prevents_actions
-                                || condition.tags.contains(&crate::ConditionTag::Blinded)
-                        })
-                        && !combat
-                            .area_blocks_sight_between(CombatTarget::Enemy, CombatTarget::Player))
+                        && !combat.area_blocks_sight_between(target, CombatTarget::Player))
             })
         })
     });
@@ -315,22 +344,31 @@ fn weapon_attack_mode_at_range(
         state,
         combat,
         CombatTarget::Player,
-        CombatTarget::Enemy,
+        target,
         ruleset,
         ranged_disadvantage,
         armor_impairs_ability(state, ruleset, profile.attack_ability),
     )
 }
 
+#[cfg(test)]
 pub(super) fn unarmed_strike_attack_mode(
     state: &GameState,
     ruleset: &RulesetCatalog,
+) -> crate::RollMode {
+    unarmed_strike_attack_mode_at_target(state, ruleset, CombatTarget::Enemy)
+}
+
+pub(super) fn unarmed_strike_attack_mode_at_target(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    target: CombatTarget,
 ) -> crate::RollMode {
     combat_attack_roll_mode_with_range(
         state,
         state.combat.as_ref(),
         CombatTarget::Player,
-        CombatTarget::Enemy,
+        target,
         ruleset,
         None,
         armor_impairs_ability(state, ruleset, Ability::Strength),

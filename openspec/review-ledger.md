@@ -3674,3 +3674,21 @@ Strict Academy and Wands & Wizards validation and the Academy doctor pass. The
 isolated content fixture, exact fingerprint migration, manual TUI response
 playthrough, and player-facing target picker remain open; Cleave and 2024
 Fighter stay gated.
+
+## Phase 5.2 direct weapon and unarmed targeting — 2026-12-28
+
+The Story Tab target cycle now includes direct unarmed strikes and supported
+weapon strikes against living added opponents. Stable IDs follow the attack
+roll and damage event; replay validates target reach, Armor Class, typed
+defenses, and HP, and preserves the selected target through save/resume. A
+focused TUI test covers unarmed target cycling and resume; a core test covers
+weapon targeting, primary-target isolation, replay, and RON resume. Active
+weapon mastery remains primary-target-only because its current event snapshots
+do not carry opponent IDs. No content version or save schema changed.
+
+All 821 core, 342 content, and 578 TUI tests pass (one TUI test ignored), along
+with 107 transcript playthroughs, the terminal lifecycle check, formatting,
+locked workspace check, strict Clippy, strict Academy and W&W validation, and
+Academy `doctor`. A live multi-opponent content fixture, exact fingerprint
+migration, manual terminal playthrough, and stable-ID mastery events remain
+open; Fighter and Cleave remain gated.

@@ -8,7 +8,7 @@ use super::{
     foresight_combat, grapple_contest_rolls, is_prone, martial_grapple_available,
     next_attack_projection, proficiency_bonus, prone_condition_definition,
     prone_condition_snapshot, rejected_command, roll_dice, typed_damage_adjustments,
-    unarmed_strike_attack_mode, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
+    unarmed_strike_attack_mode_at_target, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
     unarmed_strike_damage_request, unarmed_strike_fixed_damage,
 };
 
@@ -21,6 +21,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
         state,
         combat,
         action,
+        target,
         ruleset_catalog,
         rng,
         mut foresight,
@@ -101,12 +102,27 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             let defenses = typed_damage_adjustments(
                 state,
                 ruleset_catalog,
-                CombatTarget::Enemy,
+                target,
                 &damage_type,
                 false,
                 false,
             );
-            let mut remaining_enemy_hp = combat.enemy_hp.max(0);
+            let target_hit_points = match target {
+                CombatTarget::Enemy => Some(combat.enemy_hp),
+                CombatTarget::AdditionalOpponent(id) => combat
+                    .additional_opponents
+                    .iter()
+                    .find(|opponent| opponent.id == id)
+                    .map(|opponent| opponent.hit_points),
+                CombatTarget::Player => None,
+            };
+            let Some(mut remaining_target_hp) =
+                target_hit_points.map(|hit_points| hit_points.max(0))
+            else {
+                return rejected_command(
+                    "the selected strike target is not an opponent".to_owned(),
+                );
+            };
             let attacks = if action == CombatAction::MartialTakedown {
                 1
             } else {
@@ -114,7 +130,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             };
             for _ in 0..attacks {
                 let attack_state = attack_projection.as_ref().unwrap_or(state);
-                let attack_mode = unarmed_strike_attack_mode(attack_state, ruleset_catalog);
+                let attack_mode =
+                    unarmed_strike_attack_mode_at_target(attack_state, ruleset_catalog, target);
                 let Some((attack, attack_event)) = foresight_combat::roll(
                     rng,
                     "Unarmed strike attack",
@@ -126,22 +143,33 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         "the unarmed strike attack could not be rolled".to_owned(),
                     );
                 };
-                let enemy_ac = match duel_armor_class(
-                    combat.setup.enemy_ac,
-                    combat,
-                    ruleset_catalog,
-                    CombatTarget::Enemy,
-                ) {
-                    Ok(armor_class) => armor_class,
-                    Err(reason) => return rejected_command(reason),
+                let target_base_ac = match target {
+                    CombatTarget::Enemy => Some(combat.setup.enemy_ac),
+                    CombatTarget::AdditionalOpponent(id) => combat
+                        .setup
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == id)
+                        .map(|opponent| opponent.armor_class),
+                    CombatTarget::Player => None,
                 };
-                let hit = attack_hits(&attack, enemy_ac);
+                let Some(target_base_ac) = target_base_ac else {
+                    return rejected_command(
+                        "the selected strike target is not an opponent".to_owned(),
+                    );
+                };
+                let target_ac =
+                    match duel_armor_class(target_base_ac, combat, ruleset_catalog, target) {
+                        Ok(armor_class) => armor_class,
+                        Err(reason) => return rejected_command(reason),
+                    };
+                let hit = attack_hits(&attack, target_ac);
                 events.push(attack_event);
                 events.push(GameEvent::CombatAttackResolved {
                     attacker: CombatActor::Player,
-                    target: Some(CombatTarget::Enemy),
+                    target: Some(target),
                     total: attack.total,
-                    target_ac: enemy_ac,
+                    target_ac,
                     hit,
                 });
                 if hit {
@@ -171,12 +199,12 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         defenses.resisted,
                         defenses.immune,
                     );
-                    let amount = damage_before_cap.min(remaining_enemy_hp);
-                    remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
+                    let amount = damage_before_cap.min(remaining_target_hp);
+                    remaining_target_hp = remaining_target_hp.saturating_sub(amount).max(0);
                     events.push(GameEvent::CombatDamageApplied {
-                        target: CombatTarget::Enemy,
+                        target,
                         amount,
-                        remaining_hp: remaining_enemy_hp,
+                        remaining_hp: remaining_target_hp,
                         concentration_save: None,
                         damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
                             damage_type: damage_type.clone(),
@@ -186,7 +214,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             immune: defenses.immune,
                         })),
                     });
-                    if remaining_enemy_hp == 0 {
+                    if remaining_target_hp == 0 {
                         return events;
                     }
                 }
@@ -197,8 +225,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             }
             if action == CombatAction::MartialTakedown {
                 let mut response_combat = combat.clone();
-                response_combat.enemy_hp = remaining_enemy_hp;
-                if !is_prone(&combat.conditions, ruleset_catalog, CombatTarget::Enemy) {
+                response_combat.enemy_hp = remaining_target_hp;
+                if !is_prone(&combat.conditions, ruleset_catalog, target) {
                     let Some(definition) = prone_condition_definition(ruleset_catalog) else {
                         return rejected_command("the ruleset has no Prone condition".to_owned());
                     };
@@ -220,7 +248,8 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     rng,
                 );
             }
-            if martial_grapple_available(state, ruleset_catalog)
+            if target == CombatTarget::Enemy
+                && martial_grapple_available(state, ruleset_catalog)
                 && events.iter().any(|event| {
                     matches!(
                         event,
