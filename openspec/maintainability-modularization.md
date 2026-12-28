@@ -325,3 +325,18 @@ tests passed; three tests were ignored by their existing annotations. Strict
 Academy campaign and Wands & Wizards ruleset validation passed, as did the
 Academy campaign doctor. The terminal transcript suite passed all 107
 playthroughs, including save and resume routes.
+
+## Spellbook workflow split - 2026-12-28
+
+The TUI's 959-line `app/spellbook/options.rs` combined Flexible Casting,
+Metamagic staging and cast previews, and spell catalog/preparation helpers.
+Moved those responsibilities into `flexible_casting.rs`, `metamagic.rs`, and
+the smaller `options.rs`, respectively. Each module now documents its role.
+The existing `App` method visibility and gameplay event and save models stay
+unchanged; the shared application tests remain grouped in `app.rs`.
+
+Formatting, locked workspace check, strict Clippy, all 1,793 workspace tests
+(3 ignored), strict Academy and Wands & Wizards validation, and the Academy
+doctor passed. The transcript suite includes 107 terminal playthroughs with
+spellbook casting and resume coverage. No campaign content or save schema
+changed.
